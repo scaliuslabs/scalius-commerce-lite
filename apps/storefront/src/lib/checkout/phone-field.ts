@@ -278,7 +278,6 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
       }
       if (!there.ok) return;
     }
-    guessed = false;
     showCountry(next, meta ?? null);
   };
 
@@ -291,14 +290,24 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     void visitorCountry().then((own) => {
       if (!own || pickedCountry || signal?.aborted || !phoneCountryChoices().some((choice) => choice.country === own)) return;
       if (input.value.trim() || addressCountryChosen) return;
+      guessed = false;
       followShippingCountry(own);
     });
-    input.addEventListener("focus", () => {
+    // Decided as the order changes, never when the field is used: a browser fills a phone without focusing it.
+    const settleGuess = () => {
       if (!guessed || pickedCountry) return;
       const address = hasAddress() ? document.querySelector<HTMLSelectElement>("select[data-shipping-country]")?.value : undefined;
-      if (address === undefined) showCountry("", null);
-      else if (!country) followShippingCountry(address);
-    }, { signal });
+      if (address === undefined) {
+        if (country) showCountry("", null);
+      } else if (!country) followShippingCountry(address);
+    };
+    settleGuess();
+    const page = root.closest<HTMLElement>("[data-delivery-need]");
+    if (page) {
+      const order = new MutationObserver(settleGuess);
+      order.observe(page, { attributes: true, attributeFilter: ["data-delivery-need", "data-delivery-mode"] });
+      signal?.addEventListener("abort", () => order.disconnect());
+    }
   }
 
   // Resolves numbers the fast path cannot decide once the validator arrives.
@@ -418,7 +427,7 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
   );
   // A browser may restore the country select before this script runs.
   const shippingSelect = document.querySelector<HTMLSelectElement>("select[data-shipping-country]");
-  if (shippingSelect && !(guessed && shippingSelect.value === country)) followShippingCountry(shippingSelect.value);
+  if (shippingSelect && (!guessed || hasAddress())) followShippingCountry(shippingSelect.value);
 
   const button = root.querySelector<HTMLButtonElement>("[data-phone-country]");
   button?.addEventListener(
