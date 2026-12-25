@@ -163,7 +163,8 @@ export function defaultNotificationTemplates(language: MessageLanguage): Notific
       body: `${greeting}\n\n${events[event].message}`,
     }])) as Record<TemplatedNotificationType, EmailTemplate>,
     sms: Object.fromEntries(TEMPLATED_NOTIFICATION_TYPES.map((event) => [event, {
-      body: `${greeting} ${events[event].sms}`,
+      // A text from a number nobody saved says which store it is from (in the greeting's place: no longer, no dearer).
+      body: events[event].sms.includes("{{store_name}}") ? `${greeting} ${events[event].sms}` : `{{store_name}}: ${events[event].sms}`,
     }])) as Record<TemplatedNotificationType, SmsTemplate>,
   };
 }

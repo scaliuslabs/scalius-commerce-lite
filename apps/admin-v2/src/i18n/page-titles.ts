@@ -179,6 +179,11 @@ export function titleFromHead(meta: ReadonlyArray<{ title?: string } | undefined
   return title.endsWith(TITLE_SUFFIX) ? title.slice(0, -TITLE_SUFFIX.length) : "";
 }
 
+/** Route `head` of one record's page: its own name ("Cotton panjabi"), or the kind of record until it is read. */
+export function recordHead(name: string | null | undefined, key: PageTitleKey) {
+  return name?.trim() ? titleHead(name.trim()) : pageHead(key);
+}
+
 /** Route `head` for a page title key, in the dashboard language. */
 export function pageHead(key: PageTitleKey, vars?: Record<string, string | number>) {
   return titleHead(translate(pageTitleMessages, key, vars));

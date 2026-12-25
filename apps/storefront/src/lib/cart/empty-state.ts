@@ -39,5 +39,7 @@ export function renderEmptyCartState(
     link.className = PRIMARY;
     link.textContent = label ?? null;
     empty.querySelector("[data-cart-empty-actions]")?.prepend(link);
+    // Back restores how far down the long form was scrolled: the short page would open below its own message.
+    if (empty.getBoundingClientRect().top < 0) empty.scrollIntoView?.({ block: "center" });
   }
 }

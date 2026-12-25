@@ -4,7 +4,7 @@ import { CategoryForm } from "~/components/admin/CategoryForm";
 import { categoryFormOptionsQueryOptions, categoryQueryOptions } from "~/lib/api-query-options/categories";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { nullForAdminApiNotFound } from "~/lib/admin-api-error";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/categories/$categoryId/edit")({
@@ -19,8 +19,9 @@ export const Route = createFileRoute("/admin/categories/$categoryId/edit")({
         search: { trashed: true } as never,
       });
     }
+    return { name: category.name };
   },
-  head: () => pageHead("category"),
+  head: ({ loaderData }) => recordHead(loaderData?.name, "category"),
   errorComponent: RouteErrorComponent,
   component: EditCategoryPage,
 });

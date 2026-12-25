@@ -5,14 +5,17 @@ import {
   navigationPlacementsQueryOptions,
 } from "~/lib/api-query-options/online-store";
 import { RouteErrorComponent } from "~/lib/route-error";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 
 export const Route = createFileRoute("/admin/online-store/navigation/$menuId")({
-  loader: ({ context: { queryClient }, params }) => Promise.all([
-    queryClient.ensureQueryData(navigationMenuQueryOptions(params.menuId)),
-    queryClient.ensureQueryData(navigationPlacementsQueryOptions()),
-  ]),
-  head: () => pageHead("navigation"),
+  loader: async ({ context: { queryClient }, params }) => {
+    const [menu] = await Promise.all([
+      queryClient.ensureQueryData(navigationMenuQueryOptions(params.menuId)),
+      queryClient.ensureQueryData(navigationPlacementsQueryOptions()),
+    ]);
+    return { name: menu.name };
+  },
+  head: ({ loaderData }) => recordHead(loaderData?.name, "navigation"),
   component: MenuRoute,
   errorComponent: RouteErrorComponent,
 });

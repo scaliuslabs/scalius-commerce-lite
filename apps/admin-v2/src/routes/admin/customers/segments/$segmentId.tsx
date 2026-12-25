@@ -5,15 +5,15 @@ import { isCustomerSegmentId } from "~/components/admin/customers/customer-list-
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { customerSegmentQueryOptions } from "~/lib/api-query-options/customers";
 import { RouteErrorComponent } from "~/lib/route-error";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 
 export const Route = createFileRoute("/admin/customers/segments/$segmentId")({
-  loader: ({ context: { queryClient }, params }) => {
+  loader: async ({ context: { queryClient }, params }) => {
     // Only `seg_…` ids exist; anything else is a page that doesn't exist (no request).
     if (!isCustomerSegmentId(params.segmentId)) throw new AdminApiResponseError("Segment not found", 404);
-    return queryClient.ensureQueryData(customerSegmentQueryOptions(params.segmentId));
+    return { name: (await queryClient.ensureQueryData(customerSegmentQueryOptions(params.segmentId))).name };
   },
-  head: () => pageHead("segment"),
+  head: ({ loaderData }) => recordHead(loaderData?.name, "segment"),
   errorComponent: RouteErrorComponent,
   component: SegmentPage,
 });

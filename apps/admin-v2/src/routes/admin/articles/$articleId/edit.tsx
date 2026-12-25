@@ -5,7 +5,7 @@ import { pageQueryOptions } from "~/lib/api-query-options/pages";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { nullForAdminApiNotFound } from "~/lib/admin-api-error";
 import { toPageFormValues } from "~/lib/page-form-values";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 import { loadEditorRecord } from "~/lib/route-query-warming";
 
 export const Route = createFileRoute("/admin/articles/$articleId/edit")({
@@ -14,8 +14,9 @@ export const Route = createFileRoute("/admin/articles/$articleId/edit")({
     if (!data || data.contentType !== "article") {
       throw notFound();
     }
+    return { name: data.title };
   },
-  head: () => pageHead("blogPost"),
+  head: ({ loaderData }) => recordHead(loaderData?.name, "blogPost"),
   errorComponent: RouteErrorComponent,
   component: EditArticlePage,
 });
