@@ -7923,6 +7923,9 @@ export type AttributeSetResource = {
      */
     attributes: Array<{
         attributeId: string;
+        name: string;
+        valueType: 'text' | 'number' | 'boolean' | 'enum';
+        unit: string | null;
         /**
          * Its place within the set it comes from.
          */
@@ -54699,6 +54702,10 @@ export type GetApiV1AdminResourcesAttributesData = {
          */
         groupId?: string;
         /**
+         * Only attributes whose name or slug contains this text (any case).
+         */
+        search?: string;
+        /**
          * true lists trashed attributes instead.
          */
         trashed?: 'true' | 'false';
@@ -54994,6 +55001,10 @@ export type PatchApiV1AdminResourcesAttributesByIdData = {
         keySpec?: boolean;
         highlight?: boolean;
         facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
+        /**
+         * A text or enum attribute's whole list of values, in order: one it has (any case) stays the same value under the text sent, a new one is added, one left out is deleted. An enum value products have cannot be left out (409 `conflict`): merge it first with `attribute_values.delete`.
+         */
+        values?: Array<string>;
     };
     headers?: {
         /**
@@ -89287,927 +89298,6 @@ export type GetApiV1AdminAuthAccountSecurityResponses = {
 
 export type GetApiV1AdminAuthAccountSecurityResponse = GetApiV1AdminAuthAccountSecurityResponses[keyof GetApiV1AdminAuthAccountSecurityResponses];
 
-export type GetApiV1AdminAttributesGroupsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/attributes/groups';
-};
-
-export type GetApiV1AdminAttributesGroupsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminAttributesGroupsError = GetApiV1AdminAttributesGroupsErrors[keyof GetApiV1AdminAttributesGroupsErrors];
-
-export type GetApiV1AdminAttributesGroupsResponses = {
-    /**
-     * Attribute groups
-     */
-    200: {
-        success: true;
-        data: {
-            groups: Array<{
-                id: string;
-                name: string;
-                sortOrder: number;
-                createdAt: string | number;
-                updatedAt: string | number;
-                attributeCount: number;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminAttributesGroupsResponse = GetApiV1AdminAttributesGroupsResponses[keyof GetApiV1AdminAttributesGroupsResponses];
-
-export type PostApiV1AdminAttributesGroupsData = {
-    body: {
-        name: string;
-        sortOrder?: number;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/attributes/groups';
-};
-
-export type PostApiV1AdminAttributesGroupsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminAttributesGroupsError = PostApiV1AdminAttributesGroupsErrors[keyof PostApiV1AdminAttributesGroupsErrors];
-
-export type PostApiV1AdminAttributesGroupsResponses = {
-    /**
-     * Group created
-     */
-    201: {
-        success: true;
-        data: {
-            group: {
-                id: string;
-                name: string;
-                sortOrder: number;
-                createdAt: string | number;
-                updatedAt: string | number;
-                attributeCount: number;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminAttributesGroupsResponse = PostApiV1AdminAttributesGroupsResponses[keyof PostApiV1AdminAttributesGroupsResponses];
-
-export type PutApiV1AdminAttributesGroupsOrderData = {
-    body: {
-        items: Array<{
-            groupId: string;
-            sortOrder: number;
-        }>;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/attributes/groups/order';
-};
-
-export type PutApiV1AdminAttributesGroupsOrderErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PutApiV1AdminAttributesGroupsOrderError = PutApiV1AdminAttributesGroupsOrderErrors[keyof PutApiV1AdminAttributesGroupsOrderErrors];
-
-export type PutApiV1AdminAttributesGroupsOrderResponses = {
-    /**
-     * Groups reordered
-     */
-    200: {
-        success: true;
-        data: {
-            groups: Array<{
-                id: string;
-                name: string;
-                sortOrder: number;
-                createdAt: string | number;
-                updatedAt: string | number;
-                attributeCount: number;
-            }>;
-        };
-    };
-};
-
-export type PutApiV1AdminAttributesGroupsOrderResponse = PutApiV1AdminAttributesGroupsOrderResponses[keyof PutApiV1AdminAttributesGroupsOrderResponses];
-
-export type DeleteApiV1AdminAttributesGroupsByGroupIdData = {
-    body?: never;
-    path: {
-        groupId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/groups/{groupId}';
-};
-
-export type DeleteApiV1AdminAttributesGroupsByGroupIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type DeleteApiV1AdminAttributesGroupsByGroupIdError = DeleteApiV1AdminAttributesGroupsByGroupIdErrors[keyof DeleteApiV1AdminAttributesGroupsByGroupIdErrors];
-
-export type DeleteApiV1AdminAttributesGroupsByGroupIdResponses = {
-    /**
-     * No content
-     */
-    204: void;
-};
-
-export type DeleteApiV1AdminAttributesGroupsByGroupIdResponse = DeleteApiV1AdminAttributesGroupsByGroupIdResponses[keyof DeleteApiV1AdminAttributesGroupsByGroupIdResponses];
-
-export type PatchApiV1AdminAttributesGroupsByGroupIdData = {
-    body: {
-        name?: string;
-        sortOrder?: number;
-    };
-    path: {
-        groupId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/groups/{groupId}';
-};
-
-export type PatchApiV1AdminAttributesGroupsByGroupIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PatchApiV1AdminAttributesGroupsByGroupIdError = PatchApiV1AdminAttributesGroupsByGroupIdErrors[keyof PatchApiV1AdminAttributesGroupsByGroupIdErrors];
-
-export type PatchApiV1AdminAttributesGroupsByGroupIdResponses = {
-    /**
-     * Group updated
-     */
-    200: {
-        success: true;
-        data: {
-            group: {
-                id: string;
-                name: string;
-                sortOrder: number;
-                createdAt: string | number;
-                updatedAt: string | number;
-            };
-        };
-    };
-};
-
-export type PatchApiV1AdminAttributesGroupsByGroupIdResponse = PatchApiV1AdminAttributesGroupsByGroupIdResponses[keyof PatchApiV1AdminAttributesGroupsByGroupIdResponses];
-
-export type GetApiV1AdminAttributesCategorySetsByCategoryIdData = {
-    body?: never;
-    path: {
-        categoryId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/category-sets/{categoryId}';
-};
-
-export type GetApiV1AdminAttributesCategorySetsByCategoryIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminAttributesCategorySetsByCategoryIdError = GetApiV1AdminAttributesCategorySetsByCategoryIdErrors[keyof GetApiV1AdminAttributesCategorySetsByCategoryIdErrors];
-
-export type GetApiV1AdminAttributesCategorySetsByCategoryIdResponses = {
-    /**
-     * Effective attribute set
-     */
-    200: {
-        success: true;
-        data: {
-            categoryId: string;
-            attributes: Array<{
-                attributeId: string;
-                name: string;
-                slug: string;
-                valueType: 'text' | 'number' | 'boolean' | 'enum';
-                unit: string | null;
-                facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
-                filterable: boolean;
-                keySpec: boolean;
-                highlight: boolean;
-                groupId: string | null;
-                sortOrder: number;
-                orderKey: number;
-                inheritedFromCategoryId: string | null;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminAttributesCategorySetsByCategoryIdResponse = GetApiV1AdminAttributesCategorySetsByCategoryIdResponses[keyof GetApiV1AdminAttributesCategorySetsByCategoryIdResponses];
-
-export type PutApiV1AdminAttributesCategorySetsByCategoryIdData = {
-    body: {
-        attributes: Array<{
-            attributeId: string;
-            sortOrder?: number;
-        }>;
-    };
-    path: {
-        categoryId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/category-sets/{categoryId}';
-};
-
-export type PutApiV1AdminAttributesCategorySetsByCategoryIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PutApiV1AdminAttributesCategorySetsByCategoryIdError = PutApiV1AdminAttributesCategorySetsByCategoryIdErrors[keyof PutApiV1AdminAttributesCategorySetsByCategoryIdErrors];
-
-export type PutApiV1AdminAttributesCategorySetsByCategoryIdResponses = {
-    /**
-     * Attribute set replaced
-     */
-    200: {
-        success: true;
-        data: {
-            categoryId: string;
-            attributes: Array<{
-                attributeId: string;
-                name: string;
-                slug: string;
-                valueType: 'text' | 'number' | 'boolean' | 'enum';
-                unit: string | null;
-                facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
-                filterable: boolean;
-                keySpec: boolean;
-                highlight: boolean;
-                groupId: string | null;
-                sortOrder: number;
-                orderKey: number;
-                inheritedFromCategoryId: string | null;
-            }>;
-        };
-    };
-};
-
-export type PutApiV1AdminAttributesCategorySetsByCategoryIdResponse = PutApiV1AdminAttributesCategorySetsByCategoryIdResponses[keyof PutApiV1AdminAttributesCategorySetsByCategoryIdResponses];
-
-export type GetApiV1AdminAttributesByIdNormalizedValuesData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: {
-        search?: string;
-        page?: number;
-        limit?: number;
-    };
-    url: '/api/v1/admin/attributes/{id}/normalized-values';
-};
-
-export type GetApiV1AdminAttributesByIdNormalizedValuesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminAttributesByIdNormalizedValuesError = GetApiV1AdminAttributesByIdNormalizedValuesErrors[keyof GetApiV1AdminAttributesByIdNormalizedValuesErrors];
-
-export type GetApiV1AdminAttributesByIdNormalizedValuesResponses = {
-    /**
-     * Attribute values
-     */
-    200: {
-        success: true;
-        data: {
-            attributeId: string;
-            attributeName: string;
-            valueType: 'text' | 'number' | 'boolean' | 'enum';
-            values: Array<{
-                id: string;
-                value: string;
-                normalizedValue: string;
-                sortOrder: number;
-                swatchHex: string | null;
-                productCount: number;
-                createdAt: string | number;
-                updatedAt: string | number;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-            totalPages: number;
-        };
-    };
-};
-
-export type GetApiV1AdminAttributesByIdNormalizedValuesResponse = GetApiV1AdminAttributesByIdNormalizedValuesResponses[keyof GetApiV1AdminAttributesByIdNormalizedValuesResponses];
-
-export type PostApiV1AdminAttributesByIdNormalizedValuesData = {
-    body: {
-        value: string;
-        swatchHex?: string | null;
-        sortOrder?: number;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/{id}/normalized-values';
-};
-
-export type PostApiV1AdminAttributesByIdNormalizedValuesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminAttributesByIdNormalizedValuesError = PostApiV1AdminAttributesByIdNormalizedValuesErrors[keyof PostApiV1AdminAttributesByIdNormalizedValuesErrors];
-
-export type PostApiV1AdminAttributesByIdNormalizedValuesResponses = {
-    /**
-     * Value created
-     */
-    201: {
-        success: true;
-        data: {
-            value: {
-                id: string;
-                value: string;
-                normalizedValue: string;
-                sortOrder: number;
-                swatchHex: string | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminAttributesByIdNormalizedValuesResponse = PostApiV1AdminAttributesByIdNormalizedValuesResponses[keyof PostApiV1AdminAttributesByIdNormalizedValuesResponses];
-
-export type PutApiV1AdminAttributesByIdNormalizedValuesOrderData = {
-    body: {
-        items: Array<{
-            valueId: string;
-            sortOrder: number;
-        }>;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/{id}/normalized-values/order';
-};
-
-export type PutApiV1AdminAttributesByIdNormalizedValuesOrderErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PutApiV1AdminAttributesByIdNormalizedValuesOrderError = PutApiV1AdminAttributesByIdNormalizedValuesOrderErrors[keyof PutApiV1AdminAttributesByIdNormalizedValuesOrderErrors];
-
-export type PutApiV1AdminAttributesByIdNormalizedValuesOrderResponses = {
-    /**
-     * Values reordered
-     */
-    200: {
-        success: true;
-        data: {
-            updated: number;
-            productsRefreshed: number;
-        };
-    };
-};
-
-export type PutApiV1AdminAttributesByIdNormalizedValuesOrderResponse = PutApiV1AdminAttributesByIdNormalizedValuesOrderResponses[keyof PutApiV1AdminAttributesByIdNormalizedValuesOrderResponses];
-
-export type DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdData = {
-    body?: never;
-    path: {
-        id: string;
-        valueId: string;
-    };
-    query?: {
-        mergeIntoValueId?: string;
-    };
-    url: '/api/v1/admin/attributes/{id}/normalized-values/{valueId}';
-};
-
-export type DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdError = DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdErrors[keyof DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdErrors];
-
-export type DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdResponses = {
-    /**
-     * Value deleted
-     */
-    200: {
-        success: true;
-        data: {
-            deleted: true;
-            productsMerged: number;
-        };
-    };
-};
-
-export type DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdResponse = DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdResponses[keyof DeleteApiV1AdminAttributesByIdNormalizedValuesByValueIdResponses];
-
-export type PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdData = {
-    body: {
-        value?: string;
-        swatchHex?: string | null;
-        sortOrder?: number;
-    };
-    path: {
-        id: string;
-        valueId: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/{id}/normalized-values/{valueId}';
-};
-
-export type PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdError = PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdErrors[keyof PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdErrors];
-
-export type PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdResponses = {
-    /**
-     * Value updated
-     */
-    200: {
-        success: true;
-        data: {
-            value: {
-                id: string;
-                value: string;
-                normalizedValue: string;
-                sortOrder: number;
-                swatchHex: string | null;
-            };
-            productsUpdated: number;
-        };
-    };
-};
-
-export type PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdResponse = PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdResponses[keyof PatchApiV1AdminAttributesByIdNormalizedValuesByValueIdResponses];
-
-export type PostApiV1AdminAttributesByIdConvertTypeData = {
-    body: {
-        valueType: 'text' | 'number' | 'boolean' | 'enum';
-        facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
-        unit?: string | null;
-        dryRun?: boolean;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/{id}/convert-type';
-};
-
-export type PostApiV1AdminAttributesByIdConvertTypeErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminAttributesByIdConvertTypeError = PostApiV1AdminAttributesByIdConvertTypeErrors[keyof PostApiV1AdminAttributesByIdConvertTypeErrors];
-
-export type PostApiV1AdminAttributesByIdConvertTypeResponses = {
-    /**
-     * Conversion preview or result
-     */
-    200: {
-        success: true;
-        data: {
-            attributeId: string;
-            fromType: 'text' | 'number' | 'boolean' | 'enum';
-            valueType: 'text' | 'number' | 'boolean' | 'enum';
-            facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
-            unit: string | null;
-            dryRun: boolean;
-            rows: number;
-            distinctValues: number;
-            newValues: number;
-            unconvertibleCount: number;
-            unconvertibleSamples: Array<string>;
-            converted: number;
-            skipped: number;
-            skippedSamples: Array<string>;
-            changed: boolean;
-        };
-    };
-};
-
-export type PostApiV1AdminAttributesByIdConvertTypeResponse = PostApiV1AdminAttributesByIdConvertTypeResponses[keyof PostApiV1AdminAttributesByIdConvertTypeResponses];
-
 export type GetApiV1AdminAttributesData = {
     body?: never;
     path?: never;
@@ -90290,6 +89380,7 @@ export type GetApiV1AdminAttributesResponses = {
                 updatedAt: string | number;
                 deletedAt: NullableTimestamp;
                 valueCount: number;
+                revision: number;
                 groupId: string | null;
                 valueType: 'text' | 'number' | 'boolean' | 'enum';
                 unit: string | null;
@@ -90309,316 +89400,6 @@ export type GetApiV1AdminAttributesResponses = {
 };
 
 export type GetApiV1AdminAttributesResponse = GetApiV1AdminAttributesResponses[keyof GetApiV1AdminAttributesResponses];
-
-export type PostApiV1AdminAttributesData = {
-    body: {
-        name: string;
-        /**
-         * Omit to derive the handle from the name; a taken one gets a -2, -3… suffix.
-         */
-        slug?: string;
-        filterable?: boolean;
-        options?: Array<string>;
-        valueType?: 'text' | 'number' | 'boolean' | 'enum';
-        groupId?: string | null;
-        unit?: string | null;
-        sortOrder?: number;
-        keySpec?: boolean;
-        highlight?: boolean;
-        facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/attributes';
-};
-
-export type PostApiV1AdminAttributesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminAttributesError = PostApiV1AdminAttributesErrors[keyof PostApiV1AdminAttributesErrors];
-
-export type PostApiV1AdminAttributesResponses = {
-    /**
-     * Attribute created
-     */
-    201: {
-        success: true;
-        data: {
-            attribute: {
-                id: string;
-                name: string;
-                slug: string;
-                filterable: boolean;
-                groupId: string | null;
-                valueType: 'text' | 'number' | 'boolean' | 'enum';
-                unit: string | null;
-                sortOrder: number;
-                keySpec: boolean;
-                highlight: boolean;
-                facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminAttributesResponse = PostApiV1AdminAttributesResponses[keyof PostApiV1AdminAttributesResponses];
-
-export type GetApiV1AdminAttributesSummariesData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-        sort?: 'name' | 'slug' | 'filterable' | 'createdAt' | 'updatedAt' | 'sortOrder';
-        order?: 'asc' | 'desc';
-        ids?: string;
-        trashed?: 'true' | 'false';
-    };
-    url: '/api/v1/admin/attributes/summaries';
-};
-
-export type GetApiV1AdminAttributesSummariesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminAttributesSummariesError = GetApiV1AdminAttributesSummariesErrors[keyof GetApiV1AdminAttributesSummariesErrors];
-
-export type GetApiV1AdminAttributesSummariesResponses = {
-    /**
-     * Bounded attribute summaries with pagination
-     */
-    200: {
-        success: true;
-        data: {
-            attributes: Array<{
-                id: string;
-                name: string;
-                slug: string;
-                filterable: boolean;
-                groupId: string | null;
-                valueType: 'text' | 'number' | 'boolean' | 'enum';
-                unit: string | null;
-                sortOrder: number;
-                keySpec: boolean;
-                highlight: boolean;
-                facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
-                deletedAt: string | number | null;
-            }>;
-            pagination: {
-                page: number;
-                limit: number;
-                total: number;
-                totalPages: number;
-            };
-        };
-    };
-};
-
-export type GetApiV1AdminAttributesSummariesResponse = GetApiV1AdminAttributesSummariesResponses[keyof GetApiV1AdminAttributesSummariesResponses];
-
-export type DeleteApiV1AdminAttributesByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/{id}';
-};
-
-export type DeleteApiV1AdminAttributesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type DeleteApiV1AdminAttributesByIdError = DeleteApiV1AdminAttributesByIdErrors[keyof DeleteApiV1AdminAttributesByIdErrors];
-
-export type DeleteApiV1AdminAttributesByIdResponses = {
-    /**
-     * No content
-     */
-    204: void;
-};
-
-export type DeleteApiV1AdminAttributesByIdResponse = DeleteApiV1AdminAttributesByIdResponses[keyof DeleteApiV1AdminAttributesByIdResponses];
-
-export type PutApiV1AdminAttributesByIdData = {
-    body: {
-        name?: string;
-        slug?: string;
-        filterable?: boolean;
-        options?: Array<string> | null;
-        groupId?: string | null;
-        unit?: string | null;
-        sortOrder?: number;
-        keySpec?: boolean;
-        highlight?: boolean;
-        facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/{id}';
-};
-
-export type PutApiV1AdminAttributesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PutApiV1AdminAttributesByIdError = PutApiV1AdminAttributesByIdErrors[keyof PutApiV1AdminAttributesByIdErrors];
-
-export type PutApiV1AdminAttributesByIdResponses = {
-    /**
-     * Attribute updated
-     */
-    200: {
-        success: true;
-        data: {
-            attribute: {
-                id: string;
-                name: string;
-                slug: string;
-                filterable: boolean;
-                groupId: string | null;
-                valueType: 'text' | 'number' | 'boolean' | 'enum';
-                unit: string | null;
-                sortOrder: number;
-                keySpec: boolean;
-                highlight: boolean;
-                facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminAttributesByIdResponse = PutApiV1AdminAttributesByIdResponses[keyof PutApiV1AdminAttributesByIdResponses];
 
 export type DeleteApiV1AdminAttributesByIdPermanentData = {
     body?: never;
@@ -90784,62 +89565,6 @@ export type PostApiV1AdminAttributesBulkRestoreResponses = {
 
 export type PostApiV1AdminAttributesBulkRestoreResponse = PostApiV1AdminAttributesBulkRestoreResponses[keyof PostApiV1AdminAttributesBulkRestoreResponses];
 
-export type PostApiV1AdminAttributesByIdRestoreData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/{id}/restore';
-};
-
-export type PostApiV1AdminAttributesByIdRestoreErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminAttributesByIdRestoreError = PostApiV1AdminAttributesByIdRestoreErrors[keyof PostApiV1AdminAttributesByIdRestoreErrors];
-
-export type PostApiV1AdminAttributesByIdRestoreResponses = {
-    /**
-     * Attribute restored
-     */
-    200: {
-        success: true;
-        data: {
-            message: string;
-        };
-    };
-};
-
-export type PostApiV1AdminAttributesByIdRestoreResponse = PostApiV1AdminAttributesByIdRestoreResponses[keyof PostApiV1AdminAttributesByIdRestoreResponses];
-
 export type DeleteApiV1AdminAttributesByIdValuesData = {
     body: {
         value: string;
@@ -90987,75 +89712,6 @@ export type GetApiV1AdminAttributesByIdValuesResponses = {
 
 export type GetApiV1AdminAttributesByIdValuesResponse = GetApiV1AdminAttributesByIdValuesResponses[keyof GetApiV1AdminAttributesByIdValuesResponses];
 
-export type PostApiV1AdminAttributesByIdValuesData = {
-    body: {
-        value: string;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/attributes/{id}/values';
-};
-
-export type PostApiV1AdminAttributesByIdValuesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminAttributesByIdValuesError = PostApiV1AdminAttributesByIdValuesErrors[keyof PostApiV1AdminAttributesByIdValuesErrors];
-
-export type PostApiV1AdminAttributesByIdValuesResponses = {
-    /**
-     * Value added
-     */
-    200: {
-        success: true;
-        data: {
-            [key: string]: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminAttributesByIdValuesResponse = PostApiV1AdminAttributesByIdValuesResponses[keyof PostApiV1AdminAttributesByIdValuesResponses];
-
 export type PutApiV1AdminAttributesByIdValuesData = {
     body: {
         oldValue: string;
@@ -91125,6 +89781,220 @@ export type PutApiV1AdminAttributesByIdValuesResponses = {
 };
 
 export type PutApiV1AdminAttributesByIdValuesResponse = PutApiV1AdminAttributesByIdValuesResponses[keyof PutApiV1AdminAttributesByIdValuesResponses];
+
+export type GetApiV1AdminAttributesGroupsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/attributes/groups';
+};
+
+export type GetApiV1AdminAttributesGroupsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminAttributesGroupsError = GetApiV1AdminAttributesGroupsErrors[keyof GetApiV1AdminAttributesGroupsErrors];
+
+export type GetApiV1AdminAttributesGroupsResponses = {
+    /**
+     * Attribute groups
+     */
+    200: {
+        success: true;
+        data: {
+            groups: Array<{
+                id: string;
+                name: string;
+                sortOrder: number;
+                createdAt: string | number;
+                updatedAt: string | number;
+                revision: number;
+                attributeCount: number;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminAttributesGroupsResponse = GetApiV1AdminAttributesGroupsResponses[keyof GetApiV1AdminAttributesGroupsResponses];
+
+export type PutApiV1AdminAttributesGroupsOrderData = {
+    body: {
+        items: Array<{
+            groupId: string;
+            sortOrder: number;
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/attributes/groups/order';
+};
+
+export type PutApiV1AdminAttributesGroupsOrderErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PutApiV1AdminAttributesGroupsOrderError = PutApiV1AdminAttributesGroupsOrderErrors[keyof PutApiV1AdminAttributesGroupsOrderErrors];
+
+export type PutApiV1AdminAttributesGroupsOrderResponses = {
+    /**
+     * Groups reordered
+     */
+    200: {
+        success: true;
+        data: {
+            groups: Array<{
+                id: string;
+                name: string;
+                sortOrder: number;
+                createdAt: string | number;
+                updatedAt: string | number;
+                revision: number;
+                attributeCount: number;
+            }>;
+        };
+    };
+};
+
+export type PutApiV1AdminAttributesGroupsOrderResponse = PutApiV1AdminAttributesGroupsOrderResponses[keyof PutApiV1AdminAttributesGroupsOrderResponses];
+
+export type PostApiV1AdminAttributesByIdConvertTypeData = {
+    body: {
+        valueType: 'text' | 'number' | 'boolean' | 'enum';
+        facetDisplay?: 'checkbox' | 'range' | 'swatch' | 'search_list';
+        unit?: string | null;
+        dryRun?: boolean;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/attributes/{id}/convert-type';
+};
+
+export type PostApiV1AdminAttributesByIdConvertTypeErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminAttributesByIdConvertTypeError = PostApiV1AdminAttributesByIdConvertTypeErrors[keyof PostApiV1AdminAttributesByIdConvertTypeErrors];
+
+export type PostApiV1AdminAttributesByIdConvertTypeResponses = {
+    /**
+     * Conversion preview or result
+     */
+    200: {
+        success: true;
+        data: {
+            attributeId: string;
+            fromType: 'text' | 'number' | 'boolean' | 'enum';
+            valueType: 'text' | 'number' | 'boolean' | 'enum';
+            facetDisplay: 'checkbox' | 'range' | 'swatch' | 'search_list';
+            unit: string | null;
+            dryRun: boolean;
+            rows: number;
+            distinctValues: number;
+            newValues: number;
+            unconvertibleCount: number;
+            unconvertibleSamples: Array<string>;
+            converted: number;
+            skipped: number;
+            skippedSamples: Array<string>;
+            changed: boolean;
+        };
+    };
+};
+
+export type PostApiV1AdminAttributesByIdConvertTypeResponse = PostApiV1AdminAttributesByIdConvertTypeResponses[keyof PostApiV1AdminAttributesByIdConvertTypeResponses];
 
 export type PostApiV1AdminCatalogProjectionsRebuildData = {
     body: {
