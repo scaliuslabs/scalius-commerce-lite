@@ -9,7 +9,7 @@ import {
   putApiV1AdminCollectionsById,
 } from "@scalius/api-client/sdk";
 import { FormContainer } from "~/components/admin/shared/FormContainer";
-import { RecordSearchListing } from "~/components/admin/shared/record-fields";
+import { RecordSearchListing } from "~/components/admin/search-listing/RecordSearchListing";
 import { SaveConflict, SaveNotCompleted } from "~/components/admin/shared/SaveBar";
 import { copyValues, rebaseForm } from "~/components/admin/shared/use-form-save-bar";
 import { normalizeCollectionConfig } from "@scalius/core/modules/collections/browser";
