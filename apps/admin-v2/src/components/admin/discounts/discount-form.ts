@@ -12,6 +12,7 @@ import type { DiscountMessageKey } from "~/i18n/discounts";
 import type { DiscountInput, DiscountRecord, DiscountUpdateInput } from "~/lib/api-query-options/discounts";
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import type { DiscountType } from "./discount-kinds";
+import { PROMOTION_BUY_LIMIT_FIELDS, PROMOTION_LIMIT_FIELDS } from "@scalius/core/modules/promotions/browser";
 
 export type DiscountClass = "product" | "order" | "shipping";
 export type ScopeKind = "products" | "collections";
@@ -401,7 +402,7 @@ function scopeConfig(scope: Scope) {
 }
 
 /** API rule for a valid draft (call `validateDraft` first). */
-export function draftToInput(draft: DiscountDraft, currencyCode: string): Omit<DiscountUpdateInput, "expectedRevision"> {
+export function draftToInput(draft: DiscountDraft, currencyCode: string): DiscountInput {
   const currency = currencyCode.toUpperCase();
   const code = draft.code.trim().toUpperCase();
   const value = () => draft.valueKind === "percentage"
@@ -482,6 +483,29 @@ export function draftToInput(draft: DiscountDraft, currencyCode: string): Omit<D
     conditions,
     effects,
     customerSegmentIds: draft.eligibility === "segments" ? draft.customerSegmentIds : "all",
+  };
+}
+
+/** A condition or effect with every limit it could have: null for each the form does not set, so a switched-off one is taken off. */
+function withEveryLimit<Part extends { kind: keyof typeof PROMOTION_LIMIT_FIELDS; config: object }>(part: Part): Part {
+  const none = (fields: readonly string[]) => Object.fromEntries(fields.map((field) => [field, null]));
+  const config = { ...none(PROMOTION_LIMIT_FIELDS[part.kind]), ...part.config };
+  const { buy } = part.config as { buy?: object | null };
+  return { ...part, config: { ...config, ...(buy ? { buy: { ...none(PROMOTION_BUY_LIMIT_FIELDS), ...buy } } : {}) } };
+}
+
+/**
+ * What an edit sends. Its lists replace the stored ones, so each condition
+ * and effect says every limit. The codes go only when the code or the method
+ * changed: the form shows the first code of a discount that can hold thousands.
+ */
+export function editInput(input: DiscountInput, draft: DiscountDraft, saved: DiscountDraft): Omit<DiscountUpdateInput, "expectedRevision"> {
+  const { codes, conditions, effects, ...rest } = input;
+  return {
+    ...rest,
+    conditions: conditions?.map(withEveryLimit),
+    effects: effects.map(withEveryLimit),
+    ...(draft.method !== saved.method || draft.code !== saved.code ? { codes } : {}),
   };
 }
 

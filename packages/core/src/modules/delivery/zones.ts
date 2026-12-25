@@ -22,6 +22,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { deps } from "../../cache-deps";
 import { inJsonArray } from "../../utils/in-json-array";
+import { leftOutLimit, leftOutLimitMessage } from "../../utils/list-limits";
 import { matchAdminArea } from "@scalius/shared/address";
 import { addressRulesFor } from "@scalius/shared/address-metadata";
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/shared/markets";
@@ -1124,6 +1125,59 @@ async function rethrowZoneRevisionGuard(db: Database, id: string, expectedRevisi
     throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, latest?.revision ?? 0);
 }
 
+/**
+ * The edit with the places it leaves out as they are stored: only an empty
+ * list takes them away, and a country the zone serves in part is served whole
+ * only when the region says so (`adminArea` or `postalPrefix` null).
+ */
+async function withStoredDestinations(db: Database, id: string, input: DeliveryZoneInput): Promise<DeliveryZoneInput> {
+    const [regions, locations] = await db.batch([
+        db.select({
+            countryCode: deliveryZoneRegions.countryCode,
+            adminArea: deliveryZoneRegions.adminArea,
+            postalPrefix: deliveryZoneRegions.postalPrefix,
+        }).from(deliveryZoneRegions).where(eq(deliveryZoneRegions.zoneId, id)),
+        db.select({ id: deliveryZoneLocations.locationId }).from(deliveryZoneLocations).where(eq(deliveryZoneLocations.zoneId, id)),
+    ]);
+    const parts = (list: readonly DeliveryZoneRegionInput[]) => list.map(({ countryCode, adminArea, postalPrefix }) => ({
+        countryCode: countryCode.trim().toUpperCase(),
+        part: adminArea === undefined && postalPrefix === undefined ? undefined : adminArea || postalPrefix || null,
+    }));
+    const whole = leftOutLimit(parts(regions), parts(input.regions ?? []), (region) => String(region.countryCode), () => ["part"]);
+    if (whole) {
+        const country = parts(input.regions!)[whole.index]!.countryCode;
+        const field = regions.some((region) => region.countryCode === country && region.adminArea) ? "adminArea" : "postalPrefix";
+        const message = leftOutLimitMessage(field);
+        throw new ValidationError(message, { issues: [{ path: ["regions", whole.index, field], message }] });
+    }
+    return { ...input, regions: input.regions ?? regions, locationIds: input.locationIds ?? locations.map((row) => row.id) };
+}
+
+/** The sent rates, each kept one (`id`) with the fields it leaves out as they are stored; a flat rate has no service or fallback. */
+async function withStoredRates(db: Database, zoneId: string | null, rates: readonly DeliveryRateInput[], currency: StoreCurrency): Promise<DeliveryRateInput[]> {
+    if (!rates.some((rate) => rate.id)) return [...rates];
+    const stored = new Map((await db.select().from(shippingMethods).where(and(rateScope(zoneId), isNull(shippingMethods.deletedAt))))
+        .map((row) => [row.id, row]));
+    const major = (minor: number | null) => (minor === null ? null : fromMinor(minor, currency.decimalPlaces));
+    return rates.map((rate) => {
+        const kept = rate.id ? stored.get(rate.id) : undefined;
+        if (!kept) return rate;
+        const rateSource = rate.rateSource ?? kept.rateSource;
+        const quoted = rateSource !== "flat";
+        return {
+            ...rate,
+            rateSource,
+            freeOver: rate.freeOver !== undefined ? rate.freeOver : major(kept.freeOverMinor),
+            rateService: rate.rateService !== undefined ? rate.rateService : quoted ? kept.rateService : null,
+            fallbackFee: rate.fallbackFee !== undefined ? rate.fallbackFee : quoted ? major(kept.fallbackFeeMinor) : null,
+            description: rate.description !== undefined ? rate.description : kept.description,
+            pickupAddress: rate.pickupAddress !== undefined ? rate.pickupAddress : kept.pickupAddress,
+            pickupHours: rate.pickupHours !== undefined ? rate.pickupHours : kept.pickupHours,
+        };
+    });
+}
+
+/** Replaces a zone's name and rates against the revision read (a kept rate keeps the fields it leaves out); its regions and areas too when the edit sends them. */
 export async function updateDeliveryZone(
     db: Database,
     id: string,
@@ -1132,7 +1186,10 @@ export async function updateDeliveryZone(
     currency: StoreCurrency,
 ): Promise<{ id: string; revision: number }> {
     await assertZoneRevision(db, id, expectedRevision);
-    const zone = parseZone(input, currency);
+    const zone = parseZone({
+        ...await withStoredDestinations(db, id, input),
+        rates: await withStoredRates(db, id, input.rates, currency),
+    }, currency);
     const currentRateIds = await liveRateIds(db, id);
     assertKnownRateIds(zone.rates, currentRateIds);
     await assertLocationsAssignable(db, id, zone.locationIds);
@@ -1229,7 +1286,7 @@ export async function updatePickupRates(
     currency: StoreCurrency,
 ): Promise<{ revision: number }> {
     const issues: Issue[] = [];
-    const parsed = parseRates(rates, currency, issues, "pickup");
+    const parsed = parseRates(await withStoredRates(db, null, rates, currency), currency, issues, "pickup");
     throwIssues(issues);
     const currentRateIds = await liveRateIds(db, null);
     assertKnownRateIds(parsed, currentRateIds);

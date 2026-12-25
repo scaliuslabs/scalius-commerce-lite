@@ -25,15 +25,16 @@ import { resourceMessages } from "~/i18n/resource";
 import { translationsMessages } from "~/i18n/translations";
 import { useDebounce } from "~/hooks/use-debounce";
 import { marketsQueryOptions } from "~/lib/api-query-options/markets";
+import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import {
   TRANSLATION_EDITOR_TYPES,
-  storeLanguagesQueryOptions,
   translationResourcesQueryOptions,
   type TranslationEditorType,
 } from "~/lib/api-query-options/translations";
 import { isTranslationEditorType, type TranslationsSearch } from "~/lib/translation-types";
 import { cn } from "@scalius/shared/utils";
-import { STATUS_BADGE, TYPE_LABEL_KEYS, languageName, translationNavigationKeepsDraft } from "./translation-form";
+import { languageName } from "~/lib/language-name";
+import { STATUS_BADGE, TYPE_LABEL_KEYS, translationNavigationKeepsDraft } from "./translation-form";
 import { SaveBarProvider } from "~/components/admin/shared/SaveBar";
 import { canEditTranslations, readableTranslationTypes } from "./translation-permissions";
 import { AdminApiResponseError } from "~/lib/admin-api-error";

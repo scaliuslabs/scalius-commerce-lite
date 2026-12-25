@@ -34,6 +34,15 @@ export { mediaPreview, moveAt, removeAt, replaceAt, useMediaPreviews, type Media
  * or browsed, written in its canonical form when the field is left. Text
  * that is not a usable link stays as typed and is marked.
  */
+/** A collection's address holds its id, which says nothing: its name is said under the link. */
+function LinkedCollection({ link }: { link: string }) {
+  const t = useMessages(onlineStoreMessages);
+  const collectionId = /^\/collections\/([A-Za-z0-9_-]+)$/.exec(link)?.[1];
+  const { data } = useQuery({ ...collectionsByIdsQueryOptions(collectionId ? [collectionId] : []), enabled: collectionId !== undefined });
+  const name = data?.collections.find((collection) => collection.id === collectionId)?.name;
+  return name ? <p className="text-body text-muted-foreground">{t("linkOpens", { name })}</p> : null;
+}
+
 export function LinkField({ id, label, help, value, onChange, error, nullable = true, optional = false }: {
   id: string;
   label: ReactNode;
@@ -101,6 +110,7 @@ export function LinkField({ id, label, help, value, onChange, error, nullable = 
       ) : help ? (
         <p id={`${id}-note`} className="text-body text-muted-foreground">{help}</p>
       ) : null}
+      {shown ? null : <LinkedCollection link={text} />}
     </Field>
   );
 }
