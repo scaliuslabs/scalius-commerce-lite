@@ -26,6 +26,8 @@
  * call more: the two purges of app deliveries go in one).
  *
  * Small capacity order-refund-subscribers-1 50 -> 52 rows read, the top of the range its drain order gives.
+ * Then 52 -> 53, and -3 72 -> 73 (2026-12-26): no read is new. The two runs of one case take 50 and 53: the drain now meets
+ * two deliveries that carry the order (4 rows each) where it met the refund's (1 row) as one of them.
  *
  * Discount code uses (2026-12-25): the nightly check compares each code's count with its uses, one scan of each
  * table in a statement it already ran: cron-nightly 35 -> 37 full scans, no call, statement or row more in this store.
@@ -634,9 +636,9 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-subscribers-3": { d1Calls: 25, d1Statements: 77, externalFetches: 2, rowsWritten: 72, rowsRead: 77, fullScans: 19 },
     "order-3-line-commit-subscribers-8": { d1Calls: 23, d1Statements: 76, externalFetches: 2, rowsWritten: 82, rowsRead: 97, fullScans: 19 },
     "order-status-change-subscribers-1": { d1Calls: 23, d1Statements: 42, externalFetches: 1, rowsWritten: 15, rowsRead: 37, fullScans: 0 },
-    "order-refund-subscribers-1": { d1Calls: 35, d1Statements: 64, externalFetches: 2, rowsWritten: 51, rowsRead: 52, fullScans: 2 },
+    "order-refund-subscribers-1": { d1Calls: 35, d1Statements: 64, externalFetches: 2, rowsWritten: 51, rowsRead: 53, fullScans: 2 },
     "order-status-change-subscribers-3": { d1Calls: 26, d1Statements: 47, externalFetches: 2, rowsWritten: 20, rowsRead: 44, fullScans: 0 },
-    "order-refund-subscribers-3": { d1Calls: 34, d1Statements: 62, externalFetches: 2, rowsWritten: 63, rowsRead: 72, fullScans: 2 },
+    "order-refund-subscribers-3": { d1Calls: 34, d1Statements: 62, externalFetches: 2, rowsWritten: 63, rowsRead: 73, fullScans: 2 },
     "order-3-line-commit-app-subscriber": { d1Calls: 22, d1Statements: 73, externalFetches: 0, rowsWritten: 61, rowsRead: 62, fullScans: 19 },
     "order-cancel-stock-subscribers-0": { d1Calls: 20, d1Statements: 51, externalFetches: 0, rowsWritten: 22, rowsRead: 45, fullScans: 5 },
     "order-full-refund-cancel-subscribers-0": { d1Calls: 25, d1Statements: 61, externalFetches: 0, rowsWritten: 32, rowsRead: 46, fullScans: 4 },
