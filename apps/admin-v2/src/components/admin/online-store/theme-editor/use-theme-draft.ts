@@ -363,7 +363,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
   /** Publishes: unsaved edits are saved first, then the exact saved revision goes live. */
   const publish = useCallback(async (note: string) => {
     setPublishing(true);
-   
+
     setSettingsMissing(null);
     try {
       if (!(await settle())) return false;
@@ -435,7 +435,7 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
     publish,
     settingsMissing,
     clearAppsProblem: () => {
-     
+
       setSettingsMissing(null);
     },
   };
