@@ -3,6 +3,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 
 import { readWorkerVersion } from "@scalius/shared/cache-generation";
 import { servePublicStorefrontRequest } from "./lib/public-worker-cache";
+import { answerUnchangedPage } from "./lib/public-discovery-cache";
 import { createCacheFrontierClient, type CacheFrontierClient } from "./lib/cache-frontier";
 import { CACHE_FRONTIER_SECRET_PURPOSE } from "@scalius/shared/cache-frontier";
 import { INTERNAL_SERVICE_ORIGIN } from "@scalius/shared/platform-config";
@@ -130,7 +131,7 @@ export default class StorefrontGateway extends WorkerEntrypoint<Env> {
     // A signed-in buyer's page: the platform's token in every app POST form,
     // added after the page cache to the copy this buyer gets (the stored page
     // is the anonymous one, rendered without the session).
-    return withAppFormTokens(request, response, this.env);
+    return answerUnchangedPage(request, withAppFormTokens(request, response, this.env));
   }
 
   /**
