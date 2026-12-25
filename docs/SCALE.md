@@ -247,9 +247,6 @@ What the proof and the gates found, and the design lesson each left. Numbers are
     checkout loads them all through `promotions_automatic_live_idx` (migration 0175) and the evaluator
     decides which reach the cart; no rule is parsed in SQL. Open on PostgreSQL: search and the product page
     read far more tuples than on D1.
-12. **A feed page sorted the whole catalogue on PostgreSQL and Turso.** It walks one index on every database. At
-    20,000 products its page statement read 352,644 rows in 354 ms on PostgreSQL, and reads 1,832 in 3 ms
-    (measured 2026-12-25; the table above is older). Plan guard: `feed-page-scale.postgres-native.test.ts`.
 12. **Everyday actions read the catalogue again, through a flag's index.** Without statistics SQLite takes
     `deleted_at` or `track_inventory` for about ten rows and enters a table by it before a cart's three SKUs;
     the plan says `SEARCH`, so no scan check saw it. D1's rows read at 20,000 SKUs (2026-12-25, 1,000
@@ -258,3 +255,6 @@ What the proof and the gates found, and the design lesson each left. Numbers are
     uncached storefront home 4,422 and 428. Guard: `apps/api/src/catalogue-rows-read.test.ts` (the same
     actions at 100 and 2,000 SKUs). Limits left: the inventory list and its totals read every SKU about five
     times over, and the customer list and dashboard activity count customers.
+13. **A feed page sorted the whole catalogue on PostgreSQL and Turso.** It walks one index on every database. At
+    20,000 products its page statement read 352,644 rows in 354 ms on PostgreSQL, and reads 1,832 in 3 ms
+    (measured 2026-12-25; the table above is older). Plan guard: `feed-page-scale.postgres-native.test.ts`.
