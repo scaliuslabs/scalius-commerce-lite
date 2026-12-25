@@ -5,7 +5,7 @@
 // the listing, core sections), from the merchant's settings and the data the
 // page already read. It is a pure function of its input: no network, no storage,
 // no bindings. The storefront calls it once per page batch, in its own
-// isolate (Workers Paid, `LOADER`) or compiled in (bundled apps, every plan),
+// isolate (standard capacity, `LOADER`) or compiled in (built-in apps, every host),
 // with the same input and the same output. Its client code runs only as
 // declared islands, its CSS is one stylesheet, its files are immutable and
 // served from the store's own origin.

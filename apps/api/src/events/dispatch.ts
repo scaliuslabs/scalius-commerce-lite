@@ -39,7 +39,7 @@ import {
   type EventFlushResult,
 } from "@scalius/core/modules/events";
 import { sendWebhookDisabledNotice } from "@scalius/core/modules/notifications";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { realtimeFlushObserver } from "./flush";
 import { createWebhookRepresentationResolver } from "./representations";
@@ -186,7 +186,7 @@ export async function sendEventDeliveries(
 
 /**
  * The tick's event drain: due events (dispatched, their new deliveries sent),
- * then due webhook and app delivery retries, each within the plan's limits.
+ * then due webhook and app delivery retries, each within the store's limits.
  * Retention is `runScheduledEventRetention`.
  */
 export async function runScheduledEventMaintenance(db: Database, env: Env, ctx: ExecutionContext): Promise<{
@@ -195,7 +195,7 @@ export async function runScheduledEventMaintenance(db: Database, env: Env, ctx: 
   pluginDeliveries: number;
 }> {
   const { listDuePluginEventDeliveryTargets } = await import("@scalius/core/modules/plugins");
-  const limits = planLimits().background;
+  const limits = storeLimits().background;
   // Expiries and other sweeps write orders too: the hub hears them as after a request.
   const realtime = realtimeFlushObserver(env);
   const events = await dispatchPendingEvents({
@@ -234,7 +234,7 @@ function leastTriedLast<T extends { lapsed: boolean; attempts: number }>(rows: r
 /** Scheduled sweep: retention of settled events and deliveries (no one is waiting on it, so it rides a slice). */
 export async function runScheduledEventRetention(db: Database): Promise<Awaited<ReturnType<typeof pruneEventsAndDeliveries>> & { pluginDeliveries: number }> {
   const { dropExpiredHeldPluginDeliveries, prunePluginEventDeliveries } = await import("@scalius/core/modules/plugins");
-  // What apps that are off keep stays inside the plan's bound (their events are kept while they wait).
+  // What apps that are off keep stays inside the store's bound (their events are kept while they wait).
   await dropExpiredHeldPluginDeliveries(db);
   // Plugin deliveries first: they reference events by id (set null on prune).
   const prunedPluginDeliveries = await prunePluginEventDeliveries(db);

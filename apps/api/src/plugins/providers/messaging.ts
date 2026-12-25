@@ -1,7 +1,7 @@
 // App SMS and email providers as the ports core sends through
 // (`@scalius/core/integrations/{sms,email}`). Each operation the app declares
-// runs through the plugin host (bundled on Workers Free, the sandbox on
-// Workers Paid), which validates both sides of the port.
+// runs through the plugin host (bundled at small capacity, the sandbox on
+// standard capacity), which validates both sides of the port.
 //
 // A send always answers, so the notification and OTP queues keep their own
 // retry rules for every provider alike:
