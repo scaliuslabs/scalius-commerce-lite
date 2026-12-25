@@ -5,7 +5,7 @@ import { pageLanguage } from "./store-time-zone";
 // proxies their scripts call. The receipt token only ever becomes an httpOnly
 // cookie; it is never returned to the browser or logged.
 import { getAccountOwnerReceiptProof } from "@/lib/api/orders";
-import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "@/lib/api/customer-auth";
+import type { OrderReceiptTracking } from "@/lib/api/types";
 import { apiFetch } from "@/lib/api/transport";
 import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
@@ -164,11 +164,7 @@ export interface OrderLookupStatus {
   paid: number;
   balanceDue: number;
   items: Array<{ productName: string | null; variantLabel: string | null; quantity: number; productImage: string | null }>;
-  tracking: {
-    progress: CustomerOrderProgress;
-    timeline: CustomerOrderTimelineEvent[];
-    shipments: Array<{ status?: string; statusLabel: string; courierName: string | null; trackingId: string | null; trackingUrl: string | null }>;
-  };
+  tracking: OrderReceiptTracking;
   /** Where a code for the full order can go: the store's chosen channels, masked contacts. */
   codeOptions: Array<{ channel: OrderCodeChannel; destination: string }>;
   /** The order's status and payment words, as the receipt and the account say them. */

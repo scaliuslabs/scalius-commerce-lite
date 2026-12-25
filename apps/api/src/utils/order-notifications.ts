@@ -22,6 +22,12 @@ export interface OrderStatusChange {
     version?: number;
 }
 
+/** The parcel a status message is about: it names what is in it and how to follow it. */
+export interface NotifiedParcel {
+    shipmentId?: string | null;
+    trackingId?: string | null;
+}
+
 export interface OrderNotificationResult {
     orderId: string;
     outboxId?: string;
@@ -111,7 +117,7 @@ export async function sendOrderStatusChangeNotification(options: {
     db: Database;
     send: NotificationSender | undefined;
     statusChange: OrderStatusChange | null | undefined;
-    trackingId?: string | null;
+    parcel?: NotifiedParcel;
     source: string;
 }): Promise<OrderNotificationResult | null> {
     if (!options.statusChange) return null;
@@ -121,9 +127,7 @@ export async function sendOrderStatusChangeNotification(options: {
         send: options.send,
         orderIds: [options.statusChange.orderId],
         newStatus: options.statusChange.newStatus,
-        trackingByOrderId: options.trackingId
-            ? { [options.statusChange.orderId]: options.trackingId }
-            : undefined,
+        parcelByOrderId: { [options.statusChange.orderId]: options.parcel },
         previousStatusByOrderId: { [options.statusChange.orderId]: options.statusChange.previousStatus },
         versionByOrderId: options.statusChange.version
             ? { [options.statusChange.orderId]: options.statusChange.version }
@@ -139,8 +143,8 @@ export async function sendOrderNotificationsForStatus(options: {
     send: NotificationSender | undefined;
     orderIds: string[];
     newStatus: string;
-    trackingByOrderId?: Record<string, string | null | undefined>;
-    dedupeKeyByOrderId?: Record<string, string | null | undefined>;
+    /** Without a version, a message is sent once per parcel and status. */
+    parcelByOrderId?: Record<string, NotifiedParcel | undefined>;
     previousStatusByOrderId?: Record<string, string | null | undefined>;
     versionByOrderId?: Record<string, number | null | undefined>;
     source: string;
@@ -171,19 +175,20 @@ export async function sendOrderNotificationsForStatus(options: {
             results.push({ orderId, enqueued: false, skippedReason: "order_missing" });
             continue;
         }
-        const trackingId = options.trackingByOrderId?.[orderId];
+        const { shipmentId, trackingId } = options.parcelByOrderId?.[orderId] ?? {};
+        const version = options.versionByOrderId?.[orderId];
         results.push(await sendOrderNotification({
             db: options.db,
             send: options.send,
             orderId,
             notificationType,
-            data: trackingId ? { trackingId } : undefined,
-            dedupeKey: options.dedupeKeyByOrderId?.[orderId] || buildOrderStatusNotificationDedupeKey({
+            data: shipmentId || trackingId ? { ...(shipmentId ? { shipmentId } : {}), ...(trackingId ? { trackingId } : {}) } : undefined,
+            dedupeKey: shipmentId && !version ? `shipment:${shipmentId}:order_${options.newStatus}` : buildOrderStatusNotificationDedupeKey({
                 orderId,
                 notificationType,
                 previousStatus: options.previousStatusByOrderId?.[orderId],
                 newStatus: options.newStatus,
-                version: options.versionByOrderId?.[orderId],
+                version,
             }),
             source: options.source,
         }));

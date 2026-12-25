@@ -13,14 +13,14 @@ export interface ParcelItem {
 /**
  * A parcel's items as JSON (`readParcelItems`), in the read of its
  * `delivery_shipments` row; null when it carries everything the order ships,
- * and so is the order itself.
+ * and so is the order itself. A parcel that came back still says what it held.
  */
 export function parcelItemsSql(): SQL<string | null> {
   const units = (line: string) => sql`COALESCE((
       SELECT SUM(sent.quantity) FROM ${orderFulfillmentLines} AS sent
       INNER JOIN ${orderFulfillments} AS handover ON handover.id = sent.fulfillment_id
       WHERE handover.order_id = ${qualifiedColumn(deliveryShipments.orderId)} AND handover.shipment_id = ${qualifiedColumn(deliveryShipments.id)}
-        AND handover.kind = 'ship' AND handover.status = 'active' AND sent.order_item_id = ${sql.raw(line)}.id
+        AND handover.kind = 'ship' AND sent.order_item_id = ${sql.raw(line)}.id
     ), 0)`;
   return sql<string | null>`(CASE WHEN EXISTS (
     SELECT 1 FROM ${orderItems} AS whole

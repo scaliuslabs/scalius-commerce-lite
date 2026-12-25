@@ -8447,6 +8447,11 @@ export type AdminOrderLine = {
     discountAmountMinor: number | null;
     taxableAmountMinor: number | null;
     taxAmountMinor: number;
+    refundedQuantity?: number;
+    /**
+     * Returned units `refundDue` is for.
+     */
+    returnOwedQuantity?: number;
     extras?: OrderLineExtras;
 };
 
@@ -8477,6 +8482,10 @@ export type OrderRefundAttempt = {
      */
     locksOrder?: boolean;
     reason?: string;
+    lines?: Array<{
+        orderItemId: string;
+        quantity: number;
+    }>;
     refundPaymentId?: string;
     sourcePaymentId?: string;
     sourceTransactionId?: string | null;
@@ -18464,6 +18473,14 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 note: string | null;
                 shipmentAmount: number | null;
                 isFinalShipment: boolean;
+                /**
+                 * What this parcel carries when the order went out in parts; empty when it carries everything
+                 */
+                items: Array<{
+                    name: string | null;
+                    variantLabel: string | null;
+                    quantity: number;
+                }>;
                 statusLabel: string;
                 lastChecked: NullableTimestamp;
                 updatedAt: NullableTimestamp;
@@ -26583,6 +26600,14 @@ export type PostApiV1OrdersLookupStatusResponses = {
                          * http(s) courier tracking link
                          */
                         trackingUrl: string | null;
+                        /**
+                         * What this parcel carries when the order went out in parts; empty when it carries everything
+                         */
+                        items: Array<{
+                            name: string | null;
+                            variantLabel: string | null;
+                            quantity: number;
+                        }>;
                     }>;
                 };
                 codeOptions: Array<{
@@ -27807,6 +27832,14 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                          * http(s) courier tracking link
                          */
                         trackingUrl: string | null;
+                        /**
+                         * What this parcel carries when the order went out in parts; empty when it carries everything
+                         */
+                        items: Array<{
+                            name: string | null;
+                            variantLabel: string | null;
+                            quantity: number;
+                        }>;
                     }>;
                 };
                 taxAmountMinor: number;
@@ -34870,7 +34903,7 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         amountMinor: number;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed.
          */
         lines?: Array<{
             orderItemId: string;
@@ -75398,6 +75431,10 @@ export type PostApiV1AdminOrdersByIdMarkDeliveredData = {
          * The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is.
          */
         expectedRevision?: number;
+        /**
+         * False sends the customer no delivered message. Default true.
+         */
+        notifyCustomer?: boolean;
     };
     headers?: {
         /**
@@ -76138,7 +76175,7 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownResponse 
 export type PostApiV1AdminOrdersByIdRefundData = {
     body: {
         /**
-         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.
+         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid, or exactly the order's refundDue.
          */
         amountMinor?: number;
         reason?: string;
@@ -76160,7 +76197,7 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         requestKey?: string;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed.
          */
         lines?: Array<{
             orderItemId: string;
@@ -76529,6 +76566,14 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
             orderVersion: number;
             refundedSinceIssue?: number;
             /**
+             * The order was cancelled or came back since; nothing unpaid on it is due
+             */
+            orderClosedAs?: 'cancelled' | 'returned';
+            /**
+             * The buyer's note on the order, for the packing slip
+             */
+            deliveryNote?: string;
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
@@ -76773,6 +76818,14 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             renderVersion: 'invoice-v1';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * The order was cancelled or came back since; nothing unpaid on it is due
+             */
+            orderClosedAs?: 'cancelled' | 'returned';
+            /**
+             * The buyer's note on the order, for the packing slip
+             */
+            deliveryNote?: string;
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -78047,7 +78100,7 @@ export type GetApiV1AdminOrdersResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Value of received returns not refunded yet.
+                 * Owed for the units received back that no refund names, less what staff kept.
                  */
                 refundDue: number;
                 refundedAmount: number;
@@ -78207,6 +78260,10 @@ export type PostApiV1AdminOrdersData = {
          */
         expectedTotalMinor?: number;
         abandonedCheckoutId?: string | null;
+        /**
+         * Send the customer the confirmed order (order_confirmed): what they bought, what is paid and what is due. Default false.
+         */
+        notifyCustomer?: boolean;
     };
     headers?: {
         /**
@@ -78594,7 +78651,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Value of received returns not refunded yet.
+                 * Owed for the units received back that no refund names, less what staff kept.
                  */
                 refundDue: number;
                 refundedAmount: number;
@@ -80009,6 +80066,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 reason: 'location_short' | 'stock_changed' | 'refused';
                 skus: Array<string>;
             } | null;
+            latestEventId?: string | null;
             moneyChain?: {
                 shopCurrencyCode: string;
                 /**
@@ -80225,7 +80283,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 deliveryAttempts: number;
             } | null;
             /**
-             * Value of received returns not refunded yet.
+             * Owed for the units received back that no refund names, less what staff kept.
              */
             refundDue: number;
             refundedAmount: number;
@@ -80248,7 +80306,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
             /**
-             * The delivery the received returns' items were charged (their shipping profile's share), suggested with refundDue for the refund; 0 without received returns.
+             * The delivery the returned items still owed for were charged (their shipping profile's share), suggested with refundDue; 0 when nothing is owed.
              */
             returnDeliveryShare?: number;
             editReadiness: {
@@ -80578,6 +80636,11 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             discountAmountMinor: number | null;
             taxableAmountMinor: number | null;
             taxAmountMinor: number;
+            refundedQuantity?: number;
+            /**
+             * Returned units `refundDue` is for.
+             */
+            returnOwedQuantity?: number;
         }>;
     };
 };

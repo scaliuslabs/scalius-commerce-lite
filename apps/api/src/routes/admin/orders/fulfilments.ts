@@ -194,13 +194,13 @@ export async function handOverOrderLines(c: Context<{ Bindings: Env }>, orderId:
                 }
                 : { fulfilment: result.kind, quantity, to: result.orderStatus },
         });
-        const trackingId = body.tracking?.trackingId ?? null;
+        const parcel = { shipmentId: result.shipmentId, trackingId: body.tracking?.trackingId };
         if (result.statusChange) {
             await sendOrderStatusChangeNotification({
                 db,
                 send: notificationSender(c),
                 statusChange: result.statusChange,
-                trackingId,
+                parcel,
                 source: "orders-fulfilment",
             });
         } else if (result.kind === "ship" && result.shipmentId) {
@@ -211,8 +211,7 @@ export async function handOverOrderLines(c: Context<{ Bindings: Env }>, orderId:
                 send: notificationSender(c),
                 orderIds: [orderId],
                 newStatus: "shipped",
-                trackingByOrderId: { [orderId]: trackingId },
-                dedupeKeyByOrderId: { [orderId]: `shipment:${result.shipmentId}:order_shipped` },
+                parcelByOrderId: { [orderId]: parcel },
                 source: "orders-fulfilment-parcel",
             });
         }

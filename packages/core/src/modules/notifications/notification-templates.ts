@@ -10,7 +10,7 @@ import { resolveTranslatedField, translationChain, type TranslationRow } from "@
 import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
 import { formatMoney } from "@scalius/shared/currency";
 import type { CashCollectionPoint } from "@scalius/shared/order-payment-methods";
-import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
+import { MESSAGE_COPY, type CashMessageSubject, type MessageLanguage } from "./message-copy";
 // The default copy (English and Bangla), which the API Worker ships as a Text module.
 import { NOTIFICATION_DEFAULT_COPY } from "#notification-default-copy";
 import {
@@ -36,6 +36,9 @@ export const NOTIFICATION_VARIABLES = [
   "pickup_address",
   "pickup_hours",
   "pending_downloads",
+  // What part of the order this message is about; empty when it is about all of it.
+  "items",
+  "paid_amount",
   // Resolved at send time by the API layer (Wave B §10); never persisted.
   "download_names",
   "licence_keys",
@@ -48,6 +51,7 @@ export const NOTIFICATION_VARIABLES = [
   "gift_card_expires",
   "gift_card_message",
   "gift_card_sender",
+  "gift_card_refund_order",
   "gift_card_link",
   "gift_card_recipient",
   // Where the buyer reads a staff reply (their account inbox, or the order's tracking page).
@@ -84,14 +88,18 @@ export function variablesForEvent(event: TemplatedNotificationType): readonly No
       "gift_card_expires",
       "gift_card_message",
       "gift_card_sender",
+      "gift_card_refund_order",
       "gift_card_link",
     ];
   }
   if (event === "gift_card_sent") {
     return ["customer_name", "store_name", "order_number", "gift_card_value", "gift_card_recipient"];
   }
-  if (event === "order_shipped") return [...ORDER_VARIABLES, "tracking_id", "courier_name", "tracking_url"];
+  if (event === "order_shipped") return [...ORDER_VARIABLES, "items", "tracking_id", "courier_name", "tracking_url"];
   if (event === "order_ready_for_pickup") return [...ORDER_VARIABLES, "pickup_address", "pickup_hours"];
+  if (event === "order_returned") return [...ORDER_VARIABLES, "paid_amount"];
+  if (event === "return_approved") return [...ORDER_VARIABLES, "items"];
+  if (event === "return_received") return [...ORDER_VARIABLES, "items", "paid_amount"];
   if (event === "order_delivered") return [...ORDER_VARIABLES, "pending_downloads"];
   if (event === "order_refunded" || event === "order_partially_refunded" || event === "refund_processing" || event === "refund_failed") {
     return [...ORDER_VARIABLES, "refund_amount"];
@@ -306,7 +314,7 @@ export interface EmailStore {
 
 export type EmailPayment =
   | { state: "refunded" | "partially_refunded" | "nothing_due" | "paid" | "partially_paid" | "not_completed" }
-  | { state: "cod"; due: string | null; partiallyPaid: boolean; at: CashCollectionPoint }
+  | { state: "cod"; due: string | null; partiallyPaid: boolean; at: CashCollectionPoint; about?: CashMessageSubject }
   /** An invoice (net terms): what is left to pay and by when (the date in the store's language). */
   | { state: "invoice"; due: string | null; dueDate: string; days: number; partiallyPaid: boolean };
 
@@ -389,7 +397,7 @@ function bodyHtml(body: string): string {
 function paymentLine(language: MessageLanguage, payment: EmailPayment): string {
   const copy = MESSAGE_COPY[language];
   switch (payment.state) {
-    case "cod": return copy.cod(payment.due, payment.partiallyPaid, payment.at);
+    case "cod": return copy.cod(payment.due, payment.partiallyPaid, payment.at, payment.about);
     case "invoice": return copy.invoice(payment.due, payment.dueDate, payment.days, payment.partiallyPaid);
     case "refunded": return copy.refunded;
     case "partially_refunded": return copy.partiallyRefunded;
@@ -541,6 +549,8 @@ export function sampleVariables(storeName: string, language: MessageLanguage): N
     order_total: money(1250),
     cod_amount: money(1250),
     store_name: storeName,
+    items: "1 × Cotton panjabi (L)",
+    paid_amount: money(1250),
     tracking_id: "SF12345678",
     courier_name: "Steadfast",
     tracking_url: "https://steadfast.com.bd/t/SF12345678",
@@ -558,6 +568,7 @@ export function sampleVariables(storeName: string, language: MessageLanguage): N
     gift_card_expires: "",
     gift_card_message: "Happy Eid!",
     gift_card_sender: "Karim",
+    gift_card_refund_order: "",
     gift_card_link: "https://example.com/",
     conversation_link: "https://example.com/account/inbox",
   };

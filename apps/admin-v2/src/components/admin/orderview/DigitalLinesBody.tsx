@@ -68,7 +68,7 @@ export function DigitalLinesBody({ orderId, delivery }: { orderId: string; deliv
     <Card data-testid="digital-lines">
       <CardHeader>
         <div className="flex items-start justify-between gap-2">
-          <CardTitle>{t("orderTitle")}</CardTitle>
+          <CardTitle as="h2">{t("orderTitle")}</CardTitle>
           {canResend && hasDelivered ? (
             <Button
               type="button"

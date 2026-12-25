@@ -903,7 +903,7 @@ export interface OrderReceipt extends OrderFulfilmentFacts {
   paymentRecovery: import("./customer-auth").CustomerPaymentRecovery | null;
 }
 
-interface OrderReceiptTracking {
+export interface OrderReceiptTracking {
   progress: CustomerOrderProgress;
   timeline: CustomerOrderTimelineEvent[];
   shipments: Array<{
@@ -913,6 +913,7 @@ interface OrderReceiptTracking {
     courierName: string | null;
     trackingId: string | null;
     trackingUrl: string | null;
+    items?: Array<{ name: string | null; variantLabel: string | null; quantity: number }>;
   }>;
 }
 

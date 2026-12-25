@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { standaloneLinkClassName } from "~/components/ui/link";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
@@ -302,7 +303,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   return (
     <Card ref={cardRef} id="order-payment" className="scroll-mt-4">
       <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle>{t("payment.title")}</CardTitle>
+        <CardTitle as="h2">{t("payment.title")}</CardTitle>
         {badge ? <Badge variant={badge.variant}>{o(badge.key)}</Badge> : null}
       </CardHeader>
       <CardContent className="space-y-4">
@@ -592,7 +593,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                       ].filter(Boolean).join(" · ")}
                     </p>
                     {payment.codReceiptUrl ? (
-                      <a href={payment.codReceiptUrl} target="_blank" rel="noreferrer" className="text-link hover:underline">
+                      <a href={payment.codReceiptUrl} target="_blank" rel="noreferrer" className={standaloneLinkClassName}>
                         {t("cod.receipt")}
                       </a>
                     ) : null}

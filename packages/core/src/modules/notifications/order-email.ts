@@ -2,8 +2,8 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/address";
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orderDiscountAllocations, orders, orderItems } from "@scalius/database/schema";
-import { foldBuyerOrderLines, type OrderAppFactRow, resolveOrderAppFacts, selectOrderAppFactRows } from "../order-kernel";
+import { deliveryShipments, orderDiscountAllocations, orderReturnLines, orders, orderItems } from "@scalius/database/schema";
+import { foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, type OrderAppFactRow, resolveOrderAppFacts, selectOrderAppFactRows } from "../order-kernel";
 import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
@@ -16,7 +16,7 @@ import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { formatBdMobile } from "@scalius/shared/phone-input";
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { MESSAGE_COPY, requestCopy, type MessageLanguage } from "./message-copy";
 import type { OrderNotificationType } from "./notification-types";
 import {
@@ -136,6 +136,7 @@ function orderFactStatements(db: Database, orderId: string) {
     paymentMethod: orders.paymentMethod,
     paymentStatus: orders.paymentStatus,
     balanceDueMinor: orders.balanceDueMinor,
+    paidAmountMinor: orders.paidAmountMinor,
     paymentTermsDays: orders.paymentTermsDays,
     paymentDueAt: orders.paymentDueAt,
     currencyCode: orders.currencyCode,
@@ -312,31 +313,61 @@ function refundAmount(amount: unknown, currency: string | null, language: Messag
 
 const CLOSED_STATUSES = new Set(["cancelled", "returned", "refunded", "partially_refunded"]);
 
-/** The order's facts and variable values in the store's language, for every channel. */
-/** The parcel a shipped message is about: the one with the queued tracking ID, else the newest. */
+/** The order's parcels, newest first (`resolveShipment` picks the message's). */
 function shipmentStatement(db: Database, orderId: string) {
   return db.select({
-    providerType: deliveryShipments.providerType,
+    id: deliveryShipments.id,
     trackingId: deliveryShipments.trackingId,
     trackingUrl: deliveryShipments.trackingUrl,
     courierName: deliveryShipments.courierName,
+    itemsJson: parcelItemsSql(),
   }).from(deliveryShipments)
     .where(eq(deliveryShipments.orderId, orderId))
     .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
     .limit(10);
 }
 
-function resolveShipment(shipments: Awaited<ReturnType<typeof shipmentStatement>>, trackingId: string) {
-  const shipment = shipments.find((row) => trackingId && row.trackingId === trackingId) ?? shipments[0];
+/** The parcel a shipped message is about: the queued one, else the one with the queued tracking ID, else the newest. */
+function resolveShipment(shipments: Awaited<ReturnType<typeof shipmentStatement>>, shipmentId: string, trackingId: string) {
+  const shipment = shipments.find((row) => row.id === shipmentId)
+    ?? shipments.find((row) => trackingId && row.trackingId === trackingId) ?? shipments[0];
   if (!shipment) return null;
   const tracking = trackingId || shipment.trackingId?.trim() || "";
   const url = shipment.trackingUrl?.trim() || "";
   return {
+    items: readParcelItems(shipment.itemsJson),
     trackingId: tracking,
     courierName: shipment.courierName?.trim() || "",
     // Only a public http(s) page may become a link in the message.
     trackingUrl: /^https?:\/\/[^\s]+$/.test(url) ? url : "",
   };
+}
+
+/** The items of the return a message names. */
+function returnItemsStatement(db: Database, type: OrderNotificationType, orderId: string, returnId: string) {
+  if ((type !== "return_approved" && type !== "return_received") || !returnId) return null;
+  return db.select({
+    name: orderItems.productName,
+    variantLabel: orderItems.variantLabel,
+    quantity: type === "return_approved" ? orderReturnLines.approvedQuantity : orderReturnLines.receivedQuantity,
+  }).from(orderReturnLines).innerJoin(orderItems, eq(orderItems.id, orderReturnLines.orderItemId)).where(and(eq(orderReturnLines.orderId, orderId), eq(orderReturnLines.returnId, returnId)));
+}
+
+/** Items a message names before it counts the rest. */
+const NAMED_ITEMS = 4;
+
+/** "2 × Panjabi (L), 1 × Mug": what part of the order a message is about. */
+function partItemsText(items: readonly ParcelItem[], language: MessageLanguage): string {
+  const names = new Map<string, number>();
+  for (const { name: productName, variantLabel, quantity } of items) {
+    if (quantity <= 0) continue;
+    const variant = variantLabel?.trim();
+    const name = `${productName?.trim() || MESSAGE_COPY[language].itemUnavailable}${variant ? ` (${variant})` : ""}`;
+    names.set(name, (names.get(name) ?? 0) + quantity);
+  }
+  const count = (value: number) => formatNumber(value, numberLocale(language));
+  const named = [...names].slice(0, NAMED_ITEMS).map(([name, quantity]) => `${count(quantity)} × ${name}`);
+  return [...named, ...(names.size > NAMED_ITEMS ? [`+${count(names.size - NAMED_ITEMS)}`] : [])].join(", ");
 }
 
 /**
@@ -366,6 +397,7 @@ export async function readOrderMessageContext(input: OrderMessageInput, db: Data
  */
 export async function findOrderMessageContext(input: OrderMessageInput, db: Database): Promise<OrderMessageContext | null> {
   const queuedTrackingId = String(input.data?.trackingId ?? "").trim();
+  const returnItems = returnItemsStatement(db, input.type, input.orderId, String(input.data?.returnId ?? "").trim());
   const factStatements = orderFactStatements(db, input.orderId);
   const identityStatements = storeIdentityStatements(db);
   const results = await safeBatch(db, [
@@ -373,6 +405,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     ...identityStatements,
     // The documents every channel of the message reads next: one statement here, none later on a scoped handle.
     selectSettingsDocuments(db, MESSAGE_DOCUMENTS),
+    ...(returnItems ? [returnItems] : []),
     ...(input.type === "order_shipped" ? [shipmentStatement(db, input.orderId)] : []),
   ]);
   const facts = resolveOrderFacts(results.slice(0, factStatements.length) as unknown as OrderFactRows);
@@ -380,9 +413,11 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const documentsAt = factStatements.length + identityStatements.length;
   const store = await resolveStoreIdentity(results.slice(factStatements.length, documentsAt), db);
   rememberSettingsDocuments(db, MESSAGE_DOCUMENTS, results[documentsAt] as SettingsDocumentRow[]);
-  const shipmentRows = results[documentsAt + 1] as Awaited<ReturnType<typeof shipmentStatement>> | undefined;
-  const shipment = shipmentRows ? resolveShipment(shipmentRows, queuedTrackingId) : null;
+  const shipmentRows = input.type === "order_shipped" ? results[documentsAt + 1] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
+  const shipment = shipmentRows ? resolveShipment(shipmentRows, String(input.data?.shipmentId ?? ""), queuedTrackingId) : null;
   const { order, items, lines } = facts;
+  // What the message is about when that is not the whole order: one parcel of several, or a return's items.
+  const partItems = returnItems ? results[documentsAt + 1] as unknown as ParcelItem[] : shipment?.items ?? [];
   // The apps' answers, worded from the installations read with the order (no statement more).
   const appAnswerValues = readCheckoutAttributes(order.attributes);
   const attributeApps = checkoutAttributeAppsFromJson(order.attributeApps);
@@ -423,7 +458,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     else if (CLOSED_STATUSES.has(order.status)) payment = { state: "nothing_due" };
     else if (order.paymentStatus === "paid") payment = { state: "paid" };
     else if (order.paymentMethod === "cod") {
-      payment = { state: "cod", due: money ? money(Math.max(0, order.balanceDueMinor)) : null, partiallyPaid: order.paymentStatus === "partial", at: cashCollectionPoint(order) };
+      payment = { state: "cod", due: money ? money(Math.max(0, order.balanceDueMinor)) : null, partiallyPaid: order.paymentStatus === "partial", at: cashCollectionPoint(order), about: input.type === "order_delivered" ? "delivered" : shipmentRows && partItems.length > 0 ? "parcel" : undefined };
     } else if (order.paymentTermsDays !== null && order.paymentDueAt) {
       // An invoice: what is left and the day it is due, in the message's language and the store's time zone.
       payment = {
@@ -458,6 +493,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         pickup_address: order.pickupAddress?.trim() ?? "",
         pickup_hours: order.pickupHours?.trim() ?? "",
         pending_downloads: pendingDownloadNames(items),
+        items: partItemsText(partItems, lang),
+        paid_amount: money && order.paidAmountMinor > 0 ? money(order.paidAmountMinor) : "",
       },
       facts: {
         store: { name: store.name, logoUrl: store.logoUrl },

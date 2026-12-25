@@ -204,19 +204,9 @@ app.openapi(bulkShipRoute, (async (c: AdminRouteContext<typeof bulkShipRoute>) =
         send: notificationSender(c),
         orderIds: newlyShippedResults.map((result) => result.orderId),
         newStatus: "shipped",
-        trackingByOrderId: Object.fromEntries(
-            newlyShippedResults
-                .map((result) => [result.orderId, result.shipment.data?.trackingId] as const)
-                .filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0),
-        ),
-        dedupeKeyByOrderId: Object.fromEntries(
-            newlyShippedResults.map((result) => [
-                result.orderId,
-                result.shipment.shipmentId
-                    ? `shipment:${result.shipment.shipmentId}:order_shipped`
-                    : `shipment:${result.orderId}:${result.shipment.data?.trackingId ?? "unknown"}:order_shipped`,
-            ] as const),
-        ),
+        parcelByOrderId: Object.fromEntries(newlyShippedResults.map(({ orderId, shipment }) => [
+            orderId, { shipmentId: shipment.shipmentId, trackingId: shipment.data?.trackingId },
+        ])),
         source: "bulk-ship",
     });
 
@@ -342,9 +332,7 @@ app.openapi(bulkFulfillRoute, async (c) => {
         send: notificationSender(c),
         orderIds: results.filter((result) => result.shipment?.statusChange).map((result) => result.orderId),
         newStatus: "shipped",
-        dedupeKeyByOrderId: Object.fromEntries(results
-            .filter((result) => result.shipment?.statusChange)
-            .map((result) => [result.orderId, `shipment:${result.shipment!.shipmentId}:order_shipped`])),
+        parcelByOrderId: Object.fromEntries(results.map((result) => [result.orderId, { shipmentId: result.shipment?.shipmentId }])),
         source: "orders-bulk-fulfill",
     });
     return ok(c, {

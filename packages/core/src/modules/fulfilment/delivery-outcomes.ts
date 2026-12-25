@@ -186,7 +186,8 @@ export async function processCodAction(
                     const prepared = await prepareCODCollection(db, collected);
                     return prepared.alreadyRecorded ? null : prepared;
                 },
-                announceUnchanged: true,
+                // Delivered before its cash came in: the buyer already heard, and only the timeline has news.
+                recordUnchanged: true,
                 event: {
                     kind: "cod_collected",
                     actorId: context.actorId ?? null,

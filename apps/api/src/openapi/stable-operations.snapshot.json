@@ -8558,6 +8558,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is."
+         },
+         "notifyCustomer": {
+          "type": "boolean",
+          "description": "False sends the customer no delivered message. Default true."
          }
         },
         "additionalProperties": false
@@ -23115,7 +23119,7 @@
           },
           "minItems": 1,
           "maxItems": 99,
-          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund."
+          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed."
          },
          "reason": {
           "type": "string",

@@ -27,7 +27,7 @@ export function invoiceRefundSummary({ order, refundedSinceIssue = 0 }: InvoiceR
   };
 }
 
-/** A closed order's unpaid invoice: nobody will collect it, so it never says when or where it is due. */
-export function invoiceNothingDue(document: { orderClosedAs?: string; order: { paymentStatus?: string | null } }): boolean {
-  return Boolean(document.orderClosedAs) && ["unpaid", "failed"].includes(document.order.paymentStatus ?? "");
+/** A cancelled or returned order's invoice asks for nothing more, however much was paid: it never says when or where the rest is due. */
+export function invoiceNothingDue(document: { orderClosedAs?: string }): boolean {
+  return Boolean(document.orderClosedAs);
 }

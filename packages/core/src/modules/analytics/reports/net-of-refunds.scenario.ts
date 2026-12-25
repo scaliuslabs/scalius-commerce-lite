@@ -31,8 +31,9 @@ interface RefundCase {
   refunds?: Array<{ minor: number; units?: number; external?: true }>;
   /** Kurtas accepted and received back. */
   returned?: number;
-  /** Money staff chose to keep on the return. */
+  /** Money staff chose to keep on the return; `keptGoodwill`, of a goodwill refund that failed. */
   kept?: number;
+  keptGoodwill?: number;
   /** By hand, minor units: what the reports say, and what is owed for returned goods. */
   returns: number;
   shipping: number;
@@ -69,11 +70,13 @@ const CASES: readonly RefundCase[] = [
     returns: 50_000, shipping: 6_000, total: 56_000, owed: 0 },
   { id: "kept", why: "one Kurta back, ৳100 goodwill, staff kept the rest", returned: 1, refunds: [{ minor: 10_000 }], kept: 50_000,
     returns: 10_000, shipping: 6_000, total: 96_000, owed: 0 },
+  { id: "kept_goodwill", why: "a ৳300 goodwill refund failed and was kept, then a Kurta came back: its ৳500 is owed in full", returned: 1, keptGoodwill: 30_000,
+    returns: 50_000, shipping: 6_000, total: 56_000, owed: 50_000 },
 ];
 /** Not a sale, but its money went back all the same: Refunded counts it. */
 const CANCELLED_REFUND = 106_000;
 
-function orderStatements(row: Pick<RefundCase, "id" | "status" | "paid" | "taxed" | "refunds" | "returned" | "kept">): string[] {
+function orderStatements(row: Pick<RefundCase, "id" | "status" | "paid" | "taxed" | "refunds" | "returned" | "kept" | "keptGoodwill">): string[] {
   const { id } = row;
   const tax = row.taxed ? 5_000 : 0;
   const total = 106_000 + tax;
@@ -113,6 +116,9 @@ function orderStatements(row: Pick<RefundCase, "id" | "status" | "paid" | "taxed
       `INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity, received_quantity, untracked_quantity)
         VALUES ('${id}_return_line', '${id}_return', '${id}', '${id}_line', 0, ${row.returned}, ${row.returned}, ${row.returned}, ${row.returned})`,
     );
+  }
+  if (row.keptGoodwill) {
+    statements.push(`INSERT INTO order_events (id, order_id, kind, data, created_at) VALUES ('${id}_kept_goodwill', '${id}', 'refund_kept', '{"amountMinor":${row.keptGoodwill},"returnedMinor":0}', ${PLACED + 7200})`);
   }
   if (row.kept) {
     statements.push(`INSERT INTO order_events (id, order_id, kind, data, created_at) VALUES ('${id}_kept', '${id}', 'refund_kept', '{"amountMinor":${row.kept}}', ${PLACED + 7200})`);

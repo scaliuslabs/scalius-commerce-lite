@@ -56,6 +56,7 @@ import {
   orderProgressMarkup,
   orderShipmentMarkup,
   orderTimelineMarkup,
+  parcelContentsText,
   safeTrackingUrl,
   type OrderTrackingText,
 } from "@/lib/order-tracking-markup";
@@ -559,8 +560,7 @@ function renderProgress(detail: AccountOrderDetail): void {
   const progress = byId("orderProgress");
   // The API's steps and updates in the page's words (by their keys), then
   // pickup and no-delivery orders track as "Ready for pickup"/"Picked up" or "Preparing"/"Completed".
-  const courier = detail.shipments[0] ? detail.shipments[0].providerName || detail.shipments[0].courierName : null;
-  const worded = presentOrderTracking(detail, courier, detail.order, copy);
+  const worded = presentOrderTracking(detail, detail.order, copy);
   if (progress && worded.progress) progress.innerHTML = orderProgressMarkup(worded.progress, trackingText());
   const expected = byId("orderExpectedDelivery");
   if (expected) {
@@ -824,6 +824,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
         courier: shipment.providerName || shipment.courierName,
         trackingId: shipment.trackingId,
         trackingUrl: trackingUrl(shipment),
+        contents: parcelContentsText(shipment.items, pageLanguage()),
         updated: updated ? words.updated(updated) : null,
       }, trackingText());
     }).join("");

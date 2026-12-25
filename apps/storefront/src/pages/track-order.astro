@@ -42,6 +42,7 @@ import {
   orderProgressMarkup,
   orderShipmentMarkup,
   orderTimelineMarkup,
+  parcelContentsText,
   safeTrackingUrl,
   type OrderTrackingText,
 } from "@/lib/order-tracking-markup";
@@ -138,7 +139,7 @@ const deliveryView = status
   : null;
 // The API's steps, updates and shipments in the page's words, by their keys (presentOrderTracking).
 const tracked = status && deliveryView
-  ? presentOrderTracking(status.tracking, status.tracking.shipments[0]?.courierName ?? null, deliveryView, copy)
+  ? presentOrderTracking(status.tracking, deliveryView, copy)
   : null;
 const progress = tracked?.progress ?? null;
 const timeline = tracked?.timeline ?? [];
@@ -147,6 +148,7 @@ const shipments = (tracked?.shipments ?? []).map((shipment) => orderShipmentMark
   courier: shipment.courierName,
   trackingId: shipment.trackingId,
   trackingUrl: safeTrackingUrl(shipment.trackingUrl),
+  contents: parcelContentsText(shipment.items, languageCode),
 }, trackingText)).join("");
 const channelName: Record<OrderCodeChannel, string> = {
   email: copy.trackOrderChannelEmailText,

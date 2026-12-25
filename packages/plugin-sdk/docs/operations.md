@@ -3587,6 +3587,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer |  | The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is; at least 1 |
+| `notifyCustomer` | boolean |  | False sends the customer no delivered message. Default true |
 
 Response `data`:
 
@@ -4832,7 +4833,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `amountMinor` | integer | yes | What goes back, in minor units of the order's `currency`; at most what was paid less what was refunded; 1 to 9000000000000 |
-| `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund; 1 to 99 items |
+| `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed; 1 to 99 items |
 | `reason` | string | yes | Why, for the order timeline (staff read it); 1 to 300 characters |
 | `settlement` | "original" \| "store_credit" |  | `original`: back to the payments it came from. `store_credit`: one new gift card for the whole amount, sent to the order contact. An app or agent may give store credit only for money a provider captured (or gift-card value); over a cash-on-delivery or recorded payment it is refused with reason `store_credit_needs_staff`; default `"original"` |
 | `gateway` | string |  | Refund only payments taken by this method (`cod`, a gateway id or an app provider's `<plugin id>:<provider id>`); 1 to 160 characters |

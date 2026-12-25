@@ -70,13 +70,14 @@ export function returnOwedValueSql(): SQL<number> {
 
 /**
  * Money that settles returned goods without naming them: what staff chose to
- * keep (`refund_kept` entries), and refunds made at the provider outside
+ * keep of it (`refund_kept` entries: `returnedMinor`, never the part a failed
+ * goodwill refund left; an entry without it was all for returned goods), and refunds made at the provider outside
  * Scalius (nobody can say what those were for, and a false debt invites
  * paying the buyer twice). Correlated to the outer select's `orders` row.
  */
 export function returnSettledSql(): SQL<number> {
   return sql<number>`(COALESCE((
-    SELECT SUM(CAST(json_extract(${qualifiedColumn(orderEvents.data)}, '$.amountMinor') AS INTEGER)) FROM ${orderEvents}
+    SELECT SUM(CAST(COALESCE(json_extract(${qualifiedColumn(orderEvents.data)}, '$.returnedMinor'), json_extract(${qualifiedColumn(orderEvents.data)}, '$.amountMinor')) AS INTEGER)) FROM ${orderEvents}
     WHERE ${qualifiedColumn(orderEvents.orderId)} = ${qualifiedColumn(orders.id)} AND ${qualifiedColumn(orderEvents.kind)} = 'refund_kept'
   ), 0) + COALESCE((
     SELECT SUM(${qualifiedColumn(orderPayments.amountMinor)}) FROM ${orderPayments}

@@ -10,6 +10,7 @@ import { formatSavedMinorAmount } from "~/lib/order-money-format";
 import { resolveDeliveryMethodPresentation } from "~/lib/delivery-method-presentation";
 import { summarizeOrderDiscounts } from "~/lib/order-discount-summary";
 import type { Order, OrderDiscount } from "./types";
+import { standaloneLinkClassName } from "~/components/ui/link";
 
 /** The store's default tax label is ours to translate; a merchant's own label is shown as typed. */
 export function taxLabelText(label: string, t: (key: "summary.tax") => string): string {
@@ -35,7 +36,7 @@ function DiscountName({ discount, name }: { discount: OrderDiscount; name: strin
     );
   }
   if (discount.promotionId) {
-    return <Link to="/admin/discounts/$discountId" params={{ discountId: discount.promotionId }} className="text-link hover:underline">{name}</Link>;
+    return <Link to="/admin/discounts/$discountId" params={{ discountId: discount.promotionId }} className={standaloneLinkClassName}>{name}</Link>;
   }
   return <>{name}</>;
 }

@@ -26,6 +26,13 @@ export const buyerOrderTimelineSchema = z.array(z.object({
   details: z.string().nullable().optional(),
 }));
 
+/** What a parcel carries, when it is not the whole order. */
+export const parcelItemsSchema = z.array(z.object({
+  name: z.string().nullable(),
+  variantLabel: z.string().nullable(),
+  quantity: z.number().int(),
+})).openapi({ description: "What this parcel carries when the order went out in parts; empty when it carries everything" });
+
 /** The tracked-order view: where the order is and who is delivering it. */
 export const buyerOrderTrackingSchema = z.object({
   progress: buyerOrderProgressSchema,
@@ -37,5 +44,6 @@ export const buyerOrderTrackingSchema = z.object({
     courierName: z.string().nullable(),
     trackingId: z.string().nullable(),
     trackingUrl: z.string().nullable().openapi({ description: "http(s) courier tracking link" }),
+    items: parcelItemsSchema,
   })),
 });

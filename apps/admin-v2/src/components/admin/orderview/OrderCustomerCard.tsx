@@ -5,6 +5,7 @@ import { Pencil } from "lucide-react";
 import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
+import { standaloneLinkClassName } from "~/components/ui/link";
 import { LazyFraudCheckIndicator } from "~/components/admin/order-list/LazyFraudCheckIndicator";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useMessages } from "~/i18n";
@@ -64,7 +65,7 @@ function AppRiskChecks({ checks, released }: { checks: OrderAppRiskCheck[]; rele
           return (
             <li key={`${check.appId}:${index}`} className="space-y-1">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link to="/admin/apps/$pluginId" params={{ pluginId: check.appId }} className="font-medium text-link hover:underline">
+                <Link to="/admin/apps/$pluginId" params={{ pluginId: check.appId }} className={`${standaloneLinkClassName} font-medium`}>
                   {check.appName}
                 </Link>
                 <Badge variant={RISK_VARIANT[check.level]}>{t(`appRisk.${check.level}`)}</Badge>
@@ -85,7 +86,7 @@ function AppRiskChecks({ checks, released }: { checks: OrderAppRiskCheck[]; rele
         })}
         {unchecked.map((hold) => (
           <li key={hold.id} className="space-y-1">
-            <Link to="/admin/apps/$pluginId" params={{ pluginId: hold.appId }} className="font-medium text-link hover:underline">
+            <Link to="/admin/apps/$pluginId" params={{ pluginId: hold.appId }} className={`${standaloneLinkClassName} font-medium`}>
               {hold.appName}
             </Link>
             <HoldReleased hold={hold} />

@@ -691,7 +691,7 @@ function OrderEditor({
           rememberSubmittedAdminOrderRequestKey(submittedRequestKey);
           return createMutation.mutateAsync({
             ...toCreateOrderInput(enrichedValues, submittedRequestKey, initialBilling, currencyCode),
-            ...(notifyCustomer && enrichedValues.customerEmail ? { notifyCustomer: true } : {}),
+            ...(notifyCustomer && (enrichedValues.customerEmail || enrichedValues.customerPhone) ? { notifyCustomer: true } : {}),
             expectedTotalMinor: reviewed.totalMinor,
             ...(abandonedCheckoutId.current ? { abandonedCheckoutId: abandonedCheckoutId.current } : {}),
           });
@@ -780,7 +780,7 @@ function OrderEditor({
         ...pending.input,
         requestKey: pending.requestKey,
         quoteFingerprint: pending.quoteFingerprint,
-        ...(notifyCustomer && defaultValues?.customerEmail ? { notifyCustomer: true } : {}),
+        ...(notifyCustomer && (defaultValues?.customerEmail || defaultValues?.customerPhone) ? { notifyCustomer: true } : {}),
       });
       setCompleted(true);
       closeConfirm(true);
@@ -921,7 +921,7 @@ function OrderEditor({
               <AlertDescription>{amendError}</AlertDescription>
             </Alert>
           ) : null}
-          {defaultValues?.customerEmail ? (
+          {defaultValues?.customerEmail || defaultValues?.customerPhone ? (
             <label className="flex items-start gap-3 text-body">
               <Checkbox checked={notifyCustomer} onCheckedChange={(checked) => setNotifyCustomer(checked === true)} className="mt-0.5" />
               <span>{t("notifyUpdated")}</span>

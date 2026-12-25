@@ -1,6 +1,7 @@
 // "Keep the rest": money staff decided to give back and then kept stops
 // showing as owed. What was kept is a timeline entry (`refund_kept`,
-// data.amountMinor) that the order's refund-owed facts subtract, so the
+// data.amountMinor, and in data.returnedMinor how much of it was owed for
+// returned goods) that the order's refund-owed facts subtract, so the
 // decision and its amount stay on the record. Two kinds of owed money: a
 // return the store does not refund (a refund that names the returned lines
 // settles them itself, whatever its amount), and refunds that ended without
@@ -67,15 +68,17 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
         deletedAt: orders.deletedAt,
         failedRefundOwedMinor: failedRefundOwedSql(sql`${orders.id}`),
+        keptBefore: sql<number>`(SELECT COUNT(*) FROM ${orderEvents} AS kept WHERE kept.order_id = ${orders.id} AND kept.kind = 'refund_kept')`.mapWith(Number),
     }).from(orders)
         .where(eq(orders.id, orderId))
         .get();
     if (!order || order.deletedAt) throw new NotFoundError("Order not found");
     // A refund that failed is owed only while the store still holds that money.
     const failedOwedMinor = Math.min(Math.max(0, Number(order.failedRefundOwedMinor) || 0), Math.max(0, order.paidAmountMinor - order.disputedMinor));
-    const owedMinor = Math.max(returnOwedMinor(order), failedOwedMinor);
+    const returnedMinor = returnOwedMinor(order);
+    const owedMinor = Math.max(returnedMinor, failedOwedMinor);
     // The same state (refunded and kept so far) names the same entry: a retry keeps nothing twice.
-    const key = `refund-kept:${Number(order.refundedMinor) || 0}:${Number(order.returnSettledMinor) || 0}`;
+    const key = `refund-kept:${Number(order.refundedMinor) || 0}:${Number(order.returnSettledMinor) || 0}:${order.keptBefore}`;
     const id = await orderEventIdForRequest(orderId, "refund_kept", key);
     if (owedMinor <= 0) {
         const existing = await db.select({ data: orderEvents.data }).from(orderEvents).where(eq(orderEvents.id, id)).get();
@@ -86,7 +89,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
         id,
         orderId,
         kind: "refund_kept",
-        data: orderEventData({ amount: fromMinor(owedMinor, order.currencyDecimalPlaces), amountMinor: owedMinor }),
+        data: orderEventData({ amount: fromMinor(owedMinor, order.currencyDecimalPlaces), amountMinor: owedMinor, returnedMinor }),
         actorId: knownStaffId(actorId),
         createdAt: sql`unixepoch()`,
     }).onConflictDoNothing({ target: orderEvents.id });

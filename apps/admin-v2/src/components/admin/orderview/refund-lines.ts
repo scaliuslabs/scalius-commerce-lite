@@ -71,6 +71,17 @@ export function suggestedRefundAmount(
   return minor > 0 ? minor / 10 ** decimalPlaces : null;
 }
 
+/**
+ * A part refund that names no item must say it is goodwill while an item can
+ * still come back (or did): named later, the same money would be asked for
+ * twice. Refunding everything leaves nothing to ask for.
+ */
+export function asksWhatRefundIsFor(order: Pick<Order, "status" | "items" | "paidAmount">, amount: number | null): boolean {
+  return order.status.trim().toLowerCase() !== "cancelled"
+    && !(amount !== null && amount >= Number(order.paidAmount ?? 0))
+    && refundableLines(order.items).some((item) => (item.fulfillmentType === "ship" || item.fulfillmentType === "pickup") && unitsLeftToRefund(item) > 0);
+}
+
 const NOT_SENT_STATUSES = new Set(["pending", "processing", "confirmed"]);
 
 /** Refunding everything paid closes an order nothing has left yet: it is cancelled and its items go back in stock. */

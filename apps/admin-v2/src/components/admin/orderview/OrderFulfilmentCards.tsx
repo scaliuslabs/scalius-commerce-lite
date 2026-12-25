@@ -20,6 +20,7 @@ import {
 import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
+import { standaloneLinkTarget } from "~/components/ui/link";
 import { LazyMenu } from "~/components/ui/lazy-menu";
 import { useCurrency } from "~/hooks/use-currency";
 import { useHydrated } from "~/hooks/use-hydrated";
@@ -185,7 +186,7 @@ function LineRow({ line, money, order, returned }: {
         )}
       </div>
       <div className="min-w-0 flex-1 break-words">
-        <Link to="/admin/products/$productId/edit" params={{ productId: item.productId }} className="font-medium hover:underline">
+        <Link to="/admin/products/$productId/edit" params={{ productId: item.productId }} className={`${standaloneLinkTarget} font-medium wrap-anywhere hover:underline`}>
           {item.productName || t("items.unnamed")}
         </Link>
         {item.variantLabel ? <p className="text-muted-foreground">{item.variantLabel}</p> : null}
@@ -214,7 +215,7 @@ function GroupHeader({ badge, badgeVariant, title, description, actions }: {
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {badge ? <Badge variant={badgeVariant}>{badge}</Badge> : null}
-          <CardTitle>{title}</CardTitle>
+          <CardTitle as="h2">{title}</CardTitle>
         </div>
         {actions}
       </div>

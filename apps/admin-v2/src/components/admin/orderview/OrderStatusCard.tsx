@@ -115,7 +115,7 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("status.title")}</CardTitle>
+        <CardTitle as="h2">{t("status.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {changeable ? (
@@ -191,7 +191,7 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
             onOpenChange={setConfirmCancel}
             orderName={formatOrderNumber(order.orderNumber, order.id)}
             restock={restockedUnits(order)}
-            notify={Boolean(order.customerEmail)}
+            notify={Boolean(order.customerEmail || order.customerPhone)}
             pending={statusMutation.isPending}
             onConfirm={(reason, notifyCustomer) => statusMutation.mutate({
               orderId: order.id,

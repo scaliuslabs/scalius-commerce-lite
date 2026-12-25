@@ -269,9 +269,9 @@ export function CustomerInfoSection() {
   const { form, refs, handleKeyDown, addressRefused, isEdit, notifyCustomer, onNotifyCustomerChange } = useOrderForm();
   const t = useMessages(orderFormMessages);
   const place = useMessages(locationMessages);
-  const [items, shippingMethodKind, skipAddressValidation, city, zone, area, customerEmail] = useWatch({
+  const [items, shippingMethodKind, skipAddressValidation, city, zone, area, customerEmail, customerPhone] = useWatch({
     control: form.control,
-    name: ["items", "shippingMethodKind", "skipAddressValidation", "city", "zone", "area", "customerEmail"],
+    name: ["items", "shippingMethodKind", "skipAddressValidation", "city", "zone", "area", "customerEmail", "customerPhone"],
   });
   // Pickup orders and orders of services have no delivery address (the phone stays required).
   const needsAddress = orderNeedsAddress({ items: items ?? [], shippingMethodKind });
@@ -367,7 +367,7 @@ export function CustomerInfoSection() {
             )}
           />
           {/* An edit asks in its review instead. */}
-          {!isEdit && customerEmail ? (
+          {!isEdit && (customerEmail || customerPhone) ? (
             <label className="flex items-start gap-3 text-body">
               <Checkbox checked={notifyCustomer} onCheckedChange={(checked) => onNotifyCustomerChange?.(checked === true)} className="mt-0.5" />
               <span>{t("notifyCreated")}</span>

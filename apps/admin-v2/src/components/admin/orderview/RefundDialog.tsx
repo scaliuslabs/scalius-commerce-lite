@@ -30,6 +30,7 @@ import { readAdminApiError } from "~/lib/admin-api-error";
 import { RefundSettlementField, refundSettlementBody, type RefundSettlement } from "./RefundSettlementField";
 import { clampQuantity, getOrderItemName } from "./order-returns/shared";
 import {
+  asksWhatRefundIsFor,
   fullRefundCancelsOrder,
   initialRefundAmount,
   owedLineQuantities,
@@ -127,6 +128,9 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   // A refund of what came back starts with the returned lines named.
   const [lineQuantities, setLineQuantities] = useState<Record<string, number>>(() => owed === null ? {} : owedLineQuantities(order.items));
   const lineChoices = refundableLines(order.items);
+  // Money that names no item: staff say it is goodwill, so an item that comes back later is still owed in full.
+  const [goodwill, setGoodwill] = useState(false);
+  const [purposeError, setPurposeError] = useState(false);
   const mutation = useRefundOrder();
   // An earlier send got no definite answer: the refund may have gone through, so the key stays and staff check first.
   const notice = mutation.notice({ orderId: order.id });
@@ -157,6 +161,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   const manualConfirmed = manual && confirmedManualMinor === manualMinor;
   const manualAmount = money(manualMinor / 10 ** decimalPlaces);
   const cancelsOrder = valid && toMinor(value, decimalPlaces) >= toMinor(paid, decimalPlaces) && fullRefundCancelsOrder(order);
+  const asksPurpose = !namesLines && asksWhatRefundIsFor(order, amount);
   const problem = (): string | null => (valid ? null : t("refund.amountInvalid", { amount: money(limit) }));
   // The confirm button echoes the live amount, e.g. "Record ৳500 cash refund", only while it is valid.
   const confirmLabel = settlement === "store_credit"
@@ -172,6 +177,11 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
     setAmountError(found);
     if (found) {
       document.getElementById("refundAmount")?.focus();
+      return;
+    }
+    if (asksPurpose && !goodwill) {
+      setPurposeError(true);
+      document.getElementById("refundGoodwill")?.focus();
       return;
     }
     const intent = {
@@ -273,7 +283,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
             <div role="group" aria-labelledby="refundLines-label" className="flex min-w-0 flex-col gap-1">
               <Label id="refundLines-label">
                 {t("refund.lines")}
-                <span className="font-normal text-muted-foreground"> {t("refund.linesOptional")}</span>
+                {asksPurpose ? null : <span className="font-normal text-muted-foreground"> {t("refund.linesOptional")}</span>}
               </Label>
               <ul className="divide-y rounded-lg border">
                 {lineChoices.map((item) => {
@@ -309,6 +319,24 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
                 })}
               </ul>
               <p className="text-body text-muted-foreground">{t("refund.linesHelp")}</p>
+              {asksPurpose ? (
+                <ChoiceField
+                  id="refundGoodwill"
+                  label={t("refund.goodwill")}
+                  help={t("refund.goodwillHelp")}
+                  error={purposeError ? t("refund.goodwillRequired") : undefined}
+                  control={(
+                    <Checkbox
+                      id="refundGoodwill"
+                      checked={goodwill}
+                      disabled={locked}
+                      aria-invalid={purposeError || undefined}
+                      aria-describedby={purposeError ? "refundGoodwill-error" : "refundGoodwill-help"}
+                      onCheckedChange={(checked) => { setGoodwill(checked === true); setPurposeError(false); }}
+                    />
+                  )}
+                />
+              ) : null}
             </div>
           ) : null}
           {order.items.some((item) => item.fulfillmentType === "gift_card") ? (
