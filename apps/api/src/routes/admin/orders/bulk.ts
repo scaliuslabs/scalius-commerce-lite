@@ -278,9 +278,7 @@ app.openapi(bulkFulfillRoute, async (c) => {
         send: notificationSender(c),
         orderIds: results.filter((result) => result.shipment?.statusChange).map((result) => result.orderId),
         newStatus: "shipped",
-        dedupeKeyByOrderId: Object.fromEntries(results
-            .filter((result) => result.shipment?.statusChange)
-            .map((result) => [result.orderId, `shipment:${result.shipment!.shipmentId}:order_shipped`])),
+        parcelByOrderId: Object.fromEntries(results.map((result) => [result.orderId, { shipmentId: result.shipment?.shipmentId }])),
         source: "orders-bulk-fulfill",
     });
     return ok(c, {

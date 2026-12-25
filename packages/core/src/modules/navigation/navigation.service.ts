@@ -1,17 +1,16 @@
 // src/modules/navigation/navigation.service.ts
 // All DB queries and business logic for the navigation domain.
 
-import { categories, pages } from "@scalius/database/schema";
-import { and, sql } from "drizzle-orm";
+import { collections } from "@scalius/database/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { NotFoundError } from "@scalius/core/errors";
-import { getPublicCategoryById, publicCategoryConditions } from "../categories";
+import { normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
+import { deps } from "../../cache-deps";
+import { getPublicCategoryById } from "../categories";
 import { getStorefrontProducts, resolvePublicAttributeFilters } from "../catalog";
-import { resolveNavigationConfigs } from "./navigation.resolver";
-import type {
-    NavigationTargetItem,
-    ResolvedNavigationItem,
-} from "@scalius/shared/navigation-target";
+import { translateRows, translationColumns, type TranslationScope } from "../translations";
+import type { ResolvedNavigationItem } from "@scalius/shared/navigation-target";
 
 // ─────────────────────────────────────────
 // Types
@@ -67,72 +66,35 @@ export async function getNavigationPreviewProductCount(
 }
 
 // ─────────────────────────────────────────
-// Default Navigation Builder (shared logic)
+// The header before the store has a menu
 // ─────────────────────────────────────────
 
-/** Build default navigation from categories + pages when no saved config exists.
- *  WIRE: api-app should call this from routes/navigation.ts (getNavigationRoute handler)
- *  replacing the inline default nav builder at lines 103-153.
- *  Also usable by storefront.service.ts to replace its inline copy at lines 254-271. */
-export async function buildDefaultNavigation(db: Database): Promise<NavigationItem[]> {
-    const categoriesData = await db
-        .select({ id: categories.id, name: categories.name, slug: categories.slug })
-        .from(categories)
-        .where(and(...publicCategoryConditions()))
-        .orderBy(categories.name)
-        .limit(90);
+/** Collections a header without a menu links to: one row of links. */
+export const DEFAULT_HEADER_COLLECTIONS = 8;
 
-    const pagesData = await db
-        .select({ id: pages.id, title: pages.title, slug: pages.slug })
-        .from(pages)
-        .where(sql`${pages.deletedAt} IS NULL AND ${pages.isPublished} = true`)
-        .orderBy(pages.title)
-        .limit(58);
-
-    const nav: NavigationTargetItem[] = [{
-        id: "home",
-        target: { type: "internal_path", path: "/" },
-        labelMode: "custom",
-        customLabel: "Home",
-    }];
-
-    if (categoriesData.length > 0) {
-        nav.push({
-            id: "categories",
-            target: { type: "label" },
-            labelMode: "custom",
-            customLabel: "Categories",
-            subMenu: categoriesData.map((cat) => ({
-                id: `cat_${cat.id}`,
-                target: {
-                    type: "resource" as const,
-                    resourceType: "category" as const,
-                    resourceId: cat.id,
-                },
-                labelMode: "resource" as const,
-                lastKnownLabel: cat.name,
-            })),
-        });
-    }
-
-    pagesData.forEach((page) => {
-        nav.push({
-            id: `page_${page.id}`,
-            target: {
-                type: "resource",
-                resourceType: "page",
-                resourceId: page.id,
-            },
-            labelMode: "resource",
-            lastKnownLabel: page.title,
-        });
-    });
-
-    const projected = await resolveNavigationConfigs(
-        db,
-        { navigation: nav },
-        {},
-        "public",
-    );
-    return (projected.headerConfig.navigation ?? []) as NavigationItem[];
+/**
+ * The header's links while the store has neither a header menu nor a
+ * category to list: its active collections, in their own order. Read only by
+ * such a store (`getLayoutData`), so a buyer always has a way to the products.
+ */
+export function planDefaultHeaderCollections(db: Database, translation: TranslationScope | null = null) {
+    // Which collections there are, and in what order, is the answer.
+    deps.table("collections");
+    const statement = db.select({
+        id: collections.id,
+        name: collections.name,
+        canonicalPath: collections.canonicalPath,
+        ...translationColumns(translation, "collection", collections.id, { slug: false }),
+    }).from(collections)
+        .where(and(eq(collections.isActive, true), isNull(collections.deletedAt)))
+        .orderBy(collections.sortOrder, collections.id)
+        .limit(DEFAULT_HEADER_COLLECTIONS);
+    return {
+        statement,
+        items: (rows: unknown) => translateRows(translation, "collection", rows as Awaited<typeof statement>, { name: "name" }).map((row) => ({
+            id: `collection_${row.id}`,
+            title: row.name,
+            href: normalizeResourceCanonicalPath("collection", row.canonicalPath) ?? `/collections/${row.id}`,
+        })),
+    };
 }

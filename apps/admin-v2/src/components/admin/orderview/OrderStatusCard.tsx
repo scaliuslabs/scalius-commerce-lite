@@ -47,7 +47,6 @@ const CancelOrderDialog = lazy(() => import("~/components/admin/order-list/Cance
 
 function courierNextStep(order: Pick<Order, "status" | "paymentMethod">): { href: string; label: OrderDetailMessageKey } {
   const status = order.status.toLowerCase();
-  // A part-sent order's parcel comes back from its fulfilment card's menu.
   if (status !== "shipped") return { href: "#order-fulfilment", label: "shipments.cameBack" };
   return order.paymentMethod === "cod"
     ? { href: "#order-payment", label: "cod.markReturned" }
@@ -116,7 +115,7 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("status.title")}</CardTitle>
+        <CardTitle as="h2">{t("status.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {changeable ? (
@@ -168,7 +167,20 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
         {nextStep && cancelBlock ? (
           <p className="text-muted-foreground">
             {statusBlockText(cancelBlock, order, t)}{" "}
-            <a href={nextStep.href} className="text-link hover:underline">{t(nextStep.label)}</a>
+            <a
+              href={nextStep.href}
+              className="text-link hover:underline"
+              onClick={(event) => {
+                // The parcel's own "Parcel came back": the one there is opens at once, several are chosen on their cards.
+                const parcels = nextStep.label === "shipments.cameBack" ? document.querySelectorAll<HTMLButtonElement>("[data-came-back]") : [];
+                if (parcels.length === 0) return;
+                event.preventDefault();
+                if (parcels.length === 1) parcels[0]!.click();
+                else parcels[0]!.focus();
+              }}
+            >
+              {t(nextStep.label)}
+            </a>
           </p>
         ) : null}
       </CardContent>
@@ -179,7 +191,7 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
             onOpenChange={setConfirmCancel}
             orderName={formatOrderNumber(order.orderNumber, order.id)}
             restock={restockedUnits(order)}
-            notify={Boolean(order.customerEmail)}
+            notify={Boolean(order.customerEmail || order.customerPhone)}
             pending={statusMutation.isPending}
             onConfirm={(reason, notifyCustomer) => statusMutation.mutate({
               orderId: order.id,

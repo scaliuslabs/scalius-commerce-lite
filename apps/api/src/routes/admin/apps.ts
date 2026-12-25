@@ -102,6 +102,7 @@ import {
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
 import { providerUse, publishedThemeAppReferences, putServicesToUse } from "../../plugins/provider-adoption";
 import { providerConnections } from "../../plugins/provider-connection";
+import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
@@ -169,6 +170,7 @@ const grantSchema = z.object({
   requiredQuestions: z.array(z.string()).openapi({ description: "Buyer questions an order cannot be placed without: attribute.<key> (a required checkout attribute) or line.<key> (a line input that needs a decision). One not granted is asked as an optional question." }),
   features: z.array(z.string()).openapi({ description: "The app's features that are on (empty for apps that declare none)." }),
   messageRecipients: z.array(z.string()).openapi({ description: "Fields of the app's own records (<object>.<field>) whose email addresses or phone numbers it may message." }),
+  deviceRoutes: z.array(z.string()).openapi({ description: "Dashboard routes of the app that also answer its own phone app, card reader or other device a staff member signed in to it." }),
 }).openapi("AppGrant", { description: "What an app may do; the consent screen lists it in plain words." });
 
 /** The manifest's text in other languages (BCP 47 tag → text); the dashboard picks its own. */
@@ -352,6 +354,7 @@ const appDetailSchema = appSummarySchema.extend({
   activatedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   runtime: z.enum(["bundled", "sandbox"]),
   runtimeAvailable: z.boolean(),
+  takesDevices: z.boolean().openapi({ description: "The app has a phone app, card reader or other device staff sign in to it with a code (dashboard.apps.sign_ins.list lists them)." }),
   functionCircuits: z.array(z.object({
     point: z.string(),
     failures: z.number().int().openapi({ description: "Failed answers counted in the current window." }),
@@ -666,6 +669,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     activatedBy: approver ? { id: approver.id, name: approver.name } : null,
     runtime: installation.source === "bundled" ? "bundled" as const : "sandbox" as const,
     runtimeAvailable: available,
+    takesDevices: takesDevices(manifest),
     functionCircuits: circuits.map((circuit) => ({
       point: circuit.point,
       failures: circuit.failures,

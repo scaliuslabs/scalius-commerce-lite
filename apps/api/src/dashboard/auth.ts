@@ -7,7 +7,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  * dashboard origin. The static SPA reads its route-guard state from
  * `GET /api/auth/dashboard-session`.
  */
-import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { pendingAdminAuthStep } from "@scalius/shared/admin-auth-step";
 import { assertNewPassword, createAuth, twoFactorMethodsForAccount } from "@scalius/core/auth";
 import { adminPrincipalExists } from "@scalius/core/auth/admin-setup";
@@ -33,6 +33,7 @@ import {
   reserveStaffAttempt,
   type StaffAttempt,
 } from "@scalius/core/auth/staff-attempts";
+import { endStaffSignIns } from "@scalius/core/auth/app-sign-ins";
 import { STAFF_KNOWN_DEVICE_PURPOSE, deriveRuntimeSecret, readMasterSecret, type MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 import { hmacSha256Hex } from "@scalius/shared/hash";
 import { getTrustedClientIpFromRequest } from "../utils/client-ip";
@@ -786,10 +787,9 @@ async function signOutOthersIfTwoStepTurnedOn(env: Env, holder: SessionHolder, r
   const setCookies = response.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
   const kept = await getAdminSessionTokenFromCookieHeader(setCookies, env.BETTER_AUTH_SECRET);
   await retryTransientD1(
-    () => db.delete(sessionTable).where(and(
-      eq(sessionTable.userId, holder.user.id),
-      kept ? ne(sessionTable.token, kept) : ne(sessionTable.id, holder.session.id),
-    )),
+    () => db.batch(endStaffSignIns(db, holder.user.id, {
+      keep: kept ? eq(sessionTable.token, kept) : eq(sessionTable.id, holder.session.id),
+    })),
     { delaysMs: AUTH_RETRY_DELAYS_MS },
   );
 }

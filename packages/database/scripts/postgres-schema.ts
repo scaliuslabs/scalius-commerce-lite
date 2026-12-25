@@ -9,6 +9,7 @@ import {
   compileSqliteNullSafeComparisons,
   POSTGRES_SQLITE_PROFILE_BOOTSTRAP_SQL,
 } from "../src/postgres-sqlite-profile";
+import { POSTGRES_JIT_OFF_SQL } from "../src/postgres-jit";
 import type { SqliteTriggerDefinition } from "../src/migration-artifacts";
 import {
   createProviderSchemaDatabase,
@@ -736,6 +737,7 @@ export async function compileCanonicalPostgresSchema(
       ...changeLog,
       ...(searchIndex?.rebuild ?? []),
       ...(searchIndex?.indexes ?? []),
+      `${POSTGRES_JIT_OFF_SQL};`,
       "COMMIT;",
       "",
     ].join("\n\n");

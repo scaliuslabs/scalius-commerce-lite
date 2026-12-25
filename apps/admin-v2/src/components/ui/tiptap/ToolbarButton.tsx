@@ -21,7 +21,6 @@ export function ToolbarButton({ onClick, isActive, disabled, tooltip, children }
           size="icon"
           className="h-11 w-11 shrink-0 sm:pointer-fine:h-8 sm:pointer-fine:w-8"
           onClick={onClick}
-          onPointerDown={(event) => event.preventDefault()}
           onMouseDown={(event) => event.preventDefault()}
           disabled={disabled}
           aria-label={tooltip}

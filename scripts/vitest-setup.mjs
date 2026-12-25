@@ -20,6 +20,8 @@ Reflect.set(globalThis, Symbol.for("scalius.test.storeTimeZone"), "Asia/Dhaka");
 import { availableParallelism, loadavg } from "node:os";
 import { afterAll, beforeAll, inject, vi } from "vitest";
 import { unsettledBackground } from "./test-background.mjs";
+// An assertion that fails and is swallowed fails its test (see the file).
+import "./test-swallowed.mjs";
 import { childEntries, installRecorder, newChildLog, RECORD_DIR, recordNativeReaders, recorderState, ROOT, runState } from "./test-read-recorder.mjs";
 
 // With twice as much work as processors a test takes twice as long: its limit (vitest.config.ts) follows.
@@ -27,6 +29,15 @@ const load = loadavg()[0] / availableParallelism();
 if (load > 1) {
   const { testTimeout, hookTimeout } = Reflect.get(globalThis, "__vitest_worker__").config;
   vi.setConfig({ testTimeout: Math.ceil(testTimeout * load), hookTimeout: Math.ceil(hookTimeout * load) });
+}
+
+// `vi.waitFor` gives up after one second of real time unless a call says otherwise, and on a busy machine a part
+// loaded on demand takes longer. A wait ends the moment its check holds, so only a real failure takes this long.
+const WAIT_LIMIT = 30_000;
+for (const name of ["waitFor", "waitUntil"]) {
+  const wait = vi[name];
+  if (wait.patient) continue;
+  vi[name] = Object.assign((check, options) => wait(check, { timeout: WAIT_LIMIT, ...(typeof options === "number" ? { timeout: options } : options) }), { patient: true });
 }
 
 // What this test file reads with fs, the packages it loads and what the processes it

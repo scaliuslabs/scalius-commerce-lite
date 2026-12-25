@@ -100,6 +100,7 @@ export const queryKeys = {
     items: (orderId: string) => ["orders", "items", orderId] as const,
     payments: (orderId: string) => ["orders", "payments", orderId] as const,
     disputes: (orderId: string) => ["orders", "disputes", orderId] as const,
+    paymentLink: (orderId: string) => ["orders", "payment-link", orderId] as const,
     notifications: (orderId: string) => ["orders", "notifications", orderId] as const,
     uploads: (orderId: string) => ["orders", "uploads", orderId] as const,
     returns: (orderId: string) => ["orders", "returns", orderId] as const,
@@ -231,6 +232,9 @@ export const queryKeys = {
     all: ["auth"] as const,
     accountSecurity: () => ["auth", "account-security"] as const,
     sessions: () => ["auth", "sessions"] as const,
+    /** Your own devices signed in to apps. */
+    appSignIns: () => ["auth", "app-sign-ins"] as const,
+    typedAppSignIn: (id: string) => ["auth", "app-sign-in-typed", id] as const,
     twoFaInfo: () => ["auth", "2fa-info"] as const,
   },
 
@@ -320,6 +324,8 @@ export const queryKeys = {
     list: () => ["apps", "list"] as const,
     detail: (id: string) => ["apps", "detail", id] as const,
     logs: (id: string) => ["apps", "logs", id] as const,
+    /** Every staff member's devices signed in to the app. */
+    signIns: (id: string) => ["apps", "sign-ins", id] as const,
     /** Without `status`: every status filter of one app (for invalidation). */
     deliveries: (id: string, status?: string) =>
       status !== undefined

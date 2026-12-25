@@ -2,13 +2,12 @@
 // settings, checkout and order code classify ids without loading adapters.
 
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
-import { isHandSettledPaymentMethod } from "@scalius/shared/order-payment-methods";
+import { BUILT_IN_PAYMENT_GATEWAY_IDS, isHandSettledPaymentMethod, isOnlinePaymentMethod, NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
 import type { ProviderCountries } from "@scalius/shared/plugins/providers/common";
 import { sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { NET_TERMS_LABEL, NET_TERMS_PAYMENT_METHOD, RECORDED_PAYMENT_LABEL, RECORDED_PAYMENT_METHOD } from "@scalius/shared/payment-terms";
 
-/** The built-in gateways (registry.ts holds their adapters, in this order). */
-export const BUILT_IN_PAYMENT_GATEWAY_IDS = ["stripe"] as const;
+export { BUILT_IN_PAYMENT_GATEWAY_IDS, isOnlinePaymentMethod };
 
 /** Whether a gateway id needs the request's app providers to resolve: an app provider's id. */
 export function isAppPaymentMethod(id: unknown): id is string {
@@ -52,29 +51,17 @@ export function isManualSettlementMethod(id: unknown): boolean {
 export const GIFT_CARD_TENDER_METHOD = "gift_card";
 export const GIFT_CARD_TENDER_LABEL = "Gift card";
 
-/**
- * Whether an id names an online gateway: a built-in one or an app provider
- * (`<plugin id>:<provider id>`). Stored orders, attempts and payments keep
- * this meaning after the app is deactivated or removed, so recovery,
- * reconciliation and refunds still treat them as online (and fail closed
- * when the gateway cannot be reached).
- */
-export function isOnlinePaymentMethod(id: unknown): id is string {
-  return typeof id === "string"
-    && ((BUILT_IN_PAYMENT_GATEWAY_IDS as readonly string[]).includes(id) || isAppPaymentMethod(id));
-}
-
 export function isPaymentMethodId(id: unknown): id is string {
   return id === COD_PAYMENT_METHOD || id === NET_TERMS_PAYMENT_METHOD || isOnlinePaymentMethod(id);
 }
 
 /**
  * Whether an id is a value `orders.payment_method` holds: a checkout method,
- * an order its gift cards paid (`gift_card`), or one paid as it was placed
- * (`manual`). The orders list filters by any of them.
+ * an order its gift cards paid (`gift_card`), one that cost nothing (`none`),
+ * or one paid as it was placed (`manual`). The orders list filters by any of them.
  */
 export function isOrderPaymentMethod(id: unknown): id is string {
-  return id === GIFT_CARD_TENDER_METHOD || id === RECORDED_PAYMENT_METHOD || isPaymentMethodId(id);
+  return id === GIFT_CARD_TENDER_METHOD || id === NO_PAYMENT_METHOD || id === RECORDED_PAYMENT_METHOD || isPaymentMethodId(id);
 }
 
 /** SQL twin of `isOnlinePaymentMethod` for a stored column (built-in ids never contain a colon). */

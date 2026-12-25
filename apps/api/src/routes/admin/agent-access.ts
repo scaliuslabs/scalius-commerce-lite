@@ -39,6 +39,7 @@ import { AppError } from "@scalius/core/errors";
 import { created, ok } from "../../utils/api-response";
 import { afterResponse } from "../../background/after-response";
 import { logOpsEvent } from "../../utils/ops-log";
+import { isTwoStepSession } from "../../utils/two-step-session";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { deviceCompanionHmac, hmacAgentOpaqueValue, issueAgentCredential } from "../../agent-access/pat";
 import type { AgentPrincipal } from "../../agent-access/types";
@@ -102,10 +103,9 @@ function assertSuperAdmin(c: {
 function canManageFromSession(c: {
   get(key: "user"): { isSuperAdmin?: boolean; twoFactorEnabled?: boolean };
   get(key: "session"): { twoFactorVerified?: boolean | null } | undefined;
+  get(key: "agentPrincipal"): AgentPrincipal | undefined;
 }): boolean {
-  return c.get("user").isSuperAdmin === true &&
-    c.get("user").twoFactorEnabled === true &&
-    c.get("session")?.twoFactorVerified === true;
+  return c.get("user").isSuperAdmin === true && isTwoStepSession(c);
 }
 
 function requirePepper(env: Env): string {
@@ -125,17 +125,12 @@ function assertBrowserHandoffSession(c: {
   get(key: "session"): { twoFactorVerified?: boolean | null } | undefined;
   get(key: "agentPrincipal"): AgentPrincipal | undefined;
 }): string {
-  const user = c.get("user");
-  if (
-    c.get("agentPrincipal") ||
-    user.twoFactorEnabled !== true ||
-    c.get("session")?.twoFactorVerified !== true
-  ) {
+  if (!isTwoStepSession(c)) {
     throw new ForbiddenError(
       "Secure browser handoffs require the same 2FA-verified dashboard session",
     );
   }
-  return user.id;
+  return c.get("user").id;
 }
 
 export function browserHandoffPage(): Response {

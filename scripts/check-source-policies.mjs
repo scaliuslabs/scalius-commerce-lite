@@ -18,6 +18,13 @@ const codeExtensions = new Set([".ts", ".tsx", ".astro", ".mjs", ".js"]);
 /** The SDK build's git-ignored staging folders (scripts/build-plugin-sdk.mjs), built while tests run. */
 const BUILD_STAGING = /^\.dist-(?:build|old)-/;
 
+/**
+ * The storefront parts of the built-in apps as `pnpm plugin` compiled them (scripts/plugin-build.mjs): the
+ * apps' code and the SDK's, not the repository's. Our own apps' sources are judged in `plugins/`; an app
+ * from outside (`installed-apps/`, in no policy's paths) by the package checks (scripts/plugin-package.mjs).
+ */
+const COMPILED_APPS = resolve(root, "apps/storefront/src/extensions/bundled");
+
 /** Files under `path` (a file or directory), skipping tests, declarations, build output and generated code. */
 export function codeFiles(path, extensions = codeExtensions) {
   const absolute = resolve(root, path);
@@ -25,9 +32,9 @@ export function codeFiles(path, extensions = codeExtensions) {
   return readdirSync(absolute, { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "generated" || entry.name === "testing" || BUILD_STAGING.test(entry.name)) return [];
     const child = resolve(absolute, entry.name);
+    if (child === COMPILED_APPS) return [];
     if (entry.isDirectory()) return codeFiles(child, extensions);
-    // `.gen.js` is an app's compiled storefront module (scripts/plugin-build.mjs): the app's code, not the repository's.
-    if (!extensions.has(extname(entry.name)) || /\.test\.|\.d\.ts$|\.gen\.js$/.test(entry.name)) return [];
+    if (!extensions.has(extname(entry.name)) || /\.test\.|\.d\.ts$/.test(entry.name)) return [];
     return [child];
   });
 }
@@ -152,6 +159,14 @@ export const policies = [
     allow: { "apps/storefront/src/lib/currency.ts": "the wrapper itself" },
     forbid: [/import\s*\{[^}]*\bformat(?:Money|Price)\b[^}]*\}\s*from\s*["']@scalius\/shared\/currency["']/],
     sample: 'import { formatMoney } from "@scalius/shared/currency";',
+  },
+  {
+    rule: "a press that must keep the focus cancels mousedown, never pointerdown or touchstart",
+    why: "WebKit sends no click for a tap whose pointerdown was cancelled: on an iPhone the tapped city, address or editor button did nothing. A cancelled mousedown keeps the focus and lets the click come (apps/storefront/src/lib/checkout/location-combobox.ts)",
+    paths: [storefront, "apps/admin-v2/src", "plugins"],
+    extensions: [".ts", ".tsx", ".astro"],
+    forbid: [/(?:["'](?:pointerdown|touchstart)["'],\s*|on(?:PointerDown|TouchStart)=\{)\(?event\)?\s*=>\s*event\.preventDefault\(\)/],
+    sample: 'list.addEventListener("pointerdown", (event) => event.preventDefault(), listen);',
   },
   {
     rule: "storefront templates, order numbers and counts are written in the page's digits through @/lib/checkout-text and @/lib/store-time-zone",
@@ -475,12 +490,12 @@ export const policies = [
     sample: "const ready = Boolean(variant.optionCombinationKey);",
   },
   {
-    rule: "sensitive storefront forms (auth OTP, cart checkout, payment recovery, product buyer inputs) submit with method=post",
+    rule: "sensitive storefront forms (auth OTP, cart checkout, the payment page, product buyer inputs) submit with method=post",
     why: "phone, OTP, cart, discount, payment and buyer-input values must not enter URLs before hydration or without JavaScript",
     paths: [
       `${storefront}/components/AuthModal.tsx`,
       `${storefront}/pages/cart.astro`,
-      `${storefront}/pages/payment-recovery.astro`,
+      `${storefront}/pages/pay/index.astro`,
       `${storefront}/components/product/ProductBuyerInputs.astro`,
       `${storefront}/components/conversation/ConversationReplyForm.astro`,
       `${storefront}/pages/account/inbox/index.astro`,
@@ -548,16 +563,28 @@ export const policies = [
   },
   {
     rule: "agent credential, pairing, and OAuth-consent modules never log",
-    why: "these handle PATs, pairing codes, and OAuth grants; any console call risks writing a bearer secret to logs",
+    why: "these handle PATs, pairing codes, device sign-ins and OAuth grants; any console call risks writing a bearer secret to logs",
     paths: [
       "apps/api/src/routes/admin/agent-access.ts",
       "apps/api/src/routes/agent-auth.ts",
+      "apps/api/src/routes/app-sign-in.ts",
+      "apps/api/src/routes/admin/app-sign-ins.ts",
+      "apps/api/src/plugins/app-sign-in.ts",
+      "packages/core/src/auth/app-sign-ins.ts",
       "apps/api/src/agent-access/pat.ts",
       "apps/api/src/agent-access/oauth-consent.ts",
       "packages/core/src/modules/agent-access/agent-access.service.ts",
     ],
     forbid: [/\bconsole\.\w+\s*\(/],
     sample: "console.log(token);",
+  },
+  {
+    rule: "a person's dashboard sessions end through endStaffSignIns",
+    why: "a device they signed in to an app acts as them: a place that deleted their sessions on its own would leave a lost phone signed in (packages/core/src/auth/app-sign-ins.ts)",
+    paths: ["apps/api/src", "packages/core/src"],
+    allow: { "packages/core/src/auth/app-sign-ins.ts": "endStaffSignIns itself" },
+    forbid: [/\.delete\((?:sessionTable|session)\)\s*\.where\(\s*(?:and\(\s*)?eq\((?:sessionTable|session)\.userId,/],
+    sample: "db.delete(sessionTable).where(and(\n  eq(sessionTable.userId, userId), ne(sessionTable.id, kept)))",
   },
   {
     rule: "admin shipment status routes never call the carrier status sync directly",
@@ -767,6 +794,31 @@ export const policies = [
     },
     forbid: [/(?<![\w.])(?:8787|4322|4323)(?![\w.])/],
     sample: 'const apiBaseUrl = process.env.LOCAL_API_BASE_URL || "http://localhost:8787";',
+  },
+  {
+    rule: "one character that is not a space is a name: a name or title takes nameSchema (@scalius/shared/name), or a minimum of 1",
+    why: "a minimum of two or three letters refuses whole words: বই, চা, ঘি, TV",
+    paths: ["apps/api/src", "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
+    forbid: [/\b(?:name|title)(?:Schema)?\s*[:=]\s*z\s*\.string\(\)(?:\s*\.trim\(\))?\s*\.min\((?!1\b)/i],
+    sample: "name: z.string().trim().min(3).max(100),",
+  },
+  {
+    rule: "a local server listens on this computer alone; the network gets in only through `pnpm dev --open-to-network`",
+    why: "an open dev store, with its test sign-ins, is in reach of everyone in the same network, and of the internet on a machine with a public address",
+    paths: [
+      "scripts",
+      "package.json",
+      "apps/api/package.json",
+      "apps/admin-v2/package.json",
+      "apps/storefront/package.json",
+      "apps/storefront/scripts",
+      "apps/admin-v2/vite.config.ts",
+      "apps/storefront/astro.config.mjs",
+    ],
+    extensions: [".mjs", ".js", ".ts", ".sh", ".json"],
+    allow: { "scripts/check-source-policies.mjs": "states this policy and its sample" },
+    forbid: [/\b(?:astro|vite|wrangler) (?:dev|preview)\b[^\n]*--(?:host|ip)\b/, /\bhost: true\b/, /\b0\.0\.0\.0\b/],
+    sample: '"dev": "astro dev --host",',
   },
   {
     rule: "request-scoped state never lives in known module globals",
@@ -1259,7 +1311,6 @@ export const SIGN_IN_TEST_SEEDERS = {
   "apps/api/src/routes/__tests__/conversation-harness.ts": "seeds a test database for the conversation route tests",
   "packages/core/src/modules/analytics/reports/agreement.history.ts": "removes customers from a test database for the reports' agreement tests",
   "packages/core/src/modules/analytics/reports/reports.fixture.ts": "seeds a test database for the report metric tests",
-  "packages/core/src/modules/customers/code-answers.fixture.ts": "seeds a test database for the scenarios of what a code answers",
   "packages/core/src/modules/analytics/reports/reports.scale-store.ts": "bulk-loads a test database for the report scale run",
 };
 /** Columns of how a customer signs in, as drizzle keys and as SQL names. */

@@ -252,6 +252,7 @@ export function EditorCanvas({ device, desktopWidth, minFillWidth = 0, zoom, pha
                     : phase === "no-url" ? t("previewNeedsUrl")
                       : t("previewFailed")}
               </p>
+              {phase === "blocked" && import.meta.env.DEV ? <p className="text-body text-muted-foreground">{t("previewBlockedLocal")}</p> : null}
               {phase === "failed" || phase === "blocked" ? (
                 <Button type="button" variant="outline" onClick={onRetry}>{t("previewRetry")}</Button>
               ) : null}

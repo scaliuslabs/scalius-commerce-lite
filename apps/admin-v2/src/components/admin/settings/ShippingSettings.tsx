@@ -25,7 +25,7 @@ import { shippingMessages } from "~/i18n/settings-shipping";
 import { resolveProviderReadiness } from "../delivery-providers/provider-readiness";
 import { AppIcon } from "../apps/AppIcon";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { AppProviderStatus } from "./AppProviderStatus";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
@@ -123,13 +123,13 @@ function CourierForm({ courier }: { courier: DeliveryProviderRecord | null }) {
   const queryClient = useQueryClient();
   const apiUrl = useQuery(platformQuery).data?.apiUrl ?? "";
   const appCouriers = useAppCouriers();
-  const [saved] = useState(() => ({
-    id: courier?.id ?? crypto.randomUUID(),
-    name: courier?.name ?? "",
-    type: courier?.type ?? appCouriers[0]?.id ?? "",
-    isActive: courier?.isActive ?? false,
-  }));
-  const [draft, setDraft] = useState(saved);
+  const [id] = useState(() => courier?.id ?? crypto.randomUUID());
+  const saved = { name: courier?.name ?? null, type: courier?.type ?? null, isActive: courier?.isActive ?? false };
+  const [edits, setEdits] = useState(saved);
+  const type = edits.type ?? appCouriers[0]?.id ?? "";
+  // Until the merchant names it, a courier carries its own name.
+  const draft = { id, type, name: edits.name ?? appCouriers.find((provider) => provider.id === type)?.name ?? "", isActive: edits.isActive };
+  const setDraft = (patch: Partial<typeof edits>) => setEdits((current) => ({ ...current, ...patch }));
   const [confirmDelete, setConfirmDelete] = useState(false);
   const app = appCouriers.find((provider) => provider.id === draft.type) ?? null;
   // A courier app is ready when the app says so; a saved one without the app's answer keeps the server's verdict.
@@ -137,6 +137,8 @@ function CourierForm({ courier }: { courier: DeliveryProviderRecord | null }) {
     ? !app.readiness.usable
     : (courier?.type === draft.type ? courier.readiness?.activationBlockers?.length ?? 0 : 1) > 0;
   const courierLabel = app?.name ?? courier?.courierName ?? draft.type;
+  // With no courier chosen there is nothing to name; the ones to turn on are listed above.
+  const blockedReason = blocked && draft.type ? (app ? appCourierBlockedReason(t, app) : t("appCourierInactive", { app: courierLabel })) : undefined;
   const refresh = () => refreshCheckout(queryClient, queryKeys.settings.deliveryProviders());
   const save = useCommand({
     // A courier's row carries no keys: the app's settings hold them.
@@ -154,13 +156,19 @@ function CourierForm({ courier }: { courier: DeliveryProviderRecord | null }) {
     onError: () => toast.error(common("saveFailed")),
   });
   useSaveBar({
-    fields: { name: "courier-name" },
-    dirty: !sameFormValue(draft, saved),
+    fields: { name: "courier-name", type: "courier-type", isActive: "courier-active" },
+    dirty: !sameFormValue(edits, saved),
+    ready: !courier && draft.type !== "",
     saving: save.isPending,
-    // Fail closed: a courier can't be switched on until its app can book.
-    invalid: !draft.name.trim() || !draft.type || (draft.isActive && blocked),
+    problems: problemsAt({
+      "courier-type": !draft.type && t("courierTypeRequired"),
+      // Before a courier is chosen there is no name to ask for.
+      "courier-name": draft.type && !draft.name.trim() && t("courierNameRequired"),
+      // Fail closed: a courier can't be switched on until its app can book.
+      "courier-active": draft.isActive && blockedReason,
+    }),
     save: () => save.mutateAsync(),
-    discard: () => setDraft(saved),
+    discard: () => setEdits(saved),
   });
   const typeOptions = [
     ...appCouriers.map((provider) => ({ value: provider.id, label: provider.name, description: provider.appName })),
@@ -172,28 +180,27 @@ function CourierForm({ courier }: { courier: DeliveryProviderRecord | null }) {
     <>
       <FieldRow>
         <SettingsField id="courier-name" label={t("courierName")}>
-          <Input id="courier-name" value={draft.name} placeholder={courierLabel} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+          <Input id="courier-name" value={draft.name} placeholder={courierLabel} onChange={(event) => setDraft({ name: event.target.value })} />
         </SettingsField>
         <SettingsField id="courier-type" label={t("courierType")} help={typeOptions.length === 0 ? t("noCourierApps") : undefined}>
           <SearchableSelect
             id="courier-type"
             value={draft.type}
             disabled={Boolean(courier)}
-            onValueChange={(type) => setDraft({ ...draft, type })}
+            onValueChange={(type) => setDraft({ type })}
             triggerClassName="w-full"
             options={typeOptions}
           />
         </SettingsField>
       </FieldRow>
-      {courier ? null : <SwitchedOffServices kind="courier" onTurnedOn={(type) => setDraft((current) => ({ ...current, type }))} />}
+      {courier ? null : <SwitchedOffServices kind="courier" onTurnedOn={(type) => setDraft({ type })} />}
       <SettingsCheckbox
         id="courier-active"
         label={t("courierOn")}
-        // With no courier chosen there is nothing to name; the ones to turn on are listed above.
-        help={blocked && draft.type ? (app ? appCourierBlockedReason(t, app) : t("appCourierInactive", { app: courierLabel })) : undefined}
+        help={blockedReason}
         checked={draft.isActive}
         disabled={!draft.isActive && blocked}
-        onCheckedChange={(isActive) => setDraft({ ...draft, isActive })}
+        onCheckedChange={(isActive) => setDraft({ isActive })}
       />
       {app ? <AppCourierFields app={app} apiUrl={apiUrl} courierLabel={courierLabel} onTested={refresh} /> : null}
       {courier ? (

@@ -500,17 +500,21 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
     setCombinationsPending(true);
   }, []);
 
-  // New rows start from the product's pair; while the product has no options yet, its
-  // one SKU's barcode goes to the first row, so printed labels keep scanning.
-  const seedBarcode = savedOptions.length === 0 ? simpleSkuDraft.barcode : null;
-  const seedBarcodeType = savedOptions.length === 0 ? simpleSkuDraft.barcodeType : null;
+  // New rows start from the product's pair; while the product has no options yet, also from
+  // its one SKU: the first row takes its barcode, so printed labels keep scanning, and what was
+  // typed on a new product (its code, and in `applyOptions` its quantity); every row its weight
+  // and whether it is counted.
+  const simpleSeed = savedOptions.length === 0 ? simpleSkuDraft : null;
+  const typedSku = defaultSku ? "" : simpleSeed?.sku.trim() ?? "";
   const seed = React.useMemo<VariantSeed>(() => ({
     price: productPrice,
     compareAt: productCompareAt,
-    barcode: seedBarcode,
-    barcodeType: seedBarcodeType,
-    trackInventory: fulfilmentMode !== "service",
-  }), [productPrice, productCompareAt, seedBarcode, seedBarcodeType, fulfilmentMode]);
+    sku: typedSku,
+    barcode: simpleSeed?.barcode ?? null,
+    barcodeType: simpleSeed?.barcodeType ?? null,
+    weight: simpleSeed?.weight ?? null,
+    trackInventory: simpleSeed?.trackInventory ?? fulfilmentMode !== "service",
+  }), [productPrice, productCompareAt, typedSku, simpleSeed, fulfilmentMode]);
 
   // A new product's kind sets whether it counts stock until the merchant
   // chooses: a service starts untracked instead of "Sold out" at 0 (buyer QA m1).
@@ -528,7 +532,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
       variants,
       productName,
       seed,
-      simpleConversion ? defaultSku!.stock : 0,
+      simpleConversion ? defaultSku!.stock : !defaultSku && simpleSeed?.trackInventory ? simpleSeed.stock : 0,
       excludedCombinationKeys,
     );
     setVariants(next);
@@ -540,7 +544,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
     setExcludedCombinationKeys(new Set(missingOptionCombinations(options, next).map(combinationKey)));
     setTopologyChanged(optionTopologySignature(options) !== savedTopology);
     setCombinationsPending(false);
-  }, [combinationCount, costs, defaultSku, excludedCombinationKeys, options, productName, seed, savedOptions.length, savedTopology, simpleConversion, validShape, variants]);
+  }, [combinationCount, costs, defaultSku, excludedCombinationKeys, options, productName, seed, savedOptions.length, savedTopology, simpleConversion, simpleSeed, validShape, variants]);
 
   // Variants follow the options as soon as every option has a name and a value.
   // Existing rows are matched by option values and keep their data; rows that

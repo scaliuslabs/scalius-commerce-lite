@@ -191,7 +191,8 @@ export function buildStorefrontProductConditions(
     ];
 
     if (buyerPricing && (minPriceMinor !== undefined || maxPriceMinor !== undefined)) {
-        conditions.push(buyerCatalogHasSkuInPriceRange(minPriceMinor, maxPriceMinor, params.marketListPrices));
+        // The feed reads products alone; the filter tests the card's stored range beside them.
+        conditions.push(sql`EXISTS (SELECT 1 FROM ${buyerState} WHERE ${buyerState.productId} = ${products.id} AND ${buyerCatalogHasSkuInPriceRange(minPriceMinor, maxPriceMinor, params.marketListPrices)})`);
     } else {
         if (minPriceMinor !== undefined) conditions.push(sql`${products.priceMinor} >= ${minPriceMinor}`);
         if (maxPriceMinor !== undefined) conditions.push(sql`${products.priceMinor} <= ${maxPriceMinor}`);
@@ -238,7 +239,7 @@ export function buildStorefrontBuyerStateConditions(
     if (params.search) {
         needsProducts = true;
         conditions.push(
-            or(searchMatch(db, "products", params.search), productCategoryNameMatch(db, params.search))
+            or(searchMatch(db, "products", params.search), productCategoryNameMatch(db, params.search, params.searchLocale))
                 ?? sql`0 = 1`,
         );
     }
@@ -272,14 +273,14 @@ export function buildStorefrontBuyerStateConditions(
  */
 function storefrontProductSetConditions(
     db: Database,
-    params: Pick<StorefrontProductFilterInput, "category" | "search" | "ids">,
+    params: Pick<StorefrontProductFilterInput, "category" | "search" | "searchLocale" | "ids">,
     options: StorefrontProductConditionOptions = {},
 ): SQL[] {
     const conditions: SQL[] = [];
     if (params.category) conditions.push(buildCategoryLookupCondition(params.category));
     if (params.search) {
         conditions.push(
-            or(searchMatch(db, "products", params.search), productCategoryNameMatch(db, params.search))
+            or(searchMatch(db, "products", params.search), productCategoryNameMatch(db, params.search, params.searchLocale))
                 ?? sql`0 = 1`,
         );
     }

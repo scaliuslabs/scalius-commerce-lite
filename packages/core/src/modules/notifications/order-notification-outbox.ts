@@ -79,16 +79,16 @@ export function orderCreatedNotificationOutboxId(orderId: string): string {
     return `ono_created_${orderId}`;
 }
 
-export function buildOrderBalancePaidNotificationDedupeKey(orderId: string): string {
-    return `payment_balance_paid:${orderId}`;
+export function buildOrderPaymentReceivedNotificationDedupeKey(paymentId: string): string {
+    return `payment_balance_paid:${paymentId}`;
 }
 
 /**
  * The id of the payment_balance_paid row the payment kernel writes in the
- * batch that lands the balance: fixed by the order, like the order_created one.
+ * batch that lands a payment of an order already placed: one per payment.
  */
-export function orderBalancePaidNotificationOutboxId(orderId: string): string {
-    return `ono_balance_paid_${orderId}`;
+export function orderPaymentReceivedNotificationOutboxId(paymentId: string): string {
+    return `ono_paid_${paymentId}`;
 }
 
 export function buildSupportRequestSubmittedNotificationDedupeKey(requestId: string): string {

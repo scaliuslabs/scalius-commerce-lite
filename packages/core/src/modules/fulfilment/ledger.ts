@@ -509,6 +509,7 @@ export async function prepareOrderFulfilment(db: Database, orderId: string, inpu
             collectedBy: input.collectedBy?.trim() || "Store counter",
             collectedAmountMinor: onCashOnDeliveryIncrementMinor(input.cashReceivedMinor, currency),
         });
+        if (normalized.aboveMinor > 0) throw new ValidationError("Give the change back, then record the exact balance as the cash taken.");
         cashCollection = {
             collectedBy: normalized.collectedBy,
             collectedAmountMinor: normalized.collectedAmountMinor,
@@ -969,7 +970,7 @@ export async function commitCourierBooking(
             before,
             handsOver: true,
             endsClaim: shipmentId,
-            announceUnchanged: true,
+            recordUnchanged: true,
             event: {
                 kind: "shipment_created",
                 actorId: input.actorId,

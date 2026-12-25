@@ -117,6 +117,43 @@ export const pluginMigrations = sqliteTable("plugin_migrations", {
     check("plugin_migrations_duration", sql`${table.durationMs} >= 0`),
 ]);
 
+/**
+ * A device outside the dashboard that a staff member signed in to one app
+ * (core/auth/app-sign-ins.ts). The person types the code the device shows,
+ * which writes the row; the device's next question names its app and itself
+ * in it; the person allows it, once, and the device collects its token, of
+ * which only the hash is kept. It opens that app's `external` admin routes as
+ * that person and nothing else, and goes with the app, with the person and
+ * with their dashboard sessions.
+ */
+export const appSignIns = sqliteTable("app_sign_ins", {
+    id: text("id").primaryKey(),
+    /** Who typed the code: once they allow it, the device acts as them. */
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    userCodeHash: text("user_code_hash").notNull(),
+    pluginId: text("plugin_id").references(() => pluginInstallations.pluginId, { onDelete: "cascade" }),
+    /** The name the device gave itself, cleaned. */
+    deviceName: text("device_name"),
+    deviceCodeHash: text("device_code_hash"),
+    tokenHash: text("token_hash"),
+    /** The code's end; from the first collection on, the token's. */
+    expiresAt: integer("expires_at").notNull(),
+    allowedAt: integer("allowed_at"),
+    refusedAt: integer("refused_at"),
+    /** Written at most once a day. */
+    lastUsedAt: integer("last_used_at"),
+    createdAt: integer("created_at").notNull().default(UNIX_NOW),
+}, (table) => [
+    uniqueIndex("app_sign_ins_user_code_uq").on(table.userCodeHash),
+    uniqueIndex("app_sign_ins_token_uq").on(table.tokenHash),
+    index("app_sign_ins_user_idx").on(table.userId),
+    index("app_sign_ins_plugin_idx").on(table.pluginId),
+    index("app_sign_ins_expires_idx").on(table.expiresAt),
+    check("app_sign_ins_device_name_length", sql`length(${table.deviceName}) BETWEEN 1 AND 80`),
+    // The device names itself whole or not at all, is decided on once and only then, and has a token only when allowed.
+    check("app_sign_ins_state", sql`(${table.pluginId} IS NULL) = (${table.deviceCodeHash} IS NULL) AND (${table.pluginId} IS NULL) = (${table.deviceName} IS NULL) AND (${table.allowedAt} IS NULL OR (${table.pluginId} IS NOT NULL AND ${table.refusedAt} IS NULL)) AND (${table.tokenHash} IS NULL OR ${table.allowedAt} IS NOT NULL)`),
+]);
+
 /** Extension-point registrations derived from an installation's manifest. */
 export const pluginRegistrations = sqliteTable("plugin_registrations", {
     kind: text("kind", { enum: PLUGIN_REGISTRATION_KINDS }).notNull(),

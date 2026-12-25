@@ -35,6 +35,7 @@ import {
 } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
 import {
+  attachmentPhotoContent,
   attachmentUploadRequest,
   attachmentUploadResponseSchema,
   staffMessagePageQuerySchema,
@@ -217,7 +218,7 @@ app.openapi(createRoute({
   path: "/attachments",
   tags: ["Admin - Conversations"],
   summary: "Upload one image (JPEG, PNG or WebP, 5 MB or less) for a conversation",
-  description: "Multipart form with `file` and either `conversationId` or `orderId`. The image is re-encoded to WebP (metadata removed) and stays private.",
+  description: "Multipart form with `file` and either `conversationId` or `orderId`. The image is stored without its metadata (no place, no date) and stays private.",
   request: { body: { required: true, ...attachmentUploadRequest } },
   responses: { 201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)) },
   errors: [409, 503],
@@ -232,8 +233,8 @@ app.openapi(createRoute({
     : orderId ? await getOrCreateOrderThread(db, orderId) : undefined;
   if (!conversationId && !orderId) throw new ValidationError("Say which conversation the image is for.");
   if (!thread) throw new NotFoundError("Conversation not found");
-  const image = await readAttachmentImage(form);
-  const staged = await stageConversationAttachment(db, c.env.BUCKET, { conversationId: thread.id, actor, ...image });
+  const photo = await readAttachmentImage(form);
+  const staged = await stageConversationAttachment(db, c.env.BUCKET, { conversationId: thread.id, actor, photo });
   return created(c, { attachmentId: staged.id, ...staged });
 });
 
@@ -386,7 +387,7 @@ app.openapi(createRoute({
   summary: "Read one image of a conversation",
   request: { params: conversationParam.extend({ attachmentId: conversationAttachmentIdSchema }) },
   responses: {
-    200: { description: "The re-encoded image", content: { "image/webp": { schema: z.string().openapi({ format: "binary" }) } } },
+    200: { description: "The photo", content: attachmentPhotoContent },
   },
 }), async (c) => {
   const actor = staffActor(c);

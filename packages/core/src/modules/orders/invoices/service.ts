@@ -4,6 +4,7 @@ import { fromMinor, toMinor } from "@scalius/shared/money";
 
 import { safeBatch, isDatabaseError, CONSTRAINT_KINDS, type Database } from "@scalius/database/client";
 import {
+  orderItems,
   invoiceIssueCommands,
   invoiceSequences,
   orderInvoices,
@@ -16,8 +17,10 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
+import { qualifiedColumn } from "../../../utils/qualified-column";
+import { refundedNotReturnedUnitsSql } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
-import { readInvoiceOrderSource, readOrderRefundedMinor } from "./order-reader";
+import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
   INVOICE_RENDER_VERSION,
   INVOICE_SNAPSHOT_SCHEMA_VERSION,
@@ -139,20 +142,43 @@ async function consumeOperationForIssuedInvoice(params: {
   return parseStoredInvoice(issuedRow);
 }
 
+/** The order's own state beside its invoice: nothing is due on a cancelled or returned order, whatever the invoice froze. */
+function orderToday(order: { status: string; notes: string | null } | undefined): Pick<InvoiceDocument, "orderClosedAs" | "deliveryNote"> {
+  const closed = order?.status === "cancelled" || order?.status === "returned" ? order.status : null;
+  return {
+    ...(closed ? { orderClosedAs: closed } : {}),
+    ...(order?.notes?.trim() ? { deliveryNote: order.notes.trim() } : {}),
+  };
+}
+
+/** The units refunded without coming back, by line: the packing slip leaves them out. Read today, as the issued invoice never changes. */
+async function refundedToday(db: Database, orderId: string): Promise<Pick<InvoiceDocument, "refundedUnits">> {
+  const lines = await db
+    .select({ itemId: orderItems.id, quantity: refundedNotReturnedUnitsSql(qualifiedColumn(orderItems.id)) })
+    .from(orderItems)
+    .where(eq(orderItems.orderId, orderId))
+    .orderBy(orderItems.id);
+  const refunded = lines.filter((line) => line.quantity > 0);
+  return refunded.length > 0 ? { refundedUnits: refunded } : {};
+}
+
 export async function getInvoiceDocument(
   db: Database,
   orderId: string,
 ): Promise<InvoiceDocument | null> {
   const issued = await readIssuedByOrder(db, orderId);
   if (issued) {
-    // Keep the issued snapshot fixed; annotate later refunds in its currency.
+    // Keep the issued snapshot fixed; annotate later refunds in its currency, and what the order is now.
     const document = await parseStoredInvoice(issued);
-    const refundedMinor = await readOrderRefundedMinor(db, orderId);
+    const today = await readInvoiceOrderToday(db, orderId);
     const decimals = document.order.currencyDecimalPlaces;
-    const laterMinor = refundedMinor - toMinor(document.order.refundedAmount ?? 0, decimals);
-    return laterMinor > 0
-      ? { ...document, refundedSinceIssue: fromMinor(laterMinor, decimals) }
-      : document;
+    const laterMinor = Number(today?.refundedMinor ?? 0) - toMinor(document.order.refundedAmount ?? 0, decimals);
+    return {
+      ...document,
+      ...(laterMinor > 0 ? { refundedSinceIssue: fromMinor(laterMinor, decimals) } : {}),
+      ...orderToday(today),
+      ...await refundedToday(db, orderId),
+    };
   }
 
   const [order, businessInfo] = await Promise.all([
@@ -170,6 +196,8 @@ export async function getInvoiceDocument(
     contentHash: null,
     renderVersion: INVOICE_RENDER_VERSION,
     orderVersion: order.version,
+    ...orderToday(order),
+    ...await refundedToday(db, orderId),
   };
 }
 

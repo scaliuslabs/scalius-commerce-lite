@@ -5,7 +5,7 @@ import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { localeDigits, numberLocale } from "@scalius/shared/locale-format";
 import { storedCountryNameIn } from "@scalius/shared/address";
 import { formatPhoneIn } from "@scalius/shared/phone-input";
-import { invoiceRefundSummary } from "@scalius/shared/invoice-refunds";
+import { invoiceNothingDue, invoiceRefundSummary } from "@scalius/shared/invoice-refunds";
 import { documentCashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { fromMinor } from "@scalius/shared/money";
 import { getStoreRegion } from "~/lib/store-time-zone";
@@ -67,7 +67,9 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
   const delivery = resolveDeliveryMethodPresentation(order, saved, format, cashPlace);
   const discount = order.discountAmount ?? 0;
   const issuedAt = unixToDate(document.issuedAt ?? order.createdAt);
-  const paymentTerms = order.paymentTerms ?? null;
+  const refundedUnits = new Map((document.refundedUnits ?? []).map((line) => [line.itemId, line.quantity]));
+  const nothingDue = invoiceNothingDue(document);
+  const paymentTerms = nothingDue ? null : order.paymentTerms ?? null;
   const dueAt = paymentTerms ? new Date(paymentTerms.dueAt) : null;
   const businessName = invoiceBusinessName(document);
   const businessLines = [
@@ -161,9 +163,10 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
           {!packingSlip && document.status === "issued" && document.invoiceNumber ? <p className="strong">{document.invoiceNumber}</p> : null}
           {issuedAt ? <p>{formatDateTime(issuedAt, { dateStyle: "medium" })}</p> : null}
           <p>{o("order", { number: formatOrderNumberIn(order.orderNumber, order.id, numberLocale(locale, getStoreRegion())) })}</p>
+          {document.orderClosedAs ? <p className="strong">{t(`invoice.closed.${document.orderClosedAs}`)}</p> : null}
           <p>
             {paymentMethodLabel(o, order.paymentMethod ?? "cod", cashPlace)}
-            {order.paymentStatus ? ` · ${paymentStatusLabel(o, order.paymentStatus, { method: order.paymentMethod ?? "cod", place: cashPlace })}` : ""}
+            {nothingDue ? ` · ${t("invoice.nothingDue")}` : order.paymentStatus ? ` · ${paymentStatusLabel(o, order.paymentStatus, { method: order.paymentMethod ?? "cod", place: cashPlace })}` : ""}
           </p>
           {/* An invoice paid later prints its terms and the day payment is due, as placed. */}
           {paymentTerms ? (
@@ -175,7 +178,15 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
           {/* The apps' checkout answers (a delivery day and window), in the sheet's language. */}
           {appAnswers.map((entry) => <p key={entry.id}>{entry.label}: {entry.value}</p>)}
         </div>
-        <div>
+        {packingSlip ? <div>
+          {/* The parcel's own label: who receives it, their phone and the buyer's note for the rider. */}
+          <h2>{t(order.shippingAddress ? "invoice.shipTo" : "invoice.customer")}</h2>
+          <p className="strong">{order.shippingName || order.customerName}</p>
+          {order.shippingCompany ? <p>{order.shippingCompany}</p> : null}
+          {order.shippingPhone || order.customerPhone ? <p>{localPhone(order.shippingPhone || order.customerPhone!, locale)}</p> : null}
+          {order.shippingAddress ? <p>{formatShippingAddress(order, countryName)}</p> : null}
+          {document.deliveryNote ? <p>{t("invoice.note")}: {document.deliveryNote}</p> : null}
+        </div> : <div>
           <h2>{t("invoice.billTo")}</h2>
           <p className="strong">{billingLines ? order.billingName || order.customerName : order.customerName}</p>
           {billingLines && order.billingCompany ? <p>{order.billingCompany}</p> : null}
@@ -184,8 +195,8 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
           {order.customerEmail ? <p>{order.customerEmail}</p> : null}
           {/* The order's own billing address; else the delivery address bills (or, before 0119, stood here). */}
           <p>{billingLines ? billingLines.join(", ") : formatShippingAddress(order, countryName)}</p>
-        </div>
-        {billingLines && order.shippingAddress ? (
+        </div>}
+        {!packingSlip && billingLines && order.shippingAddress ? (
           <div>
             <h2>{t("invoice.shipTo")}</h2>
             <p>{formatShippingAddress(order, countryName)}</p>
@@ -211,6 +222,9 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
         </thead>
         <tbody>
           {order.items.map((item) => {
+            // A parcel never carries what the buyer already has the money back for.
+            const refunded = packingSlip ? Math.min(item.quantity, refundedUnits.get(item.id) ?? 0) : 0;
+            if (refunded > 0 && refunded === item.quantity) return null;
             const line = rowItemsOnly(resolveSavedOrderLineMoney(item, saved), item, addOnsInSummary);
             // A free gift prints free, its price struck (the discount row says which offer).
             const free = isFreeOrderLine(line);
@@ -231,8 +245,9 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
                     <small key={`add-on-${index}`}>{row.label}: {row.value}</small>
                   )) : null}
                   {(item.returnedQuantity ?? 0) > 0 ? <small>{t("items.returned", { count: item.returnedQuantity ?? 0 })}</small> : null}
+                  {refunded > 0 ? <small>{t("items.refunded", { count: refunded })}</small> : null}
                 </td>
-                <td>{formatNumber(item.quantity)}</td>
+                <td>{formatNumber(item.quantity - refunded)}</td>
                 {/* A kit's item charged as two lines prints as one row; with no whole unit price, its total over its quantity. */}
                 {packingSlip ? null : <td>{line && line.unitPriceMinor !== null ? (free ? <><s>{minor(line.unitPriceMinor)}</s> {minor(0)}</> : minor(line.unitPriceMinor)) : line && addOnsInSummary ? "—" : money(item.price)}</td>}
                 {packingSlip ? null : <td>{line ? (free ? <><s>{minor(line.grossSubtotalMinor)}</s> {minor(0)}</> : minor(line.grossSubtotalMinor)) : money(item.price * item.quantity)}</td>}

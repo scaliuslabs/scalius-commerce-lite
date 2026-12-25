@@ -23,7 +23,7 @@
 // lease and drain: the drain hands them to `advanceAppJob` with the Worker
 // runtime it was given. A drain without one (tests, scripts) leaves them
 // for a drain that has one; staff reads never show them.
-import { and, asc, desc, eq, gt, gte, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lt, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
@@ -552,8 +552,8 @@ export function isStaffBulkRun(row: BulkRunRow): row is BulkRunRow & { kind: Bul
   return row.kind !== APP_JOB_RUN_KIND;
 }
 
-/** Staff bulk runs only, for the bulk-run reads. */
-const staffBulkRunCondition = (): SQL => ne(bulkRuns.kind, APP_JOB_RUN_KIND);
+/** Staff bulk runs only, for the bulk-run reads. The kind is inline, as the partial index `bulk_runs_staff_created_idx` spells it. */
+export const staffBulkRunCondition = (): SQL => sql`${bulkRuns.kind} <> ${sql.raw(`'${APP_JOB_RUN_KIND}'`)}`;
 
 export function presentBulkRun(row: BulkRunRow & { kind: BulkRunKind }, currency: string | null): BulkRunView {
   const results = readResults(row);

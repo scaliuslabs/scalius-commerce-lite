@@ -72,14 +72,16 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   });
 
   // No handler answered: 405 with Allow when the path has handlers for other
-  // methods, else 404. Every route family shares this one answer.
+  // methods only, else 404 (a handler that answers `c.notFound()` ends here
+  // too: its method is routed). Every route family shares this one answer.
   app.notFound((c) => {
     const allow = routedMethods(app, c.req.path);
-    const error = allow.length > 0
+    const wrongMethod = allow.length > 0 && !allow.includes(c.req.method === "HEAD" ? "GET" : c.req.method);
+    const error = wrongMethod
       ? new MethodNotAllowedError(allow)
       : new NotFoundError(API_NOT_FOUND_MESSAGE);
     const { body, status } = errorResponseFromError(error);
-    if (allow.length > 0) c.header("Allow", allow.join(", "));
+    if (wrongMethod) c.header("Allow", allow.join(", "));
     return c.json(body, status);
   });
 

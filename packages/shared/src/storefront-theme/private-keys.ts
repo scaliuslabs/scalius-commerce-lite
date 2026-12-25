@@ -90,7 +90,7 @@ export const PRIVATE_PAGE_ROUTES = {
  */
 export const PRIVATE_STORE_LOOK_ROUTES = [
   "/track-order", "/checkout/quick", "/checkout/continue/[continuationId]", "/agent/continue/[continuationId]", "/cart/recover/[token]",
-  "/payment-recovery", "/gift-card-balance", "/newsletter", "/newsletter/confirm", "/newsletter/unsubscribe",
+  "/pay", "/gift-card-balance", "/newsletter", "/newsletter/confirm", "/newsletter/unsubscribe",
 ] as const;
 
 /**

@@ -189,6 +189,10 @@ const invoiceDataSchema = z.object({
   orderVersion: z.number().int().positive(),
   /** Refunds made after the invoice was issued; the issued invoice itself never changes. */
   refundedSinceIssue: z.number().optional(),
+  orderClosedAs: z.enum(["cancelled", "returned"]).optional().openapi({ description: "The order was cancelled or came back since; nothing unpaid on it is due" }),
+  deliveryNote: pii("address", z.string()).optional().openapi({ description: "The buyer's note on the order, for the packing slip" }),
+  refundedUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
+    .openapi({ description: "Units refunded that never came back, by line: the packing slip leaves them out" }),
   buyerLanguage: z.enum(["en", "bn"]).openapi({
     description: "The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.",
   }),

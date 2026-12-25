@@ -16,6 +16,7 @@ import {
   normalizeConversationBody,
   normalizeConversationSubject,
 } from "@scalius/shared/conversation";
+import { STILL_PHOTO_TYPES } from "@scalius/shared/still-photo";
 import {
   checkAttachmentFiles,
   conversationAttachmentUrl,
@@ -236,14 +237,15 @@ export async function proxyConversationAttachment(
   if (!build || !isConversationAttachmentId(attachmentId)) return notFound();
   const headers = buyerCredentialHeaders(request, target);
   if (!headers) return notFound();
-  headers.set("Accept", "image/webp");
+  headers.set("Accept", STILL_PHOTO_TYPES.join(", "));
   const response = await callBuyerApi("conversations", build(attachmentId), { method: "GET", headers }, READ_TIMEOUT_MS);
-  if (!response?.ok || !response.body || response.headers.get("Content-Type")?.split(";")[0]?.trim() !== "image/webp") {
+  const mediaType = STILL_PHOTO_TYPES.find((type) => type === response?.headers.get("Content-Type")?.split(";")[0]?.trim());
+  if (!response?.ok || !response.body || !mediaType) {
     await response?.body?.cancel().catch(() => undefined);
     return notFound();
   }
   const out = new Headers({
-    "Content-Type": "image/webp",
+    "Content-Type": mediaType,
     "Content-Disposition": "inline",
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",

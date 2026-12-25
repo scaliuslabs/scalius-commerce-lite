@@ -28,7 +28,7 @@ import { AppIcon } from "../apps/AppIcon";
 import { BangladeshDeliveryCharges } from "./BangladeshDeliveryCharges";
 import { BANGLADESH_PACK_ID, BANGLADESH_PLACES_FEATURE } from "~/lib/bangladesh-pack";
 
-export function BangladeshPackStep({ onDone }: { onDone: () => void }) {
+export function BangladeshPackStep({ last, onDone }: { /** Home comes next, not one more question. */ last: boolean; onDone: () => void }) {
   const t = useMessages(storeSetupMessages);
   const { hasPermission, isSuperAdmin } = usePermissions();
   const locale = useLocale();
@@ -88,7 +88,7 @@ export function BangladeshPackStep({ onDone }: { onDone: () => void }) {
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant={active ? "default" : "ghost"} onClick={onDone}>
-          {active ? t("bdPackDone") : t("skip")}
+          {active ? t(last ? "bdPackDone" : "submit") : t("skip")}
         </Button>
       </div>
     </section>

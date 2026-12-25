@@ -13,6 +13,13 @@ import type { RealtimeTopic } from "@scalius/shared/realtime";
 const TABLE_TOPICS = {
   orders: "orders",
   order_fulfillments: "orders",
+  // What an order page shows that can change without the order's own row: a note, a buyer's request, an app's hold.
+  order_events: "orders",
+  order_support_requests: "orders",
+  order_holds: "orders",
+  order_invoices: "orders",
+  digital_entitlements: "orders",
+  cod_tracking: "orders",
   order_returns: "returns",
   products: "products",
   product_channel_publications: "products",
@@ -69,6 +76,8 @@ const TABLE_TOPICS = {
   order_payments: "payments",
   payment_disputes: "payments",
   payment_session_attempts: "payments",
+  refund_attempts: "payments",
+  payment_plans: "payments",
 } as const satisfies Readonly<Record<string, RealtimeTopic>>;
 
 type SilentTopic = Exclude<RealtimeTopic, (typeof TABLE_TOPICS)[keyof typeof TABLE_TOPICS]>;

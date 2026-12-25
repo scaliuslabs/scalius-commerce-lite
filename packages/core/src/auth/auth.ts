@@ -35,6 +35,7 @@ import { retryTransientD1 } from "../utils/transient-d1";
 import { readStoreName } from "../modules/notifications";
 import { startsWithText } from "../utils/text-match";
 import { INVITATION_MACHINE, invitationCan } from "./invitation-state";
+import { endStaffAppSignIns } from "./app-sign-ins";
 
 function getEmailRuntimeContext(env: Env, appProviders: AppProviders | undefined) {
   const source = env as Record<string, unknown>;
@@ -255,6 +256,12 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
           // Better Auth revokes existing sessions after this callback returns.
           // Never let ancillary invitation bookkeeping prevent that revocation.
           console.error("Password-reset onboarding reconciliation failed");
+        }
+        // Better Auth ends the dashboard sessions; the devices signed in to apps end here.
+        try {
+          await retryTransientD1(() => endStaffAppSignIns(db, user.id), { delaysMs: [100, 250] });
+        } catch {
+          console.error("A password reset could not end the person's app sign-ins");
         }
         // Accepting an invite sets a first password; only a real reset gets the notice.
         if (!wasInvite) {

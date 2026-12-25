@@ -34,6 +34,7 @@ export const CODE_KIND: Readonly<Record<string, BuyerApiErrorKind>> = {
   product_unavailable: "notFound", variant_unavailable: "notFound",
   price_changed: "priceChanged", storefront_checkout_quote_conflict: "priceChanged",
   payment_rate_expired: "paymentWindowExpired",
+  payment_held: "paymentHeld",
   checkout_expired: "checkoutExpired", discount_already_used: "discountAlreadyUsed",
   payment_attempts_exhausted: "paymentAttemptsExhausted",
   payment_session_processing: "processing", payment_session_processing_timeout: "processing",

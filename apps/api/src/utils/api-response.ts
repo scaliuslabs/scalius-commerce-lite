@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { isDatabaseError } from "@scalius/database/errors";
-import { AppError, ServiceUnavailableError } from "./api-error";
+import { isDatabaseError, NUL_CHARACTER } from "@scalius/database/errors";
+import { AppError, ServiceUnavailableError, ValidationError } from "./api-error";
 import { logOpsEvent } from "./ops-log";
 
 /** Standard error response shape */
@@ -14,9 +14,12 @@ export interface ApiErrorResponse {
   };
 }
 
-type ErrorStatusCode = 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 428 | 429 | 500 | 503;
+/** What an error may answer; one with any other status is a fault of ours. */
+const ERROR_STATUSES = [400, 401, 403, 404, 405, 409, 410, 413, 415, 422, 428, 429, 500, 503] as const;
+type ErrorStatusCode = (typeof ERROR_STATUSES)[number];
 
 const INTERNAL_ERROR_MESSAGE = "Internal Server Error";
+export const NUL_MESSAGE = "This text has a character that can't be saved (NUL). Remove it and send it again.";
 
 function safeUnexpectedErrorMetadata(err: unknown): {
   errorName: string;
@@ -45,27 +48,7 @@ function safeUnexpectedErrorMetadata(err: unknown): {
   };
 }
 
-function toErrorStatusCode(status: number): ErrorStatusCode {
-  const allowedStatuses: ErrorStatusCode[] = [
-    400,
-    401,
-    403,
-    404,
-    405,
-    409,
-    413,
-    415,
-    422,
-    428,
-    429,
-    500,
-    503,
-  ];
-
-  return allowedStatuses.includes(status as ErrorStatusCode)
-    ? (status as ErrorStatusCode)
-    : 500;
-}
+const toErrorStatusCode = (status: number): ErrorStatusCode => ERROR_STATUSES.find((allowed) => allowed === status) ?? 500;
 
 const busy = () => new ServiceUnavailableError("The store is busy. Try again in a moment.");
 
@@ -78,6 +61,8 @@ export function errorResponseFromError(err: unknown): {
   // left nothing behind, so the caller may send it again (checkout is
   // idempotent by its request id).
   if (isDatabaseError(err, "write_conflict")) err = busy();
+  // A text no provider stores, from a form, an import or an app: the caller's to fix.
+  if (isDatabaseError(err, "check", [NUL_CHARACTER])) err = new ValidationError(NUL_MESSAGE);
   if (err instanceof AppError) {
     return {
       body: {
@@ -124,6 +109,7 @@ export function logApiError(
   request?: { method?: string; path?: string; requestId?: string; cfRay?: string },
 ): void {
   if (isDatabaseError(err, "write_conflict")) err = busy();
+  if (isDatabaseError(err, "check", [NUL_CHARACTER])) return;
   if (err instanceof AppError) {
     if (err.status < 500) return;
 

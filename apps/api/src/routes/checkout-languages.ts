@@ -17,12 +17,11 @@ import { nanoid } from "nanoid";
 import {
   CHECKOUT_LANGUAGE_KEYS,
   CHECKOUT_LANGUAGE_LONG_TEXT_KEYS,
-  ENGLISH_CHECKOUT_LANGUAGE_DATA,
   resolveCheckoutLanguageData,
 } from "@scalius/shared/checkout-language";
 import { SettingsRevisionConflictError } from "@scalius/core/settings-store";
 import { deps } from "@scalius/core/cache-deps";
-import { checkoutCopyInUseWrites, pageLocaleSql } from "@scalius/core/modules/translations";
+import { checkoutCopyInUseWrites, COPY_PAGE, pageLocaleSql } from "@scalius/core/modules/translations";
 import { presenceLocale } from "@scalius/shared/translations";
 import { publicMarketPresence } from "../utils/public-market";
 import { NotFoundError, ConflictError } from "../utils/api-error";
@@ -202,7 +201,8 @@ const adminGetActiveRoute = createRoute({
 
 /**
  * The checkout copy of a page's language (MARKETS-DESIGN D9): a presence's
- * locale, else the store default language (the root presence's). The chain
+ * locale, else the store default language (the root presence's), known also
+ * while the store has saved no copy. The chain
  * is the translations' one: the merchant's copy of that language, else its
  * built-in copy (English, Bangla), else the copy in use (the default
  * language's), else English. Field visibility is the form's, from the copy
@@ -210,11 +210,11 @@ const adminGetActiveRoute = createRoute({
  */
 async function getActiveCheckoutLanguage(db: Database, presence: string | null = null) {
   deps.checkoutLanguages();
-  const locale = presenceLocale(presence);
-  const pageLocale = pageLocaleSql(locale);
+  const presenceLanguage = presenceLocale(presence);
+  const pageLocale = pageLocaleSql(presenceLanguage);
   const ownLanguage = sql`lower(substr(${checkoutLanguages.code}, 1, 2)) = ${pageLocale}`;
-  if (locale === null) deps.translationLocales();
-  const rows = await db
+  if (presenceLanguage === null) deps.translationLocales();
+  const read = await db
     .select({
       id: checkoutLanguages.id,
       name: checkoutLanguages.name,
@@ -224,54 +224,31 @@ async function getActiveCheckoutLanguage(db: Database, presence: string | null =
       isActive: checkoutLanguages.isActive,
       isDefault: checkoutLanguages.isDefault,
       ownLanguage: sql<number>`${ownLanguage}`.as("own_language"),
+      pageLocale: sql<string | null>`${pageLocale}`.as("page_locale"),
     })
-    .from(checkoutLanguages)
-    .where(and(
+    .from(COPY_PAGE)
+    .leftJoin(checkoutLanguages, and(
       isNull(checkoutLanguages.deletedAt),
       or(ownLanguage, eq(checkoutLanguages.isActive, true), eq(checkoutLanguages.isDefault, true)),
     ))
     .orderBy(sql`${ownLanguage} DESC`, desc(checkoutLanguages.isActive), desc(checkoutLanguages.isDefault), asc(checkoutLanguages.id))
     .limit(3);
+  const locale = read[0]?.pageLocale ?? "en";
+  const rows = read.filter((row) => row.id !== null);
   const own = rows.find((row) => Boolean(Number(row.ownLanguage)));
   const inUse = rows.find((row) => row.isActive) ?? rows[0];
-  if (!own && locale && hasBuiltInCheckoutCopy(locale)) {
-    // A presence's language without a merchant copy: its built-in copy, with
-    // the form of the copy in use.
-    return {
-      language: {
-        id: `builtin:${locale}`,
-        name: locale,
-        code: locale,
-        isActive: false,
-        isDefault: false,
-        ...publicCheckoutLanguageProjection(locale, null, inUse?.fieldVisibility ?? null),
-      },
-    };
-  }
-  const language = own ?? inUse;
-  if (!language) {
-    // No copy at all: English (the platform's own copy), as before languages existed.
-    return {
-      language: {
-        id: "fallback",
-        name: "English (Fallback)",
-        code: "en",
-        languageData: ENGLISH_CHECKOUT_LANGUAGE_DATA,
-        fieldVisibility: { showOrderNotesField: true, showAreaField: true },
-        isActive: true,
-        isDefault: true,
-      },
-    };
-  }
-
+  const builtIn = hasBuiltInCheckoutCopy(locale) ? locale : null;
+  const language = own ?? (builtIn ? undefined : inUse);
+  const code = language?.code ?? builtIn ?? "en";
   return {
     language: {
-      id: language.id,
-      name: language.name,
-      code: language.code,
-      isActive: language.isActive,
-      isDefault: language.isDefault,
-      ...publicCheckoutLanguageProjection(language.code, language.languageData, inUse?.fieldVisibility ?? null),
+      id: language?.id ?? `builtin:${code}`,
+      name: language?.name ?? code,
+      code,
+      isActive: language?.isActive ?? false,
+      isDefault: language?.isDefault ?? false,
+      // One form for every language: that of the copy in use.
+      ...publicCheckoutLanguageProjection(code, language?.languageData ?? null, inUse?.fieldVisibility ?? null),
     },
   };
 }

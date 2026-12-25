@@ -151,7 +151,6 @@
     "packages/core/src/auth/credential-account.integration.test.ts": null,
     "packages/core/src/auth/identity-handoff.test.ts": null,
     "packages/core/src/auth/password-upgrade.d1.test.ts": null,
-    "packages/core/src/auth/rbac/auto-seed.test.ts": null,
     "packages/core/src/auth/rbac/helpers.test.ts": null,
     "packages/core/src/auth/rbac/permissions.test.ts": null,
     "packages/core/src/auth/rbac/recipient-permissions.d1.test.ts": null,

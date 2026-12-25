@@ -26,6 +26,11 @@ interface CatalogRangeSelection {
   max: string | null;
 }
 
+/** The facets with the store's own two (brand, category) named in the page's language; the rest carry the merchant's names. */
+export function namedCatalogFacets(facets: readonly ProductFacet[], names: { brand: string; category: string }): ProductFacet[] {
+  return facets.map((facet) => facet.kind === "brand" || facet.kind === "category" ? { ...facet, name: names[facet.kind] } : facet);
+}
+
 /**
  * Facets worth showing: at least two values, one of which still matches
  * products (a single-value facet filters nothing), a range whose products

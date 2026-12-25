@@ -4,8 +4,8 @@
 //
 //   grow     names a theme or app uses: the host CSS variables, the hooks on
 //            the store's markup, the skin HTML allow-list, the delivery
-//            headers and signature, the neutral words the store writes over
-//            a refused label;
+//            headers and signature, how an app's device signs in, the neutral
+//            words the store writes over a refused label;
 //   loosen   the limits an app is built against (app-limits.ts);
 //   refuse   lists a check refuses by: the store's action and amount words,
 //            their slot patterns, the label kinds' reach, the theme's
@@ -27,6 +27,7 @@ import { PRIVATE_LABEL_AMOUNT_WORDS } from "../storefront-theme/private-layout";
 import { LANDING_HANDLES_NEVER_VALID } from "../storefront-theme/pages";
 import { MARKET_SUBFOLDER_PATTERN } from "../markets";
 import { appSealedLimits } from "./app-limits";
+import { APP_DEVICE_SIGN_IN } from "./device-sign-in";
 import { STOREFRONT_SKIN_HTML_ALLOW_LIST } from "./html";
 import { INERT_BEHAVIOURS, INERT_MARKUP, INERT_PANEL_KINDS } from "./inert-html";
 import { BUYER_CHROME_CSS_AT_RULES } from "./buyer-chrome-css";
@@ -75,6 +76,7 @@ export function contractTables(): Record<string, ContractTable> {
       signatureToleranceSeconds: WEBHOOK_SIGNATURE_TOLERANCE_SECONDS,
       signatureVector: WEBHOOK_SIGNATURE_VECTOR,
     }),
+    deviceSignIn: table("grow", APP_DEVICE_SIGN_IN),
     limits: table("loosen", appSealedLimits()),
     storeWords: table("refuse", STORE_ACTION_AND_AMOUNT_WORDS),
     storeWordSlots: table("refuse", STORE_WORD_SLOT_PATTERNS),

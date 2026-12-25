@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4d863053-df30-46a2-b605-8a03e487b6a3",
-  "prevId": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
+  "id": "2e0653e3-6eca-447b-a2ba-0438dec7b641",
+  "prevId": "4d863053-df30-46a2-b605-8a03e487b6a3",
   "tables": {
     "account": {
       "name": "account",
@@ -11694,6 +11694,14 @@
           "autoincrement": false,
           "default": "'original'"
         },
+        "goodwill": {
+          "name": "goodwill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -12551,6 +12559,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "owes_refund": {
+          "name": "owes_refund",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "requested_at": {
           "name": "requested_at",
           "type": "integer",
@@ -12627,6 +12643,14 @@
             "status"
           ],
           "isUnique": false
+        },
+        "order_returns_owes_refund_idx": {
+          "name": "order_returns_owes_refund_idx",
+          "columns": [
+            "order_id"
+          ],
+          "isUnique": false,
+          "where": "\"order_returns\".\"owes_refund\" = 1"
         },
         "order_returns_source_reference_unique": {
           "name": "order_returns_source_reference_unique",
@@ -14750,6 +14774,15 @@
             "provider_session_id"
           ],
           "isUnique": false
+        },
+        "payment_session_attempts_idle_idx": {
+          "name": "payment_session_attempts_idle_idx",
+          "columns": [
+            "status",
+            "updated_at"
+          ],
+          "isUnique": false,
+          "where": "\"payment_session_attempts\".\"status\" IN ('created', 'failed')"
         }
       },
       "foreignKeys": {

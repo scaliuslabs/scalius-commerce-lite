@@ -96,6 +96,8 @@ export default function CategoryPickerList({
   return (
     <Command shouldFilter={false}>
       <CommandInput
+        // This list arrives after the popover has placed its focus, so it takes the focus itself.
+        autoFocus
         placeholder={t("searchCategories")}
         value={search}
         onValueChange={(value) => {

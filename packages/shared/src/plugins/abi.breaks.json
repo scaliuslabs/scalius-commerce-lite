@@ -4062,6 +4062,13 @@
  {
   "snapshot": "./abi.protocol.snapshot.json",
   "from": "c58a0c130a270414",
+  "change": "tables.privateRoutes.store-look: the set changed from [\"/agent/continue/[continuationId]\", \"/cart/recover/[token]\", \"/checkout/continue/[continuationId]\", \"/checkout/quick\", \"/gift-card-balance\", \"/newsletter\", \"/newsletter/confirm\", \"/newsletter/unsubscribe\", \"/payment-recovery\", \"/track-order\"] to [\"/agent/continue/[continuationId]\", \"/cart/recover/[token]\", \"/checkout/continue/[continuationId]\", \"/checkout/quick\", \"/gift-card-balance\", \"/newsletter\", \"/newsletter/confirm\", \"/newsletter/unsubscribe\", \"/pay\", \"/track-order\"].",
+  "reason": "The payment page has one address, /pay (2026-12-25, pay links): it replaces the payment recovery page, which is deleted. Both wear the store's look only, so no theme or app drew on either. No alias of the old address is kept.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
   "change": "tables.limits.capacity.small.cpuMs: a new limit on apps (50).",
   "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
   "type": "break"
@@ -4736,6 +4743,20 @@
   "from": "ca859910ac13dd0d",
   "change": "sdk.packages/shared/src/plugins/providers/payment.d.ts#TypeAliasDeclaration:PaymentRefundProbe: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/pixel-testing.d.ts#FunctionDeclaration:createPixelTestHarness: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`.",
   "type": "break"
  }
 ]

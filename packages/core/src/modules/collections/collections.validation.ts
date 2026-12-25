@@ -1,4 +1,5 @@
 // src/modules/collections/collections.validation.ts
+import { nameSchema } from "@scalius/shared/name";
 import { z } from "zod";
 import {
     isValidResourceCanonicalPath,
@@ -94,7 +95,7 @@ function validatePublishReadiness(
 }
 
 export const createCollectionSchema = z.object({
-    name: z.string().min(3).max(100),
+    name: nameSchema,
     slug: collectionHandleSchema.optional(),
     description: nullableText(100_000),
     content: nullableText(100_000),
@@ -111,7 +112,7 @@ export const createCollectionSchema = z.object({
 
 export const updateCollectionSchema = z.object({
     expectedVersion: z.number().int().min(1),
-    name: z.string().min(3).max(100).optional(),
+    name: nameSchema.optional(),
     slug: collectionHandleSchema.optional(),
     description: optionalNullableText(100_000),
     content: optionalNullableText(100_000),

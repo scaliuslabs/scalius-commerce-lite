@@ -21,7 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
-import { useSaveBar } from "~/components/admin/shared/SaveBar";
+import { useSaveBar, problemsAt } from "~/components/admin/shared/SaveBar";
 import { SettingsLoadFailure } from "~/components/admin/settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsField, SettingsPage } from "~/components/admin/settings/SettingsPage";
 import {
@@ -119,11 +119,10 @@ function RoleForm({ role, initial, readOnly = false }: {
   const [draft, setDraft] = useState(() => (initial
     ? { name: initial.name, permissions: [...initial.permissions].sort() }
     : saved));
-  const nameError = draft.name.trim() ? undefined : t("roleNameRequired");
   useSaveBar({
     fields: { name: "role-name", displayName: "role-name" },
     dirty: !readOnly && !sameFormValue(draft, saved),
-    invalid: Boolean(nameError),
+    problems: problemsAt({ "role-name": !draft.name.trim() && t("roleNameRequired") }),
     save: async () => {
       const displayName = draft.name.trim();
       try {
@@ -154,7 +153,7 @@ function RoleForm({ role, initial, readOnly = false }: {
         <CardContent className="pt-4">
           {/* A built-in role cannot change: its name is text, not a disabled field (DESIGN R5). */}
           {readOnly ? <ReadOnlyValue label={t("roleName")} value={draft.name} help={t("builtInHelp")} /> : (
-            <SettingsField id="role-name" label={t("roleName")} error={nameError}>
+            <SettingsField id="role-name" label={t("roleName")}>
               <Input
                 id="role-name"
                 maxLength={100}

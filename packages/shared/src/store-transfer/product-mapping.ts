@@ -9,10 +9,8 @@ import type { ImportIssue, UnsupportedSummary } from "./issues";
 import { UnsupportedCollector } from "./issues";
 import {
   CATEGORY_NAME_MAX,
-  CATEGORY_NAME_MIN,
   CATEGORY_PATH_MAX,
   PRODUCT_TITLE_MAX,
-  PRODUCT_TITLE_MIN,
   SKU_MAX,
   productImportItemSchema,
   productItemCurrencyIssues,
@@ -137,7 +135,7 @@ export function importHandle(raw: string, title: string): string {
 /** A product title within the editor's limits (long ones are shortened with a warning). */
 export function importTitle(context: MappingContext, raw: string, line: number, subject: string): string | null {
   const title = raw.replace(/\s+/g, " ").trim();
-  if (title.length < PRODUCT_TITLE_MIN) {
+  if (!title) {
     context.error(line, "title_too_short", "A product needs a title.", { subject, column: "Title" });
     return null;
   }
@@ -155,15 +153,10 @@ export function importDescription(_context: MappingContext, html: string, _line:
   return value.length > 100_000 ? value.slice(0, 100_000) : value;
 }
 
-/** A category path within the tree's rules: at most four levels, names of 3 to 100 characters. */
+/** A category path within the tree's rules: at most four levels, names of at most 100 characters. */
 export function importCategoryPath(context: MappingContext, segments: readonly string[], line: number, subject: string): string[] {
   const names = segments.map((segment) => segment.replace(/\s+/g, " ").trim()).filter(Boolean);
   if (names.length === 0) return [];
-  const short = names.find((name) => name.length < CATEGORY_NAME_MIN);
-  if (short) {
-    context.warn(line, "category_name_too_short", `Category "${short}" is shorter than ${CATEGORY_NAME_MIN} characters, so the product was imported without a category.`, { subject, params: { name: short } });
-    return [];
-  }
   let path = names.map((name) => truncateText(name, CATEGORY_NAME_MAX));
   if (path.length > CATEGORY_PATH_MAX) {
     context.warn(line, "category_path_shortened", `Categories go ${CATEGORY_PATH_MAX} levels deep; "${names.join(" > ")}" was shortened.`, { subject });

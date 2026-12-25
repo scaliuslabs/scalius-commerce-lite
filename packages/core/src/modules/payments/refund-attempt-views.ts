@@ -26,6 +26,8 @@ export interface OrderRefundAttemptView {
   /** Staff only: it holds the order's status, fulfilment, courier booking and archive (in flight and not taken). */
   locksOrder?: boolean;
   reason?: string;
+  /** Staff only: the order lines the refund was for, on its first attempt. */
+  lines?: Array<{ orderItemId: string; quantity: number }>;
   refundPaymentId?: string;
   sourcePaymentId?: string;
   sourceTransactionId?: string | null;

@@ -1,6 +1,7 @@
 // src/modules/attributes/attributes.validation.ts
 // Zod schemas for attribute CRUD operations (browser-safe).
 
+import { nameSchema } from "@scalius/shared/name";
 import { z } from "zod";
 import { identityKey } from "@scalius/shared/identity-key";
 import {
@@ -47,12 +48,6 @@ const attributeValueSchema = z
     .min(1, "Value is required")
     .max(100, "Value must be at most 100 characters long");
 
-const attributeNameSchema = z
-    .string()
-    .trim()
-    .min(2, "Name must be at least 2 characters long")
-    .max(100, "Name must be at most 100 characters long");
-
 const attributeSlugSchema = z
     .string()
     .trim()
@@ -80,7 +75,7 @@ const valueTypeSchema = z.enum(ATTRIBUTE_VALUE_TYPES);
 const facetDisplaySchema = z.enum(ATTRIBUTE_FACET_DISPLAYS);
 
 export const createAttributeSchema = z.object({
-    name: attributeNameSchema,
+    name: nameSchema,
     slug: attributeSlugSchema
         .refine((slug) => !isReservedAttributeSlug(slug), "That slug is a storefront listing query key. Choose another.")
         .optional()
@@ -120,7 +115,7 @@ export const createAttributeSchema = z.object({
  * against the stored type by the service.
  */
 export const updateAttributeSchema = z.object({
-    name: attributeNameSchema.optional(),
+    name: nameSchema.optional(),
     slug: attributeSlugSchema.optional(),
     filterable: z.boolean().optional(),
     options: attributeOptionsSchema.optional().nullable(),

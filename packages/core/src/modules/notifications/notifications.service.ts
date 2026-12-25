@@ -51,6 +51,7 @@ import {
 } from "./notification-types";
 import { composeOrderEmail, composeOrderSms, composeStaffOrderEmail, readOrderMessageContext, type OrderMessageContext } from "./order-email";
 import { notificationsDocument } from "./documents";
+import { issuePayLink } from "../order-kernel";
 import { getNotificationChannels, getOrderWhatsAppTemplateSettings } from "./channel-settings";
 import { getNotificationTemplates } from "./notification-templates.service";
 import { deliverWebPush, readPushSubscriptions, sendAppPush, sendWebPushNotification, webPushPayload, webPushSender } from "./web-push";
@@ -880,7 +881,14 @@ export async function sendOrderNotificationEmail(
     enabledChannels = enabledChannels.filter((channel) => !options.exceptChannels?.includes(channel));
 
     if (enabledChannels.includes("email")) {
-        const composeEmail = async () => composeOrderEmail(await context(), (await templates()).email[type]);
+        const composeEmail = async () => {
+            const facts = await context();
+            // The email that offers paying carries a fresh link: only its hash is ever stored.
+            // None while staff have the order's links turned off.
+            const link = facts.payable && facts.facts.origin ? await issuePayLink(db, { orderId, for: "message" }) : null;
+            const payLink = link ? `${facts.facts.origin}${link.path}` : null;
+            return composeOrderEmail(facts, (await templates()).email[type], payLink);
+        };
 
         if (!email) {
             if (outboxId) {

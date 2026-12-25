@@ -1,6 +1,5 @@
 // The customer account's own words (the shell and navigation, Orders, an
-// order's page, Profile and the address book, phone verification, payment
-// recovery) in English and Bangla, keyed by the page's language like
+// order's page, Profile and the address book, phone verification) in English and Bangla, keyed by the page's language like
 // lib/storefront-copy.ts. The account follows the store's language: a Bangla
 // store's account pages are Bangla. Downloads, gift cards, the inbox and a
 // shared cart keep their words beside their code (account-downloads.ts,
@@ -10,7 +9,6 @@
 // dates arrive already formatted in the page's digits; these functions only
 // place them in words.
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
-import type { GatewayPresentationCopy } from "./checkout/gateway-presentation";
 import { pageLanguage } from "./store-time-zone";
 
 export interface AccountCopy {
@@ -170,41 +168,6 @@ export interface AccountCopy {
     requestStates: Record<"submitted" | "under_review" | "approved" | "rejected" | "withdrawn" | "completed", string>;
     paymentReceived: string;
     paymentFailed: string;
-  };
-  /** The built-in payment methods' names (the checkout language's words; a test keeps them equal). */
-  paymentMethodNames: GatewayPresentationCopy;
-  recovery: {
-    balanceTitle: string;
-    depositTitle: string;
-    retryTitle: string;
-    balanceText: string;
-    depositText: string;
-    retryText: string;
-    enterCard: string;
-    payBalance: string;
-    retryPayment: string;
-    continueWith: (provider: string) => string;
-    amountDue: (description: string, amount: string) => string;
-    cardFormUnavailable: string;
-    cardCouldNotStart: string;
-    enterCardThenConfirm: string;
-    confirmCard: string;
-    cardNotReady: string;
-    confirming: string;
-    notCompleted: string;
-    submitted: string;
-    updating: string;
-    preparing: string;
-    retryingIn: (message: string, seconds: string) => string;
-    couldNotStart: string;
-    pageCouldNotOpen: string;
-    redirecting: string;
-    cancelledTitle: string;
-    cancelledText: string;
-    failedTitle: string;
-    failedText: string;
-    submittedTitle: string;
-    submittedText: string;
   };
   phone: {
     notice: (phone: string) => string;
@@ -432,49 +395,6 @@ const EN: AccountCopy = {
     paymentReceived: "Payment received",
     paymentFailed: "Payment didn't go through",
   },
-  paymentMethodNames: {
-    creditDebitCardText: "Credit or debit card",
-    paySecurelyByCardText: "Pay securely by card",
-    onlinePaymentText: "Pay online",
-    onlinePaymentDescriptionText: "bKash, Nagad, cards and more",
-    cashOnDeliveryText: "Cash on delivery",
-    payOnDeliveryText: "Pay when you receive your order",
-    invoicePaymentText: "Pay later by invoice",
-    giftCardTitleText: "Gift card",
-  },
-  recovery: {
-    balanceTitle: "Remaining balance is due",
-    depositTitle: "Advance payment is due",
-    retryTitle: "Payment needs attention",
-    balanceText: "Complete the remaining online payment for this order.",
-    depositText: "Pay the required advance to keep this order moving.",
-    retryText: "Retry the online payment for this order.",
-    enterCard: "Enter card details",
-    payBalance: "Pay balance",
-    retryPayment: "Retry payment",
-    continueWith: (provider) => `Continue with ${provider}`,
-    amountDue: (description, amount) => `${description} Amount due: ${amount}.`,
-    cardFormUnavailable: "Card payment form is unavailable. Refresh and try again.",
-    cardCouldNotStart: "Card payment could not start. Try again.",
-    enterCardThenConfirm: "Enter your card details, then confirm payment.",
-    confirmCard: "Confirm card payment",
-    cardNotReady: "The card form is not ready yet.",
-    confirming: "Confirming…",
-    notCompleted: "Payment was not completed.",
-    submitted: "Payment submitted. Updating the order…",
-    updating: "Updating…",
-    preparing: "Preparing payment…",
-    retryingIn: (message, seconds) => `${message} Retrying in ${seconds}s…`,
-    couldNotStart: "Payment could not start. Try again.",
-    pageCouldNotOpen: "The payment page could not open. Try again.",
-    redirecting: "Redirecting…",
-    cancelledTitle: "Payment was cancelled",
-    cancelledText: "Your order is still saved. You can retry payment from this page.",
-    failedTitle: "Payment did not complete",
-    failedText: "The gateway reported a failed payment. You can retry when ready.",
-    submittedTitle: "Payment submitted",
-    submittedText: "We are checking the gateway confirmation. This page will show the latest payment status.",
-  },
   phone: {
     notice: (phone) => `Verify your phone number ${phone} to add orders you placed with it.`,
     verify: "Verify phone",
@@ -698,49 +618,6 @@ const BN: AccountCopy = {
     },
     paymentReceived: "পেমেন্ট পাওয়া গেছে",
     paymentFailed: "পেমেন্ট হয়নি",
-  },
-  paymentMethodNames: {
-    creditDebitCardText: "ক্রেডিট বা ডেবিট কার্ড",
-    paySecurelyByCardText: "কার্ড দিয়ে নিরাপদে পেমেন্ট করুন",
-    onlinePaymentText: "অনলাইনে পেমেন্ট করুন",
-    onlinePaymentDescriptionText: "বিকাশ, নগদ, কার্ড ও আরও অনেক পদ্ধতি",
-    cashOnDeliveryText: "ক্যাশ অন ডেলিভারি",
-    payOnDeliveryText: "অর্ডার পাওয়ার সময় মূল্য পরিশোধ করুন",
-    invoicePaymentText: "পরে ইনভয়েসে পরিশোধ করুন",
-    giftCardTitleText: "গিফট কার্ড",
-  },
-  recovery: {
-    balanceTitle: "বাকি টাকা পরিশোধ করতে হবে",
-    depositTitle: "অগ্রিম পেমেন্ট করতে হবে",
-    retryTitle: "পেমেন্টে সমস্যা হয়েছে",
-    balanceText: "এই অর্ডারের বাকি অনলাইন পেমেন্ট সম্পন্ন করুন।",
-    depositText: "অর্ডারটি এগিয়ে নিতে প্রয়োজনীয় অগ্রিম দিন।",
-    retryText: "এই অর্ডারের অনলাইন পেমেন্ট আবার করুন।",
-    enterCard: "কার্ডের তথ্য দিন",
-    payBalance: "বাকি টাকা দিন",
-    retryPayment: "আবার পেমেন্ট করুন",
-    continueWith: (provider) => `${provider} দিয়ে এগিয়ে যান`,
-    amountDue: (description, amount) => `${description} পরিশোধ বাকি: ${amount}।`,
-    cardFormUnavailable: "কার্ডে পেমেন্টের ফর্মটি এখন পাওয়া যাচ্ছে না। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।",
-    cardCouldNotStart: "কার্ডে পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন।",
-    enterCardThenConfirm: "কার্ডের তথ্য দিন, তারপর পেমেন্ট নিশ্চিত করুন।",
-    confirmCard: "কার্ডে পেমেন্ট নিশ্চিত করুন",
-    cardNotReady: "কার্ডের ফর্মটি এখনো তৈরি হয়নি।",
-    confirming: "নিশ্চিত করা হচ্ছে…",
-    notCompleted: "পেমেন্ট সম্পন্ন হয়নি।",
-    submitted: "পেমেন্ট জমা হয়েছে। অর্ডারটি আপডেট করা হচ্ছে…",
-    updating: "আপডেট হচ্ছে…",
-    preparing: "পেমেন্ট তৈরি হচ্ছে…",
-    retryingIn: (message, seconds) => `${message} ${seconds} সেকেন্ড পরে আবার চেষ্টা করা হবে…`,
-    couldNotStart: "পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন।",
-    pageCouldNotOpen: "পেমেন্টের পেজ খোলা যায়নি। আবার চেষ্টা করুন।",
-    redirecting: "নিয়ে যাওয়া হচ্ছে…",
-    cancelledTitle: "পেমেন্ট বাতিল হয়েছে",
-    cancelledText: "আপনার অর্ডারটি সেভ আছে। এই পেজ থেকে আবার পেমেন্ট করতে পারবেন।",
-    failedTitle: "পেমেন্ট সম্পন্ন হয়নি",
-    failedText: "পেমেন্ট গেটওয়ে জানিয়েছে পেমেন্টটি হয়নি। প্রস্তুত হলে আবার চেষ্টা করুন।",
-    submittedTitle: "পেমেন্ট জমা হয়েছে",
-    submittedText: "গেটওয়ের নিশ্চিতকরণ যাচাই করা হচ্ছে। এই পেজে পেমেন্টের সর্বশেষ অবস্থা দেখা যাবে।",
   },
   phone: {
     notice: (phone) => `${phone} নম্বরে দেওয়া অর্ডারগুলো যোগ করতে নম্বরটি যাচাই করুন।`,

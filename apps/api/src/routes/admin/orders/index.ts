@@ -17,6 +17,7 @@ import { adminOrderDisputeRoutes } from "./disputes";
 import { adminOrderFulfilmentRoutes } from "./fulfilments";
 import { adminOrderLineMessageRoutes } from "./line-messages";
 import { adminOrderListRoutes } from "./list";
+import { adminOrderPaymentLinkRoutes } from "./payment-link";
 import { adminOrderWarrantyClaimRoutes } from "./warranty-claims";
 import { adminOrderUploadRoutes } from "./uploads";
 import { adminRouter } from "../admin-router";
@@ -38,5 +39,6 @@ app.route("/", adminOrderWarrantyClaimRoutes);
 app.route("/", adminOrderUploadRoutes);
 app.route("/", adminOrderDisputeRoutes);
 app.route("/", adminOrderLineMessageRoutes);
+app.route("/", adminOrderPaymentLinkRoutes);
 
 export { app as adminOrdersRoutes };

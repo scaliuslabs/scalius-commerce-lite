@@ -154,8 +154,9 @@ export const inboxMessages = defineMessages({
 
     attachHelp: "Up to 3 images, 5 MB each",
     attachTooMany: "Add up to 3 images per message.",
-    attachTooBig: "Images must be 5 MB or smaller.",
+    attachTooBig: "This photo is too big. Choose a smaller one, or take a screenshot of it and add that.",
     attachType: "Only JPEG, PNG or WebP images.",
+    attachUnreadable: "This photo can't be read. Choose a JPEG, PNG or WebP photo, or take a screenshot of it and add that.",
     uploading: "Uploading…",
     removeImage: "Remove image",
     imageAlt: "Image from the conversation",
@@ -340,8 +341,9 @@ export const inboxMessages = defineMessages({
 
     attachHelp: "সর্বোচ্চ ৩টি ছবি, প্রতিটি ৫ MB",
     attachTooMany: "প্রতি মেসেজে সর্বোচ্চ ৩টি ছবি দিন।",
-    attachTooBig: "ছবি ৫ MB বা তার কম হতে হবে।",
+    attachTooBig: "ছবিটি অনেক বড়। ছোট একটি ছবি দিন, অথবা ছবিটির স্ক্রিনশট নিয়ে সেটি দিন।",
     attachType: "শুধু JPEG, PNG বা WebP ছবি।",
+    attachUnreadable: "ছবিটি পড়া যাচ্ছে না। JPEG, PNG বা WebP ছবি দিন, অথবা ছবিটির স্ক্রিনশট নিয়ে সেটি দিন।",
     uploading: "আপলোড হচ্ছে…",
     removeImage: "ছবি সরান",
     imageAlt: "কথোপকথনের ছবি",

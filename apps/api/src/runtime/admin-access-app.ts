@@ -6,6 +6,7 @@ import { adminRbacRoutes } from "../routes/admin/rbac";
 import { adminWebhookRoutes } from "../routes/admin/webhooks";
 import { adminEventRoutes } from "../routes/admin/events";
 import { adminAppRoutes } from "../routes/admin/apps";
+import { adminAppSignInRoutes } from "../routes/admin/app-sign-ins";
 
 export const adminAccessParts: RouteGroupParts<"admin-access"> = {
   routers: {
@@ -15,6 +16,7 @@ export const adminAccessParts: RouteGroupParts<"admin-access"> = {
     adminWebhookRoutes,
     adminEventRoutes,
     adminAppRoutes,
+    adminAppSignInRoutes,
   },
   middleware: ADMIN_MIDDLEWARE,
 };

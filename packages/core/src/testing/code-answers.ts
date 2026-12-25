@@ -2,10 +2,10 @@
 // scenarios of code-answers.d1.test.ts (D1, Turso) and its PostgreSQL twin.
 import { expect, it, vi } from "vitest";
 import type { Database } from "@scalius/database/client";
-import { findOrderByReferenceAndContact, sendOrderLookupOtp, verifyOrderLookupOtp } from "../orders";
-import { buildCustomerAuthOtpStorageKey, persistCustomerAuthOtpChallenge } from "./customer-auth-otp-challenges";
-import { ORDER_LOOKUP_MISS_LIMIT } from "./customer-auth-rate-limit";
-import { deriveCustomerAuthOtpDeliveryCode, sendOtp, verifyOtp } from "./customer-auth.service";
+import { findOrderByReferenceAndContact, sendOrderLookupOtp, verifyOrderLookupOtp } from "../modules/orders";
+import { buildCustomerAuthOtpStorageKey, persistCustomerAuthOtpChallenge } from "../modules/customers/customer-auth-otp-challenges";
+import { ORDER_LOOKUP_MISS_LIMIT } from "../modules/customers/customer-auth-rate-limit";
+import { deriveCustomerAuthOtpDeliveryCode, sendOtp, verifyOtp } from "../modules/customers/customer-auth.service";
 
 export const KEY = btoa("0123456789abcdef0123456789abcdef");
 const emailEnv = { EMAIL: { send: vi.fn(async () => ({ messageId: "m" })) } };

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { announceSave, presenceKey } from "~/lib/realtime/store";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
-import { toast } from "~/lib/toast";
 import {
   getApiV1AdminNavigationMenusByMenuIdItemsByItemId,
   patchApiV1AdminNavigationMenusByMenuIdItemsByItemId,
@@ -126,13 +125,14 @@ function ItemForm({
   target: MenuItemTarget;
   record: MenuItemRecord;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (revision: number) => void;
   /** Tells the dialog whether closing would lose edits. */
   onStateChange: (state: { dirty: boolean; busy: boolean }) => void;
 }) {
   const t = useMessages(onlineStoreMessages);
   const editing = itemId !== "new";
   const queryClient = useQueryClient();
+  const savedRevision = useRef(0);
   const { draft, setDraft, entry } = useRecordDraft(record, {
     toDraft: (from) => from?.item ? draftFromRow(from.item) : EMPTY_DRAFT,
     revisionOf: (from) => from.revision,
@@ -150,6 +150,7 @@ function ItemForm({
         ? patchApiV1AdminNavigationMenusByMenuIdItemsByItemId({ path: { menuId, itemId }, body })
         : postApiV1AdminNavigationMenusByMenuIdItems({ path: { menuId }, body: { ...body, parentId: parentId ?? null } }));
       announceSave(presenceKey("menu", menuId), saved.revision);
+      savedRevision.current = saved.revision;
     },
     // A link's kind and its address are one choice.
     coupled: { target: ["target"] },
@@ -162,7 +163,10 @@ function ItemForm({
   const linkType: LinkType = target.type === "resource" ? target.resourceType : target.type;
   const [urlLeft, setUrlLeft] = useState(false);
   const urlValid = target.type !== "external_url" || isWebAddress(target.url);
-  const valid = Boolean(draft.label.trim()) && urlValid && (target.type !== "resource" || Boolean(target.resourceId));
+  const resourceMissing = target.type === "resource" && !target.resourceId;
+  // Pressing Add says what is missing and goes there; a greyed-out button would keep the reason to itself.
+  const [tried, setTried] = useState(false);
+  const firstProblem = !draft.label.trim() ? "menu-item-label" : resourceMissing ? "menu-item-resource" : urlValid ? null : "menu-item-url";
   // The live theme's landing pages: a menu is live at once, so a page still in the draft would open nothing.
   const { data: theme } = useQuery({ ...themeWorkspaceQueryOptions(), enabled: linkType === "page" });
   const landingPages = useMemo(
@@ -175,8 +179,7 @@ function ItemForm({
     setError(undefined);
     try {
       await entry.save();
-      toast.success(t(editing ? "itemSaved" : "itemAdded"));
-      onSaved();
+      onSaved(savedRevision.current);
     } catch (failure) {
       // Errors that block the edit stay in the dialog, above the fields.
       setError(failure instanceof SaveConflict ? failure.message : actionErrorText(failure));
@@ -189,7 +192,11 @@ function ItemForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (valid && !busy) void save();
+        if (busy) return;
+        if (firstProblem) {
+          setTried(true);
+          document.getElementById(firstProblem)?.focus();
+        } else void save();
       }}
     >
       {error ? (
@@ -222,6 +229,7 @@ function ItemForm({
           id="menu-item-resource"
           type={target.resourceType}
           value={target.resourceId}
+          invalid={tried && resourceMissing}
           fallbackLabel={editing ? draft.label : undefined}
           onValueChange={({ id: resourceId, name, url }) => setDraft((current) => {
             // A landing page lives in the theme, not among the store's records: its address is the target.
@@ -256,14 +264,13 @@ function ItemForm({
         </Field>
       ) : null}
       {target.type === "external_url" ? (
-        <Field id="menu-item-url" label={t("link_external_url")} error={urlLeft && !urlValid ? t("urlInvalid") : undefined}>
+        <Field id="menu-item-url" label={t("link_external_url")} error={(urlLeft || tried) && !urlValid ? t("urlInvalid") : undefined}>
           <Input
             id="menu-item-url"
             type="url"
             inputMode="url"
             placeholder="https://example.com"
             value={target.url}
-            aria-invalid={urlLeft && !urlValid ? true : undefined}
             // A pasted address that repeats "https://" is written once.
             onChange={(event) => setTarget({ type: "external_url", url: event.target.value.replace(/^(?:https?:\/+)+(?=https?:)/i, "") })}
             onBlur={() => {
@@ -300,7 +307,7 @@ function ItemForm({
       ) : null}
       <DialogFooter>
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>{t("cancel")}</Button>
-        <Button type="submit" loading={busy} disabled={!valid}>{t(editing ? "save" : "add")}</Button>
+        <Button type="submit" loading={busy}>{t(editing ? "save" : "add")}</Button>
       </DialogFooter>
     </form>
   );
@@ -317,7 +324,8 @@ export function MenuItemDialog({
   /** The item being edited; null closes the dialog (it stays mounted). */
   target: MenuItemTarget | null;
   onClose: () => void;
-  onSaved: () => void;
+  /** The menu's revision that holds the saved item. */
+  onSaved: (revision: number) => void;
 }) {
   const t = useMessages(onlineStoreMessages);
   // Keep the last item while the dialog animates closed.
