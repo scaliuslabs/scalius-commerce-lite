@@ -202,14 +202,13 @@ export function unsettledGoodsMinorSql(asIf?: RefundsAsIf): SQL<number> {
 /**
  * The line every breakdown of a placed order's total shows after it: what the
  * items that came back before they were paid for were worth, minor units. It
- * is the part of the total neither refunded, nor paid, nor due; an order that
- * is paid or owes all of its total costs no read.
+ * is the part of the total neither refunded, nor paid, nor due. A column of
+ * the read that has the order: an order with nothing back costs one probe,
+ * never a trip. Correlated to the outer select's `orders` row.
  */
-export async function returnedNotChargedMinor(db: Database, orderId: string, order: { totalAmountMinor: number; paidAmountMinor: number; balanceDueMinor: number }): Promise<number> {
-  const open = order.totalAmountMinor - order.paidAmountMinor - order.balanceDueMinor;
-  if (open <= 0) return 0;
-  const row = await db.select({ goods: unsettledGoodsMinorSql(), refunded: refundedMinorSql() }).from(orders).where(eq(orders.id, orderId)).get();
-  return row ? Math.max(0, Math.min(open - row.refunded, row.goods)) : 0;
+export function returnedNotChargedMinorSql(): SQL<number> {
+  const open = sql`${total()} - ${paid()} - ${qualifiedColumn(orders.balanceDueMinor)} - ${refundedMinorSql()}`;
+  return sql<number>`(CASE WHEN ${cameBackSql()} THEN ${orZero(lowerSql(open, unsettledGoodsMinorSql()))} ELSE 0 END)`.mapWith(Number);
 }
 
 /**
