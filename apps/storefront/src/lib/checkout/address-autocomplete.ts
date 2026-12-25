@@ -16,7 +16,7 @@ import { checkoutText } from "@/lib/checkout-text";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { serviceCoversCountry, type AddressAutocompleteService } from "@/lib/app-services";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import { LOCATION_COUNTRY, shippingCountryOf } from "./shipping-country";
 import { onTextEdit } from "@/lib/text-edits";
 
@@ -269,7 +269,7 @@ export function enhanceAddressAutocomplete(options: AddressAutocompleteOptions):
     input.setAttribute("aria-expanded", "true");
     status.textContent = suggestions.length === 1
       ? copy.addressSuggestionText
-      : checkoutText(copy.addressSuggestionsText, { count: formatPageNumber(suggestions.length, locale) });
+      : checkoutText(copy.addressSuggestionsText, { count: formatCount(suggestions.length) });
     setActive(-1);
   };
 

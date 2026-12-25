@@ -165,7 +165,7 @@ export function productCardModel(
     language?: string;
   },
 ): ProductCardModel {
-  const money = (amount: number) => formatMoney(amount, { symbol: options.currencySymbol, code: options.currencyCode, language: options.language });
+  const money = (amount: number) => formatMoney(amount, { symbol: options.currencySymbol, code: options.currencyCode });
   const from = product.priceVaries === true;
   // One rule with the product page: the old price and percent are the card SKU's own (the API's pair).
   const claim = priceLineClaim({ current: product.discountedPrice, regular: product.price });

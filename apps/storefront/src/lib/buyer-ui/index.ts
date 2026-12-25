@@ -6,7 +6,7 @@ import {
   type CheckoutAttribute,
 } from "@scalius/shared/plugins/buyer-ui";
 import type { PluginUiButton, PluginUiImageSource, PluginUiNode, PluginUiTarget } from "@scalius/shared/plugins/ui";
-import { formatNumber } from "@scalius/shared/locale-format";
+import { formatCount } from "@/lib/store-time-zone";
 import { pagePath } from "@/lib/presence-url";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { buyerFieldModel } from "./field";
@@ -195,7 +195,7 @@ function buttonNode(node: PluginUiButton, block: BuyerUiBlock, options: BuyerUiO
 }
 
 function keyValueText(value: string | number | boolean | null): string {
-  if (typeof value === "number") return formatNumber(value, document.documentElement.lang || "en");
+  if (typeof value === "number") return formatCount(value);
   if (typeof value === "boolean") return value ? "✓" : "—";
   return value ?? "—";
 }
