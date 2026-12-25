@@ -703,7 +703,7 @@ export type DefinedManifest<M> = M & {
 type IsDefined<M> = typeof DEFINED_MANIFEST extends keyof M ? true : false;
 type Values<T> = T extends readonly (infer U)[] ? U : never;
 type IsLiteral<K> = K extends string ? (string extends K ? false : true) : false;
-export type ObjectFieldValue<Type> = Type extends `list.${infer Item}` ? Array<ObjectFieldValue<Item>> : Type extends "integer" | "decimal" ? number : Type extends "boolean" ? boolean : Type extends "json" ? unknown : Type extends "money" ? PluginMoney : Type extends string ? string : unknown;
+export type ObjectFieldValue<Type> = Type extends `list.${infer Item}` ? Array<ObjectFieldValue<Item>> : Type extends "integer" ? number : Type extends "boolean" ? boolean : Type extends "json" ? unknown : Type extends "money" ? PluginMoney : Type extends string ? string : unknown;
 type FieldOf<O> = O extends {
     fields?: infer F;
 } ? Values<F> : never;
@@ -4774,6 +4774,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
         }>;
         fulfillmentStatus: z.ZodEnum<{
             pending: "pending";
+            refunded: "refunded";
             partial: "partial";
             complete: "complete";
         }>;
@@ -4854,6 +4855,7 @@ export declare const EVENT_REPRESENTATION_SCHEMAS: {
             sku: z.ZodNullable<z.ZodString>;
             quantity: z.ZodNumber;
             fulfilledQuantity: z.ZodNumber;
+            fulfillableQuantity: z.ZodOptional<z.ZodNumber>;
             addedAt: z.ZodOptional<z.ZodString>;
             unitPriceMinor: z.ZodNumber;
             subtotalMinor: z.ZodNumber;
@@ -5581,8 +5583,8 @@ export declare const EVENT_FACT_SCHEMAS: {
         status: z.ZodType<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", unknown, z.core.$ZodTypeInternals<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", unknown>>;
         previousPaymentStatus: z.ZodType<"failed" | "paid" | "refunded" | "unpaid" | "partial" | "partially_refunded", unknown, z.core.$ZodTypeInternals<"failed" | "paid" | "refunded" | "unpaid" | "partial" | "partially_refunded", unknown>>;
         paymentStatus: z.ZodType<"failed" | "paid" | "refunded" | "unpaid" | "partial" | "partially_refunded", unknown, z.core.$ZodTypeInternals<"failed" | "paid" | "refunded" | "unpaid" | "partial" | "partially_refunded", unknown>>;
-        previousFulfillmentStatus: z.ZodType<"pending" | "partial" | "complete", unknown, z.core.$ZodTypeInternals<"pending" | "partial" | "complete", unknown>>;
-        fulfillmentStatus: z.ZodType<"pending" | "partial" | "complete", unknown, z.core.$ZodTypeInternals<"pending" | "partial" | "complete", unknown>>;
+        previousFulfillmentStatus: z.ZodType<"pending" | "refunded" | "partial" | "complete", unknown, z.core.$ZodTypeInternals<"pending" | "refunded" | "partial" | "complete", unknown>>;
+        fulfillmentStatus: z.ZodType<"pending" | "refunded" | "partial" | "complete", unknown, z.core.$ZodTypeInternals<"pending" | "refunded" | "partial" | "complete", unknown>>;
     }, z.core.$strip>;
     readonly "order.paid": z.ZodObject<{
         orderId: z.ZodString;
@@ -6032,7 +6034,8 @@ export type CodStatusValue = "failed" | "pending" | "returned" | "collected";
 export declare const FULFILLMENT_STATUSES: readonly [
     "pending",
     "partial",
-    "complete"
+    "complete",
+    "refunded"
 ];
 export declare const ORDER_MACHINE: import("./machine").Machine<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", Partial<Record<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", import("./machine").MachineMove<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete">>>>;
 export declare const ORDER_STATUSES: readonly [

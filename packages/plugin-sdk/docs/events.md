@@ -78,8 +78,8 @@ Resource: `order`.
 | `status` | "pending" \| "processing" \| "confirmed" \| "shipped" \| "delivered" \| "completed" \| "cancelled" \| "returned" \| "refunded" \| "incomplete" \| string | yes |  |
 | `previousPaymentStatus` | "unpaid" \| "partial" \| "paid" \| "partially_refunded" \| "refunded" \| "failed" \| string | yes |  |
 | `paymentStatus` | "unpaid" \| "partial" \| "paid" \| "partially_refunded" \| "refunded" \| "failed" \| string | yes |  |
-| `previousFulfillmentStatus` | "pending" \| "partial" \| "complete" \| string | yes |  |
-| `fulfillmentStatus` | "pending" \| "partial" \| "complete" \| string | yes |  |
+| `previousFulfillmentStatus` | "pending" \| "partial" \| "complete" \| "refunded" \| string | yes |  |
+| `fulfillmentStatus` | "pending" \| "partial" \| "complete" \| "refunded" \| string | yes |  |
 
 ## order.paid
 
@@ -106,7 +106,7 @@ Resource: `order`.
 
 ## order.expired
 
-Sent when an online checkout ends before its order was placed, by time or by staff. Give back what your function committed with it. No `order.created` came before it.
+Sent when an online checkout ends before its order was placed: by time, by staff, or by its buyer to pay another way or change the cart. Give back what your function committed with it. No `order.created` came before it.
 
 Resource: `order`.
 

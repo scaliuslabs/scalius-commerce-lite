@@ -6,7 +6,7 @@
 // Shown only in the browser that holds this order's cart (the pointer its
 // checkout left): elsewhere the cart would open without the items. The page
 // says which order (`orderId`), or a script that knows it does.
-import type { CheckoutConfig } from "@/lib/api/types";
+import type { CheckoutConfig } from "@/lib/api/checkout";
 import { storeMethods, takesCash } from "@/lib/checkout/what-can-pay";
 import { payCopy } from "@/lib/pay-copy";
 import { serverPagePath } from "@/lib/server-presence";

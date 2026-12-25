@@ -22,10 +22,10 @@ import {
   paymentStatusLabel,
 } from "~/i18n/orders";
 import { orderListMessages } from "~/i18n/order-list";
+import { FULFILLMENT_STATUSES } from "@scalius/shared/order-state";
 import {
   DELIVERY_METHODS,
   DISCOUNT_CODE_FILTER_MAX,
-  FULFILLMENT_STATUSES,
   normalizeDiscountCodeFilter,
   PAYMENT_METHODS,
   PAYMENT_RECOVERY_STATES,
