@@ -137,6 +137,8 @@ export const bulkActionSchema = z.object({
     permanent: z.boolean().default(false)
 });
 
+export const bulkRestoreSchema = bulkActionSchema.omit({ permanent: true });
+
 export const addValueSchema = z.object({
     value: attributeValueSchema,
 });
