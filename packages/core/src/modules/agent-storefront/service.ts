@@ -25,7 +25,6 @@ import {
   resolveAppPaymentMethods,
   resolveBundlePromotionInterplay,
   paymentCountryOf,
-  resolveCartPaymentMethods,
   presentStorefrontCartValidation,
   presentStorefrontDeliveryPreflight,
   summarizeStorefrontCartFulfilment,

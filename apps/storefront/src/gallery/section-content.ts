@@ -167,6 +167,7 @@ export const SECTION_CONTENT: Record<StorefrontSectionType, SectionContent> = {
     },
   },
   "endless_grid": { settings: { title: "Just for you", pageSize: 24 } },
+  video: { settings: { title: "How our sarees are woven", video: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", mediaId: "banner-eid" } },
   "seo_text": {
     settings: {
       heading: "Online shopping in Bangladesh",

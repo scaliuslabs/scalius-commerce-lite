@@ -69,8 +69,8 @@ export function isStorefrontSkinTarget(value: unknown): value is StorefrontSkinT
 /** References and what each becomes: the key it is renamed to and how it resolves. */
 const IMAGE_KEYS = { image: "image", phoneImage: "phoneImage", mediaId: "image" } as const;
 const TILE_KEYS = { categoryIds: ["category", "categories"], collectionIds: ["collection", "collections"] } as const;
-/** Keys only the editor reads: a block's hidden mark and its dynamic sources. */
-const EDITOR_KEYS = new Set(["hidden", "bindings"]);
+/** Keys a skin never gets: a block's hidden mark, its dynamic sources, and the look of the store's own banner (an app's design draws its own). */
+const CORE_KEYS = new Set(["hidden", "bindings", "look"]);
 
 type ImageKey = keyof typeof IMAGE_KEYS;
 type TileKey = keyof typeof TILE_KEYS;
@@ -90,7 +90,7 @@ export type CoreSectionProjection<Value> =
     : Value extends { kind: "delivery-facts" } ? StorefrontDeliveryFacts
       : Value extends ReadonlyArray<infer Item> ? Array<CoreSectionProjection<Item>>
         : Value extends object ? {
-          [Key in keyof Value as Key extends "hidden" | "bindings" ? never : ProjectedKey<Key, Value[Key]>]:
+          [Key in keyof Value as Key extends "hidden" | "bindings" | "look" ? never : ProjectedKey<Key, Value[Key]>]:
           Key extends ImageKey ? StorefrontImage | null
             : Key extends TileKey ? StorefrontTile[]
               : Key extends "promotionId" ? StorefrontPromotionEnd | null
@@ -136,7 +136,7 @@ function project(value: unknown, resolver: CoreSectionResolver): unknown {
   const source = storefrontProductSourceSchema.safeParse(value);
   if (source.success) return resolver.products(source.data);
   return Object.fromEntries(Object.entries(value)
-    .filter(([key]) => !EDITOR_KEYS.has(key))
+    .filter(([key]) => !CORE_KEYS.has(key))
     .map(([key, item]) => projectEntry(key, item, resolver)));
 }
 
@@ -152,7 +152,7 @@ const CORE_SKIN_ADAPTERS = {} satisfies {
  * `categoryIds` and `collectionIds` as tiles (`categories`, `collections`;
  * missing ones left out), a named `product` as its card (or null), a `promotionId` as its end (`promotion`), an object
  * field as its views (`objectFields`), a delivery-facts source as the store's
- * facts; `hidden` and `bindings` dropped. Pass the section through
+ * facts; `hidden`, `bindings` and a banner's `look` dropped. Pass the section through
  * `storefrontVisibleSection` first, so hidden blocks stay out.
  */
 export function coreSectionSkinSettings<Type extends StorefrontSkinnableSection>(

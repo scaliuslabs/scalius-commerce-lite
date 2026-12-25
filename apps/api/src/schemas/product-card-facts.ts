@@ -33,7 +33,7 @@ const productCardFactsSchema = z.object({
     z.object({ free: z.literal(true) }),
     z.object({ free: z.literal(false), feeFrom: z.number().positive() }),
   ]).nullable().openapi({
-    description: "Free when the product ships free, else the cheapest active delivery rate; null without a rate.",
+    description: "Free when the product ships free, else the cheapest active rate that delivers to the page's market; null without one.",
   }),
 }).openapi("ProductCardFacts");
 

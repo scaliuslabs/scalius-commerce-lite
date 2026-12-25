@@ -30,6 +30,7 @@ import {
     type OrderPaymentRecoveryPreview,
     updateOrderDetailsSchema,
     restoreOrderSchema,
+    getOrderLocationCover,
     setOrderFulfillmentLocation,
     setOrderFulfillmentLocationSchema,
 } from "@scalius/core/modules/orders";
@@ -306,7 +307,7 @@ const formDataProductSchema = z.object({
 const timelineEventSchema = z.object({
     id: z.string(),
     kind: z.enum(ORDER_EVENT_KINDS),
-    body: z.string().nullable(),
+    body: z.string().nullable().openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
     data: z.record(z.string(), z.unknown()).nullable(),
     actorName: z.string().nullable(),
     actorId: z.string().nullable().openapi({ description: "Who wrote the line: `app:<id>` for an app, the staff member's id for staff, null for the system." }),
@@ -337,7 +338,13 @@ app.openapi(getTimelineRoute, (async (c: AdminRouteContext<typeof getTimelineRou
     // `own` marks the viewer's comments: an app's own (app:<id>) or the staff member's.
     const query = c.req.valid("query");
     const page = await listOrderTimelinePage(c.get("db"), c.req.valid("param").id, requestActorId(c), query.cursor, query.limit);
-    return ok(c, { ...page, events: page.events.map((event) => ({ ...event, createdAt: event.createdAt.toISOString() })) });
+    // What a buyer wrote with a request is their message: an app reads it with the scope for messages.
+    const messages = !c.get("pluginPrincipal") || (c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.CONVERSATIONS_VIEW) === true;
+    return ok(c, { ...page, events: page.events.map((event) => ({
+        ...event,
+        ...(event.kind === "request_submitted" && !messages ? { body: null, data: { ...event.data, reason: null } } : {}),
+        createdAt: event.createdAt.toISOString(),
+    })) });
 }) as unknown as AdminRouteHandler<typeof getTimelineRoute>);
 
 const addCommentRoute = createRoute({
@@ -578,18 +585,41 @@ app.openapi(updateOrderDetailsRoute, async (c) => {
     return ok(c, { id: result.id, version: result.version });
 });
 
+// ─── GET /:id/fulfillment-location ──────────────────────────────────────────
+
+const getFulfillmentLocationsRoute = createRoute({
+    operationId: "dashboard.orders.fulfillment_locations",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when choosing a location that has what an order still has to send.",
+    method: "get",
+    path: "/{id}/fulfillment-location",
+    tags: ["Admin - Orders"],
+    summary: "Which locations hold the units an order still has to send",
+    description: "Active locations, the one holding most first. `needed` counts the order's unsent stock-tracked units; `units` how many of them stand at the location.",
+    request: { params: z.object({ id: z.string() }) },
+    onlyErrors: [404],
+    responses: {
+        200: jsonResponse("Locations", successEnvelope(z.object({
+            needed: z.number().int().min(0),
+            locations: z.array(z.object({ id: z.string(), name: z.string(), isDefault: z.boolean(), units: z.number().int().min(0) })),
+        }))),
+    },
+});
+
+app.openapi(getFulfillmentLocationsRoute, async (c) => ok(c, await getOrderLocationCover(c.get("db"), c.req.valid("param").id)));
+
 // ─── PUT /:id/fulfillment-location ──────────────────────────────────────────
 
 const setFulfillmentLocationRoute = createRoute({
     operationId: "dashboard.orders.fulfillment_location_set",
     permission: PERMISSIONS.ORDERS_EDIT,
     agent: { revision: "required" },
-    when: "Use when choosing which location an unshipped order's stock leaves from.",
+    when: "Use when choosing which location the unsent units of an order leave from.",
     method: "put",
     path: "/{id}/fulfillment-location",
     tags: ["Admin - Orders"],
-    summary: "Choose the location an unshipped order's stock leaves from",
-    description: "An active location, or null for the store default. Allowed until anything has left: no stock deducted and no ship or pickup fulfilment.",
+    summary: "Choose the location an order's unsent units leave from",
+    description: "An active location, or null for the store default. Allowed while the order is open, also after a part of it was sent: what left stays with the location it left.",
     request: { params: z.object({ id: z.string() }), body: jsonBody(setOrderFulfillmentLocationSchema) },
     responses: {
         200: jsonResponse("Fulfilment location saved", successEnvelope(z.object({

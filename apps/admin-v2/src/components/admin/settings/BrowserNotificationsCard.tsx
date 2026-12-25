@@ -77,7 +77,7 @@ export function BrowserNotificationsCard() {
         />
       </SettingsField>
       {app ? <AppProviderStatus provider={app} /> : null}
-      <SwitchedOffServices kind="push" />
+      <SwitchedOffServices kind="push" onTurnedOn={(id) => setValue("pushProvider", id)} />
     </SettingsCard>
   );
 }
