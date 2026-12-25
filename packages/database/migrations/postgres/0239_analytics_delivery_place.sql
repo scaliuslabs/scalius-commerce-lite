@@ -12,7 +12,7 @@ WHERE payment_status = 'paid' AND status IN ('delivered', 'completed') AND paid_
 --> statement-breakpoint
 UPDATE orders SET balance_due_minor = total_amount_minor - paid_amount_minor
 WHERE balance_due_minor = 0 AND paid_amount_minor < total_amount_minor
-  AND payment_status NOT IN ('refunded', 'partially_refunded') AND status NOT IN ('returned', 'refunded') AND NOT EXISTS (SELECT 1 FROM order_payments p WHERE p.order_id = orders.id AND p.payment_type = 'refund')
+  AND payment_status NOT IN ('paid', 'refunded', 'partially_refunded') AND status NOT IN ('returned', 'refunded') AND NOT EXISTS (SELECT 1 FROM order_payments p WHERE p.order_id = orders.id AND p.payment_type = 'refund')
   AND NOT EXISTS (SELECT 1 FROM payment_disputes d WHERE d.order_id = orders.id);
 --> statement-breakpoint
 INSERT INTO "event_demand" ("filter") SELECT "filter" FROM "migration_event_demand_hold";
@@ -82,4 +82,4 @@ DELETE FROM analytics_sealed_days WHERE day IN (
 UPDATE analytics_order_facts SET given_sum = (SELECT max(o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor, 0) FROM orders o WHERE o.id = analytics_order_facts.order_id)
 WHERE order_id IN (SELECT o.id FROM orders o WHERE max(o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor, 0) > 0);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (239, '0239_analytics_delivery_place', '2469df0d0c4d5d20a99fbff916ed4b0541f237fdc2f8a75997480966abe6e134');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (239, '0239_analytics_delivery_place', '47d173a15a75c6d77997e190cb2973ad347f07e2d943c8772a2c5fc5c2c8bdcf');
