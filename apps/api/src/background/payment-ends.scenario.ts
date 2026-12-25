@@ -13,6 +13,7 @@ import { expect } from "vitest";
 import { AppError } from "@scalius/core/errors";
 import { listOrders, updateOrderStatus } from "@scalius/core/modules/orders";
 import {
+  applyProviderRefundChanges,
   createPaymentProviders,
   deriveOrderPaymentState,
   latePaymentOf,
@@ -165,6 +166,18 @@ export async function reconcileEnds(world: EndsWorld, provider: EndsProvider, ho
   await reconcileDueRefundAttempts(world.db, { nowSeconds: Math.floor(Date.now() / 1000) + hours * 3600, providers: provider.providers, limit: 50 });
 }
 
+/** A refund the provider completed fails after all (the buyer's bank returned it), and it says so. */
+export async function turnRefundBack(world: EndsWorld, provider: EndsProvider, key: string) {
+  const refund = provider.refunds.get(key)!;
+  refund.state = "refused";
+  provider.captures.get(refund.txn)!.returnedMinor -= refund.amountMinor;
+  const sourceRef = `txn_${refund.txn}`;
+  await applyProviderRefundChanges(world.db, { provider: FAKE_GATEWAY_ID, secondaryRef: sourceRef }, {
+    providers: provider.providers,
+    listed: [{ id: refund.id, succeeded: false, status: "failed", sourceRef, amountMinor: refund.amountMinor, currency: "BDT" }],
+  });
+}
+
 export const listedToReturn = async (db: Database, orderId: string) =>
   (await listOrders(db, { view: "money_to_return", limit: 100 })).orders.some((row) => row.id === orderId);
 
@@ -176,7 +189,7 @@ export async function readEndsOrder(db: Database, orderId: string) {
   }).from(orders).where(eq(orders.id, orderId)).get())!;
 }
 
-const FINAL_REFUNDS = ["refunded", "failed"];
+const FINAL_REFUNDS = ["refunded", "failed", "cancelled"];
 /** What each run of the walk met, so a test can prove it went through the cases it claims. */
 export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number }
 export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0 });
@@ -207,7 +220,7 @@ export async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider
   const state = deriveOrderPaymentState({ totalAmountMinor: order.total, ledger: { receivedMinor, returnedMinor, withdrawnMinor: 0 } });
   expect({ paid: order.paid, due: order.due }, step).toEqual({ paid: state.paidAmountMinor, due: state.balanceDueMinor });
   if (receivedMinor > 0) expect(order.paymentStatus, step).toBe(state.paymentStatus);
-  const closed = order.status === "cancelled";
+  const closed = ["cancelled", "refunded", "returned"].includes(order.status);
   // An order that owes, owes the rest of its total: nothing late ever pays, forgives or cancels it.
   if (!closed && returnedMinor === 0) expect(order.due, step).toBe(Math.max(0, order.total - order.paid));
 
@@ -339,6 +352,10 @@ export async function walkPaymentEnds(world: EndsWorld, seed: number, steps: num
       }, ENDS_ENV.CREDENTIAL_ENCRYPTION_KEY, provider.providers);
     })],
     ["the provider ends its refunds", 1, async () => provider.settleRefunds(random() < 0.7 ? "done" : "refused")],
+    ["the provider turns a refund back", 1, async () => {
+      const done = [...provider.refunds].filter(([, refund]) => refund.state === "done").map(([key]) => key);
+      if (done.length) await turnRefundBack(world, provider, pick(done));
+    }],
     ["refunds are reconciled", 2, () => reconcileEnds(world, provider)],
     ["events are drained", 3, () => drainEnds(world)],
   ];
@@ -367,7 +384,7 @@ export async function walkPaymentEnds(world: EndsWorld, seed: number, steps: num
   }
   const end = `seed ${seed} (${shape}), the end: ${history.join(" > ")}`;
   await assertPaymentEnds(world, provider, id, end);
-  const open_ = (await db.select({ status: refundAttempts.status }).from(refundAttempts).where(eq(refundAttempts.orderId, id)).all()).filter((row) => !FINAL_REFUNDS.includes(row.status));
+  const open_ = (await db.select({ status: refundAttempts.status, error: refundAttempts.lastError, probe: refundAttempts.nextProbeAt, providerStatus: refundAttempts.providerStatus }).from(refundAttempts).where(eq(refundAttempts.orderId, id)).all()).filter((row) => !FINAL_REFUNDS.includes(row.status));
   expect(open_, end).toEqual([]);
   expect((await db.select({ status: webhookEvents.status, result: webhookEvents.result }).from(webhookEvents)
     .where(and(eq(webhookEvents.orderId, id), inArray(webhookEvents.status, ["retrying", "processing"]))).all()), end).toEqual([]);

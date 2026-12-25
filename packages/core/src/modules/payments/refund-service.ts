@@ -54,7 +54,7 @@ import {
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
 import { fromMinor } from "@scalius/shared/money";
-import { isSetAside, latePaymentOf, mayReturnByHand, refundSourcePaymentId, setAsideHeldSql, setAsideRowIds } from "./late-mark";
+import { isSetAside, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./process-payment";
 import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotals, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
@@ -1027,6 +1027,9 @@ export async function finalizeAcceptedRefundAttemptIds(
                         claimExpiresAt: null,
                         refundedAt: sql`coalesce(${refundAttempts.refundedAt}, unixepoch())`,
                     }),
+                    // A late payment that is all back asks staff for nothing any more.
+                    ...returnedLatePayments(paymentRows).map((payment) => db.update(orderPayments)
+                        .set({ metadata: payment.metadata, updatedAt: sql`unixepoch()` }).where(eq(orderPayments.id, payment.id))),
                     ...(announcement?.statements ?? []),
                     ...settlements.flatMap((settlement) => settlement.statements),
                     ...(inventory?.statements ?? []),

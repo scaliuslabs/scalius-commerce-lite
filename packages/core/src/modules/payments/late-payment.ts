@@ -92,11 +92,10 @@ export async function refundLatePayment(
   const { refundedMinor, withdrawnMinor } = await goneBack(db, input.paymentId);
   const heldMinor = payment.amountMinor - refundedMinor - withdrawnMinor;
   // Staff returned it, or a bank took it back, before this ran. The bank may still give it back: the mark stays for that.
-  if (heldMinor <= 0 && (own.length === 0 || payment.mark.asked)) {
-    if (withdrawnMinor === 0) await clearLateRefundMark(db, input.paymentId, payment);
-    return { status: "refunded" };
-  }
-  // Already put before staff: theirs to finish (through the provider or by hand), never sent again automatically.
+  if (heldMinor <= 0 && own[0]?.status !== "refunded") return { status: "refunded" };
+  const isActive = (attempt: { status: string } | undefined) => (ACTIVE_REFUND_ATTEMPT_STATUSES as readonly string[]).includes(attempt?.status ?? "");
+  // Sent once, or put before staff: theirs to finish (through the provider or by hand), never sent again automatically.
+  if (payment.mark.asked && own.some(isActive)) return { status: "pending" };
   if (payment.mark.asked) return manual("This payment is left for staff to return.", payment.mark.refund === "manual");
   const gateway = (await paymentProvidersFor(deps.providers, payment.paymentMethod)).get(payment.paymentMethod);
   if (!gateway?.refund) return manual(`${gateway?.label ?? payment.paymentMethod} cannot refund payments`, true);
@@ -113,8 +112,8 @@ export async function refundLatePayment(
   } catch (error: unknown) {
     const attempt = (await ownRefundAttempts(db, input))[0];
     // Sent with an unknown outcome: the attempt stays claimed and reconciliation settles it.
-    if (attempt && (ACTIVE_REFUND_ATTEMPT_STATUSES as readonly string[]).includes(attempt.status)) {
-      await clearLateRefundMark(db, input.paymentId, payment);
+    if (isActive(attempt)) {
+      await markLateRefundSent(db, input.paymentId, payment);
       return { status: "pending" };
     }
     // It was tried and ended failed (rejected, not configured, never sent): staff return the money.
@@ -126,7 +125,7 @@ export async function refundLatePayment(
   }
   // A replay of a refund that failed is not a refund.
   if (!result.success) return manual(result.error ?? "The refund failed");
-  if (withdrawnMinor === 0) await clearLateRefundMark(db, input.paymentId, payment);
+  await markLateRefundSent(db, input.paymentId, payment);
   return { status: "refunded", result };
 }
 
@@ -160,12 +159,15 @@ async function anotherRefundInFlight(db: Database, orderId: string): Promise<boo
   }
 }
 
-/** A refund has the money (its record says how it ends): the payment itself no longer asks to be returned. */
-async function clearLateRefundMark(db: Database, paymentId: string, payment: { metadata: string | null; mark: LatePaymentMark }): Promise<void> {
-  if (!payment.mark.refund) return;
-  const { refund: _refund, ...mark } = payment.mark;
-  await db.update(orderPayments).set({ metadata: withLateMark(payment.metadata, mark), updatedAt: sql`unixepoch()` })
-    .where(eq(orderPayments.id, paymentId));
+/**
+ * The provider has the refund. Unless it is made already (its settling took
+ * the mark off), it may still fail: the money is staff's to return then, and
+ * the order is listed the moment that refund ends.
+ */
+async function markLateRefundSent(db: Database, paymentId: string, payment: { metadata: string | null; mark: LatePaymentMark }): Promise<void> {
+  await db.update(orderPayments)
+    .set({ metadata: withLateMark(payment.metadata, { ...payment.mark, refund: payment.mark.refund ?? "retry", asked: true }), updatedAt: sql`unixepoch()` })
+    .where(and(eq(orderPayments.id, paymentId), sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IS NOT NULL`));
 }
 
 /**

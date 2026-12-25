@@ -29,7 +29,7 @@ import {
 } from "./gateways/registry";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { webhookEventMove } from "./webhook-events";
-import { setAsideRowSql } from "./late-mark";
+import { lateReturnDueAgain, setAsideRowSql } from "./late-mark";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql } from "./payment-state";
 import { canOperateExistingPayments, type GatewayProviderRefund, type GatewayRefundProbe } from "./gateways/port";
 import { finalizeAcceptedRefundAttemptIds, isInternalRefundProviderStatus, refundNotificationOutboxId } from "./refund-service";
@@ -1065,7 +1065,7 @@ const REOPEN_CONFLICT = "refund_reopen_conflict";
 const REOPEN_SINGLE_FLIGHT = "refund_reopen_single_flight";
 
 /** The order's money once one refund row goes back to `pending` or `failed`, and the guard its batch holds. */
-async function readMoneyWithout(db: Database, attempt: { id: string; orderId: string; refundPaymentId: string }) {
+async function readMoneyWithout(db: Database, attempt: { id: string; orderId: string; refundPaymentId: string; sourcePaymentId: string }) {
   const order = await db.select({
     totalAmountMinor: orders.totalAmountMinor,
     paymentTermsDays: orders.paymentTermsDays,
@@ -1074,6 +1074,7 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
     // Money set aside is no part of the order's totals, nor is its refund.
     refundRowMinor: sql<number | null>`(SELECT ${orderPayments.amountMinor} FROM ${orderPayments}
       WHERE ${orderPayments.id} = ${attempt.refundPaymentId} AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED} AND NOT ${setAsideRowSql()})`,
+    sourceMetadata: sql<string | null>`(SELECT ${orderPayments.metadata} FROM ${orderPayments} WHERE ${orderPayments.id} = ${attempt.sourcePaymentId})`,
   }).from(orders).where(eq(orders.id, attempt.orderId)).get();
   if (!order) return null;
   const totals = { receivedMinor: Number(order.receivedMinor), returnedMinor: Number(order.returnedMinor), withdrawnMinor: Number(order.withdrawnMinor) };
@@ -1082,18 +1083,23 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
     deferred: order.paymentTermsDays !== null,
     ledger: { ...totals, returnedMinor: totals.returnedMinor - Number(order.refundRowMinor ?? 0) },
   });
+  const lateAgain = lateReturnDueAgain(order.sourceMetadata);
   return {
     guard: sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${attempt.orderId} AND ${orders.version} = ${order.version})
       AND ${ledgerTotalsCondition(attempt.orderId, totals)}
       AND EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${refundAttempts.id} = ${attempt.id} AND ${refundAttempts.status} = 'refunded')`,
-    write: db.update(orders).set({
-      paidAmountMinor: money.paidAmountMinor,
-      balanceDueMinor: money.balanceDueMinor,
-      paymentStatus: money.paymentStatus,
-      disputedMinor: money.disputedMinor,
-      version: sql`${orders.version} + 1`,
-      updatedAt: sql`unixepoch()`,
-    }).where(and(eq(orders.id, attempt.orderId), eq(orders.version, order.version))),
+    writes: [
+      db.update(orders).set({
+        paidAmountMinor: money.paidAmountMinor,
+        balanceDueMinor: money.balanceDueMinor,
+        paymentStatus: money.paymentStatus,
+        disputedMinor: money.disputedMinor,
+        version: sql`${orders.version} + 1`,
+        updatedAt: sql`unixepoch()`,
+      }).where(and(eq(orders.id, attempt.orderId), eq(orders.version, order.version))),
+      // It gave back a late payment: that money is the store's to return again.
+      ...(lateAgain ? [db.update(orderPayments).set({ metadata: lateAgain, updatedAt: sql`unixepoch()` }).where(eq(orderPayments.id, attempt.sourcePaymentId))] : []),
+    ],
   };
 }
 
@@ -1133,7 +1139,7 @@ async function reverseRefundTurnedBack(
         buildBatchGuard(db, money.guard, REOPEN_CONFLICT),
         ...(settlement ? [buildBatchGuard(db, settlement.guard, REOPEN_CONFLICT)] : []),
         refundRecordMove(db, "reversed", eq(orderPayments.id, attempt.refundPaymentId)),
-        money.write,
+        ...money.writes,
         refundAttemptMove(db, "reversed", eq(refundAttempts.id, attempt.id), {
           providerStatus: outcome.providerStatus,
           responsePayload: responsePayload(outcome.responsePayload),
@@ -1193,7 +1199,7 @@ async function reopenRefundTurnedBack(db: Database, attemptId: string, providerS
         buildBatchGuard(db, sql`NOT EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${refundAttempts.sourcePaymentId} = ${attempt.sourcePaymentId}
           AND ${refundAttempts.status} IN (${inFlight}))`, REOPEN_SINGLE_FLIGHT),
         refundRecordMove(db, "reopened", eq(orderPayments.id, attempt.refundPaymentId)),
-        money.write,
+        ...money.writes,
         refundAttemptMove(db, "reopened", eq(refundAttempts.id, attempt.id), {
           providerStatus,
           claimId: null,

@@ -6,6 +6,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@scalius/database/client";
 import { agentStorefrontContexts, markets, orders, priceLists } from "@scalius/database/schema";
+import { setAsideHeldSql } from "@scalius/core/modules/payments";
 import type { ConfirmStep } from "./mcp/confirm";
 import type { SummaryCurrencies } from "./mcp/confirm-summary";
 
@@ -37,9 +38,10 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
       const body = step.input.body as { orderId?: unknown } | undefined;
       const orderId = idFor(step, /^orders$/) ?? (typeof body?.orderId === "string" ? body.orderId : null);
       if (orderId) {
-        const order = await db.select({ code: orders.currencyCode, paidMinor: orders.paidAmountMinor }).from(orders).where(eq(orders.id, orderId)).get();
+        // What a refund could give back: paid, and money that came late and is no part of it.
+        const order = await db.select({ code: orders.currencyCode, paidMinor: orders.paidAmountMinor, setAsideMinor: setAsideHeldSql(orderId) }).from(orders).where(eq(orders.id, orderId)).get();
         if (order?.code) byOperation[step.operation.operationId] = order.code;
-        if (order) paidMinor[step.operation.operationId] = order.paidMinor;
+        if (order) paidMinor[step.operation.operationId] = order.paidMinor + order.setAsideMinor;
         continue;
       }
       // A buyer checkout: the order it places takes its cart's currency (its market's).

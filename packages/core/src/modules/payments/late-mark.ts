@@ -22,11 +22,12 @@ export interface LatePaymentMark {
    * The money has not gone back yet, so staff see the order in Money to
    * return unless a refund is on its way: `retry` when its provider can still
    * send it, `manual` when the provider cannot refund (staff return it by
-   * hand). Written as the money lands and taken off once a refund has it, so
-   * no crash or spent retry can lose it.
+   * hand). Written as the money lands, taken off in the batch that records
+   * all of it gone back, and written again when a provider turns that refund
+   * back: no crash, spent retry or later refund can lose it.
    */
   refund?: "manual" | "retry";
-  /** It is staff's to return: nothing sends it back automatically any more. */
+  /** Its one automatic refund was sent or given up on: if the money is still here, it is staff's to return. */
   asked?: true;
 }
 
@@ -59,6 +60,28 @@ export function withLateMark(metadata: string | null, mark: LatePaymentMark): st
 export function mayReturnByHand(metadata: string | null): boolean {
   const mark = latePaymentOf(metadata);
   return mark?.asked === true && mark.refund === "retry";
+}
+
+/**
+ * Of an order's payment rows, the late ones whose money has all gone back
+ * though their mark still asks for it, each with its metadata without that.
+ */
+export function returnedLatePayments(payments: ReadonlyArray<{ id: string; paymentType: string; status: string; amountMinor: number; metadata: string | null }>): Array<{ id: string; metadata: string }> {
+  return payments.flatMap((payment) => {
+    const mark = payment.paymentType === "refund" ? null : latePaymentOf(payment.metadata);
+    if (!mark?.refund) return [];
+    const refundedMinor = payments
+      .filter((row) => row.paymentType === "refund" && row.status === PaymentRecordStatus.REFUNDED && refundSourcePaymentId(row.metadata) === payment.id)
+      .reduce((sum, row) => sum + row.amountMinor, 0);
+    const { refund: _refund, asked: _asked, ...kept } = mark;
+    return refundedMinor >= payment.amountMinor ? [{ id: payment.id, metadata: withLateMark(payment.metadata, kept) }] : [];
+  });
+}
+
+/** A late payment's metadata once a refund that completed is turned back: staff return the money again. Null for any other payment. */
+export function lateReturnDueAgain(metadata: string | null): string | null {
+  const mark = latePaymentOf(metadata);
+  return mark ? withLateMark(metadata, { ...mark, refund: mark.refund ?? "retry", asked: true }) : null;
 }
 
 /** The payment is money set aside for its order (`counts: "no"`). */
@@ -118,6 +141,12 @@ export function setAsideHeldSql(orderId: string | SQL): SQL<number> {
       FROM ${orderPayments} WHERE ${qualifiedColumn(orderPayments.orderId)} = ${orderId} AND ${setAsideRowSql()})
     - (SELECT coalesce(sum(CASE WHEN ${qualifiedColumn(paymentDisputes.funds)} = 'withdrawn' THEN ${qualifiedColumn(paymentDisputes.countedMinor)} ELSE 0 END), 0)
       FROM ${paymentDisputes} WHERE ${qualifiedColumn(paymentDisputes.orderId)} = ${orderId} AND ${disputeOfSetAsideSql()}))`.mapWith(Number);
+}
+
+/** The payment (by its id column) came late and its mark still asks for its money: `lateMoneyToReturnSql` counts it. */
+export function lateReturnDueSql(paymentId: SQL): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${orderPayments} AS late_due
+    WHERE late_due.id = ${paymentId} AND json_extract(late_due.metadata, '$.latePayment.refund') IN ('manual', 'retry'))`;
 }
 
 /**

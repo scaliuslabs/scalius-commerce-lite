@@ -80722,6 +80722,18 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 settlement: 'provider' | 'manual' | 'gift_card';
                 refundable: number;
                 returnableByHand?: true;
+                setAside?: true;
+            }>;
+            /**
+             * Payments and holds that came late, for an order that could not take them, and have not gone back to the customer (`listLateMoney`).
+             */
+            lateMoney: Array<{
+                paymentId: string;
+                paymentMethod: string;
+                amount: number;
+                held: boolean;
+                asked: boolean;
+                heldUntil: string | number | null;
             }>;
             /**
              * The most a refund naming no lines may give back while the gift cards this order sold bound it (some were spent), in the order's currency; null when only the paid amount bounds it.

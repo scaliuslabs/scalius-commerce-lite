@@ -10,6 +10,7 @@ export {
   heldUntilOf,
   isSetAside,
   lateMoneyToReturnSql,
+  lateReturnDueSql,
   latePaymentOf,
   listLateMoney,
   setAsideHeldSql,
