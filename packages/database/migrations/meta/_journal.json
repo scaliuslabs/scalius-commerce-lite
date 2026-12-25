@@ -1699,36 +1699,43 @@
     {
       "idx": 242,
       "version": "6",
-      "when": 1798149600003,
+      "when": 1798171800153,
       "tag": "0242_order_list_shop_total",
       "breakpoints": true
     },
     {
       "idx": 243,
       "version": "6",
-      "when": 1798149600004,
+      "when": 1798171800154,
       "tag": "0243_message_outcomes",
       "breakpoints": true
     },
     {
       "idx": 244,
       "version": "6",
-      "when": 1798149600005,
+      "when": 1798171800155,
       "tag": "0244_card_currencies_dependency",
       "breakpoints": true
     },
     {
       "idx": 245,
       "version": "6",
-      "when": 1798149600006,
+      "when": 1798171800156,
       "tag": "0245_approval_waits_longer",
       "breakpoints": true
     },
     {
       "idx": 246,
       "version": "6",
-      "when": 1798149600003,
+      "when": 1798171800157,
       "tag": "0246_tax_rate_decimals",
+      "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "6",
+      "when": 1798171800155,
+      "tag": "0247_gift_card_refund_sales",
       "breakpoints": true
     }
   ]

@@ -197,4 +197,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 244, name: "0244_card_currencies_dependency", sourceSha256: "25fb69779b569f6a7ea13a55a4bbd41158154a01e591d06b0f43a71e802eedc7" },
   { version: 245, name: "0245_approval_waits_longer", sourceSha256: "b6196dcd25209327199dbe4c90cc64f66a0c8bac64eb496020a94712a520de76" },
   { version: 246, name: "0246_tax_rate_decimals", sourceSha256: "51b69c8425d06d46cebf8cb9bf73acabc86db37276774078e499f18779aa1932" },
+  { version: 247, name: "0247_gift_card_refund_sales", sourceSha256: "7965b61052aabb7dad53bfb68e7db6f45bc7c1015e39c324c4b2f4924d6f27d5" },
 ] as const;
