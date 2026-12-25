@@ -60,7 +60,7 @@ export const SURFACE_SHEET_FILES = Object.freeze({
   ]),
 });
 
-/** The sheet's file name in the build's asset directory (the directory is per build, so no content hash). */
+/** The sheet's file name in the build's asset directory (content-names.mjs then names it by its content). */
 function surfaceSheetFileName(surface) {
   return `surface-${surface}.css`;
 }
