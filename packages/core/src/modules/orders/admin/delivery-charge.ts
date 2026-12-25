@@ -29,7 +29,7 @@ import {
     type DeliveryDestination,
     type ShippingLine,
 } from "../../delivery";
-import { BUILT_IN_PAYMENT_PROVIDERS, deriveOrderPaymentState, paymentUnderwayCondition, type PaymentLedgerTotals } from "../../payments";
+import { BUILT_IN_PAYMENT_PROVIDERS, deriveOrderPaymentState, heldPaymentIdSql, paymentUnderwayCondition, type PaymentLedgerTotals } from "../../payments";
 import { readStoreCurrency } from "../../markets";
 import { priceIncrementForCurrency } from "../../settings";
 import { SYSTEM_TAX_PROVIDER_ID, taxAtFrozenRates, type TaxComponentSnapshot } from "../../tax";
@@ -37,7 +37,7 @@ import { SYSTEM_TAX_PROVIDER_ID, taxAtFrozenRates, type TaxComponentSnapshot } f
 type OrderRow = typeof orders.$inferSelect;
 
 /** Why an order's total can't change although its address can. */
-export const DELIVERY_CHARGE_LOCKS = ["invoice", "deposit", "refunded", "paying", "tax", "discount", "cash"] as const;
+export const DELIVERY_CHARGE_LOCKS = ["invoice", "deposit", "refunded", "held", "paying", "tax", "discount", "cash"] as const;
 export type DeliveryChargeLock = (typeof DELIVERY_CHARGE_LOCKS)[number];
 
 /** The delivery method an address gets, at what checkout charges the order's lines there. */
@@ -201,6 +201,7 @@ export function deliveryChargeLockSql(orderId: string): SQL<DeliveryChargeLock |
         WHEN EXISTS (SELECT 1 FROM ${paymentPlans} WHERE ${paymentPlans.orderId} = ${orderId}) THEN 'deposit'
         WHEN EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${refundAttempts.orderId} = ${orderId})
           OR EXISTS (SELECT 1 FROM ${orderReturns} WHERE ${orderReturns.orderId} = ${orderId}) THEN 'refunded'
+        WHEN ${heldPaymentIdSql(orderId)} IS NOT NULL THEN 'held'
         WHEN ${paymentUnderwayCondition(sql`${orderId}`)} THEN 'paying'
         WHEN NOT EXISTS (SELECT 1 FROM ${orderTaxSnapshots} WHERE ${orderTaxSnapshots.orderId} = ${orderId}
           AND ${orderTaxSnapshots.providerId} = ${SYSTEM_TAX_PROVIDER_ID}) THEN 'tax'
