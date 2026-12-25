@@ -4975,5 +4975,12 @@
   "change": "webhook_subscriptions.update input body.topics[]: no longer accepts \"order.fulfilled\".",
   "reason": "Pre-release (one event per hand-over, Dec 25, 2026): `order.fulfilled` said on the same insert what `fulfillment.created` says, with the same facts, and its name promised a whole order. Listen to `fulfillment.created` instead: its resource is the fulfilment, `facts.orderId` names the order; for a whole order read its `fulfillmentStatus`. An app built before keeps running and never hears the old one; a new build or webhook naming it is refused with these words; a webhook that lists only it goes silent, and one on `order.*` must add `fulfillment.created`.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "8f1f6837b037cc34",
+  "change": "behaviour: webhook_subscriptions.create and webhook_subscriptions.update refuse a topic whose records the app may not read (403 app_scope_required).",
+  "reason": "Pre-release (who may read it may hear of it, Dec 26, 2026): a delivery carries the whole record, so a topic needs the scope its record's own read needs (`read_orders` for `order.*`, `read_products` or `read_inventory` for `variant.*`), and `*` needs them all. Ask for the scope, or name only the topics you may read. `object.*` needs none: it brings your own records, and the merchant's with `read_objects`.",
+  "type": "break"
  }
 ]

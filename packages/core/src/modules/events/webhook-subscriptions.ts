@@ -62,39 +62,34 @@ export const MAX_APP_WEBHOOK_SUBSCRIPTIONS = 5;
 
 /**
  * What an app's grant lets its subscriptions do: its approved hosts
- * (`allowedHosts`), event topics and protected customer data. Null when the
+ * (`allowedHosts`), event topics, protected customer data and what it may read. Null when the
  * app is not active.
  */
 export interface AppWebhookAccess {
   allowedHosts: readonly string[];
   topics: readonly EventTopicFilter[];
   customerData: readonly ProtectedCustomerData[];
-  /** The grant confers `products.view_costs` (`read_product_costs`): purchase order events carry costs. */
-  productCosts: boolean;
-  /** The grant confers `conversations.view` (`read_conversations`): conversation events carry buyers' words. */
-  conversations: boolean;
+  /** The permissions the grant confers: whose object records the app may hear of (event-readers.ts). */
+  permissions: ReadonlySet<string>;
+  /** The resources the app may read through the stable API: a delivery carries the whole resource. */
+  reads: ReadonlySet<EventResourceType>;
 }
 
-/** Resources whose representation carries the store's costs: an app endpoint receives them only with `productCosts`. */
-export const COST_BEARING_EVENT_RESOURCES: ReadonlySet<EventResourceType> = new Set<EventResourceType>(["purchase_order"]);
-
-const COST_BEARING_TOPICS = (Object.keys(EVENT_TOPIC_RESOURCE) as EventTopic[])
-  .filter((topic) => COST_BEARING_EVENT_RESOURCES.has(EVENT_TOPIC_RESOURCE[topic]));
-
-/** The cost-bearing topics a filter reaches (`*`, `purchase_order.*`, `purchase_order.updated`). */
-export function costBearingTopicsOf(filter: EventTopicFilter): EventTopic[] {
-  return COST_BEARING_TOPICS.filter((topic) => eventFilterCovered(topic, [filter]));
+/**
+ * What a filter reaches that the app may not read (`*` reaches every
+ * resource). An object record is judged one by one (event-readers.ts): the
+ * app's own types need no scope.
+ */
+function unreadableResourcesOf(filter: EventTopicFilter, access: AppWebhookAccess): EventResourceType[] {
+  const reached = (Object.keys(EVENT_TOPIC_RESOURCE) as EventTopic[])
+    .filter((topic) => eventFilterCovered(topic, [filter]))
+    .map((topic) => EVENT_TOPIC_RESOURCE[topic]);
+  return [...new Set(reached)].filter((type) => !appReceivesResource(access, type));
 }
 
-/** Resources whose representation carries buyers' words: an app endpoint receives them only with `conversations`. */
-export const INBOX_EVENT_RESOURCES: ReadonlySet<EventResourceType> = new Set<EventResourceType>(["conversation"]);
-
-const INBOX_TOPICS = (Object.keys(EVENT_TOPIC_RESOURCE) as EventTopic[])
-  .filter((topic) => INBOX_EVENT_RESOURCES.has(EVENT_TOPIC_RESOURCE[topic]));
-
-/** The inbox topics a filter reaches (`*`, `conversation.*`, `conversation.message_received`). */
-export function inboxTopicsOf(filter: EventTopicFilter): EventTopic[] {
-  return INBOX_TOPICS.filter((topic) => eventFilterCovered(topic, [filter]));
+/** Whether an app's endpoint may carry a resource's representation: only what the app may read through the API. */
+export function appReceivesResource(access: AppWebhookAccess, type: EventResourceType): boolean {
+  return type === "object" || access.reads.has(type);
 }
 
 /** Whose subscriptions a call reaches: an app's own, or (omitted) every one, for staff. */
@@ -287,13 +282,9 @@ function assertWithinAppAccess(
   if (ungranted.length > 0) {
     throw new ValidationError(`The app's grant does not cover ${ungranted.join(", ")}: request the events in its manifest.`, { field: "topics" });
   }
-  const costly = owner.access.productCosts ? [] : values.topics?.filter((topic) => costBearingTopicsOf(topic).length > 0) ?? [];
-  if (costly.length > 0) {
-    throw new AppError(403, "cost_scope_required", `${costly.join(", ")} delivers purchase orders with their costs: the app needs read_product_costs, or name the topics it receives without them.`, { field: "topics" });
-  }
-  const inbox = owner.access.conversations ? [] : values.topics?.filter((topic) => inboxTopicsOf(topic).length > 0) ?? [];
-  if (inbox.length > 0) {
-    throw new AppError(403, "conversation_scope_required", `${inbox.join(", ")} delivers conversations with buyers' messages: the app needs read_conversations, or name the topics it receives without them.`, { field: "topics" });
+  const unreadable = [...new Set(values.topics?.flatMap((topic) => unreadableResourcesOf(topic, owner.access)) ?? [])];
+  if (unreadable.length > 0) {
+    throw new AppError(403, "app_scope_required", `These events deliver ${unreadable.join(", ")} records, which the app may not read: request the scopes that read them, or name the topics it receives without them.`, { field: "topics" });
   }
   const hidden = values.customerData?.filter((category) => !owner.access.customerData.includes(category)) ?? [];
   if (hidden.length > 0) {

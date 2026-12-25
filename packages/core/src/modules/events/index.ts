@@ -7,6 +7,7 @@ import { webhookFanOutTarget } from "./webhook-delivery";
 
 export * from "./event-outbox";
 export * from "./event-start-fence";
+export * from "./event-readers";
 export * from "./webhook-subscriptions";
 export * from "./webhook-delivery";
 
