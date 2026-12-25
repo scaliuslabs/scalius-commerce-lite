@@ -23704,6 +23704,10 @@ export type GetApiV1ShippingMethodsResponses = {
                 name: string;
                 fee: number;
                 /**
+                 * The currency of every amount of this rate.
+                 */
+                currencyCode: string;
+                /**
                  * flat for a configured fee; otherwise the courier provider. Calculated fees are available only in the checkout quote.
                  */
                 rateSource: string;
