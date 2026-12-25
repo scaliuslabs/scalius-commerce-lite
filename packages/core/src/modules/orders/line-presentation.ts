@@ -107,7 +107,7 @@ export function buyerUiOrderLines(rows: readonly BuyerUiOrderRow[]): BuyerUiOrde
             quantity: row.quantity,
             unitsTotalMinor: Math.max(0, row.unitsTotalMinor),
             bundle: row.bundle
-                ? { id: row.bundle.id, title: row.bundle.title.slice(0, 300), kind: row.bundle.kind, anchor: row.bundle.anchor, units: row.bundle.units, perUnit: row.bundle.perUnit }
+                ? { id: row.bundle.id, title: row.bundle.title.slice(0, 300), kind: row.bundle.kind, parent: row.bundle.parent, anchor: row.bundle.anchor, units: row.bundle.units, perUnit: row.bundle.perUnit }
                 : null,
             // Within the bounds one app's facts keep (a line's add-ons), as the cart's line facts are.
             addOns: row.addOns.slice(0, LINE_ADD_ONS_MAX).map(({ appId, title, totalMinor, amountMinor, per, units }) => ({ appId, title: title.slice(0, 80), totalMinor, amountMinor, per, units })),

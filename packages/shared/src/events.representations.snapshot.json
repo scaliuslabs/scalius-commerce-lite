@@ -403,12 +403,6 @@
       "placeIds"
      ]
     },
-    "fulfillmentLocationId": {
-     "nullable": true,
-     "type": "string",
-     "minLength": 1,
-     "maxLength": 128
-    },
     "revision": {
      "type": "integer",
      "minimum": -9007199254740991,
@@ -638,7 +632,7 @@
            "kit"
           ]
          },
-         "kit": {
+         "parent": {
           "nullable": true,
           "type": "object",
           "properties": {
@@ -680,7 +674,7 @@
          "id",
          "title",
          "kind",
-         "kit",
+         "parent",
          "anchor",
          "units",
          "perUnit"
@@ -914,7 +908,6 @@
     "shippingMethodId",
     "shippingAddress",
     "billingAddress",
-    "fulfillmentLocationId",
     "revision",
     "lines",
     "attributes",

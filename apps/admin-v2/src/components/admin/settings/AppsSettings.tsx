@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { snippetProblems } from "@scalius/shared/store-scripts";
 import { analyticsScriptConsentCategory, SCRIPT_CONSENT_TYPES, scriptNeedsConsentType, type ScriptConsentType } from "@scalius/shared/tracking-consent";
 import { providerLabel } from "~/i18n/provider-copy";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import { Code2, Loader2, ShieldCheck } from "lucide-react";
 import {
@@ -28,10 +28,10 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField, ReadOnlyValue } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
 import { usePermissions } from "~/contexts/PermissionContext";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
@@ -59,13 +59,10 @@ import { AppProviderStatus } from "./AppProviderStatus";
 import { useSaveBar } from "../shared/SaveBar";
 import { OfficialProviderMark, type ProviderMarkId } from "./provider-marks";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
+import { SecretField } from "./SecretField";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
 import { SwitchedOffServices, useSwitchedOffServices } from "./SwitchedOffServices";
-import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
-
-/** Saved secrets come back masked; sending the mask back keeps them. */
-const MASKED_VALUE = "••••••••••••";
 
 function Mark({ provider, fallback }: { provider?: ProviderMarkId; fallback: ReactNode }) {
   return provider ? (
@@ -84,15 +81,6 @@ function MarkLabel({ mark, children }: { mark: ReactNode; children: ReactNode })
       <span className="truncate">{children}</span>
     </span>
   );
-}
-
-/** Clears a masked secret on focus so the merchant types a new one. */
-function secretInputProps(value: string, onChange: (value: string) => void) {
-  return {
-    value,
-    onFocus: () => value === MASKED_VALUE && onChange(""),
-    onChange: (event: { target: { value: string } }) => onChange(event.target.value),
-  };
 }
 
 // ── Tracking ─────────────────────────────────────────────────────────────
@@ -147,6 +135,23 @@ interface ScriptDraft {
 /** What custom code can be for, in the merchant's words. */
 const CONSENT_TYPE_LABELS = { necessary: "codeForStore", analytics: "codeForVisits", marketing: "codeForAds" } as const;
 
+/** A Meta or TikTok pixel waits as marketing whatever it is called, so there is nothing to choose. */
+const isPixelCode = (draft: ScriptDraft) =>
+  draft.type === "custom" && analyticsScriptConsentCategory({ ...draft, consentType: "necessary" }) !== null;
+
+/** What custom code is for, as it is saved: empty until the merchant says; null for a named service, which decides itself. */
+const consentTypeOf = (draft: ScriptDraft) =>
+  draft.type !== "custom" ? null : isPixelCode(draft) ? "marketing" : draft.consentType;
+
+const scriptSourceQuery = (id: string) => queryOptions({
+  queryKey: queryKeys.analytics.detail(id),
+  queryFn: () => apiData(getApiV1AdminAnalyticsByIdSource({ path: { id } })),
+});
+
+/** Custom code keeps its saved choice; the API decides for every named service. */
+const runsInPartytown = (type: AnalyticsScriptType, saved: ScriptSource | null) =>
+  type === "custom" ? saved?.usePartytown ?? true : type !== "cloudflare_web_analytics";
+
 function ScriptForm({ script, scripts, types }: {
   script: ScriptSource | null;
   scripts: readonly ScriptSummary[];
@@ -159,45 +164,58 @@ function ScriptForm({ script, scripts, types }: {
   const { hasPermission } = usePermissions();
   const canSave = hasPermission(script ? ADMIN_PERMISSIONS.ANALYTICS_EDIT : ADMIN_PERMISSIONS.ANALYTICS_CREATE);
   const canToggle = hasPermission(ADMIN_PERMISSIONS.ANALYTICS_TOGGLE);
-  const [saved] = useState<ScriptDraft>(() => {
-    if (!script) {
-      const type = types[0] ?? "custom";
+  const { draft, setDraft, base, entry } = useRecordDraft(script, {
+    toDraft: (from): ScriptDraft => {
+      if (!from) {
+        const type = types[0] ?? "custom";
+        return {
+          name: t(type),
+          type,
+          config: "",
+          location: type === "cloudflare_web_analytics" ? "body_end" : "head",
+          consentType: "",
+          isActive: false,
+          allowDuplicateProvider: false,
+        };
+      }
+      const type = scriptType(from.type);
       return {
-        name: t(type),
+        name: from.name,
         type,
-        config: "",
-        location: type === "cloudflare_web_analytics" ? "body_end" : "head",
-        consentType: "",
-        isActive: false,
+        config: editableConfig(type, from.config),
+        location: PLACEMENTS.includes(from.location as Placement) ? (from.location as Placement) : "head",
+        consentType: from.consentType ?? "",
+        isActive: from.isActive,
         allowDuplicateProvider: false,
       };
-    }
-    const type = scriptType(script.type);
-    return {
-      name: script.name,
-      type,
-      config: editableConfig(type, script.config),
-      location: PLACEMENTS.includes(script.location as Placement) ? (script.location as Placement) : "head",
-      consentType: script.consentType ?? "",
-      isActive: script.isActive,
-      allowDuplicateProvider: false,
-    };
+    },
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...scriptSourceQuery(script!.id), staleTime: 0 }),
+    send: async (next, from) => {
+      const body = {
+        name: next.name.trim(),
+        type: next.type,
+        config: next.config.trim(),
+        location: next.location,
+        consentType: consentTypeOf(next) || null,
+        isActive: next.isActive,
+        usePartytown: runsInPartytown(next.type, from),
+        allowDuplicateProvider: duplicate && next.allowDuplicateProvider,
+      };
+      await (from
+        ? apiData(putApiV1AdminAnalyticsById({ path: { id: from.id }, body: { ...body, id: from.id, expectedRevision: from.revision } }))
+        : apiData(postApiV1AdminAnalytics({ body })));
+      await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+    },
   });
-  const [draft, setDraft] = useState(saved);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const dirty = !sameFormValue(draft, saved);
   const set = <K extends keyof ScriptDraft>(key: K, value: ScriptDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
   const isCloudflare = draft.type === "cloudflare_web_analytics";
   const isCustom = draft.type === "custom";
-  // A Meta or TikTok pixel waits as marketing whatever it is called, so there is nothing to choose.
-  const isPixel = isCustom && analyticsScriptConsentCategory({ ...draft, consentType: "necessary" }) !== null;
-  const consentType = isPixel ? "marketing" : draft.consentType;
-  const consentTypeMissing = isCustom && consentType === "";
-  // Custom code keeps its saved choice; the API decides for every named service.
-  const usePartytown = isCloudflare ? false : isCustom ? (script?.usePartytown ?? true) : true;
-  const parsed = analyticsFormSchema.safeParse({ ...draft, usePartytown });
+  const consentType = consentTypeOf(draft);
+  const parsed = analyticsFormSchema.safeParse({ ...draft, usePartytown: runsInPartytown(draft.type, script) });
   // What the storefront's page policy could not run (the API refuses it too).
   const policyProblem = isCloudflare ? undefined : snippetProblems(draft.config)[0];
   const policyError = !policyProblem
@@ -215,33 +233,12 @@ function ScriptForm({ script, scripts, types }: {
     scripts.some((other) => other.type === draft.type && other.isActive);
   const service = t(draft.type);
 
-  const save = useCommand({
-    mutationFn: (): Promise<unknown> => {
-      const body = {
-        name: draft.name.trim(),
-        type: draft.type,
-        config: draft.config.trim(),
-        location: draft.location,
-        consentType: isCustom && consentType ? consentType : null,
-        isActive: draft.isActive,
-        usePartytown,
-        allowDuplicateProvider: duplicate && draft.allowDuplicateProvider,
-      };
-      return script
-        ? apiData(putApiV1AdminAnalyticsById({
-            path: { id: script.id },
-            body: { ...body, id: script.id, expectedRevision: script.revision },
-          }))
-        : apiData(postApiV1AdminAnalytics({ body }));
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all }),
-  });
   const remove = useCommand({
     mutationFn: async () => {
       // Trash, then delete for good: nothing on this page restores from trash.
       const trashed = await apiData(deleteApiV1AdminAnalyticsById({
         path: { id: script!.id },
-        body: { expectedRevision: script!.revision },
+        body: { expectedRevision: base!.revision },
       }));
       await apiData(deleteApiV1AdminAnalyticsByIdPermanent({
         path: { id: script!.id },
@@ -259,11 +256,8 @@ function ScriptForm({ script, scripts, types }: {
     },
   });
   useSaveBar({
-    dirty,
-    saving: save.isPending,
-    invalid: !canSave || !parsed.success || consentTypeMissing || policyError !== null || (duplicate && !draft.allowDuplicateProvider),
-    save: () => save.mutateAsync(),
-    discard: () => setDraft(saved),
+    ...entry,
+    invalid: !canSave || !parsed.success || consentType === "" || policyError !== null || (duplicate && !draft.allowDuplicateProvider),
   });
 
   const changeType = (type: AnalyticsScriptType) =>
@@ -291,12 +285,12 @@ function ScriptForm({ script, scripts, types }: {
         id="tracking-name"
         label={t("name")}
         help={t("nameHelp")}
-        error={dirty && issue("name") ? t("nameTooShort") : null}
+        error={entry.dirty && issue("name") ? t("nameTooShort") : null}
       >
         <Input
           id="tracking-name"
           value={draft.name}
-          aria-invalid={dirty && issue("name")}
+          aria-invalid={entry.dirty && issue("name")}
           aria-describedby="tracking-name-note"
           onChange={(event) => set("name", event.target.value)}
         />
@@ -305,7 +299,7 @@ function ScriptForm({ script, scripts, types }: {
         id="tracking-code"
         label={isCloudflare ? t("cloudflareToken") : t("trackingCode")}
         help={isCloudflare ? t("cloudflareHelp") : isCustom ? t("customHelp") : t("codeHelp", { service })}
-        error={dirty && issue("config") ? (draft.config.trim() ? t("codeSample") : t("codeRequired")) : dirty ? policyError : null}
+        error={entry.dirty && issue("config") ? (draft.config.trim() ? t("codeSample") : t("codeRequired")) : entry.dirty ? policyError : null}
       >
         {isCloudflare ? (
           <Input
@@ -313,7 +307,7 @@ function ScriptForm({ script, scripts, types }: {
             autoComplete="off"
             spellCheck={false}
             value={draft.config}
-            aria-invalid={dirty && issue("config")}
+            aria-invalid={entry.dirty && issue("config")}
             aria-describedby="tracking-code-note"
             onChange={(event) => set("config", event.target.value)}
           />
@@ -323,7 +317,7 @@ function ScriptForm({ script, scripts, types }: {
             rows={8}
             spellCheck={false}
             value={draft.config}
-            aria-invalid={dirty && issue("config")}
+            aria-invalid={entry.dirty && issue("config")}
             aria-describedby="tracking-code-note"
             onChange={(event) => set("config", event.target.value)}
           />
@@ -333,13 +327,13 @@ function ScriptForm({ script, scripts, types }: {
         <SettingsField
           id="tracking-consent-type"
           label={t("codeFor")}
-          help={isPixel ? t("codeForPixel") : t("codeForHelp")}
-          error={dirty && consentTypeMissing ? t("codeForRequired") : null}
+          help={isPixelCode(draft) ? t("codeForPixel") : t("codeForHelp")}
+          error={entry.dirty && consentType === "" ? t("codeForRequired") : null}
         >
           <SearchableSelect
             id="tracking-consent-type"
-            value={consentType}
-            disabled={isPixel}
+            value={consentType ?? ""}
+            disabled={isPixelCode(draft)}
             placeholder={t("codeForChoose")}
             onValueChange={(value) => set("consentType", value as ScriptConsentType)}
             triggerClassName="w-full"
@@ -402,14 +396,10 @@ function ScriptForm({ script, scripts, types }: {
 /** Reading a script's code needs edit access, so it loads when the dialog opens. */
 function EditScript({ id, scripts }: { id: string; scripts: readonly ScriptSummary[] }) {
   const t = useMessages(appsMessages);
-  const { data, isError, refetch } = useQuery({
-    queryKey: queryKeys.analytics.detail(id),
-    queryFn: () => apiData(getApiV1AdminAnalyticsByIdSource({ path: { id } })),
-    staleTime: 0,
-  });
+  const { data, isError, refetch } = useQuery({ ...scriptSourceQuery(id), staleTime: 0 });
   if (isError) return <SettingsLoadFailure title={t("trackingTitle")} onRetry={refetch} />;
   if (!data) return <SettingsCardLoading />;
-  return <ScriptForm key={data.revision} script={data} scripts={scripts} types={[scriptType(data.type)]} />;
+  return <ScriptForm script={data} scripts={scripts} types={[scriptType(data.type)]} />;
 }
 
 /**
@@ -610,17 +600,17 @@ const metaConnectionQuery = {
 export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean; tagPixelId?: string }) {
   const t = useMessages(appsMessages);
   const common = useMessages(settingsMessages);
-  const { values: draft, setValue: set, isLoaded } = useSettingsForm<MetaDraft>({
+  const { values: draft, savedValues, setValue: set, isLoaded } = useSettingsForm<MetaDraft>({
     queryKey: metaConnectionQuery.queryKey,
     fetchFn: metaConnectionQuery.queryFn,
-    // A secret still showing its mask is left out, so the saved one stays.
+    // A key left as it was goes back as its mask, which keeps the saved one.
     saveFn: (values, expectedRevision) =>
       apiData(postApiV1AdminSettingsMetaConversions({
         body: {
           pixelId: values.pixelId.trim() || tagPixelId || "",
           isEnabled: values.isEnabled,
-          ...(values.accessToken !== MASKED_VALUE ? { accessToken: values.accessToken.trim() } : {}),
-          ...(values.testEventCode !== MASKED_VALUE ? { testEventCode: values.testEventCode.trim() } : {}),
+          accessToken: values.accessToken.trim(),
+          testEventCode: values.testEventCode.trim(),
           expectedRevision,
         },
       })),
@@ -672,29 +662,25 @@ export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean
           />
         </SettingsField>
       )}
-      <SettingsField
+      <SecretField
         id="meta-token"
         label={t("accessToken")}
-        help={draft.accessToken === MASKED_VALUE ? t("secretSaved") : undefined}
-      >
-        <SecretInput
-          id="meta-token"
-          aria-describedby="meta-token-note"
-          {...secretInputProps(draft.accessToken, (value) => set("accessToken", value))}
-        />
-      </SettingsField>
-      <SettingsField
+        value={draft.accessToken}
+        saved={savedValues.accessToken}
+        disabled={!canEdit}
+        onChange={(value) => set("accessToken", value)}
+      />
+      <SecretField
         id="meta-test-code"
         label={t("testCode")}
         optional
-        help={draft.testEventCode === MASKED_VALUE ? t("secretSaved") : t("testCodeHelp")}
-      >
-        <Input
-          id="meta-test-code"
-          aria-describedby="meta-test-code-note"
-          {...secretInputProps(draft.testEventCode, (value) => set("testEventCode", value))}
-        />
-      </SettingsField>
+        plain
+        help={t("testCodeHelp")}
+        value={draft.testEventCode}
+        saved={savedValues.testEventCode}
+        disabled={!canEdit}
+        onChange={(value) => set("testEventCode", value)}
+      />
     </>
   );
 }

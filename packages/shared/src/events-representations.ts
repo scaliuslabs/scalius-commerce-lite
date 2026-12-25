@@ -93,6 +93,11 @@ const orderLineSchema = z.object({
    * line without a SKU.
    */
   sku: text.nullable(),
+  /**
+   * The units on the line now. A change to the order changes it (a kept line
+   * keeps its id, a line taken off is gone, a line added has its own id);
+   * units returned or refunded still count (`returns.list`, `refunds.list`).
+   */
   quantity: z.number().int(),
   fulfilledQuantity: z.number().int(),
   unitPriceMinor: minor,
@@ -173,8 +178,12 @@ const orderLineSchema = z.object({
     id,
     title: text,
     kind: z.enum(["expand", "merge", "kit"]),
-    /** A kit's own SKU and product (`kind: "kit"`, the store's kit sold as its items); null for an app's bundle. */
-    kit: z.object({ variantId: id, productId: id }).nullable(),
+    /**
+     * The SKU and product the buyer chose, sold as these lines: a kit's
+     * (`kind: "kit"`) or an app's expanded bundle's. Null for a merged bundle,
+     * and for an app's bundle ordered before checkout recorded it.
+     */
+    parent: z.object({ variantId: id, productId: id }).nullable(),
     anchor: z.boolean(),
     units: z.number().int().positive().nullable(),
     perUnit: z.number().int().positive().nullable(),
@@ -205,6 +214,11 @@ const discountApplicationSchema = z.object({
   lines: z.array(z.object({ orderItemId: id, amountMinor: minor })).max(500),
 });
 
+/**
+ * A placed order as it stands now, never as it was bought: its lines, totals
+ * and what is owed may change after it is placed, and after it is paid. A
+ * draft or a quote is not an order and never reads as one.
+ */
 export const orderRepresentationSchema = z.object({
   id,
   orderNumber: z.number().int().nullable(),
@@ -224,13 +238,16 @@ export const orderRepresentationSchema = z.object({
   taxMinor: minor,
   totalMinor: minor,
   paidMinor: minor,
+  /** What the buyer owes now. An order that was paid can owe again (its items changed, money given back on an invoice). */
   balanceDueMinor: minor,
   pricesIncludeTax: z.boolean(),
   paymentMethod: text.nullable(),
   /**
    * A deferred order's terms (an invoice, `net_terms` or an app's deferred
-   * method): paid by `dueAt`. Null for every other order. The order is
-   * overdue once `dueAt` passes with `balanceDueMinor` above zero.
+   * method). `dueAt` is the final date, when all of it is due (`days` after
+   * the order was placed), whatever is due earlier. Null for every other
+   * order. The order is overdue once `dueAt` passes with `balanceDueMinor`
+   * above zero.
    */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -251,7 +268,6 @@ export const orderRepresentationSchema = z.object({
   shippingAddress: postalAddressSchema.nullable(),
   /** Null when the shipping address bills too, or none was taken. */
   billingAddress: postalAddressSchema.nullable(),
-  fulfillmentLocationId: id.nullable(),
   /** Advances with every change: the `expectedRevision` an update takes. */
   revision: z.number().int(),
   lines: z.array(orderLineSchema),
@@ -484,6 +500,7 @@ export const fulfillmentRepresentationSchema = z.object({
   kind: z.enum(FULFILLMENT_TYPES),
   status: z.enum(FULFILLMENT_RECORD_STATUSES),
   shipmentId: id.nullable(),
+  /** Where these units left from. An order names no location of its own: its fulfilments may leave from different ones. */
   locationId: id.nullable(),
   currency,
   cashCollectedMinor: minor.nullable(),

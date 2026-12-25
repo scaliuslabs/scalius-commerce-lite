@@ -657,6 +657,12 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: "The same everywhere",
       floor: 5, ceiling: 5, ceilingWhy: "a merchant hears about it within minutes",
     }),
+    callsPerMinute: limit({
+      means: "Operations one app calls on the store a minute (`ctx.api.call`); its requests to other services (`ctx.http.fetch`) get as many again.",
+      costs: { dbRowsWrittenPerDay: [40_000, 1_000] },
+      from: "Estimate: 10 rows written by a call that changes something, at the cap for 100 minutes a day",
+      floor: 60, ceiling: 300, ceilingWhy: "more work belongs in one bulk operation or a background job", step: 60,
+    }),
     messagesPerMinute: limit({
       means: "Emails, texts, staff notices and pushes one app sends a minute.",
       costs: { dbRowsWrittenPerDay: [40_000, 1_000] },

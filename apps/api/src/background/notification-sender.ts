@@ -2,7 +2,7 @@
 // small on purpose: routes import it statically, and the delivery code
 // (background/notifications.ts) loads only when a row is sent.
 import type { NotificationSender } from "@scalius/core/modules/notifications";
-import { afterResponse, type BackgroundCaller } from "./after-response";
+import { afterResponse, executionContextOf, type BackgroundCaller } from "./after-response";
 
 /** Sends the rows after the response (before returning, without an execution context). */
 export function notificationSender(caller: BackgroundCaller & { env: Env }): NotificationSender {
@@ -11,6 +11,6 @@ export function notificationSender(caller: BackgroundCaller & { env: Env }): Not
       import("./notifications"),
       import("@scalius/database/client"),
     ]);
-    await sendNotifications(getDb(caller.env), caller.env, outboxIds);
+    await sendNotifications(getDb(caller.env), caller.env, executionContextOf(caller), outboxIds);
   });
 }

@@ -59,6 +59,8 @@ export type WhatsAppSender =
     provider: string;
     /** Merchant-facing. */
     reason: string;
+    /** Its saved key cannot be opened any more. */
+    unreadableKey?: boolean;
   };
 
 const TEMPLATE_NAME = /^[a-z0-9_]{1,512}$/;
@@ -93,7 +95,7 @@ export async function resolveWhatsAppSender(
   if (!chosen) {
     const { accessToken, phoneNumberId } = config;
     if (!accessToken || !phoneNumberId) {
-      return { ready: false, provider: BUILT_IN_WHATSAPP_PROVIDER, reason: WHATSAPP_NOT_CONFIGURED_REASON };
+      return { ready: false, provider: BUILT_IN_WHATSAPP_PROVIDER, reason: WHATSAPP_NOT_CONFIGURED_REASON, unreadableKey: config.accessTokenUnreadable };
     }
     return {
       ready: true,
@@ -114,7 +116,7 @@ export async function resolveWhatsAppSender(
     return { ready: false, provider: chosen, reason: "The WhatsApp provider you chose is not an installed app. Choose another provider." };
   }
   const choice = await resolveAppProvider(options.appProviders, "messaging", chosen);
-  if (!choice.provider) return { ready: false, provider: chosen, reason: choice.issue };
+  if (!choice.provider) return { ready: false, provider: chosen, reason: choice.issue, unreadableKey: choice.unreadableKey };
   const provider = choice.provider;
   if (!provider.channels?.includes("whatsapp")) {
     return { ready: false, provider: chosen, reason: `${provider.label} does not send on WhatsApp. Choose another WhatsApp provider.` };

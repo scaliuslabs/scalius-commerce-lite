@@ -1,5 +1,5 @@
 -- An erasure may clear the text these two guards freeze: see
--- ../0240_erasure_clears_line_words.sql. The line trigger keeps its name and
+-- ../0242_erasure_clears_line_words.sql. The line trigger keeps its name and
 -- calls the function replaced below.
 CREATE OR REPLACE FUNCTION scalius_compat."order_items_properties_immutable_fn"()
 RETURNS trigger
@@ -36,4 +36,4 @@ CREATE TRIGGER "order_return_receipt_lines_update_blocked"
 BEFORE UPDATE ON "order_return_receipt_lines"
 FOR EACH ROW EXECUTE FUNCTION scalius_compat."order_return_receipt_lines_update_blocked_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (240, '0240_erasure_clears_line_words', 'c7f35dbd47458b6784b46a57dbd61318ec825273ad73bf43c52833f853e2f724');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_erasure_clears_line_words', 'c7f35dbd47458b6784b46a57dbd61318ec825273ad73bf43c52833f853e2f724');

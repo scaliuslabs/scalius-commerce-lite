@@ -11,7 +11,7 @@
 //   check and unsubscribe footer), with the cart's lines and its signed
 //   recovery link. The idempotency key makes a retried run send it once.
 
-import { definePlugin, PLUGIN_API_VERSION, type PluginContext, type PluginManifestInput } from "@scalius/plugin-sdk";
+import { definePlugin, PLUGIN_API_VERSION, type PluginContext, type PluginManifestInput, type StableSchemas } from "@scalius/plugin-sdk";
 
 export const manifest = {
   id: "acme.cart-recovery",
@@ -47,14 +47,7 @@ interface Reminder extends Record<string, unknown> {
   status: ReminderStatus;
 }
 
-interface CheckoutLine { title: string; quantity: number; totalMinor: number }
-interface Checkout {
-  customerId: string | null;
-  currency: string;
-  lines: CheckoutLine[];
-  totalMinor: number;
-  recoveryUrl: string | null;
-}
+type Checkout = StableSchemas["AbandonedCheckout"];
 
 const reminders = (ctx: PluginContext) => ctx.objects.reminders!;
 const HOUR = 60 * 60 * 1000;
@@ -73,7 +66,7 @@ function reminderEmail(checkout: Checkout & { recoveryUrl: string }) {
 
 /** Reads the checkout again and sends its one reminder, or says why not. */
 async function remind(ctx: PluginContext, checkoutId: string): Promise<ReminderStatus> {
-  const read = await ctx.api.call<{ abandonedCheckout?: Checkout }>("abandoned_checkouts.get", { path: { id: checkoutId } });
+  const read = await ctx.api.call("abandoned_checkouts.get", { path: { id: checkoutId } });
   // Gone: the buyer placed the order (or the checkout aged out).
   if (!read.ok || !read.data?.abandonedCheckout) return read.status === 404 ? "recovered" : "waiting";
   const checkout = read.data.abandonedCheckout;

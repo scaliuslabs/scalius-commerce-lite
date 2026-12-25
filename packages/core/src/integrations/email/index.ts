@@ -7,7 +7,7 @@
 // one takes the message when it can; with none, nothing is delivered and the
 // result says so. Local development captures everything in Mailpit.
 
-import { bindProvider, isAppProviderId, resolveAppProvider } from "../provider-port";
+import { bindProvider, isAppProviderId, resolveAppProvider, SAVED_KEY_UNREADABLE } from "../provider-port";
 import { cloudflareEmail } from "./cloudflare";
 import { mailpitEmail } from "./mailpit";
 import {
@@ -77,23 +77,25 @@ function providerOrder(settings: EmailRuntimeSettings): string[] {
     : ["cloudflare", "resend"];
 }
 
-/** The first sender in order that can send now, or null. */
+/** The first sender in order that can send now, or null and whether a saved key that cannot be opened is why. */
 async function resolveEmailProvider(
   settings: EmailRuntimeSettings,
   context: EmailRuntimeContext | undefined,
-): Promise<EmailProvider | null> {
+): Promise<{ provider: EmailProvider | null; unreadableKey: boolean }> {
+  let unreadableKey = Boolean(settings.resendCredentialError);
   const adapterSettings = { runtime: settings, binding: context?.env?.EMAIL };
-  if (settings.localMailpitUrl) return bindProvider("email", mailpitEmail, adapterSettings);
+  if (settings.localMailpitUrl) return { provider: bindProvider("email", mailpitEmail, adapterSettings), unreadableKey };
   for (const id of providerOrder(settings)) {
     if (isAppProviderId(id)) {
       const choice = await resolveAppProvider(context?.appProviders, "email", id);
-      if (choice.provider) return choice.provider;
+      if (choice.provider) return { provider: choice.provider, unreadableKey };
+      unreadableKey ||= choice.unreadableKey === true;
       continue;
     }
     const adapter = BUILT_IN_EMAIL_ADAPTERS[id as BuiltInEmailProviderId];
-    if (adapter?.configured(adapterSettings)) return bindProvider("email", adapter, adapterSettings);
+    if (adapter?.configured(adapterSettings)) return { provider: bindProvider("email", adapter, adapterSettings), unreadableKey };
   }
-  return null;
+  return { provider: null, unreadableKey };
 }
 
 /**
@@ -105,7 +107,8 @@ export async function sendEmail(
   context?: EmailRuntimeContext,
 ): Promise<SendEmailResult> {
   const settings = await getEmailRuntimeSettings(context);
-  const provider = await resolveEmailProvider(settings, context);
+  const { provider, unreadableKey } = await resolveEmailProvider(settings, context);
+  if (!provider && unreadableKey) return { success: false, provider: settings.provider, rawStatus: SAVED_KEY_UNREADABLE, retryable: false };
   if (!provider) return logEmailFallback(options, settings);
 
   // Every sender gets the store's sender address and name, resolved once.
