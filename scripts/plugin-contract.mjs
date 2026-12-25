@@ -15,11 +15,14 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { appOperationNames } from "../packages/shared/src/plugins/app-operations.ts";
 import { loadEsbuild } from "./plugin-build.mjs";
+import { renderOperationTypes } from "./plugin-operation-types.mjs";
 import { renderEventsReference, renderOperationsReference } from "./plugin-reference.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 export const STABLE_SNAPSHOT = join(root, "apps/api/src/openapi/stable-operations.snapshot.json");
 export const SDK_CONTRACT_GEN = join(root, "packages/plugin-sdk/src/testing-contract.gen.ts");
+/** The same contract as types, for `ctx.api.call` (scripts/plugin-operation-types.mjs). */
+export const SDK_OPERATION_TYPES_GEN = join(root, "packages/plugin-sdk/src/operations.gen.ts");
 /** The generated references the SDK's docs ship (scripts/plugin-reference.mjs). */
 export const OPERATIONS_REFERENCE = join(root, "packages/plugin-sdk/docs/operations.md");
 export const EVENTS_REFERENCE = join(root, "packages/plugin-sdk/docs/events.md");
@@ -82,6 +85,7 @@ export async function renderSdkContract() {
   const catalogue = await loadEventCatalogue();
   return new Map([
     [SDK_CONTRACT_GEN, renderContractModule(snapshot, readFileSync(AGENT_OPERATIONS_MANIFEST, "utf8"))],
+    [SDK_OPERATION_TYPES_GEN, renderOperationTypes(snapshot)],
     [OPERATIONS_REFERENCE, renderOperationsReference(snapshot)],
     [EVENTS_REFERENCE, renderEventsReference({ ...catalogue, stableOperations: Object.keys(JSON.parse(snapshot).operations) })],
   ]);

@@ -32,7 +32,6 @@ import {
 } from "@scalius/database/schema";
 import { isEventTopicFilter } from "@scalius/shared/events";
 import { looksLikePlaceholderCredential } from "@scalius/shared/plugins/placeholder-credentials";
-import { currentProviderKind } from "@scalius/shared/plugins/providers/kinds";
 import { isPluginLinkValue } from "@scalius/shared/plugins/settings-schema";
 import { pluginObjectPatternIssues } from "@scalius/shared/plugins/object-patterns";
 import { pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
@@ -43,10 +42,10 @@ import {
   FIRST_PARTY_PLUGIN_VENDOR,
   isPluginScope,
   knownPluginFeatures,
-  legacyPermissionScope,
   parsePluginManifest,
   pluginCompatibility,
   pluginGrantExpands,
+  pluginRequiredQuestions,
   pluginGrantKey,
   pluginGrantRequest,
   pluginFeatureOwners,
@@ -226,16 +225,14 @@ function stringList(value: unknown): string[] | null {
 
 /**
  * A stored grant, or null when absent or malformed (a malformed grant grants
- * nothing). A grant approved before scopes (RBAC `permissions`) is not
- * translated: scopes are not a one-to-one renaming, so the app waits for a
- * Super Admin to approve its scopes. One that granted no permissions grants
- * no scopes.
+ * nothing: the app waits for a Super Admin to approve it). `installed` is the
+ * manifest beside it (null when it no longer reads): a grant written before
+ * it named the buyer questions an order cannot be placed without approved
+ * those the installed release asks.
  */
-export function parseStoredPluginGrant(value: string | null): PluginGrantRequest | null {
-  const stored = parseJsonObject(value);
-  if (!stored) return null;
-  const { permissions: legacy, ...current } = stored;
-  const raw = current.scopes === undefined && Array.isArray(legacy) && legacy.length === 0 ? { ...current, scopes: [] } : stored;
+export function parseStoredPluginGrant(value: string | null, installed: PluginManifest | null): PluginGrantRequest | null {
+  const raw = parseJsonObject(value);
+  if (!raw) return null;
   const lists = ["scopes", "allowedHosts", "events", "functions", "blockingFunctions", "providers", "storefrontScripts", "customFieldOwners"] as const;
   const parsed: Partial<Record<(typeof lists)[number], string[]>> = {};
   for (const key of lists) {
@@ -244,8 +241,6 @@ export function parseStoredPluginGrant(value: string | null): PluginGrantRequest
     parsed[key] = list;
   }
   if (!parsed.scopes!.every(isPluginScope)) return null;
-  // A provider kind approved under an earlier name (`fraud`) stays approved under its current one.
-  parsed.providers = [...new Set(parsed.providers!.map(currentProviderKind))];
   if (typeof raw.publicRoutes !== "boolean" || typeof raw.storefrontSurfaces !== "boolean") return null;
   // Dimensions added later read as their default when a stored grant predates them.
   if (raw.storefrontCode !== undefined && typeof raw.storefrontCode !== "boolean") return null;
@@ -259,6 +254,10 @@ export function parseStoredPluginGrant(value: string | null): PluginGrantRequest
   if (messageRecipients === null) return null;
   const extensions = raw.extensions === undefined ? [] : stringList(raw.extensions);
   if (extensions === null) return null;
+  const requiredQuestions = raw.requiredQuestions === undefined
+    ? installed ? pluginRequiredQuestions(installed).map((question) => question.id).sort() : []
+    : stringList(raw.requiredQuestions);
+  if (requiredQuestions === null) return null;
   return {
     ...(parsed as Record<(typeof lists)[number], string[]>),
     publicRoutes: raw.publicRoutes,
@@ -271,6 +270,7 @@ export function parseStoredPluginGrant(value: string | null): PluginGrantRequest
     features,
     messageRecipients,
     extensions,
+    requiredQuestions,
   } as PluginGrantRequest;
 }
 
@@ -279,24 +279,18 @@ export function parseStoredPluginGrant(value: string | null): PluginGrantRequest
  * current manifest as it is; only the stored row's read shape changes, and
  * its grant still needs approval (`parseStoredPluginGrant`).
  *
- * 1. Before scopes: each RBAC permission becomes the first scope that confers
- *    it (`legacyPermissionScope`), an admin route's `permission` its `scope`.
- * 2. Before storefront extensions: a `buyer.ui` function becomes one
- *    `storefront.extensions` entry per target, with the function's reads.
- * 3. Before admin nesting: top-level `timeline` and `settingsGroups` move to
- *    `admin.timeline` and `admin.settingsGroups`.
- * 4. Before `themeVersion` was required: a template or page preset that does
+ * 1. Before `themeVersion` was required: a template or page preset that does
  *    not state it was written for theme document version 10, as it was read
  *    when it was installed.
- * 5. A topic the platform removed from the event catalogue (the reserved
+ * 2. A topic the platform removed from the event catalogue (the reserved
  *    privacy-request names, rc.1) leaves `events` and each feature's
  *    `events`: an installed app keeps running and loses only a topic nothing
  *    ever sent. An install or update naming one is still refused.
- * 6. A `link` setting default the link rule now refuses (it once took any
+ * 3. A `link` setting default the link rule now refuses (it once took any
  *    `/` path) is left out (`readableLinkDefaults`).
  */
 export function upgradeStoredPluginManifest(manifest: Record<string, unknown>): Record<string, unknown> {
-  return readableLinkDefaults(withoutRemovedEventTopics(statedThemeVersions(nestAdminParts(buyerUiAsExtensions(permissionsAsScopes(manifest))))));
+  return readableLinkDefaults(withoutRemovedEventTopics(statedThemeVersions(manifest)));
 }
 
 /**
@@ -364,62 +358,13 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function buyerUiAsExtensions(manifest: Record<string, unknown>): Record<string, unknown> {
-  if (!Array.isArray(manifest.functions)) return manifest;
-  const buyerUi = manifest.functions.find((fn) => isObject(fn) && fn.point === "buyer.ui");
-  if (!isObject(buyerUi)) return manifest;
-  const storefront = isObject(manifest.storefront) ? manifest.storefront : {};
-  const targets = Array.isArray(buyerUi.targets) ? buyerUi.targets : [];
-  const reads = Array.isArray(buyerUi.reads) ? buyerUi.reads : [];
-  return {
-    ...manifest,
-    functions: manifest.functions.filter((fn) => fn !== buyerUi),
-    storefront: { ...storefront, extensions: targets.map((target) => ({ target, reads })) },
-  };
-}
-
-function nestAdminParts(manifest: Record<string, unknown>): Record<string, unknown> {
-  if (manifest.timeline === undefined && manifest.settingsGroups === undefined) return manifest;
-  const { timeline, settingsGroups, ...rest } = manifest;
-  const admin = isObject(rest.admin) ? rest.admin : {};
-  return {
-    ...rest,
-    admin: {
-      ...admin,
-      ...(timeline !== undefined ? { timeline } : {}),
-      ...(settingsGroups !== undefined ? { settingsGroups } : {}),
-    },
-  };
-}
-
-function permissionsAsScopes(manifest: Record<string, unknown>): Record<string, unknown> {
-  if (manifest.scopes !== undefined || !Array.isArray(manifest.permissions)) return manifest;
-  const { permissions, ...rest } = manifest;
-  const scopes = [...new Set((permissions as unknown[])
-    .map((permission) => (typeof permission === "string" ? legacyPermissionScope(permission) : null))
-    .filter((scope): scope is NonNullable<typeof scope> => scope !== null))];
-  const routes = rest.routes;
-  if (routes && typeof routes === "object" && Array.isArray((routes as { admin?: unknown }).admin)) {
-    rest.routes = {
-      ...routes,
-      admin: ((routes as { admin: unknown[] }).admin).map((route) => {
-        if (!route || typeof route !== "object" || typeof (route as { permission?: unknown }).permission !== "string") return route;
-        const { permission, ...routeRest } = route as { permission: string };
-        const scope = legacyPermissionScope(permission);
-        return scope ? { ...routeRest, scope } : route;
-      }),
-    };
-  }
-  return { ...rest, scopes };
-}
-
 /** A row as the runtime reads it; a manifest that no longer parses yields null (the plugin cannot run). */
 export function toPluginInstallation(row: PluginInstallationRow): PluginInstallation | null {
   const storedManifest = parseJsonObject(row.manifestJson);
   const manifestJson = storedManifest ? upgradeStoredPluginManifest(storedManifest) : null;
   const parsed = manifestJson ? parsePluginManifest(manifestJson) : null;
   if (!parsed?.ok || parsed.manifest.id !== row.pluginId) return null;
-  const grant = parseStoredPluginGrant(row.grantJson);
+  const grant = parseStoredPluginGrant(row.grantJson, parsed.manifest);
   const features = knownPluginFeatures(parsed.manifest, grant?.features ?? []);
   return {
     pluginId: row.pluginId,
@@ -551,7 +496,7 @@ async function installationBeforeUpdate(db: Database, pluginId: string): Promise
   if (!row) throw new PluginError("installation_not_found", `Plugin ${pluginId} is not installed.`);
   const installation = toPluginInstallation(row);
   if (installation) return installation;
-  const grant = parseStoredPluginGrant(row.grantJson);
+  const grant = parseStoredPluginGrant(row.grantJson, null);
   return {
     status: row.status,
     grant,

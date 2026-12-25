@@ -25,8 +25,8 @@ import { OBJECT_TYPE_PATTERN, type ObjectTypeDeclaration } from "./objects";
 
 /** Reads one function declares. */
 export const FUNCTION_READS_MAX = 4;
-/** Record keys one read may ask for: one per cart line, so a full cart (99 lines) always fits. */
-export const FUNCTION_READ_KEYS_PER_READ_MAX = 100;
+/** Record keys one read may ask for: a line's SKU and the bundle's it was bought as (`bundle.parent`), so a full cart (99 lines) always fits. */
+export const FUNCTION_READ_KEYS_PER_READ_MAX = 200;
 /** The JSON size of one function's resolved reads. */
 export const FUNCTION_READ_BYTES_MAX = 256 * 1024;
 /** Fields one custom-field read names. */
@@ -58,7 +58,8 @@ const CUSTOM_FIELD_NAME = /^(product|variant|customer):([a-z][a-z0-9_]{0,63})$/;
  * What a read is keyed by:
  * - `customer`: the signed-in buyer's id (no record for a guest);
  * - `line.variantId` / `line.productId`: one record per distinct SKU or
- *   product in the cart, at most `max`;
+ *   product in the cart, the ones its bundles were bought as
+ *   (`bundle.parent`) included, at most `max`;
  * - `attribute.<key>`: the value the buyer entered in one of the app's
  *   checkout attributes;
  * - `{ from: "<as>.<field>" }`: the id held in a field of an earlier

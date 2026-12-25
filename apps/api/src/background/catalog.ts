@@ -208,7 +208,7 @@ export function projectionRebuildDueProbe(db: Database) {
  * recomputed. Each save is a compare-and-set on the stored state: a request
  * that lands meanwhile wins, and the next drain continues from it.
  */
-export async function drainCatalogProjectionRebuild(db: Database): Promise<number> {
+export async function drainCatalogProjectionRebuild(db: Database, chunks = storeLimits().background.catalogRebuildChunksPerDrain): Promise<number> {
   // One read: the lap's state and whether a kit's items moved (the queue's keys sort before the cursor's).
   const found = await db.select({ key: systemKv.key, value: systemKv.value }).from(systemKv)
     .where(or(eq(systemKv.key, PROJECTION_REBUILD_CURSOR_KEY), and(gt(systemKv.key, "catalog:kit-items:"), lt(systemKv.key, "catalog:kit-items;"))))
@@ -216,10 +216,12 @@ export async function drainCatalogProjectionRebuild(db: Database): Promise<numbe
   const products = await import("@scalius/core/modules/products");
   const limits = storeLimits().background;
   let processed = 0;
+  let left = chunks;
   // The kits whose items moved since their last refresh, a chunk at a time, first.
   if (found.some((row) => row.key !== PROJECTION_REBUILD_CURSOR_KEY)) {
     const seen = new Set<string>();
-    for (let chunk = 0; chunk < limits.catalogRebuildChunksPerDrain; chunk += 1) {
+    while (left > 0) {
+      left -= 1;
       const kits = await products.refreshQueuedKitItems(db, limits.catalogRebuildChunk, seen);
       processed += kits.processed;
       if (kits.done) break;
@@ -228,7 +230,8 @@ export async function drainCatalogProjectionRebuild(db: Database): Promise<numbe
   let raw = found.find((row) => row.key === PROJECTION_REBUILD_CURSOR_KEY)?.value ?? null;
   let state = parseCatalogRebuildState(raw);
   if (raw === null || state === null) return processed;
-  for (let chunk = 0; chunk < limits.catalogRebuildChunksPerDrain; chunk += 1) {
+  while (left > 0) {
+    left -= 1;
     const range = { afterProductId: state.after, untilProductId: state.wrapped ? state.stop : null };
     const result: CatalogProjectionRebuildResult = state.mode === "bands"
       ? await products.refreshCatalogAvailabilityBands(db, { ...range, limit: limits.catalogBandRefreshChunk })
@@ -260,9 +263,9 @@ export async function drainCatalogProjectionRebuild(db: Database): Promise<numbe
  * reads per drain. Due only after the capacity changes, while checking every file,
  * or once products were created.
  */
-export async function drainFeedFiles(db: Database) {
+export async function drainFeedFiles(db: Database, checks = storeLimits().background.feedFileChecksPerDrain) {
   const { maintainFeedFiles } = await import("@scalius/core/modules/catalog");
-  return maintainFeedFiles(db, storeLimits().lists.feedProductsPerRequest, storeLimits().background.feedFileChecksPerDrain);
+  return maintainFeedFiles(db, storeLimits().lists.feedProductsPerRequest, checks);
 }
 
 export async function feedFilesDueProbes() {

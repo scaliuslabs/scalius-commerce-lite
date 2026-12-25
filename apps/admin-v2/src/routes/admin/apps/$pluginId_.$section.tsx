@@ -19,6 +19,8 @@ export const Route = createFileRoute("/admin/apps/$pluginId_/$section")({
   loader: ({ context: { queryClient }, params }) => queryClient.ensureQueryData(appQueryOptions(params.pluginId)),
   head: ({ loaderData }) => titleHead(loaderData?.name ?? translate(shellMessages, "apps")),
   errorComponent: RouteErrorComponent,
+  // The app's page stays while its sections change.
+  remountDeps: ({ params }) => params.pluginId,
   component: AppSectionRoute,
 });
 
