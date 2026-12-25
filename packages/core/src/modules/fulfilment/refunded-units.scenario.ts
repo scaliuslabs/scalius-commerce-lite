@@ -20,7 +20,7 @@ import { bulkFulfillOrders, bulkShipOrders } from "./bulk";
 import { markOrderDelivered } from "./delivery-outcomes";
 import { recordOrderFulfilment, voidOrderFulfilment } from "./ledger";
 
-export const STAFF = { type: "admin" as const, id: null };
+const STAFF = { type: "admin" as const, id: null };
 const COURIER = "acme.parcel:parcel";
 const PRICE = 50_000;
 const SHELF = 1_000;
@@ -53,10 +53,9 @@ export function refundedUnitsOrder(id: string, units: Units): string {
     ${seedOrderReservationSql({ orderId: id, variantId: `v_${sku}`, quantity })}`).join("")}`;
 }
 
-let keys = 0;
-const key = (what: string) => `${what}-${String(keys += 1).padStart(6, "0")}`;
+const key = (what: string) => `${what}-${crypto.randomUUID()}`;
 /** What the courier was told to carry. */
-export const booked: Array<number | null> = [];
+const booked: Array<number | null> = [];
 export const gateway = createFakeGateway();
 const couriers = createCourierProviders([{
   id: COURIER, label: "Parcel", countries: ["BD"], bookingOptions: [],
@@ -82,8 +81,8 @@ export const refund = (db: Database, id: string, units: Units, options: { declin
 export const send = (db: Database, id: string, units?: Units) => recordOrderFulfilment(db, id, {
   kind: "ship", requestKey: key("send"), ...(units ? { lines: linesOf(id, units).map((line) => ({ itemId: line.id, quantity: line.quantity })) } : {}),
 }, STAFF);
-export const sendInBulk = async (db: Database, id: string) => (await bulkFulfillOrders(db, [id], {}))[0]!;
-export const book = async (db: Database, id: string) => (await bulkShipOrders(db, [id], "prov_1", {}, undefined, couriers))[0]!;
+const sendInBulk = async (db: Database, id: string) => (await bulkFulfillOrders(db, [id], {}))[0]!;
+const book = async (db: Database, id: string) => (await bulkShipOrders(db, [id], "prov_1", {}, undefined, couriers))[0]!;
 
 /** The whole of an order as its own rows say it. */
 export async function readOrder(db: Database, id: string) {

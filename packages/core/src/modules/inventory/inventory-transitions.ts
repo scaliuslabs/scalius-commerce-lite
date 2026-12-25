@@ -1017,7 +1017,8 @@ export async function prepareHandOverStock(
  * What an order whose stock already left still has to take off the shelf for
  * `phases`, each entry the units of a SKU that must be out: a unit its refund
  * kept back, sent once that refund failed. Units a return put back on the
- * shelf went out all the same, so they are not missing.
+ * shelf went out all the same, so they are not missing. Units the order still
+ * holds are another writer's to move.
  */
 async function prepareMissingStock(db: Database, snapshot: TransitionSnapshot, phases: readonly InventoryPhase[]): Promise<PreparedInventoryStatusChange> {
     const { order, movements } = snapshot;
@@ -1026,7 +1027,10 @@ async function prepareMissingStock(db: Database, snapshot: TransitionSnapshot, p
         ...phase,
         entries: mergeTransitionEntriesByVariant(phase.entries, pool)
             .map((entry) => ({ ...entry, quantity: entry.quantity - (restocked?.get(entry.variantId) ?? 0) }))
-            .filter((entry) => hasLedger(movements, entry.variantId) && entry.quantity > orderLedgerUnits(movements, order.id, entry.variantId, pool).out),
+            .filter((entry) => {
+                const { held, out } = orderLedgerUnits(movements, order.id, entry.variantId, pool);
+                return hasLedger(movements, entry.variantId) && held <= 0 && entry.quantity > out;
+            }),
     })).filter((phase) => phase.entries.length > 0);
     if (short().length === 0) return unchangedInventory("deducted");
     const restocked = await db.select({
