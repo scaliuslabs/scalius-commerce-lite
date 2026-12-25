@@ -10,7 +10,7 @@ import { marketSelectorCopy } from "@/lib/market-selector";
 
 interface Props {
   language: string;
-  /** The page's path without its presence. */
+  /** The page's own path (`returnPath`), where the choice returns the buyer. */
   returnTo: string;
 }
 
@@ -23,7 +23,7 @@ const copy = marketSelectorCopy(language);
     <p data-market-suggestion-text></p>
     <input type="hidden" name="country_code" value="" data-market-suggestion-country />
     <input type="hidden" name="return_to" value={returnTo} />
-    <button type="submit">{copy.go}</button>
+    <button type="submit" data-market-suggestion-go>{copy.go}</button>
     <button type="button" data-market-suggestion-dismiss>{copy.dismiss}</button>
   </form>
 </div>

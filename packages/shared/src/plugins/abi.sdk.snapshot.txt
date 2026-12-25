@@ -10489,6 +10489,16 @@ export interface StorefrontHeaderData {
                 currency: string;
             }>;
         } | null;
+        languages?: {
+            action: string;
+            returnTo: string;
+            country: string;
+            options: Array<{
+                locale: string;
+                name: string;
+                selected: boolean;
+            }>;
+        } | null;
     };
     phoneNavigation?: {
         menu: "accordion" | "drill";

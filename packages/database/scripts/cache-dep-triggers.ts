@@ -128,7 +128,9 @@ export const CACHE_DEP_LATER_TRIGGERS: Readonly<Record<string, string>> = {
   // A presence's locale decides which translations it reads (`tr:locales`, 0121).
   cdep_market_presences_locales_ins: "0121_translations",
   cdep_market_presences_locales_del: "0121_translations",
-  cdep_market_presences_locales_upd: "0121_translations",
+  // The order of a market's languages (0277) is a visible column of its presences.
+  cdep_market_presences_upd: "0278_market_language_order",
+  cdep_market_presences_locales_upd: "0278_market_language_order",
   // Sales channels (0122) drop products.exclude_from_product_feed (the feed
   // channels' publications replace it): the triggers that name it are
   // reinstalled without it. A channel's sellable stock reads its linked

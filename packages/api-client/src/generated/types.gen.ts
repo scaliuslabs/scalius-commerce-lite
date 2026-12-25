@@ -6169,7 +6169,7 @@ export type MarketResource = {
      */
     countries: Array<string>;
     /**
-     * Its web presence; null when it has none.
+     * Its web presence, the first of its languages; null when it has none.
      */
     presence: {
         /**
@@ -6181,6 +6181,10 @@ export type MarketResource = {
          */
         locale: string;
     } | null;
+    /**
+     * The languages buyers can read it in (ISO 639-1), the one shown first at the start: one web address each, with `presence`'s ending (`/nl-be`, `/fr-be`). The backup market's is the store's default language; it is also read in every other published language.
+     */
+    languages: Array<string>;
     /**
      * The currency it sells in: its own, else the shop currency.
      */
@@ -8586,7 +8590,7 @@ export type Market = {
     revision: number;
     countries: Array<string>;
     /**
-     * The root presence of the backup market, or the market's subfolder; null when it has none.
+     * The root presence of the backup market, or the market's first subfolder; null when it has none.
      */
     presence: {
         /**
@@ -8598,6 +8602,10 @@ export type Market = {
          */
         locale: string;
     } | null;
+    /**
+     * The languages buyers can read the market in, the one shown first at the start: one web address each, with the market's ending (`nl`, `fr`: `/nl-be`, `/fr-be`). The backup market's is the store's default language; it is also read in every other published language.
+     */
+    languages: Array<string>;
     /**
      * The currency it sells in: its own, else the shop currency. The backup market always sells in the shop currency.
      */
@@ -38021,6 +38029,10 @@ export type PostApiV1AdminResourcesMarketsData = {
             locale: string;
         } | null;
         /**
+         * The languages buyers can read (ISO 639-1), the one shown first at the start: one web address each (`nl`, `fr`: `/nl-be`, `/fr-be`), ending in the presence's country, else in the first country sent. An active market publishes them.
+         */
+        languages?: Array<string>;
+        /**
          * Whether its prices include tax; omitted: the backup market's.
          */
         pricesIncludeTax?: boolean;
@@ -38231,7 +38243,7 @@ export type PatchApiV1AdminResourcesMarketsByIdData = {
          */
         countries?: Array<string>;
         /**
-         * Another market: its subfolder, or null to remove it. The backup market keeps the root (`value: ""`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403).
+         * Another market: its first subfolder (its other languages stay), or null to remove every subfolder. The backup market keeps the root (`value: ""`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403).
          */
         presence?: {
             /**
@@ -38243,6 +38255,10 @@ export type PatchApiV1AdminResourcesMarketsByIdData = {
              */
             locale: string;
         } | null;
+        /**
+         * Another market: the languages buyers can read (ISO 639-1), the one shown first at the start; the whole list, and an empty one removes every subfolder.
+         */
+        languages?: Array<string>;
         pricesIncludeTax?: boolean;
         /**
          * The backup market only: the step its prices move in, 1 (the minor unit) or the currency's whole unit (100 for BDT). A change reprices the catalogue's cards. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
@@ -72346,6 +72362,10 @@ export type PostApiV1AdminSettingsMarketsData = {
             locale: string;
         } | null;
         /**
+         * The languages buyers can read, the one shown first at the start: one web address each, ending in the presence's country, else in the market's first country.
+         */
+        languages?: Array<string>;
+        /**
          * Whether its prices include tax; omitted: the backup market's.
          */
         pricesIncludeTax?: boolean;
@@ -72583,12 +72603,16 @@ export type PatchApiV1AdminSettingsMarketsByIdData = {
         status?: 'draft' | 'active';
         countries?: Array<string>;
         /**
-         * Backup market: only the root's language. Other markets: the subfolder, or null to remove it.
+         * Backup market: only the root's language. Other markets: the first subfolder (its other languages stay), or null to remove every subfolder.
          */
         presence?: {
             value: string;
             locale: string;
         } | null;
+        /**
+         * Other markets: the languages buyers can read, the one shown first at the start; the whole list. An empty list removes every subfolder. A language taken out stops being served: its addresses lead to the same page in the market's first language.
+         */
+        languages?: Array<string>;
         /**
          * Backup market only: 1 (minor units) or the currency's whole unit (100 for BDT).
          */

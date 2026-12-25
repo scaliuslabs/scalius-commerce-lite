@@ -1,0 +1,40 @@
+---
+// The page market's languages side by side (the phone menu, the utility bar):
+// one form, one button per language, the page's own marked and not a button.
+// The same plain POST to /localization as the footer's form, so the choice is
+// kept and it works without JavaScript. Nothing while the market has one
+// language.
+import { MARKET_SELECTION_PATH } from "@scalius/shared/markets";
+import { getLayoutData } from "@/lib/api";
+import { getRuntimePresence } from "@/lib/api/runtime";
+import { LANGUAGE_FORM_FONT, languageChoice, marketSelectorCopy } from "@/lib/market-selector";
+import { pageLanguage } from "@/lib/store-time-zone";
+
+interface Props {
+  class?: string;
+}
+
+const choice = languageChoice((await getLayoutData())?.markets, getRuntimePresence(), `${Astro.url.pathname}${Astro.url.search}`);
+---
+
+{choice && (
+  <form method="post" action={MARKET_SELECTION_PATH} class:list={["language-buttons", Astro.props.class]} aria-label={marketSelectorCopy(pageLanguage()).languageLabel} style={`font-family:${LANGUAGE_FORM_FONT}`} data-language-buttons>
+    <input type="hidden" name="country_code" value={choice.country} />
+    <input type="hidden" name="return_to" value={choice.returnTo} />
+    {choice.options.map((option) => option.selected
+      ? <span lang={option.locale} aria-current="true">{option.name}</span>
+      : <button type="submit" name="locale_code" value={option.locale} lang={option.locale}>{option.name}</button>)}
+    {/* Inline, so a store with one language carries no rule of it. */}
+    <style is:inline>
+      .language-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
+      .language-buttons > :is(span, button) { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: 0.75rem; color: inherit; font-size: 0.875rem; white-space: nowrap; }
+      .language-buttons > span { font-weight: 700; }
+      .language-buttons > span, .language-buttons > button:hover { text-decoration: underline; text-underline-offset: 0.35em; }
+      .language-buttons > button { cursor: pointer; }
+      .language-buttons > button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+      .top-utility .language-buttons { flex-shrink: 0; margin-inline-start: auto; }
+      .top-utility .language-buttons > :is(span, button) { min-height: 2.25rem; }
+      @media (max-width: 63.99rem) { .top-utility .language-buttons { display: none; } }
+    </style>
+  </form>
+)}

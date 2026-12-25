@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d364767d-1e3c-4b3f-bd43-72e80ea7fcfe",
-  "prevId": "530bca76-eb2c-40f9-9078-d8ee9de1198a",
+  "id": "819a05fb-481d-4240-9f99-3b2bddf9dd5c",
+  "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
       "name": "account",
@@ -6528,6 +6528,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -11100,8 +11108,16 @@
           "notNull": true,
           "autoincrement": false
         },
-        "unsent_quantity": {
-          "name": "unsent_quantity",
+        "back_quantity": {
+          "name": "back_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "lowered_minor": {
+          "name": "lowered_minor",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -11240,6 +11256,14 @@
         },
         "goodwill": {
           "name": "goodwill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "price_reduction": {
+          "name": "price_reduction",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

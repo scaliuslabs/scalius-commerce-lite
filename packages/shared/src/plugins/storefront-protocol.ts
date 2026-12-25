@@ -606,7 +606,10 @@ export interface StorefrontHeaderData {
    * The page's market (Settings -> Markets): its country, currency and
    * language. `selection` is the country form (POST to `action` with
    * `country_code` and `return_to`), present only while the store sells at
-   * more than one URL. Signed-in state is not data: one header serves every
+   * more than one URL; send `returnTo` as it is, it says which language the
+   * buyer reads. `languages` is the language form (POST to `action` with
+   * `locale_code`, `country_code` = `country` and `return_to`), each language
+   * named in itself, null while the page's market is read in one. Signed-in state is not data: one header serves every
    * buyer, so mark parts with the SDK's `whenSignedIn()` / `whenSignedOut()`
    * and the store shows the right ones in the buyer's browser. Absent from
    * older stores.
@@ -619,6 +622,13 @@ export interface StorefrontHeaderData {
       action: string;
       returnTo: string;
       countries: Array<{ code: string; name: string; currency: string }>;
+    } | null;
+    /** Absent from older stores. */
+    languages?: {
+      action: string;
+      returnTo: string;
+      country: string;
+      options: Array<{ locale: string; name: string; selected: boolean }>;
     } | null;
   };
   /**

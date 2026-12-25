@@ -88,7 +88,7 @@ import { partytownLoaderPath } from "virtual:scalius/partytown";
 import { getRuntimePresence } from "@/lib/api/runtime";
 import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { hreflangAlternates, marketOfPresence, presenceCountry, stripPresencePath } from "@scalius/shared/markets";
-import { hasSeveralMarkets, languageOptions, pageMarket, selectedMarketCountry } from "@/lib/market-selector";
+import { hasSeveralMarkets, languageOptions, pageMarket, returnPath, selectedMarketCountry } from "@/lib/market-selector";
 import { hasSeveralPresences, presencePageLanguage } from "@/lib/page-language";
 import type { FooterLocalizationModel } from "../components/footer/footer-localization";
 import MarketSuggestion from "../components/markets/MarketSuggestion.astro";
@@ -312,7 +312,7 @@ const hreflangLinks = severalPresences && canonicalLocation && storefrontUrl && 
     localizedPaths ? (locale) => localizedPaths.byLocale[locale] ?? localizedPaths.source : undefined,
   )
   : [];
-const marketReturnTo = `${stripPresencePath(Astro.url.pathname, marketPresence)}${Astro.url.search}`;
+const marketReturnTo = `${returnPath(marketPresence, Astro.url.pathname)}${Astro.url.search}`;
 const currentMarket = severalPresences ? pageMarket(marketMatrix, marketPresence) : null;
 const languageMarket = currentMarket && languageOptions(currentMarket).length > 1 ? currentMarket : null;
 const languageCountry = languageMarket ? selectedMarketCountry(marketMatrix, marketPresence) : null;

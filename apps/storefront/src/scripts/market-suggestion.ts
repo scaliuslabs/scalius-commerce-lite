@@ -10,6 +10,8 @@ interface Suggestion {
   market: { id: string; name: string };
   country: string;
   countryName: string;
+  /** The languages its market is read in, each named in itself. */
+  languages: Array<{ locale: string; name: string }>;
 }
 
 function hasChosenMarket(): boolean {
@@ -42,6 +44,18 @@ export function initMarketSuggestion(): void {
     if (!text || !country) return;
     text.textContent = (banner.dataset.template ?? "").replace("{country}", suggestion.countryName);
     country.value = suggestion.country;
+    const go = banner.querySelector<HTMLButtonElement>("[data-market-suggestion-go]");
+    // Two languages or more: one button each, so the buyer picks and nothing guesses.
+    if (go && suggestion.languages.length > 1) {
+      go.replaceWith(...suggestion.languages.map(({ locale, name }) => {
+        const button = go.cloneNode() as HTMLButtonElement;
+        button.name = "locale_code";
+        button.value = locale;
+        button.lang = locale;
+        button.textContent = name;
+        return button;
+      }));
+    }
     banner.querySelector("[data-market-suggestion-dismiss]")?.addEventListener("click", () => {
       banner.hidden = true;
       try {

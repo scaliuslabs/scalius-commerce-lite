@@ -2809,7 +2809,7 @@ export const getApiV1AdminResourcesMarkets = <ThrowOnError extends boolean = fal
 /**
  * Create a market
  *
- * A market sells to its countries (each country belongs to one market) in the shop currency until an edit gives it its own (markets.update). It may have a subfolder presence such as /en-in. A store has at most 50 markets. Only an active market resolves for buyers.
+ * A market sells to its countries (each country belongs to one market) in the shop currency until an edit gives it its own (markets.update). It may have a web address such as /en-in, one for each of its languages. A store has at most 50 markets. Only an active market resolves for buyers.
  */
 export const postApiV1AdminResourcesMarkets = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesMarketsData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesMarketsResponses, PostApiV1AdminResourcesMarketsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesMarketsResponses, PostApiV1AdminResourcesMarketsErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/markets',
@@ -2823,7 +2823,7 @@ export const postApiV1AdminResourcesMarkets = <ThrowOnError extends boolean = fa
 /**
  * Delete a market that took no orders
  *
- * Its countries fall back to the backup market and its subfolder stops resolving. The backup market and a market that took orders are never deleted (set it to draft instead).
+ * Its countries fall back to the backup market and its web addresses stop resolving. The backup market and a market that took orders are never deleted (set it to draft instead).
  */
 export const deleteApiV1AdminResourcesMarketsById = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminResourcesMarketsByIdData, ThrowOnError>): RequestResult<DeleteApiV1AdminResourcesMarketsByIdResponses, DeleteApiV1AdminResourcesMarketsByIdErrors, ThrowOnError> => (options.client ?? client).delete<DeleteApiV1AdminResourcesMarketsByIdResponses, DeleteApiV1AdminResourcesMarketsByIdErrors, ThrowOnError>({ url: '/api/v1/admin/resources/markets/{id}', ...options });
 

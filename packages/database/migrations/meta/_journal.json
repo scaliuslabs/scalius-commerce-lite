@@ -1947,6 +1947,13 @@
       "when": 1798149600007,
       "tag": "0277_price_reductions_are_sent",
       "breakpoints": true
+    },
+    {
+      "idx": 278,
+      "version": "6",
+      "when": 1798149600008,
+      "tag": "0278_market_language_order",
+      "breakpoints": true
     }
   ]
 }
