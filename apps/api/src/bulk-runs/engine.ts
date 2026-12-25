@@ -22,7 +22,7 @@
 // lease and drain: the drain hands them to `advanceAppJob` with the Worker
 // runtime it was given. A drain without one (tests, scripts) leaves them
 // for a drain that has one; staff reads never show them.
-import { and, asc, eq, gt, gte, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
@@ -32,7 +32,7 @@ import type { AppJobRuntime } from "../plugins/jobs";
 import { roundToIncrementMinor } from "@scalius/shared/money";
 import { BULK_RUN_MAX_STALLS, dueBulkRunCondition, handBack } from "./due";
 import { RUNNER_NEVER_FINISHED } from "@scalius/core/utils/queue-claim";
-import { AppError, ConflictError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
+import { AppError, ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { catalogBuyerStateRefreshStatementsForSkus, isDigitalKind } from "@scalius/core/modules/products";
 import { bulkUpdateProducts, productListConditions, productListLeads } from "@scalius/core/modules/product-admin";
@@ -516,17 +516,65 @@ function bulkRunInput(row: BulkRunRow): BulkRunInput {
   return { kind: row.kind, input: JSON.parse(row.input) } as BulkRunInput;
 }
 
+/** How long a failed run with work left stands in the way of an identical one. */
+const UNFINISHED_RUN_DAYS = 7;
+
+/**
+ * A price raised by a percent or an amount is raised again by an identical run
+ * (+10% twice is +21%). Every other run sets a target, so repeating one is safe.
+ */
+async function refuseBesideUnfinishedRun(db: Database, run: BulkRunInput, hash: string): Promise<void> {
+  if (run.kind !== "variants.set_prices" || run.input.change.mode === "set") return;
+  const unfinished = await db.select({ id: bulkRuns.id, processed: bulkRuns.processed, total: bulkRuns.total }).from(bulkRuns)
+    .where(and(
+      eq(bulkRuns.status, "failed"),
+      gt(bulkRuns.createdAt, sql`unixepoch() - ${UNFINISHED_RUN_DAYS * 86_400}`),
+      eq(bulkRuns.kind, run.kind),
+      eq(bulkRuns.requestHash, hash),
+      gt(bulkRuns.processed, 0),
+    ))
+    .orderBy(desc(bulkRuns.createdAt))
+    .limit(1)
+    .get();
+  if (!unfinished) return;
+  throw new AppError(
+    409,
+    "bulk_run_unfinished",
+    `The same price change stopped after ${unfinished.processed} of ${unfinished.total} SKUs. Send this request again with continueRunId "${unfinished.id}" to finish it: a new run would change those ${unfinished.processed} a second time.`,
+    { runId: unfinished.id, processed: unfinished.processed, total: unfinished.total },
+  );
+}
+
+/** Puts a failed run back to running where it stopped. One already running or done is answered as it stands. */
+async function continueBulkRun(db: Database, id: string, run: BulkRunInput, hash: string, lease: boolean): Promise<{ row: BulkRunRow; created: boolean }> {
+  const row = await readRun(db, id);
+  if (!row || !isStaffBulkRun(row)) throw new NotFoundError("Bulk run not found");
+  if (row.kind !== run.kind || row.requestHash !== hash) {
+    throw new AppError(422, "bulk_run_request_differs", "This run was started with another request. Send the one it was started with.");
+  }
+  const [continued] = await db.update(bulkRuns).set({
+    status: "running",
+    errorCode: null,
+    finishedAt: null,
+    ...handBack(lease ? nowSeconds() + LEASE_SECONDS : null),
+    updatedAt: sql`unixepoch()`,
+  }).where(and(eq(bulkRuns.id, id), eq(bulkRuns.status, "failed"))).returning();
+  return continued ? { row: continued, created: true } : { row: (await readRun(db, id)) ?? row, created: false };
+}
+
 /**
  * Starts a run, or returns the run an earlier request under the same key
- * started (a different request under it is refused). `lease` holds it for
- * the caller that drives it inline.
+ * started (a different request under it is refused). `continueRunId` takes a
+ * failed run up again instead. `lease` holds it for the caller that drives it
+ * inline.
  */
 export async function createBulkRun(
   db: Database,
   run: BulkRunInput,
-  options: { operationKey: string; createdBy: string | null; lease: boolean },
+  options: { operationKey: string; createdBy: string | null; lease: boolean; continueRunId?: string },
 ): Promise<{ row: BulkRunRow; created: boolean }> {
   const hash = await requestHash(run);
+  if (options.continueRunId) return continueBulkRun(db, options.continueRunId, run, hash, options.lease);
   const existing = await db.select().from(bulkRuns).where(eq(bulkRuns.operationKey, options.operationKey)).get();
   if (existing) {
     if (existing.requestHash !== hash || existing.kind !== run.kind) {
@@ -534,6 +582,7 @@ export async function createBulkRun(
     }
     return { row: existing, created: false };
   }
+  await refuseBesideUnfinishedRun(db, run, hash);
   const total = await countSelection(db, run);
   assertSelectionSize(total);
   const id = `bulk_${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
