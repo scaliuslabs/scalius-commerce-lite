@@ -46,8 +46,8 @@ import { cartLineInputFacts, NO_LINE_INPUTS, type CartLineInputFacts } from "@/l
 import { undoCartChange } from "@/lib/cart/undo";
 import { cartEstimate, cartHasMixedFulfilment, cartLineDiscountsOf, cartLineEntries, cartLineIssues, cartLineView, type CartLineDiscount } from "@/lib/cart/line-view";
 
-/** The drawer's suggestions: a chunk of their own, loaded with the open drawer (never with the first add to cart). */
-const DrawerRecommendations = React.lazy(() => import("./cart/DrawerRecommendations"));
+/** The drawer's suggestions: a chunk of their own, loaded with the open drawer (never with the first add to cart). Nobody waits for them: when it does not come, nothing is drawn and the drawer stays. */
+const DrawerRecommendations = React.lazy(() => import("./cart/DrawerRecommendations").catch(() => ({ default: () => null })));
 
 const cartOpenState = atom<boolean>(false);
 
