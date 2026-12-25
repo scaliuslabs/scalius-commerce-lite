@@ -29,12 +29,13 @@ export function bannerCopyStyles(look: StorefrontBannerLook | undefined, tokens:
   if ([tokens.colors, tokens.darkColors].some((colors) => colors && storefrontThemeContrast(colors.primary, under) < MIN_BUTTON_CONTRAST)) {
     box.push(`--primary:${ink}`, `--primary-foreground:${shade}`, `--primary-hover:${storefrontThemeMix(ink, shade, 0.12)}`);
   }
-  const wholePicture = look?.behind === "picture";
-  if (look?.placement || wholePicture) {
+  // Without a shade the words have no box of their own either.
+  const wholePicture = look?.behind === "picture" || percent === 0;
+  if (look?.placement || look?.behind) {
     const { block, inline } = storefrontBannerAlignment(look?.placement ?? "bottom-start");
     const under = pager && block === "end" ? "3.5rem" : "1rem";
     box.push(`inset-block-start:0;display:flex;align-items:${block};justify-content:${inline};padding:1rem 1rem ${under}`);
-    if (wholePicture) box.push(`background:${paint}`);
+    if (look?.behind === "picture" && percent > 0) box.push(`background:${paint}`);
     body.push(
       `max-inline-size:min(100%,36rem);padding:${wholePicture ? "0" : "1rem 1.25rem"};align-items:${inline};text-align:${inline}`,
       wholePicture ? "background:none" : "border-radius:var(--radius)",
