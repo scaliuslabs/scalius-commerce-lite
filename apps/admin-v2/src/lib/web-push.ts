@@ -6,6 +6,7 @@
  * notifications and says exactly why a browser cannot receive them.
  * Not in the generated SDK yet; the response shapes are typed here.
  */
+import { base64UrlToBytes } from "@scalius/shared/base64url";
 import { messagePushWorker, releasePushBeforeSignOut, waitForActivePushWorker } from "@scalius/shared/push-sign-out";
 import { apiClient, apiData } from "./api";
 import { withDashboardBasePath } from "./dashboard-base-path";
@@ -109,15 +110,6 @@ export function browserAndSystem(userAgent: string): { browser: string; system: 
   return { browser, system };
 }
 
-/** The Web Push public key (URL-safe base64) as the bytes `subscribe` wants. */
-export function applicationServerKey(publicKey: string): Uint8Array<ArrayBuffer> {
-  const padded = publicKey.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(publicKey.length / 4) * 4, "=");
-  const raw = atob(padded);
-  const bytes = new Uint8Array(new ArrayBuffer(raw.length));
-  for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
-  return bytes;
-}
-
 function sameKey(subscription: PushSubscription, key: Uint8Array): boolean {
   const current = subscription.options?.applicationServerKey;
   if (!current) return false;
@@ -173,7 +165,7 @@ export async function turnOnThisDevice(publicKey: string, deviceLabel: string): 
   const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
   if (permission !== "granted") return "blocked";
   const registration = await activeRegistration();
-  const key = applicationServerKey(publicKey);
+  const key = base64UrlToBytes(publicKey);
   let subscription = await registration.pushManager.getSubscription();
   // Explicit enrollment gets a fresh endpoint; an old logout may still be unsubscribing the previous one.
   const oldEndpoint = subscription?.endpoint;
@@ -218,7 +210,7 @@ export async function thisBrowserIsOn(publicKey?: string | null): Promise<boolea
   if (!webPushSupported() || Notification.permission !== "granted") return false;
   try {
     const subscription = await currentSubscription();
-    return Boolean(subscription && (!publicKey || sameKey(subscription, applicationServerKey(publicKey)))) && thisDeviceId() !== null;
+    return Boolean(subscription && (!publicKey || sameKey(subscription, base64UrlToBytes(publicKey)))) && thisDeviceId() !== null;
   } catch {
     return false;
   }

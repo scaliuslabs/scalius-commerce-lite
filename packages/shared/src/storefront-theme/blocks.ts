@@ -481,8 +481,6 @@ export const STOREFRONT_LISTING_FILTER_SPECS = {
   drawer: { placement: "drawer", column: null, rowPitch: null, label: null, barFacets: null },
 } as const satisfies Record<StorefrontListingFilterStyle, StorefrontListingFilterSpec>;
 
-/** The phone filter sheet's width in px (Apple Gadgets 288, Star Tech 280). */
-export const STOREFRONT_FILTER_SHEET_WIDTH = 288;
 /** Facet values sent in the HTML per facet; "See more" fetches the rest. */
 export const STOREFRONT_FILTER_VALUES_IN_HTML = 10;
 /** The small-catalogue rule: a store with fewer products than this shows no filters. */

@@ -4,7 +4,6 @@ import type {
   OrderReceiptSupportRequest,
   OrderReceiptSupportRequestType,
 } from "./api/types";
-import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
 import { appGatewayName, SSLCOMMERZ_GATEWAY_ID } from "./checkout/gateway-presentation";
@@ -22,25 +21,23 @@ function normalize(value: string | null | undefined): string {
 
 export function formatOrderReceiptDate(
   value: string | null | undefined,
-  languageCode: string,
   timeZone: string = storeTimeZone(),
 ): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return formatStoreDateTime(date, checkoutLanguageBaseCode(languageCode), { dateStyle: "medium", timeStyle: "short" }, timeZone);
+  return formatStoreDateTime(date, { dateStyle: "medium", timeStyle: "short" }, timeZone);
 }
 
 /** A due day ("November 20, 2026"), as checkout promised it: a calendar day in store time, no clock time. */
 export function formatOrderReceiptDay(
   value: string | null | undefined,
-  languageCode: string,
   timeZone: string = storeTimeZone(),
 ): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return formatStoreDateTime(date, checkoutLanguageBaseCode(languageCode), { dateStyle: "long" }, timeZone);
+  return formatStoreDateTime(date, { dateStyle: "long" }, timeZone);
 }
 
 /**

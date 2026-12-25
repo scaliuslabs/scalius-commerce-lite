@@ -59,6 +59,7 @@ import { confirmSummaryRows } from "./confirm-summary";
 import { summaryCurrencies } from "../summary-currencies";
 import { loadStoreContext, storeContextLine } from "./context";
 import { settleLateNames, type LateRow } from "../late-names";
+import { approvedOrderAnswers, priceOrder, type OrderPrice } from "../order-price";
 import { changedMoneyFields } from "../money-change";
 import { outsideReach, type OutsideReach } from "../outside";
 import { describeForAgent, describeOperationBrief, dryRunSupportOf, filledRepeatKey } from "./describe";
@@ -564,8 +565,8 @@ interface PreparedStep {
   asked?: AgentOperationInput;
   lateRows?: readonly LateRow[];
   lateCovers?: readonly string[];
-  /** A buyer checkout: what its order comes to at the quote it names. */
-  orderTotal?: { amountMinor: number; currency: string };
+  /** An order: what it comes to now. */
+  orderPrice?: OrderPrice;
 }
 
 /** Whether this step needs a person's approval (the operation's class, a money field it changes, or what it reaches outside the shop). */
@@ -810,43 +811,26 @@ async function validateBeforeApproval(
   return null;
 }
 
-const CHECKOUT_SUBMIT = "storefront.checkout.submit";
-const CHECKOUT_QUOTE = "storefront.checkout.quote";
-/** The submit's fields a quote prices by. */
-const QUOTED_CHECKOUT_FIELDS = [
-  "attributes", "shippingRateToken", "billingCountryCode", "billingAdminArea", "billingPostalCode", "customerPhone", "giftCards", "expectedRevision",
-] as const;
-
 /**
- * Prices a buyer checkout before its approval is asked, through the buyer's
- * own quote: a cart that cannot be ordered, or that moved since the quote, is
- * refused before anyone is asked, and the owner reads the order's total with
- * delivery and tax. A total is shown only for the very quote the submit names;
- * any other is left out (the submit itself decides whether that quote stands).
+ * Prices each order before its approval is asked (../order-price.ts): one
+ * its quote refuses is refused before anyone is asked, and the owner reads
+ * what it comes to with delivery and tax.
  */
-async function priceCheckouts(
+async function priceOrders(
   deps: McpServerDependencies,
   principal: AgentPrincipal,
   prepared: readonly PreparedStep[],
   options: ShapeOptions,
 ): Promise<ReturnType<typeof agentErrorResult> | null> {
   for (const step of prepared) {
-    if (step.operation.operationId !== CHECKOUT_SUBMIT || containsStepReference(step.input)) continue;
-    const quote = AGENT_OPERATIONS_BY_ID[CHECKOUT_QUOTE];
-    const body = step.input.body as Record<string, unknown> | undefined;
-    if (!quote || !body) continue;
-    const quoted = Object.fromEntries(QUOTED_CHECKOUT_FIELDS.flatMap((field) => body[field] === undefined ? [] : [[field, body[field]]]));
     try {
-      const result = await dispatchAgentOperation({
-        operation: quote, input: { path: step.input.path, body: quoted }, principal, env: deps.env, ctx: deps.ctx,
-      });
-      if (!result.ok) return agentErrorResult((await shapeOperationResult(quote, result, options, principal)).error!);
-      const priced = unwrapRouteBody(result.data) as { quoteFingerprint?: unknown; totalMinor?: unknown; currencyCode?: unknown } | null;
-      if (priced?.quoteFingerprint === body.expectedQuoteFingerprint && typeof priced?.totalMinor === "number" && typeof priced.currencyCode === "string") {
-        step.orderTotal = { amountMinor: priced.totalMinor, currency: priced.currencyCode };
-      }
+      const priced = await priceOrder(step.operation, step.input, principal, deps.env, deps.ctx);
+      if (!priced) continue;
+      if ("refused" in priced) return agentErrorResult((await shapeOperationResult(step.operation, priced.refused, options, principal)).error!);
+      step.orderPrice = priced.price;
+      if (priced.input !== step.input) Object.assign(step, { asked: step.asked ?? step.input, input: priced.input });
     } catch (error) {
-      return agentErrorResult(errorFromUnknown(error, CHECKOUT_SUBMIT));
+      return agentErrorResult(errorFromUnknown(error, step.operation.operationId));
     }
   }
   return null;
@@ -1333,15 +1317,13 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   // With an approval too: its total is part of what the owner approved, and is compared as it reads now.
   let quoteRefused = false;
   if (!waived) {
-    const unpriced = await tracePhase("write.price_checkout", () => priceCheckouts(deps, principal, prepared, options));
+    const unpriced = await tracePhase("write.price_order", () => priceOrders(deps, principal, prepared, options));
     if (unpriced) {
-      // An approved order answers for itself (placed already, or refused): the quote speaks only while nobody approved, or when it is only busy.
-      const status = unpriced.structuredContent.error.status;
-      quoteRefused = args.approvalId !== undefined && !args.dryRun && prepared.length === 1 && status < 500 && status !== 429;
+      quoteRefused = args.approvalId !== undefined && !args.dryRun && prepared.length === 1 && approvedOrderAnswers(prepared[0]!.operation, unpriced.structuredContent.error.status);
       if (!quoteRefused) return unpriced;
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside, orderTotal }) => ({
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside, orderPrice }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
@@ -1350,7 +1332,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     ...(asked ? { asked } : {}),
     ...(lateRows ? { lateRows } : {}),
     ...(lateCovers ? { lateCovers } : {}),
-    ...(orderTotal ? { orderTotal } : {}),
+    ...(orderPrice ? { orderPrice } : {}),
   }));
 
   if (args.dryRun) {

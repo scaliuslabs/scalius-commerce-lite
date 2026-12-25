@@ -6,7 +6,7 @@
  * attribute. Product, variant, collection and JSON fields are not shown
  * (v1): they have no buyer-facing form without more reads.
  */
-import { formatDateTime } from "@scalius/shared/locale-format";
+import { formatStoreDateTime } from "./store-time-zone";
 import { isCustomFieldMoney } from "@scalius/shared/custom-fields";
 import { formatMinorMoney } from "@/lib/currency";
 import type { HomepageMediaAsset, HomepageObjectField } from "@/lib/api/storefront";
@@ -31,9 +31,9 @@ export interface ObjectFieldContext {
   language: NewsletterLanguage;
 }
 
-const WORDS: Record<NewsletterLanguage, { yes: string; no: string; locale: string }> = {
-  en: { yes: "Yes", no: "No", locale: "en-GB" },
-  bn: { yes: "হ্যাঁ", no: "না", locale: "bn-BD" },
+const WORDS: Record<NewsletterLanguage, { yes: string; no: string }> = {
+  en: { yes: "Yes", no: "No" },
+  bn: { yes: "হ্যাঁ", no: "না" },
 };
 
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
@@ -69,14 +69,12 @@ function linkLabel(value: string, href: string, external: boolean): string {
   return `${url.hostname}${path}`;
 }
 
-function formatDate(value: string, language: NewsletterLanguage, withTime: boolean): string | null {
+function formatDate(value: string, withTime: boolean): string | null {
   const time = Date.parse(withTime ? value : `${value}T00:00:00Z`);
   if (!Number.isFinite(time)) return null;
   // The instant is shown in UTC: a date has no zone, and a date and time names the zone it is in.
   try {
-    const text = formatDateTime(new Date(time), WORDS[language].locale, withTime
-      ? { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }
-      : { dateStyle: "long", timeZone: "UTC" });
+    const text = formatStoreDateTime(time, withTime ? { dateStyle: "medium", timeStyle: "short" } : { dateStyle: "long" }, "UTC");
     return withTime ? `${text} UTC` : text;
   } catch {
     return null;
@@ -101,7 +99,7 @@ function itemPart(type: string, raw: unknown, context: ObjectFieldContext): Obje
       return value.trim() ? { kind: "text", text: value } : null;
     case "date":
     case "date_time": {
-      const text = formatDate(value, context.language, type === "date_time");
+      const text = formatDate(value, type === "date_time");
       return text ? { kind: "text", text } : null;
     }
     case "url": {

@@ -11,7 +11,6 @@ import { trimCharacter, trimTrailingCharacter } from "../text-scan";
 
 export const OBJECT_MERCHANT_NAMESPACE = "custom";
 export const OBJECT_TYPE_ID_PREFIX = "oty_";
-export const OBJECT_RECORD_ID_PREFIX = "obj_";
 /** The manifest's identifier rule (manifest-patterns.ts): object types and field keys are snake_case. */
 export const OBJECT_TYPE_PATTERN = PLUGIN_OBJECT_TYPE_PATTERN;
 export const OBJECT_FIELD_KEY_PATTERN = PLUGIN_FIELD_KEY_PATTERN;

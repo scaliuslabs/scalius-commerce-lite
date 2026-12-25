@@ -110,9 +110,6 @@ export interface StorefrontDensitySpec extends StorefrontGridSpec {
 // use (as Tailwind's own 4px steps and text sizes, or the CSS variables
 // below). No component carries its own px radius, type size or colour.
 
-/** The spacing scale in px: 4px steps. Tailwind's spacing unit is the same 4px. */
-export const STOREFRONT_SPACE_SCALE = [4, 8, 12, 16, 24, 32, 48, 64, 96] as const;
-
 /**
  * One modular type scale (about 1.2) in px, named like Tailwind's text
  * sizes. Body text is 16 (phones and Bangla never below 14). Product cards:

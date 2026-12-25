@@ -77,47 +77,6 @@
      "additionalProperties": false
     }
    },
-   "deliveryStatus": {
-    "input": {
-     "$schema": "https://json-schema.org/draft/2020-12/schema",
-     "type": "object",
-     "properties": {
-      "providerRef": {
-       "type": "string",
-       "minLength": 1,
-       "maxLength": 256
-      }
-     },
-     "required": [
-      "providerRef"
-     ],
-     "additionalProperties": false
-    },
-    "output": {
-     "$schema": "https://json-schema.org/draft/2020-12/schema",
-     "type": "object",
-     "properties": {
-      "status": {
-       "type": "string",
-       "enum": [
-        "queued",
-        "sent",
-        "delivered",
-        "failed",
-        "unknown"
-       ]
-      },
-      "rawStatus": {
-       "type": "string",
-       "maxLength": 300
-      }
-     },
-     "required": [
-      "status"
-     ],
-     "additionalProperties": false
-    }
-   },
    "testConnection": {
     "input": {
      "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1093,47 +1052,6 @@
        "maxLength": 300
       }
      },
-     "additionalProperties": false
-    }
-   },
-   "deliveryStatus": {
-    "input": {
-     "$schema": "https://json-schema.org/draft/2020-12/schema",
-     "type": "object",
-     "properties": {
-      "providerRef": {
-       "type": "string",
-       "minLength": 1,
-       "maxLength": 256
-      }
-     },
-     "required": [
-      "providerRef"
-     ],
-     "additionalProperties": false
-    },
-    "output": {
-     "$schema": "https://json-schema.org/draft/2020-12/schema",
-     "type": "object",
-     "properties": {
-      "status": {
-       "type": "string",
-       "enum": [
-        "queued",
-        "sent",
-        "delivered",
-        "failed",
-        "unknown"
-       ]
-      },
-      "rawStatus": {
-       "type": "string",
-       "maxLength": 300
-      }
-     },
-     "required": [
-      "status"
-     ],
      "additionalProperties": false
     }
    },

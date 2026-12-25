@@ -171,7 +171,7 @@ export function activePluginStorefrontExtensions(installations: Iterable<PluginI
     if (!ships || installation.grant?.storefrontCode !== true) continue;
     const granted = new Set(installation.grant.storefrontConnect);
     const resourceSections = storefront.sections.filter((section) => section.reads.some((read) =>
-      Object.values(read.where ?? {}).some((filter) => filter !== null && typeof filter === "object" && "resource" in filter))).map((section) => section.type);
+      Object.values(read.where ?? {}).some((filter) => filter !== null && typeof filter === "object" && "key" in filter))).map((section) => section.type);
     extensions.push({
       pluginId: installation.pluginId,
       version: installation.version,

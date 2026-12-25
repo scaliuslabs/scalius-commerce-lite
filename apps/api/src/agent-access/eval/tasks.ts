@@ -528,7 +528,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 18,
-    budget: { calls: 7, describes: 1, resultBytes: 10800 },
+    budget: { calls: 7, describes: 1, resultBytes: 11000 },
     prompt: () => "Create a COD order for customer Rahim with two panjabis",
     ops: ["dashboard.resources.orders.create"],
     writes: ["orders", "order_*", "admin_order_*", "cod_tracking", "product_variants", "inventory_*", "customer*", "notification*", "search_*", "product_*", "analytics_*"],

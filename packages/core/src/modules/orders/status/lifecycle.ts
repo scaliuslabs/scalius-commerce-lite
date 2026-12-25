@@ -242,21 +242,6 @@ export function assertOrderCodActionAllowed(
         : COD_ACTION_REFUSALS[action]);
 }
 
-/**
- * A provider-less fulfillment is operated entirely by the merchant, so a
- * merchant-confirmed delivered order is also its delivery authority. Keep
- * provider shipments untouched: their status remains owned by provider sync.
- *
- * Idempotent: COD/status retries can repair a delivered order whose manual
- * parcel still said processing.
- */
-export async function markManualDeliveryEvidence(
-    db: Database,
-    orderId: string,
-): Promise<void> {
-    await safeBatch(db, [manualDeliveryEvidenceUpdate(db, orderId)] as never);
-}
-
 /** `markManualDeliveryEvidence` as a statement for the delivered status's own batch. */
 export function manualDeliveryEvidenceUpdate(db: Database, orderId: string): SQLiteBatchItem {
     // Staff are the parcel's courier: a courier report of the shipment machine,

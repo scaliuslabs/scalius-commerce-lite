@@ -77,7 +77,7 @@ const CUSTOM_FIELD_NAME = /^(product|variant|customer):([a-z][a-z0-9_]{0,63})$/;
  */
 export const functionReadKeySchema = z.union([
   z.enum(["customer", "order", "line.variantId", "line.productId", "discountCode"]),
-  z.string().regex(ATTRIBUTE_RECORD_KEY, "Use attribute.<checkout attribute key>."),
+  z.string().regex(ATTRIBUTE_RECORD_KEY, "Use customer, order, line.variantId, line.productId, discountCode or attribute.<checkout attribute key>."),
   z.object({ from: z.string().regex(HOP, "Use <as>.<field> of an earlier read.") }).strict(),
   joinedRecordKeySchema,
 ]);

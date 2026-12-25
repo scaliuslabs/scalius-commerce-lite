@@ -34,7 +34,7 @@ import {
   providerRefSchema,
 } from "./common";
 import { courierWebhookReplySchema } from "./courier";
-import { messageSentSchema, messageSentWith, messageStatusInputSchema, messageStatusSchema } from "./messaging";
+import { messageSentSchema, messageSentWith } from "./messaging";
 import { PLUGIN_ID_PATTERN } from "../ids";
 
 /** The built-in chat channels a messaging provider may carry. */
@@ -192,7 +192,6 @@ export type MessagingWebhook = z.infer<typeof messagingWebhookSchema>;
 
 export const MESSAGING_PORT = {
   send: { input: messagingSendInputSchema, output: messageSentSchema },
-  deliveryStatus: { input: messageStatusInputSchema, output: messageStatusSchema },
   verifyWebhook: { input: providerHttpRequestSchema, output: messagingWebhookSchema },
 } as const;
 

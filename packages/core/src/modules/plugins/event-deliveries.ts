@@ -283,7 +283,7 @@ export async function listDuePluginEventDeliveryTargets(
  * `plugins.heldEventDays`, and `plugins.heldEvents` per app): held
  * deliveries older than the window, or beyond an app's newest `heldEvents`,
  * are cancelled. The app reconciles what it missed by reading with
- * `updatedSince` (packages/plugin-sdk/README.md, "Events").
+ * `updatedSince` (packages/plugin-sdk/docs/apps.md, "Events").
  *
  * `deleted`: deliveries older than 30 days with nothing left to do. A
  * `failed` delivery with a next attempt is still being retried (one held for

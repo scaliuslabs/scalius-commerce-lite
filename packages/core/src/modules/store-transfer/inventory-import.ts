@@ -50,6 +50,11 @@ function issueCodeOf(error: unknown): string {
   return typeof reason === "string" && reason ? reason : error.code.toLowerCase();
 }
 
+const changedSincePreview = (sku: string, location: string, from: number, to: number) => ({
+  code: "changed_since_preview",
+  message: `${sku} at ${location} changed from ${from} to ${to} after the preview. Preview the file again.`,
+});
+
 /** Applies (or dry-runs) one batch of on-hand counts. */
 export async function importInventory(
   db: Database,
@@ -162,7 +167,7 @@ export async function importInventory(
       continue;
     }
     if (item.expectedOnHand !== undefined && item.expectedOnHand !== null && item.expectedOnHand !== current) {
-      result.issues.push({ code: "changed_since_preview", message: `${variant.sku} at ${location.name} changed from ${item.expectedOnHand} to ${current} after the preview. Preview the file again.` });
+      result.issues.push(changedSincePreview(variant.sku, location.name, item.expectedOnHand, current));
       results.push(result);
       continue;
     }
@@ -185,6 +190,8 @@ export async function importInventory(
         pool: "stock",
         mode: "stocktake",
         newStock: item.onHand,
+        // Compared again in the write, which commits only on the stock it compared.
+        expectedOnHand: item.expectedOnHand ?? undefined,
         reason: "import",
         locationId: location.id,
       }, context.actorId ?? undefined);
@@ -196,10 +203,10 @@ export async function importInventory(
         stoppedEarly = true;
         break;
       }
-      result.issues.push({
-        code: issueCodeOf(error),
-        message: error instanceof Error ? error.message : "The count could not be saved.",
-      });
+      const code = issueCodeOf(error);
+      result.issues.push(code === "stock_count_changed"
+        ? changedSincePreview(variant.sku, location.name, item.expectedOnHand!, ((error as AppError).details as { onHand: number }).onHand)
+        : { code, message: error instanceof Error ? error.message : "The count could not be saved." });
     }
     results.push(result);
   }
