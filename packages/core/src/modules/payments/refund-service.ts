@@ -63,7 +63,6 @@ import { fromMinor } from "@scalius/shared/money";
 import { type NamedRefundUnits, type NamedUnitsAfterRefund, refundLineValueMinor, refundOfNamedUnits } from "@scalius/shared/refund-line-value";
 import { isSetAside, lateMoneyOnItsWay, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./held-payment";
-import { assertTypedRefundAmount } from "./refund-amount";
 import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, notForgivenOf, paymentLedgerTotals, refundClosesOrder, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
 import {
@@ -154,8 +153,6 @@ export interface RefundRequest {
      * owes for returned goods, now or later. Never together with `lines`.
      */
     goodwill?: boolean;
-    /** A person typed the amount: unless it is owed or names lines, it is on the store's price increment. */
-    typedAmount?: boolean;
 }
 
 /** One order line a refund is for. */
@@ -2265,9 +2262,6 @@ export async function prepareRefund(
                 : `Refund amount (${display(refundAmount)}) exceeds paid amount (${display(paidAmount)})`,
             { maxRefundMinor: paidAmount, ...(order.disputedMinor > 0 ? { reason: PAYMENT_LOST_TO_DISPUTE_REASON } : {}) },
         );
-    }
-    if (params.typedAmount && refundLines.length === 0) {
-        if (order.returnOwedMinor !== refundAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
     }
     const namedLines = await readNamedUnits(db, params.orderId, refundLines, order.pricesIncludeTax);
 

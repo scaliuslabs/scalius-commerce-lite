@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { orderRefundLines, refundAttempts } from "@scalius/database/schema";
+import { orderItems, orderRefundLines, refundAttempts } from "@scalius/database/schema";
 import { qualifiedColumn } from "../../utils/qualified-column";
-import { ACTIVE_REFUND_ATTEMPT_STATUSES, REFUND_TAKEN_STATUS } from "../order-kernel";
+import { ACTIVE_REFUND_ATTEMPT_STATUSES, buyerLineNames, type ParcelItem, readParcelItems, REFUND_TAKEN_STATUS } from "../order-kernel";
 import { paymentMethodLabel } from "./gateways/registry";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor, toMinor } from "@scalius/shared/money";
@@ -342,13 +342,81 @@ export function resolveActiveRefundOperationsForOrders(
   return operations;
 }
 
-export async function listOrderRefundAttempts(
-  db: Database,
-  orderId: string,
-  options: { audience?: RefundAttemptVisibilityAudience } = {},
-): Promise<OrderRefundAttemptView[]> {
-  const audience = options.audience ?? "admin";
-  const rows = await db
+/** One refund as its buyer reads it: however many payments it went back to, how much and for what. */
+export interface BuyerRefund {
+  id: string;
+  status: "queued" | "checking" | "processing" | "settled" | "failed";
+  label: string;
+  amount: number;
+  currency: string;
+  /** The items it was for; none for money given for no item. */
+  items: ParcelItem[];
+  active: boolean;
+  happenedAt: string | null;
+}
+
+const BUYER_REFUND_LABELS: Readonly<Record<BuyerRefund["status"], string>> = {
+  queued: "Refund started", checking: "Refund being checked", processing: "Refund on its way", settled: "Refunded", failed: "Refund didn't go through",
+};
+
+/** The order's refunds, and the payments each went back to, as its buyer sees them. */
+export async function listBuyerRefunds(db: Database, orderId: string): Promise<{ attempts: OrderRefundAttemptView[]; refunds: BuyerRefund[] }> {
+  const rows = await readRefundAttemptRows(db, orderId, "customer");
+  const groups = new Map<string, { itemsJson: string | null; attempts: OrderRefundAttemptView[] }>();
+  const attempts = rows.map((row) => {
+    const attempt = formatRefundAttemptForVisibility(row, "customer");
+    const group = groups.get(row.groupId) ?? { itemsJson: null, attempts: [] };
+    group.itemsJson ??= row.linesJson ?? null;
+    group.attempts.push(attempt);
+    groups.set(row.groupId, group);
+    return attempt;
+  });
+  const refunds = [...groups].map(([id, group]): BuyerRefund => {
+    // Part of it still under way: the refund is. Part of it failed: what went back is what was refunded.
+    const status = (["checking", "processing", "queued", "settled"] as const).find((each) => group.attempts.some((attempt) => attempt.status === each)) ?? "failed";
+    const counted = status === "failed" ? group.attempts : group.attempts.filter((attempt) => attempt.status !== "failed");
+    const { currency } = group.attempts[0]!;
+    const places = getDecimalPlaces(currency);
+    const latest = (of: (attempt: OrderRefundAttemptView) => string | null) => counted.map(of).filter((at) => at !== null).sort().at(-1) ?? null;
+    return {
+      id,
+      status,
+      label: BUYER_REFUND_LABELS[status],
+      amount: fromMinor(counted.reduce((sum, attempt) => sum + toMinor(attempt.amount, places), 0), places),
+      currency,
+      items: readParcelItems(group.itemsJson),
+      active: group.attempts.some((attempt) => attempt.active),
+      happenedAt: (status === "settled" ? latest((attempt) => attempt.refundedAt) : status === "failed" ? latest((attempt) => attempt.failedAt) : null) ?? latest((attempt) => attempt.createdAt),
+    };
+  });
+  return { attempts, refunds };
+}
+
+export async function listOrderRefundAttempts(db: Database, orderId: string): Promise<OrderRefundAttemptView[]> {
+  return (await readRefundAttemptRows(db, orderId, "admin")).map((row) => formatRefundAttemptForVisibility(row, "admin"));
+}
+
+/** The items a refund names: as staff's page reads them, or in the words the buyer bought them by. */
+function refundItemsSql(audience: RefundAttemptVisibilityAudience) {
+  const group = qualifiedColumn(refundAttempts.refundGroupId);
+  if (audience === "admin") {
+    return sql<string | null>`(
+      SELECT json_group_array(json_object('orderItemId', line.order_item_id, 'quantity', line.quantity))
+      FROM ${orderRefundLines} AS line WHERE line.refund_id = ${group}
+    )`;
+  }
+  const names = buyerLineNames("line");
+  return sql<string | null>`(
+    SELECT json_group_array(json_object('name', named.name, 'variantLabel', named.label, 'quantity', named.units)) FROM (
+      SELECT ${names.productName} AS name, ${names.variantLabel} AS label, refunded.quantity AS units FROM ${orderRefundLines} AS refunded
+      INNER JOIN ${orderItems} AS line ON line.id = refunded.order_item_id
+      WHERE refunded.refund_id = ${group} ORDER BY line.created_at, line.id
+    ) AS named
+  )`;
+}
+
+function readRefundAttemptRows(db: Database, orderId: string, audience: RefundAttemptVisibilityAudience) {
+  return db
     .select({
       id: refundAttempts.id,
       orderId: refundAttempts.orderId,
@@ -374,16 +442,10 @@ export async function listOrderRefundAttempts(
       failedAt: sql<number | null>`CAST(${refundAttempts.failedAt} AS INTEGER)`,
       createdAt: sql<number | null>`CAST(${refundAttempts.createdAt} AS INTEGER)`,
       updatedAt: sql<number | null>`CAST(${refundAttempts.updatedAt} AS INTEGER)`,
-      ...(audience === "admin" ? {
-        linesJson: sql<string | null>`CASE WHEN ${refundAttempts.allocationIndex} = 0 THEN (
-          SELECT json_group_array(json_object('orderItemId', line.order_item_id, 'quantity', line.quantity))
-          FROM ${orderRefundLines} AS line WHERE line.refund_id = ${qualifiedColumn(refundAttempts.refundGroupId)}
-        ) END`,
-      } : {}),
+      groupId: refundAttempts.refundGroupId,
+      linesJson: sql<string | null>`CASE WHEN ${refundAttempts.allocationIndex} = 0 THEN ${refundItemsSql(audience)} END`,
     })
     .from(refundAttempts)
     .where(eq(refundAttempts.orderId, orderId))
     .orderBy(desc(refundAttempts.createdAt));
-
-  return rows.map((row) => formatRefundAttemptForVisibility(row, audience));
 }

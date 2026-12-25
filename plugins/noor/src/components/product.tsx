@@ -1,29 +1,14 @@
-// Noor's product page (a skin of the store's product page): the store's
-// gallery (one photo at a time with thumbnails, swipe on phones, zoom, the
-// chosen variant's photo) beside the brand and title and the store's own buy
-// form (the rating line linked to the reviews, price, options, buyer inputs,
-// quantity and buttons, kept current by the store), then the description,
-// reviews and related products.
-// On computers the buy column stays in view while the page scrolls (the
-// store's sticky column, which also handles a column taller than the
-// window). The gallery, buy form, reviews and recommendations are the
-// store's embeds; Noor draws around them.
-
-import { BuyForm, Gallery, Recommendations, Reviews, raw, t, type ProductMainProps } from "@scalius/plugin-sdk/storefront";
+// The product page: the store's gallery beside the name and the store's own
+// buy form, which stays in view while the page scrolls; then what the store
+// knows about the product, in the order a buyer asks: what it is, what others
+// say, what else to look at. The merchant's list decides which of these parts
+// draw, Noor where they stand; the store draws each with its own data.
+import { BuyForm, Gallery, ProductModule, Recommendations, Reviews, t, type ProductMainProps } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "./icons";
-import { choice, cx } from "./ui";
+import { cx, type SkinSettings } from "./ui";
 
-interface ProductSkinSettings {
-  media_side: string;
-  show_breadcrumbs: boolean;
-  show_description: boolean;
-  show_reviews: boolean;
-  show_related: boolean;
-}
-
-export function ProductPage({ settings, data, context }: ProductMainProps<ProductSkinSettings>) {
+export function ProductPage({ settings, data, context }: ProductMainProps<SkinSettings<"noor_product">>) {
   const { product } = data;
-  const side = choice(settings.media_side, ["start", "end"] as const, "start");
   const crumbs = product.breadcrumbs;
   return (
     <section class="noor-s noor-s-pdp" data-tone="plain" data-space="s">
@@ -37,20 +22,27 @@ export function ProductPage({ settings, data, context }: ProductMainProps<Produc
             </ol>
           </nav>
         ) : null}
-        <div class={cx("noor-pdp", side === "end" && "is-flipped")}>
-          <div class="noor-pdp-media">
-            <Gallery />
-          </div>
+        <div class={cx("noor-pdp", settings.media_side === "end" && "is-flipped")}>
+          <div class="noor-pdp-media"><Gallery /></div>
           <div class="noor-pdp-buy" data-sticky-column>
             {product.brand ? <p class="noor-eyebrow"><a href={product.brand.url}>{product.brand.title}</a></p> : null}
             <h1 class="noor-h1">{product.title}</h1>
-            {/* The buy form opens with the store's rating line under the title: one linked summary, not two. */}
+            {/* The buy form opens with the store's rating line: one linked summary, not two. */}
             <BuyForm title={false} />
           </div>
         </div>
-        {settings.show_description && product.descriptionHtml ? <div class="noor-prose noor-pdp-description">{raw(product.descriptionHtml)}</div> : null}
-        {settings.show_reviews ? <Reviews /> : null}
-        {settings.show_related ? <Recommendations /> : null}
+        <div class="noor-pdp-more">
+          {settings.show_description ? <ProductModule name="description" /> : null}
+          <ProductModule name="about_bullets" />
+          <ProductModule name="key_attributes" />
+          <ProductModule name="spec_table" />
+          <ProductModule name="content_blocks" />
+          {settings.show_reviews ? <Reviews /> : null}
+          <ProductModule name="compare_similar" />
+          {settings.show_related ? <Recommendations /> : null}
+          <ProductModule name="recently_viewed" />
+          <ProductModule name="policies" />
+        </div>
       </div>
     </section>
   );

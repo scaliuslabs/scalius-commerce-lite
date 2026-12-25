@@ -58,7 +58,7 @@ const {
   {module === "recently_viewed" && <ProductRecentlyViewed title={words.recentlyViewed} slug={product.slug} />}
   {module === "description" && (
     <ProductModule id={ANCHOR.description}>
-      <ProductDetails product={product} features={detailsFeatures} description={description} />
+      <ProductDetails product={product} features={detailsFeatures} description={description} section />
     </ProductModule>
   )}
   {module === "about_bullets" && (
@@ -93,13 +93,13 @@ const {
 </ThemeEditorMark>
 
 <style is:global>
-  /* Placed in a skin, a module takes the skin's column: no page gutters or rule of its own. */
+  /* Placed in a skin, a module takes the skin's column: no page gutters or rule of its own, and any rule of the skin wins. */
   .site-root [data-sx-embed="product_module"] .sf-container {
     max-inline-size: none;
     padding-inline: 0;
   }
 
-  .site-root [data-sx-embed="product_module"] .product-module {
+  :where(.site-root [data-sx-embed="product_module"]) .product-module {
     border-block-start: 0;
     padding-block: 0;
   }

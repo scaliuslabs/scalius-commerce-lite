@@ -1,3 +1,4 @@
+import type { OvertakingFact } from "@scalius/core/modules/notifications/browser";
 import type { OrderNotificationOutboxDto, OrderNotificationReceiptDto } from "./api-query-options/orders";
 
 /** Why a customer message didn't go out, in words a merchant can act on. */
@@ -12,12 +13,19 @@ export type NotificationIssue =
   | "turnedOff"
   /** The channel was blocked until the message was out of date. */
   | "outdated"
+  /** What it says stopped being true before it could go. */
+  | `overtaken_${OvertakingFact}`
+  /** It waits for an earlier message of the order. */
+  | "afterEarlier"
   | "other";
 
 /** Missing a recipient or a channel setup: sending again can't help. */
 const UNSENDABLE_ISSUES = new Set<NotificationIssue>(["noEmail", "noPhone", "smsNotSetUp", "whatsappNotSetUp", "noChannel"]);
 /** The store never set this channel up, so nothing was tried on it. */
 const CHANNEL_NOT_SET_UP = new Set<NotificationIssue>(["smsNotSetUp", "whatsappNotSetUp"]);
+
+/** It was right not to go: nothing failed, and sending it again would find the same. */
+export const isOvertaken = (issue: NotificationIssue | null): boolean => issue?.startsWith("overtaken_") ?? false;
 
 const SUCCESSFUL = new Set(["accepted", "delivered"]);
 
@@ -28,6 +36,8 @@ export function notificationIssue(value: string | null | undefined): Notificatio
   // Turned off in Notifications: the fix is turning it on, not sending again.
   if (text.includes("notification_turned_off")) return "turnedOff";
   if (text === "held_too_long" || text === "no_longer_true") return "outdated";
+  if (text.startsWith("overtaken:")) return text.replace(":", "_") as NotificationIssue;
+  if (text.startsWith("after an earlier message: ")) return "afterEarlier";
   // Waiting for a blocked channel (the outbox row's own word for it).
   if (text.startsWith("held: ")) return "providerSetup";
   if (text.includes("missing_email_recipient") || text.includes("missing email")) return "noEmail";
@@ -106,8 +116,8 @@ export function notificationChannelLines(receipts: readonly OrderNotificationRec
     const issue = receiptIssue(receipt);
     if (issue && CHANNEL_NOT_SET_UP.has(issue)) continue;
     const key = [receipt.channel, receipt.status, issue ?? ""].join("|");
-    // "missing-email" is the server's placeholder when there is no recipient.
-    const recipient = receipt.recipientMasked?.startsWith("missing-") ? null : receipt.recipientMasked;
+    // "missing-email" and "not-sent" are the server's placeholders when there is no recipient.
+    const recipient = /^(missing-|not-sent$)/.test(receipt.recipientMasked ?? "") ? null : receipt.recipientMasked;
     const line = lines.get(key);
     if (line) {
       line.count += 1;
@@ -146,12 +156,12 @@ export function notificationTurnedOff(outbox: Pick<OrderNotificationOutboxDto, "
 
 /**
  * Whether sending (again) can reach the customer: not when every channel
- * lacks a recipient or isn't set up, or the message is turned off.
+ * lacks a recipient or isn't set up, or the message is turned off or no longer true.
  */
 export function canSendNotificationAgain(outbox: Pick<OrderNotificationOutboxDto, "status" | "lastError" | "receipts">): boolean {
   const issue = notificationOutboxIssue(outbox);
   if (issue && UNSENDABLE_ISSUES.has(issue)) return false;
   if (notificationTurnedOff(outbox)) return false;
   if (!outbox.receipts.some((receipt) => receipt.channel !== "push")) return true;
-  return attemptedCustomerReceipts(outbox.receipts).length > 0;
+  return attemptedCustomerReceipts(outbox.receipts).some((receipt) => !isOvertaken(receiptIssue(receipt)));
 }

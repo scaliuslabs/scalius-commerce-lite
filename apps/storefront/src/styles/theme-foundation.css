@@ -226,6 +226,15 @@ body {
   }
 }
 
+/* Bangla letters carry marks above and below the line, and hang from one line
+   drawn through the word: a heading set as tight as a Latin one runs into its
+   next line, and space between the letters tears the word apart. */
+.site-root:lang(bn) {
+  --theme-heading-leading: 1.4;
+  --theme-heading-tracking: 0em;
+  --theme-label-tracking: 0em;
+}
+
 /* Space between homepage sections follows the density. */
 .site-root {
   --theme-section-gap: var(--theme-section-gap-phone, 2rem);

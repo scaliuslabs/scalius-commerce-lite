@@ -16,6 +16,15 @@ export const buyerOrderProgressSchema = z.object({
   }).nullable(),
 });
 
+const buyerItemsSchema = z.array(z.object({
+  name: z.string().nullable(),
+  variantLabel: z.string().nullable(),
+  quantity: z.number().int(),
+}));
+
+/** What a parcel carries, when it is not the whole order. */
+export const parcelItemsSchema = buyerItemsSchema.openapi({ description: "What this parcel carries when the order went out in parts; empty when it carries everything" });
+
 /** What happened to an order, newest first, in buyer words. */
 export const buyerOrderTimelineSchema = z.array(z.object({
   id: z.string(),
@@ -25,14 +34,10 @@ export const buyerOrderTimelineSchema = z.array(z.object({
   label: z.string(),
   happenedAt: nullableTimestampSchema,
   details: z.string().nullable().optional(),
+  amount: z.number().optional().openapi({ description: "A refund's amount, in `currency`" }),
+  currency: z.string().optional(),
+  items: buyerItemsSchema.optional().openapi({ description: "What a refund is for; empty for money given for no item" }),
 }));
-
-/** What a parcel carries, when it is not the whole order. */
-export const parcelItemsSchema = z.array(z.object({
-  name: z.string().nullable(),
-  variantLabel: z.string().nullable(),
-  quantity: z.number().int(),
-})).openapi({ description: "What this parcel carries when the order went out in parts; empty when it carries everything" });
 
 /** The tracked-order view: where the order is and who is delivering it. */
 export const buyerOrderTrackingSchema = z.object({

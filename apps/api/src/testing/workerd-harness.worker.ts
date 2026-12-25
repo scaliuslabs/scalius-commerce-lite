@@ -164,6 +164,10 @@ async function limitWork(request: Request, env: Env): Promise<Response> {
       const result = await dispatchPendingEvents({ db, targets: API_EVENT_FAN_OUT_TARGETS, limit: count });
       return Response.json({ dispatched: result.dispatched });
     }
+    case "messages": {
+      const { drainNotificationOutbox } = await import("../background/notifications");
+      return Response.json(await drainNotificationOutbox(db, env, { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext, count));
+    }
     case "upload": {
       // As the upload routes: the form, the type check and the hash of the whole file.
       const [{ sniffAdminUploadType }, { sha256Hex }] = await Promise.all([import("@scalius/shared/buyer-uploads"), import("@scalius/shared/hash")]);

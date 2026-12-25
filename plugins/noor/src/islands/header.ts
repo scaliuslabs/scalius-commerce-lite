@@ -1,7 +1,7 @@
 // The header's behaviour: it marks the shell once the page scrolls (the
 // header over a photo turns solid, the sticky one gains its shadow), turns the
-// announcements every five seconds, and keeps the keyboard out of the page
-// behind the open phone menu. The menu itself is a native popover: Escape, a
+// announcements once round, and keeps the keyboard out of the page behind the
+// open phone menu. The menu itself is a native popover: Escape, a
 // press outside and the focus going back to its button are the browser's.
 import { defineIsland } from "@scalius/plugin-sdk/island";
 
@@ -26,13 +26,17 @@ export default defineIsland((element) => {
     if (relatedTarget && !drawer.contains(relatedTarget as Node)) drawer.hidePopover();
   }, { signal });
 
+  // One round, so every announcement is seen and then the page is still. A touch keeps the one it lands on.
   const items = [...element.querySelectorAll<HTMLElement>(".noor-announce > li")];
-  let shown = 0;
+  let turns = 0;
   const timer = items.length > 1 ? setInterval(() => {
-    if (document.hidden || items[shown]!.matches(":hover") || items[shown]!.contains(document.activeElement)) return;
-    shown = (shown + 1) % items.length;
-    items.forEach((item, index) => { item.inert = index !== shown; });
+    const shown = items[turns % items.length]!;
+    if (document.hidden || shown.matches(":hover") || shown.contains(document.activeElement)) return;
+    turns += 1;
+    items.forEach((item, index) => { item.inert = index !== turns % items.length; });
+    if (turns === items.length) clearInterval(timer);
   }, TURN_MS) : undefined;
+  items[0]?.parentElement!.addEventListener("pointerdown", () => clearInterval(timer), { signal });
 
   return () => {
     mounted.abort();

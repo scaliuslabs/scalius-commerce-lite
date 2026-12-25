@@ -19,6 +19,7 @@ import {
     type NotificationSender,
     type RecordNotificationResult,
 } from "./notification-outbox";
+import { resetRetryableNotificationDeliveryReceipts } from "./order-notification-delivery-receipts";
 
 export type OrderNotificationOutboxStatus = NotificationOutboxStatus;
 
@@ -368,24 +369,6 @@ export async function resendTerminalOrderNotificationOutboxById(options: {
             source: "manual_resend",
         },
     });
-}
-
-async function resetRetryableNotificationDeliveryReceipts(
-    db: Database,
-    outboxId: string,
-): Promise<void> {
-    await db
-        .update(notificationDeliveryReceipts)
-        .set({
-            nextAttemptAt: sql`unixepoch()`,
-            claimId: null,
-            claimExpiresAt: null,
-            updatedAt: sql`unixepoch()`,
-        })
-        .where(and(
-            eq(notificationDeliveryReceipts.outboxId, outboxId),
-            inArray(notificationDeliveryReceipts.status, ["pending", "failed"]),
-        ));
 }
 
 function isRetryableOutboxStatus(status: string): boolean {

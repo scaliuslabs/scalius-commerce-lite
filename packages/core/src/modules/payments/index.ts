@@ -189,7 +189,7 @@ export {
   listOrderRefundAttempts,
   summarizeActiveRefundOperation,
 } from "./refund-attempt-visibility";
-export type { RefundAttemptVisibilityRow } from "./refund-attempt-visibility";
+export type { BuyerRefund, RefundAttemptVisibilityRow } from "./refund-attempt-visibility";
 
 // --- Public payment session attempts ---
 export {
@@ -225,4 +225,4 @@ export { reconcileHostedPaymentReturn } from "./hosted-payment-return";
 export type { HostedPaymentReturnResult } from "./hosted-payment-return";
 export type { PaymentSessionAttemptProcessingResult } from "./payment-session-attempts";
 export { createCODTrackingInsertValues, onCashOnDeliveryIncrementMinor, validateCODCollectionDetails } from "./cod";
-export { resolveActiveRefundOperationsForOrders, selectActiveRefundAttemptRowsForOrders } from "./refund-attempt-visibility";
+export { listBuyerRefunds, resolveActiveRefundOperationsForOrders, selectActiveRefundAttemptRowsForOrders } from "./refund-attempt-visibility";

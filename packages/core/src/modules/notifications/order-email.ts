@@ -8,7 +8,7 @@ import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gif
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
-import { orderDeliveryMode, orderSummaryRows, type OrderDeliveryMode } from "@scalius/shared/order-summary-rows";
+import { orderDeliveryMode, orderSummaryRows, refundedOfTotalMinor, type OrderDeliveryMode } from "@scalius/shared/order-summary-rows";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { readerFormat, type ReaderFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 import { presentLineEntry, type LineEntryWords } from "@scalius/shared/line-entry-words";
@@ -21,7 +21,8 @@ import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { formatBdMobile } from "@scalius/shared/phone-input";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { MESSAGE_COPY, requestCopy, type MessageLanguage } from "./message-copy";
-import type { OrderNotificationType } from "./notification-types";
+import { messageFactColumns, overtakenBy } from "./message-truth";
+import type { OrderNotificationType, OvertakingFact } from "./notification-types";
 import {
   orderSummaryRowWords,
   renderEmailTemplate,
@@ -32,6 +33,7 @@ import {
   type NotificationVariableValues,
   type OrderEmailFacts,
 } from "./notification-templates";
+import { rememberNotificationProviderBlocks, selectNotificationProviderBlocks } from "./notification-provider-health";
 import { buyerMessageScope, type BuyerMessageScope, buyerStorefrontLink, resolveStoreIdentity, storeIdentityStatements } from "./store-messages";
 import { notificationsDocument, notificationTemplatesDocument } from "./documents";
 import { messageLineCopyColumns, messageLineWords } from "./line-words";
@@ -57,12 +59,16 @@ export interface OrderMessageInput {
   /** The queued name; the saved order's customer name wins when present. */
   name?: string;
   data?: Record<string, unknown>;
+  /** The outbox row's key: it names the refund a message is about. */
+  dedupeKey?: string;
   storefrontUrl?: string;
 }
 
 /** Everything a customer or staff message can say about one order. */
 export interface OrderMessageContext {
   event: OrderNotificationType;
+  /** What made the message untrue since it was written (message-truth.ts); it is then not sent. */
+  overtaken: OvertakingFact | null;
   /** The buyer's language: the order's presence's, else the store's (`buyerMessageScope`). */
   language: MessageLanguage;
   /** The store's default language: the merchant's own template wording is in it, and staff read it. */
@@ -123,7 +129,8 @@ function recipientLines(order: {
 }
 
 // Read only persisted purchase facts, never today's catalog or an invoice issuance.
-function orderFactStatements(db: Database, orderId: string) {
+function orderFactStatements(db: Database, input: OrderMessageInput) {
+  const { orderId } = input;
   const rows = db.select({ order: {
     customerName: orders.customerName,
     customerPhone: orders.customerPhone,
@@ -168,12 +175,14 @@ function orderFactStatements(db: Database, orderId: string) {
     taxAmountMinor: orders.taxAmountMinor,
     totalAmountMinor: orders.totalAmountMinor,
     returnedMinor: returnedNotChargedMinorSql(),
+    refundedMinor: refundedMinorSql(),
     taxLabel: orders.taxLabel,
     pricesIncludeTax: orders.pricesIncludeTax,
     pickupAddress: orders.pickupAddress,
     pickupHours: orders.pickupHours,
     shippingMethodKind: orders.shippingMethodKind,
     requiresShipping: orders.requiresShipping,
+    ...messageFactColumns(input),
     attributes: orders.attributes,
     // The words of the apps those answers name (`[]` without answers).
     attributeApps: orderAttributeAppsColumn(),
@@ -274,6 +283,7 @@ const CLOSED_STATUSES = new Set(["cancelled", "returned", "refunded", "partially
 function shipmentStatement(db: Database, orderId: string) {
   return db.select({
     id: deliveryShipments.id,
+    status: deliveryShipments.status,
     trackingId: deliveryShipments.trackingId,
     trackingUrl: deliveryShipments.trackingUrl,
     courierName: deliveryShipments.courierName,
@@ -292,6 +302,7 @@ function resolveShipment(shipments: Awaited<ReturnType<typeof shipmentStatement>
   const tracking = trackingId || shipment.trackingId?.trim() || "";
   const url = shipment.trackingUrl?.trim() || "";
   return {
+    status: shipment.status,
     items: readParcelItems(shipment.itemsJson),
     trackingId: tracking,
     courierName: shipment.courierName?.trim() || "",
@@ -367,13 +378,14 @@ export async function readOrderMessageContext(input: OrderMessageInput, db: Data
 export async function findOrderMessageContext(input: OrderMessageInput, db: Database): Promise<OrderMessageContext | null> {
   const queuedTrackingId = String(input.data?.trackingId ?? "").trim();
   const returnItems = returnItemsStatement(db, input.type, input.orderId, String(input.data?.returnId ?? "").trim());
-  const factStatements = orderFactStatements(db, input.orderId);
+  const factStatements = orderFactStatements(db, input);
   const identityStatements = storeIdentityStatements(db);
   const results = await safeBatch(db, [
     ...factStatements,
     ...identityStatements,
-    // The documents every channel of the message reads next: one statement here, none later on a scoped handle.
+    // The documents and the providers' blocks every channel of the message reads next: here, none later on a scoped handle.
     selectSettingsDocuments(db, MESSAGE_DOCUMENTS),
+    selectNotificationProviderBlocks(db),
     ...(returnItems ? [returnItems] : []),
     ...(input.type === "order_shipped" ? [shipmentStatement(db, input.orderId)] : []),
     ...(tellsOfReturn(input.type) ? [refundOwedStatement(db, input.orderId)] : []),
@@ -381,15 +393,17 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const facts = resolveOrderFacts(results.slice(0, factStatements.length) as unknown as OrderFactRows);
   if (!facts) return null;
   const documentsAt = factStatements.length + identityStatements.length;
+  const extrasAt = documentsAt + 2;
   const store = await resolveStoreIdentity(results.slice(factStatements.length, documentsAt), db);
   rememberSettingsDocuments(db, MESSAGE_DOCUMENTS, results[documentsAt] as SettingsDocumentRow[]);
-  const shipmentRows = input.type === "order_shipped" ? results[documentsAt + 1] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
+  rememberNotificationProviderBlocks(db, results[documentsAt + 1] as Awaited<ReturnType<typeof selectNotificationProviderBlocks>>);
+  const shipmentRows = input.type === "order_shipped" ? results[extrasAt] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
   const shipment = shipmentRows ? resolveShipment(shipmentRows, String(input.data?.shipmentId ?? ""), queuedTrackingId) : null;
   const { order, items, lines, discounts, giftCards } = facts;
   const returned = tellsOfReturn(input.type) ? (results.at(-1) as unknown as Awaited<ReturnType<typeof refundOwedStatement>>)[0] : undefined;
   const refundOwed = returned && returned.owedMinor > 0 ? returned : null;
   // What the message is about when that is not the whole order: one parcel of several, or a return's items.
-  const partItems = returnItems ? results[documentsAt + 1] as unknown as ParcelItem[] : shipment?.items ?? [];
+  const partItems = returnItems ? results[extrasAt] as unknown as ParcelItem[] : shipment?.items ?? [];
   // The apps' answers, worded from the installations read with the order (no statement more).
   const appAnswerValues = readCheckoutAttributes(order.attributes);
   const attributeApps = checkoutAttributeAppsFromJson(order.attributeApps);
@@ -459,6 +473,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       discounts,
       giftCards,
       returnedMinor: order.returnedMinor,
+      refundedMinor: refundedOfTotalMinor(order),
     }, orderSummaryRowWords(lang), money) : null;
     // A closed order owes nothing, whatever its balance column says.
     const owes = !["refunded", "partially_refunded", "nothing_due", "paid"].includes(payment.state);
@@ -519,8 +534,9 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
             : null,
           total: money(order.totalAmountMinor),
           returned: rows.returned,
+          refunded: rows.refunded,
           giftCards: rows.giftCards,
-          due: (giftCards.length > 0 || rows.returned) && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
+          due: (giftCards.length > 0 || rows.returned || rows.refunded) && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
         } : null,
         payment,
         recipient: { mode, lines: recipientLines(order, mode, lang, format) },
@@ -537,6 +553,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const takesOnlinePayment = owes && ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some(isOnlinePaymentMethod);
   return {
     event: input.type,
+    overtaken: overtakenBy(input.type, { ...order, parcelStatus: shipment?.status ?? null }),
     language,
     storeLanguage: store.language,
     path: scope.path,

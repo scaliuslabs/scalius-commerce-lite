@@ -128,6 +128,11 @@ export const TRIGGER_OWNED_TABLES: ReadonlySet<string> = new Set([
   "recommendation_order_products",
 ]);
 const TRIGGER_OWNED_COLUMNS: ReadonlySet<string> = new Set([
+  // A facet row's SKU and product are its owner's, written together by the catalogue's own projection
+  // (catalog-projections.ts); a SKU never changes its product. Moved alone, the row would name another product than
+  // the one whose list shows it, and its deletion would advance the wrong key: a store no write path makes.
+  "product_facet_values.product_id",
+  "product_facet_values.variant_id",
   "categories.depth",
   "categories.path",
   // Identity: a trigger refuses every update (product_reviews_identity_immutable);

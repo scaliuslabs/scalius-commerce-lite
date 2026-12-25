@@ -1,0 +1,11 @@
+---
+// What a phone menu's "Dark colours" row shows: the word, which never
+// changes, and a switch that stands on while dark colours show. The button
+// around it carries the state for a screen reader (`aria-pressed`,
+// lib/color-scheme.ts).
+const { label } = Astro.props as { label: string };
+---
+
+<svg viewBox="0 0 24 24" aria-hidden="true" class="size-5 shrink-0 fill-none stroke-current" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.1A8.5 8.5 0 1 1 9.9 3.5a6.6 6.6 0 0 0 10.6 10.6Z" /></svg>
+{label}
+<span aria-hidden="true" class="ms-auto flex h-6 w-11 shrink-0 items-center justify-start rounded-full border-2 border-current p-0.5 dark:justify-end dark:bg-current"><span class="size-4 rounded-full bg-current dark:bg-background"></span></span>

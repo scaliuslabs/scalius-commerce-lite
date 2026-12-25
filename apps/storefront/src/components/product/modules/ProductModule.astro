@@ -19,7 +19,7 @@ const headingId = `${id}-heading`;
   data-product-module={id}
   aria-labelledby={title ? headingId : undefined}
 >
-  {title && <h2 id={headingId} class="mb-4 text-xl font-bold leading-tight text-foreground lg:text-2xl">{title}</h2>}
+  {title && <h2 id={headingId} class="section-heading mb-4 text-foreground">{title}</h2>}
   <slot />
 </section>
 </Container>

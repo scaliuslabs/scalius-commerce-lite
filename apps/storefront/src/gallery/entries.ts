@@ -1003,9 +1003,9 @@ function manyCart(count = 20): string {
  * 99 (`max`); the customer's game cart with its protection offered (`customer`) or taken on two
  * accounts (`customer-protected`), and protected with four more of its games, five lines (`customer-five`). `page: "home"` draws the homepage instead, where the cart drawer opens. With `noor`, the
  * store has Noor installed, so a theme from it draws its header and footer;
- * with `localization`, the store sells in two markets.
+ * with `localization`, the store sells in two markets; with `abroad`, it delivers to the United Kingdom too.
  */
-export function registerPrivatePagesEntry(id: string, theme: StorefrontThemeDocument, state: PrivatePagesState = "base", options: { noor?: boolean; localization?: boolean; terms?: boolean; slowCheckMs?: number; page?: "home" | "sample-checkout" | "sample-receipt" | "sample-account" | GalleryAccountPage } = {}): GalleryEntry {
+export function registerPrivatePagesEntry(id: string, theme: StorefrontThemeDocument, state: PrivatePagesState = "base", options: { noor?: boolean; localization?: boolean; abroad?: boolean; terms?: boolean; slowCheckMs?: number; page?: "home" | "sample-checkout" | "sample-receipt" | "sample-account" | GalleryAccountPage } = {}): GalleryEntry {
   const base = galleryEntry(entryId("app", "buyer-ui"))!;
   // `decide`: the base cart, whose first line asks for a decision and every line sells, so Place order reaches the question.
   const customer = state === "customer" ? "offer" as const : state === "customer-protected" || state === "customer-five" ? "protected" as const : undefined;
@@ -1016,6 +1016,7 @@ export function registerPrivatePagesEntry(id: string, theme: StorefrontThemeDocu
     ...(options.noor ? { noor: "active" as const, menu: "compact" as const } : {}),
     // Two markets, the first in two languages: a public footer offers a country and a language.
     ...(options.localization ? { localization: true } : {}),
+    ...(options.abroad ? { addressApp: true } : {}),
     ...(options.terms ? { requireTerms: true } : {}),
     ...(options.slowCheckMs ? { slowCheckMs: Math.min(options.slowCheckMs, 5000) } : {}),
     ...(state === "lines" || state === "decide" ? { lineStates: true } : {}),

@@ -35,8 +35,9 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
+import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, type ParcelItem, parcelItemsSql, readParcelItems, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -45,7 +46,7 @@ import { customerAddressFromRow } from "../customers";
 import { orderShippingAddressSelection } from "./shipping-address";
 import { orderLineTypesSql, parseOrderLineTypes } from "./line-types";
 import type { OrderShippingAddressFields } from "./types";
-import { listOrderRefundAttempts, summarizeActiveRefundOperation } from "../payments";
+import { type BuyerRefund, listBuyerRefunds, summarizeActiveRefundOperation } from "../payments";
 import { CUSTOMER_REQUEST_ACTION_COPY, getCustomerRequestPolicy } from "../settings";
 import { orderMoneyAmounts, orderMoneySelection } from "./money";
 import {
@@ -147,6 +148,10 @@ export interface CustomerOrderDetailTimelineEvent {
     label: string;
     happenedAt: string | null;
     details?: string | null;
+    /** A refund: how much, and for what. */
+    amount?: number;
+    currency?: string;
+    items?: ParcelItem[];
 }
 
 /** Where an order is, in the buyer's words; never provider or internal states. */
@@ -230,16 +235,7 @@ export interface CustomerOrderTrackingInput {
     statusEvents: Array<{ notificationType: string; createdAt: number | null }>;
     shipments: Array<{ createdAt: string | null; providerName: string | null; courierName: string | null }>;
     payments: Array<{ id: string; status: string; createdAt: string | null; updatedAt: string | null }>;
-    refunds: Array<{
-        id: string;
-        status: string;
-        label: string;
-        message: string;
-        refundedAt: string | null;
-        failedAt: string | null;
-        updatedAt: string | null;
-        createdAt: string | null;
-    }>;
+    refunds: BuyerRefund[];
     requests: Array<{
         id: string;
         type: string;
@@ -313,7 +309,7 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
             : { key: current, label: MILESTONE_COPY[current].label, happenedAt: reachedAt.get(current) ?? null },
     };
 
-    const timeline: CustomerOrderDetailTimelineEvent[] = [...reachedAt].map(([milestone, happenedAt]) => ({
+    let timeline: CustomerOrderDetailTimelineEvent[] = [...reachedAt].map(([milestone, happenedAt]) => ({
         id: `order:${input.order.id}:${milestone}`,
         type: "order" as const,
         status: milestone,
@@ -335,15 +331,8 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
             details: null,
         });
     }
-    for (const refund of input.refunds) {
-        timeline.push({
-            id: `refund:${refund.id}`,
-            type: "refund",
-            status: refund.status,
-            label: refund.label,
-            happenedAt: refund.refundedAt ?? refund.failedAt ?? refund.updatedAt ?? refund.createdAt,
-            details: refund.message,
-        });
+    for (const { id, status, label, happenedAt, amount, currency, items } of input.refunds) {
+        timeline.push({ id: `refund:${id}`, type: "refund", status, label, happenedAt, details: null, amount, currency, items });
     }
     for (const request of input.requests) {
         // A decided request is dated by the decision, an open one by the ask.
@@ -357,6 +346,10 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
             happenedAt: decidedAt ?? request.submittedAt ?? request.createdAt,
             details: request.reason,
         });
+    }
+    // Each refund says what the order's own "Refunded" says, and how much.
+    if (input.refunds.some((refund) => refund.status === "settled")) {
+        timeline = timeline.filter((event) => event.type !== "order" || (event.status !== "refunded" && event.status !== "partially_refunded"));
     }
     timeline.sort((a, b) => (b.happenedAt ?? "").localeCompare(a.happenedAt ?? ""));
     return { progress, timeline };
@@ -904,7 +897,7 @@ export async function getBuyerOrderTracking(
     db: Database,
     order: CustomerOrderTrackingInput["order"],
 ) {
-    const [shipments, payments, statusEvents, refunds, requests] = await Promise.all([
+    const [shipments, payments, statusEvents, { refunds }, requests] = await Promise.all([
         db
             .select({
                 providerName: deliveryProviders.name,
@@ -935,7 +928,7 @@ export async function getBuyerOrderTracking(
             })
             .from(notificationOutbox)
             .where(eq(notificationOutbox.orderId, order.id)),
-        listOrderRefundAttempts(db, order.id, { audience: "customer" }),
+        listBuyerRefunds(db, order.id),
         listOrderSupportRequests(db, order.id),
     ]);
 
@@ -987,7 +980,7 @@ export async function getCustomerOrderDetailForOrder(
 ) {
     const orderId = order.id;
 
-    const [batchedRows, refundAttemptViews, supportRequestRows, customerRequestPolicy] = await Promise.all([
+    const [batchedRows, { attempts: refundAttemptViews, refunds }, supportRequestRows, customerRequestPolicy] = await Promise.all([
         db.batch([
         db
             .select(buildCustomerOrderItemDetailProjection())
@@ -1069,7 +1062,7 @@ export async function getCustomerOrderDetailForOrder(
             .from(notificationOutbox)
             .where(eq(notificationOutbox.orderId, orderId)),
         ] as Parameters<Database["batch"]>[0]),
-        listOrderRefundAttempts(db, orderId, { audience: "customer" }),
+        listBuyerRefunds(db, orderId),
         listOrderSupportRequests(db, orderId),
         getCustomerRequestPolicy(db),
     ]);
@@ -1263,7 +1256,7 @@ export async function getCustomerOrderDetailForOrder(
         statusEvents,
         shipments: formattedShipments,
         payments: formattedPayments,
-        refunds: refundAttemptViews,
+        refunds,
         requests: supportRequests,
     });
 
@@ -1277,6 +1270,7 @@ export async function getCustomerOrderDetailForOrder(
             ...orderMoneyAmounts(order),
             balanceDue: amount(getCustomerVisibleBalanceDueMinor(order)),
             returnedNotCharged: amount(order.returnedMinor),
+            refundedAmount: amount(refundedOfTotalMinor(order)),
             currencyCode: order.currencyCode,
             currencyDecimalPlaces: order.currencyDecimalPlaces,
             subtotalAmountMinor: order.subtotalAmountMinor,

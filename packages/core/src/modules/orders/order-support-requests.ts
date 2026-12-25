@@ -580,13 +580,13 @@ export async function buildOrderSupportRequestState(
       .where(eq(deliveryShipments.orderId, order.id))
       .limit(1),
     listOrderSupportRequests(db, order.id),
-    listOrderRefundAttempts(db, order.id, { audience: "customer" }),
+    listOrderRefundAttempts(db, order.id),
     customerRequestsDocument.readDetailed(db),
     // Lines are read only once a return can be asked for (a delivered order).
     RETURN_REQUEST_STATUSES.has(order.status) ? readReturnableOrderLines(db, order.id) : Promise.resolve([]),
   ]);
   const { value: policy, revision: policyRevision, invalid: policyInvalid } = policyDocument;
-  const activeRefundOperation = summarizeActiveRefundOperation(refundAttemptViews, "customer");
+  const activeRefundOperation = summarizeActiveRefundOperation(refundAttemptViews, "admin");
   const activeRequestTypes = getActiveSupportRequestTypes(supportRequests);
   const baseActions = getCustomerOrderSupportRequestActions(order, {
     hasShipment: shipmentRows.length > 0,

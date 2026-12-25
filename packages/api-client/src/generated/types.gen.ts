@@ -5108,6 +5108,10 @@ export type PaymentLinkOrder = {
      * What the items that came back before they were paid for were worth: no part of what the buyer pays.
      */
     returnedNotCharged: number;
+    /**
+     * Of the total, what refunds gave back: `paid`, `balanceDue`, `returnedNotCharged` and this make the total.
+     */
+    refunded: number;
     items: Array<{
         productName: string | null;
         variantLabel: string | null;
@@ -19069,6 +19073,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                  * What the items that came back before they were paid for were worth: no part of what the buyer pays.
                  */
                 returnedNotCharged: number;
+                /**
+                 * Of the total, what refunds gave back: `paidAmount`, `balanceDue`, `returnedNotCharged` and this make the total.
+                 */
+                refundedAmount: number;
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
@@ -19357,6 +19365,19 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 label: string;
                 happenedAt: NullableTimestamp;
                 details?: string | null;
+                /**
+                 * A refund's amount, in `currency`
+                 */
+                amount?: number;
+                currency?: string;
+                /**
+                 * What a refund is for; empty for money given for no item
+                 */
+                items?: Array<{
+                    name: string | null;
+                    variantLabel: string | null;
+                    quantity: number;
+                }>;
             }>;
             discounts: Array<{
                 /**
@@ -27160,6 +27181,10 @@ export type PostApiV1OrdersLookupStatusResponses = {
                  * What the items that came back before they were paid for were worth: no part of what the buyer pays.
                  */
                 returnedNotCharged: number;
+                /**
+                 * Of the total, what refunds gave back: `paid`, `balanceDue`, `returnedNotCharged` and this make the total.
+                 */
+                refunded: number;
                 items: Array<{
                     productName: string | null;
                     variantLabel: string | null;
@@ -27191,6 +27216,19 @@ export type PostApiV1OrdersLookupStatusResponses = {
                         label: string;
                         happenedAt: NullableTimestamp;
                         details?: string | null;
+                        /**
+                         * A refund's amount, in `currency`
+                         */
+                        amount?: number;
+                        currency?: string;
+                        /**
+                         * What a refund is for; empty for money given for no item
+                         */
+                        items?: Array<{
+                            name: string | null;
+                            variantLabel: string | null;
+                            quantity: number;
+                        }>;
                     }>;
                     shipments: Array<{
                         /**
@@ -28430,6 +28468,19 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         label: string;
                         happenedAt: NullableTimestamp;
                         details?: string | null;
+                        /**
+                         * A refund's amount, in `currency`
+                         */
+                        amount?: number;
+                        currency?: string;
+                        /**
+                         * What a refund is for; empty for money given for no item
+                         */
+                        items?: Array<{
+                            name: string | null;
+                            variantLabel: string | null;
+                            quantity: number;
+                        }>;
                     }>;
                     shipments: Array<{
                         /**
@@ -28466,6 +28517,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                  * What the items that came back before they were paid for were worth: no part of what the buyer pays.
                  */
                 returnedNotCharged: number;
+                /**
+                 * Of the total, what refunds gave back: `paidAmount`, `balanceDue`, `returnedNotCharged` and this make the total.
+                 */
+                refundedAmount: number;
                 paymentTerms: {
                     kind: 'net';
                     days: number;
@@ -76077,7 +76132,7 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownResponse 
 export type PostApiV1AdminOrdersByIdRefundData = {
     body: {
         /**
-         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid, or exactly the order's refundDue.
+         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it.
          */
         amountMinor: number;
         reason?: string;

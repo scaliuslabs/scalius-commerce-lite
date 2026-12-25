@@ -1,11 +1,12 @@
-import type { Database } from "@scalius/database/client";
+import { safeBatch, type Database } from "@scalius/database/client";
 import { notificationDeliveryReceipts, type NotificationReceiptStatus } from "@scalius/database/schema";
-import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, is, lte, or, SQL, sql } from "drizzle-orm";
 import {
   type NotificationSubjectType,
   type OutboxNotificationType,
 } from "./notification-types";
 import { sha256Hex, sha256HexSync } from "@scalius/shared/hash";
+import { insertSelectColumns } from "../../utils/json-row-set";
 
 export type OrderNotificationDeliveryChannel = "email" | "sms" | "whatsapp" | "push";
 
@@ -328,23 +329,52 @@ export async function returnOrderNotificationDeliveryReceipt(
     ));
 }
 
-/** Ends one row's targets on `channel` that were still to be sent; answers how many there were. */
-export async function skipOpenOrderNotificationDeliveryReceipts(
+/**
+ * Ends a message on these channels where it did not go: its open targets are
+ * skipped with the reason, and a channel nothing was tried on gets one skipped
+ * record. What a provider took keeps its record.
+ */
+export async function skipUnsentNotificationDeliveries(
   db: Database,
-  outboxId: string,
-  channel: string,
+  message: Pick<OrderNotificationDeliveryTargetInput, "outboxId" | "orderId" | "subjectType" | "subjectId" | "notificationType">,
+  channels: readonly OrderNotificationDeliveryChannel[],
   reason: string,
-): Promise<number> {
-  const rows = await db
+): Promise<void> {
+  const skipped = { status: "skipped" as const, providerStatus: reason, lastError: reason, claimId: null, claimExpiresAt: null, skippedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` };
+  const targets = await Promise.all(channels.map((channel) => createOrderNotificationDeliveryTarget({
+    ...message, channel, provider: channel, recipient: `not-sent:${message.outboxId}`, recipientMasked: "not-sent",
+  })));
+  const records = targets.map((target) => {
+    const given = Object.fromEntries(Object.entries({ ...newReceiptValues(target), ...skipped }).map(([key, value]) => [key, is(value, SQL) ? value : sql`${value}`]));
+    return db.insert(notificationDeliveryReceipts)
+      .select(sql`SELECT ${insertSelectColumns(notificationDeliveryReceipts, given)} WHERE NOT EXISTS (
+        SELECT 1 FROM ${notificationDeliveryReceipts} AS tried WHERE tried.outbox_id = ${message.outboxId} AND tried.channel = ${target.channel})`)
+      .onConflictDoNothing();
+  });
+  await safeBatch(db, [
+    db.update(notificationDeliveryReceipts).set(skipped).where(and(
+      eq(notificationDeliveryReceipts.outboxId, message.outboxId),
+      inArray(notificationDeliveryReceipts.channel, [...channels]),
+      inArray(notificationDeliveryReceipts.status, ["pending", "failed"]),
+    )),
+    ...records,
+  ]);
+}
+
+/** Lets every target of a row that failed be tried again now. */
+export function resetRetryableNotificationDeliveryReceipts(db: Database, outboxId: string) {
+  return db
     .update(notificationDeliveryReceipts)
-    .set({ status: "skipped", providerStatus: reason, lastError: reason, claimId: null, claimExpiresAt: null, skippedAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
+    .set({
+      nextAttemptAt: sql`unixepoch()`,
+      claimId: null,
+      claimExpiresAt: null,
+      updatedAt: sql`unixepoch()`,
+    })
     .where(and(
       eq(notificationDeliveryReceipts.outboxId, outboxId),
-      sql`${notificationDeliveryReceipts.channel} = ${channel}`,
       inArray(notificationDeliveryReceipts.status, ["pending", "failed"]),
-    ))
-    .returning({ id: notificationDeliveryReceipts.id });
-  return rows.length;
+    ));
 }
 
 /** The state of a target a provider already took or that was skipped, else null. */

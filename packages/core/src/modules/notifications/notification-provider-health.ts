@@ -1,7 +1,7 @@
 import type { Database } from "@scalius/database/client";
 import { safeBatch } from "@scalius/database/client";
 import { settings } from "@scalius/database/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
@@ -35,20 +35,30 @@ export async function getNotificationProviderBlock(
     return (await readMarker(db, options))?.block ?? null;
 }
 
-function readMarker(
+/** Every block that stands, for a batch the caller already makes (`rememberNotificationProviderBlocks`). */
+export const selectNotificationProviderBlocks = (db: Database) =>
+    // The table's index leads by key, so the keys are one range, `email:…` to `whatsapp:…`: a category alone would read every setting.
+    db.select({ key: settings.key, value: settings.value }).from(settings)
+        .where(and(gte(settings.key, "email"), lt(settings.key, "x"), eq(settings.category, PROVIDER_HEALTH_CATEGORY)));
+
+type StoredBlocks = Awaited<ReturnType<typeof selectNotificationProviderBlocks>>;
+const BLOCKS_READ = "notification-provider-health";
+
+/** Keeps the blocks a caller read in its own batch for a scoped handle's later sends. */
+export function rememberNotificationProviderBlocks(db: Database, rows: StoredBlocks): void {
+    forgetScopedRead(db, BLOCKS_READ);
+    void readOnce(db, BLOCKS_READ, async () => rows);
+}
+
+async function readMarker(
   db: Database,
   options: { channel: NotificationProviderHealthChannel; provider: string },
 ): Promise<{ block: NotificationProviderBlock; stored: string } | null> {
-    // A dispatch asks once per provider; a block it records or clears drops the answer.
-    return readOnce(db, providerHealthReadKey(options.channel, options.provider), async () => {
-        const [row] = await db
-            .select({ value: settings.value })
-            .from(settings)
-            .where(blockRow(options))
-            .limit(1);
-        const block = row ? parseProviderBlock(row.value) : null;
-        return block ? { block, stored: row!.value } : null;
-    });
+    // A dispatch asks once for all its channels; a block it records or clears drops the answer.
+    const rows = await readOnce(db, BLOCKS_READ, async () => selectNotificationProviderBlocks(db));
+    const row = rows.find(({ key }) => key === providerHealthKey(options.channel, options.provider));
+    const block = row ? parseProviderBlock(row.value) : null;
+    return block ? { block, stored: row!.value } : null;
 }
 
 /**
@@ -102,13 +112,13 @@ export async function takeNotificationProviderBlockNotice(
         .set({ value: JSON.stringify({ ...marker.block, noticedAt: Math.floor(Date.now() / 1000) }), updatedAt: sql`unixepoch()` })
         .where(and(blockRow(options), eq(settings.value, marker.stored)))
         .returning({ id: settings.id });
-    forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
+    forgetScopedRead(db, BLOCKS_READ);
     return taken.length > 0 ? marker.block : null;
 }
 
 /** Every block that stands (the sweep of waiting messages). */
 export async function listNotificationProviderBlocks(db: Database): Promise<NotificationProviderBlock[]> {
-    const rows = await db.select({ value: settings.value }).from(settings).where(eq(settings.category, PROVIDER_HEALTH_CATEGORY));
+    const rows = await selectNotificationProviderBlocks(db);
     return rows.flatMap((row) => parseProviderBlock(row.value) ?? []);
 }
 
@@ -116,10 +126,6 @@ const blockRow = (options: { channel: NotificationProviderHealthChannel; provide
     eq(settings.category, PROVIDER_HEALTH_CATEGORY),
     eq(settings.key, providerHealthKey(options.channel, options.provider)),
 );
-
-function providerHealthReadKey(channel: NotificationProviderHealthChannel, provider: string): string {
-    return `notification-provider-health:${providerHealthKey(channel, provider)}`;
-}
 
 export async function markNotificationProviderBlocked(
   db: Database,
@@ -153,7 +159,7 @@ export async function markNotificationProviderBlocked(
             target: [settings.key, settings.category],
             set: { value: JSON.stringify(value), updatedAt: sql`unixepoch()` },
         });
-    forgetScopedRead(db, providerHealthReadKey(value.channel, value.provider));
+    forgetScopedRead(db, BLOCKS_READ);
 }
 
 export async function clearNotificationProviderBlocks(
@@ -164,7 +170,7 @@ export async function clearNotificationProviderBlocks(
   },
 ): Promise<void> {
     await safeBatch(db, buildClearNotificationProviderBlocksStatements(db, options));
-    if (options.provider) forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
+    forgetScopedRead(db, BLOCKS_READ);
 }
 
 /** The statement that ends a channel's blocks (a settings save runs it in its batch); the next drain sends what waited (`sweepHeldNotifications`). */

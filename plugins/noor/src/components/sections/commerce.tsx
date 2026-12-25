@@ -18,7 +18,8 @@ import {
   type StorefrontProductCard,
 } from "@scalius/plugin-sdk/storefront";
 import { Icon } from "../icons";
-import { Button, Empty, Products, Rail, Section, SectionHead, Stars, cardActionWords, choice, cx, digits, zeroDigit, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
+import { Button, Empty, Rail, Section, SectionHead, Stars, choice, cx, digits, zeroDigit, ratingLabel, ratingValue, reviewCount, saleBadge, text, type Context } from "../ui";
+import { Products, actionWords } from "../card";
 
 // ── Products with tabs ───────────────────────────────────────────────────
 
@@ -47,8 +48,7 @@ export function ProductShowcase({ settings, context, instanceId }: SectionProps<
   const heading = text(settings.heading);
   // Only the first tab shows before a choice; the other tabs stay lazy.
   const list = (products: StorefrontProductCard[], first: boolean) => (
-    <Products products={products} context={context} layout={layout} columns={settings.columns} label={heading}
-      card={settings.eager === true && first ? { eager: true } : undefined} />
+    <Products products={products} context={context} row={layout === "row"} columns={settings.columns} label={heading} eager={settings.eager === true && first} />
   );
   return (
     <Section name="showcase" tone={settings.tone} space={settings.spacing}>
@@ -117,7 +117,7 @@ export function FeaturedProduct({ settings, context }: SectionProps<FeaturedSett
             {product.soldOut
               ? <span class="noor-badge is-muted is-inline">{t(context, { en: "Sold out", bn: "স্টক শেষ" })}</span>
               : <a class="noor-btn is-solid is-large" {...quickAdd(product)}>
-                <span {...editable(context, "button")}>{text(settings.button) ?? cardActionWords(product, context)}</span>
+                <span {...editable(context, "button")}>{text(settings.button) ?? actionWords(product, context)}</span>
               </a>}
             <a class="noor-more" href={product.url}>{t(context, { en: "View details", bn: "বিস্তারিত দেখুন" })}<Icon name="arrow" size={16} /></a>
           </div>
@@ -176,7 +176,7 @@ export function ShopTheLook({ settings, context }: SectionProps<LookSettings>) {
         <div class="noor-split-copy noor-look-side">
           <SectionHead eyebrow={text(settings.eyebrow)} heading={text(settings.heading)} body={text(settings.text)} context={context} />
           {settings.products.length > 0 ? (
-            <Products products={settings.products} context={context} columns={2} card={{ action: "icon", sizes: "(min-width: 768px) 22vw, 46vw" }} />
+            <Products products={settings.products} context={context} columns={2} look={{ action: "icon", sizes: "(min-width: 768px) 22vw, 46vw" }} />
           ) : null}
         </div>
       </div>

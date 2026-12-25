@@ -12,7 +12,8 @@ import { createRoute } from "../../openapi/route";
 import { eq } from "drizzle-orm";
 import { media, orderItems, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
-import { buyerLineNames, foldBuyerOrderLines, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
+import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
+import { buyerLineNames, foldBuyerOrderLines, refundedMinorSql, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
 import { isPayLinkToken, orderLineTypesSql, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
@@ -47,6 +48,7 @@ const payOrderSchema = z.object({
   paid: z.number(),
   balanceDue: z.number(),
   returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
+  refunded: z.number().openapi({ description: "Of the total, what refunds gave back: `paid`, `balanceDue`, `returnedNotCharged` and this make the total." }),
   items: z.array(z.object({
     productName: z.string().nullable(),
     variantLabel: z.string().nullable(),
@@ -136,6 +138,7 @@ app.openapi(createRoute({
       deletedAt: orders.deletedAt,
       lineTypes: orderLineTypesSql(),
       returnedMinor: returnedNotChargedMinorSql(),
+      refundedMinor: refundedMinorSql(),
       ...orderMoneySelection(orders),
     }).from(orders).where(eq(orders.id, orderId)).get(),
     db.select({
@@ -176,6 +179,7 @@ app.openapi(createRoute({
       paid: money.paidAmount,
       balanceDue: money.balanceDue,
       returnedNotCharged: fromMinor(order.returnedMinor, places),
+      refunded: fromMinor(refundedOfTotalMinor(order), places),
       // A kit's item split into two lines is one row.
       items: foldBuyerOrderLines(items).map((item) => ({
         productName: item.productName,

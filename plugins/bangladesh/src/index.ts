@@ -323,6 +323,7 @@ export const manifest = {
     // The place import (dashboard.delivery_locations.import): it adds and updates places, never deletes.
     feature("places", {
       recommended: true,
+      deliveryPlaces: ["BD"],
       scopes: ["write_places"],
       routes: { admin: ["places", "load-places"] },
       admin: ["places"],

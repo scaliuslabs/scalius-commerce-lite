@@ -10,6 +10,8 @@ export {
   holdNotificationOutbox,
   createNotificationOutboxInsertValues,
   listDueNotificationOutbox,
+  listEarlierNotifications,
+  tryNotificationNow,
   notificationOutboxDueProbes,
   markNotificationOutboxDeadLettered,
   markNotificationOutboxProcessingFailed,
@@ -95,6 +97,7 @@ export {
   pausedDelivery,
   recordSkippedDelivery,
   type OrderNotificationDispatchResult,
+  type WaitsOn,
 } from "./notifications.service";
 export { buyerLanguage, buyerLocaleSql, latestOrderPresenceSql } from "./buyer-language";
 export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, readStoreNameAndLanguage, withRunStoreIdentity, type BuyerMessageScope } from "./store-messages";
@@ -119,7 +122,7 @@ export type {
   ConversationNotificationResult,
 } from "./conversation-notifications";
 export { sendAdminPush, sendAdminPushNotice, resolveDashboardLink, type AdminPushSpec } from "./notifications.service";
-export { HELD_NOTIFICATION_MAX_DAYS, heldNotificationVerdict, recordHeldNotificationNotSent, sweepHeldNotifications } from "./held-notifications";
+export { HELD_NOTIFICATION_MAX_DAYS, heldTooLong, recordHeldTooLong, sweepHeldNotifications } from "./held-notifications";
 export { sendAdPurchasesHeldNotice, sendOldRateNotice, sendAgentApprovalWaitingNotice, sendAgentRefreshTokenReusedNotice, sendChannelBlockedNotice, sendGoodsNotSentNotice, sendPaymentCallbacksRefusedNotice, sendWebhookDisabledNotice } from "./system-notices";
 export {
   NOTHING_TO_SEND,

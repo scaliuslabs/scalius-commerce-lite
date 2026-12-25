@@ -11,10 +11,12 @@ interface Props {
   features?: boolean;
   /** False when an app skin of the product page draws the description itself. */
   description?: boolean;
+  /** Below the fold the details are a part of the page like the others: their heading is a section heading. */
+  section?: boolean;
 }
 
 // The warranty has one home: the buy box's warranty row (WarrantyRow.astro).
-const { product, features: showFeatures = true, description: showDescription = true } = Astro.props;
+const { product, features: showFeatures = true, description: showDescription = true, section = false } = Astro.props;
 const features = showFeatures ? (product.features ?? []) : [];
 const description = showDescription ? product.description : null;
 
@@ -43,7 +45,7 @@ const tabbed = tabs.length > 1;
       class="mt-1.5 border-t border-border pt-1.5 lg:mt-2 lg:pt-2"
     >
       <div class="product-details-tabs" data-product-details-tabs>
-        {!tabbed && <h2 id="details-tab-description" class="mb-2 mt-2 text-base font-semibold text-foreground">{tabs[0]!.label}</h2>}
+        {!tabbed && <h2 id="details-tab-description" class:list={["text-foreground", section ? "section-heading mb-4" : "mb-2 mt-2 text-base font-semibold"]}>{tabs[0]!.label}</h2>}
         {tabbed && <div
           class="product-details-tab-rail sticky z-[var(--scalius-z-content-bar,40)] flex border-b border-border bg-background"
           data-tab-rail

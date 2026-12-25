@@ -74,6 +74,7 @@ const scriptCopy = JSON.stringify({
   <Container>
   <section
     id="reviews"
+    data-product-module="reviews"
     class="product-reviews py-6 lg:py-10"
     aria-labelledby="reviews-heading"
     data-product-reviews={hasReviews ? "" : undefined}
@@ -84,7 +85,7 @@ const scriptCopy = JSON.stringify({
     data-review-cursor={reviews?.nextCursor ?? ""}
   >
     <div class="product-reviews-head" data-review-cta>
-      <h2 id="reviews-heading" class="product-reviews-heading">{copy.reviewsTitleText}</h2>
+      <h2 id="reviews-heading" class="section-heading text-foreground">{copy.reviewsTitleText}</h2>
       <a href="/account/reviews" class="product-reviews-write" data-review-cta-link>{copy.reviewsWriteCtaText}</a>
       <p class="product-reviews-cta-note" data-review-cta-note hidden></p>
       {/* The form's words as JSON text: an attribute would escape every quote. */}

@@ -356,10 +356,6 @@ a.product-reviews-bar:hover .product-reviews-bar-track,
   margin-bottom: 1rem;
 }
 
-.product-reviews-head .product-reviews-heading {
-  margin-bottom: 0;
-}
-
 .product-reviews-write {
   display: inline-flex;
   align-items: center;

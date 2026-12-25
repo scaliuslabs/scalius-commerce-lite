@@ -4,8 +4,6 @@
 import { z } from "@hono/zod-openapi";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { getStaffGiftCardSummary, prepareGiftCardAdjustment, type GiftCardAdjustmentInput } from "@scalius/core/modules/gift-cards";
-import { readStoreCurrency } from "@scalius/core/modules/markets";
-import { priceIncrementForCurrency } from "@scalius/core/modules/settings";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { isWholeUnitIncrement } from "@scalius/shared/currency-policy";
 import { isIncrementMultipleMinor, priceIncrementMessage, toMinor } from "@scalius/shared/money";
@@ -47,7 +45,7 @@ export const giftCardSummarySchema = z.object({
   version: z.number().int(),
 }).openapi("AdminGiftCardSummary");
 
-/** A staff-entered amount, on the store's price increment (a BDT store's default: whole taka). */
+/** A staff-entered amount, on `priceIncrementMinor` (the store's own for a card it issues: whole taka in a BDT store by default). */
 export function amountToMinor(amount: number, currencyCode: string, priceIncrementMinor: number, label: string): number {
   // An adjustment may take balance off; toMinor reads amounts, never signs.
   const minor = Math.sign(amount) * toMinor(Math.abs(amount), getDecimalPlaces(currencyCode));
@@ -111,8 +109,9 @@ export const GIFT_CARD_ADJUST = defineOperation({
   input: async (c, db, { param, json, header }: { param: { giftCardId: string }; json: z.infer<typeof adjustBody>; header: { "idempotency-key"?: string } }): Promise<GiftCardAdjustmentInput> => {
     const { giftCardId } = param;
     const requestKey = await requiredRequestKey(c, "dashboard.gift_cards.adjust", header["idempotency-key"], json.requestKey, "requestKey");
-    const [card, store] = await Promise.all([getStaffGiftCardSummary(db, giftCardId), readStoreCurrency(db)]);
-    const amountMinor = amountToMinor(json.amount, card.currencyCode, priceIncrementForCurrency(store, card.currencyCode), "The adjustment");
+    const card = await getStaffGiftCardSummary(db, giftCardId);
+    // A refund as store credit leaves ৳93.50 on a card: it can be taken off again.
+    const amountMinor = amountToMinor(json.amount, card.currencyCode, 1, "The adjustment");
     return { giftCardId, amountMinor, reason: json.reason, requestKey, actorUserId: staffId(c), appId: requestAppId(c) };
   },
   prepare: (_c, db, input) => prepareGiftCardAdjustment(db, input),

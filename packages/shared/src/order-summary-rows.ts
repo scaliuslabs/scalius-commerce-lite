@@ -23,10 +23,23 @@ export interface OrderSummaryRowWords {
   /** "Gift card •••• 7K2Q", from the masked card. */
   giftCard: (card: string) => string;
   returned: string;
+  refunded: string;
 }
 
 /** The `returned` row's words, the same on every page, document and message. */
 export const RETURNED_NOT_CHARGED_TEXT = { en: "Returned items, not charged", bn: "ফেরত আসা পণ্য, দাম ধরা হয়নি" } as const;
+/** The `refunded` row's, likewise. */
+export const REFUNDED_TEXT = { en: "Refunded", bn: "রিফান্ড করা হয়েছে" } as const;
+
+/**
+ * How much of an order's total refunds gave back: the total is what was paid,
+ * is due, was never charged for, and this. Money paid beyond the total is no
+ * part of it, and a deposit given back that is owed again is due.
+ */
+export function refundedOfTotalMinor(order: { totalAmountMinor: number; paidAmountMinor: number; balanceDueMinor: number; returnedMinor: number; refundedMinor: number }): number {
+  const accountedMinor = order.paidAmountMinor + order.balanceDueMinor + order.returnedMinor;
+  return Math.max(0, Math.min(order.refundedMinor, order.totalAmountMinor - accountedMinor));
+}
 
 export interface OrderSummaryRowFacts {
   mode: OrderDeliveryMode;
@@ -44,6 +57,8 @@ export interface OrderSummaryRowFacts {
   giftCards: ReadonlyArray<{ last4: string; amountMinor: number }>;
   /** Items that came back before they were paid for: no part of what the buyer pays. */
   returnedMinor: number;
+  /** Of the total, what refunds gave back (`refundedOfTotalMinor`). */
+  refundedMinor: number;
 }
 
 export interface OrderSummaryRow {
@@ -64,6 +79,8 @@ interface OrderSummaryRows {
   giftCards: OrderSummaryRow[];
   /** Right after the total, which keeps what was ordered. */
   returned: OrderSummaryRow | null;
+  /** Right after it. */
+  refunded: OrderSummaryRow | null;
 }
 
 export function orderSummaryRows(
@@ -88,6 +105,7 @@ export function orderSummaryRows(
     ],
     giftCards: facts.giftCards.map((card) => plain(words.giftCard(`•••• ${card.last4}`), `−${money(card.amountMinor)}`)),
     returned: facts.returnedMinor > 0 ? plain(words.returned, `−${money(facts.returnedMinor)}`) : null,
+    refunded: facts.refundedMinor > 0 ? plain(words.refunded, `−${money(facts.refundedMinor)}`) : null,
   };
 }
 

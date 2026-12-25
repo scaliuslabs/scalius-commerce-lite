@@ -17,6 +17,7 @@ export function placedOrderRows(
     shippingMethodName?: string | null;
     shippingMethodBaseAmountMinor?: number | null;
     returnedNotCharged?: number;
+    refundedAmount?: number;
   },
   /** Discounts and gift cards come in major units; `money` takes the order's minor units. */
   saved: Pick<OrderSummaryRowFacts, "shippingMinor" | "discountMinor"> & {
@@ -42,6 +43,7 @@ export function placedOrderRows(
     })),
     giftCards: readReceiptGiftCardTenders(order).map((card) => ({ last4: card.last4, amountMinor: minor(card.amount) })),
     returnedMinor: minor(order.returnedNotCharged ?? 0),
+    refundedMinor: minor(order.refundedAmount ?? 0),
   }, {
     discount: copy.discountText,
     delivery: copy.orderReceiptDeliveryText,
@@ -50,5 +52,6 @@ export function placedOrderRows(
     free: copy.freeText,
     giftCard: (card) => checkoutText(giftCardCheckoutCopy(copy).giftCardLineText, { card }),
     returned: accountCopy().order.returnedNotCharged,
+    refunded: accountCopy().order.refunded,
   }, money);
 }
