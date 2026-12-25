@@ -6,7 +6,7 @@
 // currency, tax in and on top of the price, shipping discounts, gift cards
 // sold and spent, deleted products, merged and deleted customers, edited lines
 // and days sealed in between.
-import { deriveOrderPaymentState } from "../../payments";
+import { deriveOrderPaymentState, notForgivenOf } from "../../payments";
 const DAY = 86_400;
 
 export interface HistoryStore {
@@ -109,6 +109,8 @@ interface Placed {
   /** Received (a payment set aside is not), given back, and taken by a bank. */
   paid: number;
   given: number;
+  /** The part of it that is owed again (payment-state.ts). */
+  notForgiven: number;
   disputed: number;
   lines: Array<{ id: string; quantity: number; accepted: number }>;
   /** Gift card lines not refunded yet. */
@@ -210,7 +212,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     }
     if (method === "cod") await store.run(insert("cod_tracking", { id: `cod_${orderId}`, order_id: orderId, cod_status: "pending" }));
     else await store.run(insert("order_payments", { id: `pay_${orderId}`, order_id: orderId, amount_minor: paid || total, currency, payment_method: method, payment_type: "full", status: paid ? "succeeded" : "pending", created_at: at, updated_at: at }));
-    placed.push({ id: orderId, at, total, method, currency, status, paid, given: 0, disputed: 0, lines: lines.filter((line) => !line.card).map((line) => ({ id: line.id, quantity: line.quantity, accepted: 0 })), cards: lines.filter((line) => line.card).map((line) => ({ id: line.id, quantity: line.quantity, paid: line.subtotal })) });
+    placed.push({ id: orderId, at, total, method, currency, status, paid, given: 0, notForgiven: 0, disputed: 0, lines: lines.filter((line) => !line.card).map((line) => ({ id: line.id, quantity: line.quantity, accepted: 0 })), cards: lines.filter((line) => line.card).map((line) => ({ id: line.id, quantity: line.quantity, paid: line.subtotal })) });
     // A shopper's checkouts left behind first, sometimes two before one order.
     if (dice.chance(0.3)) {
       for (let n = dice.int(1, 2); n > 0; n -= 1) {
@@ -226,11 +228,10 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     order.status = status;
     await store.run(`UPDATE orders SET status = ${q(status)} WHERE id = ${q(order.id)}`);
   };
+  const ledgerOf = (order: Placed) => ({ receivedMinor: order.paid, returnedMinor: order.given, notForgivenMinor: order.notForgiven, withdrawnMinor: order.disputed });
   /** The money of its row, as every writer keeps it. */
   const setPaid = (order: Placed) => {
-    const money = deriveOrderPaymentState({
-      totalAmountMinor: order.total, deferred: order.method === "manual", ledger: { receivedMinor: order.paid, returnedMinor: order.given, withdrawnMinor: order.disputed },
-    });
+    const money = deriveOrderPaymentState({ totalAmountMinor: order.total, ledger: ledgerOf(order) });
     return store.run(`UPDATE orders SET paid_amount_minor = ${money.paidAmountMinor}, disputed_minor = ${money.disputedMinor}, balance_due_minor = ${money.balanceDueMinor}, payment_status = ${q(money.paymentStatus)} WHERE id = ${q(order.id)}`);
   };
 
@@ -306,6 +307,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       if (outcome === "pending") return;
       await store.run(`UPDATE order_payments SET status = '${outcome}' WHERE id = ${q(key)}`);
       if (outcome === "failed") return;
+      order.notForgiven += notForgivenOf({ amountMinor: amount, totalAmountMinor: order.total, ledger: ledgerOf(order), closes: amount === left && !(order.method === "manual" && order.paid < order.total), forgives: false });
       order.given += amount;
       await setPaid(order);
       if (order.given === order.paid && order.status !== "cancelled" && dice.chance(0.8)) await setStatus(order, "refunded");
