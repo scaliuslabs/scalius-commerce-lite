@@ -362,8 +362,8 @@ export async function sendNotifications(db: Db, env: Env, outboxIds: readonly st
 }
 
 /** The scheduled drain: every due row, within the store's limit. */
-export async function drainNotificationOutbox(db: Db, env: Env): Promise<{ scanned: number }> {
-  const due = await listDueNotificationOutbox(db, storeLimits().background.notificationsPerDrain);
+export async function drainNotificationOutbox(db: Db, env: Env, limit = storeLimits().background.notificationsPerDrain): Promise<{ scanned: number }> {
+  const due = await listDueNotificationOutbox(db, limit);
   await sendNotifications(db, env, due);
   return { scanned: due.length };
 }

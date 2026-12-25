@@ -882,16 +882,12 @@ export function fitsInRun(calls: RunCalls, facts: Facts = storeFacts()): boolean
   return calls.database <= facts.dbCallsPerRun && calls.outside <= facts.outsideCallsPerRun;
 }
 
-/** The most calls the work these limits bound makes, at this store's values. */
-export function limitCalls(names: readonly string[]): RunCalls {
-  const total: RunCalls = { database: 0, outside: 0 };
-  for (const [name, spec] of namedLimits()) {
-    if (!names.includes(name) || isChoice(spec)) continue;
-    const value = name.split(".").reduce<unknown>((group, key) => (group as Record<string, unknown>)[key], storeLimits()) as number;
-    total.database += (spec.costs.dbCallsPerRun?.[1] ?? 0) * value;
-    total.outside += (spec.costs.outsideCallsPerRun?.[1] ?? 0) * value;
-  }
-  return total;
+/** This store's value of a limit, and the calls one unit of it makes. */
+export function limitCost(name: string): { value: number; each: RunCalls } {
+  const spec = namedLimits().find(([known]) => known === name)?.[1];
+  if (!spec || isChoice(spec)) throw new Error(`${name} is not a limit with a cost.`);
+  const value = name.split(".").reduce<unknown>((group, key) => (group as Record<string, unknown>)[key], storeLimits()) as number;
+  return { value, each: { database: spec.costs.dbCallsPerRun?.[1] ?? 0, outside: spec.costs.outsideCallsPerRun?.[1] ?? 0 } };
 }
 
 /** What this store may do. */

@@ -23,7 +23,7 @@ pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in t
 
 The deploy writes the choice into a generated config (`scripts/capacity.mjs`). With your own `--wrangler-config`, set `limits.cpu_ms` (30,000 or more), `define.__SCALIUS_CAPACITY__` and `worker_loaders` there; the deploy says which capacity it read, and refuses a config whose parts do not agree. `--host` names the host; `cloudflare` is the default and today the only one.
 
-**A store never gets smaller by accident.** When the Worker that serves now has a CPU limit and the next deploy is small, whatever the cause (a forgotten flag, a new shell, a config that lost a line), the deploy stops and says so. `--lower-capacity` does it on purpose. People who set their password at standard keep its stronger hash, so each of their sign-ins costs about 80 ms of CPU at small until they choose a new password.
+**A store never gets smaller by accident.** When the Worker that serves now has a CPU limit and the next deploy is small, whatever the cause (a forgotten flag, a new shell, a config that lost a line), the deploy stops and says so. It also stops when it cannot read what serves now. `--lower-capacity` does it on purpose. People who set their password at standard keep its stronger hash, so each of their sign-ins costs about 80 ms of CPU at small until they choose a new password.
 
 **On your own servers, today:** the database can already be yours ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)), but the shop cannot. `pnpm dev` runs both Workers in `workerd`, for development only. A server still needs its own file storage, page cache, rate limits, live updates, email and minute schedule in place of Cloudflare's, and a row of facts; none exists yet. Node cannot run the Workers.
 
@@ -66,7 +66,7 @@ pnpm limits --capacity standard --file shop.limits.json --value \
 - **A wrong value never stops the store.** That limit keeps its derived value, the Worker logs why, and the operator's `/readyz` read shows it under `limits`.
 - **To go back:** `wrangler secret delete SCALIUS_LIMITS`.
 
-A limit bounds one job. The sum is bounded too: every scheduled job states the most calls it makes, and a run starts one only while that still fits, counting outside requests with them where the database shares their allowance. It logs `the run is full` with the names of the jobs that wait, still due, for the next minute. If you see that line often, lower a raised limit. The first job of a run always starts, so a limit you raised past a whole run is on you.
+A limit bounds one job. The sum is bounded too: every scheduled job states what one item of its work costs, and a run gives each as many items as the calls left pay for, counting outside requests with them where the database shares their allowance. A job that not even one item fits goes first in the next minute, and the log names it: `the run is full`. If you see that line often, lower a raised limit.
 
 ## Live installs
 

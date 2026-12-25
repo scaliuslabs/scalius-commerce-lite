@@ -65,7 +65,7 @@ import { fileURLToPath, pathToFileURL } from "url";
 import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-utils.mjs";
 import { readLockfile } from "./plugin-build.mjs";
 import { apiWranglerConfig } from "./plugins.mjs";
-import { capacityDrop, customHost, isCommittedHost, renamedOption, resolveHost, withHost } from "./capacity.mjs";
+import { capacityDrop, customHost, isCommittedHost, renamedOption, resolveHost, servingCpuMs, withHost } from "./capacity.mjs";
 import { readHiddenLine } from "./hidden-line.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
 import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
@@ -1553,22 +1553,32 @@ function readServingVersionId(selector, cwd) {
   }
 }
 
-/** That version, its tag and its CPU limit, read-only. */
+/** That version and its tag, read-only. */
 function readServingVersion(selector, cwd) {
   const id = readServingVersionId(selector, cwd);
-  if (!id) return { id: null, tag: null, cpuMs: null };
+  if (!id) return { id: null, tag: null };
   try {
     const view = JSON.parse(readQuietly(`${pnpm} exec wrangler versions view ${shellQuote(id)} --json${selector}`, cwd));
-    return { id, tag: view?.annotations?.["workers/tag"] ?? null, cpuMs: view?.resources?.script_runtime?.limits?.cpu_ms ?? null };
+    return { id, tag: view?.annotations?.["workers/tag"] ?? null };
   } catch {
-    return { id, tag: null, cpuMs: null };
+    return { id, tag: null };
   }
 }
 
-/** The version that serves one of the two Workers. */
-function readServingWorker(worker, apiConfigFlag) {
-  if (worker === "api") return readServingVersion(apiConfigFlag, apiDir);
-  return readServingVersion(` --name ${shellQuote(readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront")}`, apiDir);
+/** The Wrangler flags that name one of the two Workers, from apps/api. */
+function workerSelector(worker, apiConfigFlag) {
+  return worker === "api" ? apiConfigFlag : ` --name ${shellQuote(readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront")}`;
+}
+
+/** The CPU limit of what serves one of the two Workers (undefined: it could not be read). */
+function readServingCpuMs(worker, apiConfigFlag) {
+  return servingCpuMs((command) => {
+    try {
+      return { ok: true, output: execSync(`${pnpm} exec wrangler ${command}${workerSelector(worker, apiConfigFlag)}`, { cwd: apiDir, encoding: "utf8", stdio: "pipe" }) };
+    } catch (error) {
+      return { ok: false, output: `${error.stdout ?? ""}${error.stderr ?? ""}` };
+    }
+  });
 }
 
 /** A command line of this script that can be pasted into a shell. */
@@ -1600,7 +1610,7 @@ function printDeployPlan({
   const storefrontName = readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront";
   for (const worker of workers) {
     const name = worker === "api" ? apiName : storefrontName;
-    const serving = readServingWorker(worker, apiConfigFlag);
+    const serving = readServingVersion(workerSelector(worker, apiConfigFlag), apiDir);
     const now = serving.id ? `${serving.id} serves, ${serving.tag ? `tagged ${serving.tag}` : "untagged"}` : "serving version unknown";
     console.log(`  Worker ${worker}: ${name} (${now})`);
   }
@@ -2068,8 +2078,8 @@ export async function main() {
   const workers = migrateOnly ? [] : requestedTarget ? [requestedTarget] : deployTargets;
   /** A store never gets smaller by accident: a forgotten flag, a new shell, a config that lost a line. */
   const refuseCapacityDrop = () => {
-    if (args.includes("--lower-capacity")) return;
-    const drops = workers.map((worker) => capacityDrop({ worker, host, cpuMs: readServingWorker(worker, apiConfigFlag).cpuMs })).filter(Boolean);
+    if (args.includes("--lower-capacity") || host.capacity !== "small") return;
+    const drops = workers.map((worker) => capacityDrop({ worker, host, cpuMs: readServingCpuMs(worker, apiConfigFlag) })).filter(Boolean);
     if (drops.length === 0) return;
     for (const drop of drops) console.error(`✗ ${drop}`);
     console.error("  Nothing was changed.");

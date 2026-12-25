@@ -30,7 +30,11 @@ const BUNDLED_SYNCED_FOR_VERSION_KEY = "plugins:bundled-synced-for-version";
  * most of a small capacity tick's 50 D1 queries) and releases the claim while any app is
  * still behind, so the following ticks finish the rest.
  */
-export async function syncBundledPluginsOncePerDeploy(db: Database, env: Env): Promise<BundledSyncResult | null> {
+export async function syncBundledPluginsOncePerDeploy(
+  db: Database,
+  env: Env,
+  limit = storeLimits().background.bundledAppSyncsPerTick,
+): Promise<BundledSyncResult | null> {
   const version = env.CF_VERSION_METADATA?.id;
   if (typeof version !== "string" || version === "") return null;
   const hint = workerCacheHint(env, "bundled-sync", 86_400);
@@ -40,7 +44,7 @@ export async function syncBundledPluginsOncePerDeploy(db: Database, env: Env): P
     return null;
   }
   try {
-    const result = await syncBundledPlugins(db, undefined, storeLimits().background.bundledAppSyncsPerTick);
+    const result = await syncBundledPlugins(db, undefined, limit);
     if (result.pending) {
       await deleteSystemKv(db, BUNDLED_SYNCED_FOR_VERSION_KEY);
       return result;
@@ -58,12 +62,12 @@ export async function runScheduledPluginMaintenance(
   env: Env,
   ctx: ExecutionContext,
   scheduledAtMs?: number,
-  options: { fxDue?: boolean } = {},
+  options: { fxDue?: boolean; maxRuns?: number } = {},
 ): Promise<{ bundled: BundledSyncResult; cron: PluginCronTickResult; prunedCronRuns: number; fx: MarketFxRefreshResult | null }> {
-  const limits = storeLimits().background;
-  const bundled = await syncBundledPlugins(db, undefined, limits.bundledAppSyncsPerTick);
+  const runs = options.maxRuns ?? storeLimits().background.pluginCronPerRun;
+  const bundled = await syncBundledPlugins(db, undefined, runs);
   // Bringing an app in step costs what a cron run does, so each takes one of this run's.
-  const maxRuns = Math.max(0, limits.pluginCronPerRun - bundled.installed.length - bundled.updated.length);
+  const maxRuns = Math.max(0, runs - bundled.installed.length - bundled.updated.length);
   const cron: PluginCronTickResult = await runDuePluginCron({ db, env, ctx, nowMs: scheduledAtMs ?? Date.now(), maxRuns });
   // Exchange rates from apps (markets.fx_rate_source), hourly (the caller
   // says when), only while an exchange rate app is active.

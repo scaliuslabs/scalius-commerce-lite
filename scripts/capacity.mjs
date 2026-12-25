@@ -104,11 +104,41 @@ export function customHost(config) {
 }
 
 /**
- * Why this deploy would make a running store smaller, or null. `cpuMs` is the CPU limit of the version that serves now:
- * every deploy above small sets one, under any flag this script ever had, and small accounts accept none.
+ * The highest CPU limit among the versions that serve a Worker now: null when it has none or does not exist yet,
+ * undefined when that could not be read. `run` gives a read-only Wrangler command's `{ ok, output }`.
+ */
+export function servingCpuMs(run) {
+  const listed = run("deployments list --json");
+  // Cloudflare's codes for a Worker that does not exist: the first deploy.
+  if (!listed.ok) return /\[code: (?:10007|10090)\]/.test(listed.output) ? null : undefined;
+  try {
+    const deployments = JSON.parse(listed.output);
+    if (!Array.isArray(deployments)) return undefined;
+    const latest = deployments.reduce((last, next) => (!last || new Date(next.created_on) > new Date(last.created_on) ? next : last), null);
+    let highest = null;
+    for (const { version_id: id } of latest?.versions ?? []) {
+      const viewed = run(`versions view ${id} --json`);
+      if (!viewed.ok) return undefined;
+      const { resources } = JSON.parse(viewed.output);
+      if (!resources) return undefined;
+      highest = Math.max(highest ?? 0, resources.script_runtime?.limits?.cpu_ms ?? 0) || null;
+    }
+    return highest;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Why this deploy would make a running store smaller, or may, or null. `cpuMs` is `servingCpuMs`: every deploy above
+ * small sets a CPU limit, under any flag this script ever had, and small accounts accept none.
  */
 export function capacityDrop({ worker, cpuMs, host }) {
-  if (!cpuMs || HOST_FACTS[host.name][host.capacity].cpuMsSetting !== null) return null;
+  if (cpuMs === null || HOST_FACTS[host.name][host.capacity].cpuMsSetting !== null) return null;
+  if (cpuMs === undefined) {
+    return `Cloudflare did not say how much CPU the ${worker} Worker that serves now may use, so this small deploy could make the store smaller.`
+      + " Run it again, add --capacity standard if the store has it, or --lower-capacity to deploy small all the same.";
+  }
   return `The ${worker} Worker that serves now has a CPU limit of ${cpuMs} ms, so it is above small capacity; this deploy would run it as small: about one message a minute, one maintenance job a minute, and shorter lists.`
     + " Add --capacity standard, or --lower-capacity if the store is meant to get smaller.";
 }
