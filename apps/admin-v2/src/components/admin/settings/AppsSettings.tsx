@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { snippetProblems } from "@scalius/shared/store-scripts";
+import { analyticsScriptConsentCategory, SCRIPT_CONSENT_TYPES, scriptNeedsConsentType, type ScriptConsentType } from "@scalius/shared/tracking-consent";
 import { providerLabel } from "~/i18n/provider-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
@@ -21,6 +22,7 @@ import {
 } from "@scalius/api-client/sdk";
 import { readQuotedHtmlAttribute } from "@scalius/shared/html-attributes";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -136,9 +138,14 @@ interface ScriptDraft {
   type: AnalyticsScriptType;
   config: string;
   location: Placement;
+  /** Custom code: what it is for; empty until the merchant says. */
+  consentType: ScriptConsentType | "";
   isActive: boolean;
   allowDuplicateProvider: boolean;
 }
+
+/** What custom code can be for, in the merchant's words. */
+const CONSENT_TYPE_LABELS = { necessary: "codeForStore", analytics: "codeForVisits", marketing: "codeForAds" } as const;
 
 function ScriptForm({ script, scripts, types }: {
   script: ScriptSource | null;
@@ -160,6 +167,7 @@ function ScriptForm({ script, scripts, types }: {
         type,
         config: "",
         location: type === "cloudflare_web_analytics" ? "body_end" : "head",
+        consentType: "",
         isActive: false,
         allowDuplicateProvider: false,
       };
@@ -170,6 +178,7 @@ function ScriptForm({ script, scripts, types }: {
       type,
       config: editableConfig(type, script.config),
       location: PLACEMENTS.includes(script.location as Placement) ? (script.location as Placement) : "head",
+      consentType: script.consentType ?? "",
       isActive: script.isActive,
       allowDuplicateProvider: false,
     };
@@ -182,6 +191,10 @@ function ScriptForm({ script, scripts, types }: {
 
   const isCloudflare = draft.type === "cloudflare_web_analytics";
   const isCustom = draft.type === "custom";
+  // A Meta or TikTok pixel waits as marketing whatever it is called, so there is nothing to choose.
+  const isPixel = isCustom && analyticsScriptConsentCategory({ ...draft, consentType: "necessary" }) !== null;
+  const consentType = isPixel ? "marketing" : draft.consentType;
+  const consentTypeMissing = isCustom && consentType === "";
   // Custom code keeps its saved choice; the API decides for every named service.
   const usePartytown = isCloudflare ? false : isCustom ? (script?.usePartytown ?? true) : true;
   const parsed = analyticsFormSchema.safeParse({ ...draft, usePartytown });
@@ -209,6 +222,7 @@ function ScriptForm({ script, scripts, types }: {
         type: draft.type,
         config: draft.config.trim(),
         location: draft.location,
+        consentType: isCustom && consentType ? consentType : null,
         isActive: draft.isActive,
         usePartytown,
         allowDuplicateProvider: duplicate && draft.allowDuplicateProvider,
@@ -247,7 +261,7 @@ function ScriptForm({ script, scripts, types }: {
   useSaveBar({
     dirty,
     saving: save.isPending,
-    invalid: !canSave || !parsed.success || policyError !== null || (duplicate && !draft.allowDuplicateProvider),
+    invalid: !canSave || !parsed.success || consentTypeMissing || policyError !== null || (duplicate && !draft.allowDuplicateProvider),
     save: () => save.mutateAsync(),
     discard: () => setDraft(saved),
   });
@@ -315,6 +329,24 @@ function ScriptForm({ script, scripts, types }: {
           />
         )}
       </SettingsField>
+      {isCustom ? (
+        <SettingsField
+          id="tracking-consent-type"
+          label={t("codeFor")}
+          help={isPixel ? t("codeForPixel") : t("codeForHelp")}
+          error={dirty && consentTypeMissing ? t("codeForRequired") : null}
+        >
+          <SearchableSelect
+            id="tracking-consent-type"
+            value={consentType}
+            disabled={isPixel}
+            placeholder={t("codeForChoose")}
+            onValueChange={(value) => set("consentType", value as ScriptConsentType)}
+            triggerClassName="w-full"
+            options={SCRIPT_CONSENT_TYPES.map((type) => ({ value: type, label: t(CONSENT_TYPE_LABELS[type]) }))}
+          />
+        </SettingsField>
+      ) : null}
       {isCustom ? (
         <SettingsField id="tracking-placement" label={t("placement")}>
           <SearchableSelect
@@ -459,8 +491,20 @@ export function ScriptList({ types, emptyLabel, addLabel }: {
       <ScriptForm script={null} scripts={all} types={types} />
     </SettingsDialog>
   );
+  // Custom code saved before the question was asked: it waits as marketing until the merchant answers.
+  const unanswered = scripts.filter(scriptNeedsConsentType);
   return (
     <div className="flex flex-col">
+      {unanswered.length > 0 ? (
+        <div className="px-4 py-3">
+          <Alert variant="warning">
+            <AlertTitle>{t("sayWhatCodeIsFor")}</AlertTitle>
+            <AlertDescription>
+              {t("codeWaits", { names: unanswered.map((script) => script.name).join(", ") })}
+            </AlertDescription>
+          </Alert>
+        </div>
+      ) : null}
       {scripts.map((script) => (
         <div key={script.id} className="flex items-center border-t border-border first:border-t-0">
           <SettingsDialog
@@ -471,7 +515,7 @@ export function ScriptList({ types, emptyLabel, addLabel }: {
                 label={<MarkLabel mark={<ScriptMark type={script.type} />}>{script.name}</MarkLabel>}
                 value={script.configIssue
                   ? `${t(scriptType(script.type))} · ${t("needsRealId")}`
-                  : [t(scriptType(script.type)), script.identifier].filter(Boolean).join(" · ")}
+                  : [t(scriptType(script.type)), script.identifier, scriptNeedsConsentType(script) ? t("needsCodeFor") : null].filter(Boolean).join(" · ")}
               />
             }
           >

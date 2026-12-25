@@ -1,6 +1,7 @@
 // src/modules/analytics/analytics.validation.ts
 import { z } from "zod";
 import { readQuotedHtmlAttribute } from "@scalius/shared/html-attributes";
+import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/tracking-consent";
 
 export const analyticsScriptTypes = [
     "google_analytics",
@@ -198,6 +199,9 @@ const analyticsFields = {
     type: analyticsScriptTypeSchema,
     config: z.string().min(1).max(32_768),
     location: z.enum(["head", "body_start", "body_end"]),
+    consentType: z.enum(SCRIPT_CONSENT_TYPES).nullable().optional().describe(
+        "Custom code only: what it is for. necessary runs without consent, analytics and marketing wait until the buyer allows that category. Without it the code waits as marketing.",
+    ),
 };
 
 type AnalyticsConfigInput = {

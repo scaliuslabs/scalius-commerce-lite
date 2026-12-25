@@ -4,6 +4,7 @@ import { createRoute } from "../openapi/route";
 import { analytics } from "@scalius/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { deps } from "@scalius/core/cache-deps";
+import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/tracking-consent";
 import { ok } from "../utils/api-response";
 import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 import {
@@ -34,6 +35,7 @@ const getConfigurationsRoute = createRoute({
         config: z.string(),
         usePartytown: z.boolean(),
         location: z.string(),
+        consentType: z.enum(SCRIPT_CONSENT_TYPES).nullable(),
       }).passthrough()),
     }))),
     500: errorResponses[500],
@@ -51,6 +53,7 @@ app.openapi(getConfigurationsRoute, async (c) => {
       isActive: analytics.isActive,
       usePartytown: analytics.usePartytown,
       location: analytics.location,
+      consentType: analytics.consentType,
     })
     .from(analytics)
     .where(and(eq(analytics.isActive, true), isNull(analytics.deletedAt)))
@@ -72,6 +75,7 @@ app.openapi(getConfigurationsRoute, async (c) => {
         config: processedConfig,
         usePartytown: script.usePartytown,
         location: script.location,
+        consentType: script.consentType,
       };
     });
 
