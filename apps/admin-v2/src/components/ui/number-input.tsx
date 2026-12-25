@@ -1,19 +1,23 @@
 import * as React from "react";
 import { cn } from "@scalius/shared/utils";
 import { Input, type InputProps } from "./input";
-import { toLatinDigits } from "@scalius/shared/phone-input";
+import { numberText, readNumber } from "@scalius/shared/number-text";
+import { formatNumber } from "~/i18n";
+import { dashboardNumberStyle } from "~/lib/number-style";
 
 /**
- * Reads a typed number the way merchants type it: Bangla (০–৯) or Arabic digits,
- * grouping commas and spaces are accepted. Empty text is `null`; text that is
- * not a number is `NaN`, so the caller can say so instead of dropping it.
+ * Reads a typed number the way the store writes numbers (`dashboardNumberStyle`): in
+ * any digits, "12,50" is 12.5 in Germany and refused in Bangladesh. Empty text
+ * is `null`; text that is not one number is `NaN`, so the caller can say so
+ * instead of dropping it.
  */
 export function parseLocaleNumber(text: string): number | null {
-  const latin = toLatinDigits(text)
-    .replace(/[\s,]/g, "")
-    .replace(/[٫।]/g, ".");
-  if (latin === "") return null;
-  return /^-?(\d+\.?\d*|\.\d+)$/.test(latin) ? Number(latin) : Number.NaN;
+  return readNumber(text, dashboardNumberStyle());
+}
+
+/** A number as it is typed: the store's decimal mark, no grouping, 0-9. */
+function plainNumber(number: number): string {
+  return formatNumber(number, { useGrouping: false, maximumFractionDigits: 20, numberingSystem: "latn" });
 }
 
 function sameNumber(a: number | null, b: number | null): boolean {
@@ -47,12 +51,6 @@ function hasFraction(number: number | null): boolean {
   return number !== null && Number.isFinite(number) && !Number.isInteger(number);
 }
 
-/** What the field reports for this text: a fraction in a whole-unit amount is `NaN`. */
-function understood(text: string, wholeUnitsMessage: string | undefined): number | null {
-  const number = parseLocaleNumber(text);
-  return wholeUnitsMessage && hasFraction(number) ? Number.NaN : number;
-}
-
 /**
  * A text field for money and quantities. Unlike `type="number"` it keeps
  * Bangla digits and commas instead of silently discarding them, and it never
@@ -63,16 +61,28 @@ function understood(text: string, wholeUnitsMessage: string | undefined): number
  */
 export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
   ({ value, onValueChange, integer = false, wholeUnitsMessage, onRefusal, display, onBlur, onFocus, onMouseUp, className, ...props }, ref) => {
-    const settled = (number: number) => (display ? display(number) : String(number));
+    const settled = (number: number) => (display ? display(number) : plainNumber(number));
     const shown = value === null || value === undefined || Number.isNaN(value) ? "" : settled(value);
     const [text, setText] = React.useState(shown);
+    // What the field itself wrote last: typed again it is that number, also where its marks could mean two ("1.125").
+    const [own, setOwn] = React.useState({ text: shown, number: value ?? null });
+    const write = (next: string, number: number | null) => {
+      setText(next);
+      setOwn({ text: next, number });
+    };
+    const read = (typed: string) => (typed !== "" && typed === own.text ? own.number : parseLocaleNumber(typed));
+    /** What the field reports for this text: a fraction in a whole-unit amount is `NaN`. */
+    const understood = (typed: string) => {
+      const number = read(typed);
+      return wholeUnitsMessage && hasFraction(number) ? Number.NaN : number;
+    };
     // The value the text was last settled against; `typed` marks the render that carries the form's answer to a keystroke.
     const [seen, setSeen] = React.useState({ value: value ?? null, typed: false });
-    const agrees = sameNumber(understood(text, wholeUnitsMessage), value ?? null);
+    const agrees = sameNumber(understood(text), value ?? null);
     if (seen.typed || !sameNumber(seen.value, value ?? null)) {
       setSeen({ value: value ?? null, typed: false });
       // Follow outside changes (discard, bulk edit) unless the text already means that number.
-      if (!seen.typed && !agrees && text !== shown) setText(shown);
+      if (!seen.typed && !agrees && text !== shown) write(shown, value ?? null);
     }
     return (
       <Input
@@ -102,8 +112,8 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           // "1234.50" into 123450 as the merchant keeps typing.
           setText(next);
           setSeen({ value: value ?? null, typed: true });
-          const number = understood(next, wholeUnitsMessage);
-          const fractional = Boolean(wholeUnitsMessage) && hasFraction(parseLocaleNumber(next));
+          const number = understood(next);
+          const fractional = Boolean(wholeUnitsMessage) && hasFraction(read(next));
           if (fractional) {
             input.setCustomValidity(wholeUnitsMessage!);
             input.reportValidity();
@@ -117,10 +127,10 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         onBlur={(event) => {
           // Show the number as it was understood ("১,২০০" becomes "1200");
           // a fraction in a whole-unit amount stays as typed, still flagged.
-          const number = parseLocaleNumber(text);
+          const number = read(text);
           const fractional = Boolean(wholeUnitsMessage) && hasFraction(number);
-          if (!agrees) setText(shown);
-          else if (number !== null && !Number.isNaN(number) && !fractional) setText(settled(number));
+          if (!agrees) write(shown, value ?? null);
+          else if (number !== null && !Number.isNaN(number) && !fractional) write(settled(number), number);
           if (!fractional || !agrees) event.currentTarget.setCustomValidity("");
           onBlur?.(event);
         }}
@@ -129,6 +139,23 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
   },
 );
 NumberInput.displayName = "NumberInput";
+
+/**
+ * For a form that keeps its numbers as text: the number as programs write it
+ * ("12.5"), "" when the field is empty and "NaN" for text that is no number,
+ * never what was typed. So the form checks and sends one plain text.
+ */
+export const NumberTextInput = React.forwardRef<HTMLInputElement, Omit<NumberInputProps, "value" | "onValueChange"> & { value: string; onValueChange: (value: string) => void }>(
+  ({ value, onValueChange, ...props }, ref) => (
+    <NumberInput
+      ref={ref}
+      {...props}
+      value={value.trim() === "" ? null : Number(value)}
+      onValueChange={(number) => onValueChange(number === null ? "" : numberText(number))}
+    />
+  ),
+);
+NumberTextInput.displayName = "NumberTextInput";
 
 /** A percentage: a number with "%" inside the field (F3), never "(%)" in the label. */
 export const PercentInput = React.forwardRef<HTMLInputElement, Omit<NumberInputProps, "prefix" | "suffix">>((props, ref) => (

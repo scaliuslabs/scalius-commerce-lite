@@ -75,7 +75,7 @@ export async function buildCustomerCsvExport(
     input: { filters?: CustomerListFilters; ids?: readonly string[]; maxRows?: number },
 ): Promise<CustomerCsvExport> {
     const maxRows = Math.min(Math.max(input.maxRows ?? CUSTOMER_EXPORT_MAX_ROWS, 1), CUSTOMER_EXPORT_MAX_ROWS);
-    // Spend is kept in the store currency, whatever currencies the orders were in.
+    // The currency of a customer who has spent nothing; spend names its own (`customerOrderFacts`).
     const currency = await readStoreCurrency(db);
     const encoder = new TextEncoder();
     const chunks: string[] = [`\uFEFF${CUSTOMER_CSV_HEADERS.map(spreadsheetSafeCsvCell).join(",")}`];
@@ -144,7 +144,7 @@ export async function buildCustomerCsvExport(
                 isoDate(row.createdAt),
                 row.countryCode ?? "",
                 statuses.push,
-                currency.code,
+                row.spendCurrency ?? currency.code,
             ].map(spreadsheetSafeCsvCell).join(",")}`;
             const bytes = encoder.encode(line).byteLength;
             if (byteLength + bytes > CUSTOMER_EXPORT_MAX_BYTES) {

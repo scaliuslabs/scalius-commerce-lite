@@ -109,9 +109,11 @@ function cardIdsCte(productIds: readonly string[] | SQLWrapper): SQL {
             SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}) LIMIT ${sql.raw(String(ids.length))}
         )`;
     }
-    // An embedded query renders parenthesized, which a CTE body cannot be; as
-    // a derived table it needs an alias on PostgreSQL.
-    return sql`card_ids(id) AS MATERIALIZED (SELECT * FROM ${productIds as SQLWrapper} AS card_id_source)`;
+    // Read as the ids of an IN: the Turso engine refuses the query itself as this
+    // CTE's body or in its FROM when it carries subqueries (a home list, a collection).
+    return sql`card_ids(id) AS MATERIALIZED (
+            SELECT card_id."id" FROM "products" card_id WHERE card_id."id" IN ${productIds as SQLWrapper}
+        )`;
 }
 
 function idScope(column: string): SQL {

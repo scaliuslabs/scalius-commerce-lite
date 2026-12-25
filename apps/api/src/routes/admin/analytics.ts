@@ -28,8 +28,6 @@ import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   paginatedEnvelope,
@@ -84,7 +82,7 @@ const listRoute = createRoute({
             order: z.enum(["asc", "desc"]).default("desc"),
         }),
     },
-    responses: { 200: jsonResponse("Paginated safe analytics summaries", paginatedEnvelope("scripts", analyticsSummarySchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Paginated safe analytics summaries", paginatedEnvelope("scripts", analyticsSummarySchema)) },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -111,9 +109,8 @@ const createRouteDefinition = createRoute({
             revision: z.number().int().min(1),
             script: analyticsDetailSchema.nullable(),
         }))),
-        ...errorResponses,
-        409: conflictResponse,
     },
+    errors: [409],
 });
 
 app.openapi(createRouteDefinition, async (c) => {
@@ -168,7 +165,6 @@ const providerHealthRoute = createRoute({
                 serverSide: providerHealthServerSchema,
             })),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -222,7 +218,7 @@ const trackingHealthRoute = createRoute({
     tags: ["Admin - Analytics"],
     summary: "Get server tracking health for the last 24 hours",
     description: "Per destination (Meta CAPI, GA4 Measurement Protocol, TikTok Events API): configuration, test mode, server events sent, failed, skipped and pending, purchases skipped by consent, match-signal counts and the latest error; across orders: consent outcomes and match-signal coverage (percent of orders carrying em, ph, fbp, fbc, ip, ua, ttp, ttclid and GA ids). Counts only: no identifier or contact data.",
-    responses: { 200: jsonResponse("Tracking health", successEnvelope(trackingHealthSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Tracking health", successEnvelope(trackingHealthSchema)) },
 });
 
 app.openapi(trackingHealthRoute, async (c) => ok(c, await getTrackingHealth(c.get("db"), {
@@ -249,9 +245,8 @@ const testEventRoute = createRoute({
             eventId: z.string(),
             details: z.record(z.string(), z.unknown()),
         }))),
-        ...errorResponses,
-        409: conflictResponse,
     },
+    errors: [409],
 });
 
 app.openapi(testEventRoute, async (c) => ok(c, await sendTrackingTestEvent(c.get("db"), c.req.valid("json").destination, {
@@ -268,7 +263,7 @@ const getByIdRoute = createRoute({
     tags: ["Admin - Analytics"],
     summary: "Get analytics script source for the editor",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Analytics script detail", successEnvelope(analyticsDetailSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Analytics script detail", successEnvelope(analyticsDetailSchema)) },
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -287,11 +282,8 @@ const updateRoute = createRoute({
     tags: ["Admin - Analytics"],
     summary: "Update an analytics script with optimistic concurrency",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateAnalyticsSchema) },
-    responses: {
-        200: jsonResponse("Analytics script updated", successEnvelope(z.object({ script: analyticsDetailSchema }))),
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Analytics script updated", successEnvelope(z.object({ script: analyticsDetailSchema }))) },
+    errors: [409],
 });
 
 app.openapi(updateRoute, async (c) => {
@@ -316,11 +308,8 @@ const toggleRoute = createRoute({
     tags: ["Admin - Analytics"],
     summary: "Activate or deactivate an analytics script with revision protection",
     request: { params: z.object({ id: z.string() }), body: jsonBody(toggleAnalyticsSchema) },
-    responses: {
-        200: jsonResponse("Analytics script status updated", successEnvelope(z.object({ message: z.string(), script: analyticsDetailSchema }))),
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Analytics script status updated", successEnvelope(z.object({ message: z.string(), script: analyticsDetailSchema }))) },
+    errors: [409],
 });
 
 app.openapi(toggleRoute, async (c) => {
@@ -344,11 +333,8 @@ const trashRoute = createRoute({
     tags: ["Admin - Analytics"],
     summary: "Move an analytics script to trash",
     request: { params: z.object({ id: z.string() }), body: jsonBody(analyticsRevisionSchema) },
-    responses: {
-        200: jsonResponse("Analytics script moved to trash", successEnvelope(analyticsSummarySchema)),
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Analytics script moved to trash", successEnvelope(analyticsSummarySchema)) },
+    errors: [409],
 });
 
 app.openapi(trashRoute, async (c) => {
@@ -371,7 +357,8 @@ const restoreRoute = createRoute({
     tags: ["Admin - Analytics"],
     summary: "Restore an analytics script as inactive",
     request: { params: z.object({ id: z.string() }), body: jsonBody(analyticsRevisionSchema) },
-    responses: { 200: jsonResponse("Analytics script restored", successEnvelope(analyticsSummarySchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Analytics script restored", successEnvelope(analyticsSummarySchema)) },
+    errors: [409],
 });
 
 app.openapi(restoreRoute, async (c) => {
@@ -394,11 +381,8 @@ const permanentDeleteRoute = createRoute({
     tags: ["Admin - Analytics"],
     summary: "Permanently delete a trashed analytics script",
     request: { params: z.object({ id: z.string() }), body: jsonBody(analyticsRevisionSchema) },
-    responses: {
-        200: jsonResponse("Analytics script permanently deleted", successEnvelope(z.object({ id: z.string() }))),
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Analytics script permanently deleted", successEnvelope(z.object({ id: z.string() }))) },
+    errors: [409],
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {

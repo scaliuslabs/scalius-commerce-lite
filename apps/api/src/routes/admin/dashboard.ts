@@ -147,6 +147,7 @@ const dashboardHomeSummaryRoute = createRoute({
     agent: { limits: { request: 16_384 } },
     when: "Use when asked for this month's order and customer counts and the most recent orders.",
     responses: { 200: jsonResponse("Dashboard home summary data", dashboardHomeSummaryResponseSchema) },
+    onlyErrors: [],
 });
 
 app.openapi(dashboardHomeSummaryRoute, async (c) => {
@@ -219,6 +220,7 @@ const dashboardActivityRoute = createRoute({
         }),
     },
     responses: { 200: jsonResponse("Dashboard daily activity data", dashboardActivityResponseSchema) },
+    onlyErrors: [],
 });
 
 app.openapi(dashboardActivityRoute, async (c) => {
@@ -304,6 +306,7 @@ const setupGuideRoute = createRoute({
       reason: "The setup guide is the signed-in staff member's own Home card; its dismissal is a personal preference, and the facts it shows are available through the settings, catalog and order operations.",
     },
     responses: { 200: jsonResponse("Setup guide", successEnvelope(setupGuideSchema)) },
+    onlyErrors: [],
 });
 
 /** The store's own first-step facts: Home's guide and the store-wide checklist read the same. */
@@ -433,6 +436,7 @@ const setupChecklistRoute = createRoute({
     agent: { limits: { request: 16_384 } },
     when: "Use when asked what is left to set up before launch: the store-wide setup checklist and what each open step needs.",
     responses: { 200: jsonResponse("Setup checklist", successEnvelope(setupChecklistSchema)) },
+    onlyErrors: [],
 });
 
 app.openapi(setupChecklistRoute, async (c) => {
@@ -464,6 +468,7 @@ const dismissSetupGuideRoute = createRoute({
     permission: PERMISSIONS.DASHBOARD_VIEW,
     agent: { exposure: "excluded", reason: "Dismissing the setup guide is the signed-in staff member's own Home preference." },
     responses: { 200: jsonResponse("Setup guide dismissed", successEnvelope(z.object({ dismissed: z.literal(true) }))) },
+    onlyErrors: [],
 });
 
 app.openapi(dismissSetupGuideRoute, async (c) => {
@@ -481,6 +486,7 @@ const showSetupGuideRoute = createRoute({
     permission: PERMISSIONS.DASHBOARD_VIEW,
     agent: { exposure: "excluded", reason: "Showing the setup guide again is the signed-in staff member's own Home preference." },
     responses: { 200: jsonResponse("Setup guide shown", successEnvelope(z.object({ dismissed: z.literal(false) }))) },
+    onlyErrors: [],
 });
 
 app.openapi(showSetupGuideRoute, async (c) => {

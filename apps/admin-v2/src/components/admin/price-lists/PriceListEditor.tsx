@@ -20,7 +20,7 @@ import { SaveBarProvider, SaveConflict, SaveErrorBanner, useSaveBar, useSaveScop
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
-import { NumberInput } from "~/components/ui/number-input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
 import { usePermissions } from "~/contexts/PermissionContext";
@@ -224,14 +224,14 @@ function PriceListEditorPage({ initial }: { initial: PriceList }) {
                 ) : null}
                 {canEdit ? (
                 <SettingsField id="price-list-priority" label={t("priority")} help={t("priorityHelp")} error={field("priority")}>
-                  <NumberInput
+                  <NumberTextInput
                     id="price-list-priority"
                     integer
                     min={0}
                     max={PRICE_LIST_PRIORITY_MAX}
                     className="max-w-28"
-                    value={draft.priority === "" ? null : Number(draft.priority)}
-                    onValueChange={(priority) => update({ priority: priority === null || Number.isNaN(priority) ? "" : String(priority) })}
+                    value={draft.priority}
+                    onValueChange={(priority) => update({ priority })}
                   />
                 </SettingsField>
                 ) : <ReadOnlyValue label={t("priority")} value={formatNumber(shown.priority)} numeric help={t("priorityHelp")} />}

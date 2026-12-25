@@ -15,7 +15,7 @@ import { listDateLabel } from "~/components/admin/data-table/ListDate";
 import { useMessages } from "~/i18n";
 import { dataTableMessages } from "~/i18n/data-table";
 import { settingsMarketsMessages } from "~/i18n/settings-markets";
-import { appProvidersQuery } from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { SettingsField } from "../SettingsPage";
 import type { MarketForm } from "./market-form";

@@ -149,8 +149,13 @@ interface OpenerRecord {
   overlay: HTMLElement | null;
 }
 
-function recordOpener(): OpenerRecord {
-  const element = overlayOpener();
+/** The button wired to this overlay (`DialogTrigger`): a press that focuses nothing (Safari's mouse) still opened it. */
+const triggerOf = (panel: EventTarget | null) => panel instanceof HTMLElement && panel.id
+  ? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(panel.id)}"]`)
+  : null;
+
+function recordOpener(panel: EventTarget | null): OpenerRecord {
+  const element = overlayOpener() ?? triggerOf(panel);
   const named = element?.closest<HTMLElement>(`[${FOCUS_RETURN_ATTRIBUTE}]`);
   return {
     element,
@@ -185,7 +190,7 @@ export function useReturnFocus(
     onOpenAutoFocus: (event) => {
       // A loading panel its loaded one replaces is gone by the second open, and
       // focus with it: the first opener stands.
-      const next = recordOpener();
+      const next = recordOpener(event.target);
       if (next.element || !opener.current.element) opener.current = next;
       onOpenAutoFocus?.(event);
     },
