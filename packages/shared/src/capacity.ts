@@ -389,11 +389,11 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: "Estimate: 0.01 ms each",
       floor: 1, ceiling: 9_000, ceilingWhy: "the check moves on through the catalogue every night",
     }),
-    bulkRunChunksPerDrain: limit({
-      means: "Steps of 90 items of a bulk change one drain commits.",
-      costs: { dbCallsPerRun: [29, 7] },
-      from: `${BUDGETS}, bulk-run-chunk`,
-      floor: 1, ceiling: 12, ceilingWhy: TICK_WHY,
+    bulkRunCallsPerDrain: limit({
+      means: "Database calls one drain spends on bulk changes and app jobs before it leaves the rest due. A step that has begun ends.",
+      costs: { dbCallsPerRun: [29, 1] },
+      from: `${BUDGETS}, bulk-run-chunk: 7 for 90 items of a bulk change`,
+      floor: 7, ceiling: 300, ceilingWhy: "the same run may hold every maintenance job (600 calls)",
     }),
     feedFileChecksPerDrain: limit({
       means: "Product feed files one drain checks and splits.",
@@ -660,7 +660,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     runningJobs: limit({
       means: "Background jobs one app may have running at once.",
       costs: { dbCallsPerRun: [29, 7] },
-      from: "As background.bulkRunChunksPerDrain: a tick moves each one step",
+      from: "A tick moves each one step of about 7 calls",
       floor: 3, ceiling: 10, ceilingWhy: "each waits for the others",
     }),
     heldEventDays: limit({

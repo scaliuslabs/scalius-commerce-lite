@@ -287,7 +287,7 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Event, route and cron runs per minute | 600 | 6,000 |
 | Messages per minute | 60 | 300 |
 | Running background jobs | 3 | 10 |
-| Job steps per drain | 3 | 12 |
+| Database calls a drain spends on job steps | 21 | 300 |
 | Held events while not running | 7 days, 2,000 | 30 days, 50,000 |
 
 - A run over a limit fails and the app's log records a breach. A function the merchant approved as blocking (`onError: "block"`) is the exception: its run over a limit, like its throw, refuses that checkout and is logged, but never counts as a breach, so a failing blocking app is never stopped for it; staff get a notice about it at most once an hour per app and function point.

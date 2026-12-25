@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a1049814-4d72-4ad9-be71-315a5628707d",
+  "id": "931bfca6-9dae-4abd-a751-9c844322f82e",
   "prevId": "03750d8d-d951-48f4-9ddd-56f702f17b09",
   "tables": {
     "account": {
@@ -36085,14 +36085,6 @@
           ],
           "isUnique": true
         },
-        "bulk_runs_status_created_idx": {
-          "name": "bulk_runs_status_created_idx",
-          "columns": [
-            "status",
-            "created_at"
-          ],
-          "isUnique": false
-        },
         "bulk_runs_due_idx": {
           "name": "bulk_runs_due_idx",
           "columns": [
@@ -36101,6 +36093,33 @@
             "created_at"
           ],
           "isUnique": false
+        },
+        "bulk_runs_staff_idx": {
+          "name": "bulk_runs_staff_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
+        },
+        "bulk_runs_app_jobs_idx": {
+          "name": "bulk_runs_app_jobs_idx",
+          "columns": [
+            "created_by",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" = 'app.job'"
+        },
+        "bulk_runs_finished_jobs_idx": {
+          "name": "bulk_runs_finished_jobs_idx",
+          "columns": [
+            "finished_at"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" = 'app.job' AND \"bulk_runs\".\"finished_at\" IS NOT NULL"
         }
       },
       "foreignKeys": {},

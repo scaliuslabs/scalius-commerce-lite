@@ -960,7 +960,7 @@ export const CURRENT_DATABASE_SCHEMA_MIGRATIONS = [
   {
     version: 236,
     name: "0236_bulk_runs_due",
-    sourceSha256: "d5683b413bb3ad4ba7208f34a8d85fca194cb43ebbe020a784d947c9198a0206",
+    sourceSha256: "f875f0c0571617ff58363b6830cafc5074557da1467fc6453bc3baadacf79f20",
   },
 ] as const;
 

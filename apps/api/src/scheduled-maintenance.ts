@@ -727,7 +727,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     name: "event_outbox_retention",
     async run({ db, timed, runContext }) {
       const nowSeconds = Math.floor(tickDate(runContext).getTime() / 1000);
-      // Three independent purges: a failure of one is logged (by `timed`) and
+      // Independent purges: a failure of one is logged (by `timed`) and
       // rethrown after the others ran, so it never skips them.
       const parts: Array<() => Promise<void>> = [
         async () => {
@@ -748,6 +748,11 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             limit: scaled(CAPI_LOG_PURGE_LIMIT),
           }));
           if (capiLogs > 0) console.log(`[scheduled] Meta CAPI log retention: deleted=${capiLogs}`);
+        },
+        async () => {
+          const { APP_JOB_RETENTION_LIMIT, pruneFinishedAppJobs } = await import("./bulk-runs/retention");
+          const jobs = await timed("app_job_retention", () => pruneFinishedAppJobs(db, { nowSeconds, limit: scaled(APP_JOB_RETENTION_LIMIT) }));
+          if (jobs > 0) console.log(`[scheduled] App job retention: deleted=${jobs}`);
         },
         async () => {
           // Per-order history past every window that reads it (checkout replays,
@@ -980,7 +985,7 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     due: (db) => dueBulkRunProbes(db),
     async run({ db, env, executionCtx }) {
       const { drainBulkRuns } = await import("./bulk-runs/engine");
-      return drainBulkRuns(db, storeLimits().background.bulkRunChunksPerDrain, { env, ctx: executionCtx });
+      return drainBulkRuns(db, storeLimits().background.bulkRunCallsPerDrain, { env, ctx: executionCtx });
     },
   },
   {

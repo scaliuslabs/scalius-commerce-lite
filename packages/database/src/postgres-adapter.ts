@@ -4,7 +4,7 @@ import { neon } from "@neondatabase/serverless";
 import { Client as PgClient } from "pg";
 
 import { registerDatabaseProvider } from "./provider";
-import { observeStatement } from "./read-observer";
+import { countDatabaseCall, observeStatement } from "./read-observer";
 import { withNamedRawRows } from "./remote-raw-rows";
 import {
   compilePostgresJsonEachRowCounts,
@@ -432,6 +432,7 @@ export function createPostgresDatabase(
     const normalizedParams = normalizePostgresParameters(params);
     const mode = statement.readOnly ? "read" : "serializable";
     const execute = async (): Promise<PostgresFullResult> => {
+      countDatabaseCall();
       let results: PostgresFullResult[];
       try {
         const query = connection.query(statement.sql, normalizedParams);
@@ -464,6 +465,7 @@ export function createPostgresDatabase(
     const compiled = compileBatchStatements(statements);
     const readOnly = compiled.every((statement) => statement.readOnly);
     const execute = async (): Promise<PostgresFullResult[]> => {
+      countDatabaseCall();
       try {
         return await connection.transaction(
           compiled.map((statement) => connection.query(statement.sql, statement.params)),

@@ -58,6 +58,7 @@ export const bulkRuns = sqliteTable("bulk_runs", {
     results: text("results").notNull().default(`{"sample":[],"failures":[]}`),
     /** Why a failed run stopped (an error code, never provider text or PII). */
     errorCode: text("error_code"),
+    /** The staff member or agent, or `app:<plugin id>:<job name>`. */
     createdBy: text("created_by"),
     /** No drain takes the run before this time (unix seconds): a drain holds it, or it waits for its time. Null: ready since it was made. */
     leaseUntil: integer("lease_until"),
@@ -72,9 +73,15 @@ export const bulkRuns = sqliteTable("bulk_runs", {
     finishedAt: integer("finished_at", { mode: "timestamp" }),
 }, (table) => [
     uniqueIndex("bulk_runs_operation_key_unique").on(table.operationKey),
-    index("bulk_runs_status_created_idx").on(table.status, table.createdAt),
     // The next run to take (apps/api/src/bulk-runs/due.ts): one seek each for the ready and the waiting, however many wait.
+    // Also the count of an app's unfinished jobs at each start, which never reads a finished one.
     index("bulk_runs_due_idx").on(table.status, table.leaseUntil, table.createdAt),
+    // The staff list, newest first, past any number of app jobs.
+    index("bulk_runs_staff_idx").on(table.createdAt, table.id).where(sql`${table.kind} <> 'app.job'`),
+    // One app job's runs, newest first (`ctx.jobs.list`), past any number of others.
+    index("bulk_runs_app_jobs_idx").on(table.createdBy, table.createdAt, table.id).where(sql`${table.kind} = 'app.job'`),
+    // Retention (apps/api/src/bulk-runs/retention.ts).
+    index("bulk_runs_finished_jobs_idx").on(table.finishedAt).where(sql`${table.kind} = 'app.job' AND ${table.finishedAt} IS NOT NULL`),
     check("bulk_runs_kind_check", sql`${table.kind} IN ('variants.set_prices', 'variants.set_stock', 'customers.tag', 'products.set_status', 'products.publish', 'app.job')`),
     check("bulk_runs_status_check", sql`${table.status} IN ('running', 'done', 'failed')`),
     check("bulk_runs_input_json", sql`json_valid(${table.input}) AND length(${table.input}) <= 262144`),

@@ -58,6 +58,28 @@ export function currentReadObserver(): ReadObserver | undefined {
   return observerStorage.getStore();
 }
 
+/** Calls to the database counted for one piece of work. */
+export interface DatabaseCalls {
+  made: number;
+}
+
+const callStorage = new AsyncLocalStorage<DatabaseCalls>();
+
+/**
+ * Run `callback` with `calls` counting each trip to the database its async
+ * context makes: a statement or a whole batch is one, a retry another. Apart
+ * from the observer, which nested scopes replace.
+ */
+export function runCountingDatabaseCalls<T>(calls: DatabaseCalls, callback: () => T): T {
+  return callStorage.run(calls, callback);
+}
+
+/** Transport hook, once a trip. */
+export function countDatabaseCall(): void {
+  const calls = callStorage.getStore();
+  if (calls !== undefined) calls.made += 1;
+}
+
 /** The observer and tables of a statement the observer wants bound values for. */
 interface PendingBinding {
   readonly observer: ReadObserver;
