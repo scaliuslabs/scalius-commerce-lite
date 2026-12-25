@@ -92,10 +92,7 @@ export async function keysetRowsPage<Row, Item>(options: {
 }
 
 /** What a resource list reads of each row first: its id, and its place in the order in whole seconds. */
-export interface ResourceRowFields {
-  id: SQL<string>;
-  updatedAt: SQL<number>;
-}
+export type ResourceRowFields = { id: SQL<string>; updatedAt: SQL<number> };
 
 export function resourceRowFields(order: KeysetOrder): ResourceRowFields {
   return { id: sql<string>`${order.id}`, updatedAt: sql<number>`${order.column}`.mapWith(Number) };

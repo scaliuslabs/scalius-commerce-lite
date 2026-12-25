@@ -338,7 +338,7 @@ app.openapi(getTimelineRoute, (async (c: AdminRouteContext<typeof getTimelineRou
     const query = c.req.valid("query");
     const page = await listOrderTimelinePage(c.get("db"), c.req.valid("param").id, requestActorId(c), query.cursor, query.limit);
     // What a buyer wrote with a request is their message: an app reads it with the scope for messages.
-    const messages = !c.get("pluginPrincipal") || c.get("adminPermissions").has(PERMISSIONS.CONVERSATIONS_VIEW);
+    const messages = !c.get("pluginPrincipal") || (c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.CONVERSATIONS_VIEW) === true;
     return ok(c, { ...page, events: page.events.map((event) => ({
         ...event,
         ...(event.kind === "request_submitted" && !messages ? { body: null, data: { ...event.data, reason: null } } : {}),

@@ -5,7 +5,7 @@ import { ObjectError } from "./errors";
 
 export type { IndexScalar } from "@scalius/shared/plugins/app-storage";
 
-export const { requireRecordId, requireRecord, indexScalar, encodeIndexTuple, recordIndexColumns } = objectStorageRules((code, message) => {
+export const { requireRecordId, requireRecord, indexScalar, indexedValue, encodeIndexTuple, recordIndexColumns } = objectStorageRules((code, message) => {
   throw new ObjectError(code, message);
 });
 

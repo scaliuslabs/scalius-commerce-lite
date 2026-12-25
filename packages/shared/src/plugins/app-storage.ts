@@ -180,7 +180,7 @@ export function objectStorageRules(refuse: RefuseStorage<ObjectErrorCode>) {
     return columns;
   }
 
-  return { requireRecordId, requireRecord, indexScalar, encodeIndexTuple, recordIndexColumns };
+  return { requireRecordId, requireRecord, indexScalar, indexedValue, encodeIndexTuple, recordIndexColumns };
 }
 
 /** The checks of the key/value store (`ctx.kv`). */

@@ -26,7 +26,7 @@ import { customFieldMoney, isCustomFieldMoney, type CustomFieldCodecContext, typ
 import { readStoreCurrency } from "../markets";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
 import { OBJECT_BATCH_MAX_OPS, OBJECT_INDEX_COLUMNS, OBJECT_UNIQUE_COLUMNS } from "@scalius/shared/plugins/app-storage";
-import { encodeIndexTuple, indexPrefixUpperBound, indexScalar, recordIndexColumns, requireRecord, requireRecordId, type IndexScalar } from "./index-encoding";
+import { encodeIndexTuple, indexedValue, indexPrefixUpperBound, recordIndexColumns, requireRecord, requireRecordId, type IndexScalar } from "./index-encoding";
 
 /** Equality filters; a money field matches `{ amountMinor, currency }` or its integer minor units. */
 export type ObjectWhere = Record<string, string | number | boolean | null | CustomFieldMoney>;
