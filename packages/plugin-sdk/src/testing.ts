@@ -1338,7 +1338,7 @@ export async function adminUi(harness: PluginTestHarness, name: string, request:
  * range, …) sends nothing. Otherwise the form's route is called with the
  * dashboard's body (`{ ...action.body, values }`, plus `resource` and `ids`
  * on a resource card: `options.resource`) and its answer read as the
- * dashboard reads it. `options.form` picks a form by its route when the
+ * dashboard reads it, throwing when it cannot. `options.form` picks a form by its route when the
  * document has several.
  */
 export async function submitForm(
@@ -1373,5 +1373,7 @@ export async function submitForm(
     ...(options.resource ? { resource: options.resource.target, ids: [options.resource.id] } : {}),
   };
   const run = await harness.route("admin", form.action.route, { method, subpath: form.action.subpath ?? "", body: sent });
-  return { ...submission, sent, run, result: readActionResult((run.value as { body?: unknown } | null)?.body) };
+  const read = readActionResult((run.value as { body?: unknown } | null)?.body);
+  if (!read.ok) throw new Error(`Admin route ${form.action.route} answered no action result the dashboard can read (ui.result): ${read.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`);
+  return { ...submission, sent, run, result: read.result };
 }

@@ -100,7 +100,7 @@ const COPY = { en: { unavailable: "This item can't be gift-wrapped." }, bn: { un
 
 ### Checkout attributes
 
-An app declares up to 10 typed buyer inputs in `checkout.attributes` (`text`, `multiline`, `number`, `boolean`, `date`, `choice`). A Buyer UI `field` draws one; core owns the input, validation and storage. The host drops undeclared keys and caps all of an order's attributes at 8 KiB. Values travel in request bodies, never in URLs, logs or event facts. They are part of the quote fingerprint and are stored on the order. A question an order cannot be placed without (a `required` attribute, or a line input with a `decision`) is approved by name on the consent screen: after an update that adds one, the store asks it as an optional question until a Super Admin approves it, so read a missing answer as no answer.
+An app declares up to 10 typed buyer inputs in `checkout.attributes` (`text`, `multiline`, `number`, `boolean`, `date`, `choice`). A Buyer UI `field` draws one; core owns the input, validation and storage. Every answer is a string (a `boolean` is `"true"` or `"false"`). The host drops undeclared keys and caps all of an order's attributes at 8 KiB. Values travel in request bodies, never in URLs, logs or event facts. They are part of the quote fingerprint and are stored on the order. A question an order cannot be placed without (a `required` attribute, or a line input with a `decision`) is approved by name on the consent screen: after an update that adds one, the store asks it as an optional question until a Super Admin approves it, so read a missing answer as no answer.
 
 ### Declared reads
 

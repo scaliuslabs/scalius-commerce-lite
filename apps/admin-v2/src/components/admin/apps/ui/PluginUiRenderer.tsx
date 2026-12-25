@@ -60,7 +60,7 @@ import { uploadAppFile } from "~/lib/app-route";
 import { formatFileSize } from "~/components/admin/media-manager/utils/formatters";
 import { appUiMessages } from "~/i18n/app-ui";
 import { fieldMessages } from "~/i18n/field";
-import { appErrorMessage, hasActionEffect, openTarget, runAppRoute, showActionToast } from "./run-action";
+import { actionProblem, appErrorMessage, hasActionEffect, openTarget, runAppRoute, showActionToast } from "./run-action";
 import { targetLocation, useCanUseApps, type AppSurfaces } from "./surfaces";
 import { ColorFieldControl, MoneyFieldControl, MultiSelectControl, ResourcePickerControl } from "./app-form-controls";
 import { columnFilterValues, nextSort, tableRows, type TableFilters, type TableSort } from "./app-table";
@@ -194,7 +194,8 @@ function useSendAction() {
       return { error: appErrorMessage(error) };
     }
     const { ok, result } = outcome;
-    if (!ok && !hasActionEffect(result)) return { error: t("actionFailed") };
+    const problem = actionProblem(outcome);
+    if (problem) return { error: t(problem) };
     showActionToast(result, ok);
     if (ok && !hasActionEffect(result)) toast.success(t("actionSent"));
     if (result.ui) host.replace?.(result.ui as PluginUiDocument);
