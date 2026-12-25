@@ -198,7 +198,11 @@ async function persistConfirmedExistingShipment(
         unknownOutcomeResolution: evidence,
     };
     const result = await db.update(deliveryShipments).set({
-        ...booking,
+        externalId: booking.externalId,
+        trackingId: booking.trackingId,
+        trackingUrl: booking.trackingUrl,
+        courierChargeMinor: booking.courierChargeMinor,
+        labelUrl: booking.labelUrl,
         rawStatus: "confirmed_existing_shipment",
         metadata: JSON.stringify(nextMetadata),
         updatedAt: sql`unixepoch()`,
