@@ -104,6 +104,7 @@ import {
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
 import { providerUse, putServicesToUse } from "../../plugins/provider-adoption";
 import { providerConnections } from "../../plugins/provider-connection";
+import { staffLanguage } from "../../plugins/providers/runtime";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -659,7 +660,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
     featureRows(installation),
     providerUse(db, installation),
-    providerConnections(db, installation, manifest.providers),
+    providerConnections(db, installation, manifest.providers, staffLanguage(c.req.raw)),
     themeUsage(db, installation),
     listFunctionCircuits(db, installation.pluginId),
     listRefusingFunctions(db, installation.pluginId, { includeFailedOnce: true }),

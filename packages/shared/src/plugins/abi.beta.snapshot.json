@@ -145,8 +145,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -677,8 +708,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -792,8 +854,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -882,8 +975,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -1433,8 +1557,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -1555,8 +1710,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -1641,8 +1827,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -1818,8 +2035,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -1909,8 +2157,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -2061,8 +2340,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -2587,8 +2897,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [

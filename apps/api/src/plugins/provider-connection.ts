@@ -15,6 +15,7 @@ import type { Database } from "@scalius/database/client";
 import type { PluginInstallation } from "@scalius/core/modules/plugins";
 import { getSystemKvMany, putSystemKv } from "@scalius/core/utils/system-kv";
 import { declaredProviderOperations } from "@scalius/shared/plugins/providers";
+import { appTextIn, isAppText, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
 import { qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 
 type Declaration = PluginInstallation["manifest"]["providers"][number];
@@ -38,7 +39,8 @@ export interface ProviderConnection {
 /** A test's outcome as the provider gave it, or as its failure reads. */
 export interface ProviderConnectionTest {
   ok: boolean;
-  message: string;
+  /** Every language the provider gave: the stored outcome is read by whoever opens the page next. */
+  message: AppText;
   timedOut?: boolean;
 }
 
@@ -46,7 +48,7 @@ interface StoredTest {
   ok: boolean;
   at: number;
   fingerprint: string;
-  message?: string;
+  message?: AppText;
   timedOut?: true;
 }
 
@@ -55,8 +57,8 @@ interface StoredTest {
  * (`provider_timeout`), the platform fetch's (`http_timeout`) or an app's own
  * `<name>_timeout` code (`sslcommerz_timeout`).
  */
-export function failedConnectionTest(failure: { message: string; code: string }): ProviderConnectionTest {
-  return { ok: false, message: failure.message, ...(/(^|_)timeout$/.test(failure.code) ? { timedOut: true } : {}) };
+export function failedConnectionTest(failure: { text: AppText; code: string }): ProviderConnectionTest {
+  return { ok: false, message: failure.text, ...(/(^|_)timeout$/.test(failure.code) ? { timedOut: true } : {}) };
 }
 
 function providerOffersConnectionTest(declaration: Declaration): boolean {
@@ -80,7 +82,7 @@ function parseStored(value: string | null | undefined): StoredTest | null {
           ok: parsed.ok,
           at: parsed.at,
           fingerprint: parsed.fingerprint,
-          ...(typeof parsed.message === "string" ? { message: parsed.message } : {}),
+          ...(isAppText(parsed.message) ? { message: parsed.message } : {}),
           ...(parsed.timedOut === true ? { timedOut: true as const } : {}),
         }
       : null;
@@ -100,16 +102,17 @@ export async function recordProviderConnectionTest(
     ok: result.ok,
     at: Math.floor(Date.now() / 1000),
     fingerprint: await settingsFingerprint(installation, declaration),
-    ...(result.ok ? {} : { message: result.message.slice(0, MESSAGE_MAX), ...(result.timedOut ? { timedOut: true as const } : {}) }),
+    ...(result.ok ? {} : { message: mapAppText(result.message, (words) => words.slice(0, MESSAGE_MAX)), ...(result.timedOut ? { timedOut: true as const } : {}) }),
   };
   await putSystemKv(db, `${KEY_PREFIX}${qualifiedProviderId(installation.pluginId, declaration.id)}`, JSON.stringify(stored));
 }
 
-/** The connection of every given provider of one app, in one read. */
+/** The connection of every given provider of one app, in one read; a failure's message in the reader's `language`. */
 export async function providerConnections(
   db: Database,
   installation: PluginInstallation,
   declarations: readonly Declaration[],
+  language: string | null | undefined,
 ): Promise<Map<string, ProviderConnection>> {
   const tested = declarations.filter(providerOffersConnectionTest);
   const ids = tested.map((declaration) => qualifiedProviderId(installation.pluginId, declaration.id));
@@ -129,7 +132,7 @@ export async function providerConnections(
     result.set(id, {
       status: stored.ok ? "passed" : "failed",
       testedAt: new Date(stored.at * 1000).toISOString(),
-      message: stored.ok ? null : stored.message ?? null,
+      message: stored.ok || stored.message === undefined ? null : appTextIn(stored.message, language),
       ...(!stored.ok && stored.timedOut ? { timedOut: true } : {}),
     });
   }

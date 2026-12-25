@@ -13,6 +13,8 @@
 //
 // Kept free of zod: the sandbox wrapper and the SDK root bundle this file.
 
+import { appTextIn, isAppText, type AppText } from "../reader-text";
+
 export const PROVIDER_KINDS = [
   "payment", "courier", "sms", "email", "courier_history", "tax", "translation", "ai",
   "messaging", "push", "search", "address", "fx", "identity", "payout",
@@ -167,14 +169,18 @@ const ERROR_CODE = /^[a-z][a-z0-9_.-]{0,63}$/;
  * The one error a port operation raises. Its message must be safe to show a
  * merchant: never a raw provider body, a credential or buyer contact data.
  * `code` is a short stable identifier (`bkash_2023`, `provider_timeout`).
+ * Give the message by language (`{ en, bn }`) and staff read their own
+ * (`text` keeps them all; `message` is the English one until a reader is known).
  */
 export class ProviderError extends Error {
   readonly category: ProviderErrorCategory;
   readonly uncertain: boolean;
   readonly code: string;
+  readonly text: AppText;
 
-  constructor(category: ProviderErrorCategory, message: string, options: { uncertain?: boolean; code?: string } = {}) {
-    super(message);
+  constructor(category: ProviderErrorCategory, message: AppText, options: { uncertain?: boolean; code?: string } = {}) {
+    super(appTextIn(message));
+    this.text = message;
     this.name = "ProviderError";
     this.category = category;
     this.uncertain = options.uncertain === true;
@@ -186,11 +192,12 @@ export class ProviderError extends Error {
 export function providerErrorOf(error: unknown): ProviderError | null {
   if (error instanceof ProviderError) return error;
   if (!(error instanceof Error) && (typeof error !== "object" || error === null)) return null;
-  const candidate = error as { category?: unknown; message?: unknown; uncertain?: unknown; code?: unknown };
+  const candidate = error as { category?: unknown; message?: unknown; text?: unknown; uncertain?: unknown; code?: unknown };
   if (!(PROVIDER_ERROR_CATEGORIES as readonly unknown[]).includes(candidate.category)) return null;
   return new ProviderError(
     candidate.category as ProviderErrorCategory,
-    typeof candidate.message === "string" ? candidate.message : "The provider could not complete the operation.",
+    isAppText(candidate.text) ? candidate.text
+      : typeof candidate.message === "string" ? candidate.message : "The provider could not complete the operation.",
     { uncertain: candidate.uncertain === true, ...(typeof candidate.code === "string" ? { code: candidate.code } : {}) },
   );
 }

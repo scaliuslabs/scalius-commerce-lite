@@ -12,6 +12,7 @@
  */
 import { client as apiClient } from "@scalius/api-client/client";
 
+import { getLocale } from "~/i18n";
 import { AdminApiResponseError } from "./admin-api-error";
 import { adminApiReadSignal } from "./admin-api-timeout";
 import { noticeAdminUnauthorized } from "./admin-session-lost";
@@ -29,6 +30,8 @@ export async function fetchAdminApi(request: Request): Promise<Response> {
   const bytes = request.method === "GET" || request.method === "HEAD"
     ? null
     : await request.arrayBuffer();
+  // The reader's language: the API answers an app's own messages in it (never cached: every dashboard answer is `no-store`).
+  request.headers.set("Accept-Language", getLocale());
   const response = await fetch(withDashboardBasePath(url.pathname) + url.search, {
     method: request.method,
     headers: request.headers,

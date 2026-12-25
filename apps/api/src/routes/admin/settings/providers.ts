@@ -19,6 +19,7 @@ import {
   type ProviderKind,
 } from "@scalius/shared/plugins/providers/kinds";
 import { declaredProviderOperations } from "@scalius/shared/plugins/providers";
+import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import { pluginFeatureOwners } from "@scalius/shared/plugins/features";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { canUseProviderPort } from "@scalius/core/auth/rbac/provider-permissions";
@@ -135,7 +136,7 @@ app.openapi(listRoute, async (c) => {
     .map(async ({ installation, declaration }) => {
       const [settings, connections] = await Promise.all([
         readAppProviderSettings(runtime, installation, declaration, encryptionKey),
-        providerConnections(db, installation, [declaration]),
+        providerConnections(db, installation, [declaration], runtime.language),
       ]);
       const operations = declaredProviderOperations(declaration);
       const configured = settings.missingFields.length === 0 && settings.credentialErrors.length === 0;
@@ -208,14 +209,14 @@ app.openapi(testRoute, async (c) => {
     const host = await runtime.host();
     const result = await host.invokeProvider(installation, declaration.kind, declaration.id, "testConnection", {});
     await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
-    return ok(c, { ok: result.ok, message: result.message });
+    return ok(c, { ok: result.ok, message: appTextIn(result.message, runtime.language) });
   } catch (error) {
     const failure = providerErrorOf(error);
     if (!failure) throw error;
     // The host masks provider messages: they are merchant-safe.
     const outcome = failedConnectionTest(failure);
     await recordProviderConnectionTest(c.get("db"), installation, declaration, outcome);
-    return ok(c, outcome);
+    return ok(c, { ...outcome, message: failure.message });
   }
 });
 
