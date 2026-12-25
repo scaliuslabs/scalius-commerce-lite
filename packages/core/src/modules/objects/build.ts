@@ -81,6 +81,8 @@ interface Room {
   pages: number;
   /** Rows of the database left to write (an estimate: `rowWrites`). */
   writes: number;
+  /** The caller tells nobody what stops a walk: the next run that does says it. */
+  quiet?: true;
 }
 /** Rows one filled record writes: itself, an entry for each index or total, and one it leaves or starts. */
 const rowWrites = (slots: number) => 2 + slots;
@@ -141,7 +143,7 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
       if (stop) {
         const before: PageRow[] = page.slice(0, stop.at);
         fills = fills.filter((fill) => before.some((row) => row.id === fill.id));
-        next = { slots: build.slots, after: before.at(-1)?.id ?? build.after, blocked: stop.message };
+        next = { slots: build.slots, after: before.at(-1)?.id ?? build.after, ...(room.quiet ? {} : { blocked: stop.message }) };
         stands = true;
         if (stop.message !== build.blocked) result.blocked.push({ typeId: type.id, message: stop.message });
       } else if (planned.end < page.length || page.length === OBJECT_BUILD_PAGE) next = { slots: build.slots, after: page[planned.end - 1]!.id };
@@ -225,7 +227,9 @@ async function sharedValue(db: Database, typeId: string, unique: ObjectShape["un
  */
 function fillStatement(db: Database, typeId: string, columns: readonly Column[], fills: readonly Fill[]) {
   const value = (key: string) => sql.raw(`CAST(json_extract(fill.value, '$.${key}') AS TEXT) AS fill_${key.toLowerCase()}`);
-  return db.update(objectRecords).set(Object.fromEntries(columns.map((column) => [column, sql.raw(`filled.fill_${column.toLowerCase()}`)])))
+  const from = (column: Column) => (columns.includes(column) ? sql.raw(`filled.fill_${column.toLowerCase()}`) : undefined);
+  return db.update(objectRecords)
+    .set({ k1: from("k1"), k2: from("k2"), k3: from("k3"), k4: from("k4"), u1: from("u1"), u2: from("u2"), totalsJson: from("totalsJson") })
     // The type rides in each row, so that the database looks each record up by its key, and never reads the type's records for each row.
     .from(sql`(SELECT ${sql.join([value("type"), value("id"), value("data"), ...columns.map((column) => value(column))], sql`, `)} FROM json_each(${JSON.stringify(fills.map((fill) => ({ type: typeId, ...fill })))}) AS fill) AS filled`)
     .where(sql`${objectRecords.typeId} = filled.fill_type AND ${objectRecords.id} = filled.fill_id AND ${objectRecords.dataJson} = filled.fill_data`);

@@ -437,6 +437,13 @@ export async function deleteObjectRecord(
   return deleted.length > 0;
 }
 
+/** The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off), in the write that changes the type. */
+export const restateRecords = (db: Database, typeId: string, type: Pick<ObjectTypeDeclaration, "storefront" | "events" | "handle">) => db.update(objectRecords).set({
+  status: type.storefront ? sql`CASE WHEN ${objectRecords.status} = 'active' THEN 'draft' ELSE ${objectRecords.status} END` : "active",
+  pub: type.storefront ? sql`CASE WHEN ${objectRecords.status} = 'published' THEN 1 ELSE 0 END` : false, ev: type.events,
+  ...(!type.handle ? { handle: null } : {}),
+}).where(eq(objectRecords.typeId, typeId));
+
 // ── Commits with an order ────────────────────────────────────────────────
 
 /**

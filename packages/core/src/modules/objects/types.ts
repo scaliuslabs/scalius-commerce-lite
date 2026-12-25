@@ -11,7 +11,7 @@ import { isCustomFieldNamespace } from "@scalius/shared/custom-fields";
 import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { readStoreCurrency } from "../markets";
 import { assertBuildable, buildJsonSql, buildObjectTypes, slotsToBuild } from "./build";
-import { parseBuild, shapeColumns } from "./records";
+import { parseBuild, restateRecords, shapeColumns } from "./records";
 
 export type { ObjectTypeView } from "@scalius/shared/plugins/objects";
 export type ObjectWriter = { kind: "merchant" } | { kind: "plugin"; pluginId: string };
@@ -133,20 +133,16 @@ export async function updateObjectType(
   const stored = await db.select({ buildJson: objectTypes.buildJson }).from(objectTypes).where(eq(objectTypes.id, current.id)).get();
   const slots = slotsToBuild({ ...current, building: parseBuild(stored?.buildJson ?? null)?.slots }, spec);
   if (slots.length && current.recordCount) await assertBuildable(db, current.id, spec.fields, spec, slots);
-  const records = eq(objectRecords.typeId, current.id);
   // A set that is no more frees its column now: what it held must not meet the values of another.
-  const freed = (["u1", "u2"] as const).filter((_column, at) => current.unique[at] !== undefined && JSON.stringify(current.unique[at]) !== JSON.stringify(spec.unique[at]));
+  const freed = [0, 1].map((at) => current.unique[at] !== undefined && JSON.stringify(current.unique[at]) !== JSON.stringify(spec.unique[at]));
+  const holding = (column: typeof objectRecords.u1 | typeof objectRecords.u2) => and(eq(objectRecords.typeId, current.id), isNotNull(column));
   const restated = current.storefront !== spec.storefront || current.events !== spec.events || current.handleEnabled !== spec.handle;
   try {
     await safeBatch(db, [
       buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${objectTypes} WHERE ${objectTypes.id} = ${current.id} AND ${objectTypes.revision} = ${expectedRevision})`, "object_type_revision_conflict"),
-      ...freed.map((column) => db.update(objectRecords).set({ [column]: null }).where(and(records, isNotNull(objectRecords[column])))),
-      // The type's storefront visibility moves every record at once (OBJECT_RECORD_MACHINE's storefront_on / storefront_off).
-      ...(restated ? [db.update(objectRecords).set({
-        status: spec.storefront ? sql`CASE WHEN ${objectRecords.status} = 'active' THEN 'draft' ELSE ${objectRecords.status} END` : "active",
-        pub: spec.storefront ? sql`CASE WHEN ${objectRecords.status} = 'published' THEN 1 ELSE 0 END` : false, ev: spec.events,
-        ...(!spec.handle ? { handle: null } : {}),
-      }).where(records)] : []),
+      ...(freed[0] ? [db.update(objectRecords).set({ u1: null }).where(holding(objectRecords.u1))] : []),
+      ...(freed[1] ? [db.update(objectRecords).set({ u2: null }).where(holding(objectRecords.u2))] : []),
+      ...(restated ? [restateRecords(db, current.id, spec)] : []),
       db.update(objectTypes).set({ ...values(spec, current.namespace), buildJson: buildJsonSql(current.id, slots), revision: sql`${objectTypes.revision} + 1`, updatedAt: sql`unixepoch()` })
         .where(eq(objectTypes.id, current.id)),
     ] as never);
@@ -155,7 +151,7 @@ export async function updateObjectType(
     throw error;
   }
   // The change stands; what this leaves undone, or fails at, the maintenance drain goes on with.
-  if (slots.length) await buildObjectTypes(db, { pages: PAGES_AT_ONCE, writes: Infinity }, current.id).catch((error: unknown) => {
+  if (slots.length) await buildObjectTypes(db, { pages: PAGES_AT_ONCE, writes: Infinity, quiet: true }, current.id).catch((error: unknown) => {
     console.warn(`[objects] ${current.id} is built later (${error instanceof Error ? error.name : "error"})`);
   });
   return requireType(db, current.id);

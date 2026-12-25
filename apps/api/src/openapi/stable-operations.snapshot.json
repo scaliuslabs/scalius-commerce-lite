@@ -38933,6 +38933,29 @@
     "handleEnabled": {
      "type": "boolean"
     },
+    "totals": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "object",
+      "properties": {
+       "by": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "sum": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "by"
+      ]
+     }
+    },
     "owner": {
      "type": "string",
      "enum": [
