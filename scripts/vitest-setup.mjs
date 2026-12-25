@@ -10,6 +10,10 @@ Reflect.set(globalThis, Symbol.for("scalius.plugins.ambientHostFetch"), true);
 // that drives a producer holds it to the sealed shape (production logs it).
 Reflect.set(globalThis, Symbol.for("scalius.appErrorDetails.strict"), true);
 
+// The dashboard has no time zone until its session read names the store's
+// (apps/admin-v2/src/lib/store-time-zone.ts); its unit tests start in this one.
+Reflect.set(globalThis, Symbol.for("scalius.test.storeTimeZone"), "Asia/Dhaka");
+
 // Background work handed to a test execution context (scripts/test-background.mjs) never outlives its file: a file
 // that ends with such work still pending, or rejected, fails (its logs would land after the file, and at the worker's
 // teardown fail a green run).
@@ -82,9 +86,11 @@ if (process.env.SCALIUS_TEST_SHADOW) {
     }
     if (mismatches.length > 0) throw new Error(mismatches.map(shadow.formatShadowMismatch).join("\n\n"));
   };
-  afterEach(report);
+  // A test that writes ten thousand rows waits here for each of them to cross a connection.
+  const limit = 900_000;
+  afterEach(report, limit);
   afterAll(async () => {
     await report();
     await shadow.closeShadows();
-  });
+  }, limit);
 }

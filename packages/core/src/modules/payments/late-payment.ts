@@ -1,23 +1,28 @@
-// Money that arrives for an order that can no longer take it (cancelled,
-// archived, returned, refunded, or already paid by another session) is never
-// dropped and never left in a manual queue: `processPaymentConfirmed` records
-// it against the order as received (its row marked late), and this refunds
-// it through the ordinary refund path, exactly once: the refund's request key
-// is fixed by the payment row, so a retried event replays the same refund,
-// and the provider call carries the refund's own idempotency key. The refund
-// writes the order's `refund_recorded` line (reason `late_payment`) and the
-// buyer's notice with its money, like any refund.
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+// Money that arrives for an order that cannot take it (it is closed or
+// already paid, or owes another amount) is never dropped and never left in a
+// manual queue: `processPaymentConfirmed` records it on the order, marked
+// late and to be returned (late-mark.ts), and this refunds it through the
+// ordinary refund path, exactly once: the refund's request key is fixed by
+// the payment row, so a retried event replays the same refund, and the
+// provider call carries the refund's own idempotency key. The refund writes
+// the order's `refund_recorded` line (reason `late_payment`) and the buyer's
+// notice with its money, like any refund. A hold such an order cannot take
+// is let go the same way (`releaseLateHold`). Until either is done, the mark
+// keeps the order in Money to return.
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
-import { notificationOutbox, orderPayments, orders, refundAttempts } from "@scalius/database/schema";
-import { ValidationError } from "@scalius/core/errors";
+import { notificationOutbox, orderPayments, orders, paymentDisputes, PaymentRecordStatus, refundAttempts } from "@scalius/database/schema";
+import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
-import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
+import { ACTIVE_REFUND_ATTEMPT_STATUSES, assertNoActiveRefundAttempt } from "../order-kernel";
 import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
-import { LATE_PAYMENT_METADATA_KEY, latePaymentEventStatement, latePaymentOf } from "./process-payment";
-import { processRefund, refundNotificationOutboxId, type RefundResult } from "./refund-service";
+import { heldUntilOf, latePaymentOf, leftToStaff, withLateMark, type LatePaymentMark } from "./late-mark";
+import { DISPUTE_FUNDS_WITHDRAWN } from "./payment-state";
+import { latePaymentEventStatement } from "./process-payment";
+import { processRefund, refundNotificationOutboxId, refundRequestAttemptKeyPrefix, type RefundResult } from "./refund-service";
+import { voidAuthorizedPayment, type AuthorizationCommandInput } from "./saved-method-charges";
 
 /** The refund reason of an automatic late-payment refund (the dashboard words it). */
 export const LATE_PAYMENT_REFUND_REASON = "late_payment";
@@ -28,8 +33,8 @@ export function latePaymentRefundKey(paymentId: string): string {
 }
 
 export type LatePaymentRefundOutcome =
-  /** The money went back (or had already). */
-  | { status: "refunded"; result: RefundResult }
+  /** The money went back: by this refund (`result`), or by one staff made meanwhile. */
+  | { status: "refunded"; result?: RefundResult }
   /** Sent, and its outcome is being reconciled: reconciliation finishes it. */
   | { status: "pending" }
   /**
@@ -41,62 +46,146 @@ export type LatePaymentRefundOutcome =
   | { status: "manual"; reason: string; notificationOutboxId: string };
 
 /**
- * Refund one late payment in full, exactly once. A refund that cannot be
- * made is never reported as made: it ends `manual` (see the outcome). A
- * transient failure (another refund holds the order, a database error)
- * throws: the caller retries, and a retry replays the same refund.
+ * A late payment's refund waits: another refund of its order is still on its
+ * way, and an order sends one at a time. The event is parked, uncounted, and
+ * the other refund's settling wakes it.
  */
-export async function refundLatePayment(
-  db: Database,
-  input: { orderId: string; paymentId: string },
-  deps: { encryptionKey: string | undefined; providers: PaymentProvidersSource },
-): Promise<LatePaymentRefundOutcome> {
+export class LateRefundWaitsForRefundError extends ConflictError {
+  constructor() {
+    super("Another refund on this order is still on its way. This payment goes back once it settles.");
+  }
+}
+
+export function isLateRefundWaitingForRefundError(error: unknown): error is LateRefundWaitsForRefundError {
+  return error instanceof LateRefundWaitsForRefundError;
+}
+
+async function readLatePayment(db: Database, input: { orderId: string; paymentId: string }) {
   const payment = await db.select({
     amountMinor: orderPayments.amountMinor,
     currency: orderPayments.currency,
     paymentMethod: orderPayments.paymentMethod,
     metadata: orderPayments.metadata,
   }).from(orderPayments).where(and(eq(orderPayments.id, input.paymentId), eq(orderPayments.orderId, input.orderId))).get();
-  if (!payment || !latePaymentOf(payment.metadata)) {
-    throw new Error(`Payment ${input.paymentId} is not a late payment of order ${input.orderId}`);
+  const mark = latePaymentOf(payment?.metadata ?? null);
+  if (!payment || !mark) throw new Error(`Payment ${input.paymentId} is not a late payment of order ${input.orderId}`);
+  return { ...payment, mark };
+}
+
+/**
+ * Refund one late payment, exactly once: all of it the store still holds. A
+ * refund that cannot be made is never reported as made: it ends `manual` (see
+ * the outcome). Another refund on its way makes it wait
+ * (`LateRefundWaitsForRefundError`); another transient failure throws, and a
+ * retry replays the same refund. On the caller's `lastAttempt` such a
+ * failure is put before staff instead.
+ */
+export async function refundLatePayment(
+  db: Database,
+  input: { orderId: string; paymentId: string },
+  deps: { encryptionKey: string | undefined; providers: PaymentProvidersSource; lastAttempt?: boolean },
+): Promise<LatePaymentRefundOutcome> {
+  try {
+    return await sendLateRefund(db, input, deps);
+  } catch (error: unknown) {
+    if (!deps.lastAttempt || isLateRefundWaitingForRefundError(error)) throw error;
+    // Its refund was sent and only writing that down failed: it is made or on its way, never asked of staff too.
+    const [sent] = await ownRefundAttempts(db, input);
+    if (sent?.status === "refunded") return { status: "refunded" };
+    if (isActiveRefund(sent)) return { status: "pending" };
+    return putLateRefundBeforeStaff(db, { ...input, ...await readLatePayment(db, input), reason: error instanceof Error ? error.message : "The refund failed", permanent: false });
   }
+}
+
+const isActiveRefund = (attempt: { status: string } | undefined) => (ACTIVE_REFUND_ATTEMPT_STATUSES as readonly string[]).includes(attempt?.status ?? "");
+
+async function sendLateRefund(
+  db: Database,
+  input: { orderId: string; paymentId: string },
+  deps: { encryptionKey: string | undefined; providers: PaymentProvidersSource },
+): Promise<LatePaymentRefundOutcome> {
+  const payment = await readLatePayment(db, input);
   // `permanent`: the provider has no refund at all; otherwise the failure may heal.
   const manual = (reason: string, permanent = false) => putLateRefundBeforeStaff(db, { ...input, ...payment, reason, permanent });
-  // Already put before staff: theirs to finish (through the provider or by hand), never sent again automatically.
-  const marked = latePaymentOf(payment.metadata)?.refund;
-  if (marked) return manual("This payment is left for staff to return.", marked === "manual");
+  const own = await ownRefundAttempts(db, input);
+  const { refundedMinor, withdrawnMinor } = await goneBack(db, input.paymentId);
+  const heldMinor = payment.amountMinor - refundedMinor - withdrawnMinor;
+  // Staff returned it, or a bank took it back, before this ran. The bank may still give it back: the mark stays for that.
+  if (heldMinor <= 0 && own[0]?.status !== "refunded") return { status: "refunded" };
+  // Sent once, or put before staff: theirs to finish (through the provider or by hand), never sent again automatically.
+  const staffs = payment.mark.refund !== undefined && !payment.mark.sending;
+  if (staffs && own.some(isActiveRefund)) return { status: "pending" };
+  if (staffs) return manual("This payment is left for staff to return.", payment.mark.refund === "manual");
   const gateway = (await paymentProvidersFor(deps.providers, payment.paymentMethod)).get(payment.paymentMethod);
   if (!gateway?.refund) return manual(`${gateway?.label ?? payment.paymentMethod} cannot refund payments`, true);
   let result: RefundResult;
   try {
     result = await processRefund(db, {
       orderId: input.orderId,
-      amountMinor: payment.amountMinor,
+      amountMinor: own.length > 0 ? own.reduce((sum, attempt) => sum + attempt.amountMinor, 0) : heldMinor,
       gateway: payment.paymentMethod,
       sourcePaymentId: input.paymentId,
       reason: LATE_PAYMENT_REFUND_REASON,
       requestKey: latePaymentRefundKey(input.paymentId),
     }, deps.encryptionKey, deps.providers);
   } catch (error: unknown) {
-    const attempt = await latestRefundAttempt(db, input.paymentId);
+    const attempt = (await ownRefundAttempts(db, input))[0];
     // Sent with an unknown outcome: the attempt stays claimed and reconciliation settles it.
-    if (attempt && (ACTIVE_REFUND_ATTEMPT_STATUSES as readonly string[]).includes(attempt.status)) return { status: "pending" };
+    if (isActiveRefund(attempt)) {
+      await markLateRefundSent(db, input.paymentId, payment);
+      return { status: "pending" };
+    }
     // It was tried and ended failed (rejected, not configured, never sent): staff return the money.
     if (attempt?.status === "failed") return manual(attempt.lastError ?? (error instanceof Error ? error.message : "The refund failed"));
     if (error instanceof ValidationError) return manual(error.message);
+    if (await anotherRefundInFlight(db, input.orderId)) throw new LateRefundWaitsForRefundError();
     throw error;
   }
   // A replay of a refund that failed is not a refund.
   if (!result.success) return manual(result.error ?? "The refund failed");
+  await markLateRefundSent(db, input.paymentId, payment);
   return { status: "refunded", result };
 }
 
-async function latestRefundAttempt(db: Database, paymentId: string) {
-  return db.select({ status: refundAttempts.status, lastError: refundAttempts.lastError }).from(refundAttempts)
-    .where(eq(refundAttempts.sourcePaymentId, paymentId))
-    .orderBy(desc(refundAttempts.createdAt), desc(refundAttempts.id))
-    .limit(1)
-    .get();
+/** The attempts of this payment's own automatic refund, newest first. */
+async function ownRefundAttempts(db: Database, input: { orderId: string; paymentId: string }) {
+  const prefix = refundRequestAttemptKeyPrefix(input.orderId, latePaymentRefundKey(input.paymentId));
+  return db.select({ status: refundAttempts.status, lastError: refundAttempts.lastError, amountMinor: refundAttempts.amountMinor })
+    .from(refundAttempts)
+    .where(and(eq(refundAttempts.orderId, input.orderId), sql`substr(${refundAttempts.attemptKey}, 1, ${prefix.length}) = ${prefix}`))
+    .orderBy(sql`${refundAttempts.createdAt} DESC, ${refundAttempts.id} DESC`);
+}
+
+/** What of a payment is with the buyer already. */
+async function goneBack(db: Database, paymentId: string): Promise<{ refundedMinor: number; withdrawnMinor: number }> {
+  const row = await db.select({
+    refundedMinor: sql<number>`(SELECT coalesce(sum(${refundAttempts.amountMinor}), 0) FROM ${refundAttempts}
+      WHERE ${refundAttempts.sourcePaymentId} = ${paymentId} AND ${refundAttempts.status} = 'refunded')`.mapWith(Number),
+    withdrawnMinor: sql<number>`(SELECT coalesce(sum(${paymentDisputes.countedMinor}), 0) FROM ${paymentDisputes}
+      WHERE ${paymentDisputes.paymentId} = ${paymentId} AND ${paymentDisputes.funds} = ${DISPUTE_FUNDS_WITHDRAWN})`.mapWith(Number),
+  }).from(orderPayments).where(eq(orderPayments.id, paymentId)).get();
+  return row ?? { refundedMinor: 0, withdrawnMinor: 0 };
+}
+
+async function anotherRefundInFlight(db: Database, orderId: string): Promise<boolean> {
+  try {
+    await assertNoActiveRefundAttempt(db, orderId);
+    return false;
+  } catch (error: unknown) {
+    if (error instanceof ConflictError) return true;
+    throw error;
+  }
+}
+
+/**
+ * The provider has the refund. Unless it is made already (its settling took
+ * the mark off), it may still fail: the money is staff's to return then, and
+ * the order is listed the moment that refund ends.
+ */
+async function markLateRefundSent(db: Database, paymentId: string, payment: { metadata: string | null; mark: LatePaymentMark }): Promise<void> {
+  await db.update(orderPayments)
+    .set({ metadata: withLateMark(payment.metadata, leftToStaff(payment.mark, payment.mark.refund ?? "retry")), updatedAt: sql`unixepoch()` })
+    .where(and(eq(orderPayments.id, paymentId), sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IS NOT NULL`));
 }
 
 /**
@@ -107,31 +196,13 @@ async function latestRefundAttempt(db: Database, paymentId: string) {
  */
 async function putLateRefundBeforeStaff(
   db: Database,
-  input: { orderId: string; paymentId: string; amountMinor: number; currency: string; paymentMethod: string; metadata: string | null; reason: string; permanent: boolean },
+  input: { orderId: string; paymentId: string; amountMinor: number; currency: string; paymentMethod: string; metadata: string | null; mark: LatePaymentMark; reason: string; permanent: boolean },
 ): Promise<LatePaymentRefundOutcome> {
-  const decimals = getDecimalPlaces(input.currency);
-  const amount = fromMinor(input.amountMinor, decimals);
+  const amount = fromMinor(input.amountMinor, getDecimalPlaces(input.currency));
   const dedupeKey = `late-payment-refund-failed:${input.paymentId}`;
   const notificationOutboxId = await refundNotificationOutboxId(dedupeKey);
-  const { statement: line } = await latePaymentEventStatement(db, {
-    orderId: input.orderId,
-    paymentId: input.paymentId,
-    refund: "failed",
-    data: { amount, provider: input.paymentMethod, reason: input.reason.slice(0, 300) },
-  });
-  // The payment is marked for staff: `manual` when its provider cannot refund
-  // at all (a hand return), `retry` when the failure may heal (the provider
-  // stays the default; returning it by hand is a decision staff record). An
-  // order the sweep archived comes back into view: money the store must
-  // return is never hidden (orders list view `money_to_return`).
-  const metadata = JSON.parse(input.metadata ?? "{}") as Record<string, Record<string, unknown>>;
-  metadata[LATE_PAYMENT_METADATA_KEY] = { ...metadata[LATE_PAYMENT_METADATA_KEY], refund: input.permanent ? "manual" : "retry" };
   await db.batch([
-    db.update(orderPayments).set({ metadata: JSON.stringify(metadata), updatedAt: sql`unixepoch()` })
-      .where(eq(orderPayments.id, input.paymentId)),
-    db.update(orders).set({ deletedAt: null, version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` })
-      .where(and(eq(orders.id, input.orderId), isNotNull(orders.deletedAt))),
-    line,
+    ...await askStaffStatements(db, { ...input, data: { amount, provider: input.paymentMethod, reason: input.reason.slice(0, 300) } }),
     db.insert(notificationOutbox).values({
       ...createOrderNotificationOutboxInsertValues({
         orderId: input.orderId,
@@ -145,4 +216,79 @@ async function putLateRefundBeforeStaff(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
   ] as any);
   return { status: "manual", reason: input.reason, notificationOutboxId };
+}
+
+/**
+ * The payment is staff's now: `manual` when its provider cannot do it at all
+ * (a hand return), `retry` when the failure may heal (the provider stays the
+ * default; returning it by hand is a decision staff record). An order the
+ * sweep archived comes back into view, and its timeline says why.
+ */
+async function askStaffStatements(
+  db: Database,
+  input: { orderId: string; paymentId: string; metadata: string | null; mark: LatePaymentMark; permanent: boolean; data: Record<string, unknown> },
+): Promise<unknown[]> {
+  const { statement: line } = await latePaymentEventStatement(db, { orderId: input.orderId, paymentId: input.paymentId, refund: "failed", data: input.data });
+  return [
+    db.update(orderPayments).set({
+      metadata: withLateMark(input.metadata, leftToStaff(input.mark, input.permanent ? "manual" : "retry")),
+      updatedAt: sql`unixepoch()`,
+    }).where(eq(orderPayments.id, input.paymentId)),
+    db.update(orders).set({ deletedAt: null, version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` })
+      .where(and(eq(orders.id, input.orderId), isNotNull(orders.deletedAt))),
+    line,
+  ];
+}
+
+export type LateHoldOutcome =
+  /** The provider let the hold go. */
+  | { status: "released" }
+  /** It took the request; its event, or the command sweep, finishes it. */
+  | { status: "pending" }
+  /** It cannot be let go automatically: staff do it at the provider, or wait for it to end (`heldUntil`, when the provider said). */
+  | { status: "manual"; reason: string; amountMinor: number; currency: string; heldUntil: number | null };
+
+/**
+ * Have the provider let go of a hold its order cannot take
+ * (`processPaymentAuthorized` recorded it set aside). A hold it cannot let go
+ * is put before staff; an unknown outcome throws, and a retry asks again under
+ * the same key.
+ */
+export async function releaseLateHold(
+  db: Database,
+  input: { orderId: string; paymentId: string },
+  deps: Omit<AuthorizationCommandInput, "paymentId" | "actor"> & { lastAttempt?: boolean },
+): Promise<LateHoldOutcome> {
+  const payment = await readLatePayment(db, input);
+  const manual = async (reason: string, permanent = false): Promise<LateHoldOutcome> => {
+    const heldUntil = heldUntilOf(payment.metadata);
+    await db.batch(await askStaffStatements(db, {
+      ...input,
+      ...payment,
+      permanent,
+      data: {
+        amount: fromMinor(payment.amountMinor, getDecimalPlaces(payment.currency)),
+        provider: payment.paymentMethod,
+        reason: reason.slice(0, 300),
+        held: true,
+        ...(heldUntil ? { heldUntil } : {}),
+      },
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
+    }) as any);
+    return { status: "manual", reason, amountMinor: payment.amountMinor, currency: payment.currency, heldUntil };
+  };
+  try {
+    const { lastAttempt: _lastAttempt, ...command } = deps;
+    const outcome = await voidAuthorizedPayment(db, { ...command, actor: { kind: "staff" }, paymentId: input.paymentId });
+    if (outcome.outcome === "voided") return { status: "released" };
+    if (outcome.outcome === "pending") return { status: "pending" };
+    return await manual(outcome.declineReason ?? "The provider did not release the hold");
+  } catch (error: unknown) {
+    // Released, or captured (its confirmed event records that money), while this asked.
+    const row = await db.select({ status: orderPayments.status }).from(orderPayments).where(eq(orderPayments.id, input.paymentId)).get();
+    if (row?.status !== PaymentRecordStatus.AUTHORIZED) return { status: "released" };
+    if (error instanceof ValidationError || error instanceof NotFoundError) return manual(error.message, true);
+    if (deps.lastAttempt) return manual(error instanceof Error ? error.message : "The hold could not be released");
+    throw error;
+  }
 }

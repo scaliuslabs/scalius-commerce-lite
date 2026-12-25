@@ -45,6 +45,7 @@ function providerError(category, message, options = {}) {
   error.category = category;
   error.uncertain = options.uncertain === true;
   error.code = options.code;
+  if (options.text) error.text = options.text;
   return error;
 }
 export default {
@@ -55,6 +56,7 @@ export default {
       async createSession(input, ctx) {
         if (input.amountMinor === 1300) throw providerError("declined", "The wallet declined the payment.", { code: "wallet_declined" });
         if (input.amountMinor === 1400) throw providerError("retryable", "Timed out after sending; secret " + ctx.settings.secret, { uncertain: true, code: "wallet_timeout" });
+        if (input.amountMinor === 1700) throw providerError("declined", "The key was refused.", { code: "wallet_key", text: { en: "The key was refused.", bn: "কী গ্রহণ করা হয়নি: " + ctx.settings.secret } });
         if (input.amountMinor === 1500) return { redirectUrl: "http://insecure.example/pay" };
         if (input.amountMinor === 1600) throw new TypeError("boom");
         const existing = await ctx.objects.sessions.get(input.attemptKey);

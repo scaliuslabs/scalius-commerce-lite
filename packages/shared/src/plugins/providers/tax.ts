@@ -10,6 +10,7 @@
 // refund).
 
 import { z } from "zod";
+import { isTaxRateBps } from "../../tax-rate";
 import {
   providerCountrySchema,
   providerCurrencySchema,
@@ -66,8 +67,8 @@ export const taxCalculateInputSchema = z.object({
 
 const taxLine = z.object({
   taxMinor: providerMinorSchema,
-  /** Basis points (1500 = 15%), for display; the amount is authoritative. */
-  rateBps: z.number().int().min(0).max(100_000),
+  /** Basis points (1500 = 15%) with up to two decimals (997.5 = 9.975%), for display; the amount is authoritative. */
+  rateBps: z.number().min(0).max(100_000).refine((rate) => isTaxRateBps(rate, 100_000), "At most two decimals."),
   jurisdiction: z.string().max(120),
   /** What the buyer and the invoice call the tax ("VAT"); absent: the jurisdiction. */
   name: z.string().max(120).optional(),

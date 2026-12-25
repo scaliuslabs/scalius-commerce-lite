@@ -28,7 +28,7 @@ import type { Database } from "@scalius/database/client";
 import { createAnalyticsContext, getAnalyticsOverview, type SalesMeasures } from "@scalius/core/modules/analytics";
 import { listDeliveryZones, type DeliveryRateView, type DeliveryZoneView } from "@scalius/core/modules/delivery";
 import { listMarkets, readStoreCurrency, type MarketRecord } from "@scalius/core/modules/markets";
-import { getTaxSettingsDocument, listTaxRegions, type TaxRegionRecord } from "@scalius/core/modules/tax";
+import { getTaxSettingsDocument, listTaxRegions, toTaxRateRecord, type TaxRegionRecord } from "@scalius/core/modules/tax";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import {
   ANALYTICS_GRANULARITIES,
@@ -419,7 +419,7 @@ export const TaxRegionResource = z.object({
       name: z.string(),
       isExempt: z.boolean().openapi({ description: "Products of an exempt class pay no tax." }),
     }).openapi({ description: "The tax class the rate applies to." }),
-    rateBps: z.number().int().openapi({ description: "The rate in basis points: 1500 is 15.00%." }),
+    rateBps: z.number().openapi({ description: "The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%." }),
     priority: z.number().int().openapi({ description: "Lower first; a compound rate applies on top of the tax before it." }),
     isCompound: z.boolean(),
     combinable: z.boolean().openapi({ description: "Applies together with the broader regions' rates of its class instead of replacing them." }),
@@ -456,7 +456,7 @@ export async function taxRegionResources(db: Database, regions: readonly TaxRegi
     revision: region.version,
     taxEnabled: settings.enabled,
     taxShipping: settings.taxShipping,
-    rates: rates.filter((rate) => rate.taxRegionId === region.id).map((rate) => ({
+    rates: rates.filter((rate) => rate.taxRegionId === region.id).map(toTaxRateRecord).map((rate) => ({
       id: rate.id,
       name: rate.name,
       taxClass: {

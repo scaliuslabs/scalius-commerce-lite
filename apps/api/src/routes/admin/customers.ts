@@ -4,7 +4,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import { assertContactSearchAllowed } from "./contact-access";
 import { protectedField as pii } from "../../schemas/protected";
 import {
     listCustomers,
@@ -191,7 +190,6 @@ const customerHistoryPayloadSchema = z.object({
 app.openapi(listRoute, async (c) => {
     const db = c.get("db");
     const q = c.req.valid("query");
-    assertContactSearchAllowed(c, "search", q.search);
     // App columns and filters: nothing more is read unless the request names some.
     const appList = await planAppList(db, "customer", customers.id, q);
     const result = await listCustomers(db, {
@@ -287,7 +285,6 @@ app.openapi(bulkDeleteRoute, async (c) => {
     const { customerIds: listed, matching, permanent } = c.req.valid("json");
     requireOneSelection(listed, matching);
     // A permanent delete reads only customers without orders: the others stay in Trash.
-    assertContactSearchAllowed(c, "matching.filter.search", matching?.filter.search);
     const slice = matching ? await readCustomerSlice(db, matching, { trashed: permanent, deletableOnly: permanent }) : null;
     const customerIds = slice ? slice.ids : listed!;
     if (customerIds.length > 0) await bulkDeleteCustomers(db, customerIds, permanent, staffId(c));
@@ -322,7 +319,6 @@ app.openapi(createRoute({
     const db = c.get("db");
     const { customerIds: listed, matching } = c.req.valid("json");
     requireOneSelection(listed, matching);
-    assertContactSearchAllowed(c, "matching.filter.search", matching?.filter.search);
     const slice = matching ? await readCustomerSlice(db, matching, { trashed: true, limit: storeLimits().lists.bulkPerRowSlice }) : null;
     const result = await bulkRestoreCustomers(db, slice ? slice.ids : listed!, staffId(c));
     return ok(c, {

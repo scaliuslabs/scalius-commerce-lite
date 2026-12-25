@@ -19,7 +19,7 @@ import {
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
 import { PAYMENT_HOLDING_STATUSES, PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
 import { GIFT_CARD_PAYMENT_METHOD, listHeldGiftCardTenders, type HeldGiftCardTender } from "../../gift-cards";
-import { paymentLedgerTotalsSql } from "../../payments";
+import { paymentLedgerTotalsSql, setAsideHeldSql, setAsideRowSql } from "../../payments";
 import {
     activePaymentSessionAttemptExistsCondition,
     noActiveRefundAttemptForOrderColumnCondition,
@@ -36,7 +36,9 @@ import { buildShipmentRecoverySummary } from "../admin/shared";
  * Historical captures remain succeeded after a refund; only their net money
  * or an unfinished payment blocks cancellation. Net money is what was
  * received, less what went back, less what banks withdrew in disputes (the
- * store holds none of it, so there is nothing to refund).
+ * store holds none of it, so there is nothing to refund). Money set aside is
+ * not the order's: it goes back, or waits in Money to return, whatever the
+ * order's status.
  */
 export function cancellationPaymentRecordsSafeCondition(orderId: string | SQL): SQL {
     return sql`
@@ -44,6 +46,7 @@ export function cancellationPaymentRecordsSafeCondition(orderId: string | SQL): 
             SELECT 1 FROM ${orderPayments}
             WHERE ${orderPayments.orderId} = ${orderId}
               AND ${inArray(orderPayments.status, [...PAYMENT_IN_FLIGHT_STATUSES])}
+              AND NOT ${setAsideRowSql()}
         )
         AND (SELECT coalesce(sum(CASE
             WHEN ${orderPayments.paymentType} <> 'refund' AND ${orderPayments.status} = ${PaymentRecordStatus.SUCCEEDED}
@@ -51,8 +54,8 @@ export function cancellationPaymentRecordsSafeCondition(orderId: string | SQL): 
             WHEN ${orderPayments.paymentType} = 'refund' AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
               THEN -${orderPayments.amountMinor}
             ELSE 0 END), 0)
-            FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId})
-          - ${paymentLedgerTotalsSql(orderId as string).withdrawnMinor} = 0
+            FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId} AND NOT ${setAsideRowSql()})
+          - ${paymentLedgerTotalsSql(orderId).withdrawnMinor} = 0
     `;
 }
 
@@ -80,6 +83,7 @@ export async function giftCardOnlyTenders(
             otherRows: sql<number>`coalesce(sum(CASE
                 WHEN ${orderPayments.paymentMethod} <> ${GIFT_CARD_PAYMENT_METHOD}
                  AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])}
+                 AND NOT ${setAsideRowSql()}
                 THEN 1 ELSE 0 END), 0)`,
         })
         .from(orderPayments)
@@ -117,7 +121,7 @@ export function orderActionFactsSelection() {
     const giftCardMinor = paid(sql`CASE WHEN ${orderPayments.paymentMethod} = ${GIFT_CARD_PAYMENT_METHOD}
         AND ${orderPayments.status} = ${PaymentRecordStatus.SUCCEEDED} THEN ${orderPayments.amountMinor} ELSE 0 END`);
     const otherMoneyRows = paid(sql`CASE WHEN ${orderPayments.paymentMethod} <> ${GIFT_CARD_PAYMENT_METHOD}
-        AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])} THEN 1 ELSE 0 END`);
+        AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])} AND NOT ${setAsideRowSql()} THEN 1 ELSE 0 END`);
     const heldTenderMinor = sql<number>`(SELECT coalesce(sum(${q(orderPayments.amountMinor)}), 0)
         FROM ${orderPayments} INNER JOIN ${giftCardTransactions}
           ON ${q(giftCardTransactions.id)} = ${q(orderPayments.providerRef)} AND ${q(giftCardTransactions.kind)} = 'redeem'
@@ -166,6 +170,7 @@ export function orderActionFactsSelection() {
             AND ${orders.paymentStatus} IN (${PaymentStatus.PAID}, ${PaymentStatus.PARTIAL})
             AND ${giftCardMinor} = ${orders.paidAmountMinor} AND ${otherMoneyRows} = 0
             AND ${heldTenderMinor} = ${orders.paidAmountMinor} THEN 1 ELSE 0 END`.mapWith(Number).as("action_gift_card_only"),
+        setAsideMinor: setAsideHeldSql(OUTER).as("action_set_aside"),
         paymentPlanStatus: sql<string | null>`${orderPaymentPlanStatusSql(OUTER)}`.as("action_payment_plan_status"),
     };
 }
@@ -214,6 +219,7 @@ export interface OrderActionFactsRow {
     paymentSessionActive: number;
     paymentRecordsSettled: number;
     giftCardOnly: number;
+    setAsideMinor: number;
     paymentPlanStatus: string | null;
 }
 
@@ -261,6 +267,7 @@ export function orderActionsFromFacts(facts: OrderActionFactsRow, nowSeconds = M
         money: {
             paymentRecordsSettled: Boolean(facts.paymentRecordsSettled),
             giftCardOnly: Boolean(facts.giftCardOnly),
+            setAsideMinor: Number(facts.setAsideMinor) || 0,
             paymentPlanStatus: facts.paymentPlanStatus,
         },
     });

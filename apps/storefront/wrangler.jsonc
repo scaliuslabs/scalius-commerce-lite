@@ -59,6 +59,18 @@
 			"dataset": "scalius_storefront_rum"
 		}
 	],
+	// The API's standard limiter (the same namespace, its own keys): how many made-up
+	// searches and filters one address may have rendered a minute (src/lib/miss-limit.ts).
+	"ratelimits": [
+		{
+			"name": "RL_STANDARD",
+			"namespace_id": "95462026",
+			"simple": {
+				"limit": 6000,
+				"period": 60
+			}
+		}
+	],
 	// Service binding to the standalone API worker (was "testdash" monolith)
 	"services": [
 		{

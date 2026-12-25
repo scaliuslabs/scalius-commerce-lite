@@ -4,12 +4,13 @@ import type { RealtimeTopic } from "@scalius/shared/realtime";
  * Tables whose writes the dashboard hears as a table-level `changed` (no
  * ids): the write observers (middleware/event-dispatch.ts, and
  * background/payment-events.ts for payments applied after the response)
- * report them. Tables without events (the inbox, reviews, courier shipments,
- * payment attempts) and topics with no outbox demand depend on this; evented tables also get
- * outbox notices with ids (realtime/publish.ts). Kept free of imports beyond
- * a type: the middleware runs in every route family.
+ * report them. Evented tables also get outbox notices with ids
+ * (realtime/publish.ts). A topic without a table here does not compile
+ * (`EveryTopicSent`): a tab would wait for it for ever. Theme drafts are left
+ * out: the theme editor saves one every few seconds and reads its own. Kept
+ * free of imports beyond a type: the middleware runs in every route family.
  */
-export const REALTIME_TABLE_TOPICS: Readonly<Record<string, RealtimeTopic>> = {
+const TABLE_TOPICS = {
   orders: "orders",
   order_fulfillments: "orders",
   order_returns: "returns",
@@ -25,11 +26,54 @@ export const REALTIME_TABLE_TOPICS: Readonly<Record<string, RealtimeTopic>> = {
   conversation_messages: "inbox",
   conversation_cart_shares: "inbox",
   product_reviews: "reviews",
+  suppliers: "inventory",
+  inventory_locations: "inventory",
+  customer_tag_links: "customers",
+  customer_segments: "customers",
+  customer_payment_methods: "customers",
+  categories: "categories",
+  brands: "categories",
+  collections: "collections",
+  pages: "pages",
+  promotions: "discounts",
+  promotion_codes: "discounts",
+  gift_cards: "gift_cards",
+  media: "media",
+  media_folders: "media",
+  product_attributes: "attributes",
+  attribute_values: "attributes",
+  attribute_groups: "attributes",
+  navigation_menus: "navigation",
+  navigation_menu_items: "navigation",
+  navigation_placements: "navigation",
+  settings: "settings",
+  theme_settings: "settings",
+  markets: "settings",
+  market_countries: "settings",
+  store_languages: "settings",
+  checkout_languages: "settings",
+  sales_channels: "settings",
+  delivery_providers: "settings",
+  delivery_zones: "settings",
+  delivery_zone_regions: "settings",
+  delivery_zone_locations: "settings",
+  places: "settings",
+  shipping_methods: "settings",
+  shipping_profiles: "settings",
+  shipping_profile_rates: "settings",
+  tax_settings: "settings",
+  tax_classes: "settings",
+  tax_regions: "settings",
+  tax_rates: "settings",
   delivery_shipments: "orders",
   order_payments: "payments",
   payment_disputes: "payments",
   payment_session_attempts: "payments",
-};
+} as const satisfies Readonly<Record<string, RealtimeTopic>>;
+
+type SilentTopic = Exclude<RealtimeTopic, (typeof TABLE_TOPICS)[keyof typeof TABLE_TOPICS]>;
+type EveryTopicSent = [SilentTopic] extends [never] ? Readonly<Record<string, RealtimeTopic>> : { topicWithoutATable: SilentTopic };
+export const REALTIME_TABLE_TOPICS: EveryTopicSent = TABLE_TOPICS;
 
 /**
  * Tables whose writes change what a staff member may do: a write to one

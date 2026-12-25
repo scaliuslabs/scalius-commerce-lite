@@ -4,7 +4,6 @@ const NO_STORE_HEADERS = {
   "Cache-Control": "private, no-cache, no-store, must-revalidate",
   "Pragma": "no-cache",
   "Expires": "0",
-  "Retry-After": "30",
 } as const;
 
 /** The page's own words: the storefront copy itself may be what failed to load. */
@@ -17,6 +16,20 @@ const UNAVAILABLE_COPY = {
   bn: {
     title: "একটু পরেই ফিরছি",
     message: "পেজটি লোড হয়নি। একটু পরে আবার চেষ্টা করুন।",
+    retry: "আবার চেষ্টা করুন",
+  },
+} as const;
+
+/** The words for a connection that asked for too many new pages (`lib/miss-limit.ts`). */
+const BUSY_COPY = {
+  en: {
+    title: "One moment",
+    message: "Too many searches came from your connection. Please try again in a minute.",
+    retry: "Try again",
+  },
+  bn: {
+    title: "একটু অপেক্ষা করুন",
+    message: "আপনার সংযোগ থেকে অনেক বেশি সার্চ এসেছে। এক মিনিট পরে আবার চেষ্টা করুন।",
     retry: "আবার চেষ্টা করুন",
   },
 } as const;
@@ -39,7 +52,26 @@ export function storefrontDataUnavailableResponse(
   options: StorefrontUnavailableOptions = {},
 ): Response {
   const lang = options.lang?.toLowerCase().startsWith("bn") ? "bn" : "en";
-  const copy = UNAVAILABLE_COPY[lang];
+  return messagePage(lang, UNAVAILABLE_COPY[lang], 503, "30", message, options);
+}
+
+/**
+ * The 429 page of a visitor past the render limit: no page and no API read is
+ * behind it, so it speaks the browser's language.
+ */
+export function storefrontBusyResponse(request: Request): Response {
+  const lang = request.headers.get("Accept-Language")?.trim().toLowerCase().startsWith("bn") ? "bn" : "en";
+  return messagePage(lang, BUSY_COPY[lang], 429, "60");
+}
+
+function messagePage(
+  lang: "en" | "bn",
+  copy: { title: string; message: string; retry: string },
+  status: number,
+  retryAfter: string,
+  message?: string,
+  options: StorefrontUnavailableOptions = {},
+): Response {
   const safeMessage = escapeHtml(lang === "en" && message ? message : copy.message);
   const storeName = options.storeName?.trim() ? escapeHtml(options.storeName.trim()) : null;
   const title = escapeHtml(storeName ? `${copy.title} · ${options.storeName?.trim()}` : copy.title);
@@ -74,8 +106,8 @@ export function storefrontDataUnavailableResponse(
   </body>
 </html>`,
     {
-      status: 503,
-      headers: NO_STORE_HEADERS,
+      status,
+      headers: { ...NO_STORE_HEADERS, "Retry-After": retryAfter },
     },
   );
 }

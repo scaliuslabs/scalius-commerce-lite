@@ -55,8 +55,3 @@ export function canUseProviderPort(
 ): boolean {
   return PROVIDER_PORT_PERMISSIONS[kind][access].some((permission) => permissions?.has(permission) ?? false);
 }
-
-/** Every permission that reads, or tests, some port: the route map's union. */
-export function providerPortRouteUnion(access: keyof ProviderPortPermissions): PermissionName[] {
-  return [...new Set(Object.values(PROVIDER_PORT_PERMISSIONS).flatMap((port) => port[access]))];
-}

@@ -30,7 +30,7 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   /** Destructive by default: most confirmations guard something that can't be undone. */
   variant?: "destructive" | "default";
-  /** While the action runs both buttons are disabled and the confirm button shows a spinner. */
+  /** While the action runs neither button acts and the confirm button shows a spinner. */
   isLoading?: boolean;
   loadingLabel?: string;
   onConfirm: () => void;
@@ -73,7 +73,7 @@ export function ConfirmDialog({
         ) : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isLoading}>{cancelLabel ?? t("cancel")}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm} variant={variant} disabled={isLoading || !confirmed}>
+          <AlertDialogAction onClick={onConfirm} variant={variant} loading={isLoading} disabled={!confirmed}>
             {isLoading ? <Loader2 aria-hidden="true" className="animate-spin" /> : null}
             {isLoading ? (loadingLabel ?? confirm) : confirm}
           </AlertDialogAction>

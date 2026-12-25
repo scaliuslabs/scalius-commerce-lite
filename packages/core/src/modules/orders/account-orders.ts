@@ -3,7 +3,7 @@
 // totals), the order detail with its payments, refunds, shipments, support
 // requests and tracking timeline, and the buyer-facing status words.
 
-import { checkoutHoldExpiredSql, isOnlinePaymentMethod } from "../payments";
+import { checkoutHoldExpiredSql, isOnlinePaymentMethod, setAsideRowSql } from "../payments";
 import {
     BUYER_ORDER_STATUS_WORDS_EN,
     buyerOrderStatusWord,
@@ -451,6 +451,7 @@ export function buyerOrderViewSelection() {
             WHERE ${orderPayments.orderId} = ${outerOrderId}
               AND ${orderPayments.paymentType} = 'refund'
               AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
+              AND NOT ${setAsideRowSql()}
         ), 0)`.mapWith(Number),
     };
 }

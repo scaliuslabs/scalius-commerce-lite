@@ -4,7 +4,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import { assertContactSearchAllowed } from "./contact-access";
 import { createId } from "@paralleldrive/cuid2";
 import { sql, inArray, desc, asc, eq } from "drizzle-orm";
 import { containsText } from "@scalius/core/utils/text-match";
@@ -138,7 +137,6 @@ app.openapi(listAbandonedCheckoutsRoute, async (c) => {
 
     const { page, limit, search, sort, order } = c.req.valid("query");
     // Searching by a buyer's phone or name needs the contact permission, as on the summaries list.
-    assertContactSearchAllowed(c, "search", search);
     const offset = (page - 1) * limit;
     assertPageReachable(offset);
 
@@ -202,7 +200,6 @@ const listAbandonedCheckoutSummariesRoute = createRoute({
 app.openapi(listAbandonedCheckoutSummariesRoute, async (c) => {
     const db = c.get("db");
     const { page, limit, search, order } = c.req.valid("query");
-    assertContactSearchAllowed(c, "search", search);
     const offset = (page - 1) * limit;
     assertPageReachable(offset);
     const combinedWhere = abandonedCheckoutSearchCondition(db, search);

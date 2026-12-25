@@ -1,4 +1,5 @@
 import { isEmailAddress } from "@scalius/shared/text-scan";
+import { passwordProblem, type PasswordOwner, type PasswordProblem } from "@scalius/shared/password-policy";
 import type { AuthMessageKey } from "~/i18n/auth";
 
 /** A catalog message kept as a key, so it follows a language switch. */
@@ -57,7 +58,7 @@ export function readAuthFailure(error: unknown): AuthFailure {
 
 /**
  * The message for a failed auth request. Connection problems, rate limits,
- * the 2FA lockout and server faults read the same on every screen; `pick`
+ * the 2FA lockout, a code no sender took and server faults read the same on every screen; `pick`
  * names the screen's own messages (wrong password, wrong code). A rate limit
  * says how long to wait when the server told us (`X-Retry-After`, or the wait
  * in the refusal's body).
@@ -72,6 +73,7 @@ export function authFailureMessage(
   // Better Auth answers the 2FA lockout with 429 too; it lasts 15 minutes.
   if (failure.code === "ACCOUNT_TEMPORARILY_LOCKED") return { key: "locked" };
   if (failure.status === 429) return rateLimitWait(retryAfter || failure.retryAfterSeconds);
+  if (failure.code === "CODE_NOT_SENT") return { key: "codeNotSent" };
   if (failure.status !== null && failure.status >= 500) return { key: "unavailable" };
   return { key: pick(failure) ?? "unavailable" };
 }
@@ -82,8 +84,17 @@ export function emailError(email: string): AuthMessageKey | null {
   return isEmailAddress(email.trim()) ? null : "emailInvalid";
 }
 
-/** Same bounds as the API (AUTH_PASSWORD_MIN/MAX_LENGTH in packages/core/src/auth/credential-account.ts). */
-export function newPasswordError(password: string): AuthMessageKey | null {
-  if (password.length < 12) return "passwordTooShort";
-  return password.length > 128 ? "passwordTooLong" : null;
+const PASSWORD_MESSAGES = {
+  tooShort: "passwordTooShort", tooLong: "passwordTooLong", common: "passwordCommon", personal: "passwordPersonal",
+} as const satisfies Record<PasswordProblem, AuthMessageKey>;
+
+/** Why a new password is refused, as the API decides it; the API also knows the shop's name. */
+export function newPasswordError(password: string, owner?: PasswordOwner): (typeof PASSWORD_MESSAGES)[PasswordProblem] | null {
+  const problem = passwordProblem(password, owner);
+  return problem && PASSWORD_MESSAGES[problem];
+}
+
+/** The API's refusal of a new password, at its field; null for any other failure. */
+export function refusedPasswordKey(code: string | null | undefined): "passwordCommon" | "passwordPersonal" | null {
+  return code === "PASSWORD_TOO_COMMON" ? "passwordCommon" : code === "PASSWORD_HAS_OWN_NAME" ? "passwordPersonal" : null;
 }

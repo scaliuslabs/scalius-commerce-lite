@@ -100,7 +100,7 @@ function valueWords(field: string | null, value: unknown): string {
   // A percentage as the page shows it (basis points 1000 → "10%"), never the raw number.
   if (typeof value === "number" && field) {
     const percent = approvalPercentOf(field, value);
-    if (percent !== null) return `${Number(percent.toFixed(2))}%`;
+    if (percent !== null) return `${Number(percent.toFixed(10))}%`;
   }
   const text = String(value);
   if (field) {

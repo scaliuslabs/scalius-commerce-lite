@@ -1,13 +1,17 @@
 // `Idempotency-Key`: the one retry contract of the stable app API
 // (operation-registry/README.md). Every stable mutating operation accepts the
-// header (8 to 200 printable characters) and keeps its first response for 24
+// header (8 to 200 printable characters), and so does every other write with
+// no retry rule of its own (`replaysFirstResponse`: the dashboard sends a key
+// with each create, apps/admin-v2/src/lib/create-attempts.ts). It keeps its first response for 24
 // hours in `system_kv`: the same caller repeating the same operation with the
 // same key gets that response again (`Idempotent-Replayed: true`) instead of
 // acting twice. While the first is still running any repeat waits for nothing
 // (409 idempotency_in_progress); once it succeeded, the same key with a
 // different request is refused (422 idempotency_key_reused); once it was
 // refused (a kept 4xx), nothing was recorded, so a different request runs
-// under the key. A 5xx is not kept, so its retry runs again.
+// under the key. A 5xx is not kept, so its retry runs again; but when a create
+// with no key of its own had sent its write before the fault, the write may
+// stand, and the retry answers 409 idempotency_outcome_unknown.
 //
 // The claim and the write are separate, so a Worker can die after the write
 // commits and before its response is kept. The claim therefore holds a short
@@ -27,11 +31,13 @@
 // secret rests in system_kv.
 import { z } from "@hono/zod-openapi";
 import type { Context, MiddlewareHandler } from "hono";
+import { currentReadObserver, runWithReadObserver, type ReadObserver } from "@scalius/database/read-observer";
 import { systemKv } from "@scalius/database/schema";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { sha256Hex } from "@scalius/shared/hash";
 import { AppError } from "@scalius/core/errors";
 import type { AgentOperationPolicy } from "../../openapi/agent-operation-manifest";
+import { WRITE_STATEMENT } from "../../middleware/event-dispatch";
 import { routedApiPath } from "../../utils/routed-path";
 
 /** How long a key is remembered: a retry after this creates again. */
@@ -238,6 +244,25 @@ async function takeOver(c: Context, storeKey: string, raw: string, request: stri
   return taken.length > 0 ? own : null;
 }
 
+const EVERY_TABLE = { has: () => true } as unknown as ReadonlySet<string>;
+
+/** Whether the request sent a write to the database, beside the observer already listening (event dispatch). */
+function observeWrites(): ReadObserver & { readonly sent: boolean } {
+  const outer = currentReadObserver();
+  let sent = false;
+  return {
+    get sent() {
+      return sent;
+    },
+    valueTables: EVERY_TABLE,
+    observeTables: (tables) => outer?.observeTables(tables),
+    observeBoundStatement(tables, statement, params) {
+      sent ||= WRITE_STATEMENT.test(statement);
+      if (tables.some((table) => outer?.valueTables?.has(table))) outer?.observeBoundStatement?.(tables, statement, params);
+    },
+  };
+}
+
 const IN_PROGRESS = "A request with this Idempotency-Key is still running. Retry it shortly.";
 
 /**
@@ -257,10 +282,22 @@ const REPLAYED_BETA_OPERATIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Replays a stable mutating operation's first response for a repeated
- * `Idempotency-Key`. Mounted on /admin/*; it acts only on stable operations
- * (and the beta writes in `REPLAYED_BETA_OPERATIONS`), and only when the
- * caller sent a key (other beta routes keep their own rules).
+ * Whether a repeated key gets the first response here: every stable write,
+ * every write that declares no retry rule of its own (the dashboard's creates
+ * among them), and the beta writes above. One with its own (an order, a gift
+ * card, an import) keeps its key in its own record.
+ */
+export function replaysFirstResponse(
+  operation: Pick<AgentOperationPolicy, "operationId" | "stability" | "idempotency" | "risk" | "transport">,
+): boolean {
+  if (operation.stability === "stable" || REPLAYED_BETA_OPERATIONS.has(operation.operationId)) return true;
+  return operation.idempotency === "none" && operation.risk !== "read" && operation.transport === "json";
+}
+
+/**
+ * Replays a write's first response for a repeated `Idempotency-Key`
+ * (`replaysFirstResponse`). Mounted on /admin/*; it acts only when the caller
+ * sent a key.
  */
 export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
   const key = c.req.header("Idempotency-Key");
@@ -268,7 +305,7 @@ export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, 
   // The operation catalog loads only for a request that sent a key (route families never initialize it).
   const { resolveDirectAgentOperation } = await import("../../agent-access/direct-operation");
   const operation = resolveDirectAgentOperation(c.req.method, routedApiPath(c));
-  if (!operation || (operation.stability !== "stable" && !REPLAYED_BETA_OPERATIONS.has(operation.operationId))) return next();
+  if (!operation || !replaysFirstResponse(operation)) return next();
   if (!IDEMPOTENCY_KEY_PATTERN.test(key)) {
     refuse(400, "idempotency_key_invalid", `Idempotency-Key is ${MIN_KEY} to ${MAX_KEY} printable characters.`);
   }
@@ -326,17 +363,25 @@ export const idempotentReplay: MiddlewareHandler<{ Bindings: Env }> = async (c, 
   const db = c.get("db");
   // Only this run's own claim is released or completed: a repeat that took over a lapsed lease owns the key now.
   const mine = and(eq(systemKv.key, storeKey), eq(systemKv.value, own));
+  const writes = observeWrites();
+  /** A fault: the key is free again, unless a create had already sent its write, which may stand. */
+  const afterFault = async () => {
+    if (writes.sent && retryAfterLostResponse(operation) === "outcome_unknown") {
+      await db.update(systemKv).set({ value: JSON.stringify({ state: "processing", request, leaseUntil: 0 } satisfies Stored) }).where(mine);
+    } else {
+      await db.delete(systemKv).where(mine);
+    }
+  };
   try {
-    await next();
+    await runWithReadObserver(writes, () => next());
   } catch (error) {
-    await db.delete(systemKv).where(mine);
+    // The claim's lease ends by itself when the database does not answer either.
+    await afterFault().catch(() => undefined);
     throw error;
   }
-  if (c.res.status >= 500) {
-    await db.delete(systemKv).where(mine);
-    return;
-  }
-  const secret = c.get("idempotencySecretResponse") === true && c.res.status < 300;
+  if (c.res.status >= 500) return afterFault();
+  const showsSecret = operation.oneTimeSecretOutput || (operation.stability !== "stable" && operation.sensitiveOutput);
+  const secret = (showsSecret || c.get("idempotencySecretResponse") === true) && c.res.status < 300;
   const done: Stored = {
     state: "done",
     request,

@@ -13,8 +13,9 @@
 //   - stock: one multi-SKU stock command (ledger-v2 `adjusted` movements and
 //     the stockVersion CAS of each SKU, inventory/stock-commands.ts) whose
 //     subject is the run: the run advance is the command's document write.
-//   - tags, status, publishing: the domain's own idempotent bulk write, then
-//     the run advance; a chunk repeated after a crash changes nothing more.
+//   - status: the products' own bulk write and the run advance in one batch.
+//   - tags, publishing: the domain's own idempotent bulk write, then the run
+//     advance; a chunk repeated after a crash changes nothing more.
 //
 // A dry run reads the same selection and plans every item without a write.
 //
@@ -26,7 +27,7 @@ import { and, asc, desc, eq, gt, gte, isNull, lt, sql, type SQL } from "drizzle-
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
-import { APP_JOB_RUN_KIND, bulkRuns, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
+import { APP_JOB_RUN_KIND, bulkRuns, customerOrderStats, customerTagLinks, customers, inventoryLevels, productVariants, products, type BulkRunKind } from "@scalius/database/schema";
 import { filterNull } from "@scalius/core/utils/in-json-array";
 import type { AppJobRuntime } from "../plugins/jobs";
 import { roundToIncrementMinor } from "@scalius/shared/money";
@@ -35,7 +36,7 @@ import { RUNNER_NEVER_FINISHED } from "@scalius/core/utils/queue-claim";
 import { AppError, ConflictError, NotFoundError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { catalogBuyerStateRefreshStatementsForSkus, isDigitalKind } from "@scalius/core/modules/products";
-import { bulkUpdateProducts, productListConditions, productListLeads } from "@scalius/core/modules/product-admin";
+import { bulkUpdateProducts, PRODUCT_BULK_UPDATE_MOVED, productListConditions, productListLeads } from "@scalius/core/modules/product-admin";
 import { addTagsToCustomers, removeTagsFromCustomers } from "@scalius/core/modules/customers";
 import { setProductPublications } from "@scalius/core/modules/sales-channels";
 import {
@@ -232,14 +233,15 @@ async function stockPage(
 
 type CustomerRow = { id: string; totalOrders: number };
 
+/** Every customer has a stats row (a trigger writes it), kept by the database on each order write: the count the list shows. */
 function customerWhere(input: BulkTagCustomersInput, cursor: string | null): SQL | undefined {
   const filter = input.filter;
   return and(
     input.customerIds ? filterNull(customers.deletedAt) : isNull(customers.deletedAt),
     cursor ? gt(customers.id, cursor) : undefined,
     input.customerIds ? inJson(sql`${customers.id}`, input.customerIds) : undefined,
-    filter?.minOrders !== undefined ? sql`${customers.totalOrders} >= ${filter.minOrders}` : undefined,
-    filter?.maxOrders !== undefined ? sql`${customers.totalOrders} <= ${filter.maxOrders}` : undefined,
+    filter?.minOrders !== undefined ? sql`${customerOrderStats.ordersCount} >= ${filter.minOrders}` : undefined,
+    filter?.maxOrders !== undefined ? sql`${customerOrderStats.ordersCount} <= ${filter.maxOrders}` : undefined,
     filter?.tag !== undefined
       ? sql`EXISTS (SELECT 1 FROM ${customerTagLinks} WHERE ${customerTagLinks.customerId} = ${customers.id} AND ${customerTagLinks.tag} = ${filter.tag.toLowerCase()})`
       : undefined,
@@ -247,8 +249,9 @@ function customerWhere(input: BulkTagCustomersInput, cursor: string | null): SQL
 }
 
 async function customerPage(db: Database, input: BulkTagCustomersInput, cursor: string | null, limit: number): Promise<CustomerRow[]> {
-  return db.select({ id: customers.id, totalOrders: customers.totalOrders })
+  return db.select({ id: customers.id, totalOrders: customerOrderStats.ordersCount })
     .from(customers)
+    .innerJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
     .where(customerWhere(input, cursor))
     .orderBy(asc(customers.id))
     .limit(limit);
@@ -327,7 +330,9 @@ async function countSelection(db: Database, run: BulkRunInput): Promise<number> 
     case "variants.set_stock":
       return run.input.items.length;
     case "customers.tag": {
-      const [row] = await db.select({ count }).from(customers).where(customerWhere(run.input, null));
+      const [row] = await db.select({ count }).from(customers)
+        .innerJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
+        .where(customerWhere(run.input, null));
       return Number(row?.count ?? 0);
     }
     case "products.set_status":
@@ -682,8 +687,12 @@ function runAtChunkSql(row: BulkRunRow): SQL {
   return sql`EXISTS (SELECT 1 FROM ${bulkRuns} WHERE ${bulkRuns.id} = ${row.id} AND ${bulkRuns.chunks} = ${row.chunks} AND ${bulkRuns.status} = 'running')`;
 }
 
+function advanceStatements(db: Database, row: BulkRunRow, plan: ChunkPlan, done: boolean, writes: BatchItem<"sqlite">[] = []): BatchItem<"sqlite">[] {
+  return [buildBatchGuard(db, runAtChunkSql(row), RUN_MOVED), ...writes, runAdvance(db, row, plan, done)];
+}
+
 async function commitAdvance(db: Database, row: BulkRunRow, plan: ChunkPlan, done: boolean, writes: BatchItem<"sqlite">[] = []): Promise<void> {
-  await safeBatch(db, [buildBatchGuard(db, runAtChunkSql(row), RUN_MOVED), ...writes, runAdvance(db, row, plan, done)] as never);
+  await safeBatch(db, advanceStatements(db, row, plan, done, writes));
 }
 
 /** The products' own price follows their SKUs: the lowest optioned SKU, else the simple product's hidden SKU. */
@@ -790,16 +799,18 @@ async function runCustomerChunk(db: Database, row: BulkRunRow, input: BulkTagCus
 async function runStatusChunk(db: Database, row: BulkRunRow, input: BulkSetProductStatusInput): Promise<boolean> {
   const rows = await productPage(db, input, row.cursor, BULK_CHUNK_ITEMS);
   const { plan, claims } = planStatus(rows, input);
-  if (claims.length > 0) {
-    const result = await bulkUpdateProducts(db, claims, { isActive: input.status === "active" });
-    for (const skipped of result.skipped) {
-      plan.changed -= 1;
-      plan.sample = plan.sample.filter((entry) => entry.productId !== skipped.id);
-      plan.failures.push({ id: skipped.id, code: skipped.reason });
-    }
-  }
   const done = rows.length < BULK_CHUNK_ITEMS;
-  await commitAdvance(db, row, plan, done);
+  if (claims.length === 0) {
+    await commitAdvance(db, row, plan, done);
+    return done;
+  }
+  await bulkUpdateProducts(db, claims, { isActive: input.status === "active" }, (skipped) => {
+    const refused = new Set(skipped.map((product) => product.id));
+    plan.changed -= refused.size;
+    plan.sample = plan.sample.filter((entry) => !refused.has(String(entry.productId)));
+    plan.failures.push(...skipped.map((product) => ({ id: product.id, code: product.reason })));
+    return advanceStatements(db, row, plan, done);
+  });
   return done;
 }
 
@@ -830,6 +841,7 @@ function isRetryable(error: unknown): boolean {
   return error instanceof StockCommandSubjectMovedError ||
     isBatchGuardError(error, RUN_MOVED) ||
     isBatchGuardError(error, PRICE_CAS) ||
+    isBatchGuardError(error, PRODUCT_BULK_UPDATE_MOVED) ||
     error instanceof ConflictError ||
     error instanceof ServiceUnavailableError;
 }
@@ -848,6 +860,7 @@ function passesByItself(error: unknown): boolean {
     error instanceof StockCommandSubjectMovedError ||
     isBatchGuardError(error, RUN_MOVED) ||
     isBatchGuardError(error, PRICE_CAS) ||
+    isBatchGuardError(error, PRODUCT_BULK_UPDATE_MOVED) ||
     error instanceof ServiceUnavailableError;
 }
 

@@ -309,7 +309,6 @@ export async function importCustomers(
         email: item.email,
         phone: item.phone,
         origin: "merchant",
-        totalOrders: 0,
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
       }),

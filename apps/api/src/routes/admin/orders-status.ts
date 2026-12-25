@@ -453,6 +453,7 @@ export async function bookOrderShipment(
         data.options ?? {},
         encryptionKey,
         requestCourierProviders(c),
+        requestStaffId(c),
     );
 
     if (!shipmentResult?.success) {
@@ -473,26 +474,7 @@ export async function bookOrderShipment(
     const now = new Date();
     await db.update(deliveryShipments).set({ lastChecked: now }).where(eq(deliveryShipments.id, createdShipmentRecord.id));
 
-    await recordOrderEvent(db, {
-        orderId,
-        kind: "shipment_created",
-        actorId: requestStaffId(c),
-        data: { courierName: provider?.name ?? null, trackingId: createdShipmentRecord.trackingId ?? null, final: true },
-    });
-
-    if (shipmentResult.shipment) {
-        await sendOrderNotificationsForStatus({
-            db,
-            send: notificationSender(c),
-            orderIds: [orderId],
-            newStatus: "shipped",
-        trackingByOrderId: createdShipmentRecord.trackingId
-            ? { [orderId]: createdShipmentRecord.trackingId }
-            : undefined,
-        dedupeKeyByOrderId: { [orderId]: `shipment:${createdShipmentRecord.id}:order_shipped` },
-        source: "orders-shipment-create",
-    });
-    }
+    if (shipmentResult.outboxIds?.length) await notificationSender(c)(shipmentResult.outboxIds);
 
     return { shipment: createdShipmentRecord, providerName: provider?.name ?? null, lastChecked: now };
 }

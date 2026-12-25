@@ -1,12 +1,11 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
 
-import { listDeliveryRatesForDestination, presenceMarketCurrency } from "@scalius/core/modules/delivery";
+import { deliveryRateInCurrency, listDeliveryRatesForDestination, presenceMarketCurrency } from "@scalius/core/modules/delivery";
 import { readCountryMarketCurrency } from "@scalius/core/modules/markets";
 import { applyTranslation, readTranslationChains } from "@scalius/core/modules/translations";
 import { publicMarketPresence, publicTranslation } from "../utils/public-market";
 import { marketPresentment } from "@scalius/shared/presentment";
-import { storeAmountMinor } from "@scalius/shared/market-pricing";
 import { isFxRate } from "@scalius/shared/money-chain";
 import { getCurrencyConfig } from "@scalius/core/modules/settings";
 import { fromMinor } from "@scalius/shared/money";
@@ -97,7 +96,7 @@ app.openapi(listShippingMethodsRoute, async (c) => {
   ]);
   // In a market's own currency, fees and free-over amounts are converted at
   // its rate and rounded to its increment, as checkout charges them; no
-  // usable rate shows no rate (fail closed).
+  // usable rate shows no delivery (fail closed).
   const own = destination ? destinationMarket : presence ? presenceMarketCurrency(rates[0]?.presenceMarket) : null;
   const money = own && own.currencyCode !== currency.code
     ? own.rate && isFxRate(own.rate)
@@ -109,32 +108,39 @@ app.openapi(listShippingMethodsRoute, async (c) => {
       : null
     : undefined;
   // Pickup is sold in the shop's own market, whatever page or address lists it.
-  const moneyOf = (kind: string) => kind === "pickup" ? undefined : money;
-  const amount = (minor: number, kind: string) => {
-    const own = moneyOf(kind);
-    return own ? fromMinor(storeAmountMinor(minor, { money: own, fx: null }, "fee"), own.decimalPlaces) : fromMinor(minor, currency.decimalPlaces);
-  };
+  const offered = rates.flatMap((rate) => {
+    const own = rate.kind === "pickup" ? undefined : money;
+    if (own === null) return [];
+    const decimalPlaces = own?.decimalPlaces ?? currency.decimalPlaces;
+    return [{
+      // The conversion checkout itself uses, the bands of a shipping profile included.
+      rate: deliveryRateInCurrency(rate, own),
+      currencyCode: own?.currencyCode ?? currency.code,
+      amount: (minor: number) => fromMinor(minor, decimalPlaces),
+      amountOrNull: (minor: number | null) => minor === null ? null : fromMinor(minor, decimalPlaces),
+    }];
+  });
   // A presence's rate names in its language (MARKETS-DESIGN D9); one more statement there, none at the root.
   const translation = publicTranslation(c);
   const chains = await readTranslationChains(db, translation, "shipping_method", rates.map((rate) => rate.id));
 
   return ok(c, {
     // zoneId and updatedAt are left out: they change without changing what a buyer sees.
-    shippingMethods: (money === null ? [] : rates).map(({ zoneId: _zoneId, feeMinor, freeOverMinor, createdAt, updatedAt: _updatedAt, presenceMarket: _presenceMarket, rateService: _rateService, fallbackFeeMinor: _fallbackFeeMinor, rateToken: _rateToken, rateCurrency: _rateCurrency, rateCod: _rateCod, profileRates, ...rate }) => ({
+    shippingMethods: offered.map(({ currencyCode, amount, amountOrNull, rate: { zoneId: _zoneId, feeMinor, freeOverMinor, createdAt, updatedAt: _updatedAt, presenceMarket: _presenceMarket, rateService: _rateService, fallbackFeeMinor: _fallbackFeeMinor, rateToken: _rateToken, rateCurrency: _rateCurrency, rateCod: _rateCod, profileRates, ...rate } }) => ({
       ...applyTranslation(rate, chains.get(rate.id) ?? [], { name: "name", description: "description", pickupHours: "pickupHours" }),
       rateSource: rate.rateSource ?? "flat",
-      fee: amount(feeMinor, rate.kind),
-      currencyCode: moneyOf(rate.kind)?.currencyCode ?? currency.code,
-      freeOver: freeOverMinor === null ? null : amount(freeOverMinor, rate.kind),
+      fee: amount(feeMinor),
+      currencyCode,
+      freeOver: amountOrNull(freeOverMinor),
       createdAt: createdAt instanceof Date ? createdAt.toISOString() : null,
       profileRates: profileRates.map((profileRate) => ({
         profileId: profileRate.profileId,
-        fee: amount(profileRate.feeMinor, rate.kind),
+        fee: amount(profileRate.feeMinor),
         minWeightGrams: profileRate.minWeightGrams,
         maxWeightGrams: profileRate.maxWeightGrams,
-        minSubtotal: profileRate.minSubtotalMinor === null ? null : amount(profileRate.minSubtotalMinor, rate.kind),
-        maxSubtotal: profileRate.maxSubtotalMinor === null ? null : amount(profileRate.maxSubtotalMinor, rate.kind),
-        freeOver: profileRate.freeOverMinor === null ? null : amount(profileRate.freeOverMinor, rate.kind),
+        minSubtotal: amountOrNull(profileRate.minSubtotalMinor),
+        maxSubtotal: amountOrNull(profileRate.maxSubtotalMinor),
+        freeOver: amountOrNull(profileRate.freeOverMinor),
       })),
     })),
   });

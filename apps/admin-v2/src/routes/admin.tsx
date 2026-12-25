@@ -24,7 +24,7 @@ import {
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
 import { storefrontUrlQueryOptions } from "~/lib/api-query-options/storefront-url";
-import { syncStoreDefaults } from "~/lib/api-query-options/store-defaults";
+import { storeDefaultsQueryOptions } from "~/lib/api-query-options/store-defaults";
 import { useWarmEverydayRouteCode } from "~/lib/use-warm-route-code";
 import { useStoreReach, withoutUnusedPages } from "~/lib/store-reach";
 
@@ -60,11 +60,11 @@ export const Route = createFileRoute("/admin")({
   // The shell never shows a pending view: until its session guard answers,
   // the boot spinner stays; after that each page shows its own skeleton.
   pendingMs: Number.POSITIVE_INFINITY,
-  // The navigation's "View store" eye and store row, and the store's time
-  // zone and units (every date and weight): read alongside the page's own data.
+  // The navigation's "View store" eye and store row, and the store's
+  // units and a changed time zone: read alongside the page's own data.
   loader: ({ context: { queryClient } }) => {
     void queryClient.prefetchQuery(storefrontUrlQueryOptions());
-    void syncStoreDefaults(queryClient).catch(() => undefined);
+    void queryClient.prefetchQuery(storeDefaultsQueryOptions());
   },
   component: AdminLayout,
 });
