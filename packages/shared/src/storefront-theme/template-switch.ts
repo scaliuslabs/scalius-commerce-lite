@@ -8,10 +8,10 @@ import {
   storefrontThemeTemplateKey,
   storefrontThemeWithContentCarry,
   storefrontThemeWithDesign,
+  storefrontThemeWithoutTemplateWords,
   type StorefrontHomeCarry,
 } from "./content";
 import type { StorefrontTemplateId, StorefrontThemeDocument } from "./document";
-import type { StorefrontSection } from "./sections";
 import { storefrontTemplateTheme } from "./templates";
 
 /** The template a switch goes to: a built-in one, or an app's (its theme read against this store). */
@@ -47,21 +47,25 @@ export function storefrontRestoredTemplatePlan(current: StorefrontThemeDocument,
  * homepage take the merchant's content by type (`carryStorefrontHome`), one
  * mapping for built-in and app templates. Choosing the template the store is
  * on restyles it: no remembered design, and no section is hidden.
- * `fromHome` is the homepage the current template started with, when it is
- * an app's (a built-in one's is known).
+ * `fromTheme` is the current template's theme when it is an app's (null: no
+ * app offers it any more; a built-in one is known): its homepage tells the
+ * sections the merchant never changed apart, and its announcement and footer
+ * words, where they still stand, are its own and stay with it.
  */
 export function switchStorefrontTemplate(
   current: StorefrontThemeDocument,
   choice: StorefrontTemplateChoice,
-  options: { remembered?: StorefrontThemeDocument | null; fromHome?: readonly StorefrontSection[] | null } = {},
+  options: { remembered?: StorefrontThemeDocument | null; fromTheme?: Pick<StorefrontAppTemplateTheme, "sections" | "blocks"> | null } = {},
 ): { theme: StorefrontThemeDocument; plan: StorefrontTemplateSwitchPlan } {
   const from = storefrontThemeTemplateKey(current);
+  const source = storefrontThemeWithoutTemplateWords(current, options.fromTheme?.blocks);
   if (options.remembered && from !== choice.key) {
-    return { theme: storefrontThemeWithDesign(options.remembered, current), plan: storefrontRestoredTemplatePlan(current, choice.key) };
+    return { theme: storefrontThemeWithDesign(options.remembered, source, choice.kind === "app" ? choice.theme.blocks : undefined), plan: storefrontRestoredTemplatePlan(current, choice.key) };
   }
+  const fromHome = options.fromTheme === undefined ? undefined : options.fromTheme?.sections ?? null;
   const result = choice.kind === "core"
-    ? storefrontThemeWithContentCarry(storefrontTemplateTheme(choice.key), current, options.fromHome)
-    : applyStorefrontAppTemplateCarry(current, choice.key, choice.theme, options.fromHome);
+    ? storefrontThemeWithContentCarry(storefrontTemplateTheme(choice.key), source, fromHome)
+    : applyStorefrontAppTemplateCarry(source, choice.key, choice.theme, fromHome);
   const carry = result.carry ?? { moved: [], kept: [], left: [] };
   return {
     theme: result.theme,

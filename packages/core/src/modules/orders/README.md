@@ -39,7 +39,7 @@ All order money is integer minor units. `currency_code` is the presentment curre
 - Only `cancelled`, `completed`, `returned`, and `refunded` orders are eligible. Active shipment claims, refund attempts, return receipts, and hosted-payment setup block archive.
 - **Restore** clears `archivedAt` with the current version CAS. No inventory reservation or lifecycle transition is required because archive never released stock or changed the order.
 - Bulk archive accepts 1–90 unique `{ id, expectedVersion }` records and applies one guarded D1 batch. Ordinary admin APIs expose no order hard-delete endpoint.
-- `deletedAt` remains a separate legacy cleanup marker for stale incomplete hosted-payment checkout cleanup. It is not merchant archive state.
+- `deletedAt` puts away an online checkout that ended unpaid, by the cleanup or by staff's cancel (`unplaced.ts`): it was never an order, so no list and no count holds it. It is not merchant archive state.
 
 ## Stale hosted-payment cleanup
 

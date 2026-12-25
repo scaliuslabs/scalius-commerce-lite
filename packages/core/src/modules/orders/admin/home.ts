@@ -5,11 +5,11 @@ import { orders } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
 import { capTotal } from "@scalius/shared/pagination";
-import { desc, isNull, sql } from "drizzle-orm";
+import { desc, isNull } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { COUNT_PROBE_COLUMN, cappedCountQuery } from "../../../utils/keyset";
 import { disputesAwaitingResponse, disputesAwaitingResponseQueries } from "../../payments";
-import { orderListConditions, orderListLeads, type OrderListView } from "./list";
+import { orderViewWhere, type OrderListView } from "./list";
 
 /** The newest orders, as Home lists them. */
 export function recentOrdersQuery(db: Database, limit: number) {
@@ -43,12 +43,8 @@ export function presentRecentOrders(rows: readonly RecentOrderRow[]) {
 const HOME_VIEWS = ["unfulfilled", "overdue", "money_to_return", "refunds_to_resolve"] as const satisfies readonly OrderListView[];
 
 export async function readHomeOrders(db: Database, recentLimit: number) {
-    const leads = await Promise.all(HOME_VIEWS.map((view) => orderListLeads(db, { view })));
     // Built outside a promise: a query is a thenable, and resolving to one would run it on its own.
-    const counts = HOME_VIEWS.map((view, index) => {
-        const { conditions } = orderListConditions(db, { view, leadWithMatches: leads[index]! });
-        return cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(orders).where(sql.join(conditions, sql` AND `)).$dynamic());
-    });
+    const counts = HOME_VIEWS.map((view) => cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(orders).where(orderViewWhere(db, view)).$dynamic()));
     const [recent, disputed, nearest, ...counted] = await db.batch([
         recentOrdersQuery(db, recentLimit),
         ...disputesAwaitingResponseQueries(db),

@@ -94,7 +94,7 @@ export async function activatePluginWithHooks(
   }
   const running = await requirePluginInstallation(context.db, pluginId);
   // Approved features adopt like ones turned on later (provider-adoption.ts).
-  await putServicesToUse(context, running, turnedOn);
+  await putServicesToUse(context, running, { turnedOn, restarted: before.status !== "active" });
   return { installation: running, hookError };
 }
 
@@ -123,7 +123,7 @@ export async function setPluginFeatureWithHooks(
     if (!outcome.ok) hookError = outcome.error;
     const running = await requirePluginInstallation(context.db, pluginId);
     // Its payment providers join checkout, a ready SMS provider becomes the SMS service (provider-adoption.ts).
-    await putServicesToUse(context, running, [options.feature]);
+    await putServicesToUse(context, running, { turnedOn: [options.feature] });
     return { installation: running, changed: true, hookError };
   }
   return { ...result, hookError };

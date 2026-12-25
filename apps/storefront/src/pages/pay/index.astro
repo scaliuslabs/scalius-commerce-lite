@@ -9,6 +9,7 @@
 // `'self'`, so the post itself never leaves the store). Only a card needs the
 // script (lib/pay-card.ts). What the page says is decided in lib/pay-page.ts.
 import Layout from "@/layouts/Layout.astro";
+import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import WindowGlobals from "@/components/WindowGlobals.astro";
 import { getAccountOwnerReceiptProof, getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
@@ -219,6 +220,11 @@ const row = "flex justify-between gap-4";
         </form>
       )}
 
+      {/* An unpaid checkout, opened with this browser's receipt: a payment link's holder may be paying for someone else. */}
+      {order?.status === "incomplete" && !leaving && message !== "checking" && message !== "held" && message !== "paid" && readOrderReceiptCookie(cookies, order.id) && (
+        <StartCheckoutOver orderId={order.id} language={languageCode} checkoutConfig={checkoutConfig} class="mt-4" />
+      )}
+
       {order && !leaving && message !== "checking" && (
         <section class="mt-6 text-sm" aria-label={copy.orderReceiptItemsText}>
           <h2 class="font-semibold text-foreground">{copy.orderReceiptItemsText}</h2>
@@ -229,7 +235,7 @@ const row = "flex justify-between gap-4";
                 <span class="min-w-0 flex-1">
                   <span class="block font-medium text-foreground">{item.productName}</span>
                   {item.variantLabel && <span class="block text-muted-foreground">{item.variantLabel}</span>}
-                  <span class="block text-muted-foreground">{checkoutText(copy.orderReceiptQuantityText, { quantity: pageDigits(String(item.quantity), languageCode) })}</span>
+                  <span class="block text-muted-foreground">{checkoutText(copy.orderReceiptQuantityText, { quantity: pageDigits(String(item.quantity)) })}</span>
                 </span>
               </li>
             ))}
@@ -242,7 +248,7 @@ const row = "flex justify-between gap-4";
             <div class={`${row} text-base font-semibold`}><dt>{copy.totalText}</dt><dd>{money(order.total)}</dd></div>
             {order.paid > 0 && <div class={row}><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd data-pay-paid>{money(order.paid)}</dd></div>}
             {order.address && <div class={row}><dt class="text-muted-foreground">{words.deliveryTo}</dt><dd class="text-end">{order.address}</dd></div>}
-            {order.phone && <div class={row}><dt class="text-muted-foreground">{words.phone}</dt><dd>{pageDigits(order.phone, languageCode)}</dd></div>}
+            {order.phone && <div class={row}><dt class="text-muted-foreground">{words.phone}</dt><dd>{pageDigits(order.phone)}</dd></div>}
           </dl>
         </section>
       )}

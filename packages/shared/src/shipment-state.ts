@@ -92,6 +92,9 @@ export const SETTLED_SHIPMENT_STATUSES = COURIER_SHIPMENT_STATUSES.filter((statu
 /** The open courier states: a report moves the shipment from one to any courier state. */
 const OPEN_COURIER = COURIER_SHIPMENT_STATUSES.filter((status) => !SHIPMENT_STATES[status].settled);
 
+/** The states a booked parcel can still be cancelled in with its courier: nobody has picked it up. */
+export const CANCELLABLE_SHIPMENT_STATUSES = ["pending", "pickup_assigned", "pickup_failed"] as const satisfies readonly CourierShipmentStatus[];
+
 /** The states a courier report may move: the open courier states and the booking still waiting for the courier's answer. */
 const REPORTABLE: readonly ShipmentStatus[] = ["creating", ...OPEN_COURIER];
 
@@ -179,9 +182,4 @@ export function courierReportOutcome(from: string, to: string): CourierReportOut
   if (canWriteShipmentStatus(from, to, "courier") || !isSettledShipment(from) || !isCourierShipmentStatus(to)) return "move";
   if (!isSettledShipment(to) || (from === "partial_delivered" && to === "delivered")) return "record";
   return "hold";
-}
-
-/** Whether a courier's report of `to` holds a shipment in `from` for staff (`courierReportOutcome` is `hold`). */
-export function courierReportHolds(from: string, to: string): boolean {
-  return courierReportOutcome(from, to) === "hold";
 }

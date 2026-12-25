@@ -60,6 +60,14 @@ export function isEmailAddress(
   return dot !== -1 && dot < value.length - (options.minSuffixLength ?? 1);
 }
 
+/** zod's `z.email()`, what the API takes for a buyer's email (text-scan.test.ts holds them together). */
+const ACCEPTED_EMAIL = /^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+
+/** Whether the API will take this email: the check of a form that sends one, so its field says it first. */
+export function isAcceptedEmail(value: string): boolean {
+  return value.length <= 254 && ACCEPTED_EMAIL.test(value);
+}
+
 function isAsciiLetter(character: string): boolean {
   return (character >= "a" && character <= "z") || (character >= "A" && character <= "Z");
 }

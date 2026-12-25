@@ -390,7 +390,7 @@ const layoutDataSchema = z.object({
     apiUrl: z.string(),
     dashboardUrl: z.string(),
     mediaUrl: z.string(),
-    /** Whether the storefront serves photos from its own origin (`/media/...`): the capacity's `sameOriginMedia`. */
+    /** Whether a page's first-screen photos come from the storefront's own origin (`/media/...`): the capacity's `sameOriginMedia`. */
     sameOriginMedia: z.boolean(),
     /** Most products one catalogue feed request may ask for (`limit`): the capacity's `lists.feedProductsPerRequest`. */
     feedProductsPerRequest: z.number().int().min(1),

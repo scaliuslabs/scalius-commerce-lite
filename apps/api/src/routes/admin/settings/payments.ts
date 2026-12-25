@@ -17,6 +17,7 @@ import {
     getPaymentGatewaySettingsSnapshot,
     getActivePaymentMethods,
     getPaymentMethodPreferences,
+    askStripeAboutKeys,
     checkStripeKeys,
     getStripeSettings,
     getStripeCheckoutReadiness,
@@ -31,7 +32,10 @@ import {
 } from "@scalius/core/modules/payments";
 import { isQualifiedProviderId, parseQualifiedProviderId, qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { readPluginInstallations } from "@scalius/core/modules/plugins";
+import { requireAccepted } from "@scalius/core/integrations/service-check";
+import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
 import { requestPaymentProviders } from "../../../plugins/providers/payment";
+import { requestProviderRuntime, type RequestLike } from "../../../plugins/providers/runtime";
 import {
     checkoutDocument,
     paymentMethodsDocument,
@@ -158,6 +162,17 @@ function assertGatewayCanTurnOn(label: string, readiness: {
         message,
         missing.length ? { issues: missing.map((field) => ({ path: [field], message })) } : undefined,
     );
+}
+
+/** A method joins checkout only when its service accepts the saved keys now; a refusal carries the service's words. */
+async function requireGatewayAnswers(c: RequestLike, method: string, encryptionKey: string | undefined): Promise<void> {
+    const db = c.get("db");
+    if (method === "stripe") {
+        const settings = await getStripeSettings(db, encryptionKey);
+        if (settings) requireAccepted("Stripe", await askStripeAboutKeys(settings));
+        return;
+    }
+    await requireChosenServiceAnswers(db, requestProviderRuntime(c), encryptionKey, "payment", method);
 }
 
 function submittedSecret(value: string | undefined): string | undefined {
@@ -380,6 +395,8 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
     // App gateways are read only when the merchant selects one.
     const providers = await requestPaymentProviders(c, enabledMethods.find(isAppPaymentMethod) ?? COD_PAYMENT_METHOD);
     const readyMethods: string[] = [];
+    /** Methods buyers do not see yet: their services are tried before they do. */
+    const joining: string[] = [];
     const netTerms = data.netTerms ?? saved.netTerms;
     for (const method of enabledMethods) {
         if (method === COD_PAYMENT_METHOD) {
@@ -402,6 +419,7 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
         const currencyIssue = providers.currencyIssue(method, currencySettings.currencyCode);
         if (gateway && readiness?.usable && !currencyIssue) {
             readyMethods.push(method);
+            if (!savedMethods.has(method)) joining.push(method);
             continue;
         }
         if (!strict) continue;
@@ -440,6 +458,7 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
         }
     }
 
+    for (const method of joining) await requireGatewayAnswers(c, method, encKey);
     const { revision } = await paymentMethodsDocument.write(db, {
         enabledMethods,
         defaultMethod: data.defaultMethod,
@@ -541,6 +560,11 @@ app.openapi(saveStripeRoute, async (c) => {
         if (methods && !enabledMethods.includes("stripe")) {
             const currencyIssue = (await requestPaymentProviders(c)).currencyIssue("stripe", (await getCurrencySettings(db)).currencyCode);
             if (currencyIssue) throw new ValidationError(currencyIssue);
+        }
+        // Turning Stripe on, or giving it other keys while it is on, asks Stripe first. A masked or left-out key is no change.
+        const keysChange = (["secretKey", "publishableKey", "webhookSecret"] as const).some((key) => effectiveSettings[key] !== (storedSettings?.[key] ?? ""));
+        if (effectiveSettings.enabled && (keysChange || !storedSettings?.enabled || (methods && !enabledMethods.includes("stripe")))) {
+            requireAccepted("Stripe", await askStripeAboutKeys(effectiveSettings));
         }
         const [written] = await writeSettingsDocuments(db, [
             { document: stripeDocument, patch, ctx: { encryptionKey: encKey }, expectedRevision: body.expectedRevision },

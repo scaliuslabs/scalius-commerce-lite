@@ -3,9 +3,9 @@
 // and in its log; a new build is refused with the sentence below. One line
 // per name here is all a removal needs besides the removal itself.
 //
-// Events only, so far. A scope, a port or a script an app declares can join
-// as a list of its own (declared, so ignored and shown the same way); an
-// operation or a ui piece is used, not declared, and takes only the sentence.
+// Events and provider operations, so far. A scope, a port or a script an app
+// declares can join as a list of its own; an operation of the app API or a ui
+// piece is used, not declared, and takes only the sentence.
 
 /** Event topics that left, with the one to listen to instead; null when nothing took its place. */
 export const GONE_EVENTS = {
@@ -31,4 +31,24 @@ export function goneEventSentence(name: GoneEvent): string {
 /** The gone events a manifest still lists, its features' included, each once. */
 export function goneEventsOf(manifest: { events: readonly string[]; features: ReadonlyArray<{ events: readonly string[] }> }): GoneEvent[] {
   return [...new Set([...manifest.events, ...manifest.features.flatMap((feature) => feature.events)].filter(isGoneEvent))];
+}
+
+/**
+ * Provider operations that left, by port. The store never called one, so an
+ * app that has it loses nothing and its merchant is told nothing: only a new
+ * build reads the sentence.
+ */
+const GONE_PROVIDER_OPERATIONS: Readonly<Record<string, readonly string[]>> = {
+  courier: ["quote", "reconcileCod"],
+  sms: ["deliveryStatus"],
+  email: ["deliveryStatus"],
+  messaging: ["deliveryStatus"],
+};
+
+export function goneProviderOperations(port: string): readonly string[] {
+  return GONE_PROVIDER_OPERATIONS[port] ?? [];
+}
+
+export function goneProviderOperationSentence(port: string, operation: string): string {
+  return `The ${port} operation \`${operation}\` is gone: the store never called it, so leave it out.`;
 }

@@ -18,6 +18,7 @@
 // same shape for every kind.
 
 import { z } from "zod";
+import { goneProviderOperations } from "../../gone";
 import { providerAmountCodecsSchema } from "./amount";
 import { providerCountriesSchema, providerCurrencySchema } from "./common";
 import { PROVIDER_KINDS, PROVIDER_OPERATIONS, type ProviderKind } from "./kinds";
@@ -49,7 +50,8 @@ const providerIcon = z.string().max(128)
 export const PLUGIN_PROVIDERS_MAX = 24;
 
 function base<K extends ProviderKind>(kind: K) {
-  const optional = PROVIDER_OPERATIONS[kind].optional as readonly string[];
+  // One that left the port still reads, so an app built with it runs.
+  const optional: readonly string[] = [...PROVIDER_OPERATIONS[kind].optional, ...goneProviderOperations(kind)];
   return {
     id: providerId,
     name: title,

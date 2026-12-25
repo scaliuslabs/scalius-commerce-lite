@@ -187,9 +187,59 @@ export async function sendGennet(input: SmsSendInput, ctx: PluginContext): Promi
   throw refused(`${json.status_code}: ${json.error_message}`, response, apiToken);
 }
 
+// ── Connection tests: each gateway's balance read, which sends nothing ────
+// GenNet documents no read an account can make, so it has no test.
+
+type Tested = { ok: boolean; message: string };
+
+/** A balance read's answer; a refusal keeps the gateway's own words, never the key. */
+async function balance(gateway: string, secret: string, ask: () => Promise<{ response: PluginHttpResponse; refusal: string | null }>): Promise<Tested> {
+  const { response, refusal } = await ask();
+  // Down or busy says nothing about the keys: retryable, as a lost connection is.
+  if (!response.ok && smsRefusal(undefined, response.status) === "retryable") throw new ProviderError("retryable", `${gateway} answered HTTP ${response.status}.`, { code: "bangladesh_sms_busy" });
+  if (refusal === null && response.ok) return { ok: true, message: `Connected to ${gateway}.` };
+  return { ok: false, message: sanitizeSmsProviderDiagnostic(withoutSecret(refusal ?? `HTTP ${response.status}`, secret)) ?? `${gateway} refused the keys.` };
+}
+
+export const testSmsNetBd = (ctx: PluginContext): Promise<Tested> => {
+  const apiKey = requireText(ctx, "smsnetbd_api_key", "SMS.net.bd API key");
+  return balance("SMS.net.bd", apiKey, async () => {
+    const form = multipartForm([["api_key", apiKey]]);
+    const response = await post(ctx, "SMS.net.bd", "https://api.sms.net.bd/user/balance/", { headers: { "Content-Type": form.contentType }, body: form.body });
+    const json = await readJson<{ error?: number; msg?: string }>(response);
+    return { response, refusal: json?.error === 0 ? null : json?.msg ?? "The answer could not be read." };
+  });
+};
+
+export const testBdBulkSms = (ctx: PluginContext): Promise<Tested> => {
+  const token = requireText(ctx, "bdbulksms_token", "BDBulkSMS token");
+  return balance("BDBulkSMS", token, async () => {
+    const response = await post(ctx, "BDBulkSMS", "https://api.bdbulksms.net/g_api.php?balance&json", {
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token }).toString(),
+    });
+    const json = await readJson<Array<{ status?: string; statusmsg?: string }>>(response);
+    const first = Array.isArray(json) ? json[0] : undefined;
+    return { response, refusal: !first ? "The answer could not be read." : first.status === "FAILED" ? first.statusmsg ?? "The token was refused." : null };
+  });
+};
+
+export const testMimSms = (ctx: PluginContext): Promise<Tested> => {
+  const apiKey = requireText(ctx, "mimsms_api_key", "MIM SMS API key");
+  const userName = requireText(ctx, "mimsms_username", "MIM SMS username (email)");
+  return balance("MIM SMS", apiKey, async () => {
+    const response = await post(ctx, "MIM SMS", "https://api.mimsms.com/api/SmsSending/balanceCheck", {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ UserName: userName, Apikey: apiKey }),
+    });
+    const json = await readJson<{ statusCode?: string; responseResult?: string }>(response);
+    return { response, refusal: json?.statusCode === "200" ? null : json?.responseResult ?? "The answer could not be read." };
+  });
+};
+
 export const smsProviders = {
-  smsnetbd: defineSmsProvider({ send: sendSmsNetBd }),
-  bdbulksms: defineSmsProvider({ send: sendBdBulkSms }),
-  mimsms: defineSmsProvider({ send: sendMimSms }),
+  smsnetbd: defineSmsProvider({ send: sendSmsNetBd, testConnection: (_input, ctx) => testSmsNetBd(ctx) }),
+  bdbulksms: defineSmsProvider({ send: sendBdBulkSms, testConnection: (_input, ctx) => testBdBulkSms(ctx) }),
+  mimsms: defineSmsProvider({ send: sendMimSms, testConnection: (_input, ctx) => testMimSms(ctx) }),
   gennet: defineSmsProvider({ send: sendGennet }),
 };

@@ -35,7 +35,7 @@ export const manifest = defineManifest({
       targets: ["product.buy_box.after"],
       settings: [],
       // The shown product's own records: only its page is drawn again when one changes.
-      reads: [{ object: "tips", where: { product: { resource: "product" } }, limit: 24 }],
+      reads: [{ object: "tips", where: { product: { key: "product" } }, limit: 24 }],
     }],
     islands: [{ name: "tips" }],
     stylesheet: true,

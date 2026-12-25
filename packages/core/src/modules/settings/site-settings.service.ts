@@ -61,7 +61,6 @@ import {
   upgradeStorefrontThemeDocument,
   withHeldRefusals,
   storefrontRenderPrivatePages,
-  STOREFRONT_THEME_DOCUMENT_MAX_BYTES,
   storefrontThemeAppIssues,
   storefrontThemeAppProblems,
   storefrontThemeAppReferences,
@@ -108,7 +107,6 @@ import {
   normalizeMediaHost,
   seoDocument,
   type CurrencySettings,
-  type CustomerCountries,
   type MediaOptimizationSettings,
 } from "./documents";
 import type { SettingsDocument, SettingsDocumentWriteResult } from "../../settings-store";
@@ -211,8 +209,6 @@ const THEME_SETTINGS_ID = "default";
 export const THEME_VERSION_HISTORY_LIMIT = 20;
 /** Most versions one history page lists: metadata only, and five worst-case entries stay under the 64 KiB agent result ceiling. */
 export const THEME_VERSION_PAGE_LIMIT = 5;
-/** Largest stored theme document: bounds each D1 row and the retained history at small capacity. */
-export const THEME_DOCUMENT_MAX_BYTES = STOREFRONT_THEME_DOCUMENT_MAX_BYTES;
 /** A publication note's length. */
 export const THEME_PUBLISH_NOTE_MAX = 500;
 
@@ -1299,8 +1295,8 @@ export async function readThemeTemplateDesign(db: Database, template: string): P
  * the draft it replaces as a restore point (`reason`, naming the template it
  * went to) and remembers that draft as the design of the template it leaves.
  * A remembered design's images deleted from Files since are left out.
- * `fromHome` gives the homepage an app template starts with (null when the
- * app no longer offers it). Never touches the live theme.
+ * `fromTheme` gives an app template's theme (null when the app no longer
+ * offers it). Never touches the live theme.
  */
 export async function switchThemeTemplate(
   db: Database,
@@ -1310,7 +1306,7 @@ export async function switchThemeTemplate(
   actorId: string | null = null,
   options: {
     reason?: Extract<ThemeRestorePointReason, "template" | "app">;
-    fromHome?: (template: string) => Promise<readonly StorefrontSection[] | null>;
+    fromTheme?: (template: string) => Promise<StorefrontAppTemplateTheme | null>;
     /** An app template's declaration as its release ships it: recorded as the template's base when the switch applies it (not when it brings a remembered design back). */
     declaration?: ThemeTemplateDeclaration;
   } = {},
@@ -1323,11 +1319,11 @@ export async function switchThemeTemplate(
   const current = workspace.draft.theme;
   const from = storefrontThemeTemplateKey(current);
   const leaving = from !== choice.key;
-  const [remembered, fromHome] = await Promise.all([
+  const [remembered, fromTheme] = await Promise.all([
     leaving ? readThemeTemplateDesign(db, choice.key) : null,
-    options.fromHome && from.includes("/") ? options.fromHome(from) : undefined,
+    options.fromTheme && from.includes("/") ? options.fromTheme(from) : undefined,
   ]);
-  const switched = switchStorefrontTemplate(current, choice, { remembered, fromHome });
+  const switched = switchStorefrontTemplate(current, choice, { remembered, fromTheme });
   const theme = storefrontThemeWithoutMedia(switched.theme, await readMissingThemeImages(db, switched.theme));
   const saved = await writeThemeDraft(db, theme, expectedDraftRevision, basePublishedRevision, basePublishedRevision, actorId, {
     previous: current,
@@ -1822,10 +1818,6 @@ export async function saveSeoSettings(
 // ─────────────────────────────────────────
 // Customer countries
 // ─────────────────────────────────────────
-
-export async function getAllowedCountries(db: Database): Promise<CustomerCountries> {
-  return customerCountriesDocument.read(db);
-}
 
 export async function saveAllowedCountries(
   db: Database,

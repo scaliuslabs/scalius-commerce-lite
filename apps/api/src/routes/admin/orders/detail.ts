@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { readCheckoutAttributeApps } from "@scalius/core/modules/order-kernel";
+import { readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -301,7 +301,7 @@ const addCommentRoute = createRoute({
     operationId: "dashboard.orders.comment_add",
     permission: PERMISSIONS.ORDERS_EDIT,
     // A staff note: an app writes its own typed lines with ctx.timeline.add.
-    when: "Use when adding a staff note to an order's timeline.",
+    when: "Use when writing a staff note on an order (gift wrap, call first); the buyer does not see it.",
     method: "post",
     path: "/{id}/timeline",
     tags: ["Admin - Orders"],
@@ -473,7 +473,7 @@ const updateOrderDetailsRoute = createRoute({
         },
       },
     },
-    when: "Use when correcting a wrong name, phone or delivery address of an order before it is sent.",
+    when: "Use when correcting or changing the name, phone or delivery address of an order before it is sent (another address, their office).",
     method: "put",
     path: "/{id}/details",
     tags: ["Admin - Orders"],
@@ -624,6 +624,7 @@ app.openapi(getItemsRoute, async (c) => {
             taxAmountMinor: orderItems.taxAmountMinor,
             fulfillmentType: orderItems.fulfillmentType,
             fulfilledQuantity: orderItems.fulfilledQuantity,
+            fulfillableQuantity: unitsLeftSql(),
             properties: orderItems.properties,
             propertiesPriceMinor: orderItems.propertiesPriceMinor,
             baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
@@ -675,7 +676,7 @@ const lateMoneySchema = z.object({
 const getPaymentsRoute = createRoute({
     operationId: "dashboard.orders.payments",
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when reading an order's payments, refunds and payment plan.",
+    when: "Use when reading what was paid, refunded and is still owed on an order: its payments and payment plan.",
     method: "get",
     path: "/{id}/payments",
     tags: ["Admin - Orders"],
@@ -887,7 +888,7 @@ const resendNotificationRoute = createRoute({
     operationId: "dashboard.orders.notification_resend",
     permission: PERMISSIONS.ORDERS_EDIT,
     agent: { openWorld: true, idempotency: "required", batch: "forbidden" },
-    when: "Use when resending an order message the customer says they did not get.",
+    when: "Use when sending an order message again (confirmation, tracking) that the customer lost or did not get.",
     method: "post",
     path: "/{id}/notifications/{outboxId}/resend",
     tags: ["Admin - Orders"],

@@ -163,7 +163,7 @@ const createDefinitionRoute = createRoute({
   path: "/",
   operationId: "dashboard.custom_field_definitions.create",
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
-  when: "Use when adding a custom field (metafield) to products, variants, customers, orders, categories, collections, brands or pages.",
+  when: "Use when keeping one more fact on products, customers, orders or pages (fabric, birthday): adds a custom field (metafield).",
   tags: DEFINITION_TAGS,
   summary: "Create a custom field definition",
   description: "Adds a field at the end of its owner type's order. Owner type, namespace, key and type are fixed once created.",

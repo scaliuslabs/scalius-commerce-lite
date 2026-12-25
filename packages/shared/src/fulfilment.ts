@@ -27,8 +27,6 @@ export type FulfillmentRecordStatus = (typeof FULFILLMENT_RECORD_STATUSES)[numbe
 export const MANUAL_FULFILLMENT_TYPES = ["ship", "pickup", "service"] as const satisfies readonly FulfillmentType[];
 /** Types the system fulfils once payment settles (Wave B fulfillers). */
 export const AUTO_FULFILLMENT_TYPES = ["digital", "gift_card"] as const satisfies readonly FulfillmentType[];
-/** Types whose units physically reach the buyer and can come back as a return. */
-export const RETURNABLE_FULFILLMENT_TYPES = ["ship", "pickup"] as const satisfies readonly FulfillmentType[];
 
 export function isFulfillmentKind(value: unknown): value is FulfillmentKind {
   return typeof value === "string" && (FULFILLMENT_KINDS as readonly string[]).includes(value);
@@ -44,18 +42,6 @@ export function isDeliveryMethodKind(value: unknown): value is DeliveryMethodKin
 
 export function isAutoFulfillmentType(type: FulfillmentType): boolean {
   return (AUTO_FULFILLMENT_TYPES as readonly FulfillmentType[]).includes(type);
-}
-
-export function isReturnableFulfillmentType(type: FulfillmentType): boolean {
-  return (RETURNABLE_FULFILLMENT_TYPES as readonly FulfillmentType[]).includes(type);
-}
-
-/**
- * Whether an unfulfilled line of this type keeps the order from `delivered`.
- * Digital and gift-card lines fulfil themselves after settlement and never block.
- */
-export function blocksDelivered(type: FulfillmentType): boolean {
-  return !isAutoFulfillmentType(type);
 }
 
 /**

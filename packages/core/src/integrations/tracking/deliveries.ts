@@ -421,11 +421,6 @@ function storefrontOrigin(value: string | null | undefined): string | null {
   }
 }
 
-/** Deletes finished deliveries past the retention, at most `limit`. */
-export async function purgeFinishedTrackingDeliveries(db: Database, options: { limit: number; nowSeconds?: number }): Promise<number> {
-  return (await finishedTrackingDeliveriesDelete(db, options)).length;
-}
-
 function finishedTrackingDeliveriesDelete(db: Database, options: { limit: number; nowSeconds?: number }) {
   const cutoff = (options.nowSeconds ?? Math.floor(Date.now() / 1000)) - TRACKING_DELIVERY_RETENTION_SECONDS;
   return db

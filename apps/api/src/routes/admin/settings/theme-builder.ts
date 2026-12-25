@@ -40,7 +40,7 @@ import {
   type ThemeTemplateDeclaration,
 } from "@scalius/core/modules/settings";
 import { listPluginInstallations } from "@scalius/core/modules/plugins";
-import { offeredAppTemplateHome, readOfferedAppTemplate, readTemplateUpdateSources } from "../theme-app-templates";
+import { offeredAppTemplateTheme, readOfferedAppTemplate, readTemplateUpdateSources } from "../theme-app-templates";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
 import { ok } from "../../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
@@ -104,7 +104,7 @@ app.openapi(createRoute({
     unresolved = read.unresolved.slice(0, 200);
   }
   const switched = await switchThemeTemplate(db, choice, body.expectedDraftRevision, body.basePublishedRevision, requestActorId(c), {
-    fromHome: (template) => offeredAppTemplateHome(db, template, installations),
+    fromTheme: (template) => offeredAppTemplateTheme(db, template, installations),
     declaration,
   });
   return ok(c, {

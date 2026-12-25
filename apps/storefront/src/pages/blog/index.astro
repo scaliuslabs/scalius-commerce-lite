@@ -85,7 +85,7 @@ function parsedDate(value: number | null): Date | null {
 function dateFor(value: number | null): string | null {
   const date = parsedDate(value);
   return date
-    ? formatStoreDateTime(date, language, { dateStyle: "medium" })
+    ? formatStoreDateTime(date, { dateStyle: "medium" })
     : null;
 }
 

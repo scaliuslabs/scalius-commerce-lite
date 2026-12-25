@@ -5,7 +5,7 @@
 // sentence that promises no particular time. Browser-safe: no transport.
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { checkoutText } from "./checkout-text";
-import { formatPageNumber, pageLanguage } from "./store-time-zone";
+import { formatCount } from "./store-time-zone";
 
 /** A positive whole number of seconds, else undefined. */
 export function positiveSeconds(value: unknown): number | undefined {
@@ -43,8 +43,8 @@ export function formatWait(seconds: number, digits: (value: number) => string = 
 }
 
 /** A wait in the page's digits: "11:10", "১১:১০" on a Bangla page. */
-export function pageWait(seconds: number, language: string = pageLanguage()): string {
-  return formatWait(seconds, (value) => formatPageNumber(value, language));
+export function pageWait(seconds: number): string {
+  return formatWait(seconds, formatCount);
 }
 
 /**
@@ -56,9 +56,8 @@ export function checkoutRateLimitedText(
   copy: Pick<CheckoutLanguageData, "orderCodeTryAgainInText">,
   unknownWait: string,
   seconds: number | undefined,
-  language: string = pageLanguage(),
 ): string {
-  return seconds ? checkoutText(copy.orderCodeTryAgainInText, { time: pageWait(seconds, language) }) : unknownWait;
+  return seconds ? checkoutText(copy.orderCodeTryAgainInText, { time: pageWait(seconds) }) : unknownWait;
 }
 
 /**

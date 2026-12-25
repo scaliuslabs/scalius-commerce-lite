@@ -151,13 +151,6 @@ export function groupProductSpecs(rows: readonly SpecValueRow[], productIds: rea
         }));
 }
 
-/** The grouped spec table of these products (one column each, in this order). */
-export async function loadProductSpecGroups(db: Database, productIds: readonly string[]): Promise<ProductSpecGroup[]> {
-    if (productIds.length === 0) return [];
-    const rows = await specValuesQuery(db, productIds).all() as SpecValueRow[];
-    return groupProductSpecs(rows, productIds);
-}
-
 export interface StorefrontCompareProduct {
     id: string;
     name: string;

@@ -33,12 +33,15 @@ import {
   assertNoActivePaymentSessionAttempt,
   assertNoRefundLocksOrder,
   assertNoActiveShipmentClaim,
+  keepRefundedUnitsBackStatement,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
+  orderFulfilmentStatusSql,
   orderWriteConflict,
+  unitsLeftSql,
 } from "../order-kernel";
 import {
   applyOrderStatusChange,
@@ -81,8 +84,8 @@ export interface FulfilmentLineRecord {
 
 interface LedgerItemRow {
     id: string;
-    quantity: number;
-    fulfilledQuantity: number;
+    /** Units that may still leave (`unitsLeftSql`). */
+    left: number;
     fulfillmentType: string;
 }
 
@@ -94,39 +97,12 @@ function lineType(item: Pick<LedgerItemRow, "fulfillmentType">): FulfillmentType
     return isFulfillmentType(item.fulfillmentType) ? item.fulfillmentType : "ship";
 }
 
-/**
- * `orders.fulfillment_status`, the one definition every writer uses: a
- * projection of the committed ledger (nothing handed over → pending,
- * everything → complete, otherwise partial), never a transition. It is
- * evaluated at the atomic write, so handovers that already committed count;
- * a claim before its ledger writes supplies their net quantity, writes after
- * the ledger use zero. Ledger bounds keep the quantity between zero and the
- * ordered quantity. A writer that reports the status reads it back from its
- * own update (`returning`).
- */
-export function orderFulfilmentStatusSql(orderId: string, quantityDelta = 0): SQL<string> {
-    return sql<string>`(SELECT CASE
-        WHEN coalesce(sum(${orderItems.fulfilledQuantity}), 0) + ${quantityDelta} <= 0 THEN 'pending'
-        WHEN coalesce(sum(${orderItems.fulfilledQuantity}), 0) + ${quantityDelta} >= coalesce(sum(${orderItems.quantity}), 0) THEN 'complete'
-        ELSE 'partial' END
-        FROM ${orderItems} WHERE ${orderItems.orderId} = ${orderId})`;
-}
-
-/** Every line of a type is handed over (auto lines never block `delivered`). */
-function allHandedOver(
-    items: ReadonlyArray<LedgerItemRow>,
-    fulfilled: ReadonlyMap<string, number>,
-    types: ReadonlyArray<FulfillmentType>,
-): boolean {
-    return items
-        .filter((item) => types.includes(lineType(item)))
-        .every((item) => (fulfilled.get(item.id) ?? item.fulfilledQuantity) >= item.quantity);
-}
-
-/** Nothing of the order is left to hand over by hand, seen from `kind`: a parcel closes the ship lines, a pickup or service an order that ships nothing. */
-function completesHandOver(kind: FulfillmentType, items: ReadonlyArray<LedgerItemRow>, fulfilled: ReadonlyMap<string, number>): boolean {
-    if (kind === "ship") return allHandedOver(items, fulfilled, ["ship"]);
-    return !items.some((item) => lineType(item) === "ship") && allHandedOver(items, fulfilled, ["pickup", "service"]);
+/** Nothing of the order is left to hand over by hand once `leaving` left, seen from `kind`: a parcel closes the ship lines, a pickup or service an order that ships nothing. */
+function completesHandOver(kind: FulfillmentType, items: ReadonlyArray<LedgerItemRow>, leaving: ReadonlyMap<string, number>): boolean {
+    if (kind !== "ship" && items.some((item) => lineType(item) === "ship")) return false;
+    // Auto lines never block `delivered`.
+    const types: readonly FulfillmentType[] = kind === "ship" ? ["ship"] : ["pickup", "service"];
+    return items.filter((item) => types.includes(lineType(item))).every((item) => item.left <= (leaving.get(item.id) ?? 0));
 }
 
 /** A confirmed pickup or service order fully handed over is delivered once its money is settled: whether it still waits for it. */
@@ -148,15 +124,15 @@ const KIND_WORDING: Record<ManualFulfilmentKind, { verb: string; noun: string }>
 
 /**
  * The lines one action hands over: explicit `{ itemId, quantity }` pairs
- * (part of a line is fine), or every unit of that kind not handed over yet.
+ * (part of a line is fine), or every unit of that kind left to hand over.
  */
 export function resolveFulfilmentLines(
-    items: ReadonlyArray<Pick<LedgerItemRow, "id" | "quantity" | "fulfilledQuantity" | "fulfillmentType">>,
+    items: ReadonlyArray<LedgerItemRow>,
     kind: FulfillmentType,
     requested: readonly FulfilmentLineInput[] | undefined,
 ): FulfilmentLineRecord[] {
     const ofKind = items.filter((item) => lineType(item) === kind);
-    const remaining = new Map(ofKind.map((item) => [item.id, item.quantity - item.fulfilledQuantity]));
+    const remaining = new Map(ofKind.map((item) => [item.id, item.left]));
     const lines: FulfilmentLineRecord[] = requested
         ? requested.map((line) => ({ orderItemId: line.itemId, quantity: line.quantity }))
         : ofKind
@@ -166,7 +142,7 @@ export function resolveFulfilmentLines(
     if (lines.length === 0) {
         throw new ValidationError(requested
             ? "Choose at least one item."
-            : `Everything in this order has already been ${wording.noun}.`);
+            : `Nothing in this order is left to ${wording.verb}: it was already ${wording.noun} or refunded.`);
     }
     if (new Set(lines.map((line) => line.orderItemId)).size !== lines.length) {
         throw new ValidationError("Each item can appear only once.");
@@ -183,7 +159,7 @@ export function resolveFulfilmentLines(
         }
         if (line.quantity > left) {
             throw new ConflictError(left === 0
-                ? `Some of these items were already ${wording.noun}. Reload to see the latest.`
+                ? `Some of these items were already ${wording.noun} or refunded. Reload to see the latest.`
                 : `Only ${left} of that item ${left === 1 ? "is" : "are"} left.`);
         }
     }
@@ -254,8 +230,7 @@ export function buildFulfilmentInsertStatements(
 async function selectLedgerItems(db: Database, orderId: string): Promise<LedgerItemRow[]> {
     return db.select({
         id: orderItems.id,
-        quantity: orderItems.quantity,
-        fulfilledQuantity: orderItems.fulfilledQuantity,
+        left: unitsLeftSql(),
         fulfillmentType: orderItems.fulfillmentType,
     }).from(orderItems)
         .where(eq(orderItems.orderId, orderId))
@@ -516,11 +491,7 @@ export async function prepareOrderFulfilment(db: Database, orderId: string, inpu
         };
     }
 
-    const fulfilledAfter = new Map(items.map((item) => [item.id, item.fulfilledQuantity]));
-    for (const line of lines) {
-        fulfilledAfter.set(line.orderItemId, (fulfilledAfter.get(line.orderItemId) ?? 0) + line.quantity);
-    }
-    const complete = completesHandOver(input.kind, items, fulfilledAfter);
+    const complete = completesHandOver(input.kind, items, new Map(lines.map((line) => [line.orderItemId, line.quantity])));
     const awaitingPayment = !cashCollection && await waitsForMoney(db, order, input.kind, complete);
     // The status this hand-over brings the order to, or null: units or money
     // are still missing, or the order is delivered already.
@@ -599,11 +570,6 @@ export async function recordOrderFulfilment(
             // Test the original authority before writing. Observing version N+1
             // afterwards cannot prove this command won: another writer may own it.
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimCondition})`, FULFILMENT_CLAIM_GUARD),
-            db.update(orders).set({
-                fulfillmentStatus: orderFulfilmentStatusSql(orderId, lines.reduce((total, line) => total + line.quantity, 0)),
-                version: version + 1,
-                updatedAt: sql`unixepoch()`,
-            }).where(claimCondition) as Statement,
         ];
         if (shipmentId) {
             statements.push(db.insert(deliveryShipments).values({
@@ -632,7 +598,11 @@ export async function recordOrderFulfilment(
             shipmentId,
             cashCollectedMinor: cashCollection?.collectedAmountMinor ?? null,
             lines,
-        }));
+        }), db.update(orders).set({
+            fulfillmentStatus: orderFulfilmentStatusSql(orderId),
+            version: version + 1,
+            updatedAt: sql`unixepoch()`,
+        }).where(claimCondition) as Statement);
         return { statements, fromVersion: order.version, nextVersion: version + 1 };
     };
 
@@ -778,11 +748,6 @@ export async function voidOrderFulfilment(
     )!;
     const statements: Statement[] = [
         buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimCondition})`, FULFILMENT_CLAIM_GUARD),
-        db.update(orders).set({
-            fulfillmentStatus: orderFulfilmentStatusSql(orderId, -quantity),
-            version: claimedVersion,
-            updatedAt: sql`unixepoch()`,
-        }).where(claimCondition).returning({ fulfillmentStatus: orders.fulfillmentStatus }) as Statement,
         db.update(orderFulfillments).set({
             status: "voided",
             voidedAt: sql`unixepoch()`,
@@ -790,13 +755,18 @@ export async function voidOrderFulfilment(
             eq(orderFulfillments.id, fulfillmentId),
             eq(orderFulfillments.status, "active"),
         )) as Statement,
+        db.update(orders).set({
+            fulfillmentStatus: orderFulfilmentStatusSql(orderId),
+            version: claimedVersion,
+            updatedAt: sql`unixepoch()`,
+        }).where(claimCondition).returning({ fulfillmentStatus: orders.fulfillmentStatus }) as Statement,
     ];
     if (fulfilment.shipmentId) {
         // Staff are an own-courier parcel's courier: taking it back reports it
         // returned. A parcel the machine takes no such report from (settled
         // otherwise) refuses the whole void, so staff hear it instead of a
         // parcel left as it was.
-        // (A guard refuses the whole batch wherever it sits; the claim's update stays second, where its badge is read.)
+        // (A guard refuses the whole batch wherever it sits; the order's update stays third, where its badge is read.)
         statements.push(buildBatchGuard(db, sql`NOT EXISTS (
             SELECT 1 FROM ${deliveryShipments}
             WHERE ${deliveryShipments.id} = ${fulfilment.shipmentId}
@@ -807,13 +777,13 @@ export async function voidOrderFulfilment(
         }) as Statement);
     }
     try {
-        const { results: [, claimed] } = await commitWithStock<[unknown, Array<{ fulfillmentStatus: string }>]>(
+        const { results: [, , claimed] } = await commitWithStock<[unknown, unknown, Array<{ fulfillmentStatus: string }>]>(
             db, statements, () => prepareTakenBackStock(db, orderId, fulfilment.lines, fulfilment.locationId));
         return {
             orderId,
             fulfillmentId,
             quantity,
-            // The claim's update (after its guard) reports the badge it wrote.
+            // The order's update reports the badge it wrote.
             fulfillmentStatus: claimed[0]!.fulfillmentStatus,
             replayed: false,
         };
@@ -873,8 +843,8 @@ export async function recordCourierBookingFulfilment(
     }
     const items = await selectLedgerItems(db, orderId);
     const lines = items
-        .filter((item) => lineType(item) === "ship" && item.fulfilledQuantity < item.quantity)
-        .map((item) => ({ orderItemId: item.id, quantity: item.quantity - item.fulfilledQuantity }));
+        .filter((item) => lineType(item) === "ship" && item.left > 0)
+        .map((item) => ({ orderItemId: item.id, quantity: item.left }));
     if (lines.length === 0) return { fulfillmentId: null, lines: [], recorded: false };
     const fulfillmentId = createFulfilmentId();
     try {
@@ -934,8 +904,8 @@ export async function commitCourierBooking(
         ]);
         if (!order) throw new NotFoundError("Order not found");
         const lines = items
-            .filter((item) => lineType(item) === "ship" && item.fulfilledQuantity < item.quantity)
-            .map((item) => ({ orderItemId: item.id, quantity: item.quantity - item.fulfilledQuantity }));
+            .filter((item) => lineType(item) === "ship" && item.left > 0)
+            .map((item) => ({ orderItemId: item.id, quantity: item.left }));
         const claimed = and(eq(orders.id, orderId), eq(orders.version, order.version), eq(orders.shipmentClaimId, shipmentId))!;
         return {
             fromVersion: order.version,
@@ -1033,16 +1003,6 @@ const COURIER_HANDED_OVER_STATUSES = new Set<string>([
     ShipmentStatus.ON_HOLD,
 ]);
 
-/**
- * Shipment statuses at which the units are in the store while their order
- * goes on: the booking was cancelled, or this parcel came back (an order
- * whose last parcel came back is `returned`, and its stock follows the order).
- */
-const UNITS_IN_STORE_STATUSES = new Set<string>([
-    ShipmentStatus.CANCELLED,
-    ShipmentStatus.RETURNED,
-]);
-
 /** An order past these takes no units back from a courier's parcel here. */
 const ORDER_KEEPS_PARCEL_STATUSES = new Set<string>([
     OrderStatus.SHIPPED,
@@ -1055,8 +1015,10 @@ const ORDER_KEEPS_PARCEL_STATUSES = new Set<string>([
 /**
  * Keeps the ledger in step with a courier's parcel status (webhooks and
  * status refreshes). Call it with a handed-over status BEFORE moving the
- * order, so the delivered gate sees the lines; with a cancelled or returned
- * status AFTER the order went back to confirmed, so the units are unsent again.
+ * order, so the delivered gate sees the lines; with a returned one AFTER the
+ * order went back to confirmed, so the units are unsent again (an order whose
+ * last parcel came back is `returned`, and its stock follows the order). A
+ * cancelled parcel is `takeBackCancelledParcel`; `followParcel` calls them all.
  */
 export async function syncCourierFulfilmentFromShipment(
     db: Database,
@@ -1074,7 +1036,7 @@ export async function syncCourierFulfilmentFromShipment(
         const result = await recordCourierBookingFulfilment(db, shipment.orderId, shipment.id);
         return { recorded: result.recorded, voided: false };
     }
-    if (UNITS_IN_STORE_STATUSES.has(status)) {
+    if (status === ShipmentStatus.RETURNED) {
         for (let attempt = 1; ; attempt += 1) {
             const order = await db.select({ status: orders.status, version: orders.version })
                 .from(orders).where(eq(orders.id, shipment.orderId)).get();
@@ -1100,6 +1062,7 @@ export async function syncCourierFulfilmentFromShipment(
                     FULFILMENT_CLAIM_GUARD),
                     db.update(orderFulfillments).set({ status: "voided", voidedAt: sql`unixepoch()` })
                         .where(eq(orderFulfillments.id, fulfillmentId)) as Statement,
+                    keepRefundedUnitsBackStatement(db, shipment.orderId) as Statement,
                     db.update(orders).set({
                         fulfillmentStatus: orderFulfilmentStatusSql(shipment.orderId),
                         version: order.version + 1,

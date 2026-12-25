@@ -29,7 +29,6 @@ export interface BuyerUploadMarkup {
   /** More ids the picker is described by (the field's help, its error). */
   describedBy?: readonly string[];
   copy: BuyerUploadCopy;
-  language: string;
 }
 
 /** The parts' attributes, as the server component and the browser builder write them. */
@@ -52,7 +51,7 @@ export function buyerUploadParts(markup: BuyerUploadMarkup) {
     },
     pickLabel: markup.field.maxFiles > 1 ? markup.copy.chooseFiles : markup.copy.chooseFile,
     hintId,
-    hint: buyerUploadHint(markup.copy, markup.field, markup.language),
+    hint: buyerUploadHint(markup.copy, markup.field),
   };
 }
 

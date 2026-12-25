@@ -1,6 +1,6 @@
 # Apps
 
-This page is the platform reference for Scalius apps. The SDK [README](../README.md) is the quick start. Checkout, the app API and providers are in [Commerce hooks](commerce-hooks.md). Drawing on the storefront is in [Storefront](storefront.md).
+This page is the platform reference for Scalius apps. The SDK [README](../README.md) is the first page. Checkout, the app API and providers are in [Commerce hooks](commerce-hooks.md). Drawing on the storefront is in [Storefront](storefront.md).
 
 Plugin API version `2026-10`.
 
@@ -63,6 +63,19 @@ Several apps at one checkout function point run in the merchant's order (Apps �
 
 **Which seam to use.** A decision inside a request is a function. A provider of a capability is a port. A reaction after a write commits is an event handler.
 
+## Handlers
+
+Definition keys match the manifest. The host rejects an undeclared handler, and a declared item without one, when the app is packed and when it loads.
+
+- `events["order.paid"]`, `["order.*"]`, `["*"]`: `(event, ctx)`.
+- `functions["checkout.discounts"]`: `(input, settings)`. Pure, no `ctx`.
+- `routes.admin.<name>`, `routes.public.<name>`, `routes.webhooks.<name>`: `(request, ctx) => { status?, headers?, body? }`.
+- `cron.<name>`: `(ctx, { name, scheduledAt })`.
+- `jobs.<name>`: `(ctx, { id, name, input, state, step, dueAt })` => `{ state?, progress?, message?, done?, at? }`.
+- `providers.<id>`: `definePaymentProvider`, `defineCourierProvider`, `defineSmsProvider`, `defineEmailProvider`, `defineCourierHistoryProvider`, `defineTaxProvider`, `defineTranslationProvider`, `defineAiProvider`, `defineMessagingProvider`, `definePushProvider`, `defineSearchProvider`, `defineAddressProvider`, `defineFxProvider`, `defineIdentityProvider` or `definePayoutProvider`.
+- `lifecycle.install`, `activate`, `deactivate`, `uninstall`, `enable`, `disable`: `(ctx)`. `uninstall` also gets `{ keepData }`; `enable` and `disable` get `{ feature }`. No declaration needed.
+- `migrations["1"]`, `["2"]`: `(ctx)`. One for each `manifest.migrations[].version` ([Data updates](#data-updates)).
+
 ## Names
 
 Every name in the manifest follows one rule, and a refusal names the rule (`Use snake_case: …`).
@@ -81,7 +94,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 
 ## The manifest
 
-`parsePluginManifest` (`@scalius/plugin-sdk/manifest`) validates a manifest. Unknown keys fail. `defineManifest` keeps the literal types, so `definePlugin` types each handler's `ctx` by your manifest (`ctx.objects.<type>` records, `ctx.settings.<key>`).
+`parsePluginManifest` (`@scalius/plugin-sdk/manifest`) validates a manifest. Unknown keys fail. `defineManifest` keeps the manifest's literal types, so `definePlugin` types each handler's `ctx` by it (`PluginContextOf<typeof manifest>`): `ctx.objects.tally` reads `{ count?: number | null }` records, `ctx.settings.<key>` has its field's type (a `select` is the union of its option values; a setting with a default and no feature that switches it off is always present), and a checkout function's `settings` the same. A mistake in the manifest is reported at the key that is wrong (`placement: "oders"`: Did you mean `"orders"`?). A storefront component types its settings with `SectionProps<StorefrontSettingsOf<typeof manifest, "section", "banner">>` (`"component"`, `"skin"`). The typed context is still a `PluginContext`, so helpers that take one keep working. A manifest written inline or with `satisfies PluginManifestInput` keeps the loose types (`ctx.objects.<name>` may be undefined; records are `Record<string, unknown>`).
 
 | Field | Limit | Notes |
 | --- | --- | --- |
@@ -101,7 +114,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | `customFields` | 50 | Your fields on core resources. |
 | `messaging.recipients` | 4 | `{ object, field }`: fields of your objects that may be emailed or texted. |
 | `migrations` | 200 | `{ version, description }`, versions increasing. |
-| `salesChannels` | 3 | `{ id, name }`. Each becomes the channel `<app id>:<id>`. |
+| `salesChannels` | 3 | `{ id, name }`. Each becomes the channel `<app id>:<id>`. Page its products with `ctx.api.call("sales_channels.list_products", { path: { id } })` and follow `product.publication_changed`. |
 | `features` | 24 | Parts the merchant turns on one at a time. |
 | `settings` | 80 | The merchant's form for the app. |
 | `admin.pages`, `cards`, `actions`, `widgets` | 10, 20, 20, 5 | Each names an admin route. |
@@ -111,7 +124,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | `limits` | | `cpuMs` 5 to 200 (default 50), `wallMs` 100 to 30,000 (default 10,000). |
 | `translations` | 20 languages | Your words in other languages by BCP 47 tag, for staff and buyers ([Translations](#translations)). |
 
-**Listing fields** describe the app on the Apps page. They grant nothing, and changing them needs no new approval: `icon` (square SVG or PNG, at most 64 KiB), `tagline` (100 characters), `categories` (3), `screenshots` (6 PNG, JPEG or WebP files, at most 512 KiB each), `support` (`{ url?, email? }`), `privacyPolicyUrl`, `documentationUrl`, `changelogUrl` (https), `countries` (ISO 3166-1 alpha-2, upper case) and `minPlatformVersion`. The packer checks every image file by its bytes and refuses an SVG with scripts, links, external references or entities.
+**Listing fields** describe the app on the Apps page. They grant nothing, and changing them needs no new approval: `icon` (square SVG or PNG, at most 64 KiB), `tagline` (100 characters), `categories` (3, the main one first: `payments`, `shipping`, `orders`, `inventory`, `returns`, `checkout`, `pricing`, `marketing`, `loyalty`, `store-design`, `content`, `notifications`, `analytics`, `finances`, `support`, `operations`, `compliance`), `screenshots` (6 PNG, JPEG or WebP files, at most 512 KiB each), `support` (`{ url?, email? }`), `privacyPolicyUrl`, `documentationUrl`, `changelogUrl` (https), `countries` (ISO 3166-1 alpha-2, upper case) and `minPlatformVersion`. The packer checks every image file by its bytes and refuses an SVG with scripts, links, external references or entities.
 
 **Settings types:** `text`, `textarea`, `number`, `boolean`, `select`, `multiselect`, `secret`, `url` (https; with `store: true`, a page of this store instead, a path such as `/pages/protection`: another site's address is refused on save, and one stored before shows as invalid on the settings screen until it is fixed), `email`, `color`. A `secret` is encrypted at rest and masked everywhere. Only `ctx.settings` sees it decrypted. A secret that cannot be opened reads as `null`.
 
@@ -135,7 +148,9 @@ Rules worth knowing:
 - Stock belongs to `read_inventory` and `write_inventory`, never to `write_products`.
 - A buyer question an order cannot be placed without (a `required` checkout attribute, a line input with a `decision`) is listed on the consent screen by its label. One an update adds is optional until it is approved.
 - `write_marketing` sends to customers who agreed to marketing. The platform resolves the address and never returns it.
-- `write_payments` records money received: against an invoice, as a counter sale's tenders (`orders.create` with `pointOfSale`, beside `write_orders`) or as cash taken at a hand-over (`fulfillments.create` with `cashReceivedMinor`, beside `write_fulfillments`). Without it these are refused with 403 `app_scope_required`. `write_payment_methods` charges, captures and voids, and lists and removes saved methods, only for your own purchase options. `write_refunds` gives money back.
+- `write_gift_cards` issues, adjusts and disables cards. The code never reaches the app, `notify` reaches only the owning customer's own contact, the owner of a card with a balance never changes, and what one app issues and tops up in a day stays within the merchant's limit (403 `app_gift_card_limit`).
+- `write_digital_access` gives a paid line's buyer their download or licence keys (`digital_access.grant`) and takes them away (`digital_access.revoke`, which has no undo: the consent screen shows it as destructive). `write_orders` reaches neither.
+- `write_payments` records money received: against an invoice, as a counter sale's tenders (`orders.create` with `pointOfSale`, beside `write_orders`) or as cash taken at a hand-over (`fulfillments.create` with `cashReceivedMinor`, beside `write_fulfillments`). Without it these are refused with 403 `app_scope_required`. An order your app marks paid keeps its gift cards and downloads on a staff review hold, which only staff release. `write_payment_methods` charges, captures and voids, and lists and removes saved methods, only for your own purchase options. `write_refunds` gives money back.
 - `read_conversations` reads the inbox (`conversations.*`): order, store and chat-channel threads and their lines, staff notes included. A chat thread's contact name and address read null without `read_customer_names` / `read_customer_phones`. An app's own webhook endpoint gets `conversation.*` topics (`*` included) only with it; otherwise the subscription is refused with 403 `conversation_scope_required`.
 - `write_conversations` replies in a thread or adds a staff note (`conversations.create_message`, Idempotency-Key required). The line names your app. A reply reaches the buyer by the thread's own way: email for storefront threads, the chat channel for channel threads.
 - `write_payouts` sends money to payees through an installed payout provider (`payouts.create`) and reads the payouts your app sent, never another app's. `payout.*` events reach only the app that sent the payout.
@@ -166,6 +181,18 @@ Buyer contact data is protected field by field. `address` means the street: addr
 ## Features
 
 An app with several services declares each as a feature (up to 24). A feature claims, by name, items the manifest declares elsewhere (providers, settings groups, routes, cron jobs, events, functions, admin surfaces, storefront surfaces) and may add its own `scopes` and `allowedHosts`.
+
+```ts fragment
+features: [{
+  id: "bkash", name: "bKash", description: "Take bKash payments at checkout.",
+  providers: ["bkash"],                       // its fields (group: "bkash") go with it
+  allowedHosts: ["tokenized.pay.bka.sh"],     // beyond the app's own allowedHosts
+  scopes: [],                                 // beyond the app's own scopes
+  // also: settingsGroups, routes { admin, public, webhooks }, cron, events, functions,
+  // admin (page, card, action, widget ids), storefront { sections, components, skins, extensions }
+  recommended: false,                         // a setup screen may tick it; it still starts off
+}]
+```
 
 - Every feature starts off. What no feature claims is the app's base and runs whenever the app runs.
 - Turning a feature on asks a Super Admin to approve that feature's access only. Turning it off revokes it at once.
@@ -284,6 +311,7 @@ What the platform guarantees:
 
 What it does not guarantee:
 
+- `pnpm dev` enforces no CPU limit: a function that never returns holds the local API until you restart it. After the restart the next checkout stops the app, and goes on without it.
 - Bundled code is trusted deployment code, not a sandbox. The `fetch` guard does not cover `WebSocket`, `caches` or sockets. Bundle only code you trust.
 - A wall-time limit cannot interrupt synchronous code that blocks a bundled app's event loop.
 - Approved browser islands are trusted same-origin JavaScript on public pages.
@@ -313,7 +341,45 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 - Checkout functions, provider operations and storefront output are paced by the platform and do not count against runs per minute.
 - Past its calls a minute, `ctx.api.call` answers `rate_limited` (429) with `error.details.retryAfterSeconds`; `ctx.http.fetch` and `ctx.messaging` throw `rate_limited`, which has passed after 60 seconds. The refused call did nothing: repeat it with the same `idempotencyKey`. A run cannot wait that long, so let the event be retried, or do the work in a background job and finish it in a later step. A provider operation's calls to its own provider do not count.
 - Every `ctx` call that reaches the platform counts as a platform call: records, key/value, custom fields, messages, jobs, `ctx.api.call` and `ctx.http.fetch`. Work bigger than one run (a bulk action on 250 products, a long import) continues in a background job whose steps each stay inside it.
-- The SDK's test harness keeps these limits (small capacity unless you pass `capacity: "standard"`), so a test fails where the platform would refuse; see the SDK README.
+- The SDK's test harness keeps these limits (small capacity unless you pass `capacity: "standard"`), so a test fails where the platform would refuse ([Testing](#testing)).
+
+## `ctx`
+
+What every handler but a checkout function gets:
+
+- `features`: the app's features that are on.
+- `plugin`, `store`, `settings`: app id and version; store `name`, `url` (null until the merchant sets Settings > Store details > Web addresses), `currency`, `decimalPlaces`, `timezone`, `locale`; the installation's settings with secrets decrypted.
+- `api.call(operation, input)`: calls a stable app-API operation by its app name, the resource and the verb (`orders.get`, `products.create`, `objects.upsert`), with the dashboard's validation, the scopes' RBAC and audit. Each operation has exactly one app name (`stableContract.operations` lists them); a dashboard operation id such as `dashboard.resources.orders.get` is unknown to apps (`api_unknown_operation`, whose message names the app name). Stable operations carry `x-scalius-agent.stability: "stable"` in the OpenAPI contract; their schemas change only additively. Resource reads (`orders.get`, `products.get`, ...) return the same representation a webhook carries, and money is integer minor units beside its `currency`. States are typed with their lists (`ORDER_STATUSES`, `PAYMENT_STATUSES`, `FULFILLMENT_STATUSES` and the rest in `@scalius/plugin-sdk/manifest`), and so are an event's `status` and `previousStatus` facts. Every list you read may gain members: the host delivers a state as stored and never drops an event for it, so handle a value your list does not name by the list's fallback ([value lists](commerce-hooks.md#value-lists-you-read-are-open)). A `switch` over a status that ends in a `never` check still needs a default branch. Decide money from `paymentStatus` and hand-over from `fulfillmentStatus`; `status` is the order's workflow stage. The platform's moves are exported too (`ORDER_MACHINE`, `COD_MACHINE`, `SHIPMENT_MACHINE`, `PAYMENT_MACHINE`, `REFUND_RECORD_MACHINE`, `WARRANTY_CLAIM_MACHINE`, `OBJECT_RECORD_MACHINE`, `REVIEW_MACHINE`): ask `ORDER_MACHINE.reaches(order.status, "cancelled")` before `orders.set_status` instead of copying the table. Every stable operation, with its request, response and scopes, is in [the stable app API reference](operations.md), generated from the sealed contract; every event topic and its facts in [the event reference](events.md). Any other operation refuses with `api_operation_not_stable` (bundled first-party apps may also call `beta` ones by their app name). Returns `{ ok, status, data, error }`. Every stable mutation takes one retry key, `idempotencyKey` (sent as the `Idempotency-Key` header, 8-200 printable characters): a repeat within 24 hours returns the first result, and the same key for a different request is refused (`idempotency_key_reused`). If the first call's answer was lost (its Worker died after the write), a repeat after two minutes never acts twice: a write keyed by the request (orders, payments, refunds, stock, gift cards, batch items) answers its first result, a revision-guarded one refuses as stale, and a create with no key of its own answers 409 `idempotency_outcome_unknown` (read to check before creating with a new key). No request body carries a key. Stock moves (`x-scalius-agent.idempotency: required`) need one. Updates take the `revision` you read as `expectedRevision` (in the body; a DELETE in the query; stock moves take `expectedStockVersion`) and refuse with 409 when it changed. A single resource, read or written, answers `{ <singular>: Resource }`; addresses are the `PostalAddress` shape with place ids under `placeIds`. 60 calls a minute. Every list takes `cursor` and `limit` and answers `{ <plural>, nextCursor }`; every instant is an ISO 8601 date-time string; every error code is lower_snake (`price_changed`, `api_operation_not_stable`) and one of the sealed `APP_ERROR_CODES` (exported here, each with its HTTP status), the same table `PluginPlatformError.code` draws from.
+- Setting up a store (a theme's onboarding, a demo pack):
+  - `categories.batch_create`, `brands.batch_create` and `products.batch_create` take `{ items }`, each the single create's body plus your `key`, in minor units (the bound is a store limit: at small capacity 12 categories, 19 brands or 6 products a call). Each item answers `created`, `replayed` or `failed`. An item's id derives from its key, so repeating a key creates nothing again, whatever the request's `idempotencyKey`.
+  - Collections have a handle (`slug` on `collections.create`/`update`; omitted, it reads as the name).
+  - `theme.get`, `theme.apply_template` and `theme.set_section_settings` (Sensitive `write_themes`) change the shared theme draft under `expectedRevision` (the draft's `revision`) and `basePublishedRevision`, and answer the theme as `theme.get` reads it, never the live theme: staff publish. An app applies only its own templates, and the draft it replaces is kept as a restore point.
+  - Templates, page presets and section settings may name catalogue content by handle: `@category:<handle>` and `@collection:<handle>` in id lists, `{ "kind": "collection", "handle": "hot-deals" }` as a product source, `/collections/@<handle>` as a link. Handles resolve when the template is applied or listed; a homepage section naming a handle the store lacks is left out and reported (`unresolved`).
+  - `menus.get`, `menus.create` and `menus.update` (Sensitive `write_navigation`) write a menu and all its links (a flat list in tree order, `parentKey`, three levels, 150 links; a category or collection link may name a handle) under `expectedRevision`, and publish it with `publish: true`. A refused publish answers `published: false` with `publishError` and keeps the links saved. Where a menu shows (header, footer) stays the merchant's choice.
+- Translating, SEO and message wording (a translation, SEO or messaging app):
+  - `translations.list`, `.get`, `.set` and `.delete` (`read_translations`, Sensitive `write_translations`): one resource's text in a store language (and a market's adaptation) under its opaque `revision`; every translatable kind, a product's options, option values and SKUs included, is listed by cursor.
+  - `seo_settings.*`, `url_redirects.*` (`batch_create`: up to 500 per call, atomic) and `seo_fields.list`/`update` (a product's, category's, collection's, brand's or page's meta fields under its own `revision`) need `write_seo` only.
+  - `notification_templates.list`, `.get` (`read_settings`) and `.update` (Sensitive `write_notification_templates`): each customer email's and SMS's wording per message and language.
+- `http.fetch(url, init)`: https only, to `allowedHosts`, never localhost or an IP address: answer an outside service in your tests with the harness's `fetch`, or use its public sandbox. Each redirect hop (at most 5) is checked again. Request and response are at most 1 MiB. `timeoutMs` is 1-30,000 (default 10,000). Its requests a minute are in [Limits](#limits). `Set-Cookie` is dropped.
+- `customFields` (`get`, `set`): values of the app's own declared fields on one resource. The approved grant must cover the owner type. One lane per owner: your fields go through `ctx.customFields`, the merchant's (`custom` namespace) through `ctx.api.call("custom_fields.get_<owner>_values")` and `set_<owner>_values`, which never show an app another app's fields.
+- `messaging`: `email`, `sms`, `push` and `notifyStaff` ([Messaging](#messaging)).
+- `timeline.add`, `orders`: a line on an order's timeline; its buyer's history, your risk advice and a hold ([Order timeline and risk](#order-timeline-and-risk)).
+- `customers.roles`: roles your app gives customers ([Customer roles](#customer-roles)).
+- `jobs`: `start(name, { input?, key?, at? })`, `get(id)`, `list({ name?, limit? })`, `cancel(id)` ([Background jobs](#background-jobs)).
+- `log`: `debug`, `info`, `warn`, `error`. The platform keeps the newest 500 lines per app and masks secrets, e-mail addresses and phone numbers.
+- `objects`, `kv`: your records and your private cache ([Storage](#storage)).
+
+A refusal throws an error with a stable `code` (`object_conflict`, `http_not_allowed`, `rate_limited`). Read it with `platformErrorCode(error)`: the code, or null for any other error.
+
+### Helpers
+
+Small things most apps that talk to a service need, exported by the SDK root:
+
+- `platformErrorCode(error)`: the platform's code when a `ctx` call was refused, else null.
+- `decimalToMinor("125.50", "BDT")`: a service's decimal amount as exact integer minor units (`12550`) in the currency's own decimals; null for anything that is not exactly an amount.
+- `sameSecret(presented, expected)`: compares a webhook's token or signature in constant time; an empty expected secret never matches.
+- `multipartForm({ api_key, to })`: `{ headers, body }` of a `multipart/form-data` request, for `ctx.http.fetch(url, { method: "POST", ...multipartForm(fields) })`.
+- `textFor`, `moneyFor`: your words and amounts in a reader's language.
 
 ## Storage
 
@@ -326,14 +392,26 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 - Every write advances the record's revision. A conditional write passes `expectedRevision` (`null` means "must not exist"). A conflict throws `object_conflict` and changes nothing.
 - `update` merges top-level fields and, without a pinned revision, retries the merge so no update is lost. `increment` adds to a whole-number field within optional `min`/`max` bounds (`object_out_of_range`).
 - `ctx.objects.batch([...])` writes up to 25 `put`, `delete` and `check` operations across types, all or nothing.
+- A unique index violation fails with `object_unique_violation`.
+- A status field moves by a declared machine: `moveRecordStatus(ctx.objects.payouts, id, PAYOUT_MACHINE, "paid", { patch })` writes only a move `defineMachine` declares from the status it reads, at the revision it read, and reads again after a conflict, so a late answer never moves a record back (it returns the refusal instead). The [`marketplace` example](../examples/marketplace) keeps its payout records this way.
 - A type's `admin` setting (`none`, `read`, `edit`) controls the dashboard's Content, Objects screens. A storefront-visible type exposes only published records.
 - Field types: the custom field types below, plus `customer_reference` and `order_reference` (weak references, no cascade).
+
+A conditional write:
+
+```ts fragment
+const current = await ctx.objects.balances.getVersion(customerId); // { data, revision } | null
+await ctx.objects.balances.put(customerId, next, { expectedRevision: current?.revision ?? null });
+// A write landed since (or the record exists when null was expected): `object_conflict`, nothing changed.
+```
 
 ### Custom fields
 
 Typed fields on core resources, owned by your namespace: `product`, `variant`, `customer`, `order`, `category`, `collection`, `brand`, `page`. `ctx.customFields.get(ownerType, ownerId)` and `set(...)` read and write only your own fields. The merchant's `custom` namespace is reached through `custom_fields.*` operations, which never show you another app's fields.
 
 Types: `single_line_text`, `multi_line_text`, `integer`, `decimal`, `boolean`, `date`, `date_time`, `url`, `color`, `json`, `money`, `product_reference`, `variant_reference`, `collection_reference`, `media_reference`, `object_reference`. Every type except `boolean` and `json` also has a `list.` form. `object_reference` needs `to`, a qualified object type.
+
+A value reads the same in `ctx.objects`, `ctx.customFields` and a storefront part's records: an `integer` is a number, a `boolean` true or false, `money` `{ amountMinor, currency }`, `json` what you wrote, a list an array of these, and every other type text. A `decimal` is text too (`"27.5"`, never rounded): `Number(value)` before you reckon with it.
 
 #### Text patterns
 
@@ -349,7 +427,15 @@ Since v2.0.0-beta.2, definition writes, app packing, validation, installation, u
 
 ### Money
 
-Money crosses every app boundary as integer minor units with an ISO 4217 code. A `money` field holds `{ amountMinor, currency }` in the store currency (`ctx.store.currency`). `{ amountMinor: 125000, currency: "BDT" }` is 1,250 taka. A write refuses a decimal, a bare number, another currency, a negative or fractional amount, or an amount off the store's price increment (`object_invalid`). A field's `min` and `max` are minor units.
+Money crosses every app boundary in one format: integer minor units plus an ISO 4217 code. Resource reads, webhooks, functions and ports carry `*Minor` fields beside a `currency` field. A `money` field of an object or a custom field holds `PluginMoney`, `{ amountMinor, currency }`, in the store currency (`ctx.store.currency`). A `list.money` field holds an array of them. `ctx.objects`, `ctx.customFields`, declared function reads and the HTTP API (`objects.*`, `dashboard.custom_fields.*`) all read and write this one shape:
+
+```ts fragment
+// 1,250 taka in a BDT store (2 decimal places)
+await ctx.objects.wallets!.put(customerId, { balance: { amountMinor: 125000, currency: ctx.store.currency } });
+const wallet = await ctx.objects.wallets!.get(customerId); // { balance: { amountMinor: 125000, currency: "BDT" } }
+```
+
+A write refuses (`object_invalid`) a decimal, a bare number, another currency, a negative or fractional `amountMinor`, and an amount off the store's price increment. Validation bounds (`min`, `max`) on a money field are integer minor units of the store currency. A `where` filter on a money field takes the `PluginMoney` you read or its `amountMinor`; on the HTTP API, `where[price]=125000`. The storefront contract (sections, components, skins and islands) adds the store's text: `StorefrontMoney` is `{ amountMinor, currency, formatted }`, and `formatMoney(context, money)` takes either shape.
 
 ### Key/value cache
 
@@ -418,10 +504,13 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - **Cards** (20) and **actions** (20) appear on a resource's detail page: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return`. An action may be `bulk` (up to 250 ids) or `destructive`.
 - **Widgets** (5) appear on the dashboard home.
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
-- **List columns** add a column (and optional filter) to the orders, products or customers list from an object record or your custom field.
 - Answer pages, cards and widgets with `ui.page(...)` or `ui.view(...)`, and buttons and forms with `ui.result(...)`. The builder covers layout (`stack`, `columns`, `section`, `card`, `divider`), text (`heading`, `text`, `badge`, `banner`, `richText`; `ui.text([{ text: "Synced. " }, { text: "Open the log", to: ui.to.page("log") }])` draws a link inside a sentence, underlined), data (`keyValue`, `stat`, `table`, `chart`, `progress`, `empty`, `image`, `link`), and forms (`form`, `textField`, `textarea`, `numberField`, `moneyField`, `select`, `multiSelect`, `checkbox`, `dateField`, `colorField`, `resourcePicker`, `fileField`, `button`). `adminContext(request)` reads the request, including the dashboard language.
 - An `image` on an admin page loads only from your approved `allowedHosts` and the store's own media (a product's image address as `products.get` answers it). One from any other host shows its `alt` text: an address your app writes could otherwise carry a buyer's details to a host the merchant never approved.
 - **Links** (`ui.to.resource(resource, id)`) open every resource a card or action attaches to: `product`, `variant` (its product's page), `order`, `customer`, `category`, `collection`, `brand`, `page` and `return` (its order's page). `ui.to.page(id)` opens one of your pages; `ui.to.external(url)` an https site in a new tab.
+
+### List columns
+
+`admin.listColumns: [{ id, resource, title, type, filterable?, source }]` adds columns to the orders, products or customers list. `type` is `text`, `number`, `money` (store integer minor units; the list shows the amount), `date` or `boolean`. `source` is `{ kind: "object", object, field }` (the record whose id is the row's id) or `{ kind: "customField", key }` (your field on that resource). `filterable` needs a declared index that starts with the field. Merchants pick the columns; a list shows at most 5.
 
 ### Charts, rich text and tables
 
@@ -513,15 +602,23 @@ A setting with `public: true` reaches your storefront components as `context.app
 
 ## Messaging
 
-`ctx.messaging` sends `email`, `sms` and `pushCustomer`, and `notifyStaff`. It is refused inside a provider operation.
+`ctx.messaging` sends `email`, `sms` and `push`, and `notifyStaff`. It is refused inside a provider operation. `to` names one person; the platform finds the address and never returns it:
 
-| Recipient | Needs |
-| --- | --- |
-| A customer by `customerId` | `read_customers`. The platform resolves the address and never returns it. |
-| A staff member's email in `to` | Nothing extra |
-| An address held in a declared `messaging.recipients` field, in `to` | The declaration; the consent screen lists it |
-| Any other `to` | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
-| A subscribed customer with `marketing: true` | `write_marketing`; email carries the unsubscribe footer |
+```ts fragment
+await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your order is ready.", bn: "আপনার অর্ডার তৈরি।" }, idempotencyKey: `ready-${event.resource.id}` });
+```
+
+| `to` | Reaches | Needs |
+| --- | --- | --- |
+| `{ customer: id }` | Their own email or phone | `read_customers` |
+| `{ order: id }` | The contact given with the order, a guest's too, never the parcel's recipient | `read_customers` and `read_orders` |
+| `{ address }` | A staff member's email | Nothing extra |
+| `{ address }` | An address a declared `messaging.recipients` field holds | The declaration; the consent screen lists it |
+| `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
+
+With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
+
+Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
 A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
 
@@ -535,22 +632,24 @@ A recipient field is a `single_line_text` field of your own object that leads an
 
 | `reason` | Means |
 | --- | --- |
-| `no_consent` | The customer is not subscribed on this channel now |
-| `no_contact` | The customer has no address on this channel |
+| `no_consent` | Marketing may not go to this person now. The answer never says why: not subscribed, opted out, without an address and unknown read the same |
+| `no_contact` | The customer or order has no address on this channel (never for marketing) |
 | `quiet_hours` | Marketing only: it is night where the customer is |
-| `limit` | The customer had the week's marketing messages, from every app together, or your app sent its messages of the minute (marketing only: any other message throws `rate_limited`) |
+| `limit` | The person had 10 messages from your app in 24 hours; for marketing, the week's from every app together, or your app sent its messages of the minute (any other message throws `rate_limited`) |
 | `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
 | `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
 
+- One person gets at most 10 emails and SMS that are not marketing from your app in 24 hours, counted by their address: a customer, their orders and an address of theirs are one person, their mailbox and their phone two. The next one answers `later`. A message that surely did not go does not count, nor does one to staff, a push, or a reply in a conversation. Whoever must hear of more than ten things a day, such as a seller with many orders, gets one digest of them.
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
 - A marketing message needs an `idempotencyKey` made from what it is about (`cart_${id}:reminder_1`). It goes at most once under that key: a run that died while sending loses the message, and never doubles it.
-- `translations: { bn: { subject, html, text } }` (SMS: `{ text }`) gives a marketing message's words in other languages. The platform sends the one the customer shops in, the language of its unsubscribe footer.
 - In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals.
 
 ## Order timeline and risk
 
-- `ctx.timeline.add({ orderId, kind, message, fields?, idempotencyKey? })` is the one way an app writes on an order timeline. It needs `write_orders` and a kind declared in `admin.timeline`. `message` is plain text, 500 characters; `fields` at most 10.
-- Order risk is an event, not a function. Handle `order.created` and call `ctx.orders.riskHistory(orderId)` (`read_orders`), `ctx.orders.assessRisk({ orderId, level, reasons })` and `ctx.orders.hold({ orderId, reason })` (`write_orders`). Each acts once per order and app, so a redelivered event changes nothing. A hold stops shipping, hand-over and status moves until staff release it. Nothing is cancelled automatically.
+Order risk is an event, not a function: handle `order.created` and call `ctx.orders`.
+
+- `ctx.timeline.add({ orderId, kind, message, fields?, idempotencyKey? })`: the one way an app writes on an order timeline, a line with your app's name (needs `write_orders` and a kind declared in `admin.timeline`). Staff notes (`orders.comment_add`) are the dashboard's, not part of the app API. `message` is plain text (500 characters), `fields` at most 10. The same `idempotencyKey` adds it once.
+- `ctx.orders`: actions on a placed order, for event handlers. `riskHistory(orderId)` (needs `read_orders`) gives the buyer's earlier orders as counts `{ orders, cancelled, returnedToSender }`. `assessRisk({ orderId, level, reasons })` (needs `write_orders`) records your advice on the order's customer card (`low | medium | high`, up to five reasons of 200 characters). `hold({ orderId, reason })` (needs `write_orders`) holds the order for staff review: it is not shipped, handed over or moved on until staff release it; cancelling stays possible and nothing is cancelled automatically. Gift cards and downloads of an order paid at checkout wait for the `order.created` delivery of every active app granted `write_orders` (at most 10 minutes after the order was placed), so hold from that handler. Each is once per order and app, so a redelivered event changes nothing. `ctx.orders.release({ orderId, expectedRevision })` ends a hold of your own, for an approval flow.
 
 ## Customer roles
 
@@ -565,13 +664,13 @@ A recipient field is a `single_line_text` field of your own object that leads an
 
 An admin action one run cannot finish is a job. Declare it (`jobs: [{ name, title }]`), start it with `ctx.jobs.start(name, { input, key })` and answer at once. Work that must happen later, such as a reminder, is the same job [with a time](#timed-jobs).
 
-- The platform runs `jobs[name](ctx, job)` one step at a time: right after the response, then every minute. Each step is a run with the normal run limits.
+- The platform runs `jobs[name](ctx, job)` one step at a time: right after the response, then every minute until the drain has used its share of database calls and time (21 calls at small capacity, 300 at standard; a step that has begun ends). Jobs of one app may run side by side, the steps of one job never. Each step is a run with the normal run limits.
 - A step gets `{ id, name, input, state, step, dueAt }` and answers `{ state?, progress?: { done, total }, message?, done?, at? }`. `state` is at most 64 KiB, `input` 16 KiB, `message` 200 characters (never buyer contact data).
 - A step commits with a compare-and-set on the step counter, so a crash repeats at most that step. Derive idempotency keys from `job.id` and `job.step`.
 - A failing step is tried three times, a minute apart, then the job fails with `job_step_failed` or `job_invalid_step`.
 - A step stopped by a limit a minute (it does not catch a `rate_limited` error from `ctx.messaging` or `ctx.http.fetch`) before it sent anything spends no try: it runs again after a minute, then after longer waits, for about an hour. A step that had already sent something spends one, because it would send that again. So send one message a step, or catch the error and answer your place: `{ state, at }` with the next minute. A marketing message does not throw it: it answers `later` with the time.
 - A second start with the same `key` answers the first job (`jobs_key_reused` for another input). Too many running jobs is `jobs_limit`.
-- `get`, `list` and `cancel` see only your own jobs. Show progress with `ui.progress(...)`; while a live progress is on screen the dashboard re-reads the page every 3 seconds, for at most 10 minutes.
+- `get`, `list` and `cancel` see only your own jobs: `{ id, name, status: waiting | running | done | failed, progress, message, error, steps, dueAt, createdAt, updatedAt, finishedAt }`. They never appear among the store's bulk runs. Show progress with `ui.progress(...)`; while a live progress is on screen the dashboard re-reads the page every 3 seconds, for at most 10 minutes.
 
 ### Timed jobs
 
@@ -608,6 +707,7 @@ SQL triggers write event facts in the same transaction as the change, so a commi
 - An event is `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts carry ids, states and quantities, never contact data, credentials or money. Read the resource with `ctx.api`.
 - The catalogue (`EVENT_TOPICS` in `@scalius/plugin-sdk/manifest`; every topic's facts in [the event reference](events.md)) is versioned and grows only by addition. It covers orders, returns, products and publications, variant inventory, purchase orders, transfers, customers and consent, fulfillments, refunds, shipments, payments, abandoned checkouts, discounts and redemptions, reviews, gift cards and their transactions, object events, buyer messages in the inbox (`conversation.message_received`) and payouts (`payout.created`, `payout.updated`, delivered only to the app that sent the payout). Every topic has an emitter: the catalogue names nothing the platform does not send.
 - Fulfilment and refund events list the order lines they cover (see [Line facts and refunds](commerce-hooks.md#5-line-facts-and-refunds)).
+- `customer.erased` (`{ customerId }`) means staff erased the customer's personal data: erase your own copies of that customer (keep only what your books need) and expect no further event for it; their orders stay with the contact scrubbed.
 - `order.created` fires when an order is placed, before it is paid (cash on delivery, an invoice, a payment still under way): an app that delivers on it delivers before payment. Deliver a key, a download or anything else sent once paid on `order.paid`.
 
 ### An order after it is placed
@@ -626,7 +726,7 @@ An order is read as it stands now, never as it was bought. Build for these from 
 
 - A checkout carries its lines (product, variant, title, options, quantity, unit price and line total), subtotal, discount, shipping and total in minor units of its `currency`, the market `presence` and `language` the buyer shopped in, `customerId` (the store's customer for the typed phone, or null) with that customer's `marketingConsents`, and `recoveryUrl`: a signed link, valid for a week after the buyer's last change, that opens the store with the cart filled again. Name, email and phone need the [contact data](#contact-data) scopes. Prices are what the buyer last saw; the cart prices them again.
 - A checkout that became an order is gone: `get` answers 404. Read it again right before you send anything.
-- Remind with `ctx.messaging.email({ customerId, marketing: true, idempotencyKey })` (`read_customers`, `write_marketing`): it goes out only while that customer is subscribed, with the store's unsubscribe footer. The [`cart-recovery` example](../examples/cart-recovery) files a reminder on the event, sends it from a cron after a delay, and never twice; its test shows a buyer who is not subscribed (`createPluginTestHarness(app, { subscribed: { email: [] } })`).
+- Remind with `ctx.messaging.email({ to: { customer: customerId }, marketing: true, idempotencyKey })` (`read_customers`, `write_marketing`): it goes out only while that customer is subscribed, with the store's unsubscribe footer. The [`cart-recovery` example](../examples/cart-recovery) files a reminder on the event, sends it from a cron after a delay, and never twice; its test shows a buyer who is not subscribed (`createPluginTestHarness(app, { subscribed: { email: [] } })`).
 
 **Delivery to app handlers.**
 
@@ -668,15 +768,31 @@ A refusal of a `ctx.*` call throws an error with a stable `code` from `APP_ERROR
 
 ## Testing
 
-`@scalius/plugin-sdk/testing` runs your handlers in the platform's own runtime over an in-memory bridge (`createPluginTestHarness`), with typed inputs from `fixtures`. Answer `ctx.api.call` with `createContractApi({ handlers })`, which refuses what production refuses and checks each answer against the stable contract sealed with your SDK release. Build those answers with `sample`, which takes every field you do not set from the same contract:
+`@scalius/plugin-sdk/testing` runs your handlers in the platform's own runtime over an in-memory bridge, with typed inputs from `fixtures`. It enforces the manifest: declared object types, indexed queries, unique indexes, revisions, allowed hosts.
+
+`createPluginTestHarness(module, { settings, store, api, fetch })` answers `ctx.api` and `ctx.http` from the callbacks you pass. For `api`, pass `createContractApi({ handlers })`: it checks every `ctx.api.call` against the stable app API this SDK release was sealed with (`stableContract`) in the host's order and returns the platform's refusal as the result, so a test fails where production would. It refuses an unknown operation (`api_unknown_operation`), an operation no granted scope covers (`api_operation_forbidden`; the harness passes the manifest's scopes), a missing or unsupported `idempotencyKey` (`idempotency_key_required`, `idempotency_not_supported`), a body on a GET, an undeclared body field (`unknown_body_property`), missing or extra path parameters, and a path, query or body value that breaks the route's schema (`validation_error`: enums such as a `section`, required fields, the `expectedRevision` precondition). The check covers a JSON Schema subset (types, enums, lengths, patterns, required fields) and ignores `format` and other keywords it does not know: a string declared `format: date-time` passes without a date check, where production rejects it. Test production refinements and format checks against a host. A repeat with the same key replays the first answer without calling your handler; the same key for another request is `idempotency_key_reused`. A handler returns the response's `data` (checked against the response schema, so a test cannot rely on a shape the platform never returns) or a whole `{ ok: false, status, data: null, error }` refusal such as a 409; a valid call without a handler fails the test. A handler receives `{ operation, contract, path, query, body, idempotencyKey }`: `operation` is the app name called and `contract` its sealed entry (method, path, success `statuses`, scopes, schemas); a bare `data` answer gets the operation's first success status (`201` for a create). `api.calls` lists every call in order, each `{ operation, input, result }`: `operation` is the app name the app called (`orders.create`), `input` what it passed (`path`, `query`, `body`, `idempotencyKey`) and `result` the `{ ok, status, data, error }` it got, a refusal included (`expect(api.calls.map((call) => call.operation)).toEqual(["orders.quote"])`).
+
+Build each answer with `sample(name, overrides)`, never by typing out a whole resource: it takes every field from the same sealed contract, so your test states only the fields it is about and keeps passing when the platform adds a field (a new nullable field is null, a new list empty). `name` is a representation type (`order`, `refund`, `product`, …, typed as its `EventRepresentation`) or any schema in `stableContract.components` (`BrandResource`). Overrides merge into nested objects (`contact`, addresses); a list replaces the sample's and each object in it is completed (`lines: [{ quantity: 2 }]` is one whole line). An override the platform would never return throws with the schema's message.
 
 ```ts fragment
-const api = createContractApi({
-  handlers: { "orders.get": () => ({ order: sample("order", { id: "ord_1", lines: [{ title: "Pen", quantity: 1 }] }) }) },
-});
-```
+import { createContractApi, createPluginTestHarness, sample } from "@scalius/plugin-sdk/testing";
 
-A new field the platform adds then needs no change to your tests: a nullable field is null and a list empty. Overrides merge into nested objects; a list replaces the sample's, each object in it completed. An override the platform would never return throws with the schema's message. `sample` takes a representation type (`order`, `refund`, `product`, …) or any schema of `stableContract.components` by name (`BrandResource`). See the [README](../README.md) for the harness in full.
+const api = createContractApi({
+  handlers: { "orders.get": ({ path }) => ({ order: sample("order", { id: String(path.id), lines: [{ title: "Pen", quantity: 1 }] }) }) },
+});
+const harness = createPluginTestHarness(plugin, { api });
+```
+Methods: `event`, `fn`, `commit`, `extension`, `route`, `cron`, `lifecycle`, `provider`, `runJob` (start a job and run its steps to the end), `jobStep` (one step of a job the app started). State: `records`, `kv`, `customFields`, `logs`, `sent` (recorded messages), `roles(customerId)`, `jobs()`. Options: `customers` lists the live customer ids (a role grant to any other is refused, as for a deleted customer); `subscribed: { email?, sms? }` lists the customers subscribed to marketing on each channel (a `marketing: true` message to anyone else answers `refused` and sends nothing, as on the platform; by default everyone is subscribed).
+
+- The harness also runs data updates (`runMigration(version)`, `runMigrations()`) and whole events (`deliver`); `@scalius/plugin-sdk/fixtures` builds typed events, checkout inputs, storefront extension inputs (`fixtures.storefrontExtensionInput(target, overrides?)`, for `harness.extension`), read records and admin requests. Like the host, the harness hands a function or extension only your own app's `cart.attributes`.
+- `harness.fn(point, input)` is as strict as checkout: it is typed by point, parses the input with the point's schema (a mismatch throws) and checks the answer the way the host does. An invalid answer returns `ok: false` with `function_invalid_output`, which production skips (or, with `onError: "block"`, stops checkout on). Pass `reads` as the host would resolve them. `ctx.messaging` and `ctx.orders` refuse without the scopes the host requires.
+- `harness.records` holds each record as `ctx.objects` reads it: money as `{ amountMinor, currency }`, never bare minor units. Set a record directly (`harness.records.get("slots")!.set(id, data)`) in that same shape.
+- `harness.fn(point, input)` reads the function's declared reads from the harness's own records and custom fields, as checkout does, unless the input passes `reads` itself. `harness.commit(result)` then places that order: the answer's holds (`commit`) are written at the revision the function read, all or nothing, or the order is refused with `app_offer_changed`. Two checkouts racing for the last place: run `fn` twice on the same records, commit both, and the second loses (the [`delivery-slots` example](../examples/delivery-slots)).
+- `createScreenTestHarness(app, id, screen, { root?, person?, locale? })` runs a full screen as the dashboard does, its calls through your routes (`offline()`, `online()`, `queued()`, `prints`, `scan(code)`); see [Full screens](#full-screens).
+- `createDeviceTestHarness(app)` is the store as your own phone app or card reader speaks to it: `fetch` answers the sign-in calls and your `external` routes (`allow(code)`, `refuse(code)`, `endSignIns()`, `offline()`, `online()`, `calls`); see [Devices outside the dashboard](#devices-outside-the-dashboard).
+- `createPixelTestHarness(app, pixel, { settings?, consent?, visitorId? })` runs a pixel as the store's frame does (`emit(fixtures.buyerEvent(name, data?))`, `requests`, `running`); see [Pixels](storefront.md#pixels).
+
+The harness keeps the store's limits as the platform does, small capacity unless you pass `capacity: "standard"`. Every `ctx` call that reaches the platform counts (records, key/value, custom fields, messages, jobs, `ctx.api.call`, `ctx.http.fetch`): the 51st in one run is refused with `quota_subrequests` and recorded in `breaches`, as production records a breach (five stop the app). `ctx.api.call` past the app's calls a minute ([Limits](#limits)) answers `rate_limited` with `details.retryAfterSeconds`, `ctx.http.fetch` past as many throws it, and a fourth running job is refused. Pass `clock: () => now` and move `now` to let a minute pass between runs. A test of bulk work asserts `expect(harness.breaches).toEqual([])`; work larger than one run continues in a background job (`ctx.jobs`), each step inside the budget.
 
 ## Versioning
 

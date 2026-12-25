@@ -17,7 +17,10 @@ import {
     firstWhatsAppPlaceholderConfigError,
     getWhatsAppCloudApiSettings,
 } from "@scalius/core/integrations/whatsapp";
+import { checkResendKey, checkWhatsAppSender, requireAccepted } from "@scalius/core/integrations/service-check";
 import { getActivePaymentMethods } from "@scalius/core/modules/payments";
+import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
+import { requestProviderRuntime } from "../../../plugins/providers/runtime";
 import { requestPaymentProviders } from "../../../plugins/providers/payment";
 import { assertAppProviderInstalled, requestAppProviders } from "../../../plugins/providers/app-providers";
 import { assertMessagingProviderCarries } from "../../../plugins/providers/channels";
@@ -585,6 +588,23 @@ app.openapi(saveAuthRoute, async (c) => {
             expectedRevision: requireExpectedRevision(body.expectedRevision.customerAuth, "customerAuth"),
         });
     }
+    // A changed WhatsApp sender is tried before order messages and sign-in codes go through it.
+    if (whatsappProviderTouched) {
+        const saved = await getWhatsAppCloudApiSettings(db, credentialEncryptionKey);
+        const next = {
+            provider: (whatsappPatch.provider ?? saved.provider ?? "").trim(),
+            accessToken: whatsappPatch.accessToken ?? saved.accessToken ?? "",
+            phoneNumberId: (whatsappPatch.phoneNumberId ?? saved.phoneNumberId ?? "").trim(),
+        };
+        const providerChanges = next.provider !== (saved.provider ?? "").trim();
+        if (next.provider) {
+            if (providerChanges) await requireChosenServiceAnswers(db, requestProviderRuntime(c), credentialEncryptionKey, "messaging", next.provider);
+        } else if (next.accessToken && next.phoneNumberId
+            && (providerChanges || next.accessToken !== saved.accessToken || next.phoneNumberId !== saved.phoneNumberId?.trim())) {
+            requireAccepted("WhatsApp", await checkWhatsAppSender(next));
+        }
+    }
+
     if (writes.length > 0) {
         await writeSettingsDocuments(db, writes, {
             after: whatsappProviderTouched
@@ -873,6 +893,16 @@ app.openapi(saveEmailRoute, async (c) => {
                     "Email OTP is enabled for customer sign-in. Keep a valid sender and the selected email provider configured, or remove Email OTP first.",
                 );
             }
+        }
+
+        // The store's mail moves to other keys only once the service accepts them.
+        const nextProvider = provider ?? currentEmailSettings.provider;
+        const providerChanges = nextProvider !== currentEmailSettings.provider;
+        if (nextProvider === "resend") {
+            const nextKey = patch.resendApiKey ?? currentEmailSettings.resendApiKey;
+            if (nextKey && (providerChanges || nextKey !== currentEmailSettings.resendApiKey)) requireAccepted("Resend", await checkResendKey(nextKey));
+        } else if (providerChanges && isQualifiedProviderId(nextProvider)) {
+            await requireChosenServiceAnswers(db, requestProviderRuntime(c), credentialEncryptionKey, "email", nextProvider);
         }
 
         if (emailSettingsTouched) {

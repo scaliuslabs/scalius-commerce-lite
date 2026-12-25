@@ -106,6 +106,8 @@ export interface BuyerOrderFacts extends OrderPaymentWordsFacts {
   paidLater: boolean;
   /** Staff said a pickup order is ready to collect. */
   pickupReady?: boolean | null;
+  /** What was handed over (`orders.fulfillment_status`): `refunded` when every unit was refunded before any left. */
+  fulfillmentStatus?: string | null;
 }
 
 export interface BuyerOrderView {
@@ -134,7 +136,7 @@ function checkoutEnded(facts: BuyerOrderFacts): boolean {
 }
 
 /** The order's status word, by where it is and how it reaches the buyer. */
-export function buyerOrderStatusWord(facts: Pick<BuyerOrderFacts, "status" | "checkoutOpen" | "shippingMethodKind" | "requiresShipping" | "pickupReady">): BuyerOrderStatusWord {
+export function buyerOrderStatusWord(facts: Pick<BuyerOrderFacts, "status" | "checkoutOpen" | "shippingMethodKind" | "requiresShipping" | "pickupReady" | "fulfillmentStatus">): BuyerOrderStatusWord {
   const status = normalizeOrderStatus(facts.status);
   const place = cashCollectionPoint(facts);
   switch (status) {
@@ -142,6 +144,8 @@ export function buyerOrderStatusWord(facts: Pick<BuyerOrderFacts, "status" | "ch
     case "pending":
     case "processing":
     case "confirmed":
+      // Nothing is coming any more.
+      if (facts.fulfillmentStatus === "refunded") return "refunded";
       if (place === "pickup" && facts.pickupReady && OPEN_PICKUP.has(status)) return "ready_for_pickup";
       if (status === "pending") return "placed";
       // Nothing travels: once confirmed, the store is preparing the service.

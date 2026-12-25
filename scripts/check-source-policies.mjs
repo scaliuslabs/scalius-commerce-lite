@@ -106,6 +106,22 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "bytes and text become base64url, and come back, only through @scalius/shared/base64url",
+    why: "every copy was the same five lines, and one that forgets the padding or the alphabet breaks a signature or a cursor on some values only",
+    paths: ["apps/api/src", storefront, "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
+    allow: {
+      "packages/shared/src/base64url.ts": "the one place",
+      "packages/shared/src/runtime-secrets.ts": "scripts/deploy.mjs loads it in plain Node, so it has no imports",
+      "apps/api/src/plugins/testing/identity-fixture.ts": "the source of a test app, which has no imports",
+    },
+    forbid: [
+      /\.replace(?:All)?\(\s*(?:\/\\+\+\/gu?|["']\+["'])\s*,\s*["']-["']\s*\)/,
+      /\.replace(?:All)?\(\s*(?:\/-\/gu?|["']-["'])\s*,\s*["']\+["']\s*\)/,
+      /\bbtoa\([\s\S]{0,200}?\)\s*\.replace\(\s*\/=/,
+    ],
+    sample: 'return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_");',
+  },
+  {
     rule: "what a write changed is read from the rows it returns, never from the driver's count",
     why: "each provider reports its own number of changed rows under its own name, or none; RETURNING answers the same on all of them",
     paths: ["apps/api/src", "packages/core/src"],
@@ -251,12 +267,26 @@ export const policies = [
     sample: "const progress = relabelOrderProgress(tracking.progress, order, copy);",
   },
   {
-    rule: "a storefront component that reads its request's language writes its counts in that language",
-    why: "formatCount reads the page language the layout seeded, so a card rendered on its own (a fragment, a test render) read '১২৮টি' as '128টি' beside a Bangla rating; a component holding the request's language passes it (formatPageNumber(n, language)); browser scripts after <script keep formatCount",
+    rule: "the storefront writes every number, amount and date in the page's language, through store-time-zone.ts and currency.ts",
+    why: "a format that took a language was handed the language of the store's words, English where it has none of its own: a German page read €18,99 beside €3.99, and 'Dec 25' stood on a Japanese one",
     paths: [storefront],
-    extensions: [".astro"],
-    forbid: [/^(?=[\s\S]*\bcurrentRequestTheme\()(?:(?!<script)[\s\S])*?\bformatCount\(/],
-    sample: 'const { language } = await currentRequestTheme(Astro.locals);\nconst shown = formatCount(count);\n',
+    allow: {
+      "apps/storefront/src/lib/store-time-zone.ts": "numbers and dates in the page's language",
+      "apps/storefront/src/lib/currency.ts": "amounts in the page's language",
+    },
+    forbid: [
+      /import \{[^}]*\b(?:formatNumber|formatDateTime|localeDigits|formatRelativeTime)\b[^}]*\} from "@scalius\/shared\/locale-/,
+      /import \{[^}]*\b(?:formatMoney|formatPrice|formatAmount|placeMoneySymbol)\b[^}]*\} from "@scalius\/shared\/(?:currency|money-format)"/,
+    ],
+    sample: 'import { formatNumber } from "@scalius/shared/locale-format";\n',
+  },
+  {
+    rule: "the storefront names countries and currencies through country-name.ts, in the language of the words around them",
+    why: "a German page whose words are English asked \"Shopping from Bangladesch?\" and offered \"Deutschland (EUR)\" under \"Country/region\"",
+    paths: [storefront],
+    allow: { "apps/storefront/src/lib/country-name.ts": "the one place" },
+    forbid: [/DisplayNames\([^)]*type(?:: "(?:region|currency)"|\s*\})/, /\b(?:countryName|countryChoices|currencyName|formatOrderPlaces|formatAddressLines)\([^;\n]*(?<!storefrontLanguage\()pageLanguage\(\)/],
+    sample: 'const name = countryName(code, pageLanguage());\n',
   },
   {
     rule: "storefront pages keep no unload or beforeunload listener, so Back restores them from the back/forward cache",
@@ -379,6 +409,23 @@ export const policies = [
     sample: 'const savedCountry = saved?.countryCode || "BD";',
   },
   {
+    rule: "the cart and the checkout replace a part of the page through redraw (apps/storefront/src/lib/redraw.ts)",
+    why: "these parts are drawn again after every answer, and a raw replacement drops the focus of the button just pressed on <body>: by keyboard the second press on a quantity's + did nothing",
+    paths: ["apps/storefront/src/lib/cart", "apps/storefront/src/lib/checkout", "apps/storefront/src/lib/add-on-row.ts"],
+    allow: {
+      "apps/storefront/src/lib/cart/rule-errors.ts": "a banner of sentences: no control in it",
+      "apps/storefront/src/lib/add-on-row.ts": "drawn by the cart page and the drawer, and the cart page holds the focus around it (holdFocus): importing it here would load it on every page",
+      "apps/storefront/src/lib/cart/line-input-controls.ts": "returns the focus itself: the control it drew may have moved to another line or panel",
+      "apps/storefront/src/lib/checkout/payment-choices.ts": "clears the methods for the payment page, which holds the focus around the whole drawing (holdFocus)",
+      "apps/storefront/src/lib/checkout/location-combobox.ts": "options of a list whose input keeps the focus, and constant icons",
+      "apps/storefront/src/lib/checkout/address-autocomplete.ts": "options of a list whose input keeps the focus",
+      "apps/storefront/src/lib/checkout/location-select.ts": "a select's own options: the select keeps the focus",
+      "apps/storefront/src/lib/checkout/country-address.ts": "a datalist's options: its input keeps the focus",
+    },
+    forbid: [/\.innerHTML\s*=(?!=)/, /\.replaceChildren\s*\(/],
+    sample: "container.innerHTML = lines.join('');",
+  },
+  {
     rule: "every HTML sink takes sanitizeHtml's SafeHtml (renderRichHtml, innerHtml) or is a listed safe source",
     why: "merchant rich text once reached a sink raw and ran a noscript payload as script in a super admin's dashboard; Astro's set:html takes any string, so the SafeHtml type alone guards nothing there. Every set:html (outside script and style), dangerouslySetInnerHTML, innerHTML/outerHTML assignment, insertAdjacentHTML, document.write, TipTap setContent and `as SafeHtml` is refused unless this list says why its file is safe",
     paths: ["apps", "packages", "plugins"],
@@ -398,6 +445,7 @@ export const policies = [
       "apps/storefront/test-support/private-pages.mutations.mjs": "the private pages gate's known-bad rewrites: source text the test gallery serves under a mutation, never shipped",
       "packages/plugin-sdk/src/storefront/jsx-runtime.ts": "an app's JSX becomes a string the storefront sanitizes with sanitizePluginHtml before it renders it",
       "apps/storefront/src/lib/add-on-row.ts": "code-built markup: every value it interpolates goes through escapeHtml",
+      "apps/storefront/src/lib/redraw.ts": "the sink behind redrawHtml, whose every caller this policy judges",
       "apps/storefront/src/components/AddOnRow.astro": "the add-on row built by lib/add-on-row.ts, every value escaped",
       "apps/storefront/src/components/apps/AppComponent.astro": "app markup written by sanitizePluginHtml (the shared HTML writer)",
       "apps/storefront/src/components/private/PrivateChrome.astro": "a theme's chrome on a buyer page: sanitizePluginHtml's markup rebuilt by inertChromeHtml (the shared HTML writer), its shadow root's style built by buyerChromeShadowStyle from two store URLs, and a constant inline script",
@@ -906,6 +954,7 @@ const HTML_SINK = new RegExp([
   String.raw`\[\s*["'\x60](?:inner|outer)HTML["'\x60]\s*\]`,
   String.raw`Reflect\.set\([^)]*["'\x60](?:inner|outer)HTML`,
   String.raw`insertAdjacentHTML\s*\(`,
+  String.raw`\bredrawHtml\s*\(`,
   String.raw`setHTMLUnsafe\s*\(`,
   String.raw`createContextualFragment\s*\(`,
   String.raw`parseFromString\s*\(`,

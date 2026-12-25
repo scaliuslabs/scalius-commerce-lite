@@ -3,7 +3,7 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
-import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql } from "../order-kernel";
+import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
@@ -39,11 +39,11 @@ import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../orde
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { checkoutAttributeLines, presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
 import { isOnlinePaymentMethod } from "@scalius/shared/order-payment-methods";
-import { emailDocument, paymentMethodsDocument } from "../settings";
+import { emailDocument, firebaseDocument, paymentMethodsDocument } from "../settings";
 import { rememberSettingsDocuments, selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 
-/** The notification, template and email documents an order message's channels read. */
-const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument];
+/** The documents an order message's channels read, `firebase` for the staff push. */
+const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument, firebaseDocument];
 
 /**
  * The emails that offer paying online what is still due. Not once a parcel is
@@ -78,7 +78,7 @@ export interface OrderMessageContext {
   /** The same variables and facts in the store's language (money, dates, words), for staff. */
   staff: { variables: NotificationVariableValues; facts: OrderEmailFacts };
   /** What the buyer may pay online now, when the store takes online payments; the email then carries a payment link. */
-  payable: { amount: string } | null;
+  payable: { amount: string; cash: boolean } | null;
 }
 
 /**
@@ -190,7 +190,8 @@ function orderFactStatements(db: Database, orderId: string) {
     lineSubtotalMinor: orderItems.lineSubtotalMinor,
     properties: orderItems.properties,
     fulfillmentType: orderItems.fulfillmentType,
-    fulfilledQuantity: orderItems.fulfilledQuantity,
+    // Null with the line's other columns when the order has none.
+    left: sql<number>`CASE WHEN ${orderItems.id} IS NOT NULL THEN ${unitsLeftSql()} END`.mapWith(Number),
   } }).from(orders)
     .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
     .where(eq(orders.id, orderId))
@@ -213,7 +214,7 @@ function resolveOrderFacts([orderRows, discountRows, appRows]: OrderFactRows) {
     // The order's real lines: its add-on summary rows come from them (`buyerOrderAddOnTotals`), as the receipt's do.
     lines,
     // The buyer's rows: a kit's item split into two lines is one (`foldBuyerOrderLines`).
-    items: foldBuyerOrderLines(lines, { sum: ["lineSubtotalMinor", "fulfilledQuantity"] }),
+    items: foldBuyerOrderLines(lines, { sum: ["lineSubtotalMinor", "left"] }),
     discounts: resolveOrderDiscountLines([discountRows, appRows]),
     giftCards: orderGiftCardTendersFromJson(order.giftCards),
   };
@@ -341,10 +342,10 @@ function partItemsText(items: readonly ParcelItem[], language: MessageLanguage):
  * implying everything arrived. Empty when every download is delivered.
  */
 export function pendingDownloadNames(
-  items: ReadonlyArray<{ productName: string | null; fulfillmentType: string; quantity: number; fulfilledQuantity: number }>,
+  items: ReadonlyArray<{ productName: string | null; fulfillmentType: string; left: number }>,
 ): string {
   return items
-    .filter((item) => item.fulfillmentType === "digital" && item.fulfilledQuantity < item.quantity)
+    .filter((item) => item.fulfillmentType === "digital" && item.left > 0)
     .map((item) => item.productName?.trim())
     .filter((name): name is string => Boolean(name))
     .join(", ");
@@ -535,7 +536,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     locale: scope.locale,
     contact: { email: order.customerEmail, phone: order.customerPhone, customerId: order.customerId },
     payable: takesOnlinePayment
-      ? { amount: formatMoney(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }) }
+      ? { amount: formatMoney(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }), cash: order.paymentMethod === "cod" && order.depositDueMinor === null }
       : null,
     ...buyer,
     // Staff read the store's language: the same facts in it, when the buyer's differs.
@@ -561,7 +562,7 @@ export function composeOrderEmail(context: OrderMessageContext, template: EmailT
     language: context.language,
     facts: context.facts,
     ...renderEmailTemplate(context.event, context.language, template, context.variables),
-    payLink: context.payable && payHref ? { href: payHref, amount: context.payable.amount } : null,
+    payLink: context.payable && payHref ? { href: payHref, ...context.payable } : null,
   });
   return { ...email, fromName: context.facts.store.name ?? undefined };
 }

@@ -76,31 +76,22 @@ export const CHECKOUT_FENCE_PRODUCT_PREFIX = "product:";
 export const CHECKOUT_FENCE_SETTINGS_PREFIX = "settings:";
 
 /**
- * The store's public cache generation: one opaque random token included in
- * every public API and storefront cache key. Buyer-visible writes replace it
- * right after they commit.
- */
-export const cacheGeneration = sqliteTable("cache_generation", {
-    id: text("id").primaryKey().default("default"),
-    generation: text("generation").notNull(),
-    updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
-}, (table) => [
-    check("cache_generation_singleton", sql`${table.id} = 'default'`),
-]);
-
-/**
  * Commit-ordered change clock of the dependency-validated cache (migration
  * 0100). One row. `seq` is the highest `cache_dep.seq` committed; a render
  * reads it first (`s0`). `floor` is raised when old `cache_dep` rows are
  * pruned (an entry below it is invalid). `coarse` is 1 only inside a
  * catalogue-wide rebuild batch, where every trigger advances `store` instead
- * of its own keys. Written only by the generated triggers and that batch.
+ * of its own keys. `held` is 1 only inside a batch of `holdCacheClock`
+ * (D1 and Turso): the clock moves once, at its end, so a key advances once
+ * however many rows of the batch name it. Written only by the generated
+ * triggers and those batches.
  */
 export const cacheClock = sqliteTable("cache_clock", {
     id: integer("id").primaryKey(),
     seq: integer("seq").notNull().default(0),
     floor: integer("floor").notNull().default(0),
     coarse: integer("coarse").notNull().default(0),
+    held: integer("held").notNull().default(0),
 }, (table) => [
     check("cache_clock_singleton", sql`${table.id} = 1`),
     check("cache_clock_coarse_flag", sql`${table.coarse} IN (0, 1)`),

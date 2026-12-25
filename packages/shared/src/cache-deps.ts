@@ -1157,12 +1157,12 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   search_fts_terms: "The FTS index of Turso and PostgreSQL, maintained by triggers from the same columns as the FTS5 tables, whose rules advance srch and pg:<id>/pg:*.",
   cache_clock: MACHINERY,
   cache_dep: MACHINERY,
-  cache_generation: MACHINERY,
   scalius_schema_migrations: "Schema ledger; a release changes the Worker version, which is in every cache key.",
   inventory_movements: DERIVED_STOCK,
   inventory_operations: DERIVED_STOCK,
   inventory_locations: "Where physical stock is held; buyers see SKU availability bands, never locations.",
   product_low_stock_alerts: DERIVED_STOCK,
+  inventory_restock: DERIVED_STOCK,
   // Purchasing and transfers (0109): staff-only documents. Their stock
   // effect is ledger movements, whose buyer-visible effect is the SKU band.
   inventory_commands: DERIVED_STOCK,
@@ -1249,9 +1249,6 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   // dashboard/checkout data evaluated live; no public cached read uses them.
   customer_marketing_consents: PRIVATE,
   customer_marketing_consent_events: PRIVATE,
-  marketing_runs: PRIVATE,
-  marketing_run_recipients: PRIVATE,
-  marketing_contact_slots: PRIVATE,
   customer_tag_links: PRIVATE,
   customer_segments: PRIVATE,
   customer_order_stats: PRIVATE,

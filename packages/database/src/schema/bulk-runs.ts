@@ -78,6 +78,8 @@ export const bulkRuns = sqliteTable("bulk_runs", {
     index("bulk_runs_due_idx").on(table.status, table.leaseUntil, table.createdAt),
     // The dashboard's list of what staff ran, newest first, past any number of app jobs.
     index("bulk_runs_staff_created_idx").on(table.createdAt, table.id).where(sql`${table.kind} <> 'app.job'`),
+    // The same list by status: failed runs stay few beside all that ended well, and none is ever deleted.
+    index("bulk_runs_staff_status_idx").on(table.status, table.createdAt, table.id).where(sql`${table.kind} <> 'app.job'`),
     // One app job's runs, newest first (`ctx.jobs.list`), past any number of others.
     index("bulk_runs_app_jobs_idx").on(table.createdBy, table.createdAt, table.id).where(sql`${table.kind} = 'app.job'`),
     // Retention (apps/api/src/bulk-runs/retention.ts).

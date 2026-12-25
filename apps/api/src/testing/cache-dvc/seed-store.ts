@@ -107,8 +107,9 @@ const T = DVC_SEED_EPOCH;
  * generator can insert, update and delete each plugin table and move every
  * noise column (revisions, index columns, timestamps, actors). The active
  * app's public `questions` are read per product by its product page
- * component (`where: { product: { resource: "product" } }`): a record moves
- * only its product's template part.
+ * component (`where: { product: { key: "product" } }`), and per brand
+ * (`product.brandId`, two questions under a brand's id): a record moves only
+ * its product's or its brand's template parts.
  */
 function pluginSeedSql(): string {
   const objects = { notes: {
@@ -126,7 +127,7 @@ function pluginSeedSql(): string {
       author: { name: "DVC" }, events: ["order.paid"], functions: [{ point: "checkout.discounts" }], objects,
       storefront: { components: [{
         type: "qa", name: "Questions", targets: ["product.below"],
-        reads: [{ object: "questions", where: { product: { resource: "product" } }, limit: 5 }],
+        reads: [{ object: "questions", where: { product: { key: "product" } }, limit: 5 }, { object: "questions", where: { product: { key: "product.brandId" } }, limit: 5 }],
       }] },
     });
     if (!parsed.ok) throw new Error(`DVC seed manifest: ${JSON.stringify(parsed.issues)}`);
@@ -164,7 +165,9 @@ function pluginSeedSql(): string {
     ${question("q1", { product: "p_linen", question: "Does it shrink?", rank: 1 }, 1, T + 1)},
     ${question("q2", { product: "p_linen", question: "Is it lined?", rank: 2 }, 1, T + 2)},
     ${question("q3", { product: "p_cotton", question: "Ironing?", rank: 1 }, 1, T + 3)},
-    ${question("q4", { product: "p_cotton", question: "Draft question", rank: 3 }, 0, T + 4)};
+    ${question("q4", { product: "p_cotton", question: "Draft question", rank: 3 }, 0, T + 4)},
+    ${question("q5", { product: "brd_aarong01", question: "Where is it made?", rank: 1 }, 1, T + 5)},
+    ${question("q6", { product: "brd_yellow01", question: "Is there a shop?", rank: 1 }, 1, T + 6)};
   INSERT INTO object_records (type_id, id, status, data_json, revision, k1, k2, k3, k4, u1, u2, created_at, updated_at) VALUES
     ${record("n1", { owner: "c1", kind: "earn", at: 1, tag: "eid", ref: "r1", code: "A" }, T + 1)},
     ${record("n2", { owner: "c2", kind: "spend", at: 2, tag: "vip", ref: "r2", code: "B" }, T + 2)},

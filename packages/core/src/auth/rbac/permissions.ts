@@ -68,9 +68,12 @@ export const PERMISSIONS = {
   COLLECTIONS_TOGGLE_STATUS: "collections.toggle_status",
 
   // =============================================
-  // Orders (13 permissions)
+  // Orders (14 permissions)
   // =============================================
+  // Reading orders one by one, and printing an order's invoice and packing slip.
   ORDERS_VIEW: "orders.view",
+  // Taking orders away as a file: every buyer's name, phone, e-mail and address at once.
+  ORDERS_EXPORT: "orders.export",
   ORDERS_CREATE: "orders.create",
   ORDERS_EDIT: "orders.edit",
   ORDERS_DELETE: "orders.delete",
@@ -91,9 +94,11 @@ export const PERMISSIONS = {
   CONVERSATIONS_REPLY: "conversations.reply",
 
   // =============================================
-  // Customers (6 permissions)
+  // Customers (7 permissions)
   // =============================================
   CUSTOMERS_VIEW: "customers.view",
+  // Taking customers away as a file, a report that names them included.
+  CUSTOMERS_EXPORT: "customers.export",
   CUSTOMERS_CREATE: "customers.create",
   CUSTOMERS_EDIT: "customers.edit",
   CUSTOMERS_DELETE: "customers.delete",

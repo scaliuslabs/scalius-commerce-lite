@@ -17,13 +17,12 @@ export interface OrderActionPermissions {
   canRecordPayments: boolean;
   /** Allow more downloads on, or take away, a buyer's digital access. */
   canManageDigitalAccess: boolean;
-  /** Print and issue invoices (the invoice header needs the store's business details). */
-  canPrintInvoices: boolean;
+  /** Download orders as a file: every buyer's details at once. */
+  canExportOrders: boolean;
   /** Courier delivery history (fraud check) for the buyer's phone. */
   canViewFraudCheck: boolean;
   canBulkDeleteOrders: boolean;
   canBulkShipOrders: boolean;
-  canSelectOrdersForBulkActions: boolean;
 }
 
 export function getOrderActionPermissions(
@@ -44,10 +43,19 @@ export function getOrderActionPermissions(
     canRefundOrders: hasPermission(PERMISSIONS.ORDERS_REFUND),
     canRecordPayments: hasPermission(PERMISSIONS.ORDERS_RECORD_PAYMENT),
     canManageDigitalAccess: hasPermission(PERMISSIONS.ORDERS_MANAGE_DIGITAL_ACCESS),
-    canPrintInvoices: hasPermission(PERMISSIONS.ORDERS_ISSUE_INVOICE),
+    canExportOrders: hasPermission(PERMISSIONS.ORDERS_EXPORT),
     canViewFraudCheck: hasPermission(PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW),
     canBulkDeleteOrders: canDeleteOrders,
     canBulkShipOrders: canManageOrderShipments,
-    canSelectOrdersForBulkActions: canDeleteOrders || canManageOrderShipments,
   };
+}
+
+/**
+ * The print pages stand outside the dashboard's frame. Whoever may read an
+ * order may print it; numbering an invoice, and the reminder that the store's
+ * name is missing from it, are for those who can do something about it.
+ */
+export function invoicePageRights({ permissions, isSuperAdmin }: { permissions: readonly string[]; isSuperAdmin: boolean }) {
+  const may = (permission: string) => isSuperAdmin || permissions.includes(permission);
+  return { canIssueInvoices: may(PERMISSIONS.ORDERS_ISSUE_INVOICE), canEditStore: may(PERMISSIONS.SETTINGS_GENERAL_EDIT) };
 }

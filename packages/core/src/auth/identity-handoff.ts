@@ -243,8 +243,8 @@ export interface MintIdentityHandoffTokenInput {
 }
 
 /**
- * Mints an HS256 handoff token with the derived secret. Used by operators'
- * tooling (`scripts/mint-identity-handoff-token.mjs`) and by tests.
+ * Mints an HS256 handoff token with the derived secret, for tests. Operators
+ * mint theirs with `scripts/mint-identity-handoff-token.mjs`.
  */
 export async function mintIdentityHandoffToken(input: MintIdentityHandoffTokenInput): Promise<string> {
   const issuedAt = input.issuedAt ?? Math.floor(Date.now() / 1000);

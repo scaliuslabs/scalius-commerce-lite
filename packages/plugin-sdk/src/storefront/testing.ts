@@ -712,6 +712,8 @@ export function fixtureObjects(
       records: list.map((data, index) => {
         const unknown = Object.keys(data).find((key) => !Object.hasOwn(fields, key));
         if (unknown) throw new Error(`${type} has no field ${JSON.stringify(unknown)} (its fields: ${Object.keys(fields).join(", ")}).`);
+        const reckoned = Object.keys(data).find((key) => fields[key] === "decimal" && typeof data[key] === "number");
+        if (reckoned) throw new Error(`${type}.${reckoned} is a decimal: the store gives it as text, "${String(data[reckoned])}", not as a number.`);
         return { id: `${type}_${index + 1}`, handle: null, data };
       }),
     }];

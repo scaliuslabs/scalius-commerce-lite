@@ -29,13 +29,13 @@ export const FOREIGN_ADDRESS_FIELDS = [
 export type ForeignAddressField = (typeof FOREIGN_ADDRESS_FIELDS)[number];
 
 /** The canonical address field each form field fills (the rules name these). */
-export const FOREIGN_FIELD_RULE: Readonly<Record<ForeignAddressField, string>> = {
+export const FOREIGN_FIELD_RULE = {
   shippingAddressLine2: "line2",
   shippingDependentLocality: "dependentLocality",
   shippingLocality: "locality",
   shippingAdminArea: "adminArea",
   shippingPostalCode: "postalCode",
-};
+} as const satisfies Readonly<Record<ForeignAddressField, string>>;
 
 const COUNTRY_PATTERN = /^[A-Z]{2}$/;
 
@@ -98,26 +98,17 @@ export function defaultShippingCountry(
 }
 
 /**
- * The country a buyer's saved address chooses on a checkout form, of the ones
- * the form offers: null without a saved address (the page's own country
- * stays) and for one in a country the store does not sell to.
+ * The country a buyer's saved address chooses on a checkout form: null (the
+ * page's own country stays) without a saved address, and for one outside the
+ * countries the page's market delivers to.
  */
 export function savedAddressCountry(
   saved: { countryCode?: string | null } | null | undefined,
-  offered: readonly string[],
+  delivered: readonly string[],
 ): string | null {
   if (!saved) return null;
   const country = addressCountry(saved.countryCode);
-  return offered.includes(country) ? country : null;
-}
-
-/** A country's name in a language (`Intl.DisplayNames`), else its code. */
-export function shippingCountryName(code: string, language = "en"): string {
-  try {
-    return new Intl.DisplayNames([language, "en"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
+  return delivered.includes(country) ? country : null;
 }
 
 const text = (value: unknown, max = 500): string | null => {
