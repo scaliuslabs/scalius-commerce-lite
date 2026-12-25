@@ -45,15 +45,18 @@ const phoneFooterHeight = (footer: HTMLElement) =>
 /**
  * For a dialog's or sheet's footer. On a phone the panel sits where toasts
  * show: those left from the step before go (they would cover its fields), but
- * for one still offering an action (Undo), and one raised while it is open
- * sits above its buttons.
+ * for a failure or warning and one still offering an action (Undo); one raised
+ * while it is open sits above its buttons.
  */
 export function useToastsClearOfFooter(ref: RefObject<HTMLElement | null>): void {
   useToastsAboveBar(ref, phoneFooterHeight);
   useLayoutEffect(() => {
     if (!ref.current || phoneFooterHeight(ref.current) === 0) return;
     void import("sonner").then(({ toast }) => {
-      for (const shown of toast.getToasts()) if (!("action" in shown && shown.action)) toast.dismiss(shown.id);
+      for (const shown of toast.getToasts()) {
+        const stays = !("dismiss" in shown) && (shown.type === "error" || shown.type === "warning" || shown.action);
+        if (!stays) toast.dismiss(shown.id);
+      }
     }, () => undefined);
   }, [ref]);
 }
