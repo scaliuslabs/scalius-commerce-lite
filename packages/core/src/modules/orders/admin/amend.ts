@@ -32,7 +32,7 @@ import {
     type ReservationEntry,
 } from "../../inventory";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
-import { customerAddressColumns, guestRecordForContact, insertCustomer, type ResolvedAddress } from "../../customers";
+import { customerAddressColumns, guestRecordForContact, insertCustomer, trustOrderPhones, type ResolvedAddress } from "../../customers";
 import { nothingHandedOverCondition, orderWriteConflict } from "../../order-kernel";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import {
@@ -709,6 +709,8 @@ export async function confirmManualOrderAmendment(
             inArray(orderItems.id, removedIds),
         )));
     }
+    // A number typed again is read with its country: any doubt was about the one it replaces.
+    if (data.customerPhone !== order.customerPhone) statements.push(trustOrderPhones(db, sql`SELECT ${orderId}`) as SQLiteBatchItem);
     statements.push(
         db.update(orderTaxSnapshots).set({
             ...orderTaxSnapshotColumns(prepared.taxQuote),
