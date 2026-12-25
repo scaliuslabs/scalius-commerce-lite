@@ -179,7 +179,7 @@ function TurnOffCard({ app, onDialog }: { app: AppDetail; onDialog: (name: Dialo
       <CardHeader>
         <CardTitle>{t("turnOffTitle")}</CardTitle>
       </CardHeader>
-      {active && app.thirdParty ? (
+      {active ? (
         <div className={row}>
           <div className="flex min-w-0 flex-col gap-0.5">
             <span className="text-body font-medium">{t("stopLabel")}</span>

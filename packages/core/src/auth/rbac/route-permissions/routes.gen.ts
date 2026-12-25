@@ -79,7 +79,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/apps/removed-data": { GET: "apps.view" },
   "/api/v1/admin/apps/removed-data/*/delete": { POST: "apps.manage" },
   "/api/v1/admin/apps/removed-data/*/hand-over": { POST: "apps.manage" },
-  "/api/v1/admin/apps/stop-third-party": { POST: "apps.manage" },
+  "/api/v1/admin/apps/stop-all": { POST: "apps.manage" },
   "/api/v1/admin/apps/storefront-problems": { GET: {"anyOf":["apps.view","settings.theme.edit"]} },
   "/api/v1/admin/apps/surfaces": { GET: "apps.view" },
   "/api/v1/admin/apps/upload": { POST: "apps.manage" },

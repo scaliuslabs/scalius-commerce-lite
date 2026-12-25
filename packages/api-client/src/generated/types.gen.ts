@@ -8865,10 +8865,6 @@ export type AppSummary = {
      */
     needsApproval: boolean;
     /**
-     * Not published by Scalius: the emergency switch for third-party apps stops it.
-     */
-    thirdParty: boolean;
-    /**
      * Its code was verified against a trusted developer key (registry or signed upload); bundled code is the operator's own.
      */
     signed: boolean;
@@ -95032,14 +95028,19 @@ export type PostApiV1AdminAppsUploadResponses = {
 
 export type PostApiV1AdminAppsUploadResponse = PostApiV1AdminAppsUploadResponses[keyof PostApiV1AdminAppsUploadResponses];
 
-export type PostApiV1AdminAppsStopThirdPartyData = {
-    body?: never;
+export type PostApiV1AdminAppsStopAllData = {
+    body: {
+        /**
+         * true: only say what would stop.
+         */
+        dryRun: boolean;
+    };
     path?: never;
     query?: never;
-    url: '/api/v1/admin/apps/stop-third-party';
+    url: '/api/v1/admin/apps/stop-all';
 };
 
-export type PostApiV1AdminAppsStopThirdPartyErrors = {
+export type PostApiV1AdminAppsStopAllErrors = {
     /**
      * Validation error
      */
@@ -95061,26 +95062,56 @@ export type PostApiV1AdminAppsStopThirdPartyErrors = {
      */
     409: ErrorResponse;
     /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
      * Service unavailable
      */
     503: ErrorResponse;
 };
 
-export type PostApiV1AdminAppsStopThirdPartyError = PostApiV1AdminAppsStopThirdPartyErrors[keyof PostApiV1AdminAppsStopThirdPartyErrors];
+export type PostApiV1AdminAppsStopAllError = PostApiV1AdminAppsStopAllErrors[keyof PostApiV1AdminAppsStopAllErrors];
 
-export type PostApiV1AdminAppsStopThirdPartyResponses = {
+export type PostApiV1AdminAppsStopAllResponses = {
     /**
-     * Stopped
+     * The apps, and what goes off with them
      */
     200: {
         success: true;
         data: {
-            stopped: Array<string>;
+            dryRun: boolean;
+            apps: Array<{
+                id: string;
+                name: string;
+            }>;
+            /**
+             * What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service.
+             */
+            services: Array<{
+                /**
+                 * <plugin id>:<provider id>, as the store's settings keep it.
+                 */
+                id: string;
+                kind: 'payment' | 'courier' | 'sms';
+                name: string;
+            }>;
+            /**
+             * The apps that draw parts of the published theme; the store's own design shows instead.
+             */
+            themeApps: Array<string>;
         };
     };
 };
 
-export type PostApiV1AdminAppsStopThirdPartyResponse = PostApiV1AdminAppsStopThirdPartyResponses[keyof PostApiV1AdminAppsStopThirdPartyResponses];
+export type PostApiV1AdminAppsStopAllResponse = PostApiV1AdminAppsStopAllResponses[keyof PostApiV1AdminAppsStopAllResponses];
 
 export type PostApiV1AdminAppsByIdStopData = {
     body?: never;

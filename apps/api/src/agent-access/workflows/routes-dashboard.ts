@@ -1441,7 +1441,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "mixed",
     title: "Install, update or stop apps",
-    summary: "Browse app registries, install or update an app from one, and stop one app or every third-party app at once.",
+    summary: "Browse app registries, install or update an app from one, and stop one app or every app at once.",
     examples: [
       "Are there updates for my apps?",
       "An app is misbehaving: stop it now.",
@@ -1454,7 +1454,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "dashboard.apps.registry_install",
       "dashboard.apps.update",
       "dashboard.apps.stop",
-      "dashboard.apps.stop_third_party",
+      "dashboard.apps.stop_all",
       "dashboard.apps.function_blocking_update",
       "dashboard.apps.get",
     ],
@@ -1466,7 +1466,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "A new install waits for a Super Admin's approval in the dashboard. An update runs at once with the access already approved; new access it asks for stays off until approved (needsApproval).",
       "A failing blocking function (dashboard.apps.get refusing.failing) refuses every order: the merchant may let checkout continue past it (function_blocking_update, blocking false), update or stop the app.",
       "An update may roll back by itself: report rolledBack and its error in plain words.",
-      "The emergency stop runs no app code and needs no revision; a Super Admin starts the app again.",
+      "The emergency stop runs no app code and needs no revision; a Super Admin starts the app again. Before stop_all, run it with dryRun true and name the payment methods, couriers and SMS service that go off.",
     ],
   },
   {
