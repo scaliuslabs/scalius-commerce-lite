@@ -1,4 +1,6 @@
 import { formatOrderDate } from "~/components/admin/orderview/formatters";
+import { formatList } from "@scalius/shared/locale-words";
+import { getLocale } from "~/i18n";
 import { orderDetailLabel } from "~/i18n/order-detail";
 import { seededName } from "~/lib/seeded-names";
 import type { OrderTimelineMessageKey } from "~/i18n/order-timeline";
@@ -34,6 +36,26 @@ export function dismissedCourierReport(event: Pick<OrderTimelineEvent, "kind" | 
   const rawStatus = typeof data.rawStatus === "string" ? data.rawStatus : null;
   if (text(data.outcome) !== "dismissed" || !shipmentId || !previousStatus || !reportedStatus || rawStatus === null) return null;
   return { shipmentId, previousStatus, reportedStatus, rawStatus };
+}
+
+/** What an edit changed beside the items: the contact and addresses by name, and the delivery charge. */
+function editDetail(data: Record<string, unknown>, t: DetailT, money: (amount: number) => string): string | null {
+  const fields = Array.isArray(data.fields) ? data.fields.map(String) : [];
+  const parts = ([
+    ["timeline.field.name", (field) => field === "customerName"],
+    ["timeline.field.phone", (field) => field === "customerPhone"],
+    ["timeline.field.email", (field) => field === "customerEmail"],
+    ["timeline.field.address", (field) => field.startsWith("shipping") || field === "city" || field === "zone" || field === "area"],
+    ["timeline.field.billing", (field) => field.startsWith("billing")],
+  ] as const satisfies ReadonlyArray<readonly [string, (field: string) => boolean]>)
+    .filter(([, names]) => fields.some(names)).map(([label]) => t(label));
+  const delivery = data.delivery as { from?: unknown; to?: unknown; method?: unknown } | undefined;
+  const charge = delivery ? { from: money(count(delivery.from)), to: money(count(delivery.to)) } : null;
+  const method = text(delivery?.method);
+  return [
+    ...(parts.length > 0 ? [t("timeline.changed", { fields: formatList(parts, getLocale()) })] : []),
+    ...(charge ? [method ? t("timeline.deliveryChargeMethod", { ...charge, method }) : t("timeline.deliveryCharge", charge)] : []),
+  ].join(" · ") || null;
 }
 
 /**
@@ -76,11 +98,15 @@ export function describeTimelineEvent(
       };
     }
     case "details_edited":
-      return { text: t("timeline.detailsEdited"), detail: null };
+      return {
+        text: data.total === undefined ? t("timeline.detailsEdited")
+          : t("timeline.orderEdited", { from: money(count(data.previousTotal)), to: money(count(data.total)) }),
+        detail: editDetail(data, t, money),
+      };
     case "items_edited":
       return {
         text: t("timeline.itemsEdited", { from: money(count(data.previousTotal)), to: money(count(data.total)) }),
-        detail: null,
+        detail: editDetail(data, t, money),
       };
     case "shipment_created": {
       // No courier typed means the merchant's own rider, named in the merchant's language.

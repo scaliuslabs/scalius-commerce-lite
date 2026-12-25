@@ -332,6 +332,11 @@ export const orders = sqliteTable("orders", {
     index("orders_money_to_return_idx")
         .on(table.status, table.id)
         .where(sql`${table.status} = 'cancelled' AND ${table.paidAmountMinor} > ${table.disputedMinor}`),
+    // Orders paid more than their total (a delivery charge that came down after
+    // payment): the overpaid part of Money to return, read in proportion to them.
+    index("orders_overpaid_idx")
+        .on(table.id)
+        .where(sql`${table.paidAmountMinor} > ${table.totalAmountMinor}`),
     // Deferred orders with money due, live ones first by due date: the overdue
     // list, its count and the Home to-do (migration 0163). `deleted_at` leads
     // so its equality outranks `orders_list_updated_at_idx` without planner
