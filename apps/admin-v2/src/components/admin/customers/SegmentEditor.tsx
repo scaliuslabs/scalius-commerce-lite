@@ -175,9 +175,11 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
             <Button variant="outline" asChild>
               <Link to="/admin/customers" search={{ segmentId: segment.id } as never}>{t("viewCustomers")}</Link>
             </Button>
-            <Button variant="outline" loading={exporter.busy !== null} onClick={() => void exporter.run(segment.id)}>
-              {t("export")}
-            </Button>
+            {exporter.allowed ? (
+              <Button variant="outline" loading={exporter.busy !== null} onClick={() => void exporter.run(segment.id)}>
+                {t("export")}
+              </Button>
+            ) : null}
           </>
         ) : undefined}
       />

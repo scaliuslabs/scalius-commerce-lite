@@ -383,7 +383,7 @@ app.openapi(listOrdersRoute, async (c) => {
 
 const exportOrdersRoute = createRoute({
     operationId: "dashboard.orders.export",
-    permission: PERMISSIONS.ORDERS_VIEW,
+    permission: PERMISSIONS.ORDERS_EXPORT,
     agent: {
       batch: "forbidden",
       artifact: {
@@ -558,7 +558,7 @@ app.openapi(paymentRecoveryListRoute, async (c) => {
 
 const paymentRecoveryExportRoute = createRoute({
     operationId: "dashboard.orders.payment_recovery_export",
-    permission: PERMISSIONS.ORDERS_VIEW,
+    permission: PERMISSIONS.ORDERS_EXPORT,
     agent: {
       batch: "forbidden",
       artifact: {

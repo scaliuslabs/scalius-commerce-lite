@@ -34,6 +34,7 @@ import {
   type AnalyticsReportDefinition,
 } from "@scalius/shared/analytics-reports";
 import { fromMinor } from "@scalius/shared/money";
+import { ForbiddenError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { REPORT_CSV_MAX_BYTES } from "@scalius/core/modules/analytics";
@@ -488,6 +489,10 @@ app.openapi(exportRoute, async (c) => {
   const query = c.req.valid("query");
   const ctx = await createAnalyticsContext(c.get("db"), storeTimeZoneOf(c.env));
   const report = analyticsReport(reportId);
+  // A file that names buyers leaves only with the right to take customers away.
+  if (report.requiresCustomerAccess && !(c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.CUSTOMERS_EXPORT)) {
+    throw new ForbiddenError("You do not have permission to export a report that names customers.");
+  }
   // A report with payment methods names each by its provider (an app's).
   if (report.columns.some((column) => column.enum === "paymentMethod")) {
     const providers = await requestPaymentProviders(c);

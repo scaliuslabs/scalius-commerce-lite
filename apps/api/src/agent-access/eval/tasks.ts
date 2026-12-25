@@ -563,6 +563,8 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
     budget: { calls: 4, describes: 1, resultBytes: 5300 },
     prompt: () => "Export last month's orders as CSV",
     ops: ["dashboard.orders.export"],
+    grant: "full",
+    needs: "orders.export takes every buyer's details away as a file, which the Operator preset excludes as a sensitive permission.",
     writes: ["agent_artifact*"],
     async run(ctx) {
       await ctx.agent.search(this.prompt(ctx.fx), this.ops);
