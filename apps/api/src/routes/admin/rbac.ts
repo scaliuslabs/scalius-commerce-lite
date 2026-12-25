@@ -378,16 +378,17 @@ app.openapi(deleteRoleRoute, async (c) => {
         throw new ValidationError("Cannot delete system roles");
     }
 
-    const usersWithRole = await db
-        .select()
-        .from(userRoles)
-        .where(eq(userRoles.roleId, roleId))
-        .limit(1);
+    await changeAccess(c, { kind: "delete_role", roleId }, async () => {
+        const usersWithRole = await db
+            .select()
+            .from(userRoles)
+            .where(eq(userRoles.roleId, roleId))
+            .limit(1);
 
-    if (usersWithRole.length > 0) {
-        throw new ConflictError("Cannot delete role that is assigned to users");
-    }
-    await changeAccess(c, { kind: "delete_role", roleId });
+        if (usersWithRole.length > 0) {
+            throw new ConflictError("Cannot delete role that is assigned to users");
+        }
+    });
 
     return ok(c, {});
 });
@@ -436,17 +437,17 @@ app.openapi(assignRoleRoute, async (c) => {
     if (role[0]?.name === "super_admin" && !delegatingUser(c).isSuperAdmin) {
         throw new ForbiddenError("Only the store owner can assign the Super Admin role");
     }
-    const existingAssignment = await db
-        .select()
-        .from(userRoles)
-        .where(and(eq(userRoles.userId, data.userId), eq(userRoles.roleId, data.roleId)))
-        .limit(1);
+    await changeAccess(c, { kind: "give_role", roleId: data.roleId, userId: data.userId, by: sessionUser.id }, async () => {
+        const existingAssignment = await db
+            .select()
+            .from(userRoles)
+            .where(and(eq(userRoles.userId, data.userId), eq(userRoles.roleId, data.roleId)))
+            .limit(1);
 
-    if (existingAssignment.length > 0) {
-        throw new ConflictError("User already has this role");
-    }
-
-    await changeAccess(c, { kind: "give_role", roleId: data.roleId, userId: data.userId, by: sessionUser.id });
+        if (existingAssignment.length > 0) {
+            throw new ConflictError("User already has this role");
+        }
+    });
 
     return created(c, {});
 });
@@ -495,16 +496,16 @@ app.openapi(removeRoleRoute, async (c) => {
     if (role[0]?.name === "super_admin" && !delegatingUser(c).isSuperAdmin) {
         throw new ForbiddenError("Only the store owner can remove the Super Admin role");
     }
-    // Staff always keep a role; removing access entirely is "Remove staff".
-    const heldRoles = await db
-        .select({ roleId: userRoles.roleId })
-        .from(userRoles)
-        .where(eq(userRoles.userId, data.userId));
-    if (heldRoles.some((held) => held.roleId === data.roleId) && heldRoles.length === 1) {
-        throw new ValidationError("Staff need a role. Give them another role first");
-    }
-
-    await changeAccess(c, { kind: "take_role", roleId: data.roleId, userId: data.userId });
+    await changeAccess(c, { kind: "take_role", roleId: data.roleId, userId: data.userId }, async () => {
+        // Staff always keep a role; removing access entirely is "Remove staff".
+        const heldRoles = await db
+            .select({ roleId: userRoles.roleId })
+            .from(userRoles)
+            .where(eq(userRoles.userId, data.userId));
+        if (heldRoles.some((held) => held.roleId === data.roleId) && heldRoles.length === 1) {
+            throw new ValidationError("Staff need a role. Give them another role first");
+        }
+    });
 
     return ok(c, {});
 });

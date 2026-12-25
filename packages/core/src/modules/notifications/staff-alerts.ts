@@ -23,12 +23,12 @@ const headSql = (userId: string) => sql`coalesce((SELECT last_seq FROM staff_ale
  * outbox row inside the batch, and every statement is a no-op once the first
  * recording completed, so a retried row records nothing new.
  */
-export async function recordStaffAlert(db: Database, alert: { outboxId?: string; kind: string }, enabled: boolean): Promise<void> {
+export async function recordStaffAlert(db: Database, alert: { outboxId?: string; kind: StaffAlertKind }, enabled: boolean): Promise<void> {
   const { outboxId, kind } = alert;
   if (!outboxId || !enabled) return;
   const scope = scopeForKind(kind);
   const required = staffPushPermission(kind);
-  if (!scope || !required) return;
+  if (!scope) return;
   const pending = sql`EXISTS (SELECT 1 FROM staff_alerts WHERE id = ${outboxId} AND fanout_complete = 0)`;
   // Resolve assignment inside the transaction: a stale/deactivated assignee
   // must not swallow a new message. Null falls back to the authorized team.

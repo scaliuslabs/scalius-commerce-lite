@@ -7,7 +7,7 @@ import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
-import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { Label } from "~/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -199,14 +199,14 @@ function SettingsForm({
             <Switch id={ids.requests} disabled={saving} checked={form.requestsEnabled} onCheckedChange={(checked) => set("requestsEnabled", checked)} />
           </div>
           <Field id={ids.delay} label={t("requestDelay")}>
-            <Input
+            <NumberTextInput
               id={ids.delay}
-              inputMode="numeric"
+              integer
               value={form.requestDelayDays}
               disabled={saving || !form.requestsEnabled}
               aria-invalid={invalid === "delayInvalid" || undefined}
               aria-describedby={`${ids.delay}-help`}
-              onChange={(event) => set("requestDelayDays", event.target.value)}
+              onValueChange={(days) => set("requestDelayDays", days)}
               className="w-24"
             />
             <p id={`${ids.delay}-help`} className={invalid === "delayInvalid" ? "text-body text-destructive" : "text-body text-muted-foreground"}>

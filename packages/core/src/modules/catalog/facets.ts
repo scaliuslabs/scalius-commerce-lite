@@ -25,6 +25,7 @@ import {
     parseAttributeNumber,
     type AttributeFacetDisplay,
 } from "@scalius/shared/catalog-attributes";
+import { POINT_DECIMAL } from "@scalius/shared/number-text";
 import { normalizeProductOptionIdentity } from "@scalius/shared/product-options";
 import { ValidationError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
@@ -188,7 +189,7 @@ export async function resolvePublicAttributeFilters(
         }
         const range = RANGE_QUERY_KEY.exec(key);
         if (range) {
-            const bound = parseAttributeNumber(values.at(-1)!);
+            const bound = parseAttributeNumber(values.at(-1)!, POINT_DECIMAL);
             if (bound === null) continue;
             const current = rangeBounds.get(range[1]!) ?? { min: null, max: null };
             current[range[2] as "min" | "max"] = bound;
@@ -267,7 +268,7 @@ export async function resolvePublicAttributeFilters(
             let key: string | null = null;
             let label = raw;
             if (row.valueType === "number") {
-                const number = parseAttributeNumber(raw);
+                const number = parseAttributeNumber(raw, POINT_DECIMAL);
                 if (number !== null) value = key = canonicalAttributeNumber(number);
             } else if (row.valueType === "boolean") {
                 value = key = parseBooleanFacetValue(raw);
