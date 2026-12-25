@@ -6,8 +6,8 @@
 //   left = ordered − handed over − kept back
 //
 // Kept back are the units refunds took off the order (one that gave less than
-// they cost the buyer only lowers their price), less those that were for
-// goods that came back; and the units a refund's gift-card settlement
+// they cost the buyer only lowers their price, until all the order's money is
+// back), less those that were for goods that came back; and the units a refund's gift-card settlement
 // withheld. A buyer's return leaves the rest as it is: what comes back is
 // owed money (./return-owed), never another unit. Together the units left and
 // the units owed are exactly those the buyer paid for and has not got.
@@ -32,22 +32,26 @@ export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
       AND CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END > 0)`;
 }
 
-/** Units of the `order_items` row that must not be handed over. Correlated to it. */
-export function unitsKeptBackSql(): SQL<number> {
+/**
+ * Units of the `order_items` row that must not be handed over. Correlated to
+ * it. `allMoneyBack` reads them as they are once a refund about to be written
+ * has given back all that was left of the order's money; so for those below.
+ */
+export function unitsKeptBackSql(allMoneyBack = false): SQL<number> {
   const id = qualifiedColumn(orderItems.id);
   return sql<number>`(SELECT line.refunded - CASE WHEN line.back < line.for_back THEN line.back ELSE line.for_back END + line.withheld
-    FROM (SELECT ${refundedUnitsSql(id)} AS refunded, ${refundedForBackSql(id)} AS for_back, ${receivedUnitsSql(id)} AS back, COALESCE((
+    FROM (SELECT ${refundedUnitsSql(allMoneyBack)} AS refunded, ${refundedForBackSql(id)} AS for_back, ${receivedUnitsSql(id)} AS back, COALESCE((
       SELECT CAST(SUM(${qualifiedColumn(orderWithheldUnits.quantity)}) AS BIGINT) FROM ${orderWithheldUnits}
       WHERE ${qualifiedColumn(orderWithheldUnits.orderItemId)} = ${id}
     ), 0) AS withheld) AS line)`.mapWith(Number);
 }
 
 /** Units of the `order_items` row that may still leave the store. Correlated to it. */
-export function unitsLeftSql(): SQL<number> {
+export function unitsLeftSql(allMoneyBack = false): SQL<number> {
   const unsent = sql`${qualifiedColumn(orderItems.quantity)} - ${qualifiedColumn(orderItems.fulfilledQuantity)}`;
   // A line handed over whole reads no refund.
   return sql<number>`(CASE WHEN ${unsent} <= 0 THEN 0 ELSE (
-    SELECT CASE WHEN rest.units > 0 THEN rest.units ELSE 0 END FROM (SELECT ${unsent} - ${unitsKeptBackSql()} AS units) AS rest
+    SELECT CASE WHEN rest.units > 0 THEN rest.units ELSE 0 END FROM (SELECT ${unsent} - ${unitsKeptBackSql(allMoneyBack)} AS units) AS rest
   ) END)`.mapWith(Number);
 }
 
@@ -75,16 +79,16 @@ export function orderFulfilmentStatusSql(orderId: string): SQL<string> {
  * `delivered` once everything was picked up or done on an order that ships
  * nothing; null while something is left, or nothing left at all.
  */
-export function statusWithNothingLeftSql(orderId: string): SQL<"shipped" | "delivered" | null> {
+export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false): SQL<"shipped" | "delivered" | null> {
   const type = qualifiedColumn(orderItems.fulfillmentType);
   const units = (amount: SQL, types: SQL) => sql`coalesce(sum(CASE WHEN ${type} IN (${types}) THEN ${amount} ELSE 0 END), 0)`;
   const handedOver = qualifiedColumn(orderItems.fulfilledQuantity);
   const ship = sql`'ship'`;
   const counter = sql`'pickup', 'service'`;
   return sql<"shipped" | "delivered" | null>`(SELECT CASE
-    WHEN ${units(unitsLeftSql(), ship)} > 0 THEN NULL
+    WHEN ${units(unitsLeftSql(allMoneyBack), ship)} > 0 THEN NULL
     WHEN ${units(handedOver, ship)} > 0 THEN 'shipped'
-    WHEN ${units(qualifiedColumn(orderItems.quantity), ship)} > 0 OR ${units(unitsLeftSql(), counter)} > 0 THEN NULL
+    WHEN ${units(qualifiedColumn(orderItems.quantity), ship)} > 0 OR ${units(unitsLeftSql(allMoneyBack), counter)} > 0 THEN NULL
     WHEN ${units(handedOver, counter)} > 0 THEN 'delivered' END
     FROM ${orderItems} WHERE ${qualifiedColumn(orderItems.orderId)} = ${orderId})`;
 }

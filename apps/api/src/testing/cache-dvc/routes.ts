@@ -34,6 +34,8 @@ function productParts(): string[] {
     // No order named, as the storefront sends a bare listing: the store's default (the catalogue settings row).
     `/api/v1/products?${LIST}`,
     `/api/v1/products?${LIST}&material=linen`,
+    // A chosen colour: its cards carry that colour's SKU and photo.
+    `/api/v1/products?${LIST}&option.colour=gold`,
     `/api/v1/products?${LIST}&sort=price-asc`,
     `/api/v1/products?${LIST}&sort=price-desc`,
     `/api/v1/products?${LIST}&sort=name-asc`,

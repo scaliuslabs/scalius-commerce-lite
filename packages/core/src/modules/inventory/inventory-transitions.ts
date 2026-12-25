@@ -419,10 +419,10 @@ interface TransitionSnapshot {
     openReturn: boolean;
 }
 
-async function readTransitionSnapshot(db: Database, orderId: string): Promise<TransitionSnapshot | undefined> {
+async function readTransitionSnapshot(db: Database, orderId: string, allMoneyBack = false): Promise<TransitionSnapshot | undefined> {
     const [orderRows, lineRows, variantRows, movementRows, returnRows] = await safeBatch(db, [
         db.select(transitionOrderFields).from(orders).where(eq(orders.id, orderId)).limit(1),
-        orderInventoryLineQuery(db, orderId),
+        orderInventoryLineQuery(db, orderId, allMoneyBack),
         db.select(transitionVariantFields).from(productVariants).where(sql`${productVariants.id} IN (
             SELECT ${orderItems.variantId} FROM ${orderItems} WHERE ${orderItems.orderId} = ${orderId}
         )`),
@@ -476,8 +476,10 @@ export async function prepareInventoryForStatusChange(
     db: Database,
     orderId: string,
     newStatus: string,
+    /** The change comes with a refund of all that was left of the order's money (`unitsKeptBackSql`). */
+    allMoneyBack = false,
 ): Promise<PreparedInventoryStatusChange> {
-    const snapshot = await readTransitionSnapshot(db, orderId);
+    const snapshot = await readTransitionSnapshot(db, orderId, allMoneyBack);
     if (!snapshot) return unchangedInventory("none");
     const { lines } = snapshot;
 
@@ -1981,7 +1983,7 @@ async function getOrderInventoryLines(
     return orderInventoryLinesFrom(await orderInventoryLineQuery(db, order.id).all(), order);
 }
 
-function orderInventoryLineQuery(db: Database, orderId: string) {
+function orderInventoryLineQuery(db: Database, orderId: string, allMoneyBack = false) {
     return db
         .select({
             id: orderItems.id,
@@ -1989,7 +1991,7 @@ function orderInventoryLineQuery(db: Database, orderId: string) {
             quantity: orderItems.quantity,
             fulfilledQuantity: orderItems.fulfilledQuantity,
             inventoryTracked: orderItems.inventoryTracked,
-            keptBack: unitsKeptBackSql(),
+            keptBack: unitsKeptBackSql(allMoneyBack),
             // The outer line named in full: a bare "id" here is the key's own.
             keyed: sql<number>`(SELECT count(*) FROM ${digitalLicenceKeys}
                 WHERE ${digitalLicenceKeys.orderItemId} = ${sql.raw('"order_items"."id"')}

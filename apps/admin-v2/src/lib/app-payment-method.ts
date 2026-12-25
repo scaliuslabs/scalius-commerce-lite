@@ -3,7 +3,7 @@
 // dashboard names them by the provider's name when it can read the installed
 // apps, and otherwise by the provider id in words, never by the stored id.
 
-import { parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { parseQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 
 /** "Easy pay" for `acme.wallets:easy-pay`, null for cash, built-in gateways or anything malformed. */
 export function appPaymentMethodFallbackName(id: string): string | null {

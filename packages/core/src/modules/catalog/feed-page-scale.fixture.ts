@@ -29,7 +29,7 @@ export const feedScaleSeed = (products = PRODUCTS): string[] => [
 ];
 
 /** The feed's products, newest first, ties by id downwards, worked out without the query under test. */
-export function feedScaleExpected(products = PRODUCTS): string[] {
+function feedScaleExpected(products = PRODUCTS): string[] {
     const listed = Array.from({ length: products }, (_, index) => index + 1)
         .filter((i) => i % 10 !== 0 && i % 17 !== 0 && i % 23 !== 0)
         .map((i) => ({ id: `prd_${i}`, second: Math.floor(i / 7) }));

@@ -76,7 +76,7 @@ export function suggestedRefundAmount(
 
 /** Whether the named units not sent yet are still sent after a refund of `amountMinor`, as the server decides it; null when none is named. */
 export function unsentAfterRefund(
-  order: Pick<Order, "items" | "pricesIncludeTax">,
+  order: Pick<Order, "items" | "pricesIncludeTax" | "currencyCode">,
   quantities: Readonly<Record<string, number>>,
   amountMinor: number,
   heldMinor: number,
@@ -86,7 +86,7 @@ export function unsentAfterRefund(
   return refundOfNamedUnits(lines.map(({ orderItemId, quantity }) => {
     const item = order.items.find(({ id }) => id === orderItemId)!;
     return { units: quantity, costMinor: refundLineValueMinor(item, quantity, order.pricesIncludeTax === true), back: item.returnOwedQuantity ?? 0, left: item.fulfillableQuantity };
-  }), amountMinor, heldMinor);
+  }), amountMinor, heldMinor, order.currencyCode);
 }
 
 /**

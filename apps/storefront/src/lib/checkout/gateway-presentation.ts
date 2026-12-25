@@ -1,5 +1,5 @@
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
-import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 
 /** The Bangladesh pack's SSLCommerz. */
 export const SSLCOMMERZ_GATEWAY_ID = "scalius.bangladesh:sslcommerz";

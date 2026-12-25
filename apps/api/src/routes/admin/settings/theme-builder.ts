@@ -137,11 +137,11 @@ function pageOf<Item>(items: readonly Item[], offset: number): Item[] {
 const templateUpdateItemSchema = z.object({
   id: z.string().max(400),
   kind: z.enum(["improvement", "conflict"]),
-  area: z.enum(["tokens", "blocks", "skins", "privatePages", "home"]),
+  area: z.enum(["tokens", "blocks", "skins", "privatePages", "home", "words"]),
   change: z.enum(["set", "add", "remove", "order"]),
   path: z.array(z.string().max(120)).max(12),
   mine: z.unknown().optional().openapi({ description: "The store's value now (absent: none); for `order`, the template sections' ids in the store's order." }),
-  theirs: z.unknown().optional().openapi({ description: "The update's value (absent: it removes it); for `order`, the same ids in the update's order." }),
+  theirs: z.unknown().optional().openapi({ description: "The update's value (absent: it removes it); for `order`, the same ids in the update's order; for `words`, how many sentences it translates." }),
   replaces: z.string().max(40).optional().openapi({ description: "An added section that takes the place of one the update removes (a renamed id): that section's id." }),
 }).openapi("ThemeTemplateUpdateItem");
 
@@ -218,7 +218,7 @@ app.openapi(createRoute({
       digest: proposal.digest,
       ...(() => {
         const offset = Math.min(query.offset ?? 0, proposal.items.length);
-        const items = pageOf(proposal.items, offset);
+        const items = pageOf(proposal.items.map((item) => (item.area === "words" ? { ...item, theirs: Object.keys(item.theirs as object).length } : item)), offset);
         return { items, offset, moreItems: proposal.items.length - offset - items.length };
       })(),
       issues: proposal.issues.slice(0, 20),

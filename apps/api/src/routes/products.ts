@@ -210,6 +210,9 @@ const storefrontProductSchema = z.object({
   imageAspect: z.number().nullable().openapi({
     description: "The card photo's width over its height; null when unknown (a video poster, a file without dimensions).",
   }),
+  chosenVariantId: z.string().optional().openapi({
+    description: "Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.",
+  }),
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
   category: z.object({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),

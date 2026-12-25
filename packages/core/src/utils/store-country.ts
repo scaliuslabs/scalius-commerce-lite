@@ -8,8 +8,8 @@
 import { eq, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { BACKUP_MARKET_ID, marketCountries } from "@scalius/database/schema";
-import { parseContactPhone, phoneNamesItsCountry } from "@scalius/shared/customer-utils";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
+import { phoneNamesItsCountry } from "@scalius/shared/phone-input";
 import { DELIVERY_HIERARCHY_COUNTRY, homeCountry } from "@scalius/shared/place-fields";
 
 /** The store's country (`homeCountry` in SQL) as one scalar a statement a read already runs can carry; NULL before it has one. */
@@ -60,8 +60,13 @@ export async function typedPhoneCountry(
     return normalizeMarketCountry(addressCountry) ?? await readPhoneCountry(db);
 }
 
-/** A typed number in E.164 (`typedPhoneCountry`); null when it is not a number there. */
+/**
+ * A typed number in E.164 (`typedPhoneCountry`); null when it is not a number
+ * there. The phone rules load here, with the first number read: every Worker
+ * start reads this file (the store's country), nearly none a number.
+ */
 export async function readPhoneNumber(db: Database, phone: string, addressCountry?: string | null): Promise<string | null> {
-    const read = parseContactPhone(phone, { country: await typedPhoneCountry(db, [phone], addressCountry) });
+    const [{ parseContactPhone }, country] = await Promise.all([import("@scalius/shared/customer-utils"), typedPhoneCountry(db, [phone], addressCountry)]);
+    const read = parseContactPhone(phone, { country });
     return read.ok ? read.value : null;
 }

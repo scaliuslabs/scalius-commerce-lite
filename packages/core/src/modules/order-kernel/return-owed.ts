@@ -38,18 +38,35 @@ const overRefundLinesSql = (itemId: SQL, amount: SQL) => sql<number>`COALESCE((
     WHERE ${qualifiedColumn(orderRefundLines.orderItemId)} = ${itemId} AND ${qualifiedColumn(orderRefunds.status)} <> 'failed'
   ), 0)`.mapWith(Number);
 
+/**
+ * Whether everything paid for the refund's order is back with the buyer, and
+ * nothing of it is due. `asIf` reads it so for a refund about to say it.
+ */
+const allMoneyBackSql = (asIf = false) => asIf ? sql`1 = 1`
+  : sql`(SELECT sold.payment_status FROM ${orders} AS sold WHERE sold.id = ${qualifiedColumn(orderRefunds.orderId)}) = 'refunded'`;
+
 /** Of a refund's line, the units it took off the order: all it names, but of a price reduction only those that were back; the rest are cheaper. */
 const UNITS_TAKEN_OFF = sql`CASE WHEN ${qualifiedColumn(orderRefunds.priceReduction)} = 1 THEN ${qualifiedColumn(orderRefundLines.backQuantity)} ELSE ${qualifiedColumn(orderRefundLines.quantity)} END`;
 
-/** Units of an order line that refunds took off the order. */
-export const refundedUnitsSql = (itemId: SQL) => overRefundLinesSql(itemId, UNITS_TAKEN_OFF);
+/**
+ * Units of the `order_items` row that refunds took off the order. Once all the
+ * order's money is back nobody paid for the units a price reduction named
+ * either: they are off it too, whichever refund gave the rest.
+ */
+export function refundedUnitsSql(allMoneyBack = false): SQL<number> {
+  const taken = sql`CASE WHEN ${qualifiedColumn(orderRefunds.priceReduction)} = 1 AND ${allMoneyBackSql(allMoneyBack)} THEN ${qualifiedColumn(orderRefundLines.quantity)} ELSE ${UNITS_TAKEN_OFF} END`;
+  const ordered = qualifiedColumn(orderItems.quantity);
+  // Two price reductions may have named the same unit.
+  return sql<number>`(SELECT CASE WHEN off_order.units > ${ordered} THEN ${ordered} ELSE off_order.units END
+    FROM (SELECT ${overRefundLinesSql(qualifiedColumn(orderItems.id), taken)} AS units) AS off_order)`.mapWith(Number);
+}
 
 /** Of them, those that were back when their refund was made: it was for those. */
 export const refundedForBackSql = (itemId: SQL) => overRefundLinesSql(itemId, qualifiedColumn(orderRefundLines.backQuantity));
 
 /** What price reductions took off the `order_items` row's units still on the order, minor units, and how many units they made cheaper. */
-export const loweredMinorSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), qualifiedColumn(orderRefundLines.loweredMinor));
-export const loweredUnitsSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`${qualifiedColumn(orderRefundLines.quantity)} - ${UNITS_TAKEN_OFF}`);
+export const loweredMinorSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`CASE WHEN ${allMoneyBackSql()} THEN 0 ELSE ${qualifiedColumn(orderRefundLines.loweredMinor)} END`);
+export const loweredUnitsSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`CASE WHEN ${allMoneyBackSql()} THEN 0 ELSE ${qualifiedColumn(orderRefundLines.quantity)} - ${UNITS_TAKEN_OFF} END`);
 
 /** Units of an order line that came back. */
 export function receivedUnitsSql(itemId: SQL): SQL<number> {
@@ -69,7 +86,7 @@ export function receivedUnitsSql(itemId: SQL): SQL<number> {
 export function returnOwedUnitsSql(): SQL<number> {
   const id = qualifiedColumn(orderItems.id);
   return sql<number>`(SELECT ${owedOfSql(sql`line.back`, sql`line.for_back`, sql`line.short`)} FROM (SELECT ${receivedUnitsSql(id)} AS back, ${refundedForBackSql(id)} AS for_back,
-    ${qualifiedColumn(orderItems.quantity)} - ${qualifiedColumn(orderItems.fulfilledQuantity)} - ${refundedUnitsSql(id)} AS short) AS line)`.mapWith(Number);
+    ${qualifiedColumn(orderItems.quantity)} - ${qualifiedColumn(orderItems.fulfilledQuantity)} - ${refundedUnitsSql()} AS short) AS line)`.mapWith(Number);
 }
 
 /**

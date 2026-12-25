@@ -4,7 +4,7 @@
 // the service binding, never the read batch. Phone numbers, e-mails and
 // tokens travel only in POST bodies; a URL carries an outcome flag at most.
 // Nothing here logs a body, a contact or a token.
-import { phoneNamesItsCountry } from "@scalius/shared/customer-utils";
+import { phoneNamesItsCountry } from "@scalius/shared/phone-input";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
 import { NEWSLETTER_PHONE_COUNTRY_FIELD } from "@/lib/newsletter-form";
 import { readPagePhone } from "@/lib/phone-country-policy";
