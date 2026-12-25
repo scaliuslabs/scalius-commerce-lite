@@ -4,7 +4,7 @@
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
-import { eraseCustomer, hasOptedOut, linkVerifiedContactOrders } from "../../customers";
+import { bulkDeleteCustomers, eraseCustomer, hasOptedOut, linkVerifiedContactOrders } from "../../customers";
 import { importCustomers } from "../../store-transfer/customer-import";
 import { unsubscribeWithLink } from "../consent";
 import { recordCheckoutMarketingConsent, setCustomerMarketingConsent, subscribeToNewsletter, updateAccountMarketingPreferences } from "../flows";
@@ -89,6 +89,12 @@ export async function walkOptOuts(store: WalkStore, seed: number, steps: number)
             erase: async () => {
                 if (roll(3) > 0) return;
                 await eraseCustomer(db, { customerId: id, actorId: "staff_1", env: OPT_OUT_ENV });
+                expect(await store.rows(`SELECT contact FROM marketing_opt_outs WHERE contact = '${someone.phone}'`)).toEqual([]);
+            },
+            // For good, which only somebody without an order can be.
+            delete: async () => {
+                if (roll(3) > 0 || (await store.rows(`SELECT id FROM orders WHERE customer_id = '${id}' OR account_owner_customer_id = '${id}'`)).length > 0) return;
+                await bulkDeleteCustomers(db, [id], true, "staff_1", OPT_OUT_ENV);
                 expect(await store.rows(`SELECT contact FROM marketing_opt_outs WHERE contact = '${someone.phone}'`)).toEqual([]);
             },
         };

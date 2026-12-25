@@ -4,7 +4,7 @@
 // channel, written by the person (a signed link, an account that proved the
 // address) or staff, taken away only by them (`MAY_UNDO_OPT_OUT`), and read by
 // everything that would subscribe or send. It keeps the address itself while
-// its person is a customer, and after an erasure only a keyed digest
+// its person is a customer, and after an erasure (or a delete for good) only a keyed digest
 // (`contactMark`), so whoever reads the list asks for both. Rotating
 // SCALIUS_SECRET makes the digests unknowable; the readable rows stay.
 import type { Database } from "@scalius/database/client";
@@ -68,15 +68,19 @@ export async function readOptOuts(db: Database, env: MasterSecretEnvironment, co
 }
 
 /**
- * What an erasure does to the addresses of its person: each row keeps its "no"
- * under the digest, and the address goes. Nothing for a person who never opted out.
+ * What an erasure, or deleting customers for good, does to their addresses: each
+ * row keeps its "no" under the digest, and the address goes. Nothing (and no key
+ * needed) for people who never opted out.
  */
 export async function eraseOptOutContacts(db: Database, env: MasterSecretEnvironment, contacts: readonly string[]) {
     if (contacts.length === 0) return [];
-    const rows = await db.select().from(marketingOptOuts).where(inJsonArray(marketingOptOuts.contact, contacts));
-    if (rows.length === 0) return [];
+    const listed = (await db.selectDistinct({ contact: marketingOptOuts.contact }).from(marketingOptOuts).where(inJsonArray(marketingOptOuts.contact, contacts))).map((row) => row.contact);
+    if (listed.length === 0) return [];
+    // One bound value however many there are: a bulk delete can name more than D1 binds.
+    const marks = JSON.stringify(await Promise.all(listed.map(async (contact) => ({ contact, mark: await contactMark(env, contact) }))));
     return [
-        db.insert(marketingOptOuts).values(await Promise.all(rows.map(async (row) => ({ ...row, contact: await contactMark(env, row.contact) })))).onConflictDoNothing(),
-        db.delete(marketingOptOuts).where(inJsonArray(marketingOptOuts.contact, rows.map((row) => row.contact))),
+        db.insert(marketingOptOuts).select(sql`SELECT json_extract(marked.value, '$.mark'), ${marketingOptOuts.channel}, ${marketingOptOuts.source}, ${marketingOptOuts.createdAt}
+            FROM json_each(${marks}) AS marked INNER JOIN ${marketingOptOuts} ON ${marketingOptOuts.contact} = json_extract(marked.value, '$.contact') WHERE 1 = 1`).onConflictDoNothing(),
+        db.delete(marketingOptOuts).where(inJsonArray(marketingOptOuts.contact, listed)),
     ];
 }

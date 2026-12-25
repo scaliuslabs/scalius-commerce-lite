@@ -1,3 +1,4 @@
+import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 // src/modules/customers/customers.service.ts
 // All DB queries and business logic for the customers domain.
 
@@ -19,6 +20,8 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
 import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
+import { buyerContacts } from "./buyer-contacts";
+import { eraseOptOutContacts } from "./marketing-opt-outs";
 import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
 import { storedPhone } from "@scalius/shared/customer-auth-policy";
@@ -788,8 +791,8 @@ export async function deleteCustomer(db: Database, id: string, actorId: string |
 }
 
 /** Deletes one customer for good, as `bulkDeleteCustomers` does. */
-export async function permanentlyDeleteCustomer(db: Database, id: string, actorId: string | null): Promise<void> {
-    await bulkDeleteCustomers(db, [id], true, actorId);
+export async function permanentlyDeleteCustomer(db: Database, id: string, actorId: string | null, env: MasterSecretEnvironment): Promise<void> {
+    await bulkDeleteCustomers(db, [id], true, actorId, env);
 }
 
 /**
@@ -879,7 +882,12 @@ async function findActiveCustomerWithPhone(db: Database, phone: string, exceptId
     return row && row.id !== exceptId ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
 }
 
-export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false, actorId: string | null = null): Promise<void> {
+/**
+ * Trashes customers, or with `permanent` deletes them for good: nothing readable
+ * of them stays, so an address that said no to marketing is left as its digest,
+ * as an erasure leaves it (`env` holds the key; without it such a delete is refused).
+ */
+export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false, actorId: string | null = null, env: MasterSecretEnvironment = {}): Promise<void> {
     if (ids.length === 0) return;
     // One bound value for the whole id set: a list of 90 ids used twice would
     // bind 180 values, over D1's 100.
@@ -895,7 +903,10 @@ export async function bulkDeleteCustomers(db: Database, ids: string[], permanent
         if (referencedOrder) {
             throw new ValidationError("Customers with order history cannot be permanently deleted. Keep those customers archived.");
         }
+        const records = await db.select({ phone: customers.phone, email: customers.email }).from(customers).where(inSet(customers.id)).all();
+        const optOuts = await eraseOptOutContacts(db, env, await buyerContacts(db, records, inSet));
         await db.batch([
+            ...optOuts,
             permanentDeleteRecord(db, actorId, inSet(customers.id)),
             db.delete(customerSessions).where(inSet(customerSessions.customerId)),
             db.delete(customerHistory).where(inSet(customerHistory.customerId)),

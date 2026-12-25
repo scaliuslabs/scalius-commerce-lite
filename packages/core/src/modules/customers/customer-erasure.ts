@@ -103,6 +103,7 @@ import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 import { REVIEW_FALLBACK_DISPLAY_NAME } from "@scalius/shared/reviews";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
+import { buyerContacts } from "./buyer-contacts";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
 import { foundByAny, scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
 import { eraseOptOutContacts } from "./marketing-opt-outs";
@@ -172,42 +173,11 @@ async function erasureScope(db: Database, subjectId: string, { encryptionKey, en
     sql`+${orders.status} IN (${sql.join(ERASURE_BLOCKING_ORDER_STATUSES.map((status) => sql`${status}`), sql`, `)})`,
     filterNull(orders.deletedAt),
   )!;
-  const contacts = await buyerContacts(db, records, theirOrders, inIds);
+  const contacts = await buyerContacts(db, records, inIds, theirOrders);
   // None without the credential key: then no code could have been sent either.
   const otpReceiptHashes = encryptionKey?.trim() ? await Promise.all(contacts.map((contact) => hashCustomerAuthOtpIdentifier(contact, encryptionKey))) : [];
   const optOuts = await eraseOptOutContacts(db, env ?? {}, contacts);
   return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, optOuts };
-}
-
-/**
- * The buyer's own contacts, now and before: the records' email and phone, those
- * their consents, consent log and history name, and their orders' email, phone
- * and WhatsApp.
- */
-async function buyerContacts(
-  db: Database,
-  records: ReadonlyArray<{ phone: string | null; email: string | null }>,
-  theirOrders: SQL,
-  inIds: (column: SQLWrapper) => SQL,
-): Promise<string[]> {
-  const [onOrders, consented, logged, earlier] = await Promise.all([
-    db.selectDistinct({ email: orders.customerEmail, phone: orders.customerPhone, whatsapp: orders.customerWhatsapp }).from(orders).where(theirOrders).all(),
-    db.selectDistinct({ contact: customerMarketingConsents.contact }).from(customerMarketingConsents)
-      .where(and(inIds(customerMarketingConsents.customerId), ne(customerMarketingConsents.channel, "push"))).all(),
-    db.selectDistinct({ contact: customerMarketingConsentEvents.contact }).from(customerMarketingConsentEvents)
-      .where(and(inIds(customerMarketingConsentEvents.customerId), ne(customerMarketingConsentEvents.channel, "push"))).all(),
-    db.selectDistinct({ email: customerHistory.email, phone: customerHistory.phone }).from(customerHistory).where(inIds(customerHistory.customerId)).all(),
-  ]);
-  const contacts = new Set<string>();
-  for (const value of [
-    ...[...records, ...earlier].flatMap((row) => [row.email, row.phone]),
-    ...onOrders.flatMap((row) => [row.email, row.phone, row.whatsapp]),
-    ...[...consented, ...logged].map((row) => row.contact),
-  ]) {
-    const contact = value?.trim().toLowerCase();
-    if (contact && contact !== NO_PHONE) contacts.add(contact);
-  }
-  return [...contacts];
 }
 
 type ErasureScope = Awaited<ReturnType<typeof erasureScope>>;

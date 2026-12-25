@@ -289,7 +289,7 @@ app.openapi(bulkDeleteRoute, async (c) => {
     // A permanent delete reads only customers without orders: the others stay in Trash.
     const slice = matching ? await readCustomerSlice(db, matching, { trashed: permanent, deletableOnly: permanent }) : null;
     const customerIds = slice ? slice.ids : listed!;
-    if (customerIds.length > 0) await bulkDeleteCustomers(db, customerIds, permanent, staffId(c));
+    if (customerIds.length > 0) await bulkDeleteCustomers(db, customerIds, permanent, staffId(c), c.env as never);
     return ok(c, slice ? { matching: { processed: customerIds.length, skipped: 0, next: slice.next } satisfies MatchingResult } : {});
 });
 
@@ -430,7 +430,7 @@ const permanentDeleteRoute = createRoute({
 app.openapi(permanentDeleteRoute, async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
-    await permanentlyDeleteCustomer(db, id, staffId(c));
+    await permanentlyDeleteCustomer(db, id, staffId(c), c.env as never);
     return noContent(c);
 });
 
