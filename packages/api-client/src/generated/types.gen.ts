@@ -23811,11 +23811,15 @@ export type GetApiV1LocationsAreasResponse = GetApiV1LocationsAreasResponses[key
 export type GetApiV1LocationsAreasSummariesData = {
     body?: never;
     path?: never;
-    query: {
+    query?: {
         page?: number;
         limit?: number;
         search?: string;
-        zoneId: string;
+        zoneId?: string;
+        /**
+         * Search every zone of this city; each area's `parentId` is its zone. Send it instead of `zoneId`.
+         */
+        cityId?: string;
     };
     url: '/api/v1/locations/areas/summaries';
 };

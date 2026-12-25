@@ -1461,9 +1461,9 @@ export const getApiV1LocationsZonesSummaries = <ThrowOnError extends boolean = f
 export const getApiV1LocationsAreas = <ThrowOnError extends boolean = false>(options: Options<GetApiV1LocationsAreasData, ThrowOnError>): RequestResult<GetApiV1LocationsAreasResponses, GetApiV1LocationsAreasErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1LocationsAreasResponses, GetApiV1LocationsAreasErrors, ThrowOnError>({ url: '/api/v1/locations/areas', ...options });
 
 /**
- * Search bounded active area summaries for a zone
+ * Search bounded active area summaries for a zone or a whole city
  */
-export const getApiV1LocationsAreasSummaries = <ThrowOnError extends boolean = false>(options: Options<GetApiV1LocationsAreasSummariesData, ThrowOnError>): RequestResult<GetApiV1LocationsAreasSummariesResponses, GetApiV1LocationsAreasSummariesErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1LocationsAreasSummariesResponses, GetApiV1LocationsAreasSummariesErrors, ThrowOnError>({ url: '/api/v1/locations/areas/summaries', ...options });
+export const getApiV1LocationsAreasSummaries = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1LocationsAreasSummariesData, ThrowOnError>): RequestResult<GetApiV1LocationsAreasSummariesResponses, GetApiV1LocationsAreasSummariesErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1LocationsAreasSummariesResponses, GetApiV1LocationsAreasSummariesErrors, ThrowOnError>({ url: '/api/v1/locations/areas/summaries', ...options });
 
 /**
  * Address suggestions for what the buyer typed

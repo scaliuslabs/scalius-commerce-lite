@@ -82,7 +82,7 @@ export function OrderConversationCard({ order, request }: { order: Order; reques
     <Card ref={cardRef} id="order-requests" className="scroll-mt-4">
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <div className="flex items-center gap-2">
-          <CardTitle as="h2">{tr("card.title")}</CardTitle>
+          <CardTitle>{tr("card.title")}</CardTitle>
           {active.length > 0 ? <Badge variant="attention">{t("requests.open", { count: active.length })}</Badge> : null}
         </div>
         {conversation ? (

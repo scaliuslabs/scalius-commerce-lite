@@ -186,6 +186,14 @@ export const policies = [
     sample: 'import { formatMoney } from "@scalius/shared/currency";',
   },
   {
+    rule: "every DndContext says its moves by name in the dashboard's language (useDragWords)",
+    why: "dnd-kit's own words are English and read out internal ids: 'Draggable item navitem_qzTD… was moved over droppable area after:navitem_4Dbh…' (apps/admin-v2/src/components/admin/shared/drag-words.ts)",
+    paths: ["apps/admin-v2/src"],
+    extensions: [".tsx"],
+    forbid: [/<DndContext\b(?![\s\S]{0,500}\baccessibility=)/],
+    sample: "<DndContext sensors={sensors} onDragEnd={finish}>",
+  },
+  {
     rule: "a press that must keep the focus cancels mousedown, never pointerdown or touchstart",
     why: "WebKit sends no click for a tap whose pointerdown was cancelled: on an iPhone the tapped city, address or editor button did nothing. A cancelled mousedown keeps the focus and lets the click come (apps/storefront/src/lib/checkout/location-combobox.ts)",
     paths: [storefront, "apps/admin-v2/src", "plugins"],
@@ -396,7 +404,7 @@ export const policies = [
       "apps/storefront/src/lib/checkout/location-combobox.ts": "options of a list whose input keeps the focus, and constant icons",
       "apps/storefront/src/lib/checkout/address-autocomplete.ts": "options of a list whose input keeps the focus",
       "apps/storefront/src/lib/checkout/location-select.ts": "a select's own options: the select keeps the focus",
-      "apps/storefront/src/lib/checkout/country-address.ts": "a datalist's options: its input keeps the focus",
+      "apps/storefront/src/lib/checkout/address-problems.ts": "a datalist's options: its input keeps the focus",
     },
     forbid: [/\.innerHTML\s*=(?!=)/, /\.replaceChildren\s*\(/],
     sample: "container.innerHTML = lines.join('');",

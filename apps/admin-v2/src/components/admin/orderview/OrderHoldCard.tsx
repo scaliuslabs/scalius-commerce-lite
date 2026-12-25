@@ -36,7 +36,7 @@ export function OrderHoldCard({ order }: { order: Pick<Order, "id" | "holds"> })
     <>
       <Card role="note" aria-labelledby="order-hold-title">
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle as="h2" id="order-hold-title">{t("holds.title")}</CardTitle>
+          <CardTitle id="order-hold-title">{t("holds.title")}</CardTitle>
           <Badge variant="warning">{t("holds.badge")}</Badge>
         </CardHeader>
         <CardContent className="space-y-3">

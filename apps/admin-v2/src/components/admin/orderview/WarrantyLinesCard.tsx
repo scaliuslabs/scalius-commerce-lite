@@ -99,7 +99,7 @@ export function WarrantyLinesCard({ order }: { order: Order }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">{t("lines")}</CardTitle>
+        <CardTitle>{t("lines")}</CardTitle>
       </CardHeader>
       <CardContent>
         <ul className="divide-y">

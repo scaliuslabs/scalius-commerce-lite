@@ -516,7 +516,7 @@ export function ShipmentCard({ order }: { order: Order }) {
     <Card id="order-shipments" className="scroll-mt-4">
       {/* The fulfilment status is the page title's badge and each fulfilment card's: not repeated here. */}
       <CardHeader>
-        <CardTitle as="h2">{t("shipments.title")}</CardTitle>
+        <CardTitle>{t("shipments.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <ShipmentRecoveryNotice order={order} canManage={canManage} onCourierCheck={() => setCourierCheckOpen(true)} />

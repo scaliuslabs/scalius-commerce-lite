@@ -185,7 +185,7 @@ function OrderTimeline({ order }: { order: Order }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">{t("timeline.title")}</CardTitle>
+        <CardTitle>{t("timeline.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {canComment ? (

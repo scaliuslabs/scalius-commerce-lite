@@ -285,6 +285,7 @@ function PageOffersBody({ productId, readOnly, pageSaving, revision, onCount }: 
           <>
             <SortableList
               items={shown}
+              nameOf={(offer) => offer.productName ?? ""}
               // The handle's instructions in the dashboard's language; moves are announced below.
               accessibility={{ screenReaderInstructions: { draggable: t("moveHelp") }, announcements: SILENT }}
               onReorder={(next) => {

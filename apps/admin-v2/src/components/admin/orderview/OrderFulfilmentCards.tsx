@@ -232,7 +232,7 @@ function GroupHeader({ badge, badgeVariant, title, description, actions }: {
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {badge ? <Badge variant={badgeVariant}>{badge}</Badge> : null}
-          <CardTitle as="h2">{title}</CardTitle>
+          <CardTitle>{title}</CardTitle>
         </div>
         {actions}
       </div>

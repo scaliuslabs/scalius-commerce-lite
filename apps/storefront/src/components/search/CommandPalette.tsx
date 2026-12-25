@@ -54,6 +54,7 @@ export default function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
   const searchAbortRef = useRef<AbortController | null>(null);
   const searchRunRef = useRef(0);
   const normalizedQuery = React.useMemo(() => normalizeSearchQuery(query), [query]);
@@ -134,6 +135,7 @@ export default function CommandPalette() {
 
   useEffect(() => {
     if (isOpen) {
+      wasOpenRef.current = true;
       document.body.style.overflow = "hidden";
       setSelectedIndex(-1);
       const takeFocus = () => {
@@ -150,6 +152,9 @@ export default function CommandPalette() {
       });
       return;
     }
+    // Closed on arrival, not closed by the buyer: the field that opens it next keeps its place.
+    if (!wasOpenRef.current) return;
+    wasOpenRef.current = false;
     searchAbortRef.current?.abort();
     document.body.style.overflow = "";
     const opener = previousFocusRef.current;

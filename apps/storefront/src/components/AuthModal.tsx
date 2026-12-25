@@ -492,7 +492,7 @@ export default function AuthModal() {
                     inputMode={isEmail ? "email" : "tel"}
                     autoComplete={isEmail ? "email" : "tel-national"}
                     placeholder={isEmail ? "name@example.com" : "01XXXXXXXXX"}
-                    disabled={loading}
+                    readOnly={loading}
                     value={contact}
                     aria-invalid={Boolean(errorFor("contact"))}
                     aria-describedby={errorFor("contact") ? "auth-contact-error" : undefined}
@@ -557,7 +557,8 @@ export default function AuthModal() {
                     autoComplete="one-time-code"
                     pattern="[0-9]{6}"
                     maxLength={6}
-                    disabled={loading || locked}
+                    readOnly={loading}
+                    disabled={locked}
                     value={code}
                     aria-invalid={Boolean(errorFor("code"))}
                     aria-describedby={errorFor("code") ? "auth-code-error" : undefined}
@@ -594,7 +595,7 @@ export default function AuthModal() {
                     data-autofocus
                     type="text"
                     autoComplete="name"
-                    disabled={loading}
+                    readOnly={loading}
                     value={details.name}
                     aria-invalid={Boolean(errorFor("name"))}
                     aria-describedby={errorFor("name") ? "auth-name-error" : undefined}
@@ -614,7 +615,7 @@ export default function AuthModal() {
                       inputMode="tel"
                       autoComplete="tel-national"
                       placeholder="01XXXXXXXXX"
-                      disabled={loading}
+                      readOnly={loading}
                       value={details.phone}
                       aria-invalid={Boolean(errorFor("phone"))}
                       aria-describedby={errorFor("phone") ? "auth-phone-help auth-phone-error" : "auth-phone-help"}
@@ -634,7 +635,7 @@ export default function AuthModal() {
                       id="auth-email"
                       type="email"
                       autoComplete="email"
-                      disabled={loading}
+                      readOnly={loading}
                       value={details.email}
                       aria-invalid={Boolean(errorFor("email"))}
                       aria-describedby={errorFor("email") ? "auth-email-error" : undefined}

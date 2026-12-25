@@ -115,7 +115,7 @@ export function OrderStatusCard({ order, request }: { order: Order; request?: Or
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">{t("status.title")}</CardTitle>
+        <CardTitle>{t("status.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2">
         {changeable ? (
