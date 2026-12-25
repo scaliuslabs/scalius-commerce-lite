@@ -1765,6 +1765,13 @@
       "when": 1798175994227,
       "tag": "0251_order_paid_never_cancelled",
       "breakpoints": true
+    },
+    {
+      "idx": 252,
+      "version": "6",
+      "when": 1798175994228,
+      "tag": "0252_order_expired",
+      "breakpoints": true
     }
   ]
 }

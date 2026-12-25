@@ -4695,5 +4695,12 @@
   "change": "errors.api_operation_not_stable: the meaning changed.",
   "reason": "Pre-release (one list for every app, Dec 25, 2026): bundled `scalius.*` apps no longer call beta operations, so the sentence names no third party. The code, its status and when an outside app gets it are unchanged.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/events.d.ts#variable:EVENT_TOPICS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (order.expired, Dec 25, 2026): the catalogue gains `order.expired`, sent when an online checkout ends before its order was placed. Nothing told an app to give back what its function committed with such an order. No topic is removed or renamed; an app that does not listen to it sees no change.",
+  "type": "break"
  }
 ]

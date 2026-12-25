@@ -202,4 +202,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 249, name: "0249_tax_reverses_the_sale", sourceSha256: "7ca12d446dbbb94ed10a60c71a11bdc4f3b85487bed4a458b61c7ff7b16c6b05" },
   { version: 250, name: "0250_unpaid_code_release", sourceSha256: "ed26b68c6403fae65542f87118c30ca1ae436e252d0d0acd4562ee0a50dacc76" },
   { version: 251, name: "0251_order_paid_never_cancelled", sourceSha256: "3181efe5c9134bc1d74cc9fa9f698c546fdf03183d8f6014d7af2cba192a9f02" },
+  { version: 252, name: "0252_order_expired", sourceSha256: "ee3bac4e614cfac8b6b633e2b50253010f07307bb0ebba981505fe59067a2c17" },
 ] as const;

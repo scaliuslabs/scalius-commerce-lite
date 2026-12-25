@@ -29,8 +29,9 @@
 // - `onError: "block"`: when the app cannot answer (or its hold cannot be
 //   taken), checkout refuses instead of selling a slot it could not hold.
 //
-// Places are not given back when an order is cancelled in this example; a
-// real app would release them from an `order.cancelled` handler.
+// Places are not given back when an order is cancelled in this example; a real
+// app would release them from handlers for `order.cancelled` and `order.expired`
+// (an online checkout that was never paid).
 
 import { definePlugin, PLUGIN_API_VERSION, readList, readOne, ui, type FunctionReads, type PluginManifestInput } from "@scalius/plugin-sdk";
 

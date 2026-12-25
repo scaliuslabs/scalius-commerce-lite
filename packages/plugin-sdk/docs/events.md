@@ -2,7 +2,7 @@
 
 # Event reference
 
-Every topic an app may subscribe to (`events` in the manifest), 43 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
+Every topic an app may subscribe to (`events` in the manifest), 44 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
 
 | Topic | Resource | Read it with |
 | --- | --- | --- |
@@ -10,6 +10,7 @@ Every topic an app may subscribe to (`events` in the manifest), 43 in all. A han
 | [`order.updated`](#order-updated) | `order` | `orders.get` |
 | [`order.paid`](#order-paid) | `order` | `orders.get` |
 | [`order.cancelled`](#order-cancelled) | `order` | `orders.get` |
+| [`order.expired`](#order-expired) | `order` | `orders.get` |
 | [`order.fulfilled`](#order-fulfilled) | `order` | `orders.get` |
 | [`order.refunded`](#order-refunded) | `order` | `orders.get` |
 | [`return.updated`](#return-updated) | `return` | `returns.get` |
@@ -93,6 +94,14 @@ Resource: `order`.
 | --- | --- | --- | --- |
 | `orderId` | string | yes | 1 to 128 characters |
 | `previousStatus` | "pending" \| "processing" \| "confirmed" \| "shipped" \| "delivered" \| "completed" \| "cancelled" \| "returned" \| "refunded" \| "incomplete" \| string | yes |  |
+
+## order.expired
+
+Resource: `order`.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `orderId` | string | yes | 1 to 128 characters |
 
 ## order.fulfilled
 

@@ -871,6 +871,14 @@ const LINE_CHANGE_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [{
   ],
 }];
 
+/** An online checkout that ends before its order was placed: `orders_cancelled` leaves an `incomplete` order out. */
+const ORDER_EXPIRED_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [{
+  name: "orders_expired", table: "orders", event: "update",
+  when: and(eq(OLD("status"), text(INCOMPLETE)), eq(NEW("status"), text("cancelled"))),
+  topic: "order.expired", resourceId: NEW("id"),
+  facts: [["orderId", NEW("id")]],
+}];
+
 export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...LEGACY_EVENT_TRIGGER_SPECS,
   ...BETA_EVENT_TRIGGER_SPECS,
@@ -879,6 +887,7 @@ export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...PAYOUT_REVERSAL_EVENT_TRIGGER_SPECS,
   ...WARRANTY_EVENT_TRIGGER_SPECS,
   ...LINE_CHANGE_EVENT_TRIGGER_SPECS,
+  ...ORDER_EXPIRED_EVENT_TRIGGER_SPECS,
 ];
 
 /**
@@ -1079,6 +1088,10 @@ export const EVENT_WHEN_BEFORE_0251: Readonly<Record<string, EventCondition>> = 
   ),
 };
 
+/** 0252 installed the event of a checkout that ended before its order was placed (no earlier form exists). */
+export const ORDER_EXPIRED_MIGRATION = "0252_order_expired";
+const INSTALLED_IN_0252: ReadonlySet<string> = new Set(ORDER_EXPIRED_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
+
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
 /** A spec as the migrations before 0179 (and before 0251) installed it: with its earlier guard. */
 const before0179 = (spec: EventTriggerSpec): EventTriggerSpec => {
@@ -1102,6 +1115,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
+  if (INSTALLED_IN_0252.has(spec.name)) return ORDER_EXPIRED_MIGRATION;
   if (EVENT_WHEN_BEFORE_0251[spec.name]) return ORDER_PAID_MIGRATION;
   if (INSTALLED_IN_0240.has(spec.name)) return LINE_CHANGE_EVENT_MIGRATION;
   if (INSTALLED_IN_0215.has(spec.name)) return APP_WARRANTY_COVERAGE_MIGRATION;
