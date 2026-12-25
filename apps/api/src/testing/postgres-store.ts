@@ -57,7 +57,7 @@ export const lines = (cart: Record<string, number>) =>
   Object.entries(cart).map(([variantId, quantity]) => ({ productId: PRICE[variantId]!.productId, variantId, quantity }));
 
 export async function createPostgresStore(label: string) {
-  const { client, url } = await createNativePostgres({ label });
+  const { client, url } = await createNativePostgres({ label, icuLocale: "en-US" });
   await client.query(SEED);
   const problems: string[] = [];
   const spy = vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => {

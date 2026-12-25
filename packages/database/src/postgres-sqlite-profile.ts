@@ -1209,8 +1209,8 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
   let previousWord = "";
   let previousWordWasAlias = false;
   let output = "";
-  /** The open parentheses: whether each is a subquery after FROM or JOIN. */
-  const derivedTables: boolean[] = [];
+  /** The open parentheses: a subquery after FROM or JOIN, the argument of lower() or upper(), or any other. */
+  const parentheses: Array<"table" | "case" | null> = [];
   let unnamedTables = 0;
 
   while (cursor < source.length) {
@@ -1407,9 +1407,16 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
 
     output += character;
     cursor += 1;
+    const closed = character === ")" ? parentheses.pop() : null;
     if (character === "(") {
-      derivedTables.push((previousWord === "from" || previousWord === "join") && readFollowingWord(source, cursor)?.normalized === "select");
-    } else if (character === ")" && derivedTables.pop()) {
+      // SQLite's lower() and upper() change ASCII letters only, as "C" does. A column is "C" already; a
+      // bound value or text read from JSON takes the database's language, where É becomes é.
+      const folds = previousWord === "lower" || previousWord === "upper";
+      if (folds) output += "(";
+      parentheses.push(folds ? "case" : (previousWord === "from" || previousWord === "join") && readFollowingWord(source, cursor)?.normalized === "select" ? "table" : null);
+    } else if (closed === "case") {
+      output += ' COLLATE "C")';
+    } else if (closed === "table") {
       // PostgreSQL 15 wants a name for a subquery in FROM; SQLite does not.
       const next = /^\s*(?:(["`[])|([\p{L}_$][\p{L}\p{N}_$]*))?/u.exec(source.slice(cursor))!;
       if (!next[1] && (!next[2] || NOT_AN_ALIAS.has(next[2].toLowerCase()))) output += ` AS unnamed_${unnamedTables += 1}`;
