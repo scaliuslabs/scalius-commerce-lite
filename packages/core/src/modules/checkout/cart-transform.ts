@@ -129,6 +129,7 @@ export function createCartTransformer(
             apps,
             points: ["cart.transform"],
             attributes,
+            discountCodes: context.discountCodes ?? [],
         });
         let cart: FunctionCart;
         try {
