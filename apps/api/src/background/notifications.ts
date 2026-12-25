@@ -38,7 +38,7 @@ import { resolveDigitalDeliveryContent } from "../notification-content/digital";
 import { resolveGiftCardIssuedContent, resolveGiftCardSentContent } from "../notification-content/gift-card";
 import { resolveReviewRequestContent } from "../notification-content/review-request";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
-import { detachedAppProviders } from "../plugins/providers/app-providers";
+import { backgroundAppProviders } from "../plugins/providers/app-providers";
 import { sendMarketingOptInEmail } from "@scalius/core/modules/customer-marketing";
 import { logOpsEvent } from "../utils/ops-log";
 
@@ -52,9 +52,9 @@ type DispatchOutcome = { channel: string; provider: string; error?: string; prov
  * (on a detached context: background work has no request). Nothing is read until
  * a send needs it.
  */
-function messagingRuntime(db: Db, env: Env) {
+function messagingRuntime(db: Db, env: Env, ctx: ExecutionContext) {
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
-  return { env, encryptionKey, appProviders: detachedAppProviders(env, db, encryptionKey) };
+  return { env, encryptionKey, appProviders: backgroundAppProviders(env, db, ctx, encryptionKey) };
 }
 
 /**
@@ -66,6 +66,7 @@ function messagingRuntime(db: Db, env: Env) {
 async function dispatchOrderNotification(
   db: Db,
   env: Env,
+  ctx: ExecutionContext,
   input: {
     outboxId?: string;
     orderId: string;
@@ -75,7 +76,7 @@ async function dispatchOrderNotification(
     data?: Record<string, unknown>;
   },
 ): Promise<string[]> {
-  const { encryptionKey, appProviders } = messagingRuntime(db, env);
+  const { encryptionKey, appProviders } = messagingRuntime(db, env, ctx);
   const runtimeEnv = env as unknown as Record<string, unknown>;
   const shared = {
     encryptionKey,
@@ -140,6 +141,7 @@ export async function deliverNotification(
   outboxId: string,
   db: Db,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<void> {
   const claim = await claimNotificationOutboxForProcessing(db, outboxId);
   if (!claim.claimed) {
@@ -149,7 +151,7 @@ export async function deliverNotification(
 
   try {
     // One dispatch reads each settings document and provider's health once.
-    const outcome = await dispatchClaimedNotification(claim, withScopedReads(db), env);
+    const outcome = await dispatchClaimedNotification(claim, withScopedReads(db), env, ctx);
     if (outcome.kind === "retry") {
       throw new Error(`Notification delivery failed for outbox ${claim.outboxId}: ${outcome.failures.join("; ")}`);
     }
@@ -203,6 +205,7 @@ async function dispatchResolvedOrderNotification(
   claim: ClaimedNotificationOutbox & { notificationType: "order_digital_delivered" | "review_request" },
   db: Db,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<DispatchResult> {
   const order = await db
     .select({
@@ -231,7 +234,7 @@ async function dispatchResolvedOrderNotification(
     orderNumber: formatOrderNumber(order.orderNumber, claim.subjectId),
     recipient: { name: order.customerName, email: order.customerEmail, phone: order.customerPhone },
     extraTemplateData,
-  }, messagingRuntime(db, env)));
+  }, messagingRuntime(db, env, ctx)));
 }
 
 /** An issued gift card: the domain's content, to the card's delivery contact. */
@@ -239,6 +242,7 @@ async function dispatchGiftCardNotification(
   claim: ClaimedNotificationOutbox,
   db: Db,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<DispatchResult> {
   const type = claim.notificationType;
   if (type !== "gift_card_issued" && type !== "gift_card_sent") {
@@ -260,16 +264,17 @@ async function dispatchGiftCardNotification(
     orderNumber: content.orderNumber,
     recipient: content.recipient,
     extraTemplateData: content.extraTemplateData,
-  }, messagingRuntime(db, env)));
+  }, messagingRuntime(db, env, ctx)));
 }
 
 async function dispatchClaimedNotification(
   claim: ClaimedNotificationOutbox,
   db: Db,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<DispatchResult> {
   if (claim.subjectType === "gift_card") {
-    return dispatchGiftCardNotification(claim, db, env);
+    return dispatchGiftCardNotification(claim, db, env, ctx);
   }
 
   if (claim.subjectType === "order") {
@@ -282,7 +287,7 @@ async function dispatchClaimedNotification(
         outboxId: claim.outboxId,
         orderId: claim.subjectId,
         notificationType: type,
-      }, messagingRuntime(db, env)));
+      }, messagingRuntime(db, env, ctx)));
     }
     if (!isOrderNotificationType(claim.notificationType)) {
       return { kind: "unsupported", reason: `unsupported_notification_type: ${claim.notificationType}` };
@@ -298,7 +303,7 @@ async function dispatchClaimedNotification(
       data: claim.data,
       storefrontUrl: env.STOREFRONT_URL,
     }, db));
-    const failures = await dispatchOrderNotification(db, env, {
+    const failures = await dispatchOrderNotification(db, env, ctx, {
       outboxId: claim.outboxId,
       orderId: claim.subjectId,
       orderContext: async () => {
@@ -325,7 +330,7 @@ async function dispatchClaimedNotification(
       customerId: claim.subjectId,
       data: claim.data,
     }, {
-      ...messagingRuntime(db, env),
+      ...messagingRuntime(db, env, ctx),
       env: env as never,
       storefrontUrl: env.STOREFRONT_URL,
     }));
@@ -340,7 +345,7 @@ async function dispatchClaimedNotification(
       conversationId: claim.subjectId,
       notificationType: claim.notificationType,
       seq: Number(claim.data.seq),
-    }, messagingRuntime(db, env));
+    }, messagingRuntime(db, env, ctx));
     if (outcome.kind === "nothing_to_send") {
       // Ids only: the line's text never reaches a log.
       console.log(`[notifications] Conversation notification ${claim.outboxId} had nothing to send: ${outcome.reason}`);
@@ -355,16 +360,16 @@ async function dispatchClaimedNotification(
 }
 
 /** Sends rows one at a time, at most the store's `notificationsPerDrain`; the rest stay due. */
-export async function sendNotifications(db: Db, env: Env, outboxIds: readonly string[]): Promise<number> {
+export async function sendNotifications(db: Db, env: Env, ctx: ExecutionContext, outboxIds: readonly string[]): Promise<number> {
   const ids = [...new Set(outboxIds)].slice(0, storeLimits().background.notificationsPerDrain);
-  for (const outboxId of ids) await deliverNotification(outboxId, db, env);
+  for (const outboxId of ids) await deliverNotification(outboxId, db, env, ctx);
   return ids.length;
 }
 
 /** The scheduled drain: every due row, within the store's limit. */
-export async function drainNotificationOutbox(db: Db, env: Env): Promise<{ scanned: number }> {
+export async function drainNotificationOutbox(db: Db, env: Env, ctx: ExecutionContext): Promise<{ scanned: number }> {
   const due = await listDueNotificationOutbox(db, storeLimits().background.notificationsPerDrain);
-  await sendNotifications(db, env, due);
+  await sendNotifications(db, env, ctx, due);
   return { scanned: due.length };
 }
 
