@@ -172,7 +172,6 @@ function RateForm({ rate, country, regions, config }: {
     latest: async () => (await queryClient.fetchQuery({ ...taxConfigurationQueryOptions(), staleTime: 0 })).rates.find((other) => other.id === rate?.id),
     send: async (next, from) => {
       const body = {
-        taxClassId: next.taxClassId,
         taxRegionId: next.taxRegionId,
         name: next.name.trim(),
         rateBps: percentToBasisPoints(next.percent)!,
@@ -183,8 +182,9 @@ function RateForm({ rate, country, regions, config }: {
         isActive: next.isActive,
       };
       await (from
-        ? apiData(putApiV1AdminTaxesRatesById({ path: { id: from.id }, body: { ...body, expectedVersion: from.version } }))
-        : apiData(postApiV1AdminTaxesRates({ body })));
+        ? apiData(putApiV1AdminTaxesRatesById({ path: { id: from.id }, body: { ...body, taxClassId: next.taxClassId, expectedVersion: from.version } }))
+        // The first rate starts the group it belongs to, in the same step.
+        : apiData(postApiV1AdminTaxesRates({ body: { ...body, ...(next.taxClassId ? { taxClassId: next.taxClassId } : { newTaxClassName: t("standardGroupName") }) } })));
       await refresh();
     },
     fields: (path) => RATE_FIELDS[path],
@@ -211,7 +211,7 @@ function RateForm({ rate, country, regions, config }: {
   });
   useSaveBar({
     ...entry,
-    invalid: !draft.name.trim() || rateBps === null || priority === null || !draft.taxClassId || breaksCoverage,
+    invalid: !draft.name.trim() || rateBps === null || priority === null || breaksCoverage,
   });
 
   return (
@@ -236,17 +236,20 @@ function RateForm({ rate, country, regions, config }: {
           />
         </SettingsField>
       </FieldRow>
-      <SettingsField id="tax-rate-group" label={t("rateGroup")}>
-        <SearchableSelect
-          id="tax-rate-group"
-          value={draft.taxClassId}
-          onValueChange={(value) => set("taxClassId", value)}
-          options={config.classes.map((group) => ({ value: group.id, label: groupName(group) }))}
-          placeholder={t("chooseGroup")}
-          ariaLabel={t("rateGroup")}
-          triggerClassName="w-full"
-        />
-      </SettingsField>
+      {/* The first rate needs no group: it starts the Standard one, which every product then uses. */}
+      {config.classes.length > 0 ? (
+        <SettingsField id="tax-rate-group" label={t("rateGroup")}>
+          <SearchableSelect
+            id="tax-rate-group"
+            value={draft.taxClassId}
+            onValueChange={(value) => set("taxClassId", value)}
+            options={config.classes.map((group) => ({ value: group.id, label: groupName(group) }))}
+            placeholder={t("chooseGroup")}
+            ariaLabel={t("rateGroup")}
+            triggerClassName="w-full"
+          />
+        </SettingsField>
+      ) : null}
       <SettingsField id="tax-rate-region" label={t("appliesIn")}>
         <SearchableSelect
           id="tax-rate-region"
@@ -490,7 +493,6 @@ export function TaxRegionPage({ regionId }: { regionId: string }) {
   const providerId = region.providerId ?? config.settings.providerId;
   const appProvider = providerId !== SYSTEM_TAX_PROVIDER_ID;
   const regionOf = (id: string) => (id === region.id ? null : subRegions.find((each) => each.id === id) ?? null);
-  const hasGroups = config.classes.length > 0;
   return (
     <SettingsPage page="taxes" back={back} title={country} readOnly={!canEdit}>
       <ServiceCard key={region.id} region={region} config={config} />
@@ -499,11 +501,11 @@ export function TaxRegionPage({ regionId }: { regionId: string }) {
         title={t("ratesTitle")}
         description={appProvider
           ? t("appCalculates", { name: services.name(providerId), country })
-          : !hasGroups ? t("addGroupFirst") : rates.length ? t("ratesDescription", { country }) : t("noRates")}
+          : rates.length ? t("ratesDescription", { country }) : t("noRates")}
         action={
           <SettingsDialog
             title={t("addRate")}
-            trigger={<Button type="button" variant="outline" size="sm" disabled={!canEdit || !hasGroups}>{t("addRate")}</Button>}
+            trigger={<Button type="button" variant="outline" size="sm" disabled={!canEdit}>{t("addRate")}</Button>}
           >
             <RateForm rate={null} country={region} regions={subRegions} config={config} />
           </SettingsDialog>

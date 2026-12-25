@@ -35,6 +35,7 @@ import {
   type ProductMediaProjectionRow,
   productVariantBarcodeIdentityEquals,
   type ProductWithDetails,
+  kitUnitsSql,
   parsePublishedChannelIds,
   productPublishedToChannelSql,
   publishedChannelIdsSql,
@@ -209,6 +210,15 @@ export async function listMatchingProductClaims(
  * Returns a paginated, searchable list of products for the admin dashboard.
  * Includes variant counts, image counts, and primary image URLs.
  */
+/** Some SKUs carry a discount of their own and the others are sold at full price (a product's discount covers every SKU). */
+function onSaleInPart(
+    product: { discountBps: number | null; discountAmountMinor: number | null },
+    skus: { count: number; discountedCount: number } | undefined,
+): boolean {
+    if (!skus || Number(product.discountBps) > 0 || Number(product.discountAmountMinor) > 0) return false;
+    return Number(skus.discountedCount) > 0 && Number(skus.discountedCount) < Number(skus.count);
+}
+
 export async function listProducts(db: Database, options: {
     search?: string;
     categoryId?: string;
@@ -352,6 +362,8 @@ export async function listProducts(db: Database, options: {
         productScope: sql`${products.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${productIdSet}))`,
     });
 
+    // A bundle keeps no stock of its own: what it can sell is what its items allow.
+    const bundleUnits = kitUnitsSql(sql`${productVariants.id}`);
     const enrichmentResults = await safeBatch(db, [
         db
             .select({
@@ -359,8 +371,9 @@ export async function listProducts(db: Database, options: {
                 count: sql<number>`count(${productVariants.id})`,
                 trackedCount: sql<number>`sum(CASE WHEN ${productVariants.trackInventory} = 1 THEN 1 ELSE 0 END)`,
                 onHand: sql<number>`sum(CASE WHEN ${productVariants.trackInventory} = 1 THEN ${productVariants.stock} ELSE 0 END)`,
-                available: sql<number>`sum(CASE WHEN ${productVariants.trackInventory} = 1 AND ${productVariants.stock} > ${productVariants.reservedStock} THEN ${productVariants.stock} - ${productVariants.reservedStock} ELSE 0 END)`,
-                hasSkuDiscount: sql<number>`max(CASE WHEN ${productVariants.discountBps} > 0 OR ${productVariants.discountAmountMinor} > 0 THEN 1 ELSE 0 END)`,
+                limitedCount: sql<number>`sum(CASE WHEN ${productVariants.trackInventory} = 1 OR ${bundleUnits} >= 0 THEN 1 ELSE 0 END)`,
+                available: sql<number>`sum(CASE WHEN ${productVariants.trackInventory} = 0 THEN MAX(COALESCE(${bundleUnits}, 0), 0) WHEN ${productVariants.stock} > ${productVariants.reservedStock} THEN ${productVariants.stock} - ${productVariants.reservedStock} ELSE 0 END)`,
+                discountedCount: sql<number>`sum(CASE WHEN ${productVariants.discountBps} > 0 OR ${productVariants.discountAmountMinor} > 0 THEN 1 ELSE 0 END)`,
             })
             .from(productVariants)
             .where(
@@ -401,7 +414,7 @@ export async function listProducts(db: Database, options: {
         selectProductMediaProjectionRows(db, agentSummary ? [] : productIds),
         db.select({ productId: pagePricing.productId, ...buyerPriceRangeColumns(pagePricing) }).from(pagePricing),
     ]);
-    type VariantSummaryRow = { productId: string; count: number; trackedCount: number; onHand: number; available: number; hasSkuDiscount: number };
+    type VariantSummaryRow = { productId: string; count: number; trackedCount: number; onHand: number; limitedCount: number; available: number; discountedCount: number };
     const variantCounts = enrichmentResults[0] as VariantSummaryRow[];
     const productsWithStockHistory = new Set((enrichmentResults[1] as { productId: string }[]).map((row) => row.productId));
     const mediaCounts = enrichmentResults[2] as { productId: string; count: number }[];
@@ -463,12 +476,12 @@ export async function listProducts(db: Database, options: {
         onHand: Number(variantSummaryMap.get(product.id)?.trackedCount ?? 0) > 0
             ? Number(variantSummaryMap.get(product.id)?.onHand ?? 0)
             : null,
-        /** What tracked SKUs can still sell (on hand minus open orders, never below 0 per SKU); null when none tracks quantity. */
-        available: Number(variantSummaryMap.get(product.id)?.trackedCount ?? 0) > 0
+        /** What the SKUs can still sell (on hand minus open orders, never below 0 per SKU; a bundle's from its items); null when nothing limits it. */
+        available: Number(variantSummaryMap.get(product.id)?.limitedCount ?? 0) > 0
             ? Number(variantSummaryMap.get(product.id)?.available ?? 0)
             : null,
-        /** Some SKUs carry their own discount, so the product price isn't the whole story. */
-        hasVariantDiscount: Number(variantSummaryMap.get(product.id)?.hasSkuDiscount ?? 0) > 0,
+        /** Some SKUs are on sale and others are not, so one price can't say it. */
+        hasVariantDiscount: onSaleInPart(product, variantSummaryMap.get(product.id)),
         /** Trash only: stock history keeps this product from permanent delete. */
         hasStockHistory: productsWithStockHistory.has(product.id),
         mediaCount: mediaCountMap.get(product.id) || 0,

@@ -1,6 +1,5 @@
 import {
   lazy,
-  memo,
   Suspense,
   useCallback,
   useState,
@@ -38,7 +37,11 @@ function isMenuOpenKey(key: string) {
   return key === "Enter" || key === " " || key === "ArrowDown";
 }
 
-function DataTableColumnHeaderInner<TData extends TableRowData, TValue>({
+/**
+ * A sortable heading. Not memoised: a column lives as long as its definition,
+ * so its sort can change without the `column` prop doing so.
+ */
+export function DataTableColumnHeader<TData extends TableRowData, TValue>({
   column,
   title,
   className,
@@ -117,5 +120,3 @@ function DataTableColumnHeaderInner<TData extends TableRowData, TValue>({
     </div>
   );
 }
-
-export const DataTableColumnHeader = memo(DataTableColumnHeaderInner) as typeof DataTableColumnHeaderInner;

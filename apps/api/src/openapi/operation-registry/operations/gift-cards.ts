@@ -49,7 +49,8 @@ export const giftCardSummarySchema = z.object({
 
 /** A staff-entered amount, on the store's price increment (a BDT store's default: whole taka). */
 export function amountToMinor(amount: number, currencyCode: string, priceIncrementMinor: number, label: string): number {
-  const minor = toMinor(amount, getDecimalPlaces(currencyCode));
+  // An adjustment may take balance off; toMinor reads amounts, never signs.
+  const minor = Math.sign(amount) * toMinor(Math.abs(amount), getDecimalPlaces(currencyCode));
   if (!Number.isSafeInteger(minor)) throw new ValidationError(`${label} is not a valid amount.`);
   if (!isIncrementMultipleMinor(Math.abs(minor), priceIncrementMinor)) {
     throw new ValidationError(isWholeUnitIncrement(currencyCode, priceIncrementMinor)

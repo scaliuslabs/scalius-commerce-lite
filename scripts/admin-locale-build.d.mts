@@ -9,11 +9,15 @@ export declare const LOCALE_STORAGE_KEY: string;
 export interface LocaleBuildShared {
   html: Record<string, string>;
   graphs: Record<string, unknown>;
+  /** The planned file of each merged shared module; null until the planning build ran. */
+  fileOf: ReadonlyMap<string, string> | null;
 }
 export interface LocaleBuildOverrides {
-  root: string;
-  logLevel: InlineConfig["logLevel"];
-  outDir: string;
+  root?: string;
+  logLevel?: InlineConfig["logLevel"];
+  outDir?: string;
+  /** The run that only learns the chunks and writes nothing. */
+  planning?: boolean;
   shared: LocaleBuildShared;
 }
 export declare function splitCatalogModule(
@@ -27,5 +31,6 @@ export declare function adminLocaleBuild(options: {
   parse: typeof parseAst;
   build: (config: InlineConfig) => Promise<unknown>;
   configFor: (locale: DashboardLocale, overrides: LocaleBuildOverrides) => InlineConfig;
+  planning?: boolean;
   shared?: LocaleBuildShared;
 }): Plugin;

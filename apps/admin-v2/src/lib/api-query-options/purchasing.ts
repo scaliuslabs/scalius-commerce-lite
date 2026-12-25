@@ -235,10 +235,10 @@ export function useDeletePurchaseOrder() {
 export function useReceivePurchaseOrder() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: (input: { id: string; body: Omit<PurchaseOrderReceiveBody, "operationKey"> }, operationKey: string) =>
+    mutationFn: ({ id, ...body }: { id: string } & Omit<PurchaseOrderReceiveBody, "operationKey">, operationKey: string) =>
       apiData(postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive({
-        path: { purchaseOrderId: input.id },
-        body: { ...input.body, operationKey },
+        path: { purchaseOrderId: id },
+        body: { ...body, operationKey },
       })),
     onSuccess: (receipt, input) => announceSave(presenceKey("purchase-order", input.id), receipt.revision),
     // After a failure the page keeps what it showed, so a retry sends the same intent (and key);

@@ -19,7 +19,7 @@ import {
   isAttributeFacetDisplayAllowed,
   type AttributeFacetDisplay,
   type AttributeValueType,
-} from "@scalius/shared/catalog-attributes";
+} from "@scalius/shared/attribute-types";
 import { ConvertTypeDialog } from "./ConvertTypeDialog";
 import { useAutoHandle } from "~/lib/handle-spelling";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";

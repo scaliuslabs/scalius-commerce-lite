@@ -168,6 +168,11 @@ function ReviewDetail({ review }: { review: AdminReview }) {
   );
 }
 
+/** The buyer's words and the saved reply are the same in both reads: a reply typed over one still answers the other. */
+function sameReviewWords(a: AdminReview, b: AdminReview): boolean {
+  return a.rating === b.rating && a.title === b.title && a.body === b.body && a.reply?.body === b.reply?.body;
+}
+
 function ReplyEditor({ review }: { review: AdminReview }) {
   const t = useMessages(reviewsMessages);
   const merge = useMessages(realtimeMergeMessages);
@@ -178,13 +183,14 @@ function ReplyEditor({ review }: { review: AdminReview }) {
   const trimmed = body.trim();
   const tooLong = Array.from(trimmed).length > REVIEW_LIMITS.replyLength;
   const unchanged = trimmed === (review.reply?.body ?? "");
-  // The version the reply was typed against: a live refresh never moves it under an unsaved reply.
-  const edit = useEditBase(review.version, !unchanged);
+  // What the reply was typed against: the review's words and the saved reply. Publishing or hiding the
+  // review moves its version, not these, so the reply saves against the latest one.
+  const edit = useEditBase(review, !unchanged, sameReviewWords);
 
   const submit = (next: string | null) => {
     setConflict(false);
     save.mutate(
-      { body: next, version: next === null ? review.version : edit.base },
+      { body: next, version: next !== null && edit.moved ? edit.base.version : review.version },
       {
         onSuccess: (saved) => {
           setBody(saved.reply?.body ?? "");

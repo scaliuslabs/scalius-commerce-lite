@@ -224,9 +224,10 @@ function generateProductItem(
     item += `    <g:sale_price>${row.pricing.salePrice}</g:sale_price>\n`;
   }
 
-  // Item group ID for variants
-  if (row.itemGroupId) {
-    item += `    <g:item_group_id>${escapeXml(row.itemGroupId)}</g:item_group_id>\n`;
+  // Item group ID for variants; for Meta every row's, since the pixels name products by it
+  const itemGroupId = row.itemGroupId ?? (format === "meta" ? row.productId : null);
+  if (itemGroupId) {
+    item += `    <g:item_group_id>${escapeXml(itemGroupId)}</g:item_group_id>\n`;
   }
   if (format === "google" && row.itemGroupTitle) {
     item += `    <g:item_group_title>${escapeXml(row.itemGroupTitle)}</g:item_group_title>\n`;

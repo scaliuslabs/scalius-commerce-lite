@@ -54,6 +54,7 @@ export const ADMIN_PERMISSIONS = {
   SETTINGS_SHIPPING_METHODS_EDIT: "settings.shipping_methods.edit",
   SETTINGS_FRAUD_CHECKER_VIEW: "settings.fraud_checker.view",
   SETTINGS_FRAUD_CHECKER_EDIT: "settings.fraud_checker.edit",
+  SETTINGS_PAYMENT_KEYS_EDIT: "settings.payment_keys.edit",
   SETTINGS_CACHE_MANAGE: "settings.cache.manage",
   TAXES_VIEW: "taxes.view",
   TAXES_MANAGE: "taxes.manage",

@@ -22,7 +22,7 @@ import { draftsFromView, viewFromDrafts } from "~/components/admin/product-form/
 import { fulfilmentModeOf } from "~/components/admin/product-form/fulfilment-mode";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { nullForAdminApiNotFound } from "~/lib/admin-api-error";
-import { type ProductRevisionConflict } from "~/lib/admin-api-conflicts";
+import { type RevisionConflict } from "~/lib/admin-api-conflicts";
 import { getServerFnError } from "~/lib/api-helpers";
 import { translate } from "~/i18n";
 import { productMessages } from "~/i18n/products";
@@ -138,7 +138,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
   const [matrixGeneration, setMatrixGeneration] = useState(0);
   const [aggregateRevision, setAggregateRevision] = useState(initialProduct.aggregateRevision);
   const [formGeneration, setFormGeneration] = useState(0);
-  const [revisionConflict, setRevisionConflict] = useState<ProductRevisionConflict | null>(null);
+  const [revisionConflict, setRevisionConflict] = useState<RevisionConflict | null>(null);
   const [isConflictOpen, setIsConflictOpen] = useState(false);
   const conflictMounted = useOpenedOnce(isConflictOpen);
   const [isReloadingLatest, setIsReloadingLatest] = useState(false);
@@ -246,7 +246,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
    * choice; a clash in the variants or sections opens the conflict dialog.
    * Returns the revision to save at, or null.
    */
-  const mergeOnConflict = useCallback(async (conflict: ProductRevisionConflict): Promise<number | null> => {
+  const mergeOnConflict = useCallback(async (conflict: RevisionConflict): Promise<number | null> => {
     const reader = draftRef.current;
     if (!reader || conflict.currentRevision === null) return null;
     const latest = await queryClient.fetchQuery({ ...productQueryOptions(productId), staleTime: 0 }) as ProductDetail;

@@ -8,7 +8,7 @@ import { DataTable } from "~/components/admin/data-table/DataTable";
 import { DataTableToolbar } from "~/components/admin/data-table/DataTableToolbar";
 import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
 import { NameText } from "~/components/admin/data-table/cells";
-import { serverTableFeatures, useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
+import { useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
 import { IndexTabs } from "~/components/admin/resource/IndexTabs";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { Button } from "~/components/ui/button";
@@ -161,16 +161,12 @@ export function GiftCardList({ tab, onTabChange }: {
   ], [t]);
 
   const table = useTable({
-    features: serverTableFeatures,
     data: items,
     columns,
     getRowId: (row) => row.id,
-    manualPagination: true,
-    manualSorting: true,
     rowCount: total,
     state: { pagination: { pageIndex: cursors.length - 1, pageSize }, sorting: [] },
-    onPaginationChange: (updater) => {
-      const next = typeof updater === "function" ? updater({ pageIndex: cursors.length - 1, pageSize }) : updater;
+    onPaginationChange: (next) => {
       if (next.pageSize !== pageSize) setPageSize(next.pageSize);
     },
   });
