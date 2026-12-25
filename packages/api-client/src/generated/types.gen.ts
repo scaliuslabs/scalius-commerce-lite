@@ -94385,7 +94385,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
             approvals: Array<{
                 approvalId: string;
                 rows: Array<{
-                    kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                    kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                     operationId: string;
                     field: string | null;
                     text: string;
@@ -94398,6 +94398,11 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                     entries?: Array<number>;
+                    prices?: Array<[
+                        string | null | string | number,
+                        string | null | string | number,
+                        string | null | string | number
+                    ]>;
                 }>;
                 operationIds: Array<string>;
                 expiresAt: string;
@@ -94462,7 +94467,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             status: 'pending' | 'approved';
             summary: string;
             rows: Array<{
-                kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                 operationId: string;
                 field: string | null;
                 text: string;
@@ -94475,6 +94480,11 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                 entries?: Array<number>;
+                prices?: Array<[
+                    string | null | string | number,
+                    string | null | string | number,
+                    string | null | string | number
+                ]>;
             }>;
             operationIds: Array<string>;
             expiresAt: string;
