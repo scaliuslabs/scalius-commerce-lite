@@ -83,7 +83,7 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
   }) : null;
   const receiptAddOnRows = receiptAddOns?.rows ?? [];
   const receiptItemsSubtotal = receiptAddOns && receiptAddOnRows.length > 0 ? toMajor(receiptAddOns.itemsSubtotalMinor) : receiptMoney.subtotal;
-  const decimalPlaces = savedMoneySummary?.decimalPlaces ?? 2;
+  const decimalPlaces = order.currencyDecimalPlaces;
   const receiptRows = placedOrderRows(order, {
     shippingMinor: savedMoneySummary?.shippingMinor ?? Math.round(receiptMoney.shipping * 10 ** decimalPlaces),
     discountMinor: savedMoneySummary?.discountMinor ?? Math.round(receiptMoney.discount * 10 ** decimalPlaces),
