@@ -13,7 +13,6 @@ import type { AppProviders } from "../../integrations/provider-port";
 import {
   buildDispatchResult,
   dispatchWithReceipt,
-  emailResultToDeliveryResult,
   maskEmail,
   MESSAGE_COPY,
   type MessageLanguage,
@@ -156,12 +155,12 @@ export async function sendMarketingOptInEmail(
                 body: `${copy.optInBody(store.name)}\n\n${copy.optInIgnore}`,
                 action: { label: copy.optInAction, href: confirmUrl },
             });
-            return emailResultToDeliveryResult(await sendEmail({
+            return sendEmail({
                 ...rendered,
                 to: row.contact,
                 fromName: store.name ?? undefined,
                 idempotencyKey: delivery.receiptKey,
-            }, context));
+            }, context);
         },
     })]);
 }

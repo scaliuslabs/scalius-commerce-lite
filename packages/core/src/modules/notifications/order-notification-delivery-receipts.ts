@@ -2,7 +2,6 @@ import type { Database } from "@scalius/database/client";
 import { notificationDeliveryReceipts, type NotificationReceiptStatus } from "@scalius/database/schema";
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import {
-  isCodeBearingNotificationType,
   type NotificationSubjectType,
   type OutboxNotificationType,
 } from "./notification-types";
@@ -45,18 +44,12 @@ export interface OrderNotificationDeliveryReceiptClaim {
   receiptKey: string;
   claimId: string;
   attempts: number;
-  /**
-   * A code-bearing message (gift card, licence keys): the receipt never
-   * stores the provider's raw response, which may echo the message.
-   */
-  redacted: boolean;
 }
 
 export interface OrderNotificationDeliveryReceiptResult {
   provider?: string;
   providerMessageId?: string | null;
   providerStatus?: string | null;
-  rawResponse?: string | null;
 }
 
 type DeliveryReceiptRow = typeof notificationDeliveryReceipts.$inferSelect;
@@ -70,7 +63,7 @@ type DeliveryReceiptInsert = typeof notificationDeliveryReceipts.$inferInsert;
  */
 const PROCESSING_LEASE_SECONDS = 2 * 60;
 const MAX_ERROR_LENGTH = 500;
-const MAX_RAW_RESPONSE_LENGTH = 1000;
+const MAX_STATUS_LENGTH = 1000;
 const TERMINAL_STATUSES = new Set<OrderNotificationDeliveryReceiptStatus>([
   "accepted",
   "delivered",
@@ -165,7 +158,6 @@ export async function claimOrderNotificationDeliveryReceipt(
         receiptKey: row.receiptKey,
         claimId: row.claimId,
         attempts: row.attempts,
-        redacted: isCodeBearingNotificationType(target.notificationType),
       },
     };
   }
@@ -198,14 +190,12 @@ export async function recordSkippedOrderNotificationDeliveryReceipt(
   | { recorded: true }
   | { recorded: false; reason: "accepted" | "delivered" | "skipped" | "busy" | "missing" }
 > {
-  const redacted = isCodeBearingNotificationType(target.notificationType);
   const skipped = {
     status: "skipped" as const,
     provider: result.provider ?? target.provider,
     recipientMasked: target.recipientMasked,
     providerMessageId: result.providerMessageId ?? null,
-    providerStatus: normalizeRawResponse(result.providerStatus ?? reason),
-    rawResponse: redacted ? null : normalizeRawResponse(result.rawResponse),
+    providerStatus: normalizeStatus(result.providerStatus ?? reason),
     claimId: null,
     claimExpiresAt: null,
     lastError: normalizeError(reason),
@@ -252,7 +242,6 @@ export async function markOrderNotificationDeliveryReceiptAccepted(
       provider: result.provider ?? undefined,
       providerMessageId: result.providerMessageId ?? null,
       providerStatus: result.providerStatus ?? "accepted",
-      rawResponse: receipt.redacted ? null : normalizeRawResponse(result.rawResponse),
       claimId: null,
       claimExpiresAt: null,
       lastError: null,
@@ -277,8 +266,7 @@ export async function markOrderNotificationDeliveryReceiptSkipped(
       status: "skipped",
       provider: result.provider ?? undefined,
       providerMessageId: result.providerMessageId ?? null,
-      providerStatus: normalizeRawResponse(result.providerStatus ?? reason),
-      rawResponse: receipt.redacted ? null : normalizeRawResponse(result.rawResponse),
+      providerStatus: normalizeStatus(result.providerStatus ?? reason),
       claimId: null,
       claimExpiresAt: null,
       lastError: normalizeError(reason),
@@ -303,8 +291,7 @@ export async function markOrderNotificationDeliveryReceiptFailed(
       status: "failed",
       provider: result.provider ?? undefined,
       providerMessageId: result.providerMessageId ?? null,
-      providerStatus: normalizeRawResponse(result.providerStatus),
-      rawResponse: receipt.redacted ? null : normalizeRawResponse(result.rawResponse),
+      providerStatus: normalizeStatus(result.providerStatus),
       claimId: null,
       claimExpiresAt: null,
       lastError: normalizeError(error),
@@ -451,9 +438,9 @@ function normalizeError(error: unknown): string {
   return message.slice(0, MAX_ERROR_LENGTH);
 }
 
-function normalizeRawResponse(value: string | null | undefined): string | null {
+function normalizeStatus(value: string | null | undefined): string | null {
   if (value == null) return null;
-  return String(value).slice(0, MAX_RAW_RESPONSE_LENGTH);
+  return String(value).slice(0, MAX_STATUS_LENGTH);
 }
 
 function getRetryDelaySeconds(attempts: number): number {

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { databaseError, isDatabaseError, NUL_CHARACTER } from "@scalius/database/errors";
+import { databaseError, isDatabaseError, NUL_CHARACTER, savedNothing } from "@scalius/database/errors";
 import { AppError, ServiceUnavailableError, ValidationError } from "./api-error";
 import { logOpsEvent } from "./ops-log";
 
@@ -57,23 +57,28 @@ const toErrorStatusCode = (status: number): ErrorStatusCode => ERROR_STATUSES.fi
  * contention, not a fault: every such write is a whole transaction that left
  * nothing behind, so the caller may send it again. The same holds when the
  * database never started, and for any read. A write whose answer got lost may
- * have been saved: "try again" could save it twice, so it says what to check.
+ * have been saved, and so was an earlier write of the same request (`wrote`),
+ * whatever this statement did: "try again" could save it twice, so it says
+ * what to check.
  */
-function databaseAnswer(err: unknown, method: string | undefined): AppError | null {
+function databaseAnswer(err: unknown, method: string | undefined, wrote: boolean): AppError | null {
   const found = databaseError(err);
   if (found?.kind !== "write_conflict" && found?.kind !== "unavailable") return null;
-  if (found.kind === "write_conflict" || found.ranNothing || method === "GET" || method === "HEAD") {
+  if (method === "GET" || method === "HEAD" || (!wrote && savedNothing(found))) {
     return new ServiceUnavailableError("The store is busy. Try again in a moment.");
   }
   return new AppError(500, "internal_error", "The store could not confirm this change. Check whether it was saved before you send it again.");
 }
 
-/** `method`: the request's, so a read whose connection broke is told to try again. Without it the request counts as a write. */
-export function errorResponseFromError(err: unknown, method?: string): {
+/**
+ * `method`: the request's, so a read whose connection broke is told to try again. Without it the request
+ * counts as a write. `wrote`: whether the request saved something before this error (`requestWrote`).
+ */
+export function errorResponseFromError(err: unknown, method?: string, wrote = false): {
   body: ApiErrorResponse;
   status: ErrorStatusCode;
 } {
-  err = databaseAnswer(err, method) ?? err;
+  err = databaseAnswer(err, method, wrote) ?? err;
   // A text no provider stores, from a form, an import or an app: the caller's to fix.
   if (isDatabaseError(err, "check", [NUL_CHARACTER])) err = new ValidationError(NUL_MESSAGE);
   if (err instanceof AppError) {
@@ -119,11 +124,11 @@ export function errorResponseFromError(err: unknown, method?: string): {
 
 export function logApiError(
   err: unknown,
-  request?: { method?: string; path?: string; requestId?: string; cfRay?: string },
+  request?: { method?: string; wrote?: boolean; path?: string; requestId?: string; cfRay?: string },
 ): void {
   if (isDatabaseError(err, "check", [NUL_CHARACTER])) return;
   const database = databaseError(err);
-  const answer = databaseAnswer(err, request?.method);
+  const answer = databaseAnswer(err, request?.method, request?.wrote ?? false);
   err = answer ?? err;
   if (err instanceof AppError) {
     if (err.status < 500) return;

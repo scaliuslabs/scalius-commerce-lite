@@ -370,7 +370,8 @@ export function prepareAppObjectCommit(input: {
   point: AppObjectCommit["point"];
   object: string;
   declaration: ObjectTypeDeclaration;
-  id: string;
+  /** Null: the order's own id. */
+  id: string | null;
   expectedRevision: number | null;
   record: unknown;
   context?: CustomFieldCodecContext;
@@ -386,7 +387,7 @@ export function prepareAppObjectCommit(input: {
     object: input.object,
     public: input.declaration.storefront,
     events: input.declaration.events,
-    id: requireRecordId(input.id),
+    id: input.id === null ? null : requireRecordId(input.id),
     expectedRevision: input.expectedRevision,
     dataJson: json,
     columns: recordIndexColumns(input.declaration, data),
@@ -398,14 +399,16 @@ const APP_OBJECT_COMMIT_CONFLICT = "app_object_commit_conflict";
 /**
  * The statements of app record commits for a caller's own atomic batch
  * (the order commit): guards first (each record still at the revision its
- * function saw), then the writes. A failed guard aborts the whole batch;
+ * function saw), then the writes, a record of the order itself under
+ * `orderId`. A failed guard aborts the whole batch;
  * `isAppObjectCommitConflict` recognizes it.
  */
-export function appObjectCommitStatements(db: Database, commits: readonly AppObjectCommit[]): { guards: unknown[]; writes: unknown[] } {
+export function appObjectCommitStatements(db: Database, commits: readonly AppObjectCommit[], orderId: string): { guards: unknown[]; writes: unknown[] } {
   const guards: unknown[] = [];
   const writes: unknown[] = [];
   for (const commit of commits) {
-    const target = and(owned(commit.pluginId, commit.object), eq(objectRecords.id, commit.id));
+    const id = commit.id ?? orderId;
+    const target = and(owned(commit.pluginId, commit.object), eq(objectRecords.id, id));
     const matching = sql`SELECT 1 FROM ${objectRecords} WHERE ${target}`;
     guards.push(buildBatchGuard(
       db,
@@ -417,7 +420,7 @@ export function appObjectCommitStatements(db: Database, commits: readonly AppObj
     const columns = commit.columns;
     writes.push(db.insert(objectRecords).values({
       typeId: objectTypeId(commit.pluginId, commit.object),
-      id: commit.id,
+      id,
       dataJson: commit.dataJson,
       status: commit.public ? "draft" : "active",
       ev: commit.events,

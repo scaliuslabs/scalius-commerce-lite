@@ -350,7 +350,7 @@ export async function createManualOrder(
         } = await priceManualOrder(db, data, paymentMethod, options);
         // The apps' holds (a delivery slot's place) commit with the order, as at checkout.
         const appCommitStatements = appObjectCommits.length > 0 && options.apps?.commitStatements
-            ? options.apps.commitStatements(appObjectCommits) as SQLiteBatchItem[]
+            ? options.apps.commitStatements(appObjectCommits, orderId) as SQLiteBatchItem[]
             : [];
         if (data.expectedTotalMinor !== undefined && data.expectedTotalMinor !== taxQuote.totalMinor) {
             throw new ManualOrderTotalChangedError(taxQuote.totalMinor);
@@ -372,7 +372,7 @@ export async function createManualOrder(
             ships: requiresShipping,
             skipValidation: data.skipAddressValidation === true,
         });
-        const paymentState = deriveOrderPaymentState({ totalAmountMinor: taxQuote.totalMinor, ledger: NO_PAYMENTS });
+        const paymentState = deriveOrderPaymentState({ totalAmountMinor: taxQuote.totalMinor, deferred: false, ledger: NO_PAYMENTS });
         // A method picked for an order with nothing physical is not used.
         const method = shippingMethod && deliveryMethodKind ? shippingMethod : null;
         const contact = { name: data.customerName, phone: data.customerPhone };

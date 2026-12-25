@@ -1,5 +1,7 @@
+import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { OBJECT_HANDLE_PATTERN, prepareObjectData, objectDataWire } from "@scalius/shared/plugins/objects";
-import { customFieldsReadFields, FUNCTION_READ_JOIN_SEPARATOR, functionClock, functionReadHop, functionReadJoin, functionReadKey, isCustomFieldsRead, isListRead, isPerLineRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
+import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey, isCustomFieldsRead, isListRead, isKeyedRead, resolveListRead, type FunctionReadDeclaration, type FunctionReadRecord, type FunctionReads } from "@scalius/shared/plugins/function-reads";
+import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
 import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS } from "@scalius/shared/plugins/messaging";
@@ -35,6 +37,7 @@ import {
   type PluginUiDocument,
   type PluginUiJson,
   type PluginUiNode,
+  type PluginUiRouteAction,
   type PluginFunctionInputDraft,
   type PluginFunctionOutput,
   type PluginFunctionPoint,
@@ -237,6 +240,13 @@ export type PluginFormTestResult = PluginUiFormSubmission & {
   /** The answer as the dashboard reads it (`parsePluginUiActionResult`); empty when nothing was sent. */
   result: PluginUiActionResult;
 };
+
+/** `pressAction`'s result: the body the dashboard sent, the route's run and its answer as the dashboard reads it. */
+export interface PluginActionTestResult {
+  sent: Record<string, unknown>;
+  run: PluginInvocationResult;
+  result: PluginUiActionResult;
+}
 
 /** `harness.fn`'s result: the checked answer, or the host's refusal (`function_invalid_output`). */
 export type PluginFunctionTestResult<P extends PluginRunPoint> = Omit<PluginInvocationResult, "value"> & { value: PluginFunctionOutput<P> | null };
@@ -882,28 +892,33 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   // As the host sends it: the cart's customer carries this app's roles, and
   // `cart.attributes` only this app's own answers (`<app id>.<key>`).
   /** Where a single-key read's record is (`object`, `id`) and the revision checkout read, for a commit. */
-  type CommitTarget = { object: string; id: string; revision: number | null };
+  type CommitTarget = { object: string; id: string | null; revision: number | null; typedCode?: true };
   /** Results of `fn` whose answer may commit holds, with the records their reads named. */
   const commitTargets = new WeakMap<object, { point: PluginFunctionPoint; targets: Record<string, CommitTarget> }>();
-  const readRecordId = (value: unknown): string | null =>
-    typeof value === "string" && value.length >= 1 && value.length <= 128 && !/\p{Cc}/u.test(value) ? value : null;
+  /** The reads a test passes itself; none, or `{}` as a fixture has it, means the harness's own records are read. */
+  const givenReads = (input: unknown): FunctionReads | undefined => {
+    const given = (input as { reads?: FunctionReads }).reads;
+    return given && Object.keys(given).length > 0 ? given : undefined;
+  };
   /**
    * The function's declared reads as the host resolves them
    * (packages/core/src/modules/checkout/app-reads.ts), from the harness's own
-   * records and custom fields: keyed by the buyer, the cart's SKUs or
-   * products, one of the app's checkout attributes, or one hop. `given` are
+   * records and custom fields: keyed by the buyer, the order shown, the
+   * cart's SKUs or products, the app's checkout attributes, or one hop. `given` are
    * reads the test passed itself; the targets then take their revisions.
    */
   const resolveReads = (declarations: readonly FunctionReadDeclaration[], input: unknown, given: FunctionReads | undefined) => {
     type Sku = { variantId: string; productId: string };
     type Line = Sku & { bundle?: { parent?: Sku | null } | null };
-    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string> } | null; order?: { lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
+    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string>; discountCodes?: string[] } | null; order?: { orderId?: string; lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
     const customerId = value.cart?.customer?.id ?? value.customer?.id ?? null;
     // A bundle's own SKU and product (`bundle.parent`) are read beside its lines', as the host reads them.
     const lines = (value.cart?.lines ?? value.order?.lines ?? []).flatMap((line) => [line, ...(line.bundle?.parent ? [line.bundle.parent] : [])]);
     // A checkout attribute's answer: `cart.attributes` by `<app id>.<key>`, a Buyer UI input's own `attributes` by bare key.
     const attribute = (key: string) => value.cart?.attributes?.[`${manifest.id}.${key}`] ?? value.attributes?.[key];
     const now = (input as { now?: string }).now ?? functionClock(clock());
+    // The host's own rule for what a key names here: nothing for a guest, nothing before an answer.
+    const facts = { customerId, orderId: value.order?.orderId ?? null, attribute };
     const reads: FunctionReads = {};
     const targets: Record<string, CommitTarget> = {};
     const recordOf = (object: string, id: string): FunctionReadRecord | null => {
@@ -915,19 +930,16 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const key = functionReadKey(read);
       const ids = key === "line.variantId" ? unique(lines.map((line) => line.variantId))
         : key === "line.productId" ? unique(lines.map((line) => line.productId))
-          : key === "customer" ? (customerId ? [customerId] : [])
-            : typeof key === "string" ? [readRecordId(attribute(key.slice("attribute.".length)))].filter((id): id is string => id !== null)
-              : [];
-      // A composite key: every part answered, joined (a day and a window name one slot).
-      const join = functionReadJoin(key);
-      if (join) {
-        const parts = join.map((part) => attribute(part)?.trim() ?? "");
-        const id = parts.every((part) => part.length > 0) ? readRecordId(parts.join(FUNCTION_READ_JOIN_SEPARATOR)) : null;
-        if (id) ids.push(id);
-      }
+          : key === "discountCode" ? unique((value.cart?.discountCodes ?? []).map(normalizeDiscountCode)).filter((code) => recordId(code) !== null)
+            : key && (typeof key === "string" || "join" in key) ? [recordKeyId(key, facts)].filter((id): id is string => id !== null) : [];
       if (isListRead(read)) {
         // A list read, as the host reads it: one declared index, equality on its leading fields, from the run's clock.
-        const { where = {}, orderBy, direction = "asc", from, limit } = read.list;
+        const list = resolveListRead(read.list, facts);
+        if (!list) {
+          reads[read.as] = [];
+          continue;
+        }
+        const { where, orderBy, direction = "asc", from, limit } = list;
         const type = manifest.objects[read.object]?.fields.find((field) => field.key === orderBy)?.type;
         const at = orderBy && from === "now" ? (type === "integer" ? Date.parse(now) : now) : null;
         const sign = direction === "desc" ? -1 : 1;
@@ -948,7 +960,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           const data = Object.fromEntries(fields.filter((field) => field.key in all).map((field) => [field.key, all[field.key]]));
           return Object.keys(data).length > 0 ? { revision: 0, data: copy(data) } : null;
         };
-        reads[read.as] = isPerLineRead(read)
+        reads[read.as] = isKeyedRead(read)
           ? Object.fromEntries(ids.flatMap((id) => { const record = pick(id); return record ? [[id, record]] : []; }))
           : ids[0] ? pick(ids[0]) : null;
         continue;
@@ -956,19 +968,22 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const hop = functionReadHop(read.key);
       if (hop) {
         const source = given?.[hop.as] ?? reads[hop.as];
-        const id = source && "data" in source ? readRecordId((source as FunctionReadRecord).data[hop.field]) : null;
+        const id = source && "data" in source ? recordId((source as FunctionReadRecord).data[hop.field]) : null;
         reads[read.as] = id ? recordOf(read.object, id) : null;
         if (id) targets[read.as] = { object: read.object, id, revision: null };
-      } else if (isPerLineRead(read)) {
+      } else if (isKeyedRead(read)) {
         reads[read.as] = Object.fromEntries(ids.flatMap((id) => { const record = recordOf(read.object, id); return record ? [[id, record]] : []; }));
+        for (const id of ids) targets[`${read.as}\u0000${id}`] = { object: read.object, id, revision: null, ...(functionReadKey(read) === "discountCode" ? { typedCode: true as const } : {}) };
       } else {
         reads[read.as] = ids[0] ? recordOf(read.object, ids[0]) : null;
-        if (ids[0]) targets[read.as] = { object: read.object, id: ids[0], revision: null };
+        // A record of the order itself (`key: "order"`): created with it, under the id `harness.commit` gives it.
+        if (ids[0] || (read.key === "order" && !facts.orderId)) targets[read.as] = { object: read.object, id: ids[0] ?? null, revision: null };
       }
     }
     const used = given ?? reads;
-    for (const [as, target] of Object.entries(targets)) {
-      const record = used[as] as FunctionReadRecord | null | undefined;
+    for (const [name, target] of Object.entries(targets)) {
+      const [as, key] = name.split("\u0000") as [string, string?];
+      const record = (key === undefined ? used[as] : (used[as] as Record<string, FunctionReadRecord> | undefined)?.[key]) as FunctionReadRecord | null | undefined;
       target.revision = record && typeof record.revision === "number" ? record.revision : null;
     }
     return { reads, targets };
@@ -1086,7 +1101,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const declaration = manifest.functions.find((fn) => fn.point === point);
       if (!declaration) throw new Error(`The manifest declares no ${point} function.`);
       const scoped = withRoles(input);
-      const given = (input as { reads?: FunctionReads }).reads;
+      const given = givenReads(input);
       const timed = { now: functionClock(clock()), language: options.language ?? "en", ...scoped };
       const { reads, targets } = resolveReads(declaration.reads ?? [], timed, given);
       const checked = PLUGIN_FUNCTION_SCHEMAS[point].input.safeParse(given === undefined ? { ...timed, reads } : timed);
@@ -1108,21 +1123,29 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
      * Places the order a `cart.validate` or `checkout.discounts` answer was
      * given for: its `commit` holds are written as the platform writes them
      * with the order, each at the revision the function read, all or nothing
-     * (a discount's only when one of its discounts applied). A record that
+     * (a discount's only when it answered a discount or a claim, and a typed
+     * code's record only with that code's). A record that
      * changed since, or exists where the read found none, refuses the order
      * with `app_offer_changed` and writes nothing: run the function twice on
      * the same records, commit both, and the second loses the last place.
+     * A record of the order itself (`key: "order"`) is created under the
+     * `orderId` you pass: use the same id in the events that follow.
      */
-    commit: async (result: PluginFunctionTestResult<PluginFunctionPoint>): Promise<{ ok: true; written: number } | { ok: false; code: "app_offer_changed" }> => {
+    commit: async (result: PluginFunctionTestResult<PluginFunctionPoint>, order: { orderId?: string } = {}): Promise<{ ok: true; written: number } | { ok: false; code: "app_offer_changed" }> => {
       const entry = commitTargets.get(result);
       if (!entry) throw new Error("harness.commit takes a result harness.fn returned.");
-      const value = result.value as { commit?: Array<{ as: string; record: Record<string, unknown> }>; discounts?: unknown[] } | null;
+      const value = result.value as { commit?: Array<{ as: string; key?: string; record: Record<string, unknown> }>; discounts?: Array<{ code?: string }>; claims?: Array<{ code: string }> } | null;
       const holds = result.ok && value?.commit ? value.commit : [];
-      if (holds.length === 0 || (entry.point === "checkout.discounts" && (value?.discounts?.length ?? 0) === 0)) return { ok: true, written: 0 };
-      const operations = holds.map(({ as, record }) => {
-        const target = entry.targets[as];
-        if (!target) throw new Error(`commit names ${as}, which is not a single-key read that found an id.`);
-        return { op: "put", object: target.object, id: target.id, record, expectedRevision: target.revision };
+      if (holds.length === 0 || (entry.point === "checkout.discounts" && (value?.discounts?.length ?? 0) + (value?.claims?.length ?? 0) === 0)) return { ok: true, written: 0 };
+      const codes = new Set([...value?.discounts ?? [], ...value?.claims ?? []].flatMap(({ code }) => (code ? [normalizeDiscountCode(code)] : [])));
+      const operations = holds.map(({ as, key, record }) => {
+        const name = key === undefined ? as : `${as} ${key}`;
+        const target = entry.targets[key === undefined ? as : `${as}\u0000${key}`];
+        if (!target) throw new Error(`commit names ${name}, which is no record this function's reads named: a read of several needs its key.`);
+        const id = target.id ?? order.orderId;
+        if (!id) throw new Error(`commit writes ${name}, a record of the order itself: name the order, harness.commit(result, { orderId: "order_1" }).`);
+        if (entry.point === "checkout.discounts" && target.typedCode && !codes.has(id)) throw new Error(`commit writes the typed code ${id}, which no discount (\`code\`) or claim of this answer names.`);
+        return { op: "put", object: target.object, id, record, expectedRevision: target.revision };
       });
       try {
         await bridge.objectsWrite(operations as never);
@@ -1145,9 +1168,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (!declared) throw new Error(`The manifest declares no ${target} extension.`);
       // The slot's declared reads come from the harness's records, as the host resolves them, unless the input passes its own.
       const timed = { now: functionClock(clock()), ...withRoles(input) };
-      const given = (input as { reads?: FunctionReads }).reads;
-      const passed = given !== undefined && Object.keys(given).length > 0;
-      const checked = PLUGIN_EXTENSION_SCHEMAS.input.safeParse(passed ? timed : { ...timed, reads: resolveReads(declared.reads ?? [], timed, undefined).reads });
+      const checked = PLUGIN_EXTENSION_SCHEMAS.input.safeParse(givenReads(input) ? timed : { ...timed, reads: resolveReads(declared.reads ?? [], timed, undefined).reads });
       if (!checked.success) {
         const issue = checked.error.issues[0];
         throw new TypeError(`Invalid ${target} extension input at ${issue?.path.join(".") || "(root)"}: ${issue?.message ?? "invalid"}.`);
@@ -1336,7 +1357,7 @@ export async function adminUi(harness: PluginTestHarness, name: string, request:
  * range, …) sends nothing. Otherwise the form's route is called with the
  * dashboard's body (`{ ...action.body, values }`, plus `resource` and `ids`
  * on a resource card: `options.resource`) and its answer read as the
- * dashboard reads it. `options.form` picks a form by its route when the
+ * dashboard reads it, throwing when it cannot. `options.form` picks a form by its route when the
  * document has several.
  */
 export async function submitForm(
@@ -1359,17 +1380,47 @@ export async function submitForm(
   }
   const submission = pluginUiFormSubmission(inputs, drafts, HARNESS_CURRENCY.get(harness) ?? "BDT");
   if (Object.keys(submission.problems).length > 0) return { ...submission, sent: null, run: null, result: {} };
-  const method = form.action.method ?? "POST";
-  const declared = harness.manifest.routes.admin.find((entry) => entry.name === form.action.route);
+  return { ...submission, ...await sendAction(harness, form.action, { values: submission.values }, options.resource) };
+}
+
+/**
+ * Presses one of a document's buttons as the dashboard does: the button with
+ * these words sends its action's body (plus `resource` and `ids` on a
+ * resource card: `options.resource`) to its route, and the answer is read as
+ * `submitForm` reads a form's. A `confirm` counts as confirmed; a disabled
+ * button and one that only opens a page throw, as nothing would be sent.
+ */
+export async function pressAction(
+  harness: PluginTestHarness,
+  document: PluginUiDocument,
+  label: string,
+  options: { resource?: { target: string; id: string } } = {},
+): Promise<PluginActionTestResult> {
+  const buttons = pluginUiNodes(document.root).filter((node): node is Extract<PluginUiNode, { type: "button" }> => node.type === "button");
+  const found = buttons.filter((button) => button.label === label);
+  if (found.length !== 1) throw new Error(`The document has ${found.length === 0 ? "no" : "more than one"} button ${JSON.stringify(label)} (its buttons: ${buttons.map((button) => button.label).join(", ") || "none"}).`);
+  const [button] = found;
+  if (button!.disabled) throw new Error(`The button ${JSON.stringify(label)} is disabled: staff cannot press it.`);
+  if (button!.action.kind !== "route") throw new Error(`The button ${JSON.stringify(label)} sends nothing to your app: its action is ${button!.action.kind}.`);
+  return sendAction(harness, button!.action, {}, options.resource);
+}
+
+/** What the dashboard does with a form's or button's action: its body and the dashboard's own keys to the declared route, the answer read. */
+async function sendAction(
+  harness: PluginTestHarness,
+  action: PluginUiRouteAction,
+  own: Record<string, unknown>,
+  resource: { target: string; id: string } | undefined,
+): Promise<PluginActionTestResult> {
+  const method = action.method ?? "POST";
+  const declared = harness.manifest.routes.admin.find((entry) => entry.name === action.route);
   if (!declared || !(declared.methods as readonly string[]).includes(method)) {
-    throw new Error(`The form sends ${method} to admin route ${form.action.route}, which the manifest does not declare: the dashboard sends nothing.`);
+    throw new Error(`The document sends ${method} to admin route ${action.route}, which the manifest does not declare: the dashboard sends nothing.`);
   }
   // The dashboard's own keys win over anything the app put in `body`.
-  const sent: Record<string, unknown> = {
-    ...(form.action.body ?? {}),
-    values: submission.values,
-    ...(options.resource ? { resource: options.resource.target, ids: [options.resource.id] } : {}),
-  };
-  const run = await harness.route("admin", form.action.route, { method, subpath: form.action.subpath ?? "", body: sent });
-  return { ...submission, sent, run, result: readActionResult((run.value as { body?: unknown } | null)?.body) };
+  const sent = { ...(action.body ?? {}), ...own, ...(resource ? { resource: resource.target, ids: [resource.id] } : {}) };
+  const run = await harness.route("admin", action.route, { method, subpath: action.subpath ?? "", body: sent });
+  const read = readActionResult((run.value as { body?: unknown } | null)?.body);
+  if (!read.ok) throw new Error(`Admin route ${action.route} answered no action result the dashboard can read (ui.result): ${read.issues.map((issue) => `${issue.path}: ${issue.message}`).join("; ")}`);
+  return { sent, run, result: read.result };
 }

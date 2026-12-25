@@ -70,7 +70,7 @@ export function installLazyGlobalUi(loaders: LazyGlobalUiLoaders = LOADERS, opti
 
   if (hasCustomerAuthMirrorCookie()) {
     const resumeAuth = () => void loadAuth(false);
-    if ("requestIdleCallback" in window) {
+    if (typeof window.requestIdleCallback === "function") {
       window.requestIdleCallback(resumeAuth, { timeout: 2500 });
     } else {
       window.setTimeout(resumeAuth, 1);

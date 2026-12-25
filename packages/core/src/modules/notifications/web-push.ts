@@ -13,9 +13,9 @@ import { pushSubscriptions } from "@scalius/database/schema";
 import { staffPermissionSql, type StaffPermissionRequirement } from "@scalius/core/auth/rbac/helpers";
 import { ValidationError } from "@scalius/core/errors";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
-import { providerErrorOf, type PushNotification, type PushSendInput } from "@scalius/shared/plugins/providers";
+import type { PushNotification, PushSend, PushSendInput } from "@scalius/shared/plugins/providers";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
-import { resolveAppProvider, SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
+import { noSender, resolveAppProvider, type AppProviders } from "../../integrations/provider-port";
 import { notificationsDocument } from "./documents";
 import {
   deriveVapidKeys,
@@ -397,48 +397,11 @@ export async function sendWebPushNotification(
   return result;
 }
 
-/** What an app push provider answered (a failure is never thrown). */
-export interface AppPushResult {
-  success: boolean;
-  providerRef?: string;
-  rawStatus?: string;
-  retryable?: boolean;
-  /** The chosen app cannot be asked: it is not installed, off or not set up. */
-  notSetUp?: boolean;
-}
-
-/**
- * One send through an app push provider (the `push` port). A provider that
- * is not ready, or that fails, answers `success: false`; `retryable` only for
- * a transient failure the provider did not act on, or an uncertain one (a
- * timeout: the push may have gone) of a provider that declares
- * `dedupesOnIdempotencyKey` when the push carries a key.
- */
-export async function sendAppPush(appProviders: AppProviders | undefined, providerId: string, input: PushSendInput): Promise<AppPushResult> {
+/** One send through the store's app push provider (the `push` port); not taken, it throws a `ProviderError`. */
+export async function sendAppPush(appProviders: AppProviders | undefined, providerId: string, input: PushSendInput): Promise<PushSend> {
   const choice = await resolveAppProvider(appProviders, "push", providerId);
-  if (!choice.provider) {
-    return choice.unreadableKey
-      ? { success: false, rawStatus: SAVED_KEY_UNREADABLE, retryable: false }
-      : { success: false, rawStatus: choice.issue.slice(0, 300), retryable: false, notSetUp: true };
-  }
-  const provider = choice.provider;
-  try {
-    const answer = await provider.send(input, {});
-    return {
-      success: answer.success,
-      ...(answer.providerRef ? { providerRef: answer.providerRef } : {}),
-      ...(answer.rawStatus ? { rawStatus: answer.rawStatus } : {}),
-      ...(answer.retryable === undefined ? {} : { retryable: answer.retryable }),
-    };
-  } catch (error) {
-    const failure = providerErrorOf(error);
-    return {
-      success: false,
-      rawStatus: (failure?.message ?? "The push provider could not send.").slice(0, 300),
-      retryable: failure?.category === "retryable"
-        && (!failure.uncertain || (provider.dedupesOnIdempotencyKey === true && input.idempotencyKey !== undefined)),
-    };
-  }
+  if (!choice.provider) throw noSender(choice.issue, choice.unreadableKey);
+  return choice.provider.send(input, {});
 }
 
 /**
@@ -454,13 +417,12 @@ export async function sendCustomerPush(
 ): Promise<{ delivered: boolean }> {
   const { pushProvider } = await notificationsDocument.read(db);
   if (isQualifiedProviderId(pushProvider)) {
-    const result = await sendAppPush(appProviders, pushProvider, {
+    return sendAppPush(appProviders, pushProvider, {
       audience: "customer",
       to: [input.customerId],
       notification: input.notification,
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
-    });
-    return { delivered: result.success };
+    }).then(() => ({ delivered: true }), () => ({ delivered: false }));
   }
   const sender = await webPushSender(env);
   if (!sender) return { delivered: false };

@@ -35,6 +35,7 @@ import {
   type StorefrontHandleRef,
 } from "./handles";
 import { isRecord } from "../record";
+import { nameKnownKeys } from "../plugins/unknown-keys";
 
 export const storefrontAppTemplateThemeSchema = z.object({
   tokens: storefrontThemeTokensSchema.optional(),
@@ -273,9 +274,9 @@ function readTemplate(value: unknown, themeVersion: number, lookup: StorefrontHa
   const home = isRecord(pages) ? pages.home : undefined;
   // A block may leave required fields out: each takes the default theme's, then the whole is checked again.
   const candidate: Record<string, unknown> = structuredClone(home === undefined ? parts : { ...parts, sections: home });
-  let parsed = storefrontAppTemplateThemeSchema.safeParse(candidate);
+  let parsed = storefrontAppTemplateThemeSchema.safeParse(candidate, { error: nameKnownKeys });
   for (let round = 0; !parsed.success && round < 16 && fillRequiredBlockFields(candidate, parsed.error.issues); round += 1) {
-    parsed = storefrontAppTemplateThemeSchema.safeParse(candidate);
+    parsed = storefrontAppTemplateThemeSchema.safeParse(candidate, { error: nameKnownKeys });
   }
   if (!parsed.success) return schemaUnfit(parsed.error, "theme");
   const saved = templateSaveIssues(parsed.data, key);

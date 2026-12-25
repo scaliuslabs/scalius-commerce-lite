@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "512092bb-2c41-4e04-a7e2-39e3e09f63b9",
-  "prevId": "48b264e6-3625-474c-8d97-d6ee37422392",
+  "id": "97ceb60b-47d3-45db-ae65-1b870c6136c0",
+  "prevId": "0819686c-13e6-4269-8939-5cf65c9393d1",
   "tables": {
     "account": {
       "name": "account",
@@ -8471,14 +8471,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "opt_out_covers_address": {
-          "name": "opt_out_covers_address",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {
@@ -8956,6 +8948,66 @@
         "marketing_contact_slots_day": {
           "name": "marketing_contact_slots_day",
           "value": "length(\"marketing_contact_slots\".\"day\") = 10"
+        }
+      }
+    },
+    "marketing_opt_outs": {
+      "name": "marketing_opt_outs",
+      "columns": {
+        "contact": {
+          "name": "contact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "marketing_opt_outs_contact_channel_pk": {
+          "columns": [
+            "contact",
+            "channel"
+          ],
+          "name": "marketing_opt_outs_contact_channel_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "marketing_opt_outs_channel_check": {
+          "name": "marketing_opt_outs_channel_check",
+          "value": "\"marketing_opt_outs\".\"channel\" IN ('email', 'sms', 'whatsapp', 'push')"
+        },
+        "marketing_opt_outs_source_check": {
+          "name": "marketing_opt_outs_source_check",
+          "value": "\"marketing_opt_outs\".\"source\" IN ('checkout', 'account', 'newsletter', 'admin', 'import', 'plugin', 'link', 'unsubmitted_checkout')"
+        },
+        "marketing_opt_outs_contact_length": {
+          "name": "marketing_opt_outs_contact_length",
+          "value": "length(\"marketing_opt_outs\".\"contact\") BETWEEN 3 AND 320"
         }
       }
     },
@@ -11386,6 +11438,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'assumed'"
+        },
+        "not_forgiven_minor": {
+          "name": "not_forgiven_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {
@@ -36420,10 +36480,11 @@
           ],
           "isUnique": true
         },
-        "bulk_runs_status_created_idx": {
-          "name": "bulk_runs_status_created_idx",
+        "bulk_runs_due_idx": {
+          "name": "bulk_runs_due_idx",
           "columns": [
             "status",
+            "lease_until",
             "created_at"
           ],
           "isUnique": false
@@ -36436,6 +36497,24 @@
           ],
           "isUnique": false,
           "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
+        },
+        "bulk_runs_app_jobs_idx": {
+          "name": "bulk_runs_app_jobs_idx",
+          "columns": [
+            "created_by",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" = 'app.job'"
+        },
+        "bulk_runs_finished_jobs_idx": {
+          "name": "bulk_runs_finished_jobs_idx",
+          "columns": [
+            "finished_at"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" = 'app.job' AND \"bulk_runs\".\"finished_at\" IS NOT NULL"
         }
       },
       "foreignKeys": {},

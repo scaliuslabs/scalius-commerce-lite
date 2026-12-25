@@ -22,6 +22,7 @@ import {
     readStoreIdentity,
 } from "@scalius/core/modules/notifications";
 import { sendEmail } from "@scalius/core/integrations/email";
+import { sendFailureOf } from "@scalius/core/integrations/provider-port";
 import { getActiveSmsProvider } from "@scalius/core/integrations/sms";
 import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { MARKET_LOCALE_PATTERN } from "@scalius/shared/markets";
@@ -193,13 +194,13 @@ app.openapi(createRoute({
             template: { subject: input.subject, body: input.body },
             origin: c.env.STOREFRONT_URL,
         });
-        const result = await sendEmail({ ...email, to, fromName: store.name ?? undefined }, {
+        const sent = await sendEmail({ ...email, to, fromName: store.name ?? undefined }, {
             db,
             env: c.env as unknown as Record<string, unknown>,
             encryptionKey,
             appProviders: requestAppProviders(c),
         }).catch(() => null);
-        if (!result?.success) {
+        if (!sent) {
             throw new ValidationError("Couldn't send the test email. Check the email sending setup under Sending.");
         }
         return ok(c, { sentTo: to });
@@ -208,14 +209,10 @@ app.openapi(createRoute({
     const provider = await getActiveSmsProvider(db, encryptionKey, requestAppProviders(c));
     if (!provider) throw new ValidationError("Set up SMS under Sending before sending a test.");
     const message = renderSmsTemplate(input.event, language, input.body, sampleVariables(store.name ?? "", language));
-    const result = await provider.send({ to: phone!, text: message }, {})
-        .catch(() => ({ success: false as const, rawStatus: "provider_error" }));
-    if (!result.success) {
-        // Masked: the provider status only, never the number or the message.
-        const status = String(result.rawStatus ?? "unknown").replace(/\+?\d[\d\s().-]{6,}\d/g, "[number]").slice(0, 120);
-        console.warn(`[Notifications] Test SMS via ${provider.id} failed: ${status}`);
+    await provider.send({ to: phone!, text: message }, {}).catch((error: unknown) => {
+        console.warn(`[Notifications] Test SMS via ${provider.id} failed: ${sendFailureOf(error).code}`);
         throw new ValidationError(`${provider.label} didn't accept the test SMS. Check the SMS setup under Sending.`);
-    }
+    });
     return ok(c, { sentTo: `0${phone!.slice(4)}` });
 });
 

@@ -194,7 +194,7 @@ Nothing of the app runs after an install. Install refuses a manifest built for a
 
 ### Activate
 
-A Super Admin reviews the access and activates the app. Required settings must be filled first. The platform then runs pending data updates, then `lifecycle.activate`. Only events after the first activation reach the app.
+A Super Admin reviews the access and activates the app. Required settings must be filled first. The platform then runs pending data updates, then `lifecycle.activate`. The store may still be empty then (no products, no delivery places), and no event tells you when its places are loaded. Only events after the first activation reach the app.
 
 ### Update
 
@@ -304,7 +304,7 @@ The store's capacity sets each app's ceilings. Your manifest's `limits` apply in
 | Messages per minute | 60 | 300 |
 | Running background jobs | 3 | 10 |
 | Jobs waiting for their time, running ones included | 1,000 | 10,000 |
-| Job steps per drain | 3 | 12 |
+| Database calls a drain spends on job steps | 21 | 300 |
 | Held events while not running | 7 days, 2,000 | 30 days, 50,000 |
 
 - A run past the runs-per-minute limit is refused (a route answers 429) and never counts toward stopping the app; the app's log says so at most once an hour.
@@ -359,7 +359,7 @@ Money crosses every app boundary as integer minor units with an ISO 4217 code. A
 
 Declare versioned updates of your own data in `manifest.migrations` and one handler each (`migrations: { "1": async (ctx) => { … } }`).
 
-- Each pending update runs once, in order, before the app's next run after an install or update. Checkout functions do not wait for them.
+- Each pending update runs once, in order, before the app's next run after an install or update. It is one run with a run's [limits](#limits): change more records than fit in a background job it starts. Checkout functions do not wait for updates.
 - A failed update stops the run. A dashboard update then restores the previous version; a bundled app becomes `failed` until fixed.
 - A rollback does not reverse data. Make each update safe to run again, and keep the previous version able to read the result: add first, remove in a later version.
 - Never renumber or remove a declared update.
@@ -414,7 +414,7 @@ if (answer.status === 200) save((await answer.json()).token);
 
 Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app code runs in the dashboard's own page: no HTML, style or JavaScript of yours. Work a page of blocks cannot do is a [full screen](#full-screens).
 
-- **Pages** (10) appear under a navigation group (`apps`, `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
+- **Pages** (10) appear under the navigation group their `placement` names (`apps` (default), `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
 - **Cards** (20) and **actions** (20) appear on a resource's detail page: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return`. An action may be `bulk` (up to 250 ids) or `destructive`.
 - **Widgets** (5) appear on the dashboard home.
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
@@ -431,14 +431,15 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 
 ### Forms
 
-- Inputs belong in a `ui.form(ui.route(name), submitLabel, children)`; the form sends `{ values }` (by input name) to that admin route, which answers `ui.result(...)` (a toast, `errors` by input name, `refresh`, `navigate` or a new `ui`). The dashboard checks what it can first (required, lengths, bounds, formats); check again in your route.
+- Inputs belong in a `ui.form(ui.route(name), submitLabel, children)`; the form sends `{ values }` (by input name) to that admin route, which answers `ui.result(...)` (a toast, `errors` by input name, `refresh`, `navigate` or a new `ui`), or an empty body when there is nothing to say. The dashboard checks what it can first (required, lengths, bounds, formats); check again in your route.
+- A form about one record carries its id in `body`: `ui.route("save", { body: { id, revision } })` arrives as `request.body.id` and `request.body.revision`, beside `adminContext(request).values`. Link from a list to one record of the same page with `ui.to.page("charts", { chart: id })`, read as `request.query.chart`.
 - `ui.multiSelect(name, label, options, { min?, max? })`: ticks for up to 7 options, a searched list with chips beyond. Sends the chosen values in the options' order.
 - `ui.moneyField(name, label, { currency?, value?, min?, max? })`: typed and shown as the dashboard types money (the currency's symbol and decimals, the store's whole-unit rule for its own currency). `value`, `min` (default 0) and `max` are integer minor units of `currency` (default: the store's). Sends `{ amountMinor, currency }` or null.
 - `ui.colorField(name, label, { value? })`: a swatch that opens the system colour picker beside a `#rrggbb` field. Sends `#rrggbb` in lower case, or null.
 - `ui.resourcePicker(name, label, resource, { multiple?, max?, value?, placeholder? })`: products, variants (SKUs), customers, collections, categories or orders found through the dashboard's own search and named by the dashboard, never by your app. Sends the id or null; with `multiple: true` a list of up to `max` ids (at most 50). Staff who may not see that resource see the field read-only.
 - `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.uploads.read`.
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
-- **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing).
+- **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing). `pressAction(harness, document, "Delete")` presses a button the same way.
 
 ### Full screens
 
@@ -538,7 +539,7 @@ A recipient field is a `single_line_text` field of your own object that leads an
 | `no_contact` | The customer has no address on this channel |
 | `quiet_hours` | Marketing only: it is night where the customer is |
 | `limit` | The customer had the week's marketing messages, from every app together, or your app sent its messages of the minute (marketing only: any other message throws `rate_limited`) |
-| `provider_failed` | The provider certainly did not take it |
+| `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
 | `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
 
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
@@ -553,7 +554,7 @@ A recipient field is a `single_line_text` field of your own object that leads an
 
 ## Customer roles
 
-`ctx.customers.roles` (`read_customers`) keeps your app's own roles on a customer: `grant(customerId, role, { ref? })`, `revoke(customerId, role)` and `list(customerId)`.
+`ctx.customers.roles` (`read_customers`) keeps your app's own roles on a customer: `grant(customerId, role, { ref? })`, `revoke(customerId, role)` and `list(customerId)`. The signed-in buyer of an order is its `accountCustomerId` (null for a guest), the id checkout functions see as `cart.customer.id`.
 
 - A role is a lower-case letter, then up to 31 letters, digits, `_` or `-`. `ref` is your own id, 1 to 128 printable characters.
 - At most 10 roles per app and customer (`customer_roles_limit`). A missing or deleted customer is refused (`customers_not_found`).
@@ -651,8 +652,10 @@ With the Sensitive `write_webhooks` scope, an app keeps up to 5 webhook endpoint
 | Event handler throws or times out | Retried on the schedule above; then exhausted and retryable by the merchant |
 | App not running | Events wait (bounded); routes do not answer; jobs fail with `app_inactive` |
 | Checkout function throws, times out, answers invalidly or exceeds its reads | Left out (`onError: "skip"`), or checkout stops with the store's buyer-safe text (`onError: "block"`, four points only) |
+| An admin route answers something the dashboard cannot read | Staff are told: for a button or form also that it may have been done. The reason is in the app's log |
 | Buyer UI extension fails | Omitted; it never blocks checkout |
 | Storefront component or skin fails or is late | Core draws its own unit (or nothing for a section); the page is not cached |
+| An app's page (`/apps/<id>/…`) has a mistake in its `{ page }` or `{ redirect }`, or its route fails | The buyer sees the store's own error page, never JSON |
 | Provider operation fails | Follows the `ProviderError` category: `declined`, `retryable` (with `uncertain`), `misconfigured`. Anything else counts as retryable and uncertain. |
 | Provider settings incomplete or unreadable | That provider is not ready; its siblings keep working |
 | Data update fails | The previous version is restored (bundled: `failed`) |

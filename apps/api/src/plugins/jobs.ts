@@ -29,9 +29,9 @@
 // bulk run. A drain without a Worker runtime (tests, scripts) skips them.
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
-import { APP_JOB_RUN_KIND, bulkRuns } from "@scalius/database/schema";
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, postponeTimedAppJobsStatement, PLUGIN_STAFF_NOTICE_KEPT_MS, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { APP_JOB_RUN_KIND, bulkRuns, systemKv } from "@scalius/database/schema";
+import { and, desc, eq, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, openAppJobsKey, postponeTimedAppJobsStatement, PLUGIN_STAFF_NOTICE_KEPT_MS, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { storeLimits } from "@scalius/shared/capacity";
 import {
   checkPluginJobTime,
@@ -62,6 +62,8 @@ const RETRY_AFTER_SECONDS = 60;
 const LOOK_AGAIN_SECONDS = 5 * 60;
 /** Waits after a minute's limit stopped a step, each twice the last; stopped again after them (an hour), it is a failed attempt. */
 const LIMITED_WAITS = 6;
+/** The longest lease of a job without a set time: the last of those waits. */
+const LONGEST_UNTIMED_LEASE_SECONDS = RETRY_AFTER_SECONDS * 2 ** (LIMITED_WAITS - 1);
 const JOBS_RUNNING_LIMIT = "APP_JOBS_RUNNING_LIMIT";
 const JOBS_OPEN_LIMIT = "APP_JOBS_OPEN_LIMIT";
 const PLUGIN_JOB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,47}$/u;
@@ -107,6 +109,9 @@ function jobResultsOf(row: AppJobRow): StoredJobResults {
     return { sample: [], failures: [], message: null, attempts: 0, limited: 0, dueAt: null };
   }
 }
+
+/** `created_by` of an app's job: its lists read one job's rows by it, newest first. */
+const jobOwner = (pluginId: string, name: string) => `app:${pluginId}:${name}`;
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
 const dueIso = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
@@ -201,13 +206,23 @@ export async function startPluginJob(
   }
   const { runningJobs, waitingJobs } = storeLimits().plugins;
   // A query brings its own brackets into `sql`; a second pair is a statement Turso refuses.
-  const fewerThan = (limit: number, scope?: SQL) => sql`(SELECT count(*) FROM ${
-    db.select({ id: bulkRuns.id }).from(bulkRuns).where(and(openAppJobsCondition(pluginId), scope)).limit(limit)
-  } AS open_jobs) < ${limit}`;
+  const count = (limit: number, ...scope: SQL[]) => sql`(SELECT count(*) FROM ${
+    db.select({ id: bulkRuns.id }).from(bulkRuns).where(and(openAppJobsCondition(pluginId), ...scope)).limit(limit)
+  } AS open_jobs)`;
+  // Only the leases a running job can have: neither read meets the jobs that wait longer, this app's or another's.
+  const untimed = sql`${appJobDueAt} IS NULL`;
+  const running = sql`${count(runningJobs, isNull(bulkRuns.leaseUntil), untimed)}
+    + ${count(runningJobs, lte(bulkRuns.leaseUntil, nowSeconds() + LONGEST_UNTIMED_LEASE_SECONDS), untimed)}`;
+  const openKey = openAppJobsKey(pluginId);
+  const most = sql`CAST(${systemKv.value} AS INTEGER)`;
   try {
     await safeBatch(db, [
-      ...(dueAt === null ? [buildBatchGuard(db, fewerThan(runningJobs, sql`${appJobDueAt} IS NULL`), JOBS_RUNNING_LIMIT)] : []),
-      buildBatchGuard(db, fewerThan(waitingJobs), JOBS_OPEN_LIMIT),
+      ...(dueAt === null ? [buildBatchGuard(db, sql`${running} < ${runningJobs}`, JOBS_RUNNING_LIMIT)] : []),
+      // One more than it may have now (`openAppJobsKey`), counted at the limit; nothing known starts there.
+      db.insert(systemKv).values({ key: openKey, value: String(waitingJobs), expiresAt: null }).onConflictDoNothing(),
+      db.update(systemKv).set({ value: sql`CAST(CASE WHEN ${most} < ${waitingJobs} THEN ${most} ELSE ${count(waitingJobs)} END + 1 AS TEXT)` })
+        .where(eq(systemKv.key, openKey)),
+      buildBatchGuard(db, sql`(SELECT ${most} FROM ${systemKv} WHERE ${systemKv.key} = ${openKey}) <= ${waitingJobs}`, JOBS_OPEN_LIMIT),
       db.insert(bulkRuns).values({
         id,
         kind: APP_JOB_RUN_KIND,
@@ -217,7 +232,7 @@ export async function startPluginJob(
         total: 0,
         results: JSON.stringify({ sample: [], failures: [], message: null, attempts: 0, limited: 0, dueAt } satisfies StoredJobResults),
         leaseUntil: dueAt,
-        createdBy: `app:${pluginId}`,
+        createdBy: jobOwner(pluginId, name),
       }).onConflictDoNothing(),
     ] as never);
   } catch (error) {
@@ -248,8 +263,8 @@ export async function readPluginJob(db: Database, pluginId: string, idInput: unk
   return row ? presentPluginJob(row) : null;
 }
 
-/** The app's jobs (of one job when `name` is given), newest first. */
-export async function listPluginJobs(db: Database, pluginId: string, optionsInput: unknown): Promise<PluginJob[]> {
+/** The app's jobs (of one of its `declared` ones when `name` is given), newest first. */
+export async function listPluginJobs(db: Database, pluginId: string, declared: readonly string[], optionsInput: unknown): Promise<PluginJob[]> {
   if (optionsInput !== undefined && optionsInput !== null && !isRecord(optionsInput)) throw new PluginError("jobs_invalid", "options is { name?, limit? }.");
   const options = (optionsInput ?? {}) as { name?: unknown; limit?: unknown };
   if (options.name !== undefined && (typeof options.name !== "string" || !PLUGIN_JOB_NAME_PATTERN.test(options.name))) {
@@ -259,11 +274,16 @@ export async function listPluginJobs(db: Database, pluginId: string, optionsInpu
   if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 1 || limit > PLUGIN_JOB_LIST_MAX) {
     throw new PluginError("jobs_invalid", `limit is 1 to ${PLUGIN_JOB_LIST_MAX}.`);
   }
-  const rows = await db.select().from(bulkRuns)
-    .where(appJobRowsCondition(pluginId, options.name as string | undefined))
+  const names = options.name === undefined ? declared : [options.name as string];
+  if (names.length === 0) return [];
+  // The newest of each job: one index range each, never a sort of the app's whole history.
+  const lists = await safeBatch(db, names.map((name) => db.select().from(bulkRuns)
+    .where(and(sql`${bulkRuns.kind} = 'app.job'`, eq(bulkRuns.createdBy, jobOwner(pluginId, name))))
     .orderBy(desc(bulkRuns.createdAt), desc(bulkRuns.id))
-    .limit(limit);
-  return rows.map(presentPluginJob);
+    .limit(limit)) as never) as AppJobRow[][];
+  return lists.flat()
+    .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime() || (left.id < right.id ? 1 : -1))
+    .slice(0, limit).map(presentPluginJob);
 }
 
 /**
@@ -365,22 +385,23 @@ function jobRunner(installation: PluginInstallation | null, name: string): Plugi
 }
 
 /**
- * Runs up to `maxSteps` steps of one app job (a drain holds its lease).
+ * Runs up to `maxSteps` steps of one app job, those after the first while
+ * there is `more` room (a drain holds its lease).
  * Returns the job as it stands; the lease is released while it still runs,
  * unless a failed step holds it for its retry.
  */
-export async function advanceAppJob(db: Database, id: string, maxSteps: number, runtime: AppJobRuntime): Promise<AppJobRow | undefined> {
-  let row = await readJob(db, id);
+export async function advanceAppJob(db: Database, job: string | AppJobRow, maxSteps: number, runtime: AppJobRuntime, more: () => boolean = () => true): Promise<AppJobRow | undefined> {
+  let row = typeof job === "string" ? await readJob(db, job) : job;
   let host: PluginHost | null = null;
   let deferred = false;
-  for (let step = 0; row && row.status === "running" && step < maxSteps; step += 1) {
+  for (let step = 0; row && row.status === "running" && step < maxSteps && (step === 0 || more()); step += 1) {
     const stored = jobInputOf(row);
     const runner = jobRunner(await getPluginInstallation(db, stored.pluginId).catch(() => null), stored.name);
     if (typeof runner === "string") {
       if (runner === "app_inactive") await appCannotRun(db, row, stored.pluginId);
       else await failJob(db, row, runner);
       deferred = true;
-      row = await readJob(db, id);
+      row = await readJob(db, row.id);
       break;
     }
     if (!host) {
@@ -431,14 +452,14 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
           await failedAttempt(db, row, "job_step_failed");
           deferred = true;
       }
-      row = await readJob(db, id);
+      row = await readJob(db, row.id);
       break;
     }
     const answer = outcome.value;
     const results = jobResultsOf(row);
     // Compare-and-set on the step read: a cancel, or another drain that
     // committed this step, leaves nothing to write (the job is read again).
-    await db.update(bulkRuns).set({
+    const [committed] = await db.update(bulkRuns).set({
       chunks: sql`${bulkRuns.chunks} + 1`,
       // A committed step is progress: it is no stall.
       stalls: 0,
@@ -448,8 +469,8 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
       ...(answer.at === null ? {} : { leaseUntil: answer.at }),
       ...(answer.done ? { status: "done" as const, finishedAt: sql`unixepoch()`, leaseUntil: null } : {}),
       updatedAt: sql`unixepoch()`,
-    }).where(atStep(row));
-    row = await readJob(db, id);
+    }).where(atStep(row)).returning();
+    row = committed ?? await readJob(db, row.id);
     if (answer.at !== null) {
       // Its lease is the next step's time: a drain takes it then.
       deferred = true;
@@ -457,7 +478,8 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
     }
   }
   if (row?.status === "running" && !deferred) {
-    await db.update(bulkRuns).set(handBack(null)).where(and(eq(bulkRuns.id, row.id), eq(bulkRuns.status, "running")));
+    // Due at once, behind the work that already is.
+    await db.update(bulkRuns).set(handBack(nowSeconds())).where(and(eq(bulkRuns.id, row.id), eq(bulkRuns.status, "running")));
   }
   return row;
 }
@@ -469,8 +491,8 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
  */
 export async function drainAfterJobStart(db: Database, runtime: AppJobRuntime): Promise<void> {
   try {
-    const { drainBulkRuns } = await import("../bulk-runs/engine");
-    await drainBulkRuns(db, storeLimits().background.bulkRunChunksPerDrain, runtime);
+    const { AFTER_RESPONSE_DRAIN_SECONDS, drainBulkRuns } = await import("../bulk-runs/engine");
+    await drainBulkRuns(db, storeLimits().background.bulkRunCallsPerDrain, runtime, AFTER_RESPONSE_DRAIN_SECONDS);
   } catch (error) {
     console.warn("[plugins] job drain failed", { error: error instanceof Error ? error.name : typeof error });
   }

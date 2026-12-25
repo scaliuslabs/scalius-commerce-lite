@@ -36,7 +36,6 @@ const SKIPPED_APP_ENTRIES = new Set(["node_modules", "dist", ".astro", ".wrangle
 // node_modules.
 export const canaryApps = {
   storefront: {
-    // `astro check` is the typecheck step; the bundle is what matters here.
     build: [["scripts/generate-build-id.js"], ["astro", "astro", "build"]],
     probe: {
       path: "src/pages/build-canary-probe.ts",

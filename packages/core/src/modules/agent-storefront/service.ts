@@ -4,8 +4,11 @@ import type { AppProviders } from "../../integrations/provider-port";
 import {
   agentStorefrontContexts,
   agentStorefrontContinuations,
+  agentStorefrontOrderGrants,
+  checkoutAttempts,
   customers,
   customerSessions,
+  orders,
   productVariants,
 } from "@scalius/database/schema";
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -42,11 +45,12 @@ import { buildStorefrontTaxAllocationLineId } from "@scalius/core/modules/tax";
 import { BUILT_IN_PAYMENT_PROVIDERS, getActivePaymentMethods, type PaymentProviders } from "../payments";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
-import { and, eq, gt, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
 import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { nanoid } from "nanoid";
 import { sha256Hex } from "@scalius/shared/hash";
+import type { DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
 import { STOREFRONT_CONTEXT_UNAVAILABLE_CODE } from "@scalius/shared/storefront-context-checkout";
 import {
   addAgentStorefrontCartLine,
@@ -644,6 +648,83 @@ export async function storefrontContextCheckoutState(db: Database, row: ContextR
   };
 }
 
+/** The order a context's cart became, as its own buyer agent may know it (the facts its receipt gives). */
+interface PlacedContextOrder {
+  orderId: string;
+  orderNumber: number | null;
+  status: string;
+  paymentStatus: string;
+  totalAmountMinor: number;
+  currencyCode: string;
+}
+
+/**
+ * The cart a buyer agent names was ordered already: by a call whose answer it
+ * never got, or by the same call before. It carries the order, so nobody
+ * fills the cart again for it.
+ */
+export class StorefrontCartAlreadyOrderedError extends AppError {
+  constructor(order: PlacedContextOrder) {
+    super(
+      409,
+      "cart_already_ordered",
+      `Nothing was ordered now: this cart was ordered already (${order.orderId}).`,
+      { currentOrder: order },
+    );
+    this.name = "StorefrontCartAlreadyOrderedError";
+  }
+}
+
+/**
+ * Refuses a checkout of a cart that is ordered already: it is empty since the
+ * order, or the caller names a revision from before it. Only the order this
+ * context itself placed, while its grant lasts (what opens its receipt too),
+ * so no other buyer's order is ever named. A browser's context has no order
+ * grant: its own checkout page keeps the order.
+ */
+export async function assertContextCartNotOrdered(
+  db: Database,
+  state: StorefrontContextCheckoutState,
+  expectedRevision: number | undefined,
+): Promise<void> {
+  const empty = state.items.length === 0;
+  if (state.owner !== "agent" || (!empty && (expectedRevision === undefined || expectedRevision >= state.row.revision))) return;
+  const placed = await db.select({
+    orderId: orders.id,
+    orderNumber: orders.orderNumber,
+    status: orders.status,
+    paymentStatus: orders.paymentStatus,
+    totalAmountMinor: orders.totalAmountMinor,
+    currencyCode: orders.currencyCode,
+    answer: checkoutAttempts.responsePayload,
+  }).from(agentStorefrontOrderGrants)
+    .innerJoin(orders, eq(orders.id, agentStorefrontOrderGrants.orderId))
+    .leftJoin(checkoutAttempts, eq(checkoutAttempts.orderId, orders.id))
+    .where(and(
+      eq(agentStorefrontOrderGrants.contextId, state.row.id),
+      eq(agentStorefrontOrderGrants.authorityKind, "created"),
+      gt(agentStorefrontOrderGrants.expiresAt, new Date()),
+      isNull(orders.deletedAt),
+    ))
+    .orderBy(desc(agentStorefrontOrderGrants.createdAt), desc(orders.orderNumber))
+    .limit(1)
+    .get();
+  if (!placed) return;
+  const { answer, ...order } = placed;
+  // The order's commit moved the context to this revision: an earlier one names the cart that was ordered.
+  if (!empty && !(expectedRevision! < (contextRevisionOf(answer) ?? 0))) return;
+  throw new StorefrontCartAlreadyOrderedError(order);
+}
+
+function contextRevisionOf(answer: string | null): number | null {
+  try {
+    const revision = (JSON.parse(answer ?? "null") as { contextRevision?: unknown } | null)?.contextRevision;
+    return typeof revision === "number" ? revision : null;
+  } catch {
+    return null;
+  }
+}
+
 type CartMutation =
   | { kind: "add"; variantId: string; quantity: number }
   | { kind: "set"; variantId: string; quantity: number }
@@ -968,8 +1049,9 @@ async function quoteAgentStorefrontDiscount(
   const shippingMinor = projection.delivery?.shippingMinor ?? 0;
   // Only a context bound to a live customer session counts as signed in.
   const signedInCustomerId = await getLiveContextCustomerId(db, row);
-  const quote = await quoteStorefrontDiscount(db, {
+  const priced = (claims: readonly DiscountCodeClaim[]) => quoteStorefrontDiscount(db, {
     codes: code ? [code] : [],
+    claims,
     customerId: signedInCustomerId,
     segmentCustomerId: signedInCustomerId,
     // The cart's currency (its market's); a promotion's shop amounts convert at its rate.
@@ -981,20 +1063,22 @@ async function quoteAgentStorefrontDiscount(
       ...(projection.money.currencyCode !== projection.money.shopCurrencyCode ? { money: projection.money } : {}),
     },
   });
+  let quote = await priced([]);
   const unknownCode = quote.rejectedCodes.some((rejection) => rejection.reason === "not_found");
   if (!code || !unknownCode || !apps.points.has("checkout.discounts")) {
     assertDiscountCodesApplied(quote);
     return quote;
   }
-  const interplay = resolveBundlePromotionInterplay(
+  const withBundles = (priced: typeof quote) => resolveBundlePromotionInterplay(
     projection.items.map((item, position) => ({
       lineId: lines[position]!.id,
       unitPriceMinor: item.unitPriceMinor,
       quantity: item.quantity,
       bundleDiscountMinor: item.bundleDiscountMinor ?? 0,
     })),
-    quote,
+    priced,
   );
+  const interplay = withBundles(quote);
   const preview = await previewStorefrontAppDiscounts(db, {
     apps,
     marketContext: projection.marketContext,
@@ -1018,6 +1102,7 @@ async function quoteAgentStorefrontDiscount(
     platformClasses: platformDiscountClasses(interplay),
     shippingMinor,
     discountCodes: [code],
+    withClaims: async (claims) => withBundles(quote = await priced(claims)),
     channel: "agent",
   });
   const claimed = new Set(preview?.claimedCodes ?? []);

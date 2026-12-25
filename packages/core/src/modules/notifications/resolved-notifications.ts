@@ -49,7 +49,6 @@ import {
   buildDispatchResult,
   compactProviderLogDetail,
   dispatchWithReceipt,
-  emailResultToDeliveryResult,
   maskEmail,
   maskPhone,
   normalizeError,
@@ -218,12 +217,12 @@ export async function sendResolvedNotification(
             store,
             ...renderEmailTemplate(type, language, templates.email[type], variables),
           });
-          return emailResultToDeliveryResult(await sendEmail({
+          return sendEmail({
             ...rendered,
             to: email,
             fromName: store.name ?? undefined,
             idempotencyKey: delivery.receiptKey,
-          }, emailContext));
+          }, emailContext);
         },
       }));
     }
@@ -259,22 +258,21 @@ async function sendResolvedSms(
   try {
     const { getActiveSmsProvider, getSmsProviderReadiness } = await import("../../integrations/sms");
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
-    const providerName = readiness.activeProvider ?? "sms";
-    if (!isReady(readiness)) {
+    const provider = isReady(readiness) ? await getActiveSmsProvider(db, options.encryptionKey, options.appProviders) : null;
+    if (!provider) {
       return notReadyDelivery({
         ...base,
         channel: "sms",
-        provider: providerName,
+        provider: readiness.activeProvider ?? "sms",
         recipient: `sms-setup:${input.subjectId}:${input.notificationType}`,
         recipientMasked: "sms-setup",
         reason: smsNotReadyReason(readiness),
       });
     }
-    const provider = await getActiveSmsProvider(db, options.encryptionKey, options.appProviders);
     const target = {
       ...base,
       channel: "sms" as const,
-      provider: provider?.id ?? providerName,
+      provider: provider.id,
       recipient: phone,
       recipientMasked: maskPhone(phone),
     };
@@ -283,24 +281,8 @@ async function sendResolvedSms(
     return await dispatchWithReceipt({
       ...target,
       redact,
-      send: async (delivery) => {
-        if (!provider) {
-          return { success: false, provider: "sms", providerStatus: "missing_sms_provider", rawResponse: "No active SMS provider configured", retryable: false };
-        }
-        const result = await provider.send({
-          to: phone,
-          text: message,
-          idempotencyKey: createProviderClientReference(delivery),
-        }, {});
-        return {
-          success: result.success,
-          provider: provider.id,
-          providerMessageId: result.providerRef,
-          providerStatus: result.rawStatus,
-          rawResponse: result.rawStatus,
-          retryable: result.retryable,
-        };
-      },
+      // The receipt's reference keys the provider's idempotency, as for every other SMS.
+      send: async (delivery) => provider.send({ to: phone, text: message, idempotencyKey: createProviderClientReference(delivery) }, {}),
     });
   } catch (error: unknown) {
     const detail = redact ? redactSecrets(normalizeError(error), redact) : normalizeError(error);
@@ -383,7 +365,7 @@ export async function sendStaffAlertNotification(
       const blocked = await pausedDelivery(target);
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
-        send: async (delivery) => emailResultToDeliveryResult(await sendEmail({
+        send: async (delivery) => sendEmail({
           ...renderMessageEmail({
             language: store.language,
             store,
@@ -394,7 +376,7 @@ export async function sendStaffAlertNotification(
           to: recipient,
           fromName: store.name ?? undefined,
           idempotencyKey: delivery.receiptKey,
-        }, emailContext)),
+        }, emailContext),
       }));
     }
   }

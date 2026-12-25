@@ -87,7 +87,7 @@ const channelProvider = defineMessagingProvider({
     } else {
       await outbox.put(key, { to: input.to, text: input.text ?? "", channel: input.channel, calls: 1 });
     }
-    return { success: true, providerRef: `wamid.out.${key}` };
+    return { providerRef: `wamid.out.${key}` };
   },
   async verifyWebhook(request) {
     // The channel's subscription check: echo the challenge it sent.

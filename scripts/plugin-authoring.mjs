@@ -125,7 +125,7 @@ function create(id, args) {
   const storefront = flags.has("--storefront");
   const repo = CHECKOUT ? shellPath(CHECKOUT) : undefined;
   const options = standalone
-    ? { standalone, theme, storefront, sdkVersion: version, sdkDependency: vendoredSdkDependency(version), repo, app: shellPath(directory) }
+    ? { standalone, theme, storefront, sdkVersion: version, sdkDependency: vendoredSdkDependency(version), app: shellPath(directory) }
     : { standalone, theme, storefront, app: relative(CHECKOUT, directory) };
   for (const [file, contents] of Object.entries(scaffoldFiles(id, basename(directory), options))) {
     const path = join(directory, file);

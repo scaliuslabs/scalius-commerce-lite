@@ -236,11 +236,9 @@ function leastTriedLast<T extends { lapsed: boolean; attempts: number }>(rows: r
 
 /** Scheduled sweep: retention of settled events and deliveries (no one is waiting on it, so it rides a slice). */
 export async function runScheduledEventRetention(db: Database): Promise<Awaited<ReturnType<typeof pruneEventsAndDeliveries>> & { pluginDeliveries: number }> {
-  const { dropExpiredHeldPluginDeliveries, prunePluginEventDeliveries } = await import("@scalius/core/modules/plugins");
-  // What apps that are off keep stays inside the store's bound (their events are kept while they wait).
-  await dropExpiredHeldPluginDeliveries(db);
+  const { prunePluginEventDeliveries } = await import("@scalius/core/modules/plugins");
   // Plugin deliveries first: they reference events by id (set null on prune).
-  const prunedPluginDeliveries = await prunePluginEventDeliveries(db);
+  const { deleted: prunedPluginDeliveries } = await prunePluginEventDeliveries(db);
   const pruned = await pruneEventsAndDeliveries(db);
   return { ...pruned, pluginDeliveries: prunedPluginDeliveries };
 }

@@ -154,7 +154,7 @@ function parseConfig(value: string): unknown {
  */
 export function promotionCandidateRecord(
     parent: typeof promotions.$inferSelect,
-    codeRows: Array<typeof promotionCodes.$inferSelect>,
+    codeRows: ReadonlyArray<Pick<typeof promotionCodes.$inferSelect, "normalizedCode" | "isActive">>,
     conditionRows: Array<typeof promotionConditions.$inferSelect>,
     effectRows: Array<typeof promotionEffects.$inferSelect>,
     segmentRows: ReadonlyArray<{ segmentId: string }> = [],

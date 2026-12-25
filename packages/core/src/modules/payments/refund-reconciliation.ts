@@ -31,7 +31,7 @@ import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { EXTERNAL_REFUND_REASON } from "@scalius/shared/refund-reasons";
 import { webhookEventMove } from "./webhook-events";
 import { lateReturnDueAgain, setAsideRowSql } from "./late-mark";
-import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql } from "./payment-state";
+import { deriveOrderPaymentState, ledgerTotalsCondition, notForgivenOf, paymentLedgerTotalsSql } from "./payment-state";
 import { canOperateExistingPayments, type GatewayProviderRefund, type GatewayRefundProbe } from "./gateways/port";
 import { finalizeAcceptedRefundAttemptIds, isInternalRefundProviderStatus, refundNotificationOutboxId } from "./refund-service";
 import {
@@ -673,6 +673,19 @@ async function insertExternalRefundAttempt(
     sourceRef: params.refund.sourceRef,
   });
 
+  const order = await db.select({
+    totalAmountMinor: orders.totalAmountMinor,
+    paidAmountMinor: orders.paidAmountMinor,
+    disputedMinor: orders.disputedMinor,
+    paymentStatus: orders.paymentStatus,
+    paymentTermsDays: orders.paymentTermsDays,
+    ...paymentLedgerTotalsSql(params.sourcePayment.orderId),
+  }).from(orders).where(eq(orders.id, params.sourcePayment.orderId)).get();
+  // A refund of money set aside is none of the order's: the mark on its payment leaves both out.
+  const notForgivenMinor = order
+    ? notForgivenOf({ amountMinor: params.amountMinor, totalAmountMinor: order.totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger: order, namesGoods: false, goodwill: false })
+    : 0;
+
   try {
     await db.batch([
       // A refund of the order that started since the checks owns its capacity: import it later.
@@ -689,6 +702,7 @@ async function insertExternalRefundAttempt(
         paymentMethod: provider,
         paymentType: "refund",
         status: PaymentRecordStatus.PENDING,
+        notForgivenMinor,
         metadata,
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
@@ -1073,22 +1087,28 @@ const REOPEN_SINGLE_FLIGHT = "refund_reopen_single_flight";
 
 /** The order's money once one refund row goes back to `pending` or `failed`, and the guard its batch holds. */
 async function readMoneyWithout(db: Database, attempt: { id: string; orderId: string; refundPaymentId: string; sourcePaymentId: string }) {
+  const refundRow = (column: typeof orderPayments.amountMinor | typeof orderPayments.notForgivenMinor) => sql<number | null>`(SELECT ${column} FROM ${orderPayments}
+      WHERE ${orderPayments.id} = ${attempt.refundPaymentId} AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED} AND NOT ${setAsideRowSql()})`;
   const order = await db.select({
     totalAmountMinor: orders.totalAmountMinor,
     paymentTermsDays: orders.paymentTermsDays,
     version: orders.version,
     ...paymentLedgerTotalsSql(attempt.orderId),
     // Money set aside is no part of the order's totals, nor is its refund.
-    refundRowMinor: sql<number | null>`(SELECT ${orderPayments.amountMinor} FROM ${orderPayments}
-      WHERE ${orderPayments.id} = ${attempt.refundPaymentId} AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED} AND NOT ${setAsideRowSql()})`,
+    refundRowMinor: refundRow(orderPayments.amountMinor),
+    refundRowNotForgivenMinor: refundRow(orderPayments.notForgivenMinor),
     sourceMetadata: sql<string | null>`(SELECT ${orderPayments.metadata} FROM ${orderPayments} WHERE ${orderPayments.id} = ${attempt.sourcePaymentId})`,
   }).from(orders).where(eq(orders.id, attempt.orderId)).get();
   if (!order) return null;
-  const totals = { receivedMinor: Number(order.receivedMinor), returnedMinor: Number(order.returnedMinor), withdrawnMinor: Number(order.withdrawnMinor) };
+  const totals = { receivedMinor: Number(order.receivedMinor), returnedMinor: Number(order.returnedMinor), notForgivenMinor: Number(order.notForgivenMinor), withdrawnMinor: Number(order.withdrawnMinor) };
   const money = deriveOrderPaymentState({
     totalAmountMinor: order.totalAmountMinor,
     deferred: order.paymentTermsDays !== null,
-    ledger: { ...totals, returnedMinor: totals.returnedMinor - Number(order.refundRowMinor ?? 0) },
+    ledger: {
+      ...totals,
+      returnedMinor: totals.returnedMinor - Number(order.refundRowMinor ?? 0),
+      notForgivenMinor: totals.notForgivenMinor - Number(order.refundRowNotForgivenMinor ?? 0),
+    },
   });
   const lateAgain = lateReturnDueAgain(order.sourceMetadata);
   return {
