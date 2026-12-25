@@ -17,7 +17,7 @@ import { trimTrailingCharacter } from "@scalius/plugin-sdk";
 // A step makes at most STEP_CALLS platform calls in all: its reads of
 // Pathao (which share the app's 60-a-minute outbound limit), the place
 // imports and the progress it saves, inside the 50 platform calls one run
-// may make on the Free plan, with room for the route or cron that runs it.
+// may make on small capacity, with room for the route or cron that runs it.
 // It stops while it can still import and save what it read, so a step never
 // loses its progress to the limit. A limit or network failure stops the step
 // and keeps the progress; the job continues it. Logs carry counts and HTTP
@@ -252,13 +252,13 @@ export async function buildPathaoPlaceDataset(
 const KV_KEY = "pathao-refresh";
 /**
  * Platform calls per step (Pathao reads with the token, place imports, saves):
- * within a Free run's 50 with room for the route or cron around it, and
+ * within a small capacity run's 50 with room for the route or cron around it, and
  * under the app's 60-a-minute outbound limit.
  */
 export const STEP_CALLS = 44;
 /**
  * And starts no Pathao read after this long, each read waiting at most
- * PATHAO_READ_TIMEOUT_MS: a step ends inside the Free plan's 10 s a run
+ * PATHAO_READ_TIMEOUT_MS: a step ends inside small capacity's 10 s a run
  * however slow Pathao answers (the next one continues where it stopped).
  */
 export const STEP_BUDGET_MS = 3_000;

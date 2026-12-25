@@ -8,12 +8,9 @@
     "global_fetch_strictly_public",
     "disable_nodejs_process_v2"
   ],
-  // No `limits`: this is the Free config (Workers Free has a fixed 10 ms CPU
-  // limit and rejects limits.cpu_ms). A Paid deploy (`pnpm run deploy --plan
-  // paid`, scripts/plan.mjs) generates a config beside this one that adds
-  // limits.cpu_ms 30000 and the plan constant
-  // from packages/shared/src/plan-limits.ts. `pnpm check:env` keeps this file
-  // at the Free profile.
+  // The small capacity's config: no `limits` (a small account refuses limits.cpu_ms). A deploy with
+  // `--capacity standard` generates one beside it with the CPU limit, the capacity and the Worker
+  // Loader (scripts/capacity.mjs); `pnpm check:env` keeps this file small.
   // Run the API's fetch handler next to its D1 primary instead of next to the
   // visitor. Every storefront page render is one service-binding call here,
   // and a render's D1 queries come in several dependent waves: from a far
@@ -81,7 +78,7 @@
     }
   },
   // The realtime hub: one SQLite-backed Durable Object per store (Workers
-  // Free and Paid) that fans change notices, presence and save notices out to
+  // small and standard capacity) that fans change notices, presence and save notices out to
   // staff dashboards over hibernatable WebSockets. It stores nothing; the
   // relational database stays the authority (docs/platform/REALTIME.md).
   "durable_objects": {
@@ -153,7 +150,7 @@
   // call the tool, operation id, risk, outcome, surface, grant kind and store
   // host, plus total and phase-group milliseconds and result bytes. Never
   // arguments, responses, record ids or tokens. Workers Analytics Engine is on
-  // Workers Free and Paid; the dataset is created on the first write. The code
+  // small and standard capacity; the dataset is created on the first write. The code
   // writes nothing when the binding is absent (local config, tests).
   "analytics_engine_datasets": [
     {

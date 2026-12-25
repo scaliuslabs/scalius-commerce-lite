@@ -1,10 +1,10 @@
 // How the storefront runs an app's storefront module (packages/plugin-sdk/docs/storefront.md):
 //
-// - bundled apps (every plan): the module `pnpm plugin` compiled into this
+// - built-in apps (every host): the module `pnpm plugin` compiled into this
 //   Worker (extensions/bundled.gen.ts), called in process with a structured
 //   clone of the batch. The input shape matches the isolate protocol,
 //   but bundled code is trusted host code, not isolated execution;
-// - uploaded and registry apps (Workers Paid, `LOADER`): the module runs in
+// - added apps (live installs, `LOADER`): the module runs in
 //   its own Dynamic Worker, kept warm by `<plugin id>:<release>`, with no
 //   bindings and no network. Its code is read once per isolate from the API,
 //   verified against the release's sealed digest there, and kept in the Cache API.
@@ -97,7 +97,7 @@ export async function runStorefrontModule(
     return structuredClone(reply);
   }
   const loader = runtime.env.LOADER;
-  if (!loader) throw new ExtensionUnavailableError("an uploaded app needs the storefront's Worker Loader (Workers Paid with the app sandbox on)");
+  if (!loader) throw new ExtensionUnavailableError("an added app needs the storefront's Worker Loader (docs/HOSTING.md, live installs)");
   const isolate = loader.get(storefrontIsolateId(extension.pluginId, extension.release), async () => {
     const file = await readExtensionFile(runtime.env, runtime.store ?? "", extension.pluginId, extension.release, STOREFRONT_MODULE_FILE);
     if (!file) throw new ExtensionUnavailableError("its storefront module could not be read from the API");

@@ -1,7 +1,7 @@
 /**
  * Test-only: D1's own rows-read accounting for a seeded store.
  *
- * The Free meter (free-plan-meter.ts) estimates rows read from the plans'
+ * The small capacity meter (capacity-meter.ts) estimates rows read from the plans'
  * `SCAN` steps, so an index range walk (`SEARCH ... (created_at<?)`) reads
  * nothing in it. Here a store seeded in node:sqlite is copied into a
  * Miniflare D1 database (workerd's SQLite, the engine D1 bills with) and a
@@ -177,7 +177,7 @@ const HISTORY_ORDERS_PER_DAY = 100;
 
 /**
  * A steady-state store's history in a migrated database that already holds
- * the budget catalogue (free-plan-seed.ts `seedCatalog`): `orders` orders at
+ * the budget catalogue (capacity-seed.ts `seedCatalog`): `orders` orders at
  * HISTORY_ORDERS_PER_DAY ending `now` (two lines each, a reservation and a
  * deduction per line), about 96% delivered and 3% cancelled, the newest 30
  * still open; the analytics facts their triggers build, every finished day
