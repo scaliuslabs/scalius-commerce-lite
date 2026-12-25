@@ -55,6 +55,11 @@ function fxm(ref: string): string {
   return `(cast(${ref}.fx_rate as double precision) * (case ${ref}.fx_shift ${[4, 3, 2, 1, 0, -1, -2, -3].map((shift) => `when ${shift} then ${factor(shift)}`).join(" ")} end))`;
 }
 
+/** The shop-currency multiplier of a fact; null when the order was sold in the shop currency. */
+export function factFxMultiplierSql(f: string): string {
+  return fxm(f);
+}
+
 /** `expr` (order-currency minor units) in shop-currency minor units, for a row with fx_rate and fx_shift. */
 function shop(expr: string, ref: string): string {
   return `(case when ${ref}.fx_shift is null then (${expr}) else cast(round((${expr}) * ${fxm(ref)}, 0) as bigint) end)`;
@@ -175,16 +180,40 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
   };
 }
 
+/** The returned goods of a fact, line by line: its `returns` less what was given back beside them. */
+export function factItemReturnsSql(f: string): string {
+  return `(case when ${f}.reversed = 1 then ${f}.line_rev_returns else ${f}.line_returns end)`;
+}
+
+/** An order's total sales: net sales plus shipping plus taxes. */
+export function factTotalSalesSql(f: string): string {
+  const measure = analyticsFactMeasureSql(f);
+  return `(${measure.gross} - ${measure.disc} - ${measure.returns} + ${measure.shipping} + ${measure.taxes})`;
+}
+
 /** The measure expressions of `f` in ANALYTICS_MEASURES order, for a positional union with bucket columns. */
 export function analyticsFactMeasures(f: string): string {
   const measures = analyticsFactMeasureSql(f);
   return ANALYTICS_MEASURES.map((name) => `${measures[name]} as ${name}`).join(", ");
 }
 
+/**
+ * What names a fact's delivery zone: its shipping method, or for an order that
+ * ships with no rate (the order desk, Facebook) the places of its address as
+ * `area|zone|city`, read from the order. Readers turn either into the zone as
+ * it stands then. A sealed day keeps it as its delivery buckets' `key2`, so
+ * only days not sealed yet read the orders behind their facts.
+ */
+export function factDeliveryKeySql(f: string): string {
+  return `(case when ${f}.shipping_method_id is not null then ${f}.shipping_method_id
+    when ${f}.requires_shipping = 0 or ${f}.shipping_method_kind = 'pickup' then ''
+    else (select coalesce(o.area, '') || '|' || coalesce(o.zone, '') || '|' || coalesce(o.city, '') from orders o where o.id = ${f}.order_id) end)`;
+}
+
 /** Bucket-shaped rows of facts: dimension columns and signed measures. */
 function factContributions(f: string, sign: 1 | -1, tail: string): string {
   const measures = analyticsFactMeasureSql(f);
-  return `select ${DIMENSIONS.map((c) => `${f}.${c} as ${c}`).join(", ")}, ${ANALYTICS_MEASURES.map((c) => `${sign === 1 ? "" : "-1 * "}${measures[c]} as ${c}`).join(", ")} ${tail}`;
+  return `select ${DIMENSIONS.map((c) => `${f}.${c} as ${c}`).join(", ")}, ${factDeliveryKeySql(f)} as delivery_key, ${ANALYTICS_MEASURES.map((c) => `${sign === 1 ? "" : "-1 * "}${measures[c]} as ${c}`).join(", ")} ${tail}`;
 }
 
 /** Floor to a UTC bucket, including fractional seconds before the Unix epoch. */
@@ -202,7 +231,7 @@ function bucketStart(column: string, grain: number): string {
 const BUCKET_DIMENSIONS = [
   ["total", "''", "''"], ["channel", "f.channel", "coalesce(f.channel_source, '')"],
   ["payment", "f.payment_method", "''"], ["city", "coalesce(f.city_name, '')", "''"],
-  ["delivery", "case when f.requires_shipping = 0 then 'none' when f.shipping_method_kind = 'pickup' then 'pickup' when f.shipping_method_id is null then 'unknown' else 'method' end", "coalesce(f.shipping_method_id, '')"],
+  ["delivery", "case when f.requires_shipping = 0 then 'none' when f.shipping_method_kind = 'pickup' then 'pickup' when f.shipping_method_id is null then 'unknown' else 'method' end", "f.delivery_key"],
   ["location", "case when f.fulfillment_location_id is null then 'default' else 'id' end", "coalesce(f.fulfillment_location_id, '')"],
 ] as const;
 
@@ -356,9 +385,10 @@ const changed = (columns: readonly string[]) => columns.map((c) => `OLD.${c} IS 
 const counted = (returnId: string) => `EXISTS (SELECT 1 FROM order_returns r WHERE r.id = ${returnId} AND r.status IN (${COUNTED}))`;
 const SIGNS = "(select 1 as sign union all select -1 as sign) as x";
 
-/** The maintenance triggers of the projection (migration 0146). */
+/** The maintenance triggers of the projection (migration 0146; `analytics_orders_update` again since, to follow the address). */
 export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
-  const orderColumns = ["created_at", "deleted_at", "status", "shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax", "shipping_amount_minor", "discount_amount_minor", "tax_amount_minor", "customer_id", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id"];
+  // A moved address changes no fact column, but the zone its day's buckets name: the write unseals the day.
+  const orderColumns = ["created_at", "deleted_at", "status", "shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax", "shipping_amount_minor", "discount_amount_minor", "tax_amount_minor", "customer_id", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "area", "zone", "city"];
   const fxColumns = ["shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax"];
   const upsertOrder = `insert into analytics_order_facts (${ORDER_COLUMNS.join(", ")})
     select * from (${orderState("NEW")}) as o where 1 = 1
