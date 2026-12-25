@@ -48,6 +48,9 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
   "dashboard.orders.refund": declared(async () => (await import("../openapi/operation-registry/operations/refunds")).ORDER_REFUND),
   "dashboard.resources.refunds.create": declared(async () => (await import("../openapi/operation-registry/operations/refunds")).APP_REFUND),
   "dashboard.resources.payments.create": declared(async () => (await import("../openapi/operation-registry/operations/payments")).RECORD_PAYMENT),
+  "dashboard.orders.payment_link_send": async (c, _db, { param, json }) => {
+    await (await import("../routes/admin/orders/payment-link")).preparePaymentLink(c, param.id, json.via);
+  },
   "dashboard.gift_cards.adjust": declared(async () => (await import("../openapi/operation-registry/operations/gift-cards")).GIFT_CARD_ADJUST),
   "dashboard.orders.cod_update": async (_c, db, { param, json }) => {
     const { prepareCodAction } = await import("@scalius/core/modules/fulfilment");
