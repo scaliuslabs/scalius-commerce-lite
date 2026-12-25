@@ -354,9 +354,12 @@ export function ScannerApp({ token }: ScannerAppProps) {
   );
 
   // ---- Flash management ----
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const showFlash = useCallback((state: FlashState) => {
+    // Each scan shows for its own half second, never cut short by the one before.
+    clearTimeout(flashTimer.current);
     setFlash(state);
-    setTimeout(() => setFlash(null), 500);
+    flashTimer.current = setTimeout(() => setFlash(null), 500);
   }, []);
 
   // ---- Receive mode (purchase orders and transfers) ----
