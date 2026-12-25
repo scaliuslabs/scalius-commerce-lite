@@ -610,8 +610,10 @@ export async function updateCustomer(
     const exemptionId = data.taxExemptionId !== undefined ? data.taxExemptionId?.trim() || null : existing.taxExemptionId ?? null;
     const tax = { taxExempt, taxExemptionId: taxExempt ? exemptionId : null };
     const taxUnchanged = tax.taxExempt === (existing.taxExempt === true) && tax.taxExemptionId === (existing.taxExemptionId ?? null);
+    if (data.phoneConfirmed && historyActor(actorId) === "app") throw new ValidationError("Only staff can confirm that a number is this customer's.", { field: "phoneConfirmed" });
+    const confirmsPhone = data.phoneConfirmed === true && existing.phoneUnconfirmed;
     // A save that changes nothing writes nothing: no bumped timestamp, no empty "Updated" entry.
-    if (taxUnchanged && (Object.keys(next) as Array<keyof typeof next>).every((key) => (next[key] ?? null) === (existing[key] ?? null))) return;
+    if (!confirmsPhone && taxUnchanged && (Object.keys(next) as Array<keyof typeof next>).every((key) => (next[key] ?? null) === (existing[key] ?? null))) return;
 
     // An ordinary edit never touches how a buyer signs in: a sign-in contact (a proven one, or
     // the live recovery contact of a reset) is refused (only a sign-in reset changes it,
@@ -637,6 +639,8 @@ export async function updateCustomer(
     // Only the fields the caller sent: a field another writer changed since the read keeps its value.
     const fields = {
         ...(data.name != null ? { name: data.name } : {}),
+        // Staff looked at the number: they say it is right, or typed another.
+        ...(confirmsPhone || phoneMoved ? { phoneUnconfirmed: false } : {}),
         ...(data.taxExempt !== undefined || data.taxExemptionId !== undefined ? tax : {}),
         // Naming a checkout guest record in the dashboard makes it the merchant's customer.
         ...(!existing.accountClaimedAt && next.name !== existing.name ? { origin: "merchant" as const } : {}),

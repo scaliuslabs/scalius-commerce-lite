@@ -21,6 +21,12 @@ export const customers = sqliteTable("customers", {
      */
     phone: contactPhone("phone").notNull(),
     /**
+     * The number may be somebody else's (migration 0245: a foreign number once
+     * read as a Bangladeshi one). Until staff confirm or change it, proving it
+     * joins this record to no account (`joiningRecords`).
+     */
+    phoneUnconfirmed: integer("phone_unconfirmed", { mode: "boolean" }).notNull().default(false),
+    /**
      * The buyer's WhatsApp number (E.164) when it is not their phone (null:
      * the phone), as an order's `customer_whatsapp` (migration 0225). A
      * contact, never a sign-in identity; the buyer edits it on their profile.

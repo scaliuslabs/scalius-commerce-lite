@@ -210,14 +210,17 @@ export function buildVerifiedContactOrderLink(
     const mergingGuestIds = sql`SELECT "merging_guest"."id" FROM ${orders} CROSS JOIN "customers" AS "merging_guest"
         WHERE ${joins} AND "merging_guest"."id" = ${orders.customerId}
           AND "merging_guest"."account_claimed_at" IS NULL AND "merging_guest"."deleted_at" IS NULL
+          AND "merging_guest"."phone_unconfirmed" = 0
           AND ("merging_guest"."origin" <> 'merchant' OR ${keyedByProvenContact(sql.raw('"merging_guest"'), input)})
           AND NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.customerId} = "merging_guest"."id" AND CASE WHEN (${joins}) THEN 0 ELSE 1 END = 1)
         UNION ${joiningRecords(input, joins)}`;
 
-    // All of these read the orders before the last statement moves them.
+    // One statement decides what merges and retires it; what the store knows about those records
+    // then follows them. The orders move last: the statements before read where they were.
+    const at = Math.floor(Date.now() / 1000);
+    const retiredIds = sql`SELECT "retired"."id" FROM "customers" AS "retired"
+        WHERE "retired"."merged_into_customer_id" = ${input.customerId} AND +"retired"."deleted_at" = ${at}`;
     return [
-        ...carryMergedGuestFacts(db, input.customerId, mergingGuestIds),
-        ...carryMergedGuestValue(db, input, mergingGuestIds),
         movedOrderHistory(db, {
             changeType: "order_moved_out",
             owner: customers,
@@ -238,10 +241,12 @@ export function buildVerifiedContactOrderLink(
         }),
         // Guest records whose every order is about to join the account.
         db.update(customers)
-            .set({ deletedAt: sql`unixepoch()`, mergedIntoCustomerId: input.customerId, updatedAt: sql`unixepoch()` })
+            .set({ deletedAt: sql`${at}`, mergedIntoCustomerId: input.customerId, updatedAt: sql`unixepoch()` })
             // Keep a target-row guard for PostgreSQL's concurrent-update recheck without
             // inviting SQLite to scan the deleted_at index instead of these IDs.
             .where(sql`${customers.id} IN (${mergingGuestIds}) AND COALESCE(${customers.accountClaimedAt}, ${customers.deletedAt}) IS NULL`),
+        ...carryMergedGuestFacts(db, input.customerId, retiredIds),
+        ...carryMergedGuestValue(db, input, retiredIds),
         // Its order statistics (segments read them) follow the orders, by trigger.
         db.update(orders)
             .set({ customerId: input.customerId, accountOwnerCustomerId: input.customerId })
@@ -257,7 +262,9 @@ export function buildVerifiedContactOrderLink(
 function joiningContactOrders(input: { email?: string | null; phone?: string | null }) {
     const phone = phoneOrNull(input.phone);
     const email = normalizeContactEmail(input.email);
-    const phoneMatch = phone ? sql`${orders.customerPhone} = ${phone}` : null;
+    // An order abroad under a record whose number staff have not confirmed may be somebody else's: the phone alone brings it to nobody.
+    const phoneMatch = phone ? sql`(${orders.customerPhone} = ${phone} AND NOT (coalesce(${orders.shippingCountryCode}, 'BD') <> 'BD'
+        AND EXISTS (SELECT 1 FROM "customers" AS "unconfirmed" WHERE "unconfirmed"."id" = ${orders.customerId} AND "unconfirmed"."phone_unconfirmed" = 1)))` : null;
     const emailMatch = email ? sql`lower(trim(${orders.customerEmail})) = ${email}` : null;
     const contactMatch = [phoneMatch, emailMatch].filter((match): match is SQL => match !== null);
     if (contactMatch.length === 0) return null;
@@ -270,13 +277,14 @@ function joiningContactOrders(input: { email?: string | null; phone?: string | n
     return { joins, phoneMatch };
 }
 
-/** The records keyed by a proven contact (`guestRecordForContact`) that no order would stay behind in. */
+/** The records keyed by a proven contact (`guestRecordForContact`), their number confirmed, that no order would stay behind in. */
 function joiningRecords(input: { email?: string | null; phone?: string | null }, joins: SQL): SQL {
     const keys = [
         ...(phoneOrNull(input.phone) ? [guestRecordForContact({ phone: input.phone! })] : []),
         ...(normalizeContactEmail(input.email) ? [guestRecordForContact({ phone: null, email: input.email })] : []),
     ];
     return sql.join(keys.map((key) => sql`SELECT ${customers.id} FROM ${customers} WHERE ${key}
+        AND ${customers.phoneUnconfirmed} = 0
         AND NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.customerId} = ${customers.id} AND CASE WHEN (${joins}) THEN 0 ELSE 1 END = 1)`), sql` UNION ALL `);
 }
 
@@ -300,15 +308,15 @@ const account = alias(customers, "account");
  * consent event moves to the account, so the audit trail stays whole. A moved
  * consent row keeps its state and address (no new event, no outbox fact), and
  * reads compare its address with the account's as for any customer.
- * Statements for the merge batch, before the guest record is retired.
+ * Statements for the merge batch, after the record is retired.
  */
-function carryMergedGuestFacts(db: Database, accountId: string, mergingGuestIds: SQL) {
+function carryMergedGuestFacts(db: Database, accountId: string, retiredIds: SQL) {
     return [
         db.insert(customerTagLinks).select(db.select({
             customerId: sql<string>`${accountId}`.as("customer_id"),
             tag: customerTagLinks.tag,
             createdAt: customerTagLinks.createdAt,
-        }).from(customerTagLinks).where(sql`${customerTagLinks.customerId} IN (${mergingGuestIds})`)).onConflictDoNothing(),
+        }).from(customerTagLinks).where(sql`${customerTagLinks.customerId} IN (${retiredIds})`)).onConflictDoNothing(),
         db.insert(customFieldValues).select(db.select({
             definitionId: customFieldValues.definitionId,
             ownerType: customFieldValues.ownerType,
@@ -317,24 +325,24 @@ function carryMergedGuestFacts(db: Database, accountId: string, mergingGuestIds:
             updatedAt: customFieldValues.updatedAt,
         }).from(customFieldValues).where(and(
             eq(customFieldValues.ownerType, "customer"),
-            sql`${customFieldValues.ownerId} IN (${mergingGuestIds})`,
+            sql`${customFieldValues.ownerId} IN (${retiredIds})`,
         ))).onConflictDoNothing(),
         db.update(customerMarketingConsentEvents)
             .set({ customerId: accountId })
-            .where(sql`${customerMarketingConsentEvents.customerId} IN (${mergingGuestIds})`),
+            .where(sql`${customerMarketingConsentEvents.customerId} IN (${retiredIds})`),
         // The account's consent gives way to a guest record's newer one...
         db.delete(customerMarketingConsents).where(and(
             eq(customerMarketingConsents.customerId, accountId),
             sql`EXISTS (SELECT 1 FROM "customer_marketing_consents" AS "guest_consent"
-                WHERE "guest_consent"."customer_id" IN (${mergingGuestIds})
+                WHERE "guest_consent"."customer_id" IN (${retiredIds})
                   AND "guest_consent"."channel" = ${customerMarketingConsents.channel}
                   AND "guest_consent"."updated_at" > ${customerMarketingConsents.updatedAt})`,
         )),
         // ...and the newest guest consent of each channel the account has none for moves to it.
         db.update(customerMarketingConsents).set({ customerId: accountId }).where(and(
-            sql`${customerMarketingConsents.customerId} IN (${mergingGuestIds})`,
+            sql`${customerMarketingConsents.customerId} IN (${retiredIds})`,
             sql`${customerMarketingConsents.customerId} = (SELECT "guest_consent"."customer_id" FROM "customer_marketing_consents" AS "guest_consent"
-                WHERE "guest_consent"."customer_id" IN (${mergingGuestIds})
+                WHERE "guest_consent"."customer_id" IN (${retiredIds})
                   AND "guest_consent"."channel" = ${customerMarketingConsents.channel}
                 ORDER BY "guest_consent"."updated_at" DESC, "guest_consent"."customer_id" DESC LIMIT 1)`,
             sql`NOT EXISTS (SELECT 1 FROM "customer_marketing_consents" AS "account_consent"
@@ -365,9 +373,9 @@ function keyedByProvenContact(alias: SQL, input: { email?: string | null; phone?
  * and the addresses of a record staff made or imported (a guest record's came
  * with an order anyone could place).
  */
-function carryMergedGuestValue(db: Database, input: { customerId: string; email?: string | null; phone?: string | null }, mergingGuestIds: SQL) {
+function carryMergedGuestValue(db: Database, input: { customerId: string; email?: string | null; phone?: string | null }, retiredIds: SQL) {
     const proven = (columns: SQL, also: SQL = sql``) => sql`SELECT ${columns} FROM "customers" AS "keyed_guest"
-        WHERE "keyed_guest"."id" IN (${mergingGuestIds}) AND ${keyedByProvenContact(sql.raw('"keyed_guest"'), input)} ${also}`;
+        WHERE "keyed_guest"."id" IN (${retiredIds}) AND ${keyedByProvenContact(sql.raw('"keyed_guest"'), input)} ${also}`;
     const exempt = sql`AND "keyed_guest"."tax_exempt" = 1`;
     const staffMade = proven(sql`"keyed_guest"."id"`, sql`AND "keyed_guest"."origin" = 'merchant'`);
     // The account's own default stays; without one, the first of the arriving defaults is it.

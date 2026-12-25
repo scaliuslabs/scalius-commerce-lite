@@ -195,4 +195,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 242, name: "0242_erasure_clears_line_words", sourceSha256: "c7f35dbd47458b6784b46a57dbd61318ec825273ad73bf43c52833f853e2f724" },
   { version: 243, name: "0243_script_consent_type", sourceSha256: "0d759853f8d42d2fc60efe26320535d7ae2b82ed545a15d9aca6b8831dbe03d8" },
   { version: 244, name: "0244_opt_outs_by_contact", sourceSha256: "320501bb664b24eb87601df1cc0467617e73d0c65b695b08f60d85ab739cff8c" },
+  { version: 245, name: "0245_unconfirmed_phone_numbers", sourceSha256: "5224da1497f7c89e09e91cbf024a43d81d65b7dd7d7a17b7cd97807f8ecf6a83" },
 ] as const;
