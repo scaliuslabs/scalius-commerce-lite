@@ -611,8 +611,7 @@ function ScannerCardBody() {
       title={t("scannerTitle")}
       description={t("scannerDescription")}
       action={
-        <Button type="button" variant="outline" size="sm" disabled={create.isPending} onClick={() => create.mutate()}>
-          {create.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+        <Button type="button" variant="outline" size="sm" loading={create.isPending} onClick={() => create.mutate()}>
           {link ? t("createAnother") : t("createLink")}
         </Button>
       }

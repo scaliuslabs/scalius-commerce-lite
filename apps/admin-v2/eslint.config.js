@@ -96,6 +96,10 @@ const fieldRules = [
 // Icon-only buttons are named (C7): an icon size needs aria-label (or asChild with a named child).
 const buttonRules = [
   {
+    selector: "JSXElement[openingElement.name.name='Button'] > JSXExpressionContainer > ConditionalExpression JSXOpeningElement[name.name=/^(Loader2|LoaderCircle)$/]",
+    message: "A spinner of its own: use <Button loading>, which keeps the width and the focus.",
+  },
+  {
     selector: "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='size'] > Literal[value=/^icon/]):not(:has(JSXAttribute[name.name=/^(aria-label|aria-labelledby|asChild)$/]))",
     message: "An icon-only Button needs an aria-label naming its action (DESIGN.md C7).",
   },

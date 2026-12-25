@@ -204,22 +204,13 @@ export function NavigationResourcePicker({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  disabled={resourceQuery.isFetchingNextPage}
+                  loading={resourceQuery.isFetchingNextPage}
                   onClick={(event) => {
                     event.preventDefault();
                     void resourceQuery.fetchNextPage();
                   }}
                 >
-                  {resourceQuery.isFetchingNextPage ? (
-                    <>
-                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                      {t("loading")}
-                    </>
-                  ) : resourceQuery.isFetchNextPageError ? (
-                    t("retry")
-                  ) : (
-                    t("loadMore")
-                  )}
+                  {t(resourceQuery.isFetchNextPageError ? "retry" : "loadMore")}
                 </Button>
               </div>
             ) : null}
