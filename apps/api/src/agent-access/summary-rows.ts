@@ -4,7 +4,8 @@
 // manifest is loaded); reading, cleaning and rendering stored rows needs none,
 // so the approvals runtime never loads the agent manifest.
 
-import { APPROVAL_RECORD_KINDS, approvalAction, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
+import { APPROVAL_RECORD_KINDS, approvalAction, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, BUYER_NAMED_RECORD_KINDS, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
+import { UNTRUSTED_LABEL } from "@scalius/shared/buyer-text";
 import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
 export const SUMMARY_ROW_KINDS = ["change", "address", "price", "money", "target", "setting", "words", "note"] as const;

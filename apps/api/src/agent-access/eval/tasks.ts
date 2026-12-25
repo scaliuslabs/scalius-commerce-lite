@@ -580,7 +580,8 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 20,
-    budget: { calls: 6, describes: 1, resultBytes: 5800 },
+    // The customers the approval names carry the untrusted label, about 20 bytes each.
+    budget: { calls: 6, describes: 1, resultBytes: 6100 },
     prompt: () => "Tag every customer with more than 3 orders as VIP",
     ops: ["dashboard.resources.customers.bulk_tag"],
     writes: ["bulk_runs", "bulk_run_*", "customer*", "search_*"],

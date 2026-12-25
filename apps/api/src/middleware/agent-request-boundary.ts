@@ -13,17 +13,15 @@ import {
 } from "../agent-access/audit";
 import type { OperationDispatchClearance } from "../agent-access/dispatch-context";
 import { routedApiPath } from "../utils/routed-path";
-import { checkAgentGrantRateLimit } from "../agent-access/limits";
-import { RateLimitError } from "../utils/api-error";
-import { RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
+import { AGENT_GRANT_CALLS_PER_MINUTE, agentGrantSubject } from "../agent-access/limits";
+import { requireWithinRateLimit } from "../utils/rate-limit";
 
 export async function enforceAgentRateLimit(
   c: Context,
   principal: AgentPrincipal,
 ): Promise<void> {
-  if (!(await checkAgentGrantRateLimit(c.env, principal.grantId))) {
-    throw new RateLimitError("Agent request rate limit exceeded", RATE_LIMIT_WINDOW_SECONDS);
-  }
+  // The budget MCP counts the same connection on (`checkAgentGrantRateLimit`).
+  await requireWithinRateLimit(c.env, "RL_STANDARD", "agent", agentGrantSubject(principal.grantId), "Agent request rate limit exceeded", AGENT_GRANT_CALLS_PER_MINUTE);
 }
 
 export async function writeDeniedAgentRequestAudit(

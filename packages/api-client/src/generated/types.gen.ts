@@ -1589,6 +1589,17 @@ export type AgentContext = {
         shippingMethodId: string | null;
     };
     customerAuthorized: boolean;
+    /**
+     * On a read of an empty cart: the order it became. Do not fill the cart again for it; read storefront.receipt.get.
+     */
+    placedOrder?: {
+        orderId: string;
+        orderNumber: number | null;
+        status: string;
+        paymentStatus: string;
+        totalAmountMinor: number;
+        currencyCode: string;
+    };
     expiresAt: string;
     lastUsedAt: string;
     createdAt: string;
@@ -80624,6 +80635,7 @@ export type GetApiV1AdminOrdersByIdTimelineResponses = {
                  */
                 body: string | null;
                 data: {
+                    reason?: unknown;
                     [key: string]: unknown;
                 } | null;
                 actorName: string | null;
@@ -80711,6 +80723,7 @@ export type PostApiV1AdminOrdersByIdTimelineResponses = {
              */
             body: string | null;
             data: {
+                reason?: unknown;
                 [key: string]: unknown;
             } | null;
             actorName: string | null;
@@ -95130,6 +95143,10 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             }>;
             unreviewable: Array<string>;
             recordsDigest: string;
+            /**
+             * When exactly this change ran before, or may have, in the last day (ISO 8601): approved again, it runs again.
+             */
+            ranBefore: string | null;
         };
     };
 };

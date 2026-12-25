@@ -6,7 +6,7 @@ import { ChangeApprovalSummary, ChangeApprovalTargets, changeRequesterText, clos
 import { describeApproval } from "~/components/admin/agent-access/approval-describe";
 import { SettingsCard } from "~/components/admin/settings/SettingsPage";
 import { Button } from "~/components/ui/button";
-import { useLocale, useMessages } from "~/i18n";
+import { formatDateTime, useLocale, useMessages } from "~/i18n";
 import { aiAccessMessages } from "~/i18n/settings-ai-access";
 import {
   getApiV1AdminAgentAccessApprovalsByApprovalId,
@@ -125,6 +125,9 @@ function ApprovalRoute() {
           opened={opened}
           onOpen={(kind) => setOpened((current) => new Set(current).add(kind))}
         />
+        {approval.ranBefore && !answered ? (
+          <p role="alert" className="text-body text-destructive">{t("changeRanBefore", { time: formatDateTime(new Date(approval.ranBefore)) })}</p>
+        ) : null}
         {describable ? null : (
           <div role="alert" className="flex flex-col gap-1 text-body text-destructive">
             <p>{t("changeCannotApprove")}</p>
