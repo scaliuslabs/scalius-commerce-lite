@@ -24,12 +24,12 @@ import {
   type GiftCardSummary,
 } from "~/lib/api-query-options/gift-cards";
 import { useListSearch } from "~/lib/list-search";
-import { IssueGiftCardDialog } from "./IssueGiftCardDialog";
 import { GiftCardStatusBadge } from "./gift-card-fields";
 import { formatGiftCardLastDay, formatGiftCardMoney, maskedGiftCard } from "./gift-card-format";
 import { GIFT_CARD_LIST, GIFT_CARD_TABS, giftCardListQuery, giftCardPageSize, giftCardSearchTerm, type GiftCardTab } from "./gift-card-list-state";
 
-// Opened rarely: its copy and query load with the first opening.
+// Each loads with its first opening: the phone rules of the one, the copy and query of the other.
+const IssueGiftCardDialog = lazy(() => import("./IssueGiftCardDialog").then((module) => ({ default: module.IssueGiftCardDialog })));
 const GiftCardSettingsDialog = lazy(() => import("./GiftCardSettingsDialog").then((module) => ({ default: module.GiftCardSettingsDialog })));
 
 const TAB_LABEL = {
@@ -82,6 +82,7 @@ export function GiftCardList({ tab, onTabChange }: {
   const { hasPermission } = usePermissions();
   const canManage = hasPermission(PERMISSIONS.GIFT_CARDS_MANAGE);
   const [issueOpen, setIssueOpen] = useState(false);
+  const [issueLoaded, setIssueLoaded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   // The search lives in this tab's session, reduced to last 4 if a whole code is pasted.
@@ -176,7 +177,7 @@ export function GiftCardList({ tab, onTabChange }: {
     onTabChange("all");
   };
 
-  const issueButton = canManage ? <Button type="button" onClick={() => setIssueOpen(true)}>{t("issueGiftCard")}</Button> : null;
+  const issueButton = canManage ? <Button type="button" onClick={() => { setIssueLoaded(true); setIssueOpen(true); }}>{t("issueGiftCard")}</Button> : null;
   const settingsButton = canManage ? (
     <Button type="button" variant="outline" onClick={() => { setSettingsLoaded(true); setSettingsOpen(true); }}>{t("settingsButton")}</Button>
   ) : null;
@@ -233,7 +234,11 @@ export function GiftCardList({ tab, onTabChange }: {
       />
       </>
       )}
-      <IssueGiftCardDialog open={issueOpen} onOpenChange={setIssueOpen} />
+      {issueLoaded ? (
+        <Suspense fallback={null}>
+          <IssueGiftCardDialog open={issueOpen} onOpenChange={setIssueOpen} />
+        </Suspense>
+      ) : null}
       {settingsLoaded ? (
         <Suspense fallback={null}>
           <GiftCardSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />

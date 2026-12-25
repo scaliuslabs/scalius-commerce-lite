@@ -45,8 +45,9 @@ export function initMarketSuggestion(): void {
     text.textContent = (banner.dataset.template ?? "").replace("{country}", suggestion.countryName);
     country.value = suggestion.country;
     const go = banner.querySelector<HTMLButtonElement>("[data-market-suggestion-go]");
-    // Two languages or more: one button each, so the buyer picks and nothing guesses.
-    if (go && suggestion.languages.length > 1) {
+    // Two or three languages: one button each, so the buyer picks and nothing guesses. More would fill a
+    // phone's screen: one button then, which keeps the language read now, else takes the browser's.
+    if (go && suggestion.languages.length > 1 && suggestion.languages.length <= 3) {
       go.replaceWith(...suggestion.languages.map(({ locale, name }) => {
         const button = go.cloneNode() as HTMLButtonElement;
         button.name = "locale_code";

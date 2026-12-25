@@ -117,6 +117,14 @@ export function marketFxRate(market: { currencyCode: string; fxRate: string | nu
   return market.fxRate !== null && isFxRate(market.fxRate) ? market.fxRate : null;
 }
 
+/**
+ * What a market's price lists charge in a new currency: `earlier`, the prices
+ * they have in it already and today's converted for every SKU without one;
+ * `today`, today's converted for all.
+ */
+export const LIST_PRICE_CHOICES = ["earlier", "today"] as const;
+export type ListPriceChoice = (typeof LIST_PRICE_CHOICES)[number];
+
 /** How a market in `fx` mode derives its prices from the shop's base prices. */
 export interface MarketFxPolicy {
   /** Market currency units per shop currency unit (exact decimal string). */

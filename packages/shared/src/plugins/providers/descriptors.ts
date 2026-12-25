@@ -36,7 +36,9 @@ const settingKey = pluginKeySchema();
 /**
  * The provider's own mark in the plugin package (`assets/pathao.svg`): an SVG
  * or PNG with the app icon's checks, shown beside the provider where the
- * merchant picks it (a pack's providers are different brands).
+ * merchant picks it (a pack's providers are different brands). A payment
+ * provider's is its mark at checkout too, on a white badge
+ * (`checkPaymentMark`: at most 16 KiB, and visible on white).
  */
 const providerIcon = z.string().max(128)
   .regex(/^(?!.*\.\.)[a-z0-9][a-z0-9_.-]*(?:\/[a-z0-9][a-z0-9_.-]*)*\.(?:svg|png)$/, "Use a relative lowercase .svg or .png path inside the plugin.");
@@ -84,6 +86,8 @@ export const paymentProviderDescriptorSchema = z.object({
   ...base("payment"),
   /** The method name buyers see at checkout (default: `name`). */
   checkoutName: title.optional(),
+  /** One line under that name: what the buyer can pay with ("Cards, mobile wallets and bank transfer"). */
+  checkoutDescription: title.optional(),
   /**
    * `hosted`: apps redirect the buyer to the provider's hosted page (in-page
    * card forms are built in). `deferred`: nothing is charged at checkout;

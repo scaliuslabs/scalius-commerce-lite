@@ -11,6 +11,7 @@ import {
   redirectPlaintextRequest,
 } from "@scalius/shared/http-security";
 import {
+  API_MEDIA_PREFIX,
   createDatabaseMigrationFreezeResponse,
   isDatabaseMigrationFrozen,
 } from "@scalius/shared/database-migration-freeze";
@@ -176,6 +177,13 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
     const pathname = new URL(request.url).pathname;
     if (!hasMasterSecret(this.env) && !isProbePath(pathname)) {
       return missingMasterSecretResponse(request);
+    }
+    // A closed store's photos, for the pages the storefront still shows: from R2, without the settings the database holds.
+    if (pathname.startsWith(API_MEDIA_PREFIX) && isDatabaseMigrationFrozen(this.env)) {
+      const { serveMediaRoute } = await import("./routes/media-server");
+      const media = new URL(request.url);
+      media.pathname = pathname.slice(API_MEDIA_PREFIX.length - 1);
+      return secureAnswer(request, await serveMediaRoute.fetch(new Request(media, request), this.env, this.ctx));
     }
     const stray = isApiV1Path(pathname) ? strayScreenCall(request, pathname) : null;
     if (stray) return secureAnswer(request, stray);

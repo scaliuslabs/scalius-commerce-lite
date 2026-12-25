@@ -17,6 +17,7 @@ import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import { devOrigins, readStackPorts } from "./dev-ports.mjs";
 import {
+  LOCAL_ADMIN,
   assertPassword,
   getArgValue,
   resolveLocalStatePath,
@@ -35,9 +36,9 @@ let localAdminPassword;
 let localAdminName;
 let wranglerStateOverride;
 try {
-  localAdminEmail = getArgValue(args, "--admin-email") || process.env.LOCAL_ADMIN_EMAIL || "admin@local.scalius.test";
-  localAdminPassword = getArgValue(args, "--admin-password") || process.env.LOCAL_ADMIN_PASSWORD || "ScaliusLocal123!";
-  localAdminName = getArgValue(args, "--admin-name") || process.env.LOCAL_ADMIN_NAME || "Local Admin";
+  localAdminEmail = getArgValue(args, "--admin-email") || process.env.LOCAL_ADMIN_EMAIL || LOCAL_ADMIN.email;
+  localAdminPassword = getArgValue(args, "--admin-password") || process.env.LOCAL_ADMIN_PASSWORD || LOCAL_ADMIN.password;
+  localAdminName = getArgValue(args, "--admin-name") || process.env.LOCAL_ADMIN_NAME || LOCAL_ADMIN.name;
   wranglerStateOverride = getArgValue(args, "--state") || process.env.SCALIUS_WRANGLER_STATE;
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
@@ -130,5 +131,5 @@ console.log("   Start fresh with: pnpm dev");
 if (skipAdmin) {
   console.log(`   Then visit ${devOrigins(readStackPorts({ state: wranglerStateOverride || undefined })).dashboardUrl}/admin to create a new admin account.\n`);
 } else {
-  console.log(`   Admin login: ${localAdminEmail} with the configured local admin password.\n`);
+  console.log(`   Admin login: ${localAdminEmail} ${localAdminPassword === LOCAL_ADMIN.password ? `with password ${LOCAL_ADMIN.password}` : "with the password you gave"}.\n`);
 }

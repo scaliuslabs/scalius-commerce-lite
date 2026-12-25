@@ -11,6 +11,7 @@ import {
   withStorefrontCardFields,
   type StorefrontAppTemplateTheme,
   type StorefrontAppThemeResolvedRead,
+  type StorefrontLanguages,
 } from "@scalius/shared/storefront-theme";
 import type { Database } from "@scalius/database/client";
 import { readStorefrontCardFields, readThemeTemplateBase, type ThemeTemplateDeclaration, type ThemeTemplateUpdateSources } from "@scalius/core/modules/settings";
@@ -22,7 +23,15 @@ type Installations = Awaited<ReturnType<typeof listPluginInstallations>>;
 type Resolved = Extract<StorefrontAppThemeResolvedRead<StorefrontAppTemplateTheme>, { ok: true }>;
 
 export type OfferedAppTemplate =
-  | { ok: true; theme: StorefrontAppTemplateTheme; unresolved: Resolved["unresolved"]; declaration: ThemeTemplateDeclaration }
+  | {
+    ok: true;
+    theme: StorefrontAppTemplateTheme;
+    unresolved: Resolved["unresolved"];
+    declaration: ThemeTemplateDeclaration;
+    /** What the app declares for its own sections and skins, and the store's languages: what a value a template leaves out shows. */
+    settings: NonNullable<ThemeTemplateUpdateSources["settings"]>;
+    languages: StorefrontLanguages;
+  }
   /** `missing`: no active app offers it; `unfit`: it does not fit this store's theme (`problem` says why). */
   | { ok: false; reason: "missing" | "unfit"; problem?: string };
 
@@ -44,7 +53,7 @@ async function resolveDeclaration(db: Database, key: string, declaration: ThemeT
   if (!read.ok) return read;
   // A card field the store has no storefront-visible product field for is left out.
   const { theme } = withStorefrontCardFields(read.value, (field) => cardFields.has(field));
-  return { ok: true as const, theme, unresolved: read.unresolved };
+  return { ok: true as const, theme, unresolved: read.unresolved, languages };
 }
 
 /** The template `key` (`<app id>/<template id>`) as the template library offers it in this store. */
@@ -60,7 +69,19 @@ export async function readOfferedAppTemplate(db: Database, key: string, installa
   const declaration: ThemeTemplateDeclaration = { pluginId: parts.pluginId, appVersion: installation.version, themeVersion: declared.themeVersion, theme: declared.theme };
   const read = await resolveDeclaration(db, key, declaration);
   if (!read.ok) return { ok: false, reason: "unfit", problem: read.problem };
-  return { ok: true, theme: read.theme, unresolved: read.unresolved, declaration };
+  const { sections, skins } = installation.manifest.storefront;
+  return {
+    ok: true,
+    theme: read.theme,
+    unresolved: read.unresolved,
+    declaration,
+    settings: (kind, part) => {
+      const [pluginId, id] = part.split("/");
+      if (pluginId !== parts.pluginId) return null;
+      return (kind === "section" ? sections.find((section) => section.type === id) : skins.find((skin) => skin.id === id))?.settings ?? null;
+    },
+    languages: read.languages,
+  };
 }
 
 /** The theme an app template starts with, for telling its untouched sections apart; null when the app no longer offers it. */
@@ -99,6 +120,8 @@ export async function readTemplateUpdateSources(db: Database, key: string, optio
       base: base?.ok ? base.theme : null,
       theirs: theirs.theme,
       unresolved: theirs.unresolved.flatMap((each) => (each.sectionId ? [each.sectionId] : [])),
+      settings: theirs.settings,
+      languages: theirs.languages,
       declaration: theirs.declaration,
     },
     from: recorded?.appVersion ?? null,

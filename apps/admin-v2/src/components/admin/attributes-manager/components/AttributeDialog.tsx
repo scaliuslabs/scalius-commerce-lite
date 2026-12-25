@@ -3,7 +3,7 @@ import { PresenceSlot, announceSave, presenceKey } from "~/lib/realtime/store";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { toast } from "~/lib/toast";
-import { postApiV1AdminAttributes, putApiV1AdminAttributesById } from "@scalius/api-client/sdk";
+import { getApiV1AdminAttributes, patchApiV1AdminResourcesAttributesById, postApiV1AdminResourcesAttributes } from "@scalius/api-client/sdk";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "~/components/ui/dialog";
@@ -32,11 +32,18 @@ import { useMessages } from "~/i18n";
 import { catalogMessages } from "~/i18n/catalog";
 import { attributeTypeMessages } from "~/i18n/attribute-types";
 import { Field, FieldRow } from "~/components/ui/field";
-import { useCommand } from "~/lib/use-command";
+import { useRecordDraft } from "~/hooks/use-record-draft";
+import { SaveConflict } from "~/components/admin/shared/SaveBar";
 
 const HANDLE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** While typing a handle: lowercase, spaces become dashes, nothing else outside a-z, 0-9 and "-". */
 const typedHandle = (text: string) => text.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+
+/** Each field's control, which names it when two saves meet. */
+const CONTROLS: Readonly<Record<string, string>> = {
+  name: "attribute-name", slug: "attribute-handle", filterable: "attribute-filterable", groupId: "attribute-group", unit: "attribute-unit",
+  facetDisplay: "attribute-display", keySpec: "attribute-key-spec", highlight: "attribute-highlight", options: "attribute-value",
+};
 
 interface AttributeDialogProps {
   open: boolean;
@@ -55,24 +62,46 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
   const queryClient = useQueryClient();
   const key = open && attribute ? presenceKey("attribute", attribute.id) : null;
   const { data: groupData } = useQuery({ ...attributeGroupsQueryOptions(), enabled: open });
-  const [valueType, setValueType] = useState<AttributeValueType>(attribute?.valueType ?? "text");
-  const [groupId, setGroupId] = useState<string | null>(attribute?.groupId ?? null);
-  const [unit, setUnit] = useState(attribute?.unit ?? "");
-  const [facetDisplay, setFacetDisplay] = useState<AttributeFacetDisplay>(attribute?.facetDisplay ?? "checkbox");
-  const [keySpec, setKeySpec] = useState(attribute?.keySpec ?? false);
-  const [highlight, setHighlight] = useState(attribute?.highlight ?? false);
-  const [converting, setConverting] = useState(false);
-  // What is saved: a type change is saved by its own dialog.
-  const [saved, setSaved] = useState({
-    valueType: attribute?.valueType ?? "text",
-    unit: attribute?.unit ?? "",
-    facetDisplay: attribute?.facetDisplay ?? "checkbox",
+  // The attribute as last read: the type is changed and saved by its own dialog.
+  const [record, setRecord] = useState(attribute ?? null);
+  const latest = async () => (await apiData(getApiV1AdminAttributes({ query: { ids: attribute!.id, limit: 1 } }))).attributes[0];
+  const { draft, setDraft, entry } = useRecordDraft(record, {
+    toDraft: (from) => ({
+      name: from?.name ?? "",
+      slug: from?.slug ?? "",
+      filterable: from?.filterable ?? true,
+      valueType: from?.valueType ?? "text",
+      groupId: from?.groupId ?? null,
+      unit: from?.unit ?? "",
+      facetDisplay: from?.facetDisplay ?? "checkbox",
+      keySpec: from?.keySpec ?? false,
+      highlight: from?.highlight ?? false,
+      options: from?.options ?? [],
+    }),
+    revisionOf: (from) => from.revision,
+    latest,
+    send: ({ options, valueType: type, slug: handle, unit: typedUnit, ...fields }, from) => {
+      // The values are also edited in their own editor: sent only when changed here.
+      const changed = options.join("\u0000") !== (from?.options ?? []).join("\u0000");
+      const body = {
+        ...fields,
+        name: fields.name.trim(),
+        unit: type === "number" ? typedUnit.trim() || null : null,
+        ...(changed && (type === "text" || type === "enum") ? { values: options } : {}),
+      };
+      return from
+        ? apiData(patchApiV1AdminResourcesAttributesById({ path: { id: from.id }, body: { ...body, slug: handle, expectedRevision: from.revision } }))
+        : apiData(postApiV1AdminResourcesAttributes({ body: { ...body, valueType: type, slug: handle || undefined } }));
+    },
+    fields: (path) => CONTROLS[path.split(".")[0]!],
+    show: (path, value) => path === "groupId"
+      ? groupData?.groups.find((group) => group.id === value)?.name ?? a("noGroup")
+      : path === "facetDisplay" ? a(`display_${value as AttributeFacetDisplay}`) : undefined,
   });
+  const { name, slug, filterable, valueType, groupId, unit, facetDisplay, keySpec, highlight, options } = draft;
+  const change = (patch: Partial<typeof draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const [converting, setConverting] = useState(false);
   const hasPresets = valueType === "text" || valueType === "enum";
-  const [name, setName] = useState(attribute?.name ?? "");
-  const [slug, setSlug] = useState(attribute?.slug ?? "");
-  const [filterable, setFilterable] = useState(attribute?.filterable ?? true);
-  const [options, setOptions] = useState<string[]>(attribute?.options ?? []);
   const [draftValue, setDraftValue] = useState("");
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const [checked, setChecked] = useState({ name: false, slug: false });
@@ -89,52 +118,28 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
       : checked.slug && slugInvalid ? t("handleInvalid") : null,
   };
 
-  const save = useCommand({
-    mutationFn: () => {
-      // Presets are also edited in the values editor: resend them only when changed here.
-      const optionsChanged = options.join("\u0000") !== (attribute?.options ?? []).join("\u0000");
-      const typed = {
-        groupId,
-        unit: valueType === "number" ? unit.trim() || null : null,
-        facetDisplay,
-        keySpec,
-        highlight,
-      };
-      const body = { name: name.trim(), slug, filterable, ...typed, ...(optionsChanged && hasPresets ? { options } : {}) };
-      return attribute
-        ? apiData(putApiV1AdminAttributesById({ path: { id: attribute.id }, body }))
-        : apiData(postApiV1AdminAttributes({ body: { ...body, valueType, slug: slug || undefined } }));
-    },
-    onSuccess: () => {
+  const save = async () => {
+    try {
+      await entry.save();
       if (key) announceSave(key, null);
       toast.success(t("saved"));
       onClose();
-    },
-    onError: (error) => {
+    } catch (error) {
+      if (error instanceof SaveConflict) return;
       if (!isAdminApiConflictError(error)) {
         setServerError({ field: "form", message: t("saveFailed") });
       } else {
         const inTrash = error instanceof Error && /deleted attribute/i.test(error.message);
         setServerError({ field: "slug", message: t(inTrash ? "attributeInTrash" : "attributeTaken") });
       }
-    },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: queryKeys.attributes.all }),
-  });
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.attributes.all });
+    }
+  };
 
-  const dirty =
-    name !== (attribute?.name ?? "") ||
-    slug !== (attribute?.slug ?? "") ||
-    filterable !== (attribute?.filterable ?? true) ||
-    valueType !== saved.valueType ||
-    groupId !== (attribute?.groupId ?? null) ||
-    unit !== saved.unit ||
-    facetDisplay !== saved.facetDisplay ||
-    keySpec !== (attribute?.keySpec ?? false) ||
-    highlight !== (attribute?.highlight ?? false) ||
-    options.join("\u0000") !== (attribute?.options ?? []).join("\u0000") ||
-    draftValue.trim() !== "";
+  const dirty = entry.dirty || draftValue.trim() !== "";
   // Esc, an outside click or Cancel with unsaved edits asks first.
-  const { requestClose, discardDialog } = useDirtyDialogClose({ dirty, busy: save.isPending, onClose });
+  const { requestClose, discardDialog } = useDirtyDialogClose({ dirty, busy: entry.saving, onClose });
 
   const addValue = () => {
     const value = draftValue.trim();
@@ -144,7 +149,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
       setDuplicate(existing);
       return;
     }
-    setOptions([...options, value]);
+    change({ options: [...options, value] });
     setDraftValue("");
   };
 
@@ -166,7 +171,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
               setServerError(null);
               if (!name.trim() || slugInvalid) return;
               // One request at a time (the command drops a double click): the attribute is created once.
-              save.mutate(undefined);
+              void save();
             }}
           >
             {serverError?.field === "form" ? (
@@ -183,7 +188,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
                   aria-invalid={Boolean(errors.name)}
                   aria-describedby={errors.name ? "attribute-name-error" : undefined}
                   onBlur={() => setChecked((current) => ({ ...current, name: true }))}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => change({ name: event.target.value })}
                 />
               </Field>
               <Field id="attribute-handle" label={t("handle")}>
@@ -199,7 +204,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
                   onBlur={() => setChecked((current) => ({ ...current, slug: true }))}
                   onChange={(event) => {
                     setServerError(null);
-                    setSlug(typedHandle(event.target.value));
+                    change({ slug: typedHandle(event.target.value) });
                   }}
                 />
                 <p id="attribute-handle-help" className={errors.slug ? "text-body text-destructive" : "text-body text-muted-foreground"}>
@@ -220,8 +225,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
                     value={valueType}
                     onValueChange={(value) => {
                       const next = value as AttributeValueType;
-                      setValueType(next);
-                      if (!isAttributeFacetDisplayAllowed(next, facetDisplay)) setFacetDisplay(defaultAttributeFacetDisplay(next));
+                      change({ valueType: next, ...(isAttributeFacetDisplayAllowed(next, facetDisplay) ? {} : { facetDisplay: defaultAttributeFacetDisplay(next) }) });
                     }}
                     triggerClassName="w-full"
                     options={ATTRIBUTE_VALUE_TYPES.map((type) => ({ value: type, label: a(`type_${type}`) }))}
@@ -235,13 +239,13 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
                     maxLength={ATTRIBUTE_UNIT_MAX_LENGTH}
                     placeholder={a("unitPlaceholder")}
                     value={unit}
-                    onChange={(event) => setUnit(event.target.value)}
+                    onChange={(event) => change({ unit: event.target.value })}
                   />
                 </Field>
               ) : null}
               <Field id="attribute-group" label={a("group")} help={a("groupHelp")}>
                 <SearchableSelect
-                  id="attribute-group" value={groupId ?? ""} onValueChange={(value) => setGroupId(value || null)}
+                  id="attribute-group" value={groupId ?? ""} onValueChange={(value) => change({ groupId: value || null })}
                   triggerClassName="w-full"
                   options={[
                     { value: "", label: a("noGroup") },
@@ -252,7 +256,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
               </Field>
               <Field id="attribute-display" label={a("filterDisplay")}>
                 <SearchableSelect
-                  id="attribute-display" value={facetDisplay} onValueChange={(value) => setFacetDisplay(value as AttributeFacetDisplay)}
+                  id="attribute-display" value={facetDisplay} onValueChange={(value) => change({ facetDisplay: value as AttributeFacetDisplay })}
                   triggerClassName="w-full"
                   options={ATTRIBUTE_FACET_DISPLAYS.filter((display) => isAttributeFacetDisplayAllowed(valueType, display)).map((display) => ({ value: display, label: a(`display_${display}`) }))}
                 />
@@ -290,7 +294,7 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
                       {option}
                       <button
                         type="button"
-                        onClick={() => setOptions(options.filter((item) => item !== option))}
+                        onClick={() => change({ options: options.filter((item) => item !== option) })}
                         aria-label={t("removeValue", { value: option })}
                         className="ms-1 rounded-full"
                       >
@@ -307,28 +311,28 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
                 <Label htmlFor="attribute-key-spec">{a("keySpec")}</Label>
                 <p className="text-body text-muted-foreground">{a("keySpecHelp")}</p>
               </div>
-              <Switch id="attribute-key-spec" checked={keySpec} onCheckedChange={setKeySpec} />
+              <Switch id="attribute-key-spec" checked={keySpec} onCheckedChange={(checked) => change({ keySpec: checked })} />
             </div>
             <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
               <div>
                 <Label htmlFor="attribute-highlight">{a("highlight")}</Label>
                 <p className="text-body text-muted-foreground">{a("highlightHelp")}</p>
               </div>
-              <Switch id="attribute-highlight" checked={highlight} onCheckedChange={setHighlight} />
+              <Switch id="attribute-highlight" checked={highlight} onCheckedChange={(checked) => change({ highlight: checked })} />
             </div>
             <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
               <div>
                 <Label htmlFor="attribute-filterable">{t("filterableYes")}</Label>
                 <p className="text-body text-muted-foreground">{t("filterableHint")}</p>
               </div>
-              <Switch id="attribute-filterable" checked={filterable} onCheckedChange={setFilterable} />
+              <Switch id="attribute-filterable" checked={filterable} onCheckedChange={(checked) => change({ filterable: checked })} />
             </div>
           </form>
           <DialogFooter>
-            <Button variant="outline" onClick={requestClose} disabled={save.isPending}>
+            <Button variant="outline" onClick={requestClose} disabled={entry.saving}>
               {t("cancel")}
             </Button>
-            <Button type="submit" form="attribute-form" loading={save.isPending}>
+            <Button type="submit" form="attribute-form" loading={entry.saving}>
               {attribute ? t("save") : t("create")}
             </Button>
           </DialogFooter>
@@ -341,12 +345,9 @@ export function AttributeDialog({ open, attribute, onClose }: AttributeDialogPro
           open={converting}
           onClose={() => setConverting(false)}
           onConverted={(next, convertedUnit) => {
-            // The server switched the type (and its filter style): the dialog follows it.
-            const nextUnit = convertedUnit ?? "";
-            setValueType(next);
-            setFacetDisplay(defaultAttributeFacetDisplay(next));
-            setUnit(nextUnit);
-            setSaved({ valueType: next, unit: nextUnit, facetDisplay: defaultAttributeFacetDisplay(next) });
+            // The server switched the type (and its filter style): the dialog follows it, and saves from there.
+            change({ valueType: next, facetDisplay: defaultAttributeFacetDisplay(next), unit: convertedUnit ?? "" });
+            void latest().then((converted) => converted && setRecord(converted));
           }}
         />
       ) : null}

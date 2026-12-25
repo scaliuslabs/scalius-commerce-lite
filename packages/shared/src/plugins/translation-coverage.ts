@@ -58,6 +58,14 @@ export function translationCoverage(manifest: Manifest, tag: string, words: Read
     need(`features.${feature.id}.name`, text?.features?.[feature.id]?.name);
     if (feature.description) need(`features.${feature.id}.description`, text?.features?.[feature.id]?.description);
   }
+  for (const [kind, declared] of Object.entries(manifest.providers ?? {})) {
+    for (const provider of declared as ReadonlyArray<{ id: string; checkoutName?: string; checkoutDescription?: string }>) {
+      const own = text?.providers?.[provider.id];
+      need(`providers.${kind}.${provider.id}.name`, own?.name);
+      if (provider.checkoutName) need(`providers.${kind}.${provider.id}.checkoutName`, own?.checkoutName);
+      if (provider.checkoutDescription) need(`providers.${kind}.${provider.id}.checkoutDescription`, own?.checkoutDescription);
+    }
+  }
   for (const field of manifest.checkout?.attributes ?? []) {
     const own = text?.checkout?.attributes?.[field.key];
     need(`checkout.attributes.${field.key}.label`, own?.label);

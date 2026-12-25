@@ -95,7 +95,7 @@ const updateSupportRequestStatusHandler: AdminRouteHandler<
         if (supportRequest.type === "return") {
             // Accepting approves the items, so it needs the right to do that.
             if (!c.get("adminPermissions").has(PERMISSIONS.ORDERS_CHANGE_STATUS)) {
-                throw new ForbiddenError("You don't have permission to approve returns.");
+                throw new ForbiddenError("You don't have permission to accept returns. Ask the owner for: Confirm and cancel orders, accept returns.");
             }
             toldOtherwise = true;
             linkedReturnId = supportRequest.returnId

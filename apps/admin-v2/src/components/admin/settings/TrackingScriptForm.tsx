@@ -10,7 +10,8 @@ import {
 } from "@scalius/api-client/sdk";
 import { readQuotedHtmlAttribute } from "@scalius/shared/html-attributes";
 import { snippetProblems } from "@scalius/shared/store-scripts";
-import { analyticsScriptConsentCategory, SCRIPT_CONSENT_TYPES, type ScriptConsentType } from "@scalius/shared/tracking-consent";
+import { analyticsScriptConsentCategory } from "@scalius/shared/tracking-consent";
+import { SCRIPT_CONSENT_TYPES, type ScriptConsentType } from "@scalius/shared/script-consent-type";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
@@ -20,6 +21,7 @@ import { Textarea } from "~/components/ui/textarea";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useMessages } from "~/i18n";
+import { scriptFormMessages } from "~/i18n/settings-script-form";
 import { settingsMessages } from "~/i18n/settings";
 import { appsMessages } from "~/i18n/settings-apps";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -89,6 +91,7 @@ function ScriptForm({ script, scripts, types }: {
   types: readonly AnalyticsScriptType[];
 }) {
   const t = useMessages(appsMessages);
+  const own = useMessages(scriptFormMessages);
   const common = useMessages(settingsMessages);
   const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
@@ -191,7 +194,7 @@ function ScriptForm({ script, scripts, types }: {
     problems: problemsAt({
       "tracking-name": issue("name") && t("nameRequired"),
       "tracking-code": issue("config") ? t(draft.config.trim() ? "codeSample" : "codeRequired") : policyError,
-      "tracking-consent-type": consentType === "" && t("codeForRequired"),
+      "tracking-consent-type": consentType === "" && own("codeForRequired"),
       "tracking-keep-both": duplicate && !draft.allowDuplicateProvider && t("keepOne"),
     }),
   });
@@ -257,17 +260,17 @@ function ScriptForm({ script, scripts, types }: {
       {isCustom ? (
         <SettingsField
           id="tracking-consent-type"
-          label={t("codeFor")}
-          help={isPixelCode(draft) ? t("codeForPixel") : consentType === "necessary" ? t("codeForStoreMeans") : t("codeForHelp")}
+          label={own("codeFor")}
+          help={isPixelCode(draft) ? own("codeForPixel") : consentType === "necessary" ? own("codeForStoreMeans") : own("codeForHelp")}
         >
           <SearchableSelect
             id="tracking-consent-type"
             value={consentType ?? ""}
             disabled={isPixelCode(draft)}
-            placeholder={t("codeForChoose")}
+            placeholder={own("codeForChoose")}
             onValueChange={(value) => set("consentType", value as ScriptConsentType)}
             triggerClassName="w-full"
-            options={SCRIPT_CONSENT_TYPES.map((type) => ({ value: type, label: t(CONSENT_TYPE_LABELS[type]) }))}
+            options={SCRIPT_CONSENT_TYPES.map((type) => ({ value: type, label: own(CONSENT_TYPE_LABELS[type]) }))}
           />
         </SettingsField>
       ) : null}

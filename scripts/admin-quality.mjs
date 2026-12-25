@@ -139,7 +139,7 @@ async function main() {
     // Sign in once; the session is saved as a Playwright storage state.
     mkdirSync(join(args.out, "auth"), { recursive: true });
     const stateFile = join(args.out, "auth/state.json");
-    const storageState = await signInStorageState(browser, baseOrigin, readAdminCredentials(ROOT));
+    const storageState = await signInStorageState(browser, baseOrigin, readAdminCredentials());
     writeFileSync(stateFile, JSON.stringify(storageState), { mode: 0o600 });
 
     // Routes, with one real id per resource.

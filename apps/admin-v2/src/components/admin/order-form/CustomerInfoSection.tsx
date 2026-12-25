@@ -23,7 +23,7 @@ import { customersQueryOptions } from "@/lib/api-query-options/customers";
 import { useDebounce } from "@/hooks/use-debounce";
 import { useMessages } from "@/i18n";
 import { orderFormMessages } from "@/i18n/order-form";
-import { toE164Phone } from "@/lib/admin-phone-schema";
+import { toE164Phone } from "@/lib/admin-phone";
 import { customerFill, findCustomerByPhone, isGuestRecord, resolveSavedPlaces, savedCustomerName, type SavedCustomer, type SavedPlaceIssue } from "./customer-lookup";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { locationMessages } from "@/i18n/location";

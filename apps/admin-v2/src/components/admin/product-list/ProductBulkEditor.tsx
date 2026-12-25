@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { WeightInput, useWeightUnit } from "~/components/admin/product-form/variants/WeightInput";
 import { formatWeight } from "~/components/admin/product-form/variants/weight-format";
-import { shippingProfilesQuery } from "~/lib/api-query-options/shipping-profiles";
+import { shippingProfilesQuery } from "~/lib/api-query-options/shipping";
 import { seededName } from "~/lib/seeded-names";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { Page } from "~/components/admin/resource/Page";
@@ -180,7 +180,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     value: profile.id,
     label: profile.isDefault
       ? product("shippingProfileDefault", { name: seededName(profile) })
-      : profile.freeDelivery ? product("shippingProfileFree", { name: seededName(profile) }) : seededName(profile),
+      : profile.freeShipping ? product("shippingProfileFree", { name: seededName(profile) }) : seededName(profile),
   }));
   const query = useQuery({
     queryKey: [...queryKeys.products.all, "bulk-edit", ids.join(",")],

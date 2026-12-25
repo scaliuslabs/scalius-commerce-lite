@@ -9,6 +9,7 @@ import {
 } from "@scalius/shared/markets";
 import { MAX_STORE_LANGUAGES } from "@scalius/shared/translations";
 import { getDecimalPlaces } from "@scalius/shared/currency";
+import { LIST_PRICE_CHOICES } from "@scalius/shared/market-pricing";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 
@@ -80,6 +81,8 @@ export const createMarketSchema = z.object({
   pricesIncludeTax: z.boolean().optional().openapi({ description: "Whether its prices include tax; omitted: the backup market's." }),
 }).strict();
 
+const listPricesSchema = z.enum(LIST_PRICE_CHOICES).openapi({ description: "With a new currency, what the market's price lists charge in it. `earlier` (the default): the prices they have in it from when the market last sold in it, and today's converted for a SKU without one. `today`: today's prices converted for all; the earlier ones go." });
+
 export const updateMarketSchema = z.object({
   expectedRevision: z.number().int().positive(),
   name: z.string().trim().min(1).max(MARKET_NAME_MAX_LENGTH).optional(),
@@ -99,7 +102,36 @@ export const updateMarketSchema = z.object({
   priceAdjustmentPercent: z.number().min(-99).max(1_000).optional().openapi({ description: "Raises or lowers FX-derived prices by this percentage (two decimals)." }),
   priceRounding: z.number().positive().nullable().optional().openapi({ description: "Round FX-derived prices up to this step (major units); null: the price increment." }),
   priceEnding: z.number().positive().nullable().optional().openapi({ description: "End rounded prices in this amount within the step (major units); null for none." }),
+  listPrices: listPricesSchema.optional(),
 }).strict();
+
+/** What a change of currency would do to the market's price lists, as the save would. */
+export const marketCurrencyPreviewQuery = z.object({
+  currencyCode: z.string().trim().length(3),
+  fxRate: z.string().trim().max(25).optional(),
+  fxRateSource: z.string().trim().min(1).max(160).optional(),
+  priceRounding: z.coerce.number().positive().optional(),
+  priceEnding: z.coerce.number().positive().optional(),
+  listPrices: listPricesSchema.optional(),
+});
+
+export const marketCurrencyPreviewSchema = z.object({
+  fromCurrencyCode: z.string(),
+  currencyCode: z.string(),
+  rate: z.string().openapi({ description: "Units of the new currency per unit of the old one." }),
+  prices: z.number().int(),
+  converted: z.number().int().openapi({ description: "How many of them are today's prices, converted." }),
+  earlier: z.object({ prices: z.number().int(), changedAt: z.iso.datetime() }).nullable().openapi({ description: "The prices the lists have in the new currency already, and when they last changed; null: none." }),
+  compareAtDropped: z.number().int().openapi({ description: "Struck-through prices rounding leaves no higher than their price: they are removed." }),
+  samples: z.array(z.object({
+    productName: z.string(),
+    variantLabel: z.string().nullable(),
+    minQuantity: z.number().int(),
+    todayMinor: minorMoney(z.number().int(), "named").nullable().openapi({ description: "Today's price, in the old currency; null: none." }),
+    exactMinor: minorMoney(z.number().int(), "named").nullable().openapi({ description: "Today's price at the rate, before rounding; null for an earlier price." }),
+    amountMinor: minorMoney(z.number().int(), "named").openapi({ description: "The new price." }),
+  })),
+});
 
 /** The dashboard record with dates as ISO strings and pricing amounts in major units. */
 export function presentMarket<T extends {

@@ -8,10 +8,9 @@ import {
   areaCountsQuery,
   couriersQuery,
   currencyQuery,
-  deliveryZonesQuery,
   platformQuery,
-  shippingProfilesQuery,
 } from "~/lib/api-query-options/settings-screens";
+import { deliveryZonesQuery, shippingProfilesQuery } from "~/lib/api-query-options/shipping";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { viewerHolds } from "~/lib/route-query-warming";

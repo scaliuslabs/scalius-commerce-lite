@@ -58,8 +58,8 @@ export function refundedUnitsSql(allMoneyBack = false): SQL<number> {
   const taken = sql`CASE WHEN ${qualifiedColumn(orderRefunds.priceReduction)} = 1 AND ${allMoneyBackSql(allMoneyBack)} THEN ${qualifiedColumn(orderRefundLines.quantity)} ELSE ${UNITS_TAKEN_OFF} END`;
   const ordered = qualifiedColumn(orderItems.quantity);
   // Two price reductions may have named the same unit.
-  return sql<number>`(SELECT CASE WHEN taken.units > ${ordered} THEN ${ordered} ELSE taken.units END
-    FROM (SELECT ${overRefundLinesSql(qualifiedColumn(orderItems.id), taken)} AS units) AS taken)`.mapWith(Number);
+  return sql<number>`(SELECT CASE WHEN off_order.units > ${ordered} THEN ${ordered} ELSE off_order.units END
+    FROM (SELECT ${overRefundLinesSql(qualifiedColumn(orderItems.id), taken)} AS units) AS off_order)`.mapWith(Number);
 }
 
 /** Of them, those that were back when their refund was made: it was for those. */
@@ -178,7 +178,8 @@ function keptMinorSql(until?: SQL): SQL {
  * refund; of one that names units still with the buyer, what it gave beyond
  * its units that came back) and the delivery given back beside items, as far
  * as the order charged any: what refunds gave beyond their units, once it made
- * up for what those before fell short of and nobody kept or paid since. The units back that are not owed (`owedOfSql`) are
+ * up for what those before fell short of: not what only lowered the due, nor
+ * what staff kept or a refund for nothing paid since. The units back that are not owed (`owedOfSql`) are
  * those of the refunds made for them, then of the earliest others. Of a price
  * reduction, the owed units' share is settled; units a refund took off the
  * order took theirs with them. The sums are one aggregate row, which SQLite
@@ -225,7 +226,7 @@ const fromGoodsSql = (answer: SQL, asIf?: RefundsAsIf): SQL => {
       COALESCE(SUM(CASE WHEN refund.goodwill = 1 THEN refund.given WHEN refund.kept_by_buyer > 0 THEN ${beyond} ELSE 0 END), 0) AS gifts,
       COALESCE(MAX(CASE WHEN refund.short_yet <= 0 THEN refund.beside WHEN refund.beside > refund.short_yet THEN refund.beside - refund.short_yet ELSE 0 END), 0) AS delivery
     FROM (SELECT refund.*, SUM(${besideItems}) OVER (${soFar}) AS beside,
-      SUM(CASE WHEN refund.goodwill = 1 THEN 0 WHEN refund.units = 0 THEN -refund.given WHEN refund.given < refund.back THEN refund.back - refund.given ELSE 0 END) OVER (${soFar}) - ${keptMinorSql(sql`refund.made_at`)} AS short_yet
+      SUM(CASE WHEN refund.goodwill = 1 THEN 0 WHEN refund.units = 0 THEN -refund.given WHEN refund.given < refund.back THEN refund.back - refund.given ELSE 0 END) OVER (${soFar}) - ${keptMinorSql(sql`refund.made_at`)} - ${orZero(sql`${total()} - ${cameInMinorSql(asIf)}`)} AS short_yet
     FROM (
       SELECT split.refund_id AS refund_id, MIN(split.made_at) AS made_at, MIN(split.goodwill) AS goodwill, SUM(split.units) AS units, SUM(split.units - split.back - split.back_since) AS kept_by_buyer,
         CASE WHEN MIN(split.given) + SUM(split.of_price) > 0 THEN MIN(split.given) + SUM(split.of_price) ELSE 0 END AS given,

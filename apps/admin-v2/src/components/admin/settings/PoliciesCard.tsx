@@ -15,10 +15,10 @@ import { apiClient, apiData } from "~/lib/api";
 import {
   POLICIES_URL,
   businessQuery,
-  deliveryZonesQuery,
   policiesQuery,
   type PoliciesPayload,
 } from "~/lib/api-query-options/settings-screens";
+import { deliveryZonesQuery } from "~/lib/api-query-options/shipping";
 import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import { storefrontUrlQueryOptions } from "~/lib/api-query-options/storefront-url";
 import { pageQueryOptions } from "~/lib/api-query-options/pages";

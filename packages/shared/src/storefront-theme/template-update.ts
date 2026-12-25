@@ -28,6 +28,13 @@
 // discriminator (`variant`, `type`, `kind`, `app`, `layout`, `style`) differs
 // between the three is one value too: its fields belong to that choice.
 //
+// Two things are never the merchant's to puzzle over. A value of an app's part
+// that shows the same page either way (the template states, or stops stating,
+// what the setting's default says) is no item: taking anything of the update
+// takes it along. The words THEIRS brings in another of the store's languages
+// are one item a language: only for sentences the store shows and the
+// merchant has not translated.
+//
 // Pure: the store's caller reads BASE and THEIRS through the template read
 // (handles resolved against the store, card fields it lacks left out) and runs
 // the save check on the merged document like any save.
@@ -35,11 +42,13 @@
 import type { StorefrontThemeDocument } from "./document";
 import { storefrontCanonicalJson, storefrontFingerprint } from "./fingerprint";
 import type { StorefrontSection } from "./sections";
-import { withStorefrontPartTranslations, type StorefrontAppTemplateTheme } from "./app-templates";
+import { withStorefrontPartTranslations, type StorefrontAppTemplateTheme, type StorefrontLanguages } from "./app-templates";
+import { textByLanguage, wordsIn } from "../plugins/reader-text";
+import type { StorefrontSettingField, StorefrontSettingsSchema } from "../plugins/settings-schema";
 import { storefrontDarkColorsAreMade, storefrontDarkPalette, storefrontThemeShowsDarkColors } from "./tokens";
 
 /** Where an item sits: the template part it belongs to. */
-export type StorefrontTemplateUpdateArea = "tokens" | "blocks" | "skins" | "privatePages" | "home";
+export type StorefrontTemplateUpdateArea = "tokens" | "blocks" | "skins" | "privatePages" | "home" | "words";
 
 /** One change the update brings. */
 export interface StorefrontTemplateUpdateItem {
@@ -48,13 +57,13 @@ export interface StorefrontTemplateUpdateItem {
   /** `improvement`: the merchant never changed it since the template was applied; `conflict`: they did (or the store keeps no base). */
   kind: "improvement" | "conflict";
   area: StorefrontTemplateUpdateArea;
-  /** What taking it does: set a value, add or remove a homepage section, or order the template's sections as the update does. */
+  /** What taking it does: set a value, add or remove a homepage section, order the template's sections as the update does, or add the words of a language. */
   change: "set" | "add" | "remove" | "order";
-  /** Where in the update's view of the document: `["tokens", "colors", "primary"]`, `["home", "<section id>", "settings", "title"]`, `["skins", "header"]`. */
+  /** Where in the update's view of the document: `["tokens", "colors", "primary"]`, `["home", "<section id>", "settings", "title"]`, `["skins", "header"]`, `["words", "bn"]`. */
   path: string[];
   /** The store's value now (absent: none); for `order`, the template sections' ids in the store's order. */
   mine?: unknown;
-  /** The update's value (absent: it removes it); for `order`, the same ids in the update's order. */
+  /** The update's value (absent: it removes it); for `order`, the same ids in the update's order; for words, each sentence's translation by the sentence. */
   theirs?: unknown;
   /** An added section that takes the place of one the update removes (a renamed id): the id it replaces. */
   replaces?: string;
@@ -72,6 +81,10 @@ export interface StorefrontTemplateUpdateInput {
   theirs: StorefrontAppTemplateTheme;
   /** Ids of THEIRS's sections left out for a handle this store lacks: never read as removed. */
   unresolved?: readonly string[];
+  /** The settings the installed release declares for its own parts, by kind and `<app id>/<part>`: what a value left out shows. */
+  settings?: (kind: "section" | "skin", key: string) => StorefrontSettingsSchema | null;
+  /** The store's languages, for those defaults. */
+  languages?: StorefrontLanguages;
 }
 
 type Json = Record<string, unknown>;
@@ -192,6 +205,67 @@ function planLook(input: StorefrontTemplateUpdateInput, items: StorefrontTemplat
   }
 }
 
+/** A value nothing is drawn for, whichever way it is written. */
+const nothing = (value: unknown) => value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
+
+/** The declared field of an app part's value an item sets; null for anything else (a list's item, the store's own settings). */
+function settingOf(input: StorefrontTemplateUpdateInput, path: readonly string[]): StorefrontSettingField | null {
+  const at = path.indexOf("values");
+  if (at < 0 || path.length !== at + 2 || !input.settings) return null;
+  const root = path[0] === "home" ? input.mine.pages.home.find((section) => section.id === path[1]) : (input.mine.apps?.skins as Json | undefined)?.[path[1]!];
+  const place = path.slice(2, at).reduce<unknown>((node, key) => (isObject(node) ? node[key] : undefined), root);
+  const app = isObject(place) ? place.app : undefined;
+  if (typeof app !== "string") return null;
+  return input.settings(path[0] === "home" && path[2] === "settings" ? "section" : "skin", app)?.find((field) => field.key === path[at + 1]) ?? null;
+}
+
+const isWords = (field: StorefrontSettingField | null): field is Extract<StorefrontSettingField, { type: "text" | "textarea" }> =>
+  field?.type === "text" || field?.type === "textarea";
+
+/** Whether an item leaves every page as it is: the setting's default says what is written on the other side. */
+function showsTheSame(input: StorefrontTemplateUpdateInput, item: StorefrontTemplateUpdateItem): boolean {
+  const field = item.change === "set" ? settingOf(input, item.path) : null;
+  if (!field) return false;
+  const declared: unknown = "default" in field ? field.default : undefined;
+  const standard = isWords(field) && field.default !== undefined ? wordsIn(field.default, input.languages?.defaultLocale) : declared;
+  const [mine, theirs] = [item.mine, item.theirs].map((value) => (value === undefined ? standard : value));
+  return same(mine, theirs) || (nothing(mine) && nothing(theirs));
+}
+
+/** Every text in `value`. */
+function texts(value: unknown, into = new Set<string>()): Set<string> {
+  if (typeof value === "string") into.add(value);
+  else if (value && typeof value === "object") for (const child of Object.values(value)) texts(child, into);
+  return into;
+}
+
+const wordsRow = (rows: StorefrontThemeDocument["translations"], locale: string) => rows?.find((row) => row.locale === locale && row.marketId === null)?.fields ?? {};
+
+/**
+ * The words the update brings in the store's other languages, one item a
+ * language: the template's own translations and those of a default a store
+ * still has written out (`same`), for the sentences `shown` holds and the
+ * merchant has no translation of. One BASE already brought is not new: the
+ * merchant who removed it is not asked again.
+ */
+function planWords(input: StorefrontTemplateUpdateInput, alike: readonly StorefrontTemplateUpdateItem[], shown: ReadonlySet<string>): StorefrontTemplateUpdateItem[] {
+  const languages = new Set([...(input.theirs.translations ?? []).flatMap((row) => (row.marketId === null ? [row.locale] : [])), ...(input.languages?.locales ?? [])]);
+  languages.delete(input.languages?.defaultLocale ?? "");
+  return [...languages].sort().flatMap((locale): StorefrontTemplateUpdateItem[] => {
+    const defaults = alike.flatMap((item) => {
+      const field = typeof item.mine === "string" && item.mine !== "" ? settingOf(input, item.path) : null;
+      const standard = isWords(field) ? field.default : undefined;
+      const text = standard !== undefined && typeof standard !== "string" ? textByLanguage(locale, standard) : undefined;
+      return text !== undefined && text !== item.mine ? [[item.mine as string, text] as const] : [];
+    });
+    const [own, before] = [wordsRow(input.mine.translations, locale), wordsRow(input.base?.translations, locale)];
+    const fields = Object.fromEntries(Object.entries({ ...Object.fromEntries(defaults), ...wordsRow(input.theirs.translations, locale) })
+      .filter(([source, text]) => shown.has(source) && own[source] === undefined && before[source] !== text));
+    const path = ["words", locale];
+    return Object.keys(fields).length === 0 ? [] : [{ id: itemId(path), kind: input.base ? "improvement" : "conflict", area: "words", change: "add", path, theirs: fields }];
+  });
+}
+
 /** The relative order of `ids` in `list`. */
 function orderOf(list: readonly StorefrontSection[], ids: ReadonlySet<string>): string[] {
   return list.map((section) => section.id).filter((id) => ids.has(id));
@@ -254,10 +328,18 @@ function planHome(input: StorefrontTemplateUpdateInput, items: StorefrontTemplat
  * update that changes nothing the store has brings none.
  */
 export function planStorefrontTemplateUpdate(input: StorefrontTemplateUpdateInput): StorefrontTemplateUpdateItem[] {
-  const items: StorefrontTemplateUpdateItem[] = [];
-  planLook(input, items);
-  planHome(input, items);
-  return items;
+  return planAll(input).items;
+}
+
+/** The items a merchant chooses among, and those that change no page (`alike`). */
+function planAll(input: StorefrontTemplateUpdateInput): { items: StorefrontTemplateUpdateItem[]; alike: StorefrontTemplateUpdateItem[] } {
+  const all: StorefrontTemplateUpdateItem[] = [];
+  planLook(input, all);
+  planHome(input, all);
+  const alike = all.filter((item) => showsTheSame(input, item));
+  const items = all.filter((item) => !alike.includes(item));
+  const taken = withItems(input, items.filter((item) => item.kind === "improvement"));
+  return { items: [...items, ...planWords(input, alike, texts([taken.pages.home, taken.blocks, taken.apps?.skins]))], alike };
 }
 
 /** What a merchant who chooses nothing takes: every improvement, no conflict. */
@@ -295,12 +377,21 @@ function documentPath(path: readonly string[]): string[] {
  * caller saves it through the save check, which compiles the private pages.
  */
 export function applyStorefrontTemplateUpdate(input: StorefrontTemplateUpdateInput, take: ReadonlySet<string>): StorefrontThemeDocument {
-  const items = planStorefrontTemplateUpdate(input).filter((item) => take.has(item.id));
+  const plan = planAll(input);
+  const items = plan.items.filter((item) => take.has(item.id));
+  // A default the template stopped writing out goes along; a text stays written, since its translations hang on it.
+  const along = items.length > 0 ? plan.alike.filter((item) => item.kind === "improvement" && !isWords(settingOf(input, item.path))) : [];
+  return finish(input, withItems(input, [...along, ...items]), items);
+}
+
+/** The store's document with `items` set, words aside. */
+function withItems(input: StorefrontTemplateUpdateInput, items: readonly StorefrontTemplateUpdateItem[]): StorefrontThemeDocument {
   const document = structuredClone(input.mine) as unknown as Json;
   let home = [...input.mine.pages.home];
   const adds: StorefrontTemplateUpdateItem[] = [];
   let order: string[] | null = null;
   for (const item of items) {
+    if (item.area === "words") continue;
     if (item.area !== "home") {
       setAt(document, documentPath(item.path), item.theirs);
       continue;
@@ -339,7 +430,7 @@ export function applyStorefrontTemplateUpdate(input: StorefrontTemplateUpdateInp
     slots.forEach((index, at) => { home[index] = placed[at]!; });
   }
   (document.pages as Json).home = home;
-  return finish(input, document as unknown as StorefrontThemeDocument, items);
+  return document as unknown as StorefrontThemeDocument;
 }
 
 /** Dark colours that follow the colours, and the record of the skins the template brought. */
@@ -360,8 +451,9 @@ function finish(input: StorefrontTemplateUpdateInput, document: StorefrontThemeD
   if (Object.keys(skins).length === 0) delete (apps as Json).skins;
   if (Object.keys(record).length > 0) apps.templateSkins = record;
   else delete (apps as Json).templateSkins;
-  // The update's words in the store's other languages; the merchant's own translations stay.
-  const translations = withStorefrontPartTranslations(document.translations, theirs.translations);
+  // The words of the languages taken; the merchant's own translations stay.
+  const translations = withStorefrontPartTranslations(document.translations, taken.flatMap((item) =>
+    item.area === "words" ? [{ locale: item.path[1]!, marketId: null, fields: item.theirs as Record<string, string> }] : []));
   return { ...document, apps, ...(translations ? { translations } : {}) };
 }
 
@@ -439,6 +531,7 @@ export function storefrontTemplateUpdateIssueItems(
   issues: ReadonlyArray<{ path: string; message: string; reason: string | null }>,
 ): StorefrontTemplateUpdateIssue[] {
   const places = items.map((item) => {
+    if (item.area === "words") return { id: item.id, place: "translations" };
     if (item.area !== "home") return { id: item.id, place: documentPath(item.path).join(".") };
     if (item.change === "order") return { id: item.id, place: "pages.home" };
     const index = merged.pages.home.findIndex((section) => section.id === item.path[1]);

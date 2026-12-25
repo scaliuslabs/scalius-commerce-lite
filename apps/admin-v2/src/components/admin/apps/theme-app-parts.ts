@@ -1,7 +1,9 @@
 // The parts of a theme an app draws, in the same plain words everywhere: an
 // app's page lists the published ones before it is turned off, and the Theme
-// page and the publish window list those the store does not show.
-import { storefrontThemeAppPart, storefrontThemePartsNotShown, type StorefrontThemeAppPart, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+// page and the publish window list those the store does not show
+// (./theme-parts-not-shown finds them: it reads the theme's schema, which an
+// app's page and the store setup have no use for).
+import type { StorefrontThemeAppPart } from "@scalius/shared/storefront-theme";
 import type { themeAppPartsMessages } from "~/i18n/theme-app-parts";
 import type { ThemeWorkspaceDocument } from "~/lib/api-query-options/online-store";
 
@@ -16,26 +18,6 @@ export interface ThemePartsNotShown {
   /** Off (or waiting for approval) and not installed can come back; gone is a part the running app no longer has. */
   reason: "off" | "missing" | "gone";
   parts: StorefrontThemeAppPart[];
-}
-
-/** What a theme names that the store does not show, by app, in the order the theme first names each. */
-export function themePartsNotShown(theme: StorefrontThemeDocument, { apps, stoppedApps }: Pick<ThemeWorkspaceDocument, "apps" | "stoppedApps">): ThemePartsNotShown[] {
-  const stopped = new Map(stoppedApps.map((app) => [app.id, app.name]));
-  const active = new Map(apps.map((app) => [app.id, app.name]));
-  const offers = apps.map((app) => ({ ...app, pluginId: app.id, sections: app.sections.map((section) => section.type) }));
-  const groups = new Map<string, ThemePartsNotShown>();
-  for (const reference of storefrontThemePartsNotShown(theme, offers)) {
-    const { pluginId } = reference;
-    const group = groups.get(pluginId) ?? {
-      pluginId,
-      name: stopped.get(pluginId) ?? active.get(pluginId) ?? null,
-      reason: stopped.has(pluginId) ? "off" : active.has(pluginId) ? "gone" : "missing",
-      parts: [],
-    };
-    group.parts.push(storefrontThemeAppPart(reference));
-    groups.set(pluginId, group);
-  }
-  return [...groups.values()];
 }
 
 /** The running app that no longer has the part of `key` (`<plugin id>/<part>`); null while its app is off or not installed. */

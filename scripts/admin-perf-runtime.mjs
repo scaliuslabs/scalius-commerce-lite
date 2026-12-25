@@ -21,7 +21,6 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { readAdminCredentials } from "./admin-quality/auth.mjs";
 import { chromeExecutable } from "./chrome-path.mjs";
 
@@ -273,7 +272,7 @@ export async function runAdminPerfRuntime(options) {
 
     // Sign in through the dashboard origin (its proxy or the Worker) and hand
     // the session cookies to Chrome. Credentials are never printed.
-    const config = readAdminCredentials(fileURLToPath(new URL("..", import.meta.url)));
+    const config = readAdminCredentials();
     const signIn = await fetch(`${admin}/api/auth/sign-in/email`, {
       method: "POST",
       headers: { accept: "application/json", "content-type": "application/json", origin: admin },

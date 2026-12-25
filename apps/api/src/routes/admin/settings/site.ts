@@ -107,6 +107,7 @@ import { readStoreShape, readThemeHandleLookup, readThemeMedia } from "@scalius/
 import { readStoreLocales } from "@scalius/core/modules/translations";
 import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
 import { storefrontSettingsIn, type StorefrontSettingsSchema } from "@scalius/shared/plugins/settings-schema";
+import { pluginTranslationFor } from "@scalius/shared/plugins/manifest-text";
 import { staffLanguage } from "../../../plugins/providers/runtime";
 import {
   activePluginInstallationsFromRows,
@@ -310,6 +311,10 @@ function themeAppCardFields(installations: PluginInstallations): string[] {
     .flatMap((installation) => installation.manifest.storefront.templates.flatMap((template) => storefrontAppTemplateCardFields(template.theme)));
 }
 
+/** An app's name in the staff member's language. */
+const appNameIn = ({ manifest }: PluginInstallations[number], reader: string | null) =>
+  pluginTranslationFor(manifest.translations, reader ?? "en")?.name ?? manifest.name;
+
 /** Whether an app's parts show in a theme now: it runs, and its approved grant covers storefront code. */
 const drawsInThemes = ({ status, grant }: PluginInstallations[number]) =>
   status === "active" && grant?.storefrontSurfaces === true && grant.storefrontCode === true;
@@ -334,7 +339,8 @@ function themeAppSurfaces(
   return installations
     .filter(drawsInThemes)
     .map((installation) => {
-      const { storefront, name } = installation.manifest;
+      const { storefront } = installation.manifest;
+      const name = appNameIn(installation, reader);
       return {
         id: installation.pluginId,
         name,
@@ -484,7 +490,7 @@ app.openapi(getThemeEditorRoute, async (c) => {
     listThemeTemplateDesigns(db),
     installations.then((installed) => installed
       .filter((installation) => !drawsInThemes(installation))
-      .map((installation) => ({ id: installation.pluginId, name: installation.manifest.name }))),
+      .map((installation) => ({ id: installation.pluginId, name: appNameIn(installation, staffLanguage(c.req.raw)) }))),
   ]);
   const { lastPublished } = boundedStatus(themeStatus(workspace));
   const { updatedBy, updatedByName, ...draft } = workspace.draft;

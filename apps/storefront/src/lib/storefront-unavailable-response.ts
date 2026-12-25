@@ -34,6 +34,20 @@ const BUSY_COPY = {
   },
 } as const;
 
+/** The words while the store is closed for a move or an upgrade (`DATABASE_MIGRATION_FREEZE`). */
+const CLOSED_COPY = {
+  en: {
+    title: "We'll be right back",
+    message: "Ordering is paused for a few minutes. Your cart is kept.",
+    retry: "Try again",
+  },
+  bn: {
+    title: "একটু পরেই ফিরছি",
+    message: "কয়েক মিনিটের জন্য অর্ডার নেওয়া বন্ধ আছে। আপনার কার্ট ঠিকই থাকবে।",
+    retry: "আবার চেষ্টা করুন",
+  },
+} as const;
+
 export interface StorefrontUnavailableOptions {
   /** The page's language (`bn`, `en-GB`, …): Bangla gets Bangla, everything else English. */
   lang?: string | null;
@@ -62,6 +76,30 @@ export function storefrontDataUnavailableResponse(
 export function storefrontBusyResponse(request: Request): Response {
   const lang = request.headers.get("Accept-Language")?.trim().toLowerCase().startsWith("bn") ? "bn" : "en";
   return messagePage(lang, BUSY_COPY[lang], 429, "60");
+}
+
+/** A closed store's answer for a page this data center cannot show: the closed page, or a line for a file. */
+export function storeClosedResponse(request: Request, file = false): Response {
+  if (file) return new Response("The store is closed for a few minutes.\n", { status: 503, headers: { ...NO_STORE_HEADERS, "Content-Type": "text/plain; charset=utf-8", "Retry-After": "60" } });
+  const lang = request.headers.get("Accept-Language")?.trim().toLowerCase().startsWith("bn") ? "bn" : "en";
+  return messagePage(lang, CLOSED_COPY[lang], 503, "60");
+}
+
+/**
+ * A stored page of a closed store, with the closed store's sentence above it in the page's language. The browser keeps
+ * no copy and gets no tag, so the sentence is gone with the first page after the opening.
+ */
+export async function withStoreClosedNotice(page: Response): Promise<Response> {
+  if (!page.headers.get("Content-Type")?.includes("text/html")) return page;
+  const headers = new Headers(page.headers);
+  for (const [name, value] of Object.entries(NO_STORE_HEADERS)) headers.set(name, value);
+  headers.delete("ETag");
+  headers.delete("Content-Length");
+  if (!page.body) return new Response(null, { status: page.status, headers });
+  const html = await page.text();
+  const lang = /<html\b[^>]*\slang=["']?bn/i.test(html) ? "bn" : "en";
+  const notice = `<div role="status" lang="${lang}" style="position:relative;z-index:2147483647;padding:.75rem 1rem;background:#1a1a1a;color:#fff;font:600 1rem/1.5 system-ui,sans-serif;text-align:center">${CLOSED_COPY[lang].message}</div>`;
+  return new Response(html.replace(/<body\b[^>]*>/i, (body) => body + notice), { status: page.status, headers });
 }
 
 function messagePage(

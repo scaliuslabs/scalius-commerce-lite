@@ -11,7 +11,6 @@
 import { attributeValues, productAttributeValues, products } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
-import { containsText } from "../../utils/text-match";
 import { nanoid } from "nanoid";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { normalizeAttributeValue } from "@scalius/shared/catalog-attributes";
@@ -30,20 +29,16 @@ import {
     type AttributeBatchItem,
     type CatalogProjectionRefresh,
 } from "./projection-refresh";
-import type {
-    CreateAttributeValueRowInput,
-    UpdateAttributeValueRowInput,
-} from "./attributes.validation";
+import { attributeValueColumns, type AttributeValueRecord } from "./attribute-records";
 import {
-    assertRevisionCurrent,
     isRevisionGuardError,
     nextRevision,
+    refuseStaleRevision,
     rethrowRevisionConflict,
     revisionGuards,
 } from "./revisions";
 
-const VALUE_ROW_PAGE_LIMIT = 100;
-/** Presets an attribute definition may carry through its `options` list. */
+/** Values an attribute may have when its whole list is replaced. */
 export const MAX_ATTRIBUTE_PRESET_ROWS = 5_000;
 
 export function newAttributeValueId(): string {
@@ -65,9 +60,7 @@ async function readLiveValueRow(db: Database, attributeId: string, valueId: stri
         .select({
             id: attributeValues.id,
             value: attributeValues.value,
-            normalizedValue: attributeValues.normalizedValue,
             sortOrder: attributeValues.sortOrder,
-            swatchHex: attributeValues.swatchHex,
             revision: attributeValues.revision,
         })
         .from(attributeValues)
@@ -129,86 +122,13 @@ export async function refreshProductsReferencingValues(
 }
 
 // ─────────────────────────────────────────
-// Id-based vocabulary operations
+// One value at a time, by its id
 // ─────────────────────────────────────────
-
-export async function listAttributeValueRows(
-    db: Database,
-    attributeId: string,
-    options: { search?: string; page?: number; limit?: number } = {},
-) {
-    const attribute = await readLiveAttributeDefinition(db, attributeId);
-    const page = Math.max(1, Math.floor(options.page ?? 1));
-    const limit = Math.min(VALUE_ROW_PAGE_LIMIT, Math.max(1, Math.floor(options.limit ?? 50)));
-    const search = options.search?.trim();
-    const where = and(
-        eq(attributeValues.attributeId, attributeId),
-        isNull(attributeValues.deletedAt),
-        search ? containsText(attributeValues.normalizedValue, search) : undefined,
-    );
-    const totalRow = await db.select({ total: count() }).from(attributeValues).where(where).get();
-    const total = Number(totalRow?.total ?? 0);
-    const rows = await db
-        .select({
-            id: attributeValues.id,
-            value: attributeValues.value,
-            normalizedValue: attributeValues.normalizedValue,
-            sortOrder: attributeValues.sortOrder,
-            swatchHex: attributeValues.swatchHex,
-            createdAt: attributeValues.createdAt,
-            updatedAt: attributeValues.updatedAt,
-        })
-        .from(attributeValues)
-        .where(where)
-        .orderBy(asc(attributeValues.sortOrder), asc(attributeValues.normalizedValue), asc(attributeValues.id))
-        .limit(limit)
-        .offset((page - 1) * limit)
-        .all();
-
-    const counts = new Map<string, number>();
-    if (rows.length > 0 && attribute.valueType === "enum") {
-        const usage = await db
-            .select({ key: productAttributeValues.valueId, productCount: count() })
-            .from(productAttributeValues)
-            .innerJoin(products, and(eq(products.id, productAttributeValues.productId), isNull(products.deletedAt)))
-            .where(sql`${productAttributeValues.valueId} IN ${jsonIdSet(rows.map((row) => row.id))}`)
-            .groupBy(productAttributeValues.valueId)
-            .all();
-        for (const row of usage) if (row.key) counts.set(row.key, Number(row.productCount));
-    } else if (rows.length > 0) {
-        const key = sql<string>`lower(trim(${productAttributeValues.value}))`;
-        const usage = await db
-            .select({ key, productCount: count() })
-            .from(productAttributeValues)
-            .innerJoin(products, and(eq(products.id, productAttributeValues.productId), isNull(products.deletedAt)))
-            .where(and(
-                eq(productAttributeValues.attributeId, attributeId),
-                sql`${key} IN ${jsonIdSet(rows.map((row) => row.normalizedValue))}`,
-            ))
-            .groupBy(key)
-            .all();
-        for (const row of usage) counts.set(row.key, Number(row.productCount));
-    }
-
-    return {
-        attributeId,
-        attributeName: attribute.name,
-        valueType: attribute.valueType,
-        values: rows.map((row) => ({
-            ...row,
-            productCount: counts.get(attribute.valueType === "enum" ? row.id : row.normalizedValue) ?? 0,
-        })),
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit),
-    };
-}
 
 export async function createAttributeValueRow(
     db: Database,
     attributeId: string,
-    input: CreateAttributeValueRowInput,
+    input: { value: string; swatchHex?: string | null; sortOrder?: number },
 ) {
     const attribute = await readLiveAttributeDefinition(db, attributeId);
     assertHasVocabulary(attribute);
@@ -230,14 +150,7 @@ export async function createAttributeValueRow(
                 sortOrder: input.sortOrder ?? sql`(SELECT COALESCE(MAX(existing.sort_order) + 1, 0) FROM ${attributeValues} AS existing WHERE existing.attribute_id = ${attributeId} AND existing.deleted_at IS NULL)`,
                 swatchHex: lowerSwatch(input.swatchHex) ?? null,
             })
-            .returning({
-                id: attributeValues.id,
-                value: attributeValues.value,
-                normalizedValue: attributeValues.normalizedValue,
-                sortOrder: attributeValues.sortOrder,
-                swatchHex: attributeValues.swatchHex,
-                revision: attributeValues.revision,
-            });
+            .returning(attributeValueColumns);
         return { value: row! };
     } catch (error) {
         if (isDatabaseError(error, "unique", ATTRIBUTE_VALUE_UNIQUE)) {
@@ -257,14 +170,14 @@ export async function updateAttributeValueRow(
     db: Database,
     attributeId: string,
     valueId: string,
-    input: UpdateAttributeValueRowInput,
+    input: { value?: string; swatchHex?: string | null; sortOrder?: number },
     refresh: CatalogProjectionRefresh,
     options: { expectedRevision?: number } = {},
 ) {
     const attribute = await readLiveAttributeDefinition(db, attributeId);
     assertHasVocabulary(attribute);
     const current = await readLiveValueRow(db, attributeId, valueId);
-    await assertRevisionCurrent(db, "attribute_value", valueId, options.expectedRevision);
+    refuseStaleRevision("attribute_value", current, options.expectedRevision);
     if (input.swatchHex && attribute.valueType !== "enum") {
         throw new ValidationError("Only enum values have a swatch colour.", { field: "swatchHex" });
     }
@@ -274,8 +187,9 @@ export async function updateAttributeValueRow(
     }
     const renamed = value !== undefined && value !== current.value;
     const reordered = input.sortOrder !== undefined && input.sortOrder !== current.sortOrder;
+    let results: unknown[];
     try {
-        await safeBatch(db, [
+        results = await safeBatch(db, [
             ...revisionGuards(db, "attribute_value", valueId, options.expectedRevision),
             db.update(attributeValues)
                 .set({
@@ -289,19 +203,21 @@ export async function updateAttributeValueRow(
                     eq(attributeValues.id, valueId),
                     eq(attributeValues.attributeId, attributeId),
                     isNull(attributeValues.deletedAt),
-                )),
-        ] as never);
+                ))
+                .returning(attributeValueColumns),
+        ] as never) as unknown[];
     } catch (error) {
         if (isDatabaseError(error, "unique", ATTRIBUTE_VALUE_UNIQUE)) {
             throw new ConflictError(`Value "${value}" already exists for this attribute`);
         }
         return rethrowRevisionConflict(db, "attribute_value", valueId, options.expectedRevision, error);
     }
+    const [row] = results.at(-1) as AttributeValueRecord[];
+    if (!row) throw new NotFoundError("Attribute value not found");
     let productsUpdated = 0;
     if (attribute.valueType === "enum" && (renamed || reordered)) {
         productsUpdated = await refreshProductsReferencingValues(db, [valueId], refresh, { rewriteDisplay: renamed });
     }
-    const row = await readLiveValueRow(db, attributeId, valueId);
     return { value: row, productsUpdated };
 }
 
@@ -321,7 +237,7 @@ export async function deleteAttributeValueRow(
     assertHasVocabulary(attribute);
     const current = await readLiveValueRow(db, attributeId, valueId);
     // Checked before a merge moves any product, and again in the delete's batch.
-    await assertRevisionCurrent(db, "attribute_value", valueId, options.expectedRevision);
+    refuseStaleRevision("attribute_value", current, options.expectedRevision);
     let productsMerged = 0;
 
     if (options.mergeIntoValueId !== undefined) {
@@ -379,51 +295,8 @@ export async function deleteAttributeValueRow(
     return { deleted: true as const, productsMerged };
 }
 
-/** Sets the sort order of up to 90 values; enum reorders refresh the facet order of their products. */
-export async function reorderAttributeValueRows(
-    db: Database,
-    attributeId: string,
-    items: ReadonlyArray<{ valueId: string; sortOrder: number }>,
-    refresh: CatalogProjectionRefresh,
-) {
-    const attribute = await readLiveAttributeDefinition(db, attributeId);
-    assertHasVocabulary(attribute);
-    const ids = [...new Set(items.map((item) => item.valueId))];
-    if (ids.length !== items.length) throw new ValidationError("Each value can appear only once.");
-    const live = await db
-        .select({ id: attributeValues.id, sortOrder: attributeValues.sortOrder })
-        .from(attributeValues)
-        .where(and(
-            eq(attributeValues.attributeId, attributeId),
-            isNull(attributeValues.deletedAt),
-            sql`${attributeValues.id} IN ${jsonIdSet(ids)}`,
-        ))
-        .all();
-    if (live.length !== ids.length) throw new NotFoundError("One or more values no longer exist. Refresh and try again.");
-    const before = new Map(live.map((row) => [row.id, row.sortOrder]));
-    const changed = items.filter((item) => before.get(item.valueId) !== item.sortOrder);
-    if (changed.length === 0) return { updated: 0, productsRefreshed: 0 };
-    const payload = JSON.stringify(changed.map((item) => ({ i: item.valueId, s: item.sortOrder })));
-    await db.update(attributeValues)
-        .set({
-            sortOrder: sql`(SELECT CAST(json_extract(entry.value, '$.s') AS INTEGER) FROM json_each(${payload}) AS entry WHERE CAST(json_extract(entry.value, '$.i') AS TEXT) = ${attributeValues.id})`,
-            revision: nextRevision("attribute_value"),
-            updatedAt: sql`unixepoch()`,
-        })
-        .where(and(
-            eq(attributeValues.attributeId, attributeId),
-            isNull(attributeValues.deletedAt),
-            sql`${attributeValues.id} IN (SELECT CAST(json_extract(entry.value, '$.i') AS TEXT) FROM json_each(${payload}) AS entry)`,
-        ))
-        .run();
-    const productsRefreshed = attribute.valueType === "enum"
-        ? await refreshProductsReferencingValues(db, changed.map((item) => item.valueId), refresh, { rewriteDisplay: false })
-        : 0;
-    return { updated: changed.length, productsRefreshed };
-}
-
 // ─────────────────────────────────────────
-// The definition's `options` list, stored as attribute_values
+// The definition's whole list of values
 // ─────────────────────────────────────────
 
 export type AttributeValuePresetPlan = {
@@ -436,17 +309,17 @@ export type AttributeValuePresetPlan = {
 
 /**
  * Plans the value rows that make the attribute's live vocabulary equal
- * `options` (in order): missing ones are inserted, kept ones take the given
+ * `values` (in order): missing ones are inserted, kept ones take the given
  * text and position, removed ones are soft-deleted. Removing an enum value
  * that products use is refused (and guarded in the batch).
  */
 export async function planAttributeValuePresets(
     db: Database,
     attribute: Pick<LiveAttributeDefinition, "id" | "valueType">,
-    options: readonly string[],
+    values: readonly string[],
 ): Promise<AttributeValuePresetPlan> {
     if (attribute.valueType === "number" || attribute.valueType === "boolean") {
-        if (options.length > 0) throw new ValidationError("Number and yes/no attributes have no preset values.", { field: "options" });
+        if (values.length > 0) throw new ValidationError("Number and yes/no attributes have no preset values.", { field: "values" });
         return { statements: [], changedEnumValueIds: [], renamedEnumValueIds: [] };
     }
     const current = await db
@@ -462,8 +335,8 @@ export async function planAttributeValuePresets(
     const currentByKey = new Map(current.map((row) => [normalizeAttributeValue(row.value), row]));
     const desired: Array<{ value: string; sortOrder: number }> = [];
     const desiredKeys = new Set<string>();
-    for (const option of options) {
-        const value = option.trim();
+    for (const text of values) {
+        const value = text.trim();
         const key = normalizeAttributeValue(value);
         if (!value || desiredKeys.has(key)) continue;
         desiredKeys.add(key);

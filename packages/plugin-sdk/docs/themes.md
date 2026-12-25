@@ -28,7 +28,7 @@ pnpm dev                                         # leave it running
 cd ~/code/acme-studio && npx scalius-plugin add --scalius ~/scalius
 ```
 
-1. Sign in at `http://localhost:4323/admin` as `admin@local.scalius.test`, password `ScaliusLocal123!` unless you gave your own.
+1. Sign in at `http://localhost:4323/admin` as `admin@local.scalius.test`, password `amber-lantern-4821` unless you gave your own.
 2. Apps, your theme, Review and activate.
 3. Online store, Theme, Templates: choose your theme, Switch, Publish theme. `http://localhost:4322` now shows your header.
 
@@ -291,6 +291,7 @@ You declare nothing extra. What makes an update land well:
 
 - **Set every value your look needs in the first release.** What you set later for the first time is a value the store already has of its own, so the update asks the merchant instead of improving it.
 - **A value you leave out is no opinion.** Drop a skin's or your own section's setting from the template and a merchant who changed it keeps theirs, unasked; one who did not gets the setting's default.
+- **Add a language any time.** Give your template's words and your settings' defaults another language, and stores on your theme are offered it in one line ("Noor now speaks Bangla: your own words stay"). It fills only sentences the merchant has not translated.
 - **Keep section ids.** Homepage sections match by `id`. Rename one and a store that changed it keeps its copy and gets yours as a new section. `scalius-plugin validate --previous <your last release.zip>` warns when a section id changes or a template disappears.
 - **Change what you mean to change.** Tokens, a block's fields, a section's settings and a private page's tokens merge one value at a time. These are each one value, taken whole and only where the merchant left them as you shipped them: a private page's arrangement; a label, with all its languages; an icon; any list (tabs, product modules, a receipt's cards); and an object whose `variant`, `type`, `kind`, `app`, `layout` or `style` changed (its other fields belong to that choice).
 - **Keep the template id.** A store matches your release by `<app id>/<template id>`; a new id is a new template.

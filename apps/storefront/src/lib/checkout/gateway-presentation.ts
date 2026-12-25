@@ -1,8 +1,5 @@
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
-import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
-
-/** The Bangladesh pack's SSLCommerz. */
-export const SSLCOMMERZ_GATEWAY_ID = "scalius.bangladesh:sslcommerz";
+import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 
 export type GatewayPresentation = {
   buyerLabel: string;
@@ -18,8 +15,6 @@ export type GatewayPresentation = {
 const GATEWAY_PRESENTATION_COPY_KEYS = [
   "creditDebitCardText",
   "paySecurelyByCardText",
-  "onlinePaymentText",
-  "onlinePaymentDescriptionText",
   "cashOnDeliveryText",
   "payOnDeliveryText",
   "invoicePaymentText",
@@ -51,17 +46,6 @@ const GATEWAY_PRESENTATION: Record<string, BuiltInGatewayPresentation> = {
     markSrc: "/payment-marks/stripe-blurple.svg",
     markKind: "wordmark",
     hosted: false,
-  },
-  // The Bangladesh pack's SSLCommerz: its page offers cards, wallets and
-  // banking, so buyers read it as paying online; its mark is a copy of the one
-  // the pack declares. "Continue to SSLCommerz" keeps the provider's name.
-  [SSLCOMMERZ_GATEWAY_ID]: {
-    label: "onlinePaymentText",
-    description: "onlinePaymentDescriptionText",
-    providerLabel: "SSLCommerz",
-    markSrc: "/payment-marks/sslcommerz.png",
-    markKind: "wordmark",
-    hosted: true,
   },
   // Every method shows a mark in the same badge (Shopify's payment rows):
   // methods without a brand show a plain icon.
@@ -101,79 +85,59 @@ const GATEWAY_PRESENTATION: Record<string, BuiltInGatewayPresentation> = {
 };
 
 /**
- * A neutral wallet: an app's payment method that ships no mark here never
- * borrows a brand asset or shows a broken image.
+ * A neutral wallet, for an app's method whose provider declares no icon, or one
+ * that may not stand at checkout (the mark's address leads here then).
  */
 export const APP_GATEWAY_MARK_SRC = "/payment-marks/wallet.svg";
-
-/**
- * The first-party apps' payment providers' marks, by provider id: copies of
- * the mark each declares (`providers.payment[].icon`; a test keeps them equal).
- */
-export const APP_PROVIDER_MARKS: Readonly<Record<string, string>> = {
-  [SSLCOMMERZ_GATEWAY_ID]: "/payment-marks/sslcommerz.png",
-  "scalius.bangladesh:bkash": "/payment-marks/bkash.svg",
-  "scalius.bangladesh:nagad": "/payment-marks/nagad.svg",
-};
 
 /** A payment method an app provides: `<plugin id>:<provider id>`. */
 export function isAppGatewayId(gatewayId: string): boolean {
   return isQualifiedProviderId(gatewayId);
 }
 
+/** A method as the page reads it: an app's with its own words and mark (`gatewayInPageLanguage`, lib/api/checkout.ts). */
+export interface ServedGateway {
+  id: string;
+  name?: string;
+  /** Its name in the page's language, where the app speaks it. */
+  label?: string;
+  description?: string;
+  /** The provider the buyer goes to, where the method's name does not say it. */
+  provider?: string;
+  mark?: string | null;
+}
+
 /**
- * The name buyers read for an app's method: the checkout name the store
- * serves (`GET /checkout/config`), else the provider id in words ("Easy pay"
- * for `acme.wallets:easy-pay`); never the stored id. Null for other methods.
+ * The name buyers read for an app's method: its own, else the provider id in words ("Easy pay" for
+ * `acme.wallets:easy-pay`); never the stored id. Null for other methods.
  */
-export function appGatewayName(
-  gatewayId: string,
-  gateways?: readonly { id: string; name?: unknown }[] | null,
-): string | null {
+export function appGatewayName(gatewayId: string, gateways?: readonly ServedGateway[] | null): string | null {
   const app = parseQualifiedProviderId(gatewayId);
   if (!app) return null;
-  const configured = gateways?.find((gateway) => gateway.id === gatewayId)?.name;
-  if (typeof configured === "string" && configured.trim()) return configured.trim();
+  const configured = gateways?.find((gateway) => gateway.id === gatewayId);
+  const name = (configured?.label ?? configured?.name)?.trim();
+  if (name && name !== gatewayId) return name;
   const words = app.providerId.replace(/-/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /**
  * How a method reads to the buyer: a built-in one in the page's checkout
- * language, any other by `fallbackLabel` (the store's or the app's name).
+ * language, an app's by its own words and mark, any other by its served name.
  */
-export function getGatewayPresentation(
-  gatewayId: string,
-  fallbackLabel: string,
-  copy: GatewayPresentationCopy,
-): GatewayPresentation {
+export function getGatewayPresentation(gatewayId: string, gateway: ServedGateway | undefined, copy: GatewayPresentationCopy): GatewayPresentation {
   const known = GATEWAY_PRESENTATION[gatewayId];
   if (known) {
     const { label, description, ...rest } = known;
     return { ...rest, buyerLabel: copy[label], description: description ? copy[description] : "" };
   }
-  if (isAppGatewayId(gatewayId)) {
-    // An app's hosted wallet: its own checkout name, and its provider's mark
-    // or a neutral one. The name doubles as the provider in "Continue to …" copy.
-    const name = fallbackLabel.trim() && fallbackLabel !== gatewayId
-      ? fallbackLabel.trim()
-      : appGatewayName(gatewayId) ?? fallbackLabel;
-    const logo = APP_PROVIDER_MARKS[gatewayId];
-    return {
-      buyerLabel: name,
-      description: "",
-      providerLabel: null,
-      markSrc: logo ?? APP_GATEWAY_MARK_SRC,
-      markKind: logo ? "wordmark" : "icon",
-      hosted: true,
-    };
-  }
   return {
-    buyerLabel: fallbackLabel,
-    description: "",
-    providerLabel: null,
-    markSrc: APP_GATEWAY_MARK_SRC,
-    markKind: "icon",
+    // The name doubles as the provider in "Continue to …" copy.
+    buyerLabel: appGatewayName(gatewayId, gateway && [gateway]) ?? gateway?.name ?? gatewayId,
+    description: gateway?.description ?? "",
+    providerLabel: gateway?.provider ?? null,
+    markSrc: gateway?.mark ?? APP_GATEWAY_MARK_SRC,
+    markKind: gateway?.mark ? "wordmark" : "icon",
     hosted: true,
   };
 }

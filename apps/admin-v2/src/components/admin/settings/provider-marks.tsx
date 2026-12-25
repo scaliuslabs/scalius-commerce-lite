@@ -3,7 +3,6 @@ import { useTheme } from "~/components/admin/layout/ThemeProvider";
 
 export type ProviderMarkId =
   | "stripe"
-  | "sslcommerz"
   | "cloudflare"
   | "resend"
   | "meta"
@@ -27,10 +26,6 @@ export interface ProviderMarkManifestEntry {
   allowedSurface:
     | "direct-provider-settings"
     | "direct-provider-settings-and-storefront-checkout";
-  derivative?: {
-    operation: string;
-    sourceSha256: string;
-  };
 }
 
 export const PROVIDER_MARKS: Record<ProviderMarkId, ProviderMarkManifestEntry> = {
@@ -45,23 +40,6 @@ export const PROVIDER_MARKS: Record<ProviderMarkId, ProviderMarkManifestEntry> =
     sha256: "ff9ed9bc349274d92a49b47e191a135e29cd6519d27311061ecb2ab6b47fa023",
     minimumCssPixels: 48,
     allowedSurface: "direct-provider-settings-and-storefront-checkout",
-  },
-  sslcommerz: {
-    label: "SSLCommerz",
-    lightSrc: "/provider-marks/sslcommerz.png",
-    kind: "wordmark",
-    firstPartyAssetUrl:
-      "https://sslcommerz.com/wp-content/uploads/2021/11/logo.png",
-    governingTermsUrl: "https://sslcommerz.com/",
-    retrievedAt: "2026-07-14",
-    sha256: "b98954ed65588a8ee0a0438eeb1c380dfb0b92c4f4eef0c65d1d12433f2bd7ed",
-    minimumCssPixels: 48,
-    allowedSurface: "direct-provider-settings-and-storefront-checkout",
-    derivative: {
-      operation:
-        "Cropped the transparent outer margin to its alpha bounds with two source pixels retained on each side; artwork pixels were not recolored or redrawn.",
-      sourceSha256: "7907eaf8fd5ecd525bef3ccefac93f6df2eb5314dca5d0a947185d5f7df64ba6",
-    },
   },
   cloudflare: {
     label: "Cloudflare",

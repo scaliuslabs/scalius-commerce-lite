@@ -25,8 +25,8 @@ import { productAttributeMessages as productMessages } from "~/i18n/product-attr
 import { resourceMessages } from "~/i18n/resource";
 import {
   getApiV1AdminAttributes,
-  postApiV1AdminAttributes,
-  postApiV1AdminAttributesByIdValues,
+  postApiV1AdminResourcesAttributes,
+  postApiV1AdminResourcesAttributesByIdValues,
 } from "@scalius/api-client/sdk";
 import { apiData } from "@/lib/api";
 import {
@@ -55,7 +55,7 @@ interface AttributeManagerProps {
   readOnly?: boolean;
 }
 
-type AttributeDefinition = Omit<AttributeDto, "valueCount"> & { valueCount?: number };
+type AttributeDefinition = Omit<AttributeDto, "valueCount" | "revision">;
 
 function definitionMapFromAssignments(assignments: AssignedAttribute[]) {
   const definitions = new Map<string, AttributeDefinition>();
@@ -168,8 +168,8 @@ export function AttributeManager({
     setIsCreating(true);
     try {
       // The server makes the handle from the name (Bangla included) and numbers a taken one.
-      const data = await apiData(postApiV1AdminAttributes({
-        body: { name, filterable: true, options: [] },
+      const data = await apiData(postApiV1AdminResourcesAttributes({
+        body: { name },
       }));
       const created = data.attribute;
       rememberDefinitions([{
@@ -536,7 +536,7 @@ function AttributeValueSelector({
     if (!nextValue) return;
     setSavingPreset(true);
     try {
-      await apiData(postApiV1AdminAttributesByIdValues({
+      await apiData(postApiV1AdminResourcesAttributesByIdValues({
         path: { id: attributeId },
         body: { value: nextValue },
       }));

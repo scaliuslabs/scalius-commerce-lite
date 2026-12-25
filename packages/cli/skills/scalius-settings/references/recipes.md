@@ -19,8 +19,8 @@ Note: COD is Bangladesh-only by its own country rule; nothing else to restrict.
 ## Delivery 60 inside Dhaka, 120 outside
 1. read   dashboard.shipping_methods.list: existing zones
 2. read   dashboard.delivery_locations.list: the Dhaka city place id
-3. write  dashboard.shipping_zones.create [approval]; needs body.name, body.rates: Inside Dhaka: locationIds [Dhaka], rate fee 60
-4. write  dashboard.shipping_zones.create [approval]; needs body.name, body.rates: Outside Dhaka: regions [{countryCode:BD}], rate fee 120
+3. write  dashboard.resources.shipping_zones.create [approval]; needs body.name: Inside Dhaka: placeIds [Dhaka], rate feeMinor 6000
+4. write  dashboard.resources.shipping_zones.create [approval]; needs body.name: Outside Dhaka: regions [{countryCode:BD}], rate feeMinor 12000
 5. verify dashboard.shipping_methods.list
 Note: A place zone beats the country zone; no zone means no delivery.
 

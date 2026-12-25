@@ -12,7 +12,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { orders, priceListPrices } from "@scalius/database/schema";
-import { getDecimalPlaces } from "@scalius/shared/currency";
+import type { ListPriceChoice } from "@scalius/shared/market-pricing";
+import { getDecimalPlaces, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import type { ProductImportBatch } from "@scalius/shared/store-transfer/products";
 import type { BulkSetPricesRequest } from "../bulk-runs/inputs";
 import type { AgentOperationInput } from "./dispatch-error";
@@ -161,10 +162,30 @@ const showUnsentUnits: Settle = async (db, input) => {
   return { input, ...(unsent ? { rows: [{ kind: "note", field: null, text: "", code: unsent === "still_sent" ? "units_still_sent" : "units_kept_back" }] } : {}) };
 };
 
+/** A market's new currency gives its price lists new prices: the ones they have in it already, the rest converted. */
+const showMarketCurrency: Settle = async (db, input) => {
+  const body = input.body as { currencyCode?: string | null; currency?: string | null; listPrices?: ListPriceChoice };
+  const asked = body.currencyCode !== undefined ? body.currencyCode : body.currency;
+  if (asked === undefined || !input.path?.id) return { input };
+  const [{ countListPricesIn }, { getMarket }] = await Promise.all([import("@scalius/core/modules/price-lists"), import("@scalius/core/modules/markets")]);
+  const market = await getMarket(db, String(input.path.id));
+  const currency = normalizeSupportedCurrencyCode(asked) ?? market.shopCurrencyCode;
+  if (currency === market.currencyCode) return { input };
+  const { earlier, earlierChangedAt, converted } = await countListPricesIn(db, market, currency, body.listPrices);
+  if (earlier + converted === 0) return { input };
+  const day = earlierChangedAt?.toISOString() ?? null;
+  return { input, rows: [{
+    kind: "note", field: null, code: "list_prices", currency, count: earlier + converted, values: [earlier, converted, day],
+    text: `${earlier + converted} price list prices change to ${currency}: ${earlier} as they last were in ${currency}${day ? ` (${day.slice(0, 10)})` : ""}, ${converted} converted at the new exchange rate`,
+  }] };
+};
+
 /** Requests that name their records by id already, with what they come to now: the prices they replace, the units a refund still sends. */
 const SHOWS_NOW: Readonly<Record<string, Settle>> = {
   "dashboard.orders.refund": showUnsentUnits,
   "dashboard.resources.refunds.create": showUnsentUnits,
+  "dashboard.markets.update": showMarketCurrency,
+  "dashboard.resources.markets.update": showMarketCurrency,
   "dashboard.price_lists.prices_set": showListPrices,
   "dashboard.resources.price_lists.prices_set": showListPrices,
 };

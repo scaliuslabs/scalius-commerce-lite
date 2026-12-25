@@ -9,7 +9,9 @@
  */
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatAmount, moneyPrefix } from "@scalius/shared/money-format";
-import type { DeliveryZones } from "~/lib/api-query-options/settings-screens";
+import { getDecimalPlaces } from "@scalius/shared/currency";
+import { fromMinor } from "@scalius/shared/money";
+import type { DeliveryZones, ShippingRate as Rate, ShippingZone as Zone } from "~/lib/api-query-options/shipping";
 import { getStoreRegion } from "~/lib/store-time-zone";
 import { POLICY_WORDS_BN } from "./policy-templates-bn";
 
@@ -64,9 +66,6 @@ const SLUGS: Record<PolicyKind, string> = {
 /** What the text is written with: one language's words, and that language for names and amounts. */
 interface Writer { words: PolicyWords; locale: "en" | "bn" }
 
-type Rate = DeliveryZones["pickup"]["rates"][number];
-type Zone = DeliveryZones["zones"][number];
-
 /**
  * A zone's places: its Bangladesh delivery areas, countries and regions. A
  * whole country that other zones hold part of reads "the rest of <country>",
@@ -75,9 +74,9 @@ type Zone = DeliveryZones["zones"][number];
 function zonePlaces({ words, locale }: Writer, zone: Zone, zones: readonly Zone[]): string[] {
   const heldElsewhere = (country: string) => zones.some((other) =>
     other.id !== zone.id &&
-    (other.regions.some((region) => region.countryCode === country) || (country === "BD" && other.locations.length > 0)));
+    (other.regions.some((region) => region.countryCode === country) || (country === "BD" && other.places.length > 0)));
   return [
-    ...zone.locations.map((place) => place.name),
+    ...zone.places.map((place) => place.name),
     ...zone.regions.map((region) => {
       const country = countryLabel(region.countryCode, locale);
       if (region.adminArea) return `${region.adminArea}, ${country}`;
@@ -110,8 +109,8 @@ function storeName(store: PolicyStore, words: PolicyWords): string {
 }
 
 /** ৳60, ৳1,500.50: the store country's grouping (lakhs in Bangladesh), whole amounts without decimals. */
-function money(amount: number, symbol: string, locale: string): string {
-  return `${moneyPrefix(symbol)}${formatAmount(amount, numberLocale(locale, getStoreRegion()), 2, true)}`;
+function money(minor: number, { currencySymbol, zones }: PolicyShipping, locale: string): string {
+  return `${moneyPrefix(currencySymbol)}${formatAmount(fromMinor(minor, getDecimalPlaces(zones.pickup.currency)), numberLocale(locale, getStoreRegion()), 2, true)}`;
 }
 
 function listPlaces(names: readonly string[], words: PolicyWords): string {
@@ -120,10 +119,10 @@ function listPlaces(names: readonly string[], words: PolicyWords): string {
 }
 
 /** "Standard ৳60, free on orders of ৳3,000 or more. Delivery in 1–2 days." */
-function describeRate({ words, locale }: Writer, rate: Rate, symbol: string, withName: boolean): string {
+function describeRate({ words, locale }: Writer, rate: Rate, shipping: PolicyShipping, withName: boolean): string {
   const charge = [
-    rate.fee === 0 ? (withName ? words.free.toLowerCase() : words.free) : money(rate.fee, symbol, locale),
-    rate.freeOver !== null && rate.fee > 0 ? words.freeOver(money(rate.freeOver, symbol, locale)) : "",
+    rate.feeMinor === 0 ? (withName ? words.free.toLowerCase() : words.free) : money(rate.feeMinor, shipping, locale),
+    rate.freeOverMinor !== null && rate.feeMinor > 0 ? words.freeOver(money(rate.freeOverMinor, shipping, locale)) : "",
   ].join("");
   const note = rate.description?.trim() ?? "";
   return `${withName ? `${escape(rate.name)} ` : ""}${charge}${words.stop}${note ? ` ${escape(/[.!?।]$/.test(note) ? note : `${note}${words.stop}`)}` : ""}`;
@@ -136,14 +135,13 @@ function deliverySections(writer: Writer, shipping: PolicyShipping | null): stri
   const live = (rates: readonly Rate[], kind: Rate["kind"]) => rates.filter((rate) => rate.isActive && rate.kind === kind);
   const zones = (shipping?.zones.zones ?? [])
     .map((zone) => ({ zone, rates: live(zone.rates, "delivery") }))
-    .filter(({ zone, rates }) => (zone.locations.length > 0 || zone.regions.length > 0) && rates.length > 0);
+    .filter(({ zone, rates }) => (zone.places.length > 0 || zone.regions.length > 0) && rates.length > 0);
   const pickups = live(shipping?.zones.pickup.rates ?? [], "pickup");
   if (!shipping || (zones.length === 0 && pickups.length === 0)) {
     return `<h2>${words.deliveryTitle}</h2>\n${holidays}`;
   }
-  const symbol = shipping.currencySymbol;
   const rateText = (rates: readonly Rate[], title: string) =>
-    rates.map((rate) => describeRate(writer, rate, symbol, rates.length > 1 || rate.name.trim() !== title)).join(" ");
+    rates.map((rate) => describeRate(writer, rate, shipping, rates.length > 1 || rate.name.trim() !== title)).join(" ");
   const items = zones.map(({ zone, rates }) =>
     `<li><strong>${escape(zone.name)}</strong> (${listPlaces(zonePlaces(writer, zone, shipping.zones.zones), words)}): ${rateText(rates, zone.name)}</li>`);
   const delivery = items.length === 0 ? [] : [
@@ -156,7 +154,7 @@ function deliverySections(writer: Writer, shipping: PolicyShipping | null): stri
     `<h2>${words.pickupTitle}</h2>`,
     ...pickups.map((rate) =>
       `<p>${words.pickup(escape(rate.pickupAddress ?? ""), rate.pickupHours ? ` (${escape(rate.pickupHours)})` : "")} ${
-        rate.fee === 0 ? words.pickupFree : words.pickupCosts(money(rate.fee, symbol, locale))}</p>`),
+        rate.feeMinor === 0 ? words.pickupFree : words.pickupCosts(money(rate.feeMinor, shipping, locale))}</p>`),
   ];
   return [...delivery, ...pickup].join("\n");
 }

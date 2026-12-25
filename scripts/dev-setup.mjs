@@ -23,6 +23,7 @@ import { fileURLToPath } from "url";
 import { devOrigins, readStackPorts } from "./dev-ports.mjs";
 import {
   assertLocalSecretSync,
+  LOCAL_ADMIN,
   assertPassword,
   collectStaleLocalEnvIssues,
   getArgValue,
@@ -52,9 +53,9 @@ let localAdminPassword;
 let localAdminName;
 try {
   wranglerState = getArgValue(args, "--state") || process.env.SCALIUS_WRANGLER_STATE;
-  localAdminEmail = getArgValue(args, "--admin-email") || process.env.LOCAL_ADMIN_EMAIL || "admin@local.scalius.test";
-  localAdminPassword = getArgValue(args, "--admin-password") || process.env.LOCAL_ADMIN_PASSWORD || "ScaliusLocal123!";
-  localAdminName = getArgValue(args, "--admin-name") || process.env.LOCAL_ADMIN_NAME || "Local Admin";
+  localAdminEmail = getArgValue(args, "--admin-email") || process.env.LOCAL_ADMIN_EMAIL || LOCAL_ADMIN.email;
+  localAdminPassword = getArgValue(args, "--admin-password") || process.env.LOCAL_ADMIN_PASSWORD || LOCAL_ADMIN.password;
+  localAdminName = getArgValue(args, "--admin-name") || process.env.LOCAL_ADMIN_NAME || LOCAL_ADMIN.name;
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
@@ -270,7 +271,7 @@ if (envOnly) {
   console.log("  1. pnpm dev          — Start API + admin + storefront");
   console.log(`  2. ${devOrigins(readStackPorts({ state: wranglerState || undefined })).dashboardUrl}/admin`);
   if (!skipAdmin) {
-    console.log(`  3. Sign in as ${localAdminEmail} with the configured local admin password.\n`);
+    console.log(`  3. Sign in as ${localAdminEmail} ${localAdminPassword === LOCAL_ADMIN.password ? `with password ${LOCAL_ADMIN.password}` : "with the password you gave"}.\n`);
   } else {
     console.log("  3. Create the first admin in the browser or run pnpm dev:admin:create\n");
   }

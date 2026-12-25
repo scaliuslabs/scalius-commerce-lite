@@ -272,7 +272,6 @@ export const PAGE_PHRASES = {
     "nothingToPayDescriptionText",
     "nothingToPayText",
     "oneCartItemChangedText",
-    "onlinePaymentDescriptionText",
     "onlinePaymentText",
     "openingProviderTitle",
     "openingSecurePaymentMessage",

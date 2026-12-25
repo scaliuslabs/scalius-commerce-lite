@@ -145,57 +145,6 @@ export const areaCountsQuery = {
 export const couriersQuery = deliveryProvidersQueryOptions();
 
 
-// TODO(sdk): the generated SDK predates delivery zones; switch these raw calls
-// to it after `pnpm generate:sdk`.
-export const ZONES_URL = "/api/v1/admin/settings/shipping-methods";
-
-interface Rate {
-  id: string;
-  kind: "delivery" | "pickup";
-  name: string;
-  fee: number;
-  freeOver: number | null;
-  rateSource: string;
-  rateService: string | null;
-  fallbackFee: number | null;
-  description: string | null;
-  pickupAddress: string | null;
-  pickupHours: string | null;
-  isActive: boolean;
-}
-interface Place {
-  id: string;
-  name: string;
-  type: "city" | "zone" | "area";
-  parentName: string | null;
-}
-/** One region a zone serves: a whole country, or one admin area or postal prefix of it. */
-interface ZoneRegion {
-  countryCode: string;
-  adminArea: string | null;
-  postalPrefix: string | null;
-}
-interface Zone {
-  id: string;
-  name: string;
-  revision: number;
-  regions: ZoneRegion[];
-  /** Bangladesh delivery areas. */
-  locations: Place[];
-  rates: Rate[];
-}
-export interface DeliveryZones {
-  zones: Zone[];
-  pickup: { revision: number; rates: Rate[] };
-}
-
-export const deliveryZonesQuery = {
-  queryKey: queryKeys.settings.shippingMethods(),
-  queryFn: () => apiData(apiClient.get<{ 200: { data: DeliveryZones } }>({ url: ZONES_URL })),
-};
-
-export { PROFILES_URL, shippingProfilesQuery, type ShippingProfile, type ShippingProfileRate } from "./shipping-profiles";
-
 // ── Policies ─────────────────────────────────────────────────────────────
 
 export type PoliciesPayload = Record<PolicyKind, string | null> & { revision: number };

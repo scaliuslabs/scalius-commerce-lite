@@ -142,6 +142,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "empty island": 0.2, // 0.1 (1.5 until 2026-12-25)
     "example cart-recovery plugin.js": 15, // 12.7 (32.8)
     "example chat plugin.js": 16, // 13.7 (33.9)
+    "example country plugin.js": 20, // 17.9
     "example delivery-slots plugin.js": 25, // 23.0 (41.3)
     "example marketplace plugin.js": 36, // 33.8 (52.9)
     "example pixel plugin.js": 12, // 9.9 (30.1)

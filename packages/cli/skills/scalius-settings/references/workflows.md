@@ -16,7 +16,7 @@ ops: dashboard.payments.stripe_get -> dashboard.payments.stripe_update[approval]
 - Read masked settings; dashboard.payments.stripe_update declares only enabled, publishableKey, secretKey, and webhookSecret. Ask/no write for any ab...
 
 ### Create a shipping zone (`dashboard.shipping-method`)
-ops: dashboard.shipping_zones.create[approval] -> dashboard.shipping_methods.list -> storefront.shipping_methods.list
+ops: dashboard.resources.shipping_zones.create[approval] -> dashboard.shipping_methods.list -> storefront.shipping_methods.list
 - Require the merchant's zone name, its countries, regions, postal-code prefixes or existing Bangladesh places, charge name, fee, optional free-over ...
 
 ### Connect a delivery provider (`dashboard.delivery-provider`)
@@ -55,9 +55,9 @@ ops: dashboard.checkout.flow_get -> dashboard.checkout.flow_update[approval] -> 
 ops: dashboard.checkout.flow_get -> dashboard.checkout.readiness_get -> dashboard.payments.methods_get -> dashboard.shipping_methods.list -> dashboard.checkout.flow_update[approval] -> storefront.checkout.get_config
 - Read the complete versioned checkout flow and authoritative readiness before editing.
 
-### Bangladesh checkout setup (`dashboard.bangladesh-checkout-supported-setup`)
-ops: dashboard.settings.currency_get -> dashboard.payments.methods_get -> dashboard.shipping_methods.list -> dashboard.checkout.flow_get -> dashboard.settings.currency_update[approval] -> dashboard.settings_providers.list -> dashboard.payments.methods_update[approval] -> dashboard.shipping_zones.create[approval] -> dashboard.shipping_zones.update[approval] -> dashboard.checkout.readiness_get -> dashboard.checkout.flow_update[approval] -> storefront.checkout.get_config -> storefront.shipping_methods.list
-- Dhaka time and mandatory phone stay fixed.
+### Country checkout setup (`dashboard.country-checkout-setup`)
+ops: dashboard.settings.currency_get -> dashboard.payments.methods_get -> dashboard.shipping_methods.list -> dashboard.checkout.flow_get -> dashboard.settings.currency_update[approval] -> dashboard.settings_providers.list -> dashboard.payments.methods_update[approval] -> dashboard.resources.shipping_zones.create[approval] -> dashboard.resources.shipping_zones.update[approval] -> dashboard.checkout.readiness_get -> dashboard.checkout.flow_update[approval] -> storefront.checkout.get_config -> storefront.shipping_methods.list
+- Time zone and phone rule stay fixed.
 
 ### Update customer notification rules (`dashboard.notification-rules`)
 ops: dashboard.notifications.customer_rules_get -> dashboard.notifications.customer_rules_update[approval]

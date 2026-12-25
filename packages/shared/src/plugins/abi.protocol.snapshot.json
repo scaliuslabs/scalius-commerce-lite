@@ -27135,7 +27135,8 @@
    "newsletter": 1
   },
   "STOREFRONT_SEARCH_SUGGESTIONS_MAX": 7,
-  "STOREFRONT_EXTENSION_PREFIX": "/_x/"
+  "STOREFRONT_EXTENSION_PREFIX": "/_x/",
+  "PAYMENT_MARK_PATH": "^mark\\/([a-z][a-z0-9_-]{0,47})\\.(svg|png)$"
  },
  "tables": {
   "hostCssVariables": {

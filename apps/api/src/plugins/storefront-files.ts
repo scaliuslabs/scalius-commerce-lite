@@ -9,13 +9,16 @@
 // its stylesheet for the buyer's own pages) is served only under a mark of
 // this checker's version for those exact bytes (buyer-chrome-check.ts).
 
+import { installedPluginAsset } from "./listing";
 import type { Database } from "@scalius/database/client";
 import { getPluginInstallation } from "@scalius/core/modules/plugins";
 import { getSystemKv } from "@scalius/core/utils/system-kv";
 import { BUYER_CHROME_CSS_VERSION } from "@scalius/shared/plugins/buyer-chrome-css";
 import { buyerChromeMarkAllows, buyerChromeMarkKey, readBuyerChromeMark } from "@scalius/shared/plugins/buyer-chrome-mark";
+import { pluginAssetContentType } from "@scalius/shared/plugins/manifest";
+import { checkPaymentMark } from "@scalius/shared/plugins/assets";
 import { sha256Hex } from "@scalius/shared/plugins/registry";
-import { STOREFRONT_BUYER_CHROME_FILE, STOREFRONT_FILE_PATH, storefrontFileContentType } from "@scalius/shared/plugins/storefront-protocol";
+import { paymentMarkUrl, PAYMENT_MARK_PATH, STOREFRONT_BUYER_CHROME_FILE, STOREFRONT_FILE_PATH, storefrontFileContentType } from "@scalius/shared/plugins/storefront-protocol";
 
 /** Where one storefront file of a release is stored (private prefix: never served by the media host). */
 export function pluginStorefrontFileKey(pluginId: string, version: string, sha256: string, path: string): string {
@@ -49,6 +52,8 @@ export async function readPluginStorefrontFile(
   path: string,
   options: { unmarked?: boolean } = {},
 ): Promise<StorefrontFile | null> {
+  const markOf = PAYMENT_MARK_PATH.exec(path)?.[1];
+  if (markOf) return readPaymentMark(env, db, pluginId, release, markOf, path);
   const contentType = storefrontFileContentType(path);
   if (!contentType || !STOREFRONT_FILE_PATH.test(path) || !/^[0-9a-f]{64}$/.test(release)) return null;
   const installation = await getPluginInstallation(db, pluginId);
@@ -69,4 +74,15 @@ export async function readPluginStorefrontFile(
   if (path !== STOREFRONT_BUYER_CHROME_FILE || options.unmarked) return { bytes, contentType };
   const mark = readBuyerChromeMark(await getSystemKv(db, buyerChromeMarkKey(pluginId, release)));
   return buyerChromeMarkAllows(mark, digest) ? { bytes, contentType, checker: BUYER_CHROME_CSS_VERSION } : null;
+}
+
+/** A payment provider's mark, from its app's `icon` (a bundled app's too), checked as the packer checks it; null when it may not stand at checkout. */
+async function readPaymentMark(env: Pick<Env, "BUCKET">, db: Database, pluginId: string, release: string, providerId: string, path: string): Promise<StorefrontFile | null> {
+  const installation = await getPluginInstallation(db, pluginId);
+  const provider = installation?.manifest.providers.find(({ kind, id }) => kind === "payment" && id === providerId);
+  if (!installation || installation.bundleSha256 !== release || !provider?.icon || paymentMarkUrl(pluginId, release, provider)?.endsWith(`/${path}`) !== true) return null;
+  const file = await installedPluginAsset(env, installation, provider.icon);
+  const contentType = pluginAssetContentType(provider.icon);
+  if (!file?.deployed || !contentType || await checkPaymentMark(provider.icon, file.bytes) !== null) return null;
+  return { bytes: file.bytes, contentType };
 }

@@ -11157,6 +11157,18 @@
      {
       "schema": {
        "type": "string",
+       "minLength": 1,
+       "maxLength": 120,
+       "description": "Only attributes whose name or slug contains this text (any case)."
+      },
+      "required": false,
+      "description": "Only attributes whose name or slug contains this text (any case).",
+      "name": "search",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
        "enum": [
         "true",
         "false"
@@ -11464,6 +11476,16 @@
            "swatch",
            "search_list"
           ]
+         },
+         "values": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 200
+          },
+          "maxItems": 500,
+          "description": "A text or enum attribute's whole list of values, in order: one it has (any case) stays the same value under the text sent, a new one is added, one left out is deleted. An enum value products have cannot be left out (409 `conflict`): merge it first with `attribute_values.delete`."
          }
         },
         "required": [
@@ -33884,6 +33906,22 @@
        "attributeId": {
         "type": "string"
        },
+       "name": {
+        "type": "string"
+       },
+       "valueType": {
+        "type": "string",
+        "enum": [
+         "text",
+         "number",
+         "boolean",
+         "enum"
+        ]
+       },
+       "unit": {
+        "type": "string",
+        "nullable": true
+       },
        "sortOrder": {
         "type": "integer",
         "description": "Its place within the set it comes from."
@@ -33896,6 +33934,9 @@
       },
       "required": [
        "attributeId",
+       "name",
+       "valueType",
+       "unit",
        "sortOrder",
        "inheritedFromCategoryId"
       ]

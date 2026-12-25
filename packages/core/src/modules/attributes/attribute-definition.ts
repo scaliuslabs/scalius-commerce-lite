@@ -14,6 +14,7 @@ export type LiveAttributeDefinition = {
     valueType: "text" | "number" | "boolean" | "enum";
     unit: string | null;
     facetDisplay: "checkbox" | "range" | "swatch" | "search_list";
+    revision: number;
 };
 
 /** The live (not trashed) attribute, or NotFoundError. */
@@ -29,6 +30,7 @@ export async function readLiveAttributeDefinition(
             valueType: productAttributes.valueType,
             unit: productAttributes.unit,
             facetDisplay: productAttributes.facetDisplay,
+            revision: productAttributes.revision,
         })
         .from(productAttributes)
         .where(and(eq(productAttributes.id, attributeId), isNull(productAttributes.deletedAt)))

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import {
   getApiV1AdminAttributes,
-  putApiV1AdminAttributesCategorySetsByCategoryId,
+  putApiV1AdminResourcesAttributeSetsByCategoryId,
 } from "@scalius/api-client/sdk";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,14 +15,9 @@ import { queryKeys } from "@/lib/query-keys";
 import { categoryAttributeSetQueryOptions } from "@/lib/api-query-options/attributes";
 import { categoryFormOptionsQueryOptions } from "@/lib/api-query-options/categories";
 import { categoryPathLabel, indexCategories } from "@/lib/category-tree";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useMessages } from "~/i18n";
 import { attributeTypeMessages } from "~/i18n/attribute-types";
-
-interface OwnRow {
-  attributeId: string;
-  name: string;
-  detail: string;
-}
 
 /** Categories may keep at most this many attributes of their own (the API's bound). */
 const OWN_MAX = 90;
@@ -47,42 +42,35 @@ export function CategoryAttributeSetCard({ categoryId, canEdit }: { categoryId: 
   const { data: lookup } = useQuery(categoryFormOptionsQueryOptions());
   const byId = useMemo(() => indexCategories(lookup?.categories ?? []), [lookup]);
 
-  const loadedOwn = useMemo<OwnRow[] | undefined>(() => data?.attributes
-    .filter((row) => row.inheritedFromCategoryId === null)
-    .map((row) => ({ attributeId: row.attributeId, name: row.name, detail: t(`type_${row.valueType}`) + (row.unit ? ` · ${row.unit}` : "") })), [data, t]);
   const inherited = data?.attributes.filter((row) => row.inheritedFromCategoryId !== null) ?? [];
-  const [saved, setSaved] = useState<OwnRow[] | undefined>(loadedOwn);
-  const [own, setOwn] = useState<OwnRow[] | undefined>(loadedOwn);
-  const ids = (rows: OwnRow[] | undefined) => (rows ?? []).map((row) => row.attributeId).join(",");
-  const dirty = own !== undefined && ids(own) !== ids(saved);
-  useEffect(() => {
-    if (loadedOwn === undefined || dirty) return;
-    setSaved(loadedOwn);
-    setOwn(loadedOwn);
-    // A fresh read replaces the list only while it has no edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loadedOwn]);
-
-  useSaveBar({
-    label: t("setLabel"),
-    dirty: canEdit && dirty,
-    save: async () => {
-      const sent = own ?? [];
+  // What the rows added here are called: the saved ones come with their own names.
+  const [picked, setPicked] = useState<Record<string, { name: string; detail: string }>>({});
+  const rowOf = (id: string) => {
+    const row = data?.attributes.find((attribute) => attribute.attributeId === id);
+    return row ? { name: row.name, detail: t(`type_${row.valueType}`) + (row.unit ? ` · ${row.unit}` : "") } : picked[id] ?? { name: id, detail: "" };
+  };
+  const set = categoryAttributeSetQueryOptions(categoryId);
+  const { draft: { own }, setDraft, entry } = useRecordDraft(data ?? null, {
+    toDraft: (from) => ({ own: (from?.attributes ?? []).filter((row) => row.inheritedFromCategoryId === null).map((row) => row.attributeId) }),
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...set, staleTime: 0 }),
+    send: async ({ own: sent }, from) => {
       if (sent.length > OWN_MAX) throw new SaveNotCompleted(t("setTooMany"));
-      const result = await apiData(putApiV1AdminAttributesCategorySetsByCategoryId({
+      const { attributeSet } = await apiData(putApiV1AdminResourcesAttributeSetsByCategoryId({
         path: { categoryId },
-        body: { attributes: sent.map((row, sortOrder) => ({ attributeId: row.attributeId, sortOrder })) },
+        body: { expectedRevision: from!.revision, attributes: sent.map((attributeId, sortOrder) => ({ attributeId, sortOrder })) },
       }));
-      setSaved(sent);
-      queryClient.setQueryData(categoryAttributeSetQueryOptions(categoryId).queryKey, result);
+      queryClient.setQueryData(set.queryKey, attributeSet);
       void queryClient.invalidateQueries({ queryKey: queryKeys.attributes.all });
     },
-    discard: () => setOwn(saved),
+    describe: () => t("attributeSet"),
+    show: (_path, value) => Array.isArray(value) ? value.map((id) => rowOf(String(id)).name).join(", ") : undefined,
   });
+  const setOwn = (next: string[]) => setDraft({ own: next });
+  useSaveBar({ ...entry, label: t("setLabel"), dirty: canEdit && entry.dirty });
 
-  const taken = new Set([...(own ?? []).map((row) => row.attributeId), ...inherited.map((row) => row.attributeId)]);
+  const taken = new Set([...own, ...inherited.map((row) => row.attributeId)]);
   const move = (index: number, step: -1 | 1) => {
-    if (!own) return;
     const next = [...own];
     const [row] = next.splice(index, 1);
     next.splice(index + step, 0, row!);
@@ -96,7 +84,7 @@ export function CategoryAttributeSetCard({ categoryId, canEdit }: { categoryId: 
         <CardDescription>{t("attributeSetHelp")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {own === undefined ? <Skeleton className="h-16 w-full" /> : (
+        {data === undefined ? <Skeleton className="h-16 w-full" /> : (
           <>
             {inherited.length === 0 && own.length === 0 ? (
               <p className="text-body text-muted-foreground">{t("noSetAttributes")}</p>
@@ -112,8 +100,8 @@ export function CategoryAttributeSetCard({ categoryId, canEdit }: { categoryId: 
                     </div>
                   </li>
                 ))}
-                {own.map((row, index) => (
-                  <li key={row.attributeId} className="flex items-center gap-1 px-3 py-2">
+                {own.map((id) => ({ id, ...rowOf(id) })).map((row, index) => (
+                  <li key={row.id} className="flex items-center gap-1 px-3 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-body font-medium">{row.name}</p>
                       <p className="truncate text-body text-muted-foreground">{row.detail}</p>
@@ -126,7 +114,7 @@ export function CategoryAttributeSetCard({ categoryId, canEdit }: { categoryId: 
                         <Button type="button" variant="ghost" size="icon" disabled={index === own.length - 1} aria-label={t("moveDown", { name: row.name })} onClick={() => move(index, 1)}>
                           <ArrowDown className="h-4 w-4" />
                         </Button>
-                        <Button type="button" variant="ghost" size="icon" aria-label={t("removeFromSet", { name: row.name })} onClick={() => setOwn(own.filter((item) => item.attributeId !== row.attributeId))}>
+                        <Button type="button" variant="ghost" size="icon" aria-label={t("removeFromSet", { name: row.name })} onClick={() => setOwn(own.filter((item) => item !== row.id))}>
                           <X className="h-4 w-4" />
                         </Button>
                       </>
@@ -148,7 +136,8 @@ export function CategoryAttributeSetCard({ categoryId, canEdit }: { categoryId: 
                 emptyMessage={t("noAttributesFound")}
                 onValueChange={(value, option) => {
                   if (!value || taken.has(value)) return;
-                  setOwn([...own, { attributeId: value, name: option?.label ?? value, detail: option?.description ?? "" }]);
+                  setPicked({ ...picked, [value]: { name: option?.label ?? value, detail: option?.description ?? "" } });
+                  setOwn([...own, value]);
                 }}
               />
             ) : null}

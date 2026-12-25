@@ -55,7 +55,7 @@ import { readPromotionRevisionConflict } from "~/lib/admin-api-conflicts";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { discountQueryOptions, discountsQueryOptions, type DiscountRecord } from "~/lib/api-query-options/discounts";
 import { useCreateDraft } from "~/components/admin/shared/use-create-draft";
-import { shippingProfilesQuery } from "~/lib/api-query-options/shipping-profiles";
+import { shippingProfilesQuery } from "~/lib/api-query-options/shipping";
 import { seededName } from "~/lib/seeded-names";
 import {
   discountFailureText,
@@ -85,7 +85,7 @@ function ExcludedProfilesField({ selected, onChange }: { selected: string[]; onC
   const t = useMessages(discountsMessages);
   const { hasPermission } = usePermissions();
   const profiles = useQuery({ ...shippingProfilesQuery, enabled: hasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW) }).data ?? [];
-  const priced = profiles.filter((profile) => !profile.isDefault && !profile.freeDelivery);
+  const priced = profiles.filter((profile) => !profile.isDefault && !profile.freeShipping);
   if (priced.length === 0 && selected.length === 0) return null;
   return (
     <FieldSet label={t("freeShippingExcludedProfiles")} help={t("freeShippingExcludedProfilesHelp")}>

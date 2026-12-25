@@ -26,6 +26,7 @@ import { startBangladeshStore } from "./dev-bangladesh-start.mjs";
 import { localAuthResetSql } from "./dev-admin-reset.mjs";
 import { assertStateSecrets, checkoutSecretFingerprints, recordStateSecrets } from "./dev-state-secrets.mjs";
 import {
+  LOCAL_ADMIN,
   assertLocalUrl,
   assertPassword,
   assertStringOptions,
@@ -66,11 +67,11 @@ try {
 
 const defaults = {
   apiBaseUrl: process.env.LOCAL_API_BASE_URL || devOrigins().apiUrl,
-  email: process.env.LOCAL_ADMIN_EMAIL || "admin@local.scalius.test",
-  password: process.env.LOCAL_ADMIN_PASSWORD || "ScaliusLocal123!",
-  name: process.env.LOCAL_ADMIN_NAME || "Local Admin",
+  email: process.env.LOCAL_ADMIN_EMAIL || LOCAL_ADMIN.email,
+  password: process.env.LOCAL_ADMIN_PASSWORD || LOCAL_ADMIN.password,
+  name: process.env.LOCAL_ADMIN_NAME || LOCAL_ADMIN.name,
   country: process.env.LOCAL_STORE_COUNTRY || "BD",
-  storeName: process.env.LOCAL_STORE_NAME || "Scalius Local",
+  storeName: process.env.LOCAL_STORE_NAME || LOCAL_ADMIN.storeName,
   wranglerState: resolveLocalStatePath(root, process.env.SCALIUS_WRANGLER_STATE),
 };
 

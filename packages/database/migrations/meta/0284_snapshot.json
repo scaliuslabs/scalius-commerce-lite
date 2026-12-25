@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b6d5d53c-76d9-4439-818d-dfafac9906a6",
+  "id": "a0c3f23a-9d15-4083-a66c-9c60d6b5e5ab",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
@@ -4222,7 +4222,8 @@
           "columns": [
             "is_active",
             "deleted_at",
-            "\"created_at\" DESC"
+            "\"created_at\" DESC",
+            "\"id\" DESC"
           ],
           "isUnique": false
         },
@@ -36382,6 +36383,9 @@
       "products_public_newest_idx": {
         "columns": {
           "\"created_at\" DESC": {
+            "isExpression": true
+          },
+          "\"id\" DESC": {
             "isExpression": true
           }
         }

@@ -20,7 +20,7 @@ import AccountOrderCards from "@/components/account/AccountOrderCards.astro";
 import ReceiptCards from "@/components/order/ReceiptCards.astro";
 import ReceiptStatusHeader from "@/components/order/ReceiptStatusHeader.astro";
 import { getActiveCheckoutLanguage, getLayoutData, type CheckoutLanguageData } from "@/lib/api";
-import { getCheckoutConfig } from "@/lib/api/checkout";
+import { getCheckoutConfig, pageCheckoutConfig } from "@/lib/api/checkout";
 import type { CheckoutConfig as CheckoutPageConfig } from "@/lib/checkout/types";
 import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
 import { accountCopy } from "@/lib/account-copy";
@@ -96,7 +96,7 @@ const checkoutStyle = page === "checkout" ? privateStyle(requestTheme.theme, "ch
 
 // The checkout: its settings, reviewed details and quote, for lib/checkout's sample drawing.
 const checkout = page === "checkout"
-  ? themePreviewSampleCheckout(checkoutConfig as unknown as CheckoutPageConfig, currency, languageCode)
+  ? themePreviewSampleCheckout(pageCheckoutConfig(checkoutConfig, { drawn: true }) as unknown as CheckoutPageConfig, currency, languageCode)
   : null;
 // The receipt: a placed cash-on-delivery order, through the receipt's own view.
 const receiptOrder = page === "receipt" ? themePreviewSampleReceipt(currency, languageCode) : null;
