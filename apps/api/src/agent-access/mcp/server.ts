@@ -508,6 +508,7 @@ interface PreparedStep {
   /** The input as sent, when a name in it was settled (../late-names.ts), and the records those names meant. */
   asked?: AgentOperationInput;
   lateRows?: readonly LateRow[];
+  lateCovers?: readonly string[];
 }
 
 /** Whether this step needs a person's approval (the operation's class, or a money field it changes). */
@@ -1196,6 +1197,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       const settled = await tracePhase("write.late_names", () => settleLateNames(getDb(deps.env), step.operation.operationId, step.input), { step: step.id, operationId: step.operation.operationId });
       if (settled.input !== step.input) Object.assign(step, { asked: step.input, input: settled.input });
       if (settled.rows) step.lateRows = settled.rows;
+      if (settled.covers) step.lateCovers = settled.covers;
     } catch (error) {
       return agentErrorResult(errorFromUnknown(error, step.operation.operationId));
     }
@@ -1221,13 +1223,14 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       return agentErrorResult(errorFromUnknown(filterSelectionRefusal(filtered.operation.operationId, filterSelectionOf(filtered.input)!), filtered.operation.operationId));
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows }) => ({
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
     ...(storedMoney ? { storedMoney } : {}),
     ...(asked ? { asked } : {}),
     ...(lateRows ? { lateRows } : {}),
+    ...(lateCovers ? { lateCovers } : {}),
   }));
 
   if (args.dryRun) {

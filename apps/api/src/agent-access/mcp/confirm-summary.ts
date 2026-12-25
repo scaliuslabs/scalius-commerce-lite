@@ -145,11 +145,11 @@ function scalarText(value: unknown): string {
 
 type RowValue = string | number | boolean | null;
 
-/** A value as the page words it: a scalar, cleaned and bounded; anything else as JSON text. */
+/** A value as the page words it: as it was sent, never cut or cleaned; anything but a scalar as JSON text. */
 function rowValue(value: unknown): RowValue {
   if (value === null || value === undefined) return null;
   if (typeof value === "boolean" || typeof value === "number") return value;
-  return cleanSummaryText(typeof value === "string" ? value : JSON.stringify(value));
+  return typeof value === "string" ? value : JSON.stringify(value);
 }
 
 /** What the values are, by what the schema says the field holds. */
@@ -237,16 +237,10 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     const text = `${numbers.length} amounts, lowest ${majorText(Math.min(...numbers), marker.unit, code)}, highest ${majorText(Math.max(...numbers), marker.unit, code)}`;
     rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
   };
-  /** Prices the store has now (minor units, the store's currency), one per entry. */
-  const pricesNow = (label: string, minor: readonly number[], entries: number[]): SummaryRow => row("money", label, "", {
-    amount: majorText(minor.reduce((sum, value) => sum + value, 0), "minor", currencies.store ?? null),
-    currency: currencies.store ?? null,
-    count: minor.length,
-    values: minor.map((value) => majorText(value, "minor", currencies.store ?? null)),
-    entries,
-  });
   // Money first, every field the schema declares, whoever ordered the body.
-  const shown = new Set<Leaf>();
+  // What the price table holds is read there.
+  const inPrices = new Set(step.lateCovers ?? []);
+  const shown = new Set<Leaf>(all.filter((leaf) => inPrices.has(leaf.path)));
   const seen = new Set<string>();
   for (const field of entry ? moneyFieldsOf(entry.inputSchema, AGENT_COMPONENT_SCHEMAS) : []) {
     const marker = moneyMarkerOf(field.schema);
@@ -262,7 +256,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       rows.push({ ...noteRow(operationId, "whole_balance"), ...(due !== undefined && code ? { amount: majorText(due, "minor", code), currency: code } : {}) });
       continue;
     }
-    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null && !isListed(field.path, leaf.value));
+    const found = all.filter((leaf) => leaf.path === field.path && !shown.has(leaf) && leaf.value !== undefined && leaf.value !== null && !isListed(field.path, leaf.value));
     if (found.length === 0) continue;
     found.forEach((leaf) => shown.add(leaf));
     const label = fieldLabel(field.path);
@@ -275,19 +269,11 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     for (const [code, leavesIn] of byCurrency) moneyRows(field.path, label, marker, code, leavesIn, found.length === 1);
   }
 
-  // What each named record costs now, beside what it is to cost.
-  const nowPaths = [...new Set(all.map((leaf) => leaf.path))].filter((path) => keyOf(path) === "expectedPriceMinor");
-  for (const path of nowPaths) {
-    const found = all.filter((leaf) => leaf.path === path && typeof leaf.value === "number" && leaf.entry !== undefined);
-    found.forEach((leaf) => shown.add(leaf));
-    if (found.length > 0) rows.push(pricesNow(fieldLabel(path), found.map((leaf) => leaf.value as number), found.map((leaf) => leaf.entry!)));
-  }
-  for (const late of step.lateRows ?? []) {
-    rows.push(late.kind === "money" ? pricesNow(late.field!, late.values as number[], late.entries!) : { ...late, operationId });
-  }
+  // The records its late names meant, and each price beside the price now.
+  for (const late of step.lateRows ?? []) rows.push({ ...late, operationId });
 
   // A money change is never silent about money: its amounts above, or that it names none.
-  if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money" || item.code === "whole_balance")) rows.push(noteRow(operationId, "no_amount"));
+  if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money" || item.kind === "price" || item.code === "whole_balance")) rows.push(noteRow(operationId, "no_amount"));
 
   // Whether a refund is part of what was paid or all of it: the amount alone does not say.
   const paid = ORDER_REFUNDS.has(operationId) ? currencies.byStep?.get(step)?.paidMinor : undefined;
@@ -344,14 +330,14 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     }
     const field = fieldOf(path);
     if (!field?.enumValues && values.some(isWords)) {
-      for (const text of values.filter(isWords)) words.push(row("words", label, text, { values: [cleanSummaryText(text)], type: "text" }));
+      for (const text of values.filter(isWords)) words.push(row("words", label, text, { values: [text], type: "text" }));
       const rest = values.filter((value) => !isWords(value));
       if (rest.length > 0) settings.push(row("setting", label, rest.map(scalarText).join(", "), { values: rest.map(rowValue), type: valueType(rest, field) }));
       continue;
     }
     // The stored value it replaces, read by the money-field comparison: shown "from → to".
     const stored = step.storedMoney?.[`/${path.replace(/\./g, "/")}`];
-    const before = values.length === 1 && (typeof stored === "string" || stored === null) ? { before: cleanSummaryText(stored ?? "") } : {};
+    const before = values.length === 1 && (typeof stored === "string" || stored === null) ? { before: stored ?? "" } : {};
     settings.push(row("setting", label, values.map(scalarText).join(", "), { values: values.map(rowValue), type: valueType(values, field), ...before, ...entries }));
   }
   if (containsStepReference(input)) rows.push(noteRow(operationId, "step_reference"));

@@ -196,12 +196,22 @@ async function readMatches(db: Database, items: readonly ProductImportItem[]): P
   };
 }
 
-/** What the SKUs with these codes cost now, in minor units, by the code as given. */
-export async function priceOfSkuCodes(db: Database, codes: readonly string[]): Promise<Map<string, number>> {
+/** The live SKUs with these codes and what a buyer pays for each now, in major units, by the code as given. */
+export async function skusByCode(db: Database, codes: readonly string[]): Promise<Map<string, { id: string; price: number }>> {
   if (codes.length === 0) return new Map();
-  const rows = await db.select({ sku: productVariants.sku, priceMinor: productVariants.priceMinor }).from(productVariants)
-    .where(and(sql`lower(trim(${productVariants.sku})) IN (SELECT value FROM json_each(${JSON.stringify([...new Set(codes.map(identityKey))])}))`, isNull(productVariants.deletedAt)));
-  const byKey = new Map(rows.map((row) => [identityKey(row.sku), row.priceMinor]));
+  const [rows, currency] = await Promise.all([
+    db.select({
+      id: productVariants.id, sku: productVariants.sku, priceMinor: productVariants.priceMinor,
+      discountType: productVariants.discountType, discountBps: productVariants.discountBps, discountAmountMinor: productVariants.discountAmountMinor,
+    }).from(productVariants)
+      .where(and(sql`lower(trim(${productVariants.sku})) IN (SELECT value FROM json_each(${JSON.stringify([...new Set(codes.map(identityKey))])}))`, sql`+${productVariants.deletedAt} IS NULL`)),
+    readStoreCurrency(db),
+  ]);
+  const major = (minor: number) => minor / 10 ** currency.decimalPlaces;
+  const byKey = new Map(rows.map((row) => [identityKey(row.sku), {
+    id: row.id,
+    price: effectivePrice({ price: major(row.priceMinor), discountType: row.discountType, discountPercentage: row.discountBps / 100, discountAmount: major(row.discountAmountMinor) }, currency),
+  }]));
   return new Map(codes.flatMap((code) => byKey.has(identityKey(code)) ? [[code, byKey.get(identityKey(code))!] as const] : []));
 }
 

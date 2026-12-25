@@ -235,6 +235,7 @@ export async function enforceAgentConfirmation(
     operation, input: settled.input, changedMoneyFields,
     ...(settled.input === input ? {} : { asked: input }),
     ...(settled.rows ? { lateRows: settled.rows } : {}),
+    ...(settled.covers ? { lateCovers: settled.covers } : {}),
     ...(Object.keys(storedMoney).length > 0 ? { storedMoney } : {}),
   }];
   const reason = confirm.approvalReason(principal, steps);

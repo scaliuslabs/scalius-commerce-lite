@@ -166,6 +166,8 @@ export interface ConfirmStep {
   asked?: AgentOperationInput;
   /** The records its late names meant. */
   lateRows?: readonly LateRow[];
+  /** Input fields those rows show in full (`body.variants.*.id`). */
+  lateCovers?: readonly string[];
   /** For a `money_fields` write: the money fields this request changes (input pointers). */
   changedMoneyFields?: readonly string[];
   /** The stored values those fields replace (input pointer → value in the input's unit), when read. */

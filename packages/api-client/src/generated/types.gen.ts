@@ -927,15 +927,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         layout: 'full-bleed' | 'contained-banners' | 'split' | 'full-screen' | 'wide-editorial';
         slides: Array<{
@@ -988,15 +980,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         style: 'icons' | 'ticker';
         source: {
@@ -1020,15 +1004,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         style: 'photo' | 'photo-grid' | 'round' | 'round-small' | 'round-row' | 'icons' | 'quad' | 'square';
         title: string;
@@ -1043,15 +1019,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         carousel: 'large' | 'compact';
         collectionIds: Array<string>;
@@ -1066,15 +1034,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1089,15 +1049,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1113,15 +1065,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1137,15 +1081,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         tabs: Array<{
@@ -1165,15 +1101,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         cards: Array<{
@@ -1194,15 +1122,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         tiles: Array<{
             mediaId: string;
@@ -1221,15 +1141,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         mediaId: string | null;
@@ -1245,15 +1157,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         layout: 'full' | 'two-up' | 'four-up';
         heading: string;
@@ -1280,15 +1184,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         style: 'grid' | 'rail';
@@ -1302,15 +1198,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         layout: 'rich-text';
         heading: string;
@@ -1348,15 +1236,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         objectField?: string;
@@ -1376,15 +1256,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         items: Array<{
@@ -1403,15 +1275,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         cards: Array<{
             title: string;
@@ -1430,15 +1294,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         pageSize: 12 | 24 | 36;
@@ -1452,15 +1308,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
         video: string;
@@ -1475,15 +1323,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         body: string;
@@ -1497,15 +1337,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         title: string;
     };
@@ -1518,15 +1350,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         typeId: string;
@@ -1542,15 +1366,7 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         heading: string;
         text: string;
@@ -1568,21 +1384,23 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
-    style?: {
-        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
-        image?: string;
-        phoneImage?: string;
-        width?: 'narrow' | 'wide';
-        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
-        hideOn?: 'phone' | 'computer';
-    };
+    style?: StorefrontSectionStyle;
     settings: {
         app: string;
         values: StorefrontAppSettingValues;
     };
     bindings?: StorefrontSettingBindings;
 }>;
+
+export type StorefrontSectionStyle = {
+    scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+    image?: string;
+    phoneImage?: string;
+    width?: 'narrow' | 'wide';
+    spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+    spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+    hideOn?: 'phone' | 'computer';
+};
 
 export type StorefrontProductSource = {
     kind: 'newest';
@@ -5699,7 +5517,7 @@ export type BulkRun = {
     status: 'preview' | 'running' | 'done' | 'failed';
     dryRun: boolean;
     /**
-     * Items the selection held when the run started.
+     * Items the request named, or its filter matched, when the run started.
      */
     total: number;
     processed: number;
@@ -5725,7 +5543,7 @@ export type BulkRun = {
     failures: Array<{
         id: string;
         /**
-         * price_changed, price_not_positive, stock_version_conflict, below_reserved, not_found, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with.
+         * not_found (an id no SKU, product or customer has), price_changed, price_not_positive, stock_version_conflict, below_reserved, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with.
          */
         code: string;
     }>;
@@ -6117,6 +5935,94 @@ export type CustomerSegmentRules = {
     }>;
 };
 
+export type CustomerSegmentRulesEdit = {
+    match?: 'all' | 'any';
+    conditions: Array<{
+        field: 'amount_spent';
+        /**
+         * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+         */
+        minMinor?: number | null;
+        /**
+         * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+         */
+        maxMinor?: number | null;
+    } | {
+        field: 'orders_count';
+        min?: number | null;
+        max?: number | null;
+    } | {
+        field: 'last_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'first_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'customer_since';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'city';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'zone';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'tags';
+        op: 'has_any' | 'has_all' | 'has_none';
+        tags: Array<string>;
+    } | {
+        field: 'marketing_consent';
+        channel: 'email' | 'sms' | 'whatsapp' | 'push';
+        status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed';
+    } | {
+        field: 'customer_type';
+        types: Array<'account' | 'guest' | 'merchant'>;
+    } | {
+        field: 'custom_field';
+        definitionId: string;
+        op: 'equals' | 'is_set' | 'is_not_set';
+        value?: string;
+    }>;
+};
+
 export type AbandonedCheckout = {
     id: string;
     checkoutId: string;
@@ -6390,7 +6296,7 @@ export type TaxRegionResource = {
             isExempt: boolean;
         };
         /**
-         * The rate in basis points: 1500 is 15.00%.
+         * The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps: number;
         /**
@@ -6605,7 +6511,7 @@ export type TaxRateResource = {
         isExempt: boolean;
     };
     /**
-     * The rate in basis points: 1500 is 15.00%.
+     * The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
      */
     rateBps: number;
     /**
@@ -7171,6 +7077,89 @@ export type CustomerSegmentDefinition = {
         field: 'orders_count';
         min?: number;
         max?: number;
+    } | {
+        field: 'last_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'first_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'customer_since';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'city';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'zone';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'tags';
+        op: 'has_any' | 'has_all' | 'has_none';
+        tags: Array<string>;
+    } | {
+        field: 'marketing_consent';
+        channel: 'email' | 'sms' | 'whatsapp' | 'push';
+        status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed';
+    } | {
+        field: 'customer_type';
+        types: Array<'account' | 'guest' | 'merchant'>;
+    } | {
+        field: 'custom_field';
+        definitionId: string;
+        op: 'equals' | 'is_set' | 'is_not_set';
+        value?: string;
+    }>;
+};
+
+export type CustomerSegmentDefinitionEdit = {
+    version?: 1;
+    match?: 'all' | 'any';
+    conditions: Array<{
+        field: 'amount_spent';
+        min?: number | null;
+        max?: number | null;
+    } | {
+        field: 'orders_count';
+        min?: number | null;
+        max?: number | null;
     } | {
         field: 'last_order_date';
         filter: {
@@ -9046,10 +9035,6 @@ export type AppSummary = {
      * The app asks for access that is not approved (an update's new permissions, or a blocking the store turned off): it keeps running with what was approved, and the rest stays off until a Super Admin approves it (`added` lists it).
      */
     needsApproval: boolean;
-    /**
-     * Not published by Scalius: the emergency switch for third-party apps stops it.
-     */
-    thirdParty: boolean;
     /**
      * Its code was verified against a trusted developer key (registry or signed upload); bundled code is the operator's own.
      */
@@ -33102,7 +33087,7 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesData = {
                  */
                 compareAtMinor?: number | null;
                 /**
-                 * 1 is the list's price; a larger value is a quantity break from that many units.
+                 * 1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said.
                  */
                 minQuantity?: number;
             }>;
@@ -33186,10 +33171,21 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminRe
 export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
     body: {
         /**
-         * SKUs by id (send this or filter).
+         * SKUs by id or code (send this or filter).
          */
         variants?: Array<{
-            id: string;
+            /**
+             * The SKU's id (send this or sku).
+             */
+            id?: string;
+            /**
+             * The SKU code, as a price list names it (send this or id).
+             */
+            sku?: string;
+            /**
+             * This SKU's own new price, with change.mode each. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            amountMinor?: number;
             /**
              * The price you read; a SKU whose price changed since is left alone (a failure). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
              */
@@ -33228,6 +33224,8 @@ export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
              * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
              */
             amountMinor: number;
+        } | {
+            mode: 'each';
         };
         /**
          * true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.
@@ -37071,7 +37069,7 @@ export type PatchApiV1AdminResourcesCustomerSegmentsByIdData = {
          * At most 300 characters after trimming; empty or null clears it.
          */
         description?: string | null;
-        definition?: CustomerSegmentRules;
+        definition?: CustomerSegmentRulesEdit;
         /**
          * The segment's `revision` you read.
          */
@@ -37825,7 +37823,7 @@ export type PostApiV1AdminResourcesShippingZonesData = {
          */
         name: string;
         /**
-         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are.
          */
         regions?: Array<{
             /**
@@ -38096,7 +38094,7 @@ export type PatchApiV1AdminResourcesShippingZonesByIdData = {
         expectedRevision: number;
         name?: string;
         /**
-         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are.
          */
         regions?: Array<{
             /**
@@ -38740,7 +38738,7 @@ export type PostApiV1AdminResourcesShippingProfilesData = {
         freeShipping?: boolean;
         defaultWeightGrams?: number | null;
         /**
-         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off.
          */
         rates?: Array<{
             /**
@@ -38965,7 +38963,7 @@ export type PatchApiV1AdminResourcesShippingProfilesByIdData = {
         name?: string;
         defaultWeightGrams?: number | null;
         /**
-         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off.
          */
         rates?: Array<{
             /**
@@ -39440,7 +39438,7 @@ export type PatchApiV1AdminResourcesTaxRatesByIdData = {
         taxClassId?: string;
         name?: string;
         /**
-         * Basis points, 0 to 10000: 1500 is 15.00%.
+         * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps?: number;
         /**
@@ -39537,7 +39535,7 @@ export type PostApiV1AdminResourcesTaxRatesData = {
         taxClassId: string;
         name: string;
         /**
-         * Basis points, 0 to 10000: 1500 is 15.00%.
+         * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps: number;
         /**
@@ -43173,7 +43171,7 @@ export type PutApiV1AdminBrandsByIdData = {
     body: {
         name: string;
         /**
-         * Buyer-facing brand story shown on the brand page (sanitised rich text).
+         * Buyer-facing brand story shown on the brand page (sanitised rich text). Omit to keep it.
          */
         description?: string | null;
         /**
@@ -44146,7 +44144,7 @@ export type PutApiV1AdminPriceListsByIdPricesData = {
                  */
                 compareAt?: number | null;
                 /**
-                 * 1 is the list's price; a larger value is a quantity break from that many units.
+                 * 1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said.
                  */
                 minQuantity?: number;
             }>;
@@ -46722,7 +46720,7 @@ export type PutApiV1AdminCustomersSegmentsBySegmentIdData = {
     body: {
         name?: string;
         description?: string | null;
-        definition?: CustomerSegmentDefinition;
+        definition?: CustomerSegmentDefinitionEdit;
         expectedRevision: number;
     };
     path: {
@@ -49889,83 +49887,6 @@ export type PostApiV1AdminDiscountsData = {
             shipping: boolean;
         };
         /**
-         * The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details).
-         */
-        timeZone?: string;
-        codes?: Array<{
-            /**
-             * Saved upper-case.
-             */
-            code: string;
-            isActive?: boolean;
-        }>;
-        /**
-         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`.
-         */
-        effects: Array<{
-            target: 'line' | 'order' | 'shipping';
-            allocation: 'across' | 'once';
-            kind: 'percentage_off';
-            config: {
-                basisPoints: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
-                /**
-                 * Buy X get Y: what the customer buys, a quantity or an amount (with its currency).
-                 */
-                buy?: {
-                    quantity?: number;
-                    /**
-                     * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                     */
-                    amountMinor?: number;
-                    /**
-                     * ISO 4217, the store currency.
-                     */
-                    currency?: string;
-                    productIds?: Array<string>;
-                    collectionIds?: Array<string>;
-                };
-                getQuantity?: number;
-                maxUsesPerOrder?: number;
-            };
-        } | {
-            target: 'line' | 'order' | 'shipping';
-            allocation: 'across' | 'once';
-            kind: 'fixed_amount_off';
-            config: {
-                /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                amountMinor: number;
-                /**
-                 * ISO 4217, the store currency.
-                 */
-                currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
-                eachItem?: boolean;
-            };
-        } | {
-            kind: 'free';
-            target: 'shipping';
-            allocation: 'once';
-            config: {
-                /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                maxRateMinor?: number;
-                /**
-                 * Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.
-                 */
-                excludedProfileIds?: Array<string>;
-            };
-        }>;
-        /**
-         * Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.
-         */
-        customerSegmentIds: 'all' | Array<string>;
-        /**
          * When it starts; null: now.
          */
         startsAt?: string | null;
@@ -49973,6 +49894,10 @@ export type PostApiV1AdminDiscountsData = {
          * When it ends; null: never.
          */
         endsAt?: string | null;
+        /**
+         * The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details).
+         */
+        timeZone?: string;
         /**
          * Orders that may use it in all; null: no cap.
          */
@@ -49989,8 +49914,18 @@ export type PostApiV1AdminDiscountsData = {
          * The spend budget's currency (ISO 4217), with maxDiscountSpendMinor.
          */
         budgetCurrency?: string | null;
+        codes?: Array<{
+            /**
+             * Saved upper-case.
+             */
+            code: string;
+            /**
+             * Whether buyers can use it.
+             */
+            isActive?: boolean;
+        }>;
         /**
-         * Minimums the order must reach; [] for none.
+         * Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off.
          */
         conditions?: Array<{
             kind: 'minimum_merchandise_subtotal';
@@ -50003,8 +49938,8 @@ export type PostApiV1AdminDiscountsData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * The minimum for the discount's bundled free shipping, after its savings.
                  */
@@ -50014,10 +49949,76 @@ export type PostApiV1AdminDiscountsData = {
             kind: 'minimum_item_quantity';
             config: {
                 quantity: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
             };
         }>;
+        /**
+         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off.
+         */
+        effects: Array<{
+            target: 'line' | 'order' | 'shipping';
+            allocation: 'across' | 'once';
+            kind: 'percentage_off';
+            config: {
+                basisPoints: number;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
+                /**
+                 * Buy X get Y: what the customer buys, a quantity or an amount (with its currency).
+                 */
+                buy?: {
+                    quantity?: number;
+                    /**
+                     * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                     */
+                    amountMinor?: number;
+                    /**
+                     * ISO 4217, the store currency.
+                     */
+                    currency?: string;
+                    productIds?: Array<string> | null;
+                    collectionIds?: Array<string> | null;
+                } | null;
+                getQuantity?: number | null;
+                maxUsesPerOrder?: number | null;
+            };
+        } | {
+            target: 'line' | 'order' | 'shipping';
+            allocation: 'across' | 'once';
+            kind: 'fixed_amount_off';
+            config: {
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                amountMinor: number;
+                /**
+                 * ISO 4217, the store currency.
+                 */
+                currency: string;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
+                eachItem?: boolean;
+            };
+        } | {
+            kind: 'free';
+            target: 'shipping';
+            allocation: 'once';
+            config: {
+                /**
+                 * The dearest rate it makes free. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                maxRateMinor?: number | null;
+                /**
+                 * Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.
+                 */
+                excludedProfileIds?: Array<string> | null;
+            };
+        }>;
+        /**
+         * Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.
+         */
+        customerSegmentIds: 'all' | Array<string>;
     };
     headers?: {
         /**
@@ -50213,9 +50214,9 @@ export type PutApiV1AdminDiscountsByIdData = {
          * The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes.
          */
         expectedRevision: number;
-        name: string;
+        name?: string;
         title?: string | null;
-        method: 'automatic' | 'code';
+        method?: 'automatic' | 'code';
         priority?: number;
         conflictPolicy?: 'best';
         /**
@@ -50227,27 +50228,83 @@ export type PutApiV1AdminDiscountsByIdData = {
             shipping: boolean;
         };
         /**
-         * The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details).
+         * When it starts; null: now.
+         */
+        startsAt?: string | null;
+        /**
+         * When it ends; null: never.
+         */
+        endsAt?: string | null;
+        /**
+         * The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details).
          */
         timeZone?: string;
+        /**
+         * Orders that may use it in all; null: no cap.
+         */
+        maxRedemptions?: number | null;
+        /**
+         * Orders of one customer that may use it; null: no cap.
+         */
+        maxRedemptionsPerCustomer?: number | null;
+        /**
+         * The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+         */
+        maxDiscountSpendMinor?: number | null;
+        /**
+         * The spend budget's currency (ISO 4217), with maxDiscountSpendMinor.
+         */
+        budgetCurrency?: string | null;
         codes?: Array<{
             /**
              * Saved upper-case.
              */
             code: string;
+            /**
+             * Whether buyers can use it. Left out: on for a new code; one the discount has keeps its own.
+             */
             isActive?: boolean;
         }>;
         /**
-         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`.
+         * Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off.
          */
-        effects: Array<{
+        conditions?: Array<{
+            kind: 'minimum_merchandise_subtotal';
+            config: {
+                /**
+                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                amountMinor: number;
+                /**
+                 * ISO 4217, the store currency.
+                 */
+                currency: string;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
+                /**
+                 * The minimum for the discount's bundled free shipping, after its savings.
+                 */
+                shippingOnly?: boolean;
+            };
+        } | {
+            kind: 'minimum_item_quantity';
+            config: {
+                quantity: number;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
+            };
+        }>;
+        /**
+         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off.
+         */
+        effects?: Array<{
             target: 'line' | 'order' | 'shipping';
             allocation: 'across' | 'once';
             kind: 'percentage_off';
             config: {
                 basisPoints: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * Buy X get Y: what the customer buys, a quantity or an amount (with its currency).
                  */
@@ -50261,11 +50318,11 @@ export type PutApiV1AdminDiscountsByIdData = {
                      * ISO 4217, the store currency.
                      */
                     currency?: string;
-                    productIds?: Array<string>;
-                    collectionIds?: Array<string>;
-                };
-                getQuantity?: number;
-                maxUsesPerOrder?: number;
+                    productIds?: Array<string> | null;
+                    collectionIds?: Array<string> | null;
+                } | null;
+                getQuantity?: number | null;
+                maxUsesPerOrder?: number | null;
             };
         } | {
             target: 'line' | 'order' | 'shipping';
@@ -50280,8 +50337,8 @@ export type PutApiV1AdminDiscountsByIdData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 eachItem?: boolean;
             };
         } | {
@@ -50290,72 +50347,19 @@ export type PutApiV1AdminDiscountsByIdData = {
             allocation: 'once';
             config: {
                 /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 * The dearest rate it makes free. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
                  */
-                maxRateMinor?: number;
+                maxRateMinor?: number | null;
                 /**
                  * Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.
                  */
-                excludedProfileIds?: Array<string>;
+                excludedProfileIds?: Array<string> | null;
             };
         }>;
         /**
          * Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.
          */
-        customerSegmentIds: 'all' | Array<string>;
-        /**
-         * When it starts; null: now.
-         */
-        startsAt: string | null;
-        /**
-         * When it ends; null: never.
-         */
-        endsAt: string | null;
-        /**
-         * Orders that may use it in all; null: no cap.
-         */
-        maxRedemptions: number | null;
-        /**
-         * Orders of one customer that may use it; null: no cap.
-         */
-        maxRedemptionsPerCustomer: number | null;
-        /**
-         * The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-         */
-        maxDiscountSpendMinor: number | null;
-        /**
-         * The spend budget's currency (ISO 4217), with maxDiscountSpendMinor.
-         */
-        budgetCurrency: string | null;
-        /**
-         * Minimums the order must reach; [] for none.
-         */
-        conditions: Array<{
-            kind: 'minimum_merchandise_subtotal';
-            config: {
-                /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
-                 */
-                amountMinor: number;
-                /**
-                 * ISO 4217, the store currency.
-                 */
-                currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
-                /**
-                 * The minimum for the discount's bundled free shipping, after its savings.
-                 */
-                shippingOnly?: boolean;
-            };
-        } | {
-            kind: 'minimum_item_quantity';
-            config: {
-                quantity: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
-            };
-        }>;
+        customerSegmentIds?: 'all' | Array<string>;
     };
     headers?: {
         /**
@@ -64375,6 +64379,9 @@ export type PostApiV1AdminFraudCheckerResponse = PostApiV1AdminFraudCheckerRespo
 export type PutApiV1AdminFraudCheckerData = {
     body: {
         name: string;
+        /**
+         * Whether lookups use it. Omit to keep it as it is.
+         */
         isActive?: boolean;
         providerType: string;
         id: string;
@@ -66442,8 +66449,8 @@ export type GetApiV1AdminSettingsMediaResponses = {
     200: {
         success: true;
         data: {
-            canonicalCdnUrl?: string;
-            canonicalHostAliases?: Array<string>;
+            canonicalCdnUrl: string;
+            canonicalHostAliases: Array<string>;
             revision: number;
         };
     };
@@ -66513,8 +66520,8 @@ export type PostApiV1AdminSettingsMediaResponses = {
     200: {
         success: true;
         data: {
-            canonicalCdnUrl?: string;
-            canonicalHostAliases?: Array<string>;
+            canonicalCdnUrl: string;
+            canonicalHostAliases: Array<string>;
             revision: number;
             message: string;
         };
@@ -67297,7 +67304,10 @@ export type GetApiV1AdminSettingsAllowedCountriesResponse = GetApiV1AdminSetting
 export type PutApiV1AdminSettingsAllowedCountriesData = {
     body: {
         allowedCountries: Array<string>;
-        mode?: 'include' | 'exclude';
+        /**
+         * include: only these countries; exclude: every country but these.
+         */
+        mode: 'include' | 'exclude';
         expectedRevision: number;
     };
     path?: never;
@@ -68695,6 +68705,61 @@ export type PostApiV1AdminSettingsStripeResponses = {
 };
 
 export type PostApiV1AdminSettingsStripeResponse = PostApiV1AdminSettingsStripeResponses[keyof PostApiV1AdminSettingsStripeResponses];
+
+export type PostApiV1AdminSettingsStripeTestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/stripe/test';
+};
+
+export type PostApiV1AdminSettingsStripeTestErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsStripeTestError = PostApiV1AdminSettingsStripeTestErrors[keyof PostApiV1AdminSettingsStripeTestErrors];
+
+export type PostApiV1AdminSettingsStripeTestResponses = {
+    /**
+     * What Stripe answered
+     */
+    200: {
+        success: true;
+        data: {
+            success: boolean;
+            /**
+             * test: no real money moves. null while the keys are missing or do not belong together.
+             */
+            mode: 'test' | 'live' | null;
+            message: string;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsStripeTestResponse = PostApiV1AdminSettingsStripeTestResponses[keyof PostApiV1AdminSettingsStripeTestResponses];
 
 export type GetApiV1AdminSettingsCheckoutReadinessData = {
     body?: never;
@@ -70636,23 +70701,26 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
     body: {
         name: string;
         /**
-         * Countries, admin areas and postal-code prefixes. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
+         * Countries, admin areas and postal-code prefixes. Omit to keep an existing zone's; [] removes them. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
          */
         regions?: Array<{
             countryCode: string;
             /**
-             * One admin area (state, province, division) of the country: its address rules' code or name. Omit for the whole country.
+             * One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.
              */
             adminArea?: string | null;
             /**
-             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Omit for the whole country.
+             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.
              */
             postalPrefix?: string | null;
         }>;
         /**
-         * Bangladesh delivery areas (cities, thanas, areas). A place belongs to one zone.
+         * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
          */
         locationIds?: Array<string>;
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -70664,6 +70732,9 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
@@ -70743,6 +70814,9 @@ export type PostApiV1AdminSettingsShippingMethodsResponse = PostApiV1AdminSettin
 
 export type PutApiV1AdminSettingsShippingMethodsPickupData = {
     body: {
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -70754,6 +70828,9 @@ export type PutApiV1AdminSettingsShippingMethodsPickupData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
@@ -70975,23 +71052,26 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
     body: {
         name: string;
         /**
-         * Countries, admin areas and postal-code prefixes. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
+         * Countries, admin areas and postal-code prefixes. Omit to keep an existing zone's; [] removes them. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
          */
         regions?: Array<{
             countryCode: string;
             /**
-             * One admin area (state, province, division) of the country: its address rules' code or name. Omit for the whole country.
+             * One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.
              */
             adminArea?: string | null;
             /**
-             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Omit for the whole country.
+             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.
              */
             postalPrefix?: string | null;
         }>;
         /**
-         * Bangladesh delivery areas (cities, thanas, areas). A place belongs to one zone.
+         * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
          */
         locationIds?: Array<string>;
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -71003,6 +71083,9 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
@@ -74169,6 +74252,7 @@ export type GetApiV1AdminSettingsNotificationChannelsResponse = GetApiV1AdminSet
 
 export type PutApiV1AdminSettingsNotificationChannelsData = {
     body: {
+        pushProvider?: string;
         channels: {
             order_created: Array<'email' | 'sms' | 'whatsapp' | 'push'>;
             order_confirmed: Array<'email' | 'sms' | 'whatsapp' | 'push'>;
@@ -74199,7 +74283,6 @@ export type PutApiV1AdminSettingsNotificationChannelsData = {
             templateName: string;
             languageCode: string;
         };
-        pushProvider?: string;
         expectedRevision: number;
     };
     path?: never;
@@ -74319,6 +74402,10 @@ export type PutApiV1AdminSettingsNotificationChannelsResponse = PutApiV1AdminSet
 
 export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsData = {
     body: {
+        /**
+         * Every address that gets new-order emails, with the buyer's name, phone and address; replaces the stored list.
+         */
+        emailRecipients: Array<string>;
         channels: {
             order_created: Array<'push'>;
             order_confirmed: Array<'push'>;
@@ -74343,8 +74430,8 @@ export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsData = {
             review_pending?: Array<'push' | 'email'>;
             digital_keys_exhausted?: Array<'push' | 'email'>;
             payment_disputed?: Array<'push' | 'email'>;
+            agent_approval_waiting?: Array<'push' | 'email'>;
         };
-        emailRecipients: Array<string>;
         expectedRevision: number;
     };
     path?: never;
@@ -94014,7 +94101,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
             approvals: Array<{
                 approvalId: string;
                 rows: Array<{
-                    kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                    kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                     operationId: string;
                     field: string | null;
                     text: string;
@@ -94023,10 +94110,15 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                     entries?: Array<number>;
+                    prices?: Array<[
+                        string | null | string | number,
+                        string | null | string | number,
+                        string | null | string | number
+                    ]>;
                 }>;
                 operationIds: Array<string>;
                 expiresAt: string;
@@ -94091,7 +94183,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             status: 'pending' | 'approved';
             summary: string;
             rows: Array<{
-                kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                 operationId: string;
                 field: string | null;
                 text: string;
@@ -94100,10 +94192,15 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount';
+                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                 entries?: Array<number>;
+                prices?: Array<[
+                    string | null | string | number,
+                    string | null | string | number,
+                    string | null | string | number
+                ]>;
             }>;
             operationIds: Array<string>;
             expiresAt: string;
@@ -95292,14 +95389,19 @@ export type PostApiV1AdminAppsUploadResponses = {
 
 export type PostApiV1AdminAppsUploadResponse = PostApiV1AdminAppsUploadResponses[keyof PostApiV1AdminAppsUploadResponses];
 
-export type PostApiV1AdminAppsStopThirdPartyData = {
-    body?: never;
+export type PostApiV1AdminAppsStopAllData = {
+    body: {
+        /**
+         * true: only say what would stop.
+         */
+        dryRun: boolean;
+    };
     path?: never;
     query?: never;
-    url: '/api/v1/admin/apps/stop-third-party';
+    url: '/api/v1/admin/apps/stop-all';
 };
 
-export type PostApiV1AdminAppsStopThirdPartyErrors = {
+export type PostApiV1AdminAppsStopAllErrors = {
     /**
      * Validation error
      */
@@ -95321,26 +95423,56 @@ export type PostApiV1AdminAppsStopThirdPartyErrors = {
      */
     409: ErrorResponse;
     /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
      * Service unavailable
      */
     503: ErrorResponse;
 };
 
-export type PostApiV1AdminAppsStopThirdPartyError = PostApiV1AdminAppsStopThirdPartyErrors[keyof PostApiV1AdminAppsStopThirdPartyErrors];
+export type PostApiV1AdminAppsStopAllError = PostApiV1AdminAppsStopAllErrors[keyof PostApiV1AdminAppsStopAllErrors];
 
-export type PostApiV1AdminAppsStopThirdPartyResponses = {
+export type PostApiV1AdminAppsStopAllResponses = {
     /**
-     * Stopped
+     * The apps, and what goes off with them
      */
     200: {
         success: true;
         data: {
-            stopped: Array<string>;
+            dryRun: boolean;
+            apps: Array<{
+                id: string;
+                name: string;
+            }>;
+            /**
+             * What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service.
+             */
+            services: Array<{
+                /**
+                 * <plugin id>:<provider id>, as the store's settings keep it.
+                 */
+                id: string;
+                kind: 'payment' | 'courier' | 'sms';
+                name: string;
+            }>;
+            /**
+             * The apps that draw parts of the published theme; the store's own design shows instead.
+             */
+            themeApps: Array<string>;
         };
     };
 };
 
-export type PostApiV1AdminAppsStopThirdPartyResponse = PostApiV1AdminAppsStopThirdPartyResponses[keyof PostApiV1AdminAppsStopThirdPartyResponses];
+export type PostApiV1AdminAppsStopAllResponse = PostApiV1AdminAppsStopAllResponses[keyof PostApiV1AdminAppsStopAllResponses];
 
 export type PostApiV1AdminAppsByIdStopData = {
     body?: never;
