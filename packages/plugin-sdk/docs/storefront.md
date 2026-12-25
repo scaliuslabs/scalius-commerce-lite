@@ -609,9 +609,10 @@ The commands from an empty folder to a shop: [Build a theme](themes.md#start) (l
 
 `@scalius/plugin-sdk/storefront/testing` renders through the same batch protocol the store uses, and holds the output to the same rules:
 
-- `renderSection(module, type, settings?, options?)`: a section's HTML.
+- `renderSection(module, type, settings?, options?)`: a section's HTML. A part that declares `reads` gets its records as `options.objects`: `fixtureObjects(manifest, { questions: [{ question: "Is it cotton?" }] })` makes them as the store hands them over, and refuses a type or field the manifest does not have.
 - `renderComponent(module, type, target, settings?, options?)`: a component's HTML at one target. In a product slot it draws over the fixture product page (or `options.data`); on `page` it takes `options.props`. It throws when the component places an embed a component may not place.
 - `renderSkin(module, id, target, settings?, data?, options?)`: a skin's HTML over its target's fixture projection (or yours). It throws on every problem `checkSkinHtml` names, and on invalid header markup.
+- `mountIsland(island, html, { product?, fetchApp?, context? })`: runs an island on the markup `renderComponent` or `renderSection` gave, with the props the server wrote into it. It answers `{ element, choose, unmount }`: `choose({ variantId })` is the buyer changing the buy form, as `context.product.onChange` hears it; `unmount()` runs the island's cleanup. It needs a document: `npm install --save-dev happy-dom`, and `// @vitest-environment happy-dom` as the test file's first line.
 - `renderHeader`, `renderFooter`, `renderProductCard`: `renderSkin` for those units, merging your partial data over the fixture. `renderHeader` also checks duplicate ids, form targets, unsafe action links, sticky markers and island names; pass `{ islands: ["menu"] }` to check names against your manifest.
 - `assertHeaderContract(html, { islands })`: the same header checks on your own markup.
 - `checkSkinHtml(target, html)`: the problems the store would find in a skin's markup: a missing required embed (it then draws the core unit instead), an embed the target does not allow (it renders nothing), and an island whose props are over 16 KiB (it mounts with none).
@@ -630,17 +631,17 @@ These are author checks, not proof of visual correctness. Exercise the composed 
 
 ### Preview
 
-`pnpm plugin preview <app> [--store sample|empty|other] [--out <html>] [--fixture <json>]` packs the app and writes a static preview with SDK fixtures and the real output check, on three fixture stores by default: a sample shop, an empty new store (no products, categories, menus, logo, policies or contact details) and another shop with its own name, logo, catalogue, brand and currency. `--store` renders one. `pnpm plugin dev <app>` watches, repacks and refreshes it. A view that renders nothing says so, per store. The fixture fills what defaults leave out, keyed by view: `section:<type>`, `component:<type>`, `skin:<id>`.
+`pnpm plugin preview <app> [--store sample|empty|other] [--out <html>] [--fixture <json>]` packs the app and writes a static preview with SDK fixtures and the real output check, on three fixture stores by default: a sample shop, an empty new store (no products, categories, menus, logo, policies or contact details) and another shop with its own name, logo, catalogue, brand and currency. `--store` renders one. `pnpm plugin dev <app>` watches, repacks and refreshes it. A view that renders nothing says so, per store. The app's `preview.json` (or the file `--fixture` names) fills what defaults leave out, keyed by view: `section:<type>`, `component:<type>`, `skin:<id>`.
 
 ```json
 {
   "product": { "fields": { "engraving": true } },
   "settings": { "component:points": { "label": "Points" } },
-  "objects": { "section:lookbook": { "looks": { "records": [], "fields": {} } } }
+  "objects": { "component:questions": { "questions": [{ "product": "p1", "question": "Is it cotton?" }] } }
 }
 ```
 
-`product` is merged over the fixture product page. Core embeds appear as placeholders: the preview checks markup and styles, not checkout actions or island behaviour. Your public files (`asset()`) show from the packed files beside the preview.
+`product` is merged over the fixture product page. `objects` lists the records a part `reads`, by type, each as its fields. Core embeds appear as placeholders: the preview checks markup and styles, not checkout actions or island behaviour. Your public files (`asset()`) show from the packed files beside the preview.
 
 ### The packer
 

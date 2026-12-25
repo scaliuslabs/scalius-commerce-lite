@@ -14,4 +14,4 @@ export { storefrontTemplateIconFileProblems } from "@scalius/shared/plugins/stor
 export { buyerChromeSheetBytesProblem, checkedBuyerChromeSheet } from "@scalius/shared/plugins/buyer-chrome-css";
 export { storefrontModuleFieldNotes, storefrontPortabilityNotes } from "@scalius/shared/plugins/storefront-portability";
 export { storefrontDefinitionOf } from "../src/storefront/define";
-export { checkSkinHtml, checkStorefrontHeaderHtml, FIXTURE_STORES, fixtureContext, fixtureProductCard, fixtureProductPage, fixtureSkinData, fixtureStore, storefrontShown } from "../src/storefront/testing";
+export { checkSkinHtml, checkStorefrontHeaderHtml, FIXTURE_STORES, fixtureContext, fixtureObjects, fixtureProductCard, fixtureProductPage, fixtureSkinData, fixtureStore, storefrontShown } from "../src/storefront/testing";

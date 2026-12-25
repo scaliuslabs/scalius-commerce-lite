@@ -1,0 +1,45 @@
+import { defineManifest, definePlugin, PLUGIN_API_VERSION } from "@scalius/plugin-sdk";
+
+// A block on the product page: the merchant writes a tip for a choice (a
+// size, a colour), and the page shows it, the chosen one marked. The records
+// are written in the dashboard under Content, Objects, so this app needs no
+// screen, no route and no access to the store's data.
+export const manifest = defineManifest({
+  id: "__ID__",
+  name: "__TITLE__",
+  version: "0.1.0",
+  apiVersion: PLUGIN_API_VERSION,
+  description: "Shows your own tip for each size, colour or other choice on the product page.",
+  author: { name: "__VENDOR__" },
+  tagline: "A tip for every choice",
+  categories: ["store-design"],
+  objects: {
+    tips: {
+      name: "Tips",
+      storefront: true, // the storefront shows published records
+      admin: "edit", // staff write them in the dashboard
+      display: "tip",
+      fields: [
+        { key: "product", name: "Product", type: "product_reference", required: true },
+        { key: "choice", name: "Size, colour or other choice", type: "single_line_text", required: true },
+        { key: "tip", name: "Tip", type: "single_line_text", required: true },
+      ],
+      indexes: ["product"], // what the read below filters by
+    },
+  },
+  storefront: {
+    components: [{
+      type: "tips",
+      name: "__TITLE__",
+      description: "Your tips for this product's choices.",
+      targets: ["product.buy_box.after"],
+      settings: [],
+      // The shown product's own records: only its page is drawn again when one changes.
+      reads: [{ object: "tips", where: { product: { resource: "product" } }, limit: 24 }],
+    }],
+    islands: [{ name: "tips" }],
+    stylesheet: true,
+  },
+});
+
+export default definePlugin({ manifest });

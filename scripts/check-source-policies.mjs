@@ -353,6 +353,7 @@ export const policies = [
       "packages/plugin-sdk/examples/pos/src/screens/till.ts": "the example till's constant markup, no value in it, in the sealed frame an app's screen has",
       "apps/admin-v2/src/routes/invoices.tsx": "a constant print stylesheet",
       "apps/admin-v2/src/routes/invoice.$orderId.tsx": "a constant print stylesheet",
+      "packages/plugin-sdk/src/storefront/testing.ts": "mountIsland puts an app's own markup into its test's document",
       "apps/admin-v2/test-support/polish.browser.mjs": "a browser test harness page, not shipped",
       "apps/admin-v2/test-support/tiptap.browser.mjs": "a browser test harness page, not shipped",
       "apps/storefront/test-support/buyer-chrome-css.differential.browser.mjs": "a browser test harness page (an empty document), not shipped",
