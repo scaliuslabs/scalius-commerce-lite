@@ -316,7 +316,7 @@ export async function flushPendingMetaPurchaseOutbox(options: {
     }
 
     // Meta took a retried purchase: those that waited for its settings go next.
-    if (sent > 0) await releaseHeldMetaPurchases(options.db);
+    if (sent > 0) await options.db.batch([releaseHeldMetaPurchases(options.db)]);
 
     return { scanned: dueRows.length, sent, failed, skipped, held, busy, batchedResults };
 }

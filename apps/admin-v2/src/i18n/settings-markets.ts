@@ -102,6 +102,7 @@ export const settingsMarketsMessages = defineMessages({
     suffixHelp: "Two letters, such as in.",
     suffixInvalid: "Use two letters, such as in.",
     address: "Address",
+    oldAddressNote: "Old {path} links will open the same page here.",
 
     formatTitle: "Price format",
     wholePricesLabel: "Prices in whole amounts",
@@ -132,7 +133,7 @@ export const settingsMarketsMessages = defineMessages({
 
     delete: "Delete market",
     deleteTitle: "Delete “{name}”?",
-    deleteBody: "Its price lists are deleted, its countries go back to your primary market and its links lead to your main store. You can't undo this.",
+    deleteBody: "Its price lists are deleted and its countries go back to your primary market. Its old links open the same page in your main store, or in the market you add its country to. You can't undo this.",
     deleting: "Deleting…",
     deleted: "Market deleted",
     deleteFailed: "Couldn't delete the market",
@@ -233,6 +234,7 @@ export const settingsMarketsMessages = defineMessages({
     suffixHelp: "দুটি অক্ষর, যেমন in।",
     suffixInvalid: "দুটি অক্ষর ব্যবহার করুন, যেমন in।",
     address: "ঠিকানা",
+    oldAddressNote: "পুরোনো {path} লিংক এখানে একই পেজ খুলবে।",
 
     formatTitle: "দামের ফরম্যাট",
     wholePricesLabel: "পূর্ণ সংখ্যায় দাম",
@@ -263,7 +265,7 @@ export const settingsMarketsMessages = defineMessages({
 
     delete: "মার্কেট মুছুন",
     deleteTitle: "“{name}” মুছবেন?",
-    deleteBody: "এর প্রাইস লিস্ট মুছে যাবে, দেশগুলো আপনার প্রধান মার্কেটে ফিরে যাবে এবং এর লিংক আপনার মূল দোকানে নিয়ে যাবে। এটি ফেরানো যাবে না।",
+    deleteBody: "এর প্রাইস লিস্ট মুছে যাবে এবং দেশগুলো আপনার প্রধান মার্কেটে ফিরে যাবে। এর পুরোনো লিংক আপনার মূল দোকানে একই পেজ খুলবে, অথবা দেশটি যে মার্কেটে যোগ করবেন সেখানে। এটি ফেরানো যাবে না।",
     deleting: "মুছে ফেলা হচ্ছে…",
     deleted: "মার্কেট মুছে ফেলা হয়েছে",
     deleteFailed: "মার্কেট মোছা যায়নি",

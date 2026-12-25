@@ -13,6 +13,7 @@ import {
   type CourierHistoryInput,
   type PluginProviderDeclaration,
 } from "@scalius/shared/plugins/providers";
+import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
 import { withSignal, type AppProviderRuntime } from "./runtime";
 
@@ -45,8 +46,10 @@ export function appCourierHistoryProvider(
       invoke("check", { ...input, phone: e164(input.phone) }, signal) as ReturnType<FraudProvider["check"]>,
   };
   if (operations.has("testConnection")) {
-    provider.testConnection = (input, { signal } = {}) =>
-      invoke("testConnection", input, signal) as ReturnType<NonNullable<FraudProvider["testConnection"]>>;
+    provider.testConnection = async (input, { signal } = {}) => {
+      const result = await (invoke("testConnection", input, signal) as ReturnType<NonNullable<FraudProvider["testConnection"]>>);
+      return { ...result, message: appTextIn(result.message, runtime.language) };
+    };
   }
   return provider;
 }
