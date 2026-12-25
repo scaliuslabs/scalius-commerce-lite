@@ -30,6 +30,10 @@
  * Discount code uses (2026-12-25): the nightly check compares each code's count with its uses, one scan of each
  * table in a statement it already ran: cron-nightly 35 -> 37 full scans, no call, statement or row more in this store.
  *
+ * A market's new currency (2026-12-25): as many list prices as one save writes (3,333 / 10,000), two rows each here:
+ * the price and its product's checkout fence. D1 bills five or six, a price's three indexes and a first fence with it
+ * (market-currency-writes.test.ts).
+ *
  * What came back is owed (2026-12-25): a refund first reads whether its order's returned goods are still owed
  * and the money set aside that is no part of the sale (a tip kept, cash above the balance), then writes the
  * return's debt mark in its settlement batch: every refund case +1 call, and one table scan less.
@@ -595,6 +599,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 23, fullScans: 2 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 59, externalFetches: 0, rowsWritten: 22, rowsRead: 41, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
+    "market-currency-change": { d1Calls: 21, d1Statements: 28, externalFetches: 0, rowsWritten: 6672, rowsRead: 3357, fullScans: 3 },
     "cron-idle": { d1Calls: 10, d1Statements: 18, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.64 },
     "cron-nightly": { d1Calls: 20, d1Statements: 45, externalFetches: 0, rowsWritten: 194, rowsRead: 20312, fullScans: 38 },
     "drain-busy": { d1Calls: 8, d1Statements: 18, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
@@ -727,6 +732,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 23, fullScans: 2 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 59, externalFetches: 0, rowsWritten: 22, rowsRead: 41, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
+    "market-currency-change": { d1Calls: 21, d1Statements: 30, externalFetches: 0, rowsWritten: 20006, rowsRead: 10024, fullScans: 3 },
     "cron-idle": { d1Calls: 51, d1Statements: 74, externalFetches: 0, rowsWritten: 96, rowsRead: 7032, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.69 },
     "cron-nightly": { d1Calls: 26, d1Statements: 341, externalFetches: 0, rowsWritten: 194, rowsRead: 20986, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 24, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },

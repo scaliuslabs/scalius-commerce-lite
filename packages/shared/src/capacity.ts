@@ -510,6 +510,14 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       floor: 100, ceiling: 5_000, ceilingWhy: "one file is built in memory", fixed: true,
     }),
   },
+  priceLists: {
+    pricesPerCurrencyChange: limit({
+      means: "List prices one change of a market's currency may write; it writes them in one save, so more are refused.",
+      costs: { dbRowsWrittenPerDay: ofTheDay(0.2, 6) },
+      from: "apps/api/src/market-currency-writes.test.ts: a price is 6 rows, its two indexes and its product's checkout fence with it",
+      floor: 100, ceiling: 10_000, ceilingWhy: "one save commits as one batch, which must end within 30 seconds",
+    }),
+  },
   /** One request handles this many and hands back the rest, which the dashboard sends next. */
   bulkOrders: {
     confirm: limit({

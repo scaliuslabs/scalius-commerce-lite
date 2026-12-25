@@ -8,6 +8,7 @@ import { priceListPrices, priceLists, productVariants, products } from "@scalius
 import { buildBatchGuard, type Database } from "@scalius/database/client";
 import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fxPriceMinor, marketFxRate, type FxConversion, type ListPriceChoice } from "@scalius/shared/market-pricing";
+import { storeLimits } from "@scalius/shared/capacity";
 import { crossFxRate, shortFxRate } from "@scalius/shared/presentment";
 import { ValidationError } from "@scalius/core/errors";
 import { MARKET_PRICE_LISTS_CHANGED, type MarketCurrencyChange, type MarketRecord } from "../markets";
@@ -16,8 +17,8 @@ import { priceListPriceInsert } from "./price-lists.service";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
-/** The most prices one change of currency converts: they are written in one batch. */
-export const MARKET_CURRENCY_MAX_PRICES = 10_000;
+/** Prices read to work out a change: two currencies of the most any store may write. */
+const READ_LIMIT = 20_000;
 /** Prices in one insert's JSON parameter. */
 const PRICES_PER_INSERT = 2_500;
 const PREVIEW_SAMPLES = 6;
@@ -58,15 +59,19 @@ async function readListPrices(db: Database, market: Pick<MarketRecord, "id" | "c
         }).from(priceListPrices)
             .innerJoin(priceLists, eq(priceLists.id, priceListPrices.priceListId))
             .where(and(eq(priceLists.marketId, market.id), inArray(priceListPrices.currencyCode, [market.currencyCode, currencyCode])))
-            .limit(2 * MARKET_CURRENCY_MAX_PRICES + 1),
+            .limit(READ_LIMIT + 1),
     ]);
     const today = rows.filter((row) => row.currencyCode === market.currencyCode);
     const earlier = rows.filter((row) => row.currencyCode === currencyCode);
-    if (rows.length > 2 * MARKET_CURRENCY_MAX_PRICES || today.length > MARKET_CURRENCY_MAX_PRICES) {
-        throw new ValidationError(`This market's price lists hold more than ${MARKET_CURRENCY_MAX_PRICES} prices, too many to convert at once. Delete a price list you no longer use, then try again.`);
-    }
     const kept = new Set(choice === "earlier" ? earlier.map(sku) : []);
-    return { lists, today, earlier, toConvert: today.filter((row) => !kept.has(sku(row))) };
+    const toConvert = today.filter((row) => !kept.has(sku(row)));
+    // The prices written, and those of before taken away for them.
+    const written = toConvert.length + (choice === "today" ? earlier.length : 0);
+    const most = storeLimits().priceLists.pricesPerCurrencyChange;
+    if (rows.length > READ_LIMIT || written > most) {
+        throw new ValidationError(`This change would write ${rows.length > READ_LIMIT ? `more than ${READ_LIMIT}` : written} list prices, and your store can write ${most} at once. Nothing was changed. Take products out of this market's price lists, or delete a list you no longer use, then try again.`);
+    }
+    return { lists, today, earlier, toConvert };
 }
 
 const lastChange = (rows: ReadonlyArray<{ updatedAt: Date }>) => new Date(Math.max(...rows.map((row) => row.updatedAt.getTime())));
