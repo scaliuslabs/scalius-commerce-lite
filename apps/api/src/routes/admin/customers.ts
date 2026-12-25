@@ -19,7 +19,7 @@ import {
     restoreCustomer,
     bulkDeleteCustomers,
     bulkRestoreCustomers,
-    buildCustomerOrderMetricsProjection,
+    customerOrderFacts,
     customerKind,
     latestOrderNameSql,
     paidSpendAmount,
@@ -34,7 +34,7 @@ import {
 import { resetCustomerSignIn, SIGN_IN_RECOVERY_DAYS, type SignInRecoveryContact } from "@scalius/core/modules/customers";
 import { parseContactPhone } from "@scalius/shared/customer-utils";
 import { fromMinor } from "@scalius/shared/money";
-import { contactPhoneSql, customers, customerHistory, orders, user } from "@scalius/database/schema";
+import { contactPhoneSql, customers, customerHistory, customerOrderStats, orders, user } from "@scalius/database/schema";
 import { phoneOrNull } from "@scalius/shared/customer-auth-policy";
 import { eq, sql, isNull, isNotNull, and, inArray } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
@@ -149,7 +149,9 @@ const customerHistoryOrderSchema = z.object({
     orderNumber: z.number().int().nullable(),
     /** The name the order was placed with (a guest record can hold several people's orders). */
     customerName: pii("name", z.string()),
+    /** In the order's own currency (`currencyCode`). */
     totalAmount: z.number(),
+    currencyCode: z.string(),
     status: z.string(),
     createdAt: timestampSchema,
 });
@@ -820,7 +822,6 @@ app.openapi(getHistoryRoute, async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
     const { historyPage, historyLimit, ordersPage, ordersLimit } = c.req.valid("query");
-    const metrics = buildCustomerOrderMetricsProjection();
     const historyOffset = (historyPage - 1) * historyLimit;
     const ordersOffset = (ordersPage - 1) * ordersLimit;
 
@@ -840,23 +841,16 @@ app.openapi(getHistoryRoute, async (c) => {
                 latestOrderName: latestOrderNameSql().as("latest_order_name"),
                 mergedIntoId: sql<string | null>`${mergedInto.id}`.as("merged_into_id"),
                 mergedIntoName: sql<string | null>`${mergedInto.name}`.as("merged_into_name"),
-                totalOrders: metrics.totalOrders,
-                totalSpentMinor: metrics.totalSpentMinor,
-                spendDecimalPlaces: metrics.spendDecimalPlaces,
-                lastOrderAt: metrics.lastOrderAt,
+                ...customerOrderFacts(),
                 createdAt: sql<number>`CAST(${customers.createdAt} AS INTEGER)`,
                 updatedAt: sql<number>`CAST(${customers.updatedAt} AS INTEGER)`,
                 deletedAt: sql<number | null>`CAST(${customers.deletedAt} AS INTEGER)`,
                 erasedAt: sql<number | null>`CAST(${customers.erasedAt} AS INTEGER)`,
             })
             .from(customers)
-            .leftJoin(orders, and(
-                eq(orders.customerId, customers.id),
-                isNull(orders.deletedAt),
-            ))
+            .leftJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
             .leftJoin(mergedInto, eq(mergedInto.id, customers.mergedIntoCustomerId))
-            .where(eq(customers.id, id))
-            .groupBy(customers.id, mergedInto.id),
+            .where(eq(customers.id, id)),
         db
             .select({
                 id: customerHistory.id,
@@ -891,6 +885,7 @@ app.openapi(getHistoryRoute, async (c) => {
                 orderNumber: orders.orderNumber,
                 customerName: orders.customerName,
                 totalAmountMinor: orders.totalAmountMinor,
+                currencyCode: orders.currencyCode,
                 currencyDecimalPlaces: orders.currencyDecimalPlaces,
                 status: orders.status,
                 createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,
@@ -937,7 +932,7 @@ app.openapi(getHistoryRoute, async (c) => {
     const customer = customerResults[0];
     if (!customer) throw new NotFoundError("Customer not found");
 
-    const { totalSpentMinor, spendDecimalPlaces, origin, mergedIntoId, mergedIntoName, ...customerFacts } = customer;
+    const { totalSpentMinor, spendCurrency, origin, mergedIntoId, mergedIntoName, ...customerFacts } = customer;
     const enrichedCustomer = {
         ...customerFacts,
         kind: customerKind({ accountClaimedAt: customer.accountClaimedAt, origin }),
@@ -945,7 +940,7 @@ app.openapi(getHistoryRoute, async (c) => {
         erasedAt: customer.erasedAt ? new Date(customer.erasedAt * 1000) : null,
         mergedInto: mergedIntoId ? { id: mergedIntoId, name: mergedIntoName ?? "" } : null,
         samePhone: samePhoneRows.flatMap((row) => row.phone ? [{ id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) }] : []),
-        totalSpent: paidSpendAmount({ totalSpentMinor, spendDecimalPlaces }),
+        totalSpent: paidSpendAmount({ totalSpentMinor, spendCurrency }),
         accountClaimedAt: customer.accountClaimedAt ? new Date(customer.accountClaimedAt * 1000) : null,
         lastOrderAt: customer.lastOrderAt ? new Date(customer.lastOrderAt * 1000) : null,
         createdAt: new Date(customer.createdAt * 1000),
