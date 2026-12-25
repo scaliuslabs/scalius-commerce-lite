@@ -48,6 +48,8 @@ export type EventExpr =
   | { kind: "negate"; expr: EventExpr }
   /** The text from the 1-based position `from` (`substr` in both dialects). */
   | { kind: "substr"; expr: EventExpr; from: number }
+  /** One value of a JSON object column, by its keys (null when missing). */
+  | { kind: "json"; expr: EventExpr; path: readonly string[] }
   | { kind: "lookup"; table: string; select: string; key: string; value: EventExpr }
   /**
    * The lines of one row of a line ledger (a fulfilment's, a refund's): a
@@ -82,6 +84,7 @@ const negate = (expr: EventExpr): EventExpr => ({ kind: "negate", expr });
 const substr = (expr: EventExpr, from: number): EventExpr => ({ kind: "substr", expr, from });
 const lookup = (table: string, select: string, key: string, value: EventExpr): EventExpr =>
   ({ kind: "lookup", table, select, key, value });
+const json = (expr: EventExpr, ...path: string[]): EventExpr => ({ kind: "json", expr, path });
 const lines = (ledger: LineLedger, key: EventExpr): EventExpr => ({ kind: "lines", ledger, key });
 
 const eq = (left: EventExpr, right: EventExpr): EventCondition => ({ kind: "eq", left, right });
@@ -844,6 +847,29 @@ const WARRANTY_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [
   },
 ];
 
+/** The order an amendment changed, as it stands (its status does not move with the lines). */
+const AMENDED_ORDER = (column: string) => lookup("orders", column, "id", NEW("order_id"));
+/**
+ * Staff changed an order's lines and its total stayed the same (another size
+ * at the same price): no column `orders_updated` watches moves, yet whoever
+ * packs or ships the order must read it again. A change of the total is that
+ * trigger's own event.
+ */
+const LINE_CHANGE_EVENT_TRIGGER_SPECS: EventTriggerSpec[] = [{
+  name: "order_amendments_created", table: "order_amendments", event: "insert",
+  when: eq(json(NEW("before_snapshot"), "order", "totalAmountMinor"), json(NEW("after_snapshot"), "order", "totalAmountMinor")),
+  topic: "order.updated", resourceId: NEW("order_id"),
+  facts: [
+    ["orderId", NEW("order_id")],
+    ["previousStatus", AMENDED_ORDER("status")],
+    ["status", AMENDED_ORDER("status")],
+    ["previousPaymentStatus", AMENDED_ORDER("payment_status")],
+    ["paymentStatus", AMENDED_ORDER("payment_status")],
+    ["previousFulfillmentStatus", AMENDED_ORDER("fulfillment_status")],
+    ["fulfillmentStatus", AMENDED_ORDER("fulfillment_status")],
+  ],
+}];
+
 export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...LEGACY_EVENT_TRIGGER_SPECS,
   ...BETA_EVENT_TRIGGER_SPECS,
@@ -851,6 +877,7 @@ export const EVENT_TRIGGER_SPECS: readonly EventTriggerSpec[] = [
   ...INBOX_PAYOUT_EVENT_TRIGGER_SPECS,
   ...PAYOUT_REVERSAL_EVENT_TRIGGER_SPECS,
   ...WARRANTY_EVENT_TRIGGER_SPECS,
+  ...LINE_CHANGE_EVENT_TRIGGER_SPECS,
 ];
 
 /**
@@ -1037,6 +1064,10 @@ const INSTALLED_IN_0208: ReadonlySet<string> = new Set(PAYOUT_REVERSAL_EVENT_TRI
 export const APP_WARRANTY_COVERAGE_MIGRATION = "0215_app_warranty_coverage";
 const INSTALLED_IN_0215: ReadonlySet<string> = new Set(WARRANTY_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
+/** 0238 installed the event of a line change that keeps the total (no earlier form exists). */
+export const LINE_CHANGE_EVENT_MIGRATION = "0238_line_change_event";
+const INSTALLED_IN_0238: ReadonlySet<string> = new Set(LINE_CHANGE_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
+
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
 /** A spec as the migrations before 0179 installed it: with its earlier guard. */
 const before0179 = (spec: EventTriggerSpec): EventTriggerSpec => {
@@ -1060,6 +1091,7 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
+  if (INSTALLED_IN_0238.has(spec.name)) return LINE_CHANGE_EVENT_MIGRATION;
   if (INSTALLED_IN_0215.has(spec.name)) return APP_WARRANTY_COVERAGE_MIGRATION;
   if (INSTALLED_IN_0208.has(spec.name)) return PAYOUT_REVERSALS_MIGRATION;
   if (INSTALLED_IN_0202.has(spec.name)) return INBOX_PAYOUTS_MIGRATION;
@@ -1093,6 +1125,10 @@ function renderExpr(dialect: Dialect, expr: EventExpr): string {
     case "substr":
       if (!Number.isSafeInteger(expr.from) || expr.from < 1) throw new Error(`Invalid substr position ${expr.from}.`);
       return `substr(${renderExpr(dialect, expr.expr)}, ${expr.from})`;
+    case "json":
+      return dialect === "sqlite"
+        ? `json_extract(${renderExpr(dialect, expr.expr)}, ${literal(`$.${expr.path.join(".")}`)})`
+        : `(${renderExpr(dialect, expr.expr)}::jsonb #>> ${literal(`{${expr.path.join(",")}}`)})`;
     case "lookup":
       return `(SELECT ${id(dialect, expr.select)} FROM ${id(dialect, expr.table)} WHERE ${id(dialect, expr.key)} = ${renderExpr(dialect, expr.value)})`;
     case "lines":
@@ -1241,7 +1277,7 @@ function sqliteTrigger(spec: RenderedSpec, demandGated = false): string {
 /** Whether a condition reads another table (PostgreSQL forbids a subquery in a trigger's WHEN). */
 function conditionHasLookup(condition: EventCondition): boolean {
   const exprHasLookup = (expr: EventExpr): boolean =>
-    expr.kind === "lookup" || expr.kind === "lines" || (expr.kind === "negate" && exprHasLookup(expr.expr));
+    expr.kind === "lookup" || expr.kind === "lines" || ((expr.kind === "negate" || expr.kind === "json") && exprHasLookup(expr.expr));
   switch (condition.kind) {
     case "and":
     case "or":
@@ -1310,6 +1346,7 @@ function exprColumns(table: string, expr: EventExpr, trigger: string, event: Eve
       return;
     case "negate":
     case "substr":
+    case "json":
       exprColumns(table, expr.expr, trigger, event);
       return;
     case "lookup":
