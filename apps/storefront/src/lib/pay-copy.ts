@@ -10,6 +10,9 @@ export interface PayCopy {
   dueDeposit: string;
   dueRest: string;
   pay: (amount: string) => string;
+  /** On a cash order's own page: paying now is a choice. */
+  payInstead: (amount: string) => string;
+  payInsteadNote: string;
   methods: string;
   deliveryTo: string;
   phone: string;
@@ -38,6 +41,8 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     dueDeposit: "Deposit to pay now",
     dueRest: "Left to pay",
     pay: (amount) => `Pay ${amount}`,
+    payInstead: (amount) => `Pay ${amount} online instead`,
+    payInsteadNote: "You're paying in cash. Paying online now is optional.",
     methods: "Pay with",
     deliveryTo: "Delivery to",
     phone: "Phone",
@@ -80,6 +85,8 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     dueDeposit: "এখন অগ্রিম দিতে হবে",
     dueRest: "বাকি আছে",
     pay: (amount) => `${amount} পরিশোধ করুন`,
+    payInstead: (amount) => `নগদের বদলে অনলাইনে ${amount} দিন`,
+    payInsteadNote: "আপনি নগদে টাকা দেবেন। এখন অনলাইনে দেওয়া আপনার ইচ্ছা।",
     methods: "যেভাবে টাকা দেবেন",
     deliveryTo: "ডেলিভারির এলাকা",
     phone: "ফোন",
