@@ -3,7 +3,7 @@
 // The buyer is on the cart already: the words say what to change here, never
 // "return to your cart" (the checkout's own wording, for the payment step).
 // `storeCantTakePaymentText` is said on both: nothing the buyer changes helps.
-import { NO_PAYMENT_METHOD_REASONS, type NoPaymentMethodReason } from "@scalius/shared/checkout-payment";
+import type { NoMethodFacts } from "./checkout/what-can-pay";
 import { formatMoney } from "./currency";
 import { isPayLaterMethod, openPaymentMethods } from "@scalius/shared/open-payment";
 import { storefrontLanguage } from "./storefront-language";
@@ -59,22 +59,6 @@ export function storeCantTakePaymentText(
   const words = cartPaymentCopy(language);
   const later = signedIn ? undefined : gateways.find(isPayLaterMethod);
   return [words.storeCantTakePayment, ...(later ? [words.payLaterSignIn(later.name?.trim() || later.id || "")] : [])].join(" ");
-}
-
-/** Why no method can pay an order, as the cart check and the quote say it (`noPaymentMethod`). */
-export interface NoMethodFacts {
-  reason: NoPaymentMethodReason;
-  /** The smallest and largest payment a method takes, in the order's currency, when that is the reason. */
-  atLeast: number | null;
-  atMost: number | null;
-}
-
-/** The answer's reason, or null for none (or one this page does not know: the neutral words). */
-export function readNoPaymentMethod(value: unknown): NoMethodFacts | null {
-  const facts = value as Partial<NoMethodFacts> | null | undefined;
-  const reason = NO_PAYMENT_METHOD_REASONS.find((known) => known === facts?.reason);
-  const amount = (limit: unknown) => typeof limit === "number" && Number.isFinite(limit) ? limit : null;
-  return reason ? { reason, atLeast: amount(facts?.atLeast), atMost: amount(facts?.atMost) } : null;
 }
 
 /** "British Pound (GBP)": a currency by its name in the page's language. */

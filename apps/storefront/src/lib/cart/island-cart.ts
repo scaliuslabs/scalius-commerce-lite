@@ -21,7 +21,8 @@ import type { CartValidationIssue, CartValidationResult } from "@/lib/api/orders
 import { cartItemVariantLabel } from "./item-options";
 import { purchaseOptionsField } from "./purchase-option";
 import { cartLineInputFacts, confirmedChoice, lineAnswerFor, sameAnswer, lineAnswer, undecidedLineInputs, withLineAnswer, type CartLineInputFacts } from "./line-inputs";
-import { adoptCheckedLinePrices, cartCurrencyCode, cartLineCheckPrice, cartLinePropertyInputs, repriceCartForCurrency, undoCartChange } from "@/store/cart";
+import { adoptCheckedLinePrices, cartCurrencyCode, cartLineCheckPrice, cartLinePropertyInputs, repriceCartForCurrency } from "@/store/cart";
+import { undoCartChange } from "./undo";
 import { isLineInputChange } from "@scalius/shared/plugins/line-input-change";
 
 /**

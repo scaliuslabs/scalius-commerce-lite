@@ -136,6 +136,7 @@ export const PAGE_PHRASES = {
     "payAtServiceText",
     "payOnDeliveryText",
     "paymentGiftCardOnlyText",
+    "paymentMethodUnavailableText",
     "paymentRecoveryMessageText",
     "phoneCountryNotAcceptedText",
     "phoneIntlInvalidText",
