@@ -97,7 +97,7 @@ export async function prepareCodAction(db: Database, orderId: string, body: Reco
             const { start } = orderActionsFromFacts(facts as OrderActionFactsRow).cod;
             if (!start.available) {
                 throw new ConflictError(start.reason === "not_cash_on_delivery"
-                    ? "This order holds a download or a gift card, which is sent once it's paid, so it can't be paid in cash at the door. Send the buyer the payment link, or cancel it and make a new cash order without that item."
+                    ? "This order holds a download or a gift card, which is sent once it's paid, so it can't be paid in cash at the door. Ask the buyer to pay from their order page, or cancel it and make a new cash order without that item."
                     : start.reason === "nothing_due" ? "Nothing is due on this order." : "This order can't be changed to cash on delivery.",
                 { reason: start.reason });
             }
