@@ -74,6 +74,8 @@ export interface MessageCopy {
     title: (channel: string) => string;
     body: (channel: string) => string;
   };
+  /** Staff push when a gateway's payment events cannot be verified: its settings are missing or unreadable. */
+  paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
   agentRefreshTokenReused: { title: string; body: (name: string) => string };
   /** Thread notifications: a reply to the buyer, a new buyer message to staff. `order` is "#1057" or null. */
@@ -192,6 +194,10 @@ const EN: MessageCopy = {
   agentRefreshTokenReused: {
     title: "AI connection revoked: possible stolen key",
     body: (name) => `A sign-in key of ${name} was used twice, which means someone else may have a copy. The connection was revoked and no longer has access. Review its activity in Settings → AI and apps, then connect the assistant again if you trust it.`,
+  },
+  paymentCallbacksRefused: {
+    title: (gateway) => `${gateway} payments are not being recorded`,
+    body: (gateway) => `${gateway} is reporting payments, but its settings are missing or cannot be read, so orders stay unpaid. Save them again in Settings → Payments. ${gateway} sends the payments again after that.`,
   },
   channelBlocked: {
     channel: { email: "Email", sms: "SMS", whatsapp: "WhatsApp", push: "Push" },
@@ -318,6 +324,10 @@ const BN: MessageCopy = {
   agentRefreshTokenReused: {
     title: "এআই সংযোগ বাতিল: কী চুরি হয়ে থাকতে পারে",
     body: (name) => `${name}-এর একটি সাইন-ইন কী দুবার ব্যবহার করা হয়েছে, অর্থাৎ অন্য কারও কাছে এর একটি কপি থাকতে পারে। সংযোগটি বাতিল করা হয়েছে এবং এর আর কোনো অ্যাক্সেস নেই। সেটিংস → এআই ও অ্যাপস থেকে এর কার্যকলাপ দেখুন, তারপর বিশ্বাস করলে অ্যাসিস্ট্যান্টটি আবার সংযুক্ত করুন।`,
+  },
+  paymentCallbacksRefused: {
+    title: (gateway) => `${gateway} পেমেন্ট রেকর্ড হচ্ছে না`,
+    body: (gateway) => `${gateway} পেমেন্টের খবর পাঠাচ্ছে, কিন্তু এর সেটিংস নেই বা পড়া যাচ্ছে না, তাই অর্ডার অপরিশোধিত থাকছে। সেটিংস → পেমেন্ট থেকে আবার সেভ করুন। এরপর ${gateway} পেমেন্টের খবর আবার পাঠাবে।`,
   },
   channelBlocked: {
     channel: { email: "ইমেইল", sms: "এসএমএস", whatsapp: "হোয়াটসঅ্যাপ", push: "পুশ" },

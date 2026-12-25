@@ -3,6 +3,9 @@
 // durable elsewhere, e.g. a webhook's `disabled_reason`).
 
 import type { Database } from "@scalius/database/client";
+import { paymentSessionAttempts } from "@scalius/database/schema";
+import { eq } from "drizzle-orm";
+import { claimSystemKv } from "../../utils/system-kv";
 import { MESSAGE_COPY } from "./message-copy";
 import { takeNotificationProviderBlockNotice, type NotificationProviderHealthChannel } from "./notification-provider-health";
 import { readStoreIdentity } from "./store-messages";
@@ -47,6 +50,31 @@ export async function sendChannelBlockedNotice(
     body: copy.body(copy.channel[block.channel]),
     link: resolveDashboardLink(env, "/admin/settings/notifications"),
     data: { channel: block.channel, notificationType: "message_channel_blocked" },
+  });
+}
+
+/**
+ * A gateway's payment events cannot be verified because its settings are gone
+ * or unreadable: paid orders stay unpaid until staff save them. At most once
+ * a day per gateway, and only for one the store has taken payments with, since
+ * anyone can call the address.
+ */
+export async function sendPaymentCallbacksRefusedNotice(
+  db: Database,
+  env: Env,
+  gateway: { id: string; label: string },
+): Promise<void> {
+  const used = await db.select({ id: paymentSessionAttempts.id }).from(paymentSessionAttempts)
+    .where(eq(paymentSessionAttempts.gateway, gateway.id)).limit(1).get();
+  const today = new Date().toISOString().slice(0, 10);
+  if (!used || !(await claimSystemKv(db, `notice:payment-callbacks:${gateway.id}`, today))) return;
+  const store = await readStoreIdentity(db);
+  const copy = MESSAGE_COPY[store.language].paymentCallbacksRefused;
+  await sendAdminPushNotice(db, env, {
+    title: copy.title(gateway.label),
+    body: copy.body(gateway.label),
+    link: resolveDashboardLink(env, "/admin/settings/payments"),
+    data: { gateway: gateway.id, notificationType: "payment_callbacks_refused" },
   });
 }
 
