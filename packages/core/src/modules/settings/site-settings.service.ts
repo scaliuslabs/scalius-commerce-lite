@@ -1299,8 +1299,8 @@ export async function readThemeTemplateDesign(db: Database, template: string): P
  * the draft it replaces as a restore point (`reason`, naming the template it
  * went to) and remembers that draft as the design of the template it leaves.
  * A remembered design's images deleted from Files since are left out.
- * `fromHome` gives the homepage an app template starts with (null when the
- * app no longer offers it). Never touches the live theme.
+ * `fromTheme` gives an app template's theme (null when the app no longer
+ * offers it). Never touches the live theme.
  */
 export async function switchThemeTemplate(
   db: Database,
@@ -1310,7 +1310,7 @@ export async function switchThemeTemplate(
   actorId: string | null = null,
   options: {
     reason?: Extract<ThemeRestorePointReason, "template" | "app">;
-    fromHome?: (template: string) => Promise<readonly StorefrontSection[] | null>;
+    fromTheme?: (template: string) => Promise<StorefrontAppTemplateTheme | null>;
     /** An app template's declaration as its release ships it: recorded as the template's base when the switch applies it (not when it brings a remembered design back). */
     declaration?: ThemeTemplateDeclaration;
   } = {},
@@ -1323,11 +1323,11 @@ export async function switchThemeTemplate(
   const current = workspace.draft.theme;
   const from = storefrontThemeTemplateKey(current);
   const leaving = from !== choice.key;
-  const [remembered, fromHome] = await Promise.all([
+  const [remembered, fromTheme] = await Promise.all([
     leaving ? readThemeTemplateDesign(db, choice.key) : null,
-    options.fromHome && from.includes("/") ? options.fromHome(from) : undefined,
+    options.fromTheme && from.includes("/") ? options.fromTheme(from) : undefined,
   ]);
-  const switched = switchStorefrontTemplate(current, choice, { remembered, fromHome });
+  const switched = switchStorefrontTemplate(current, choice, { remembered, fromTheme });
   const theme = storefrontThemeWithoutMedia(switched.theme, await readMissingThemeImages(db, switched.theme));
   const saved = await writeThemeDraft(db, theme, expectedDraftRevision, basePublishedRevision, basePublishedRevision, actorId, {
     previous: current,

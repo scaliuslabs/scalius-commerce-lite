@@ -91,6 +91,33 @@ export function storefrontBlocksWithTemplate(
   return next;
 }
 
+type Blocks = StorefrontThemeDocument["blocks"];
+const settingsOf = (blocks: Partial<Blocks> | undefined, slot: ContentSlot): Record<string, unknown> => blocks?.[slot]?.settings ?? {};
+
+/** The words that go together: an announcement with its link, each of the footer's alone. */
+const WORD_GROUPS: ReadonlyArray<{ slot: ContentSlot; keys: readonly string[] }> = [
+  { slot: "topBar", keys: ["text", "link"] },
+  ...STOREFRONT_BLOCK_CONTENT_KEYS.footer.map((key) => ({ slot: "footer" as const, keys: [key] })),
+];
+
+/** The announcement and footer words in `blocks` that are still exactly the ones an app template (`template`, its blocks) brought. */
+function templateWords(blocks: Blocks, template: Partial<Blocks> | undefined) {
+  return WORD_GROUPS.filter(({ slot, keys }) => {
+    const [own, now] = [settingsOf(template, slot), settingsOf(blocks, slot)];
+    return keys.some((key) => hasContent(own[key])) && keys.every((key) => sameValue(now[key], own[key]));
+  });
+}
+
+/** The document without the words its app template brought: they are the theme's, not the merchant's, and do not follow them to another. */
+export function storefrontThemeWithoutTemplateWords(theme: StorefrontThemeDocument, template: Partial<Blocks> | undefined): StorefrontThemeDocument {
+  const blocks = structuredClone(theme.blocks);
+  for (const { slot, keys } of templateWords(blocks, template)) {
+    const { defaults } = storefrontVariantSpec(slot, blocks[slot].variant);
+    for (const key of keys) settingsOf(blocks, slot)[key] = structuredClone(defaults[key]);
+  }
+  return { ...theme, blocks };
+}
+
 /** Whether a value holds something: not absent, null, empty text or an empty list or object. */
 function hasContent(value: unknown): boolean {
   if (value === undefined || value === null) return false;
@@ -321,10 +348,18 @@ function lookWithContent(target: StorefrontThemeDocument, source: StorefrontThem
 /**
  * A design the store had on another theme (`design`, a whole document) back,
  * with the store's content now (`current`): the design's look, homepage and
- * app parts, the current brand, words, landing pages and colour scheme.
+ * app parts, the current brand, words, landing pages and colour scheme. The
+ * words the design's own app template brought (`template`, its blocks) come
+ * back with it where the merchant has written none.
  */
-export function storefrontThemeWithDesign(design: StorefrontThemeDocument, current: StorefrontThemeDocument): StorefrontThemeDocument {
-  return lookWithContent(design, current, structuredClone(design.pages.home));
+export function storefrontThemeWithDesign(design: StorefrontThemeDocument, current: StorefrontThemeDocument, template?: Partial<Blocks>): StorefrontThemeDocument {
+  const theme = lookWithContent(design, current, structuredClone(design.pages.home));
+  const blocks = structuredClone(theme.blocks);
+  for (const { slot, keys } of templateWords(design.blocks, template)) {
+    if (keys.some((key) => hasContent(settingsOf(current.blocks, slot)[key]))) continue;
+    for (const key of keys) settingsOf(blocks, slot)[key] = settingsOf(design.blocks, slot)[key];
+  }
+  return { ...theme, blocks };
 }
 
 /** `storefrontThemeWithContent` with what happened to the merchant's homepage sections. */
