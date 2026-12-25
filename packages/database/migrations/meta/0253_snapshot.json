@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2e0653e3-6eca-447b-a2ba-0438dec7b641",
-  "prevId": "4d863053-df30-46a2-b605-8a03e487b6a3",
+  "id": "55451b88-3375-41b5-9cc5-3b51ca0b0cc3",
+  "prevId": "2e0653e3-6eca-447b-a2ba-0438dec7b641",
   "tables": {
     "account": {
       "name": "account",
@@ -30183,6 +30183,14 @@
           ],
           "isUnique": false
         },
+        "gift_cards_created_idx": {
+          "name": "gift_cards_created_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
         "gift_cards_live_idx": {
           "name": "gift_cards_live_idx",
           "columns": [
@@ -32613,6 +32621,173 @@
         "app_resource_owners_plugin_shape": {
           "name": "app_resource_owners_plugin_shape",
           "value": "length(\"app_resource_owners\".\"plugin_id\") BETWEEN 3 AND 100 AND \"app_resource_owners\".\"plugin_id\" NOT GLOB '*[^a-z0-9.-]*' AND instr(\"app_resource_owners\".\"plugin_id\", '.') > 1 AND instr(\"app_resource_owners\".\"plugin_id\", '.') < length(\"app_resource_owners\".\"plugin_id\")"
+        }
+      }
+    },
+    "app_sign_ins": {
+      "name": "app_sign_ins",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_code_hash": {
+          "name": "user_code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "plugin_id": {
+          "name": "plugin_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "device_name": {
+          "name": "device_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "device_code_hash": {
+          "name": "device_code_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "allowed_at": {
+          "name": "allowed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "refused_at": {
+          "name": "refused_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_used_at": {
+          "name": "last_used_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {
+        "app_sign_ins_user_code_uq": {
+          "name": "app_sign_ins_user_code_uq",
+          "columns": [
+            "user_code_hash"
+          ],
+          "isUnique": true
+        },
+        "app_sign_ins_token_uq": {
+          "name": "app_sign_ins_token_uq",
+          "columns": [
+            "token_hash"
+          ],
+          "isUnique": true
+        },
+        "app_sign_ins_user_idx": {
+          "name": "app_sign_ins_user_idx",
+          "columns": [
+            "user_id"
+          ],
+          "isUnique": false
+        },
+        "app_sign_ins_plugin_idx": {
+          "name": "app_sign_ins_plugin_idx",
+          "columns": [
+            "plugin_id"
+          ],
+          "isUnique": false
+        },
+        "app_sign_ins_expires_idx": {
+          "name": "app_sign_ins_expires_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "app_sign_ins_user_id_user_id_fk": {
+          "name": "app_sign_ins_user_id_user_id_fk",
+          "tableFrom": "app_sign_ins",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "app_sign_ins_plugin_id_plugin_installations_plugin_id_fk": {
+          "name": "app_sign_ins_plugin_id_plugin_installations_plugin_id_fk",
+          "tableFrom": "app_sign_ins",
+          "tableTo": "plugin_installations",
+          "columnsFrom": [
+            "plugin_id"
+          ],
+          "columnsTo": [
+            "plugin_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "app_sign_ins_device_name_length": {
+          "name": "app_sign_ins_device_name_length",
+          "value": "length(\"app_sign_ins\".\"device_name\") BETWEEN 1 AND 80"
+        },
+        "app_sign_ins_state": {
+          "name": "app_sign_ins_state",
+          "value": "(\"app_sign_ins\".\"plugin_id\" IS NULL) = (\"app_sign_ins\".\"device_code_hash\" IS NULL) AND (\"app_sign_ins\".\"plugin_id\" IS NULL) = (\"app_sign_ins\".\"device_name\" IS NULL) AND (\"app_sign_ins\".\"allowed_at\" IS NULL OR (\"app_sign_ins\".\"plugin_id\" IS NOT NULL AND \"app_sign_ins\".\"refused_at\" IS NULL)) AND (\"app_sign_ins\".\"token_hash\" IS NULL OR \"app_sign_ins\".\"allowed_at\" IS NOT NULL)"
         }
       }
     },
@@ -36113,6 +36288,15 @@
             "created_at"
           ],
           "isUnique": false
+        },
+        "bulk_runs_staff_created_idx": {
+          "name": "bulk_runs_staff_created_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
         }
       },
       "foreignKeys": {},
