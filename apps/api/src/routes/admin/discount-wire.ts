@@ -97,11 +97,12 @@ const effectInput = z.discriminatedUnion("kind", [
   }).strict(),
 ]);
 
+const WHOM = "Say whom the discount is for: `customerSegmentIds` lists customer segments, or is \"all\" for every customer. Leaving it out, or an empty list, meant \"all\" before 2.0.0.";
 /** Whom the discount is for, always said: an empty or missing list would open it to every customer. */
 const customerSegmentIdsInput = z.union([
   z.literal("all"),
-  z.array(z.string().trim().min(1).max(40)).min(1).max(PROMOTION_CUSTOMER_SEGMENT_LIMIT),
-], { error: "Say whom the discount is for: `customerSegmentIds` lists customer segments, or is \"all\" for every customer. Leaving it out, or an empty list, meant \"all\" before 2.0.0." }).openapi({
+  z.array(z.string().trim().min(1).max(40)).min(1, { error: WHOM }).max(PROMOTION_CUSTOMER_SEGMENT_LIMIT),
+], { error: WHOM }).openapi({
   description: "Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.",
 });
 

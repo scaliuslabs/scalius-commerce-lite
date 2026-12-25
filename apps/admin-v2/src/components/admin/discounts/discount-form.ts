@@ -9,7 +9,7 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { defaultPriceIncrementMinor, isWholeUnitIncrement } from "@scalius/shared/currency-policy";
 
 import type { DiscountMessageKey } from "~/i18n/discounts";
-import type { DiscountInput, DiscountRecord } from "~/lib/api-query-options/discounts";
+import type { DiscountInput, DiscountRecord, DiscountUpdateInput } from "~/lib/api-query-options/discounts";
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import type { DiscountType } from "./discount-kinds";
 import { toLatinDigits } from "@scalius/shared/phone-input";
@@ -407,7 +407,7 @@ function scopeConfig(scope: Scope) {
 }
 
 /** API rule for a valid draft (call `validateDraft` first). */
-export function draftToInput(draft: DiscountDraft, currencyCode: string): DiscountInput {
+export function draftToInput(draft: DiscountDraft, currencyCode: string): Omit<DiscountUpdateInput, "expectedRevision"> {
   const currency = currencyCode.toUpperCase();
   const code = draft.code.trim().toUpperCase();
   const value = () => draft.valueKind === "percentage"

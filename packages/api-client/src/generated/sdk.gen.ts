@@ -2542,14 +2542,14 @@ export const postApiV1AdminResourcesOrdersByIdPaymentsCharge = <ThrowOnError ext
 /**
  * Capture an authorized payment
  *
- * Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. Send an Idempotency-Key.
+ * Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.
  */
 export const postApiV1AdminResourcesPaymentsByIdCapture = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPaymentsByIdCaptureData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPaymentsByIdCaptureResponses, PostApiV1AdminResourcesPaymentsByIdCaptureErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPaymentsByIdCaptureResponses, PostApiV1AdminResourcesPaymentsByIdCaptureErrors, ThrowOnError>({ url: '/api/v1/admin/resources/payments/{id}/capture', ...options });
 
 /**
  * Void an authorized payment
  *
- * Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. Send an Idempotency-Key.
+ * Releases an authorization at its provider: the payment becomes `cancelled` (`payment.updated`) and the order stays unpaid. A captured payment is refunded instead. An app releases only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.
  */
 export const postApiV1AdminResourcesPaymentsByIdVoid = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPaymentsByIdVoidData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPaymentsByIdVoidResponses, PostApiV1AdminResourcesPaymentsByIdVoidErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPaymentsByIdVoidResponses, PostApiV1AdminResourcesPaymentsByIdVoidErrors, ThrowOnError>({ url: '/api/v1/admin/resources/payments/{id}/void', ...options });
 

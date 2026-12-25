@@ -4492,5 +4492,187 @@
   "change": "behaviour: payments.capture and payments.void reach only a payment the app's own payments.charge holds; any other is 404.",
   "reason": "Pre-release (money of one app, Dec 25, 2026): an app with `write_payment_methods` could take or release any payment held on the store, one of a buyer's own checkout or of another app included. The scope says it covers the cards kept for the app's own purchase options, and now the money those charges hold is the app's alone. Capture or void the payment your own `payments.charge` (`capture: \"manual\"`) answered; staff settle every other one.",
   "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds[variant 0]: type changed from array to string.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds[variant 0]: no longer accepts (any value).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds[variant 0]: maxItems 5 left the schema (a refinement may hold it now).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds[variant 0]: the default changed from [] to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.create input body.customerSegmentIds: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.startsAt: the default changed from null to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `startsAt` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.endsAt: the default changed from null to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `endsAt` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxRedemptions: the default changed from null to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `maxRedemptions` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxRedemptionsPerCustomer: the default changed from null to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `maxRedemptionsPerCustomer` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxDiscountSpendMinor: the default changed from null to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `maxDiscountSpendMinor` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.budgetCurrency: the default changed from null to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `budgetCurrency` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.conditions: the default changed from [] to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `conditions` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds[variant 0]: type changed from array to string.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds[variant 0]: no longer accepts (any value).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds[variant 0]: maxItems 5 left the schema (a refinement may hold it now).",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds[variant 0]: the default changed from [] to none.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.customerSegmentIds: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `customerSegmentIds` out gave the discount to every buyer. Send the list of segments, or `\"all\"` for every buyer.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.startsAt: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `startsAt` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.endsAt: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `endsAt` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxRedemptions: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `maxRedemptions` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxRedemptionsPerCustomer: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `maxRedemptionsPerCustomer` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.maxDiscountSpendMinor: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `maxDiscountSpendMinor` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.budgetCurrency: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `budgetCurrency` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "discounts.update input body.conditions: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): an update replaces the discount's dates and limits, so leaving `conditions` out lifted that limit without a word. Send it with every update: the value `discounts.get` answers to keep it, `null` (`[]` for `conditions`) for none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "fulfillments.create input body.lines: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `lines` out handed over every unit left. Send the lines, or `\"all\"`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "stable-operations.snapshot.json",
+  "from": "3b7a2f6349b88cde",
+  "change": "payments.charge input body.amountMinor: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): leaving `amountMinor` out charged the card the whole balance. Send the amount in minor units, or `\"balance\"`.",
+  "type": "break"
  }
 ]

@@ -15,7 +15,7 @@
 //   one review as the merchant decided, or every pending one by the app's
 //   rule (spam phrases rejected as spam, the rest published).
 
-import { definePlugin, PLUGIN_API_VERSION, ui, type OperationData, type PluginApiResult, type PluginContext, type PluginManifestInput, type StableSchemas } from "@scalius/plugin-sdk";
+import { definePlugin, PLUGIN_API_VERSION, ui, type OperationData, type OperationInput, type PluginApiResult, type PluginContext, type PluginManifestInput, type StableSchemas } from "@scalius/plugin-sdk";
 
 export const manifest = {
   id: "acme.reviews",
@@ -53,6 +53,9 @@ export type ImportedReview = {
 /** A review as the app reads it. */
 export type AppReview = StableSchemas["ReviewResource"];
 
+/** Why a review is taken down. */
+type RejectReason = OperationInput<"reviews.set_status">["body"]["reason"];
+
 /** Phrases the app rejects as spam. */
 const SPAM = /\b(free money|click here|cheap pills)\b/iu;
 
@@ -73,7 +76,7 @@ async function pending(ctx: PluginContext): Promise<AppReview[]> {
   return reviews;
 }
 
-async function moderate(ctx: PluginContext, review: Pick<AppReview, "id" | "revision">, status: "published" | "rejected", reason?: string) {
+async function moderate(ctx: PluginContext, review: Pick<AppReview, "id" | "revision">, status: "published" | "rejected", reason?: RejectReason) {
   const result = await ctx.api.call("reviews.set_status", {
     path: { id: review.id },
     body: { status, ...(reason ? { reason } : {}), expectedRevision: review.revision },
@@ -97,7 +100,7 @@ export default definePlugin({
       },
       queue: async (request, ctx) => {
         if (request.method === "POST") {
-          const body = (request.body ?? {}) as { reviewId?: string; status?: "published" | "rejected"; reason?: string; expectedRevision?: number };
+          const body = (request.body ?? {}) as { reviewId?: string; status?: "published" | "rejected"; reason?: RejectReason; expectedRevision?: number };
           if (body.reviewId && body.status && typeof body.expectedRevision === "number") {
             return { body: { moderated: [await moderate(ctx, { id: body.reviewId, revision: body.expectedRevision }, body.status, body.reason)] } };
           }

@@ -28,7 +28,6 @@ import type {
   FunctionReadRecord,
   FunctionReads,
   PluginFunctionAnswer,
-  PluginFunctionInput,
   PluginFunctionRunInput,
   PluginFunctionPoint,
   PluginManifestInput,

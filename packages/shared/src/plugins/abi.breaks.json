@@ -4625,5 +4625,40 @@
   "change": "behaviour: an image on an app's admin page loads only from the app's approved allowedHosts or the store's media; one from any other host shows its alt text.",
   "reason": "Pre-release (outside images, Dec 25, 2026): the dashboard loaded an image from any https address the app wrote, so a page could carry a buyer's details in that address to a host nobody approved as soon as staff opened it. The consent screen lists every host the app reaches; an image host is now one of them. Add the host you draw from to `allowedHosts`, or draw the store's own media.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.checkout.discounts output discounts[].combinesWith.product: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): a discount that left `combinesWith` out, or one of its three classes, combined with every other discount, the most a store can give away. Say all three: `combinesWith: { product, order, shipping }`. `true` for each is what leaving it out meant.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.checkout.discounts output discounts[].combinesWith.order: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): a discount that left `combinesWith` out, or one of its three classes, combined with every other discount, the most a store can give away. Say all three: `combinesWith: { product, order, shipping }`. `true` for each is what leaving it out meant.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.checkout.discounts output discounts[].combinesWith.shipping: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): a discount that left `combinesWith` out, or one of its three classes, combined with every other discount, the most a store can give away. Say all three: `combinesWith: { product, order, shipping }`. `true` for each is what leaving it out meant.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "functions.checkout.discounts output discounts[].combinesWith: a new required field.",
+  "reason": "Pre-release (left-out fields, Dec 25, 2026): a discount that left `combinesWith` out, or one of its three classes, combined with every other discount, the most a store can give away. Say all three: `combinesWith: { product, order, shipping }`. `true` for each is what leaving it out meant.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#InterfaceDeclaration:PluginGrantRequest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (required buyer questions, Dec 25, 2026): a grant now names the buyer questions an order cannot be placed without (`requiredQuestions`), so an update that adds one waits for the store owner instead of stopping every checkout. The store builds a grant; an app only reads one in its own tests.",
+  "type": "break"
  }
 ]
