@@ -301,7 +301,12 @@ export class PluginHost {
       await this.incident(installation, source, `Invalid ${operation} answer${issue ? ` at ${issue.path.join(".") || "(root)"}` : ""}${rule}.`);
       throw new ProviderError("retryable", `${declaration.name} returned an invalid answer.`, { uncertain: true, code: "provider_invalid_response" });
     }
-    return (operation === "testConnection" ? parsed.data : answerFor(parsed.data, this.language)) as HostAnswer<K, M>;
+    if (operation !== "testConnection") return answerFor(parsed.data, this.language) as HostAnswer<K, M>;
+    const said = parsed.data as { ok: boolean; message?: AppText };
+    if (said.message === undefined) return said as HostAnswer<K, M>;
+    // The service's own words, and services quote the key they refuse: masked like the app's errors and logs.
+    const { secrets } = await this.seed(installation, false);
+    return { ...said, message: mapAppText(said.message, (words) => maskPluginLogText(words, secrets)) } as HostAnswer<K, M>;
   }
 
   async invokeEvent(installation: PluginInstallation, event: PluginEvent): Promise<PluginInvocationOutcome> {

@@ -11,7 +11,9 @@ import { ExportCustomersDialog } from "../customers/ExportCustomersDialog";
 import { downloadPagedExport, type PagedExport } from "./export-download";
 import type { ImportKind } from "./import-plan";
 
+/** One kind's row; without an action this person may take, it is left out. */
 function HubRow({ title, description, action }: { title: string; description: string; action: ReactNode }) {
+  if (!action) return null;
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
       <div className="min-w-0 flex-1">
@@ -57,6 +59,8 @@ export function ImportExportHub() {
   const importButton = (kind: ImportKind, allowed: boolean) => allowed
     ? <Button type="button" variant="outline" onClick={() => setImporting(kind)}>{t("import")}</Button>
     : null;
+  const canExportCustomers = hasPermission(PERMISSIONS.CUSTOMERS_EXPORT);
+  const canExportOrders = hasPermission(PERMISSIONS.ORDERS_EXPORT);
   const exportButton = (kind: PagedExport) => canViewProducts
     ? (
       <Button type="button" variant="outline" loading={exporting === kind} disabled={exporting !== null && exporting !== kind} onClick={() => void runExport(kind)}>
@@ -68,38 +72,42 @@ export function ImportExportHub() {
   return (
     <>
       <p className="text-body text-muted-foreground">{t("hubIntro")}</p>
-      <SettingsCard
-        id="imports"
-        title={t("importsTitle")}
-        rows={(
-          <>
-            <HubRow title={t("hubProducts")} description={t("hubProductsImport")} action={importButton("products", canImportProducts)} />
-            <HubRow title={t("hubCustomers")} description={t("hubCustomersImport")} action={importButton("customers", canImportCustomers)} />
-            <HubRow title={t("hubInventory")} description={t("hubInventoryImport")} action={importButton("inventory", canImportInventory)} />
-          </>
-        )}
-      />
-      <SettingsCard
-        id="exports"
-        title={t("exportsTitle")}
-        description={exporting ? t("exporting", { count: exportRows }) : undefined}
-        rows={(
-          <>
-            <HubRow title={t("hubProducts")} description={t("hubProductsExport")} action={exportButton("products")} />
-            <HubRow title={t("hubInventory")} description={t("hubInventoryExport")} action={exportButton("inventory")} />
-            <HubRow
-              title={t("hubCustomers")}
-              description={t("hubCustomersExport")}
-              action={hasPermission(PERMISSIONS.CUSTOMERS_VIEW) ? <Button type="button" variant="outline" onClick={() => setCustomersOpen(true)}>{t("export")}</Button> : null}
-            />
-            <HubRow
-              title={t("hubOrders")}
-              description={t("hubOrdersExport")}
-              action={hasPermission(PERMISSIONS.ORDERS_VIEW) ? <Button type="button" variant="outline" asChild><Link to="/admin/orders">{t("openOrders")}</Link></Button> : null}
-            />
-          </>
-        )}
-      />
+      {canImportProducts || canImportCustomers || canImportInventory ? (
+        <SettingsCard
+          id="imports"
+          title={t("importsTitle")}
+          rows={(
+            <>
+              <HubRow title={t("hubProducts")} description={t("hubProductsImport")} action={importButton("products", canImportProducts)} />
+              <HubRow title={t("hubCustomers")} description={t("hubCustomersImport")} action={importButton("customers", canImportCustomers)} />
+              <HubRow title={t("hubInventory")} description={t("hubInventoryImport")} action={importButton("inventory", canImportInventory)} />
+            </>
+          )}
+        />
+      ) : null}
+      {canViewProducts || canExportCustomers || canExportOrders ? (
+        <SettingsCard
+          id="exports"
+          title={t("exportsTitle")}
+          description={exporting ? t("exporting", { count: exportRows }) : undefined}
+          rows={(
+            <>
+              <HubRow title={t("hubProducts")} description={t("hubProductsExport")} action={exportButton("products")} />
+              <HubRow title={t("hubInventory")} description={t("hubInventoryExport")} action={exportButton("inventory")} />
+              <HubRow
+                title={t("hubCustomers")}
+                description={t("hubCustomersExport")}
+                action={canExportCustomers ? <Button type="button" variant="outline" onClick={() => setCustomersOpen(true)}>{t("export")}</Button> : null}
+              />
+              <HubRow
+                title={t("hubOrders")}
+                description={t("hubOrdersExport")}
+                action={canExportOrders ? <Button type="button" variant="outline" asChild><Link to="/admin/orders">{t("openOrders")}</Link></Button> : null}
+              />
+            </>
+          )}
+        />
+      ) : null}
       {/* One dialog per kind, so a session never carries another kind's file or mode. */}
       {importing ? (
         <Suspense fallback={null}>

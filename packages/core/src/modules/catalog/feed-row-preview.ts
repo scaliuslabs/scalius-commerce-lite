@@ -816,7 +816,7 @@ export async function executeProductFeedRowPreview(
     },
     resolveImageUrl: (sourceUrl) =>
       resolveMediaUrl(sourceUrl, imageSource.cdnBase, imageSource),
-    maxReportedOmissions: 250,
+    maxReportedOmissions: PRODUCT_FEED_ROW_PREVIEW_MAX_OUTCOMES,
   });
   const outcomes = orderedProjectionEntries(
     projection,

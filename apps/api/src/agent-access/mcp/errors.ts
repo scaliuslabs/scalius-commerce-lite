@@ -138,9 +138,17 @@ interface ValidationIssue {
   received?: unknown;
 }
 
+/** A refusal's `details`: an object (`{ reason, issues }`), the issue list itself (a theme save names no reason), or an order's lines at fault (`itemIssues`, by position). */
+function issueDetails(details: unknown): Record<string, unknown> | null {
+  if (Array.isArray(details)) return { issues: details };
+  if (!isRecord(details)) return null;
+  if (details.issues !== undefined || !Array.isArray(details.itemIssues)) return details;
+  return { ...details, issues: details.itemIssues.filter(isRecord).map((issue) => ({ path: ["items", issue.index], message: issue.message })) };
+}
+
 /** Every problem a validation refusal lists, field by field (at most `max`). */
 function validationIssues(error: Record<string, unknown>, max = 5): Array<{ field: string; message: string }> {
-  const details = isRecord(error.details) ? error.details : Array.isArray(error.details) ? { issues: error.details } : null;
+  const details = issueDetails(error.details);
   for (const source of [error, details, isRecord(error.error) ? error.error : null]) {
     const issues = source && Array.isArray(source.issues) ? (source.issues as unknown[]).filter(isRecord) as ValidationIssue[] : [];
     if (issues.length === 0) continue;
@@ -153,8 +161,7 @@ function validationIssues(error: Record<string, unknown>, max = 5): Array<{ fiel
 }
 
 function validationIssue(error: Record<string, unknown>): { field: string; message: string } | null {
-  // `details` is an object (`{ reason, issues }`) or the issue list itself (a theme save names no reason).
-  const details = isRecord(error.details) ? error.details : Array.isArray(error.details) ? { issues: error.details } : null;
+  const details = issueDetails(error.details);
   const sources = [error, details, isRecord(error.error) ? error.error : null];
   for (const source of sources) {
     if (!source) continue;
@@ -577,7 +584,7 @@ export function errorFromOperationResult(result: AgentOperationResult, runnable?
   return buildAgentToolError({
     code,
     status: result.status,
-    message: issue && /^invalid|validation/i.test(pointed) ? `${pointed}: ${issue.message}` : pointed,
+    message: issue && /^invalid|validation|items need attention/i.test(pointed) ? `${pointed.replace(/attention\.$/, "attention")}: ${issue.message}` : pointed,
     issues,
     operationId: result.operationId,
     requestId: result.requestId,

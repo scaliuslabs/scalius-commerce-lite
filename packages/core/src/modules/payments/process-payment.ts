@@ -41,7 +41,9 @@ function paymentMetadataJson(params: Pick<ProcessPaymentParams, "metadata" | "re
 import { buildSavedPaymentMethodUpsert, readSavedPaymentMethodOwner } from "./saved-payment-methods";
 import {
   assertNoActiveShipmentClaim,
+  checkoutPlacedLine,
   hasActiveShipmentClaim,
+  keepPlacedLine,
   noActiveShipmentClaimCondition,
   SHIPMENT_CLAIM_CONFLICT_MESSAGE,
   ShipmentClaimConflictError,
@@ -784,6 +786,7 @@ export async function processPaymentConfirmed(
       );
       const batchStatements: SQLiteBatchItem[] = [
         orderStillIs(db, claim),
+        order.status === OrderStatus.INCOMPLETE ? checkoutPlacedLine(db, params.orderId) : keepPlacedLine(db, params.orderId),
         db.update(orders).set({
           status: newStatus,
           paymentMethod: params.provider,
@@ -1469,7 +1472,7 @@ export async function processPaymentAuthorized(
     // A checkout the hold places tells its buyer, committed with the hold:
     // a retry after this batch (alreadyProcessed) sends the same row.
     if (placed) {
-      statements.push(buildOrderNotificationOutboxInsertOnce(db, {
+      statements.push(checkoutPlacedLine(db, params.orderId), buildOrderNotificationOutboxInsertOnce(db, {
         id: orderCreatedNotificationOutboxId(params.orderId),
         dedupeKey: buildOrderCreatedNotificationDedupeKey(params.orderId),
         notificationType: "order_created",

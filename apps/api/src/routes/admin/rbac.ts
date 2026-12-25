@@ -191,7 +191,7 @@ const createRoleRoute = createRoute({
     operationId: "dashboard.team.roles.create",
     permission: PERMISSIONS.TEAM_MANAGE_ROLES,
     agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
-    when: "Use when creating a staff role, such as one that can only manage orders.",
+    when: "Use when somebody in the team should do only one kind of work, such as handle orders or stock: creates that staff role.",
     tags: ["Admin - RBAC"],
     summary: "Create a new role",
     request: { body: jsonBody(createRoleSchema) },

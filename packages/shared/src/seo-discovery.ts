@@ -78,15 +78,3 @@ export function mergeSeoDiscoverySettings(
     },
   });
 }
-
-export function parseSeoDiscoverySettings(
-  value: string | null | undefined,
-): SeoDiscoverySettings {
-  if (!value) return DEFAULT_SEO_DISCOVERY_SETTINGS;
-
-  try {
-    return normalizeSeoDiscoverySettings(JSON.parse(value));
-  } catch {
-    return DEFAULT_SEO_DISCOVERY_SETTINGS;
-  }
-}

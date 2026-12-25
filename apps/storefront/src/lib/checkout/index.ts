@@ -10,6 +10,8 @@ import { createHostedGatewayHandler } from "./handlers/hosted";
 import { createDeferredGatewayHandler } from "./handlers/deferred";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
+import { builtInWords, countryName } from "@/lib/country-name";
+import { isLocationCountry } from "./shipping-country";
 import { formatList } from "@scalius/shared/locale-words";
 import { cashUnpayableNames, pageBuyerSignedIn, storeMethods, whatCanPayText } from "./what-can-pay";
 import { noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
@@ -317,7 +319,7 @@ async function recoverExistingCheckout(recovery: HostedPaymentRecoverySession): 
   const checkoutId = checkoutData?.checkoutRequestId ?? checkoutData?.checkoutId;
   if (!recovery.checkoutId || recovery.checkoutId !== checkoutId) return false;
   const version = initVersion;
-  const status = await inspectCheckoutRecovery(recovery);
+  const { status } = await inspectCheckoutRecovery(recovery);
   if (version !== initVersion) return true;
   const current = readHostedPaymentRecoverySession();
   if (JSON.stringify(current) !== JSON.stringify(recovery)) {
@@ -578,6 +580,15 @@ function appendCheckoutReview(
       displayString(data.areaName),
       displayString(data.zoneName),
       displayString(data.cityName),
+      // Another country's address: the rest of it, so the buyer sees the whole before paying.
+      displayString(data.shippingAddressLine2),
+      displayString(data.shippingDependentLocality),
+      displayString(data.shippingLocality),
+      displayString(data.shippingAdminArea),
+      displayString(data.shippingPostalCode),
+      displayString(data.shippingCountryCode) && !isLocationCountry(String(data.shippingCountryCode))
+        ? countryName(String(data.shippingCountryCode), builtInWords())
+        : null,
     ].filter((value): value is string => Boolean(value)))].join(", ");
     appendReviewRow(review, checkoutCopy.shipToReviewText, [
       displayString(data.shippingAddress) ?? "",

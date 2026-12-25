@@ -8,7 +8,7 @@
         {
           "title": "How much did we sell today, and how many orders are unfulfilled?",
           "steps": [
-            ["answer", "How much did we sell today?"],
+            ["read", "dashboard.home.activity", "query {days:1}: today's orders and sales"],
             ["read", "dashboard.orders.list", "query {view:\"unfulfilled\", limit:1}: the count is meta.total"]
           ]
         },

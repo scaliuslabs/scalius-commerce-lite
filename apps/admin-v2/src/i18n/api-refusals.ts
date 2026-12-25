@@ -17,6 +17,8 @@ export const apiRefusalMessages = defineMessages({
     refused: "That didn't go through. Check it, then try again.",
     reason: "{failed} {reason}",
     reasonAlone: "{reason}",
+    serviceRefused: "Nothing was saved: {service} did not accept the connection. It said: {reason}",
+    serviceSilent: "Nothing was saved: {service} did not answer, so its keys could not be checked. Try again in a minute.",
     skuTaken: "Another product already uses this SKU.",
     stillSaving: "Your first try is still being saved. Wait a few seconds, then try again.",
     alreadySaved: "Your first try was saved after all. Check the list first: saving again adds another one.",
@@ -34,6 +36,8 @@ export const apiRefusalMessages = defineMessages({
     // The reason is the server's, in English; saying so keeps the sentence honest.
     reason: "{failed} কারণ (ইংরেজিতে): {reason}",
     reasonAlone: "এটি হয়নি। কারণ (ইংরেজিতে): {reason}",
+    serviceRefused: "কিছুই সেভ হয়নি: {service} সংযোগটি গ্রহণ করেনি। তাদের উত্তর: {reason}",
+    serviceSilent: "কিছুই সেভ হয়নি: {service} উত্তর দেয়নি, তাই কী যাচাই করা যায়নি। এক মিনিট পর আবার চেষ্টা করুন।",
     skuTaken: "অন্য একটি পণ্য এই SKU আগে থেকেই ব্যবহার করছে।",
     stillSaving: "আপনার আগের চেষ্টাটি এখনো সেভ হচ্ছে। কয়েক সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।",
     alreadySaved: "আপনার আগের চেষ্টাটি আসলে সেভ হয়েছে। আগে তালিকা দেখে নিন: আবার সেভ করলে আরেকটি যোগ হবে।",
@@ -56,6 +60,15 @@ const BY_CODE: Readonly<Record<string, ApiRefusalKey>> = {
   rate_limited: "rateLimited",
   sku_taken: "skuTaken",
 };
+
+/** A service (Stripe, bKash, Resend…) that did not accept its new keys: its name and its own reason come with the refusal. */
+export function serviceRefusal(code: string | null | undefined, details: unknown): { key: "serviceRefused" | "serviceSilent"; params: { service: string; reason: string } } | null {
+  if (code !== "service_refused" || !details || typeof details !== "object") return null;
+  const { service, reason, timedOut } = details as { service?: unknown; reason?: unknown; timedOut?: unknown };
+  if (typeof service !== "string") return null;
+  const words = typeof reason === "string" ? reason : "";
+  return { key: timedOut === true || !words ? "serviceSilent" : "serviceRefused", params: { service, reason: words } };
+}
 
 /** Every `*_revision_conflict` and `*_version_conflict` code (order, page, settings, stock…): the record changed since it was read. */
 const CHANGED = /^[a-z_]+_(?:revision|version)_conflict$/i;

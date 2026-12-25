@@ -40,7 +40,7 @@ export const AGENT_PROMPTS: readonly PromptDefinition[] = [
     },
     body: ({ name, price, options }) => [
       `Create the product "${name ?? ""}" at ${price ?? ""} in the shop currency${options ? ` with options ${options}` : " as a simple product (one default SKU)"}.`,
-      "scalius_search \"create a product\" and follow the plan it returns; scalius_describe the create operation before building its input.",
+      "scalius_search \"create a product\" and follow the workflow it returns; scalius_describe the create operation before building its input.",
       "Ask me for stock per SKU and images if I did not give them. Keep it a draft until I approve, then publish it.",
       SAFE_WRITE,
       "Finish with the product link and each SKU's price and stock.",

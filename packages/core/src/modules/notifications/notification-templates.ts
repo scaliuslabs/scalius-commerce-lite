@@ -466,7 +466,7 @@ export function renderOrderEmail(input: {
   body: string;
   action?: { label: string; href: string };
   /** The order can be paid online now: its private link and the amount due. */
-  payLink?: { href: string; amount: string } | null;
+  payLink?: { href: string; amount: string; cash: boolean } | null;
 }): { subject: string; html: string; text: string } {
   const { language, facts, body, action } = input;
   const copy = MESSAGE_COPY[language];
@@ -509,7 +509,7 @@ export function renderOrderEmail(input: {
   const orderAction = origin && facts.orderLink
     ? { label: facts.orderLink.kind === "account" ? copy.viewOrder : copy.trackOrder, href: facts.orderLink.href }
     : null;
-  const pay = !action && input.payLink ? { label: copy.payNow(input.payLink.amount), href: input.payLink.href } : null;
+  const pay = !action && input.payLink ? { label: (input.payLink.cash ? copy.payOnlineInstead : copy.payNow)(input.payLink.amount), href: input.payLink.href } : null;
   // One button: paying when something is due online, else the order.
   const cta = action ?? pay ?? orderAction;
   const secondary = pay ? orderAction : null;

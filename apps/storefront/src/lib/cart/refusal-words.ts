@@ -1,7 +1,8 @@
 // What the cart page says once something can't be bought or paid for: a line's stock, and what can pay.
 // Loaded with the first answer that needs it (client.ts), never with the page.
 import { cartPaymentCopy, noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
-import { shippingCountryName } from "@/lib/checkout/shipping-country";
+import { countryName } from "@/lib/country-name";
+import { storefrontLanguage } from "@/lib/storefront-language";
 import type { NoMethodFacts } from "@/lib/checkout/no-payment-method";
 import { whatCanPayText, type PayableGateway } from "@/lib/checkout/what-can-pay";
 import { storeRegion } from "@/lib/store-time-zone";
@@ -35,7 +36,7 @@ export function cartPaymentText(cart: {
   if (refused) return refused;
   const words = cartPaymentCopy(language);
   // The buyer is on the cart: say what to change here (the delivery country cash on delivery doesn't serve).
-  if (names.length === 0) return country && country !== "BD" ? words.codCountry(shippingCountryName(country, language)) : words.noPaymentMethods;
+  if (names.length === 0) return country && country !== "BD" ? words.codCountry(countryName(country, storefrontLanguage(language))) : words.noPaymentMethods;
   return whatCanPayText(copy, { items: formatList(names, numberLocale(language || "en", storeRegion())), gateways, signedIn, giftCardsLive })
     ?? words.noPaymentMethods;
 }
