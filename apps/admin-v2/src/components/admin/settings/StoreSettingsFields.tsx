@@ -364,13 +364,13 @@ export function SocialProfileFields() {
   );
 }
 
-function urlError(key: UrlKey, raw: string): "urlRequired" | "urlInvalid" | "dashboardUrlInvalid" | null {
+function urlError(key: UrlKey, raw: string): "urlRequired" | "urlInvalid" | "originInvalid" | "dashboardUrlInvalid" | null {
   const value = raw.trim();
   if (key === "storefrontUrl" && !value) return "urlRequired";
   if (!value) return null;
   if (key === "dashboardUrl") return normalizeDashboardUrl(value) ? null : "dashboardUrlInvalid";
   if (key === "mediaUrl") return normalizeMediaBaseUrl(value) ? null : "urlInvalid";
-  return normalizePlatformOriginUrl(value) ? null : "urlInvalid";
+  return normalizePlatformOriginUrl(value) ? null : /^https:\/\/[^/]+\/./i.test(value) ? "originInvalid" : "urlInvalid";
 }
 
 /**

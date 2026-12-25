@@ -65,7 +65,7 @@ import { AD_CLICK_ID_SCRIPT, REACT_REFRESH_PREAMBLE, SIGNED_IN_HINT_SCRIPT, STAL
 import WindowGlobals from "../components/WindowGlobals.astro";
 import { isPayingStorefrontPathname } from "@/lib/cache-policy";
 import { isPaymentPage, rendersStoreScripts } from "@/lib/analytics-csp";
-import { gateScriptByConsent, optimizeAnalyticsScriptDelivery, scriptNeedsConsent, isGoogleTagScript, waitsForConsent } from "@/lib/analytics-script-delivery";
+import { gateScriptByConsent, optimizeAnalyticsScriptDelivery, scriptNeedsConsent, isGoogleTagScript } from "@/lib/analytics-script-delivery";
 import { consentRegimeFor } from "@scalius/shared/tracking-consent";
 import { rumPageType } from "@scalius/shared/rum";
 import ConsentBanner from "../components/consent/ConsentBanner.astro";
@@ -224,7 +224,7 @@ const storeAnalyticsScripts: AnalyticsConfig[] = isThemePreview || !analytics ||
   ? []
   : (layoutData?.analytics || []).map(optimizeAnalyticsScriptDelivery);
 // Tracking consent (audit spec S4): the banner shows when a tag or a server
-// destination needs consent; pixels and custom code stay inert until their
+// destination needs consent; tags and custom code stay inert until their
 // category is granted. The regime is the page market's (its URL presence):
 // opt-in for a market selling to the EEA, the UK or Switzerland.
 // App pixels (lib/buyer-events/pixels.ts) run wherever the store's own tags
@@ -724,7 +724,7 @@ const pageStoreTimeZone = storeTimeZone();
     {drawerPlan && <script is:inline type="application/json" id={CART_DRAWER_PLAN_ID} set:html={serializeJsonForInlineScript(drawerPlan)} />}
 
     {bodyEndScripts.map((script) => <Fragment set:html={script.config} />)}
-    {consentNeeded && <ConsentBanner regime={consentRegime} language={themeLanguage} holdsCode={storeAnalyticsScripts.some(waitsForConsent)} />}
+    {consentNeeded && <ConsentBanner regime={consentRegime} language={themeLanguage} holdsCode={storeAnalyticsScripts.some(scriptNeedsConsent)} />}
     {appPixels.length > 0 && <BuyerPixels pixels={appPixels} />}
     {appBodyScripts.map((script) => <script is:inline async src={script.src} data-app-script={script.pluginId}></script>)}
 

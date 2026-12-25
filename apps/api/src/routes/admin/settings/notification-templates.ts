@@ -179,8 +179,9 @@ app.openapi(createRoute({
     await requireWithinRateLimit(c.env, "RL_STRICT", "notification-test-send", requestActorId(c) ?? "anonymous", "Too many test messages. Wait a minute and try again.");
 
     const store = await readStoreIdentity(db);
-    // A draft of another language's version is sent in that language's frame and digits.
+    // A draft of another language's version is sent in that language's frame and numbers.
     const language = messageLanguageOf(store, input.locale);
+    const reader = { ...store.reader, ...(input.locale ? { language: input.locale } : {}) };
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
 
     if (input.channel === "email") {
@@ -190,6 +191,7 @@ app.openapi(createRoute({
         const email = sampleOrderEmail({
             event: input.event,
             language,
+            reader,
             store,
             template: { subject: input.subject, body: input.body },
             origin: c.env.STOREFRONT_URL,
@@ -208,7 +210,7 @@ app.openapi(createRoute({
 
     const provider = await getActiveSmsProvider(db, encryptionKey, requestAppProviders(c));
     if (!provider) throw new ValidationError("Set up SMS under Sending before sending a test.");
-    const message = renderSmsTemplate(input.event, language, input.body, sampleVariables(store.name ?? "", language));
+    const message = renderSmsTemplate(input.event, language, input.body, sampleVariables(store.name ?? "", language, reader));
     await provider.send({ to: phone!, text: message }, {}).catch((error: unknown) => {
         console.warn(`[Notifications] Test SMS via ${provider.id} failed: ${sendFailureOf(error).code}`);
         throw new ValidationError(`${provider.label} didn't accept the test SMS. Check the SMS setup under Sending.`);

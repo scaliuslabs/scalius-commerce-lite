@@ -11,6 +11,7 @@ import { parseBuyerUploadValue } from "../buyer-uploads";
 import { formatNumber, numberLocale } from "../locale-format";
 import { formatAttributeDate } from "./checkout-attribute-values";
 export { formatAttributeDate };
+import type { ReaderLocale } from "../reader-format";
 import type { LineEntryWords } from "../line-entry-words";
 import type { CheckoutAttribute } from "./buyer-ui";
 import { localizedAppName, localizedCheckoutAttributes, pluginTextChain } from "./manifest-text";
@@ -24,13 +25,13 @@ export interface CheckoutAttributeApp {
   translations?: Record<string, PluginTranslation>;
 }
 
-/** Who reads: their language and the store's (the fallback), the catalogue's words and the store's country. */
+/** Who reads: the language of the words and the store's (the fallback), the catalogue's words, and whose numbers and dates. */
 export interface CheckoutAttributeReader {
   locale: string;
   defaultLocale: string;
   words: LineEntryWords;
-  /** The store's country: lakh grouping in Bangladesh. */
-  region?: string | null;
+  /** The reader's own language and country, whatever language the words are in. */
+  numbers: ReaderLocale;
 }
 
 export interface PresentedCheckoutAttribute {
@@ -52,15 +53,15 @@ function presentValue(attribute: CheckoutAttribute | undefined, value: string, r
   switch (attribute?.type) {
     case "choice": return { value: attribute.choices?.find((choice) => choice.value === value)?.label ?? value };
     case "boolean": return { value: value === "true" ? reader.words.lineCheckedText : value === "false" ? reader.words.lineUncheckedText : value };
-    case "date": return { value: formatAttributeDate(value, reader.locale, reader.region) };
+    case "date": return { value: formatAttributeDate(value, reader.numbers.language, reader.numbers.region) };
     case "number": {
       const number = Number(value);
-      return { value: value.trim() !== "" && Number.isFinite(number) ? formatNumber(number, numberLocale(reader.locale, reader.region)) : value };
+      return { value: value.trim() !== "" && Number.isFinite(number) ? formatNumber(number, numberLocale(reader.numbers.language, reader.numbers.region)) : value };
     }
     case "file": {
       const ids = parseBuyerUploadValue(value, attribute.maxFiles ?? 10);
       if (!ids) return { value };
-      const count = formatNumber(ids.length, numberLocale(reader.locale, reader.region));
+      const count = formatNumber(ids.length, numberLocale(reader.numbers.language, reader.numbers.region));
       return { value: ids.length === 1 ? reader.words.lineOneFileText : reader.words.lineFilesText.replace("{count}", count), uploads: value };
     }
     default: return { value };

@@ -15,7 +15,9 @@ import {
   putApiV1AdminAppsFunctionOrder,
 } from "@scalius/api-client/sdk";
 import type { PostApiV1AdminAppsByIdFunctionsByPointBlockingData } from "@scalius/api-client/types";
+import { savedNotOnText } from "~/i18n/api-refusals";
 import { AdminApiResponseError } from "../admin-api-error";
+import { toast } from "../toast";
 import { apiData } from "../api";
 import type { AppDetail, AppFeature, AppFunctionPointOrder, AppSettingValue, RemovedAppData } from "../api-query-options/apps";
 
@@ -67,11 +69,13 @@ export function deactivateApp(app: Pick<AppDetail, "id" | "revision">) {
 /** Every plain field; a secret only when it changes (a string sets it, null clears it). */
 /** Saves the settings document; `translations` (the whole set) replaces the stored one, left out it stays. */
 export async function saveAppSettings(app: Pick<AppDetail, "id" | "revision">, values: Record<string, AppSettingValue>, translations?: Record<string, Record<string, string>>) {
-  const { app: saved } = await apiData(putApiV1AdminAppsByIdSettings({
+  const answer = await apiData(putApiV1AdminAppsByIdSettings({
     path: { id: app.id },
     body: { expectedRevision: app.revision, values, ...(translations ? { translations } : {}) },
   }));
-  return saved;
+  const notOn = savedNotOnText(answer);
+  if (notOn) toast.warning(notOn, { duration: 10_000 });
+  return answer.app;
 }
 
 export function uninstallApp(app: Pick<AppDetail, "id" | "revision">, keepData: boolean) {

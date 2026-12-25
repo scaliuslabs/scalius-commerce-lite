@@ -52,6 +52,7 @@ import {
 import { useLocale, useMessages } from "~/i18n";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { languageName } from "~/lib/language-name";
+import { getStoreRegion } from "~/lib/store-time-zone";
 import { settingsMessages } from "~/i18n/settings";
 import { notificationEventMessages } from "~/i18n/notification-events";
 import { notificationTemplateMessages, notificationsMessages } from "~/i18n/settings-notifications";
@@ -294,11 +295,12 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
   const sms = values.templates.sms[event];
   // The same frame, language and store identity the real email uses, with a sample order.
   const language = preview.data?.language ?? "en";
+  const reader = { language: preview.data?.shown ?? language, region: getStoreRegion() };
   const store = preview.data?.store ?? { name: null, logoUrl: null, accent: null, storefrontUrl: null, nameFromAddress: false };
   const defaultTemplates = defaultNotificationTemplates(language);
   const defaults = { email: defaultTemplates.email[event], sms: defaultTemplates.sms[event] };
-  const emailPreview = sampleOrderEmail({ event, language, store, template: email, origin: store.storefrontUrl });
-  const smsPreview = renderSmsTemplate(event, language, sms.body, sampleVariables(store.name ?? "", language));
+  const emailPreview = sampleOrderEmail({ event, language, reader, store, template: email, origin: store.storefrontUrl });
+  const smsPreview = renderSmsTemplate(event, language, sms.body, sampleVariables(store.name ?? "", language, reader));
   const saved = rules.data?.channels[event];
   // Order events render in the order summary frame with a sample order; the
   // digital, gift card and review messages in the plain message frame.

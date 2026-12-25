@@ -16,7 +16,7 @@
 // HELD CODE (before the runtime, only on a page that has some): pixels and
 // custom code are rendered inside `<template data-scalius-consent="<category>">`
 // (lib/analytics-script-delivery.ts) and reach the page only once their
-// category is granted, in the page's order: an inline script that uses the file
+// category is granted (a Google tag once measuring or marketing is), in the page's order: an inline script that uses the file
 // before it (`<script src="w.js"></script><script>Widget.init()</script>`)
 // waits for that file, as it does on a page.
 //
@@ -59,19 +59,19 @@ export function consentBootScript(regime: ConsentRegime, options: { google: bool
  */
 export const CONSENT_HELD_CODE_SCRIPT =
   "!function(w,d){" +
-  "var C=function(){return w.__scaliusConsent||{}};" +
+  "var C=function(k){return w.__scaliusConsentAllows(k)};" +
   // Held code runs as the page would have run it: one piece after the other. A script this one
   // puts on the page never blocks by itself, so what follows an external file waits here until
   // that has loaded or failed; one marked async is waited for by nobody, a deferred one and a
   // module run after the rest of their code.
   "var started={},jobs=[],busy=false,next=function(){busy=false;var j=jobs.shift();if(j){busy=true;j(next)}}," +
   "add=function(j){jobs.push(j);if(!busy)next()}," +
-  "place=function(t,k,done){if(!t.isConnected)return done();if(!C()[k]){started[k]=false;return done()}" +
+  "place=function(t,k,done){if(!t.isConnected)return done();if(!C(k)){started[k]=false;return done()}" +
   "var f=d.importNode(t.content,true),now=[],late=[];" +
   'f.querySelectorAll("script").forEach(function(s){var m=d.createComment(""),free=s.hasAttribute("async"),' +
   "x={s:s,m:m,wait:!free&&s.hasAttribute(\"src\")&&(!s.type||s.type===\"module\"||/javascript/i.test(s.type))};" +
   's.replaceWith(m);(!free&&(s.type==="module"||x.wait&&s.hasAttribute("defer"))?late:now).push(x)});' +
-  "t.replaceWith(f);var all=now.concat(late),go=function(){var x=all.shift();if(!x||!C()[k])return done();" +
+  "t.replaceWith(f);var all=now.concat(late),go=function(){var x=all.shift();if(!x||!C(k))return done();" +
   'if(x.wait){x.s.async=true;x.s.addEventListener("load",go);x.s.addEventListener("error",go)}' +
   "x.m.replaceWith(x.s);x.wait||go()};go()};" +
   // The categories' tags in the page's order; Partytown looks for its own after them.
@@ -88,8 +88,10 @@ export const CONSENT_RUNTIME_SCRIPT =
   'var P=d.getElementById("scalius-consent-choices"),M=d.querySelector("[data-consent-manage]"),' +
   'secure=location.protocol==="https:"?"; Secure":"",' +
   "C=function(){return w.__scaliusConsent||{analytics:false,marketing:false,saleOfData:false}};" +
+  // "google" is a tag for measuring and for ads alike: either yes starts it, and Consent Mode tells it which.
+  'var A=w.__scaliusConsentAllows=function(k){var c=C();return k==="google"?!!(c.analytics||c.marketing):!!c[k]};' +
   // The categories' own once: held code (CONSENT_HELD_CODE_SCRIPT, on a page that has any), then the click ids.
-  "var started={},start=function(ks){ks=ks.filter(function(k){return C()[k]&&!started[k]});if(!ks.length)return;" +
+  "var started={},start=function(ks){ks=ks.filter(function(k){return A(k)&&!started[k]});if(!ks.length)return;" +
   "ks.forEach(function(k){started[k]=true});w.__scaliusHeldCode&&w.__scaliusHeldCode(ks,started);" +
   // Click ids kept from the landing URL become first-party cookies only with marketing.
   `if(ks.indexOf("marketing")<0)return;var ids=w.__scaliusClickIds||{};for(var name in ids){d.cookie=name+"="+encodeURIComponent(ids[name])+"; path=/; max-age=${CLICK_ID_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax"+secure}w.__scaliusClickIds={}};` +
@@ -105,7 +107,7 @@ export const CONSENT_RUNTIME_SCRIPT =
   `if(store)d.cookie="${CONSENT_COOKIE}=v1-a"+(c.analytics?1:0)+"-m"+(c.marketing?1:0)+"-s"+(c.saleOfData?1:0)+"; path=/; max-age=${CONSENT_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax"+secure;` +
   'var p=function(v){return v?"granted":"denied"};' +
   'if(typeof w.gtag==="function")w.gtag("consent","update",{ad_storage:p(c.marketing),analytics_storage:p(c.analytics),ad_user_data:p(c.marketing),ad_personalization:p(c.marketing)});' +
-  'start(["analytics","marketing"]);' +
+  'start(["analytics","marketing","google"]);' +
   'if(c.marketing){try{typeof w.fbq==="function"&&w.fbq("consent","grant");w.ttq&&w.ttq.grantConsent&&w.ttq.grantConsent()}catch(e){}}' +
   // Revoke only tags this page started: under Partytown `fbq` is a forwarding stub even while the
   // pixel never ran, and a call it forwards reaches a worker with no `fbq` (a TypeError there).
@@ -124,5 +126,5 @@ export const CONSENT_RUNTIME_SCRIPT =
   'else if(a==="open"){d.documentElement.setAttribute("data-consent-banner","");sync();if(P){P.hidden=false;M&&M.setAttribute("aria-expanded","true")}var f=B.querySelector("button");f&&f.focus()}});' +
   'd.addEventListener("keydown",function(e){if(e.key==="Escape"&&d.documentElement.hasAttribute("data-consent-banner")&&C().stored)d.documentElement.removeAttribute("data-consent-banner")});' +
   'd.querySelectorAll("[data-consent-action=open]").forEach(function(b){b.hidden=false});' +
-  'clean();start(["analytics","marketing"])' +
+  'clean();start(["analytics","marketing","google"])' +
   "}(window,document);";

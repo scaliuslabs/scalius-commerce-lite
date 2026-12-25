@@ -5,7 +5,7 @@ import { pageQueryOptions } from "~/lib/api-query-options/pages";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { nullForAdminApiNotFound } from "~/lib/admin-api-error";
 import { toPageFormValues } from "~/lib/page-form-values";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 import { loadEditorRecord } from "~/lib/route-query-warming";
 
 /** Pages opened from elsewhere return there: only these known places (no free-form URLs). */
@@ -18,8 +18,9 @@ export const Route = createFileRoute("/admin/pages/$pageId/edit")({
     const data = await loadEditorRecord(queryClient, pageQueryOptions(params.pageId)).catch(nullForAdminApiNotFound);
     if (!data || data.contentType !== "page")
       throw notFound();
+    return { name: data.title };
   },
-  head: () => pageHead("page"),
+  head: ({ loaderData }) => recordHead(loaderData?.name, "page"),
   errorComponent: RouteErrorComponent,
   component: EditPagePage,
 });

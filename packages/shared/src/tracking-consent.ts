@@ -8,8 +8,8 @@
 //   banner (default; granted until the buyer says no), opt-in like the EEA,
 //   or only the "Your privacy choices" link.
 // - Global Privacy Control denies marketing and the sale or sharing of data.
-// - Google tags load with Consent Mode v2 defaults; Meta and TikTok load only
-//   when marketing is granted.
+// - No tag runs before its consent: Meta and TikTok wait for marketing, Google
+//   tags for measuring or marketing, and read which through Consent Mode v2.
 
 export type ConsentRegime = "opt_in" | "notice" | "link_only";
 export type ConsentSource = "banner" | "default" | "gpc";
@@ -132,10 +132,10 @@ export function scriptNeedsConsentType(script: { type: string; consentType?: str
 }
 
 /**
- * The consent a stored analytics script needs before it may load. Google tags
- * load under Consent Mode (their defaults deny storage until granted), so they
- * need none; Meta and TikTok pixels, and any script that loads either, need
- * marketing. Cloudflare Web Analytics is cookieless. Custom code needs what the
+ * The one consent a stored analytics script needs before it may load. A Google
+ * tag of its own card needs either, so none here (the storefront's
+ * `isGoogleTagScript`); Meta and TikTok pixels, and any script that loads
+ * either, need marketing. Cloudflare Web Analytics is cookieless. Custom code needs what the
  * merchant said it is for, and marketing until they say: what its text looks
  * like proves nothing, so it is never read as harmless.
  */

@@ -22,7 +22,7 @@ export interface AddressCheck {
 
 /** The countries read so far, and the reads on their way. */
 const checks = new Map<string, AddressCheck>();
-const reading = new Map<string, Promise<AddressRules | null>>();
+const reading = new Map<string, Promise<AddressCheck | null>>();
 /** How long a country's rules may take before the form goes on without them. */
 const RULES_TIMEOUT_MS = 5_000;
 /** On `window` when a country's check arrived: what the buyer typed is checked with it. */
@@ -33,10 +33,10 @@ export function knownAddressCheck(countryCode: string): AddressCheck | null {
   return checks.get(countryCode) ?? null;
 }
 
-/** One country's rules, read once per page; null when they can't be read (the fields stay as they are, the next call asks again). */
-export function loadAddressRules(countryCode: string): Promise<AddressRules | null> {
+/** One country's check, read once per page; null when it can't be read (the fields stay as they are, the next call asks again). */
+export function loadAddressCheck(countryCode: string): Promise<AddressCheck | null> {
   const known = knownAddressCheck(countryCode);
-  if (known) return Promise.resolve(known.rules);
+  if (known) return Promise.resolve(known);
   let pending = reading.get(countryCode);
   if (!pending) {
     // A plain fetch: the generated SDK client would ride along on the cart page (the buyer-page budget).
@@ -47,11 +47,11 @@ export function loadAddressRules(countryCode: string): Promise<AddressRules | nu
       .then(async (rules) => {
         const problems = rules && await loadLazyScript(() => import("./address-problems"), { needed: false }).catch(() => null);
         reading.delete(countryCode);
-        if (rules && problems) {
-          checks.set(countryCode, { rules, problems });
-          window.dispatchEvent(new Event(ADDRESS_RULES_EVENT));
-        }
-        return rules;
+        if (!rules || !problems) return null;
+        const check = { rules, problems };
+        checks.set(countryCode, check);
+        window.dispatchEvent(new Event(ADDRESS_RULES_EVENT));
+        return check;
       });
     reading.set(countryCode, pending);
   }
@@ -67,36 +67,13 @@ export function missingAddressRules(form: ParentNode, path: CheckoutDeliveryMode
     path === "delivery" && shipping !== LOCATION_COUNTRY ? shipping : null,
     formBillingAsked(form, path).asked ? billing : null,
   ].filter((country): country is string => Boolean(country) && !knownAddressCheck(country!));
-  return missing.length > 0 ? Promise.all(missing.map(loadAddressRules)) : null;
+  return missing.length > 0 ? Promise.all(missing.map(loadAddressCheck)) : null;
 }
 
 /** The country the form posts: its select or hidden field, else Bangladesh. */
 function readShippingCountry(root: ParentNode): string {
   const control = root.querySelector<HTMLInputElement | HTMLSelectElement>('[name="shippingCountryCode"]');
   return shippingCountryOf(control?.value);
-}
-
-/** Shows a country's fields as its rules describe them. */
-export function applyAddressRules(block: HTMLElement, rules: AddressRules): void {
-  const allowed = new Set<string>(rules.allowedFields);
-  const required = new Set<string>(rules.requiredFields);
-  for (const wrapper of block.querySelectorAll<HTMLElement>("[data-address-rule]")) {
-    const rule = wrapper.dataset.addressRule ?? "";
-    wrapper.hidden = !allowed.has(rule);
-    const input = wrapper.querySelector<HTMLInputElement>("input");
-    wrapper.querySelector<HTMLElement>("[data-required-mark]")?.classList.toggle("hidden", !required.has(rule));
-    if (!input) continue;
-    if (required.has(rule)) input.setAttribute("aria-required", "true");
-    else input.removeAttribute("aria-required");
-    if (rule === "postalCode") input.placeholder = rules.postalCodeExamples[0] ?? "";
-    if (rule === "adminArea" && input.list) {
-      input.list.replaceChildren(...rules.adminAreas.map((area) => {
-        const option = document.createElement("option");
-        option.value = area.name;
-        return option;
-      }));
-    }
-  }
 }
 
 /**
@@ -111,9 +88,9 @@ export function enhanceShippingCountry(
   const select = root.querySelector<HTMLSelectElement>("select[data-shipping-country]");
   const apply = async (countryCode: string) => {
     if (!block || countryCode === LOCATION_COUNTRY) return;
-    const rules = await loadAddressRules(countryCode);
+    const check = await loadAddressCheck(countryCode);
     // The buyer may have moved on while the rules loaded.
-    if (rules && readShippingCountry(root) === countryCode) applyAddressRules(block, rules);
+    if (check && readShippingCountry(root) === countryCode) check.problems.applyAddressRules(block, check.rules);
   };
   if (!block && !select) return;
   select?.addEventListener("change", () => {

@@ -333,8 +333,8 @@ export function planKeysetPage(
                 ? null
                 : sql`${base} AND ${keysetCondition(spec.order, paging.cursor, { backward: true, inclusive: !backward })}`;
         },
-        /** Trims the fetched rows to the page and builds its `pageInfo` and start position. */
-        finish<Row extends KeysetRow>(fetched: readonly Row[], positionCount?: number) {
+        /** Trims the fetched rows to the page and builds its `pageInfo` and start position (`positionCap`: what `positionWhere` was counted up to). */
+        finish<Row extends KeysetRow>(fetched: readonly Row[], positionCount?: number, positionCap: number = LIST_COUNT_CAP) {
             const page = finishKeysetPage(fetched, take, backward);
             // A ranked search only shows its first `maxOffset` matches.
             if (positional && positional.offset + take >= lists.maxOffset) page.hasMore = false;
@@ -342,7 +342,7 @@ export function planKeysetPage(
             const upToCursor = paging.mode === "offset" ? null : Number(positionCount ?? 0);
             const pageStart: number | null = paging.mode === "offset"
                 ? paging.offset
-                : upToCursor !== null && upToCursor <= LIST_COUNT_CAP
+                : upToCursor !== null && upToCursor <= positionCap
                     ? Math.max(0, upToCursor - (backward ? rows.length : 0))
                     : null;
             const pageInfo = buildPageInfo(

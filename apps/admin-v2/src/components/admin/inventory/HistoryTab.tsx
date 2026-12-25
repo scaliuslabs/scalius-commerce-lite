@@ -265,6 +265,8 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
             {main.previous !== null && main.next !== null ? (
               <span className="block text-muted-foreground">{formatNumber(main.previous)} → {formatNumber(main.next)}</span>
             ) : null}
+            {/* With several locations "+10" and "-1" say nothing without their place. */}
+            {main.label === "onHandAtLocation" && main.location ? <span className="block break-words text-muted-foreground">{main.location}</span> : null}
           </span>
         );
       },

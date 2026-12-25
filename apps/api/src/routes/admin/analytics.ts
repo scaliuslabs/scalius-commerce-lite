@@ -101,7 +101,7 @@ const createRouteDefinition = createRoute({
     operationId: "dashboard.analytics.create",
     permission: PERMISSIONS.ANALYTICS_CREATE,
     agent: { impact: "security" },
-    when: "Use when adding a tracking script (GA4 from its G- ID alone, Google Tag Manager, TikTok pixel, Cloudflare Web Analytics, custom snippet). Google tags load under Consent Mode v2; ask what a custom snippet is for and send it as consentType.",
+    when: "Use when adding a tracking script (GA4 from its G- ID alone, Google Tag Manager, TikTok pixel, Cloudflare Web Analytics, custom snippet). A tag waits for the buyer's consent; ask what a custom snippet is for and send it as consentType.",
     tags: ["Admin - Analytics"],
     summary: "Create an inactive analytics draft",
     request: { body: jsonBody(createAnalyticsSchema) },

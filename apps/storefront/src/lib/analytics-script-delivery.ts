@@ -1,9 +1,9 @@
 import type { AnalyticsConfig } from "@/lib/api";
-import { analyticsScriptConsentCategory } from "@scalius/shared/tracking-consent";
+import { analyticsScriptConsentCategory, type ConsentCategory } from "@scalius/shared/tracking-consent";
 
 const NOSCRIPT = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi;
 
-/** A Google tag (GA4 or Tag Manager): it loads under Consent Mode v2 defaults. */
+/** A Google tag (GA4 or Tag Manager): one tag for measuring and for ads, told which through Consent Mode v2. */
 export function isGoogleTagScript(script: Pick<AnalyticsConfig, "type" | "config">): boolean {
   const type = script.type.trim().toLowerCase();
   return type === "google_analytics"
@@ -11,26 +11,25 @@ export function isGoogleTagScript(script: Pick<AnalyticsConfig, "type" | "config
     || (type === "custom" && /googletagmanager\.com|\bgtag\s*\(/i.test(script.config));
 }
 
-/** Whether a script is held until its category is granted (`gateScriptByConsent`). */
-export function waitsForConsent(script: Pick<AnalyticsConfig, "type" | "config" | "consentType">): boolean {
-  return analyticsScriptConsentCategory(script) !== null;
+/** What the buyer must allow before a script runs; "google" is either measuring or marketing. Null: nothing. */
+function awaitedConsent(script: Pick<AnalyticsConfig, "type" | "config" | "consentType">): ConsentCategory | "google" | null {
+  return analyticsScriptConsentCategory(script) ?? (isGoogleTagScript(script) ? "google" : null);
 }
 
-/** Whether a script makes the page need the consent banner. */
+/** Whether a script is held until the buyer allows it (`gateScriptByConsent`), so the page needs the consent banner. */
 export function scriptNeedsConsent(script: Pick<AnalyticsConfig, "type" | "config" | "consentType">): boolean {
-  return waitsForConsent(script) || isGoogleTagScript(script);
+  return awaitedConsent(script) !== null;
 }
 
 /**
- * A script that needs consent (audit spec §3.10: a pixel, or custom code the
+ * A script that needs consent (audit spec §3.10: a tag, or custom code the
  * merchant did not mark as necessary) is rendered inside a <template>, where
  * nothing of it runs or loads, a frame or an image included, until the consent
  * runtime puts it on the page once its category is granted. Its <noscript>
- * goes: without JavaScript nobody can consent. Other scripts pass unchanged;
- * Google tags load under Consent Mode defaults.
+ * goes: without JavaScript nobody can consent. Other scripts pass unchanged.
  */
 export function gateScriptByConsent(script: AnalyticsConfig): AnalyticsConfig {
-  const category = analyticsScriptConsentCategory(script);
+  const category = awaitedConsent(script);
   if (category === null) return script;
   return { ...script, config: `<template data-scalius-consent="${category}">${script.config.replace(NOSCRIPT, "")}</template>` };
 }
