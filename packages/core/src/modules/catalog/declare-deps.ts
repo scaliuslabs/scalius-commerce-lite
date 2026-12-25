@@ -140,10 +140,6 @@ export function declareListing(
     }
     // `?category=` resolves an id or slug among published categories.
     if (params.category) deps.anyCategory();
-    // The price filter tests every live SKU's price and availability, not
-    // only the card SKU's stored range: any SKU change can move a product
-    // across the bounds, so only the coarse SKU key is exact.
-    if (params.minPrice !== undefined || params.maxPrice !== undefined) deps.table("product_variants");
     // Free delivery is a products column no listing key tracks.
     if (params.freeDelivery === "true" || params.freeDelivery === "false") deps.table("products");
 }

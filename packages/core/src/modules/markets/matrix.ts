@@ -11,7 +11,7 @@ import { isLanguageSubfolder, type MarketMatrix, type PublicMarket } from "@scal
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { deps } from "../../cache-deps";
 import { settingsDocumentsJoin, type SettingsDocumentRow } from "../../settings-store";
-import { sellingCountriesFromSql, sellingCountriesSql } from "../../utils/selling-countries";
+import { marketCurrenciesFromSql, sellingCountriesFromSql, sellingCountriesSql } from "../../utils/selling-countries";
 
 export interface MarketMatrixRead {
     matrix: MarketMatrix;
@@ -172,7 +172,7 @@ export async function readPresenceMarketWithDocuments(
     db: Database,
     value: string,
     documents: readonly { key: string }[],
-): Promise<{ market: PresenceMarket | null; documentRows: SettingsDocumentRow[]; sellingCountries: string[] }> {
+): Promise<{ market: PresenceMarket | null; documentRows: SettingsDocumentRow[]; sellingCountries: string[]; marketCurrencies: string[] }> {
     // A language subfolder (`bn`) is the backup market in that language.
     const language = isLanguageSubfolder(value);
     const rows = await db.select({
@@ -205,7 +205,7 @@ export async function readPresenceMarketWithDocuments(
     // Which presences are served: their locales and the published languages.
     if (value !== "") deps.translationLocales();
     const row = rows[0];
-    if (!row) return { market: null, documentRows: [], sellingCountries: [] };
+    if (!row) return { market: null, documentRows: [], sellingCountries: [], marketCurrencies: [] };
     deps.market(row.id);
     return {
         market: {
@@ -220,5 +220,6 @@ export async function readPresenceMarketWithDocuments(
             ? []
             : [{ category: each.category, value: each.value, revision: each.revision ?? 0 }]),
         sellingCountries: sellingCountriesFromSql(row.selling),
+        marketCurrencies: marketCurrenciesFromSql(row.selling),
     };
 }
