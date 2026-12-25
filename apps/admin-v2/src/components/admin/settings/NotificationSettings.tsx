@@ -495,7 +495,7 @@ function SmsFields() {
         />
       </SettingsField>
       {app ? <AppProviderStatus provider={app} /> : null}
-      <SwitchedOffServices kind="sms" />
+      <SwitchedOffServices kind="sms" onTurnedOn={(id) => setValue("activeProvider", id)} />
       {provider && !app && values.activeProviderError ? (
         <Alert variant="warning">{values.activeProviderError}</Alert>
       ) : null}

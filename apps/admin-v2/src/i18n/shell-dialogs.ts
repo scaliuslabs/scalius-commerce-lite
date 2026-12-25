@@ -39,7 +39,7 @@ export const shellDialogMessages = defineMessages({
     signOut: "সাইন আউট",
     addProduct: "পণ্য যোগ করুন",
     addOrder: "অর্ডার তৈরি করুন",
-    addCustomer: "গ্রাহক যোগ করুন",
+    addCustomer: "কাস্টমার যোগ করুন",
     addDiscount: "ছাড় তৈরি করুন",
     addCollection: "কালেকশন তৈরি করুন",
     themeLight: "লাইট",

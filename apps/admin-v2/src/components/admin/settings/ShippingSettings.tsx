@@ -88,9 +88,8 @@ type ShippingCopy = ReturnType<typeof useMessages<keyof typeof shippingMessages.
 function appCourierBlockedReason(t: ShippingCopy, app: AppProvider): string {
   const vars = { app: app.appName };
   if (app.readiness.credentialErrors.length > 0) return t("appCourierUnreadable", vars);
-  if (app.readiness.missingFields.length > 0) {
-    return t("appCourierMissing", { ...vars, fields: app.readiness.missingFields.join(", ") });
-  }
+  // What is missing is listed by its label under the courier's own setup.
+  if (app.readiness.missingFields.length > 0) return t("appCourierMissing", vars);
   return t("appCourierInactive", vars);
 }
 
@@ -191,11 +190,12 @@ function CourierForm({ courier }: { courier: DeliveryProviderRecord | null }) {
           />
         </SettingsField>
       </FieldRow>
-      {courier ? null : <SwitchedOffServices kind="courier" />}
+      {courier ? null : <SwitchedOffServices kind="courier" onTurnedOn={(type) => setDraft((current) => ({ ...current, type }))} />}
       <SettingsCheckbox
         id="courier-active"
         label={t("courierOn")}
-        help={blocked ? (app ? appCourierBlockedReason(t, app) : t("appCourierInactive", { app: courierLabel })) : undefined}
+        // With no courier chosen there is nothing to name; the ones to turn on are listed above.
+        help={blocked && draft.type ? (app ? appCourierBlockedReason(t, app) : t("appCourierInactive", { app: courierLabel })) : undefined}
         checked={draft.isActive}
         disabled={!draft.isActive && blocked}
         onCheckedChange={(isActive) => setDraft({ ...draft, isActive })}

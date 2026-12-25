@@ -7,10 +7,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { AppIcon } from "~/components/admin/apps/AppIcon";
+import { localizedAppDetail } from "~/components/admin/apps/app-detail-text";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
 import { Button } from "~/components/ui/button";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useMessages } from "~/i18n";
+import { useLocale, useMessages } from "~/i18n";
 import { providerLabel } from "~/i18n/provider-copy";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -26,20 +27,25 @@ export function useSwitchedOffServices(kind: AppProviderKind | "payment"): Switc
   return useQuery({ ...switchedOffServicesQuery(kind), enabled: canView }).data ?? [];
 }
 
-export function SwitchedOffServices({ kind }: { kind: AppProviderKind | "payment" }) {
+export function SwitchedOffServices({ kind, onTurnedOn }: {
+  kind: AppProviderKind | "payment";
+  /** The service the merchant just turned on, for a field that chooses one. */
+  onTurnedOn?: (serviceId: string) => void;
+}) {
   const t = useMessages(appProvidersMessages);
+  const locale = useLocale();
   const queryClient = useQueryClient();
   const services = useSwitchedOffServices(kind);
   const { hasPermission, isSuperAdmin } = usePermissions();
   const canSeeApps = hasPermission(ADMIN_PERMISSIONS.APPS_VIEW);
   const [opening, setOpening] = useState<string | null>(null);
-  const [consent, setConsent] = useState<{ app: AppDetail; featureId: string } | null>(null);
+  const [consent, setConsent] = useState<{ app: AppDetail; service: SwitchedOffService } | null>(null);
   const [open, setOpen] = useState(false);
-  const feature = consent?.app.features.find((entry) => entry.id === consent.featureId);
+  const feature = consent?.app.features.find((entry) => entry.id === consent.service.featureId);
   const turnOn = async (service: SwitchedOffService) => {
     setOpening(service.id);
     try {
-      setConsent({ app: await queryClient.fetchQuery(appQueryOptions(service.pluginId)), featureId: service.featureId });
+      setConsent({ app: localizedAppDetail(await queryClient.fetchQuery(appQueryOptions(service.pluginId)), locale), service });
       setOpen(true);
     } catch {
       toast.error(t("turnOnFailed", { name: providerLabel(service.name) }));
@@ -87,6 +93,7 @@ export function SwitchedOffServices({ kind }: { kind: AppProviderKind | "payment
               for (const queryKey of [queryKeys.settings.appProviders(kind), queryKeys.settings.paymentMethods(), queryKeys.settings.sms()]) {
                 void queryClient.invalidateQueries({ queryKey });
               }
+              onTurnedOn?.(consent.service.id);
             }}
           />
         </Suspense>
