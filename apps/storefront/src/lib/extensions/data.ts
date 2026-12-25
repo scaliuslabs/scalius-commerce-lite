@@ -75,7 +75,7 @@ import { publicSpecificationRows } from "@/components/product/lib/product-page-m
 import { objectFieldViews } from "@/lib/object-fields";
 import { isVariantAvailable } from "@/lib/product-sellable-variants";
 import { MAX_PRODUCT_OPTION_COMBINATIONS } from "@scalius/shared/product-options";
-import { navigationFromCategoryTree, pruneNavigation, sourceNavigation, type NavigationSource } from "@/components/header/nav-tree";
+import { navigationFromCategoryTree, pruneNavigation, sourceNavigation } from "@/components/header/nav-tree";
 import { phoneNavigation } from "@/components/header/phone-navigation";
 import { hasSeveralMarkets, marketCountryOptions, selectedMarketCountry } from "@/lib/market-selector";
 import { MARKET_SELECTION_PATH, stripPresencePath, type MarketMatrix } from "@scalius/shared/markets";
@@ -201,7 +201,7 @@ export function headerData(input: {
       darkLogo: storeLogo(input.theme, input.storeName, "darkLogo"),
       logoWidth: resolved.brand.logoWidth,
     },
-    menu: menuItems(sourceNavigation(resolved.blocks.navigation.source as NavigationSource, input.navigation, nodes)),
+    menu: menuItems(sourceNavigation(resolved.blocks.navigation.source, input.navigation, nodes)),
     categories: menuItems(navigationFromCategoryTree(nodes)),
     announcement: text ? { text, url: typeof settings.link === "string" && settings.link ? settings.link : null } : null,
     routes: storefrontThemeRoutes(),

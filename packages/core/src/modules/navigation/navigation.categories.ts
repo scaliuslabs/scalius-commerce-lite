@@ -1,5 +1,5 @@
 // The category tree as the storefront's automatic departments (theme
-// `blocks.navigation.source` = `category-tree` or `tree+menu`, and the
+// `blocks.navigation.source` = `category-tree`, `menu+tree` or `tree+menu`, and the
 // `/categories` index). One bounded statement that joins the layout batch.
 //
 // A node is listed when a buyer can reach it and it leads somewhere: it is
