@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   postApiV1AdminAppSignInsAllow,
   postApiV1AdminAppSignInsLookup,
@@ -11,12 +12,15 @@ import { Input } from "~/components/ui/input";
 import { useMessages } from "~/i18n";
 import { appDevicesMessages } from "~/i18n/app-devices";
 import { readAdminApiError } from "~/lib/admin-api-error";
-import { apiData, type ApiResult } from "~/lib/api";
+import { apiData } from "~/lib/api";
+import { typedAppSignInQueryOptions } from "~/lib/api-query-options/app-sign-ins";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { useCommand } from "~/lib/use-command";
 
-type WaitingDevice = ApiResult<typeof postApiV1AdminAppSignInsLookup>;
 type Outcome = "allowed" | "refused";
+
+/** A device asks every five seconds: by now it did, or the code is not one a device shows. */
+const SLOW_MS = 15_000;
 
 /** The code as the device shows it, without the dash. */
 const typedCode = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
@@ -25,47 +29,54 @@ const typedCode = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "
  * Lets a phone app or card reader act as this person in one app, by the code
  * the device shows. The person types it: a code in the address is never
  * read, so a link someone sends can fill in nothing. It travels in the
- * request body only.
+ * request body only. The device answers for itself within seconds, and the
+ * person reads its app and name before they allow it.
  */
 export function DeviceSignInPage() {
   const t = useMessages(appDevicesMessages);
   const [userCode, setUserCode] = useState("");
-  const [device, setDevice] = useState<WaitingDevice | null>(null);
+  /** The code this person typed, as the store took it. */
+  const [typed, setTyped] = useState<{ id: string; at: number } | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [needsTwoStep, setNeedsTwoStep] = useState(false);
   const [problem, setProblem] = useState<"codeOver" | "tooMany" | "failed" | null>(null);
+
+  const asking = useQuery({ ...typedAppSignInQueryOptions(typed?.id ?? ""), enabled: typed !== null && outcome === null });
+  const device = asking.data?.device ?? null;
+  const codeOver = typed !== null && outcome === null && readAdminApiError(asking.error)?.status === 404;
 
   const explain = (error: Error) => {
     const { status, code } = readAdminApiError(error) ?? { status: null };
     if (code === "two_step_required") setNeedsTwoStep(true);
     else setProblem(status === 404 ? "codeOver" : status === 429 ? "tooMany" : "failed");
     // A code that ended while the person was reading: back to typing one.
-    if (status === 404) setDevice(null);
+    if (status === 404) setTyped(null);
   };
   const lookup = useCommand({
     mutationFn: () => apiData(postApiV1AdminAppSignInsLookup({ body: { userCode } })),
     onMutate: () => setProblem(null),
-    onSuccess: setDevice,
+    onSuccess: ({ id }) => setTyped({ id, at: Date.now() }),
     onError: explain,
   });
   const decide = useCommand({
-    mutationFn: (allow: boolean) => apiData(allow
-      ? postApiV1AdminAppSignInsAllow({ body: { userCode } })
-      : postApiV1AdminAppSignInsRefuse({ body: { userCode } })),
+    mutationFn: ({ id, allow }: { id: string; allow: boolean }) => apiData(allow
+      ? postApiV1AdminAppSignInsAllow({ body: { id } })
+      : postApiV1AdminAppSignInsRefuse({ body: { id } })),
     onMutate: () => setProblem(null),
-    onSuccess: (_result, allow) => setOutcome(allow ? "allowed" : "refused"),
+    onSuccess: (_result, { allow }) => setOutcome(allow ? "allowed" : "refused"),
     onError: explain,
   });
   const restart = () => {
     setUserCode("");
-    setDevice(null);
+    setTyped(null);
     setOutcome(null);
     setNeedsTwoStep(false);
     setProblem(null);
   };
-  const problemNotice = problem ? (
+  const said = codeOver ? "codeOver" : problem ?? (asking.isError && !codeOver ? "failed" : null);
+  const problemNotice = said ? (
     <Alert variant="destructive">
-      <AlertDescription>{t(problem)}</AlertDescription>
+      <AlertDescription>{t(said)}</AlertDescription>
     </Alert>
   ) : null;
 
@@ -84,8 +95,8 @@ export function DeviceSignInPage() {
         <Button type="button" variant="outline" className="w-fit" onClick={restart}>{t("another")}</Button>
       </SettingsCard>
     );
-  } else if (device) {
-    const names = { app: device.app.name, device: device.deviceName };
+  } else if (typed && device) {
+    const names = { app: device.app.name, device: device.name };
     body = (
       <SettingsCard title={t("allowTitle", names)} description={t("allowBody", names)}>
         <Alert variant="warning">
@@ -95,14 +106,21 @@ export function DeviceSignInPage() {
           <dt className="text-muted-foreground">{t("app")}</dt>
           <dd className="break-words">{device.app.name}</dd>
           <dt className="text-muted-foreground">{t("device")}</dt>
-          <dd className="break-words">{device.deviceName}</dd>
+          <dd className="break-words">{device.name}</dd>
         </dl>
         {problemNotice}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="ghost" disabled={decide.isPending} onClick={restart}>{t("otherCode")}</Button>
-          <Button type="button" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>{t("refuse")}</Button>
-          <Button type="button" loading={decide.isPending} onClick={() => decide.mutate(true)}>{t("allow")}</Button>
+          <Button type="button" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate({ id: typed.id, allow: false })}>{t("refuse")}</Button>
+          <Button type="button" loading={decide.isPending} onClick={() => decide.mutate({ id: typed.id, allow: true })}>{t("allow")}</Button>
         </div>
+      </SettingsCard>
+    );
+  } else if (typed && !codeOver) {
+    body = (
+      <SettingsCard title={t("askingTitle")} description={t(asking.dataUpdatedAt - typed.at > SLOW_MS ? "askingSlow" : "askingBody")}>
+        {problemNotice}
+        <Button type="button" variant="outline" className="w-fit" onClick={restart}>{t("otherCode")}</Button>
       </SettingsCard>
     );
   } else {
@@ -113,7 +131,9 @@ export function DeviceSignInPage() {
           className="space-y-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (userCode.length === 8) lookup.mutate();
+            if (userCode.length !== 8) return;
+            setTyped(null);
+            lookup.mutate();
           }}
         >
           <SettingsField id="device-code" label={t("code")} help={t("codeHelp")}>

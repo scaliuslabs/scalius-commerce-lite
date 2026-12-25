@@ -105,6 +105,7 @@ export const queryKeys = {
     returns: (orderId: string) => ["orders", "returns", orderId] as const,
     cod: (orderId: string) => ["orders", "cod", orderId] as const,
     shipments: (orderId: string) => ["orders", "shipments", orderId] as const,
+    locationCover: (orderId: string) => ["orders", "location-cover", orderId] as const,
   },
 
   // ── Addresses ────────────────────────────────────────────────────
@@ -232,6 +233,7 @@ export const queryKeys = {
     sessions: () => ["auth", "sessions"] as const,
     /** Your own devices signed in to apps. */
     appSignIns: () => ["auth", "app-sign-ins"] as const,
+    typedAppSignIn: (id: string) => ["auth", "app-sign-in-typed", id] as const,
     twoFaInfo: () => ["auth", "2fa-info"] as const,
   },
 

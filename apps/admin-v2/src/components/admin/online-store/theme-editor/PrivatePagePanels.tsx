@@ -93,6 +93,22 @@ function ColumnsSketch({ columns, theme }: { columns: 1 | 2; theme: Theme }) {
   );
 }
 
+/** The page behind, and the drawer over its end: wider for the wide one. */
+function DrawerSketch({ wide, theme }: { wide: boolean; theme: Theme }) {
+  return (
+    <Sketch palette={paletteOf(theme)} className="h-16">
+      <span className="flex min-h-0 flex-1 gap-1">
+        <span className="flex-1 rounded-xs bg-(--sk-soft)" />
+        <span data-drawer-sketch={wide ? "wide" : "standard"} className={`flex flex-col gap-1 rounded-xs border border-(--sk-edge) p-1 ${wide ? "w-1/2" : "w-1/3"}`}>
+          <span className="h-0.5 w-2/3 bg-(--sk-ink)" />
+          <span className="h-0.5 w-full bg-(--sk-line)" />
+          <span className="mt-auto h-1.5 w-full rounded-xs bg-(--sk-accent)" />
+        </span>
+      </span>
+    </Sketch>
+  );
+}
+
 function NavigationSketch({ look: style, theme }: { look: "tabs" | "sidebar"; theme: Theme }) {
   return (
     <Sketch palette={paletteOf(theme)} className="h-16">
@@ -168,7 +184,7 @@ export function CartPresentationSettings({ theme, setDraft }: { theme: Theme; se
           value,
           label: t(`drawerWidth_${value}`),
           help: t(`drawerWidth_${value}Help`),
-          sketch: <ColumnsSketch columns={value === "wide" ? 2 : 1} theme={theme} />,
+          sketch: <DrawerSketch wide={value === "wide"} theme={theme} />,
         }))}
         onChange={(width) => setDrawer(privateDrawerWith(theme.privatePages.pages.cartDrawer, { width }))}
       />

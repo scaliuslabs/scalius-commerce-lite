@@ -3,7 +3,6 @@ import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Check } from "lucide-react";
 import type {
   ResolvedStorefrontThemeLayout,
-  StorefrontDensity,
   StorefrontBuyBoxRenderer,
   StorefrontFooterRenderer,
   StorefrontGalleryRenderer,
@@ -445,33 +444,6 @@ export function CardStyleSketch({ card }: { card: CardFacts }) {
     <Sketch className="flex-row items-start justify-center gap-2">
       <ProductTile card={card} badge className="max-w-9" />
       <ProductTile card={card} className="max-w-9" />
-    </Sketch>
-  );
-}
-
-/**
- * A computer screen and a phone filled with products: dense and compact fit
- * more, smaller cards with tighter gaps; comfortable and airy show fewer,
- * larger ones. All keep two products across on phones.
- */
-export function DensitySketch({ density }: { density: StorefrontDensity }) {
-  const compact = density === "compact" || density === "dense";
-  const tiles = (count: number) => Array.from({ length: count }, (_, index) => (
-    <Block key={index} className="aspect-square" />
-  ));
-  return (
-    <Sketch className="flex-row items-start gap-2">
-      <span className={cn("grid flex-1 content-start", compact ? "grid-cols-5 gap-0.5" : "grid-cols-3 gap-1.5")}>
-        {tiles(compact ? 10 : 6)}
-      </span>
-      <span
-        className={cn(
-          "grid w-6 shrink-0 grid-cols-2 content-start rounded-xs border border-(--sk-edge) p-0.5",
-          compact ? "gap-0.5" : "gap-1",
-        )}
-      >
-        {tiles(compact ? 6 : 4)}
-      </span>
     </Sketch>
   );
 }

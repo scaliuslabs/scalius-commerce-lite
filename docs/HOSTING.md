@@ -93,7 +93,7 @@ A store has no queue. Work that must survive a failure is a database row first; 
 
 - A run takes at most its limit (`background.*`) and leaves the rest due. Rows are claimed with a lease and handlers are idempotent, so nothing is sent twice and a crashed run is picked up again.
 - Maintenance jobs rotate (`MAINTENANCE_SWEEPS`): at small one job a minute, so each runs about every 20 minutes; at standard every job runs every 15 minutes. The 02:00 store-time minute runs only the nightly pass.
-- History nothing reads any more is deleted in bounded slices (`packages/core/src/modules/orders/history-retention.ts`), capped a day by `maintenance.retentionRowsPerDay`: about 6% of the small capacity's daily writes.
+- History nothing reads any more is deleted in bounded slices (`packages/core/src/modules/orders/history-retention.ts`), capped a day by `maintenance.retentionRowsPerDay`: 6,000 rows at small, about 6% of its daily writes, and no cap at standard. An order leaves about 13 such rows, and up to 6 more when a courier reports on its parcel, so a small shop near 400 orders a day that uses a courier can fall behind and keep some history longer.
 
 ## Large lists
 
@@ -101,7 +101,18 @@ Reading page 500 of a list reads every row before it, so admin orders, products 
 
 ## Database size
 
-A store is one database, and a D1 database refuses writes at its cap (`databaseBytes`: 500 MB at small, 10 GB above). Home warns from 70% and again from 90%, and `pnpm ops:check` warns from 70% with `SCALIUS_SECRET` in the shell. Past the cap the way on is PostgreSQL ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)).
+A store is one database, and a D1 database refuses writes at its cap (`databaseBytes`: 500 MB at small, 10 GB above). Home warns from 70% and again from 90%, or earlier when the last month's growth leaves less than six months of room. **Settings > Advanced** says until when there is room, once the size was saved on 14 days. `pnpm ops:check` warns from 70% with `SCALIUS_SECRET` in the shell. Past the cap the way on is PostgreSQL ([DATABASE-PORTABILITY.md](./DATABASE-PORTABILITY.md)).
+
+How long 10 GB lasts, as an estimate for a median order of three lines sent with a courier (about 21 KB at first, 12 KB for good):
+
+| Orders a day | 10 GB is full in about |
+| --- | --- |
+| 100 | more than ten years |
+| 1,000 | two years |
+| 2,000 | one year |
+| 5,000 | four months |
+
+A shop that expects more than about 2,000 orders a day should start on PostgreSQL: moving later stops the store for a snapshot and an import.
 
 ## Prove it still fits
 

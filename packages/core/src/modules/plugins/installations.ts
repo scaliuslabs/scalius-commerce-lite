@@ -253,6 +253,8 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
   if (features === null) return null;
   const messageRecipients = raw.messageRecipients === undefined ? [] : stringList(raw.messageRecipients);
   if (messageRecipients === null) return null;
+  const deviceRoutes = raw.deviceRoutes === undefined ? [] : stringList(raw.deviceRoutes);
+  if (deviceRoutes === null) return null;
   const extensions = raw.extensions === undefined ? [] : stringList(raw.extensions);
   if (extensions === null) return null;
   const requiredQuestions = raw.requiredQuestions === undefined
@@ -271,6 +273,7 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
     buyerFiles: raw.buyerFiles === true,
     features,
     messageRecipients,
+    deviceRoutes,
     extensions,
     requiredQuestions,
   } as PluginGrantRequest;

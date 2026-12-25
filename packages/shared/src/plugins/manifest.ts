@@ -1303,6 +1303,8 @@ export interface PluginGrantRequest {
   features: string[];
   /** Object fields whose addresses the app may email or text (`messaging.recipients`, `<object>.<field>`). */
   messageRecipients: string[];
+  /** Admin routes that also answer the app's own devices outside the dashboard (`external`): each one more way in, approved by name. */
+  deviceRoutes: string[];
   /** Asks buyers to upload files (a checkout attribute or line input of type `file`): it receives their files. */
   buyerFiles: boolean;
   /**
@@ -1329,7 +1331,7 @@ export function pluginRequiredQuestions(manifest: Pick<PluginManifest, "checkout
 
 /** The list dimensions of a grant request, in key order. */
 export const PLUGIN_GRANT_LIST_DIMENSIONS = [
-  "allowedHosts", "blockingFunctions", "customFieldOwners", "events", "extensions", "features", "functions",
+  "allowedHosts", "blockingFunctions", "customFieldOwners", "deviceRoutes", "events", "extensions", "features", "functions",
   "messageRecipients", "providers", "requiredQuestions", "scopes", "storefrontConnect", "storefrontScripts",
 ] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
 /** The flag dimensions of a grant request, in key order. */
@@ -1341,7 +1343,7 @@ export function emptyPluginGrantRequest(): PluginGrantRequest {
     scopes: [], allowedHosts: [], events: [], functions: [], extensions: [], blockingFunctions: [], providers: [],
     publicRoutes: false, storefrontScripts: [], storefrontSurfaces: false, customFieldOwners: [],
     storefrontCode: false, storefrontConnect: [], storefrontPixel: false, storefrontBuyerPages: false, adminScreens: false, features: [], messageRecipients: [],
-    buyerFiles: false, requiredQuestions: [],
+    deviceRoutes: [], buyerFiles: false, requiredQuestions: [],
   };
 }
 
@@ -1376,6 +1378,7 @@ export function pluginGrantRequest(declared: PluginManifest, features: Iterable<
     storefrontBuyerPages: manifest.storefront.skins.some((skin) => skin.buyerPages === true && (skin.target === "header" || skin.target === "footer")),
     features: enabled,
     messageRecipients: sorted(manifest.messaging.recipients.map(pluginMessageRecipientKey)),
+    deviceRoutes: sorted(manifest.routes.admin.filter((route) => route.external).map((route) => route.name)),
     buyerFiles: (manifest.checkout?.attributes ?? []).some((field) => field.type === "file")
       || (manifest.checkout?.lineInputs ?? []).some((input) => input.type === "file"),
     requiredQuestions: sorted(pluginRequiredQuestions(manifest).map((question) => question.id)),
@@ -1440,6 +1443,7 @@ export function pluginGrantAdditions(granted: PluginGrantRequest | null, next: P
     storefrontBuyerPages: next.storefrontBuyerPages && !granted.storefrontBuyerPages,
     features: added(granted.features, next.features),
     messageRecipients: added(granted.messageRecipients, next.messageRecipients),
+    deviceRoutes: added(granted.deviceRoutes, next.deviceRoutes),
     buyerFiles: next.buyerFiles && !granted.buyerFiles,
     requiredQuestions: added(granted.requiredQuestions, next.requiredQuestions),
   };

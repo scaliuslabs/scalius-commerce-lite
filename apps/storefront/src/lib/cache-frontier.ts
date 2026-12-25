@@ -136,40 +136,63 @@ export async function refreshCacheFrontier(
 
 /**
  * Work in flight in this isolate, by key: one frontier refresh per frontier
- * and one slow-path check per stored entry. Only promises live here, and a
- * promise leaves the map the moment it settles, so nothing outlives the work.
+ * and one slow-path check per stored entry, so N concurrent requests cost one
+ * API call and one D1 read, not N.
  *
- * Without it every request that finds the frontier older than Δ/2 starts its
- * own background refresh, and every request that finds it too old waits on
- * its own: N concurrent requests are N API calls and N D1 reads for one
- * answer. Callers that start the work (`created`) keep it alive with
- * `waitUntil`; a request that joins only awaits it.
+ * The work belongs to the request that started it, and Workers drops a
+ * request's work when its visitor leaves: its promise then never settles.
+ * So the work is always given to that request's `waitUntil`, no caller waits
+ * past `maxWaitMs` from the work's start, and work older than that is
+ * replaced, never joined.
  */
-const inFlight = new Map<string, Promise<unknown>>();
+const inFlight = new Map<string, { promise: Promise<unknown>; startedAt: number }>();
 
 export interface Flight<T> {
-  readonly promise: Promise<T>;
+  /** The answer; rejects once the work is `maxWaitMs` old. The work itself goes on. */
+  wait(): Promise<T>;
   /** False when the caller joined work another request started. */
   readonly created: boolean;
   /** When the work started (a joiner's proof is only as fresh as that). */
   readonly startedAt: number;
 }
 
-const flightStartedAt = new Map<string, number>();
+export interface FlightOptions<T> {
+  /** The starting request's `waitUntil`: the work outlives its visitor. */
+  waitUntil(promise: Promise<unknown>): void;
+  maxWaitMs: number;
+  now: () => number;
+  /** Runs once with the answer, kept alive with the work; callers do not wait for it. */
+  onDone?(value: T): Promise<unknown> | undefined;
+}
 
-export function singleFlight<T>(key: string, start: () => Promise<T>, now: () => number = Date.now): Flight<T> {
-  const running = inFlight.get(key) as Promise<T> | undefined;
-  if (running) return { promise: running, created: false, startedAt: flightStartedAt.get(key) ?? now() };
-  const startedAt = now();
-  const promise = (async () => start())().finally(() => {
-    if (inFlight.get(key) === promise) {
-      inFlight.delete(key);
-      flightStartedAt.delete(key);
-    }
-  });
-  inFlight.set(key, promise);
-  flightStartedAt.set(key, startedAt);
-  return { promise, created: true, startedAt };
+export function singleFlight<T>(key: string, start: () => Promise<T>, options: FlightOptions<T>): Flight<T> {
+  const { now, maxWaitMs } = options;
+  let work = inFlight.get(key) as { promise: Promise<T>; startedAt: number } | undefined;
+  const created = !work || now() - work.startedAt > maxWaitMs;
+  if (!work || created) {
+    const started = { startedAt: now(), promise: (async () => start())().finally(() => {
+      if (inFlight.get(key) === started) inFlight.delete(key);
+    }) };
+    work = started;
+    inFlight.set(key, started);
+    options.waitUntil(started.promise.then((value) => options.onDone?.(value)).catch(() => undefined));
+  }
+  const { promise, startedAt } = work;
+  return {
+    created,
+    startedAt,
+    async wait() {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("shared work timed out")), maxWaitMs - (now() - startedAt));
+      });
+      try {
+        return await Promise.race([promise, deadline]);
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
 }
 
 /**

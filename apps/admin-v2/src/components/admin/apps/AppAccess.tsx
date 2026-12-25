@@ -213,6 +213,19 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
     );
   }
 
+  const deviceRoutes = request.deviceRoutes ?? [];
+  if (deviceRoutes.length > 0) {
+    sections.push(
+      <Section key="devices" title={t("access_devices")}>
+        {deviceRoutes.map((route) => {
+          // "A device a staff member signs in can use {route} as them", with the route as code.
+          const [before, after] = t("deviceRoute", { route: "\u0000" }).split("\u0000");
+          return row(`device:${route}`, <span className="break-all">{before}<code>{route}</code>{after}</span>, isNew("deviceRoutes", route), "actsAs");
+        })}
+      </Section>,
+    );
+  }
+
   const recipients = request.messageRecipients ?? [];
   if (recipients.length > 0) {
     sections.push(

@@ -519,7 +519,7 @@ export function planCollectionProducts(
             : ids;
         productIdQueries.push(scopedIds);
         mediaSlots.push(push(selectProductMediaProjectionRows(db, scopedIds)));
-        factSlots.push(push(selectProductCardFactRows(db, scopedIds)));
+        factSlots.push(push(selectProductCardFactRows(db, scopedIds, translation?.presence ?? null)));
         return productSlots.length - 1;
     };
 

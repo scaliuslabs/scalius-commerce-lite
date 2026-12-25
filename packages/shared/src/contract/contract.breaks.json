@@ -1,5 +1,26 @@
 [
  {
+  "snapshot": "storefront-theme/compat.snapshot.json",
+  "from": "a5d1d8c0d80fc503",
+  "change": "document pages.home[][variant 0].settings.slides[].alt: minLength 1 left the schema (a refinement may hold it now).",
+  "reason": "A hero slide without alt text is saved and shown, with an empty alt, instead of being held back: a merchant's picture went missing for a missing description. Every stored slide still reads; a theme that draws slides must accept an empty alt.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/compat.snapshot.json",
+  "from": "a5d1d8c0d80fc503",
+  "change": "sections.hero settings slides[].alt: minLength 1 left the schema (a refinement may hold it now).",
+  "reason": "A hero slide without alt text is saved and shown, with an empty alt, instead of being held back: a merchant's picture went missing for a missing description. Every stored slide still reads; a theme that draws slides must accept an empty alt.",
+  "type": "break"
+ },
+ {
+  "snapshot": "storefront-theme/read-bounds.snapshot.json",
+  "from": "b7f9c20dcd41ca67",
+  "change": "section|hero.settings.slides[].alt min_length: the min of 1 left the read (a refinement may hold it now).",
+  "reason": "A hero slide without alt text is saved and shown, with an empty alt, instead of being held back: a merchant's picture went missing for a missing description. Every stored slide still reads; a theme that draws slides must accept an empty alt.",
+  "type": "break"
+ },
+ {
   "snapshot": "storefront-theme/private-compile.golden.json",
   "from": "0d7ed06518f68337",
   "change": "private compile golden: the compiled output or a verdict changed.",

@@ -8,8 +8,9 @@ import {
   allowAppSignIn,
   endAppSignIn,
   listAppSignIns,
-  readWaitingAppSignIn,
+  readTypedAppSignIn,
   refuseAppSignIn,
+  typeAppSignInCode,
   type AppSignInView,
 } from "@scalius/core/auth/app-sign-ins";
 import { sendStaffDeviceAllowedEmail } from "@scalius/core/auth";
@@ -29,11 +30,12 @@ const app = adminRouter();
 type AdminContext = Context<{ Bindings: Env }>;
 
 const TAGS = ["Admin - App devices"];
-/** Codes a minute one address, and the whole store, may try (a sign-in tries its code twice). */
+/** Codes a minute one address, and the whole store, may try. */
 const TRIES_PER_ADDRESS = 20;
 const TRIES_PER_STORE = 60;
 
-const codeBody = { body: jsonBody(z.object({ userCode: z.string().trim().min(8).max(12) }).strict()) };
+const signInId = z.string().max(40);
+const idBody = { body: jsonBody(z.object({ id: signInId }).strict()) };
 const humanOnly = (reason: string) => ({
   exposure: "excluded" as const,
   risk: "security" as const,
@@ -42,44 +44,63 @@ const humanOnly = (reason: string) => ({
   stability: "internal" as const,
 });
 
-/** Trying a code: a person's own session past two steps, and only so often. */
-async function requireCodeTry(c: AdminContext): Promise<void> {
+/** A person's own session past two steps: what giving an agent access asks for too. */
+function requireTwoStep(c: AdminContext): void {
   if (!isTwoStepSession(c)) {
     throw new AppError(403, "two_step_required", "Turn on two-step verification in My account, and sign in with it, to sign in a device");
   }
-  const within = await isWithinRateLimit(c.env, "RL_STANDARD", "app-sign-in-code", getTrustedClientIp(c), TRIES_PER_ADDRESS)
-    && await isWithinRateLimit(c.env, "RL_STANDARD", "app-sign-in-code", "store", TRIES_PER_STORE);
-  if (!within) throw new RateLimitError("Too many codes tried. Try again in a minute.", RATE_LIMIT_WINDOW_SECONDS);
 }
 
 const codeOver = () => new NotFoundError("This code is wrong or over. Read it from the device again, or ask the device for a new one.");
-
-/** The app a code signs in to, while it is on and takes devices. */
-async function appOf(c: AdminContext, waiting: { pluginId: string } | null): Promise<{ id: string; name: string }> {
-  const name = waiting ? await deviceAppName(c.get("db"), waiting.pluginId) : null;
-  if (!waiting || !name) throw codeOver();
-  return { id: waiting.pluginId, name };
-}
 
 const lookupRoute = createRoute({
   method: "post", path: "/lookup", tags: TAGS,
   operationId: "dashboard.app_sign_ins.lookup",
   permission: PERMISSIONS.APPS_VIEW,
   agent: humanOnly("Only a person types the code from the device in front of them."),
-  summary: "Read which app and device a code belongs to",
-  request: codeBody,
+  summary: "Take the code a device shows",
+  description: "The device names its app and itself with its next question, within seconds: read `/app-sign-ins/typed/{id}` until it did.",
+  request: { body: jsonBody(z.object({ userCode: z.string().trim().min(8).max(12) }).strict()) },
+  responses: { 200: jsonResponse("The code, taken by you", successEnvelope(z.object({ id: signInId }))) },
+});
+app.openapi(lookupRoute, async (c) => {
+  requireTwoStep(c);
+  const within = await isWithinRateLimit(c.env, "RL_STANDARD", "app-sign-in-code", getTrustedClientIp(c), TRIES_PER_ADDRESS)
+    && await isWithinRateLimit(c.env, "RL_STANDARD", "app-sign-in-code", "store", TRIES_PER_STORE);
+  if (!within) throw new RateLimitError("Too many codes tried. Try again in a minute.", RATE_LIMIT_WINDOW_SECONDS);
+  const id = await typeAppSignInCode(c.get("db"), await appSignInKey(c.env), { userCode: c.req.valid("json").userCode, userId: c.get("user").id });
+  if (!id) throw codeOver();
+  return ok(c, { id });
+});
+
+const typedRoute = createRoute({
+  method: "get", path: "/typed/{id}", tags: TAGS,
+  operationId: "dashboard.app_sign_ins.typed",
+  permission: PERMISSIONS.APPS_VIEW,
+  agent: humanOnly("Only a person types the code from the device in front of them."),
+  summary: "Read which app and device a code you typed belongs to",
+  request: { params: z.object({ id: signInId }) },
   responses: {
-    200: jsonResponse("The device that asks", successEnvelope(z.object({
-      app: z.object({ id: z.string(), name: z.string() }),
-      deviceName: z.string(),
+    200: jsonResponse("The device, once it asked again", successEnvelope(z.object({
+      device: z.object({ app: z.object({ id: z.string(), name: z.string() }), name: z.string() }).nullable(),
     }))),
   },
 });
-app.openapi(lookupRoute, async (c) => {
-  await requireCodeTry(c);
-  const waiting = await readWaitingAppSignIn(c.get("db"), await appSignInKey(c.env), c.req.valid("json").userCode);
-  return ok(c, { app: await appOf(c, waiting), deviceName: waiting!.deviceName });
+app.openapi(typedRoute, async (c) => {
+  requireTwoStep(c);
+  return ok(c, { device: await typedDevice(c, c.req.valid("param").id) });
 });
+
+/** The device behind a code this person typed, null until it asked again; its app is on and takes devices. */
+async function typedDevice(c: AdminContext, id: string): Promise<{ app: { id: string; name: string }; name: string } | null> {
+  const typed = await readTypedAppSignIn(c.get("db"), { id, userId: c.get("user").id });
+  if (!typed) throw codeOver();
+  if (!typed.device) return null;
+  const { pluginId, name } = typed.device;
+  const appName = await deviceAppName(c.get("db"), pluginId);
+  if (!appName) throw codeOver();
+  return { app: { id: pluginId, name: appName }, name };
+}
 
 const allowRoute = createRoute({
   method: "post", path: "/allow", tags: TAGS,
@@ -88,17 +109,16 @@ const allowRoute = createRoute({
   agent: humanOnly("Only a person who holds the device lets it act as them."),
   summary: "Let the device act as you in its app",
   description: "Spends the code. The person gets a security message with the app's and the device's name.",
-  request: codeBody,
+  request: idBody,
   responses: { 200: jsonResponse("Device allowed", messageResponse) },
 });
 app.openapi(allowRoute, async (c) => {
-  await requireCodeTry(c);
+  requireTwoStep(c);
   const db = c.get("db");
-  const key = await appSignInKey(c.env);
-  const { userCode } = c.req.valid("json");
-  const target = await appOf(c, await readWaitingAppSignIn(db, key, userCode));
+  const { id } = c.req.valid("json");
   const person = c.get("user");
-  const allowed = await allowAppSignIn(db, key, { userCode, userId: person.id });
+  const device = await typedDevice(c, id);
+  const allowed = device && await allowAppSignIn(db, { id, userId: person.id, sessionId: c.get("session").id });
   if (!allowed) throw codeOver();
   const notice = sendStaffDeviceAllowedEmail({
     db,
@@ -106,7 +126,7 @@ app.openapi(allowRoute, async (c) => {
     dashboardUrl: c.env.BETTER_AUTH_URL,
     user: { name: person.name, email: person.email },
     appProviders: requestAppProviders(c),
-  }, { appName: target.name, deviceName: allowed.deviceName });
+  }, { appName: device.app.name, deviceName: allowed.deviceName });
   try {
     c.executionCtx.waitUntil(notice);
   } catch {
@@ -121,12 +141,12 @@ const refuseRoute = createRoute({
   permission: PERMISSIONS.APPS_VIEW,
   agent: humanOnly("Only a person types the code from the device in front of them."),
   summary: "Refuse the device a code belongs to",
-  request: codeBody,
+  request: idBody,
   responses: { 200: jsonResponse("Device refused", messageResponse) },
 });
 app.openapi(refuseRoute, async (c) => {
-  await requireCodeTry(c);
-  if (!(await refuseAppSignIn(c.get("db"), await appSignInKey(c.env), c.req.valid("json").userCode))) throw codeOver();
+  requireTwoStep(c);
+  if (!(await refuseAppSignIn(c.get("db"), { id: c.req.valid("json").id, userId: c.get("user").id }))) throw codeOver();
   return ok(c, { message: "The device was not signed in" });
 });
 
@@ -154,7 +174,6 @@ const present = (row: AppSignInView): z.infer<typeof signInSchema> => ({
   expiresAt: iso(row.expiresAt),
 });
 
-const signInId = z.string().max(40);
 const gone = () => new NotFoundError("This device is already signed out");
 
 const listMineRoute = createRoute({
