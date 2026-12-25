@@ -15,7 +15,7 @@ export const SUMMARY_VALUE_TYPES = ["enum", "text", "number", "boolean", "id", "
 export type SummaryValueType = (typeof SUMMARY_VALUE_TYPES)[number];
 
 /** What a note says; the page words it by its code, never by its text. */
-export const SUMMARY_NOTE_CODES = ["money_field", "step_reference", "body_not_shown", "refund_all", "refund_part", "left_out_all", "no_amount", "contact_opens"] as const;
+export const SUMMARY_NOTE_CODES = ["money_field", "step_reference", "body_not_shown", "refund_all", "refund_part", "whole_balance", "no_amount", "contact_opens"] as const;
 export type SummaryNoteCode = (typeof SUMMARY_NOTE_CODES)[number];
 
 /**
@@ -31,7 +31,7 @@ export interface SummaryRow {
   field: string | null;
   /** The value, cleaned and bounded, as plain text: a title, ids, a setting's value, the agent's words. */
   text: string;
-  /** Money rows, and what a refund's order still has paid: the amount in major units, formatted (`99999.00`). */
+  /** Money rows, and what a note's order has paid or owes: the amount in major units, formatted (`99999.00`). */
   amount?: string;
   /** Money rows: the ISO 4217 code, or null when it cannot be resolved. */
   currency?: string | null;
@@ -145,9 +145,7 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
         return `${fieldWords(row.field)}: ${from}${values.length > 0 ? (row.type === "masked" ? values.map((tail) => `a secret ending in ${String(tail)}`) : values.map((value) => valueWords(row.field, value))).join(", ") : row.text || "none"}`;
       }
       case "note":
-        return row.code === "left_out_all"
-          ? `${fieldWords(row.field)}: not named, so this covers all of them`
-          : `Note: ${row.text}${row.amount ? ` (${row.amount} ${row.currency ?? ""}`.trimEnd() + " paid)" : ""}`;
+        return `Note: ${row.text}${row.amount ? ` (${row.amount} ${row.currency ?? ""}`.trimEnd() + (row.code === "whole_balance" ? " now)" : " paid)") : ""}`;
     }
   }).join("\n");
 }

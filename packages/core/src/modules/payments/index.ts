@@ -122,6 +122,7 @@ export {
   type AppliedPaymentEventStatus,
   type ApplyProviderPaymentEvent,
   type ChargeSavedPaymentMethodInput,
+  type PaymentCommandActor,
   type PaymentCommandDeps,
   type PaymentCommandSweepOutcome,
   type SavedMethodPaymentOutcome,

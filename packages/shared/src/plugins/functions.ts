@@ -121,14 +121,18 @@ export const functionCartLineSchema = z.object({
     kind: z.enum(["expand", "merge", "kit"]),
     anchor: z.boolean(),
     /**
-     * A store kit (`kind: "kit"`): its own SKU, product and SKU code. To the
+     * What the buyer chose, sold as these lines: the SKU, product and SKU
+     * code of an expanded bundle or a store kit; null on a merged bundle,
+     * whose lines are what the buyer chose. A per-line read holds the
+     * parent's records beside the lines' own, so a price or a flag kept on
+     * the bundle SKU is `reads.<as>[bundle.parent.variantId]`. To the
      * functions that read what the buyer chose and pays (`cart.validate`,
      * `checkout.discounts`, `cart.line_prices`, payment methods, the cart's
      * per-line slot and offers) a kit is one line (its `lineId` the buyer's
-     * kit line, `anchor: true`); shipping rates see its item lines, each
-     * naming the kit.
+     * kit line, its SKU the parent's, `anchor: true`); shipping rates see its
+     * item lines, each naming it.
      */
-    kit: z.object({ variantId: id, productId: id, sku: z.string().max(200).nullable() }).strict().nullable().optional(),
+    parent: z.object({ variantId: id, productId: id, sku: z.string().max(200).nullable() }).strict().nullable(),
     /**
      * The bundle units bought (an expanded bundle's or a kit's: the buyer's
      * quantity of it; a kit's one line has `quantity` = `units`), and how many
@@ -373,6 +377,9 @@ export function functionDiscountClass(targetKind: "lines" | "order" | "shipping"
   return targetKind === "lines" ? "product" : targetKind;
 }
 
+const COMBINES_WITH_MISSING = "Say what the discount stacks with: `combinesWith: { product, order, shipping }`, each true or false. Leaving one out meant true before 2.0.0.";
+const stacks = z.boolean({ error: COMBINES_WITH_MISSING });
+
 export const checkoutDiscountsOutputSchema = z.object({
   discounts: z.array(z.object({
     title: label,
@@ -390,19 +397,15 @@ export const checkoutDiscountsOutputSchema = z.object({
     /** Caps the discount's total. */
     maxAmountMinor: minor.positive().optional(),
     /**
-     * The classes this discount stacks with; every key defaults to true (it
-     * stacks with everything). Two discounts both apply only when each
+     * The classes this discount stacks with, each said: leaving one out must
+     * never give more away. Two discounts both apply only when each
      * combines with the other's class; the platform's own discounts combine
      * with everything, but an app discount that does not combine with their
      * class is skipped when they discounted that class. A skipped discount
      * claims no code and spends no `commit`. The same shape as a store
-     * discount's `combinesWith` (`discounts.create`), keys optional here.
+     * discount's `combinesWith` (`discounts.create`).
      */
-    combinesWith: z.object({
-      product: z.boolean().optional(),
-      order: z.boolean().optional(),
-      shipping: z.boolean().optional(),
-    }).strict().optional(),
+    combinesWith: z.object({ product: stacks, order: stacks, shipping: stacks }, { error: COMBINES_WITH_MISSING }).strict(),
   }).strict()).max(10),
   /**
    * New versions of records this function read (`as`: a single-key object
@@ -756,6 +759,8 @@ export const buyerUiOrderLineSchema = z.object({
     id,
     title: z.string().max(300),
     kind: z.enum(["expand", "merge", "kit"]),
+    /** The SKU and product the buyer chose, sold as its rows (a kit, an expanded bundle); null for a merged bundle and one ordered before checkout recorded it. */
+    parent: z.object({ variantId: id, productId: id }).strict().nullable(),
     anchor: z.boolean(),
     units: z.number().int().min(1).nullable(),
     perUnit: z.number().int().min(1).nullable(),

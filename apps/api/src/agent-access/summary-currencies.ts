@@ -36,8 +36,8 @@ export async function summaryCurrencies(env: Env, steps: readonly ConfirmStep[])
       const body = step.input.body as { orderId?: unknown } | undefined;
       const orderId = idFor(step, /^orders$/) ?? (typeof body?.orderId === "string" ? body.orderId : null);
       if (orderId) {
-        const order = await db.select({ code: orders.currencyCode, paidMinor: orders.paidAmountMinor }).from(orders).where(eq(orders.id, orderId)).get();
-        if (order) byStep.set(step, { currency: order.code, paidMinor: order.paidMinor });
+        const order = await db.select({ code: orders.currencyCode, paidMinor: orders.paidAmountMinor, balanceMinor: orders.balanceDueMinor }).from(orders).where(eq(orders.id, orderId)).get();
+        if (order) byStep.set(step, { currency: order.code, paidMinor: order.paidMinor, balanceMinor: order.balanceMinor });
         continue;
       }
       // A buyer checkout: the order it places takes its cart's currency (its market's).

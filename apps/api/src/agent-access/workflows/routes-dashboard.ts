@@ -1532,6 +1532,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "Send dryRun: true first and show the before/after sample and totals; apply only after the merchant confirms.",
       "Amounts are minor units of the store currency; new prices round to the store's price increment.",
       "More than 250 SKUs starts a run: read dashboard.resources.bulk_runs.get with its `run.id` until it is done.",
+      "A failed run has changed `processed` of `total`: finish it with the same request and `continueRunId`, never by starting the change again.",
     ],
   },
   {

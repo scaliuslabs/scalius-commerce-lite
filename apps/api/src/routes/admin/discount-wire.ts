@@ -10,6 +10,7 @@ import {
   PROMOTION_CUSTOMER_SEGMENT_LIMIT,
   PROMOTION_SCOPE_LIMIT,
   createPromotionDraftSchema,
+  hasScope,
   type CreatePromotionDraftInput,
   type UpdatePromotionDraftInput,
 } from "@scalius/core/modules/promotions";
@@ -92,6 +93,15 @@ const effectInput = z.discriminatedUnion("kind", [
   }).strict(),
 ]);
 
+const WHOM = "Say whom the discount is for: `customerSegmentIds` lists customer segments, or is \"all\" for every customer. An empty list, or a new discount without it, meant \"all\" before 2.0.0.";
+/** Whom the discount is for, always said: an empty list would open it to every customer. */
+const customerSegmentIdsInput = z.union([
+  z.literal("all"),
+  z.array(z.string().trim().min(1).max(40)).min(1, { error: WHOM }).max(PROMOTION_CUSTOMER_SEGMENT_LIMIT),
+], { error: WHOM }).openapi({
+  description: "Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.",
+});
+
 const ruleShape = {
   name: z.string().trim().min(1).max(160),
   title: z.string().trim().min(1).max(200).nullable().optional(),
@@ -108,15 +118,16 @@ const ruleShape = {
   endsAt: z.iso.datetime({ offset: true }).nullable().openapi({ description: "When it ends; null: never." }).default(null),
   timeZone: z.string().trim().min(1).max(80).optional()
     .openapi({ description: "The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details)." }),
-  maxRedemptions: z.number().int().positive().nullable().default(null),
-  maxRedemptionsPerCustomer: z.number().int().positive().nullable().default(null),
-  maxDiscountSpendMinor: positiveMinorSchema.nullable().default(null),
+  maxRedemptions: z.number().int().positive().nullable().openapi({ description: "Orders that may use it in all; null: no cap." }).default(null),
+  maxRedemptionsPerCustomer: z.number().int().positive().nullable().openapi({ description: "Orders of one customer that may use it; null: no cap." }).default(null),
+  maxDiscountSpendMinor: positiveMinorSchema.nullable().openapi({ description: "The most it may give away in all; null: no cap." }).default(null),
   budgetCurrency: currencySchema.nullable().openapi({ description: "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor." }).default(null),
   codes: z.array(codeInput).max(90).default([]),
-  conditions: z.array(conditionInput).max(20).default([]),
-  effects: z.array(effectInput).min(1).max(2).openapi({ description: "One value; a product or order value may add free shipping as a second effect." }),
-  customerSegmentIds: z.array(z.string().trim().min(1).max(40)).max(PROMOTION_CUSTOMER_SEGMENT_LIMIT)
-    .openapi({ description: "Only signed-in customers in any of these customer segments get this discount; empty means every customer." }).default([]),
+  conditions: z.array(conditionInput).max(20).openapi({ description: "Minimums the order must reach; [] for none." }).default([]),
+  effects: z.array(effectInput).min(1).max(2).openapi({
+    description: "One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`.",
+  }),
+  customerSegmentIds: customerSegmentIdsInput,
 };
 
 /** The same fields for an edit: every one optional, and none with a default to fall back to. */
@@ -126,12 +137,23 @@ function edited<Shape extends z.ZodRawShape>(shape: Shape): Edited<Shape> {
     [key, (field instanceof z.ZodDefault ? field.unwrap() as z.ZodType : field as z.ZodType).optional()])) as unknown as Edited<Shape>;
 }
 
-export const createDiscountBody = z.object(ruleShape).strict();
+/** A product value without products would reach every one in the store. */
+function refuseUnscopedProductValue(rule: { effects?: Array<z.output<typeof effectInput>> }, context: z.RefinementCtx) {
+  rule.effects?.forEach((effect, index) => {
+    if (effect.kind === "free" || effect.target !== "line" || hasScope(effect.config)) return;
+    context.addIssue({
+      code: "custom", path: ["effects", index, "config"],
+      message: "Name the products or collections it is for (`productIds`, `collectionIds`). For everything in the order, use `target: \"order\"`.",
+    });
+  });
+}
+
+export const createDiscountBody = z.object(ruleShape).strict().superRefine(refuseUnscopedProductValue);
 /** An edit names what it changes: a field left out stays as stored; null or an empty list clears it. */
 export const updateDiscountBody = z.object({
   expectedRevision: z.number().int().positive().openapi({ description: "The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes." }),
   ...edited(ruleShape),
-}).strict();
+}).strict().superRefine(refuseUnscopedProductValue);
 
 type WireRule = z.output<typeof createDiscountBody>;
 
@@ -156,9 +178,10 @@ function renameRuleParts<T extends { config: unknown }>(parts: readonly T[], fro
 
 /** A wire rule, whole or the part an edit names, renamed to the promotions service's fields. */
 function renamedRule(rule: Partial<WireRule>): Partial<CreatePromotionDraftInput> {
-  const { timeZone, budgetCurrency, conditions, effects, ...rest } = rule;
+  const { timeZone, budgetCurrency, conditions, effects, customerSegmentIds, ...rest } = rule;
   return {
     ...rest,
+    ...(customerSegmentIds === undefined ? {} : { customerSegmentIds: customerSegmentIds === "all" ? [] : customerSegmentIds }),
     ...(timeZone === undefined ? {} : { timezone: timeZone }),
     ...(budgetCurrency === undefined ? {} : { budgetCurrencyCode: budgetCurrency }),
     ...(conditions === undefined ? {} : { conditions: renameRuleParts(conditions, "currency", "currencyCode") }),
@@ -185,10 +208,11 @@ export function serviceUpdate(body: z.output<typeof updateDiscountBody>): Update
 }
 
 /** A stored discount's rule fields as the wire names them. */
-export function wireRule<T extends { timezone: string; budgetCurrencyCode: string | null; conditions: readonly { config: unknown }[]; effects: readonly { config: unknown }[] }>(discount: T) {
-  const { timezone, budgetCurrencyCode, conditions, effects, ...rest } = discount;
+export function wireRule<T extends { timezone: string; budgetCurrencyCode: string | null; conditions: readonly { config: unknown }[]; effects: readonly { config: unknown }[]; customerSegmentIds: string[] }>(discount: T) {
+  const { timezone, budgetCurrencyCode, conditions, effects, customerSegmentIds, ...rest } = discount;
   return {
     ...rest,
+    customerSegmentIds: customerSegmentIds.length === 0 ? "all" as const : customerSegmentIds,
     timeZone: timezone,
     budgetCurrency: budgetCurrencyCode,
     conditions: renameRuleParts(conditions, "currencyCode", "currency") as unknown as T["conditions"],

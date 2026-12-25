@@ -21,7 +21,7 @@ import type { ConfirmStep } from "./confirm";
 import { countedNoun, isConfirmGated } from "./confirm";
 import { containsStepReference } from "./references";
 import { cleanSummaryText, summaryText, type SummaryNoteCode, type SummaryRow, type SummaryRowKind, type SummaryValueType } from "../summary-rows";
-import { APPROVAL_LEFT_OUT_MEANS_ALL, approvalFieldDisposition, approvalIdRole, approvalInputFields, isApprovalIdField, secretTail, type ApprovalIdRole, type ApprovalInputField } from "@scalius/shared/agent-approval";
+import { approvalFieldDisposition, approvalIdRole, approvalInputFields, isApprovalIdField, secretTail, type ApprovalIdRole, type ApprovalInputField } from "@scalius/shared/agent-approval";
 
 /** What one step's own record says about its money. */
 export interface StepMoney {
@@ -29,6 +29,8 @@ export interface StepMoney {
   currency: string | null;
   /** What the order it changes still has paid, less what was refunded, in minor units. */
   paidMinor?: number;
+  /** What that order still owes, in minor units. */
+  balanceMinor?: number;
 }
 
 /**
@@ -164,8 +166,8 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
     case "refund_all": return "This is everything the customer has paid on the order and not been refunded";
     case "refund_part": return "This is part of what the customer has paid on the order";
     case "no_amount": return "The request names no amount of money, so this page cannot say how much it comes to";
-    case "left_out_all": return `${field}: not named, so this covers all of them`;
     case "contact_opens": return "Whoever has the new phone or email may be able to sign in with a code and see this as their own";
+    case "whole_balance": return "This takes the whole balance the order owes when it runs";
     case "body_not_shown": return `The request carries a ${count}-byte body this page cannot show`;
   }
 }
@@ -190,6 +192,8 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   const order = new Map(schemaFields.map((field, index) => [field.path, index]));
   const fieldOf = (path: string) => fields.get(path) ?? fields.get(`${path}.*`);
   const disposition = (path: string) => fieldOf(path)?.disposition ?? approvalFieldDisposition(path);
+  /** A word the field lists beside an amount or ids ("balance", "all"): neither an amount nor a record's id. */
+  const isListed = (path: string, value: unknown) => typeof value === "string" && (fieldOf(path)?.enumValues?.includes(value) ?? false);
   const all: Leaf[] = [];
   if (input.body !== undefined) leaves(input.body, "body", null, all);
   if (input.query) leaves(input.query, "query", null, all);
@@ -234,7 +238,16 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     // A field union variants share is one field.
     if (!marker || seen.has(field.path)) continue;
     seen.add(field.path);
-    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null);
+    // "balance" in an amount's place: said in words, with what the order owes now.
+    const balance = all.find((leaf) => leaf.path === field.path && leaf.value === "balance" && isListed(leaf.path, leaf.value));
+    if (balance) {
+      shown.add(balance);
+      const due = currencies.byStep?.get(step)?.balanceMinor;
+      const code = currencies.byStep?.get(step)?.currency ?? null;
+      rows.push({ ...noteRow(operationId, "whole_balance"), ...(due !== undefined && code ? { amount: majorText(due, "minor", code), currency: code } : {}) });
+      continue;
+    }
+    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null && !isListed(field.path, leaf.value));
     if (found.length === 0) continue;
     found.forEach((leaf) => shown.add(leaf));
     const label = fieldLabel(field.path);
@@ -248,7 +261,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   }
 
   // A money change is never silent about money: its amounts above, or that it names none.
-  if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money")) rows.push(noteRow(operationId, "no_amount"));
+  if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money" || item.code === "whole_balance")) rows.push(noteRow(operationId, "no_amount"));
 
   // Whether a refund is part of what was paid or all of it: the amount alone does not say.
   const paid = ORDER_REFUNDS.has(operationId) ? currencies.byStep?.get(step)?.paidMinor : undefined;
@@ -256,15 +269,6 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   if (paid !== undefined && typeof refund === "number") {
     const code = currencies.byStep?.get(step)?.currency ?? null;
     rows.push({ ...noteRow(operationId, refund >= paid ? "refund_all" : "refund_part"), amount: majorText(paid, "minor", code), currency: code });
-  }
-  // What the request leaves out and so covers whole: nothing it carries would show it.
-  for (const group of APPROVAL_LEFT_OUT_MEANS_ALL[operationId] ?? []) {
-    // A field inside a list (`effects.*.config.productIds`) says nothing when the list itself was not sent.
-    const [list] = group[0]!.split(".*.");
-    if (list !== group[0] && !all.some((leaf) => leaf.path.startsWith(`body.${list}.`))) continue;
-    const named = all.some((leaf) => group.some((field) => leaf.path === `body.${field}` || leaf.path.startsWith(`body.${field}.`)) &&
-      leaf.value !== null && leaf.value !== undefined && !(Array.isArray(leaf.value) && leaf.value.length === 0));
-    if (!named) rows.push(noteRow(operationId, "left_out_all", group[0]!));
   }
 
   // The records the change names: every id, the path's first, each with the kind of record it names.
@@ -297,7 +301,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       continue;
     }
     const entries = entriesOf(found);
-    const role = isApprovalIdField(label) ? approvalIdRole(operation, label) : null;
+    const role = isApprovalIdField(label) && !values.every((value) => isListed(path, value)) ? approvalIdRole(operation, label) : null;
     // An empty list of ids (`segmentIds: []`) names no record: it is a setting worded "none", never an empty target.
     if (role && role.role !== "value" && values.length > 0 && values.every((value) => typeof value === "string" || typeof value === "number")) {
       const ids = values.map((value) => cleanSummaryText(String(value), 64));
