@@ -262,12 +262,13 @@ export async function requestAgentApproval(
       approvalId: live.approvalId,
       approvalUrl: approvalUrlFor(env, live.approvalId),
       expiresAt: live.expiresAt.toISOString(),
-      summary: await approvalSummary(db, env, live.payload.rows),
+      summary: await approvalSummary(db, env, live.payload.rows) + ranBefore,
       reused: true as const,
     };
   };
   const rows = storedRows(input.rows);
   const live = await findLiveApproval(db, env, principal, approvalId, input.binding);
+  const ranBefore = ranBeforeText(await lastRunOf(db, principal.grantId, approvalId));
   const shown = await shownDigest(db, env, rows);
   if (live?.payload.shown === shown) return reused(live);
   // The store moved since that one was asked for: the owner reads the change as it is now.
@@ -326,7 +327,7 @@ export async function requestAgentApproval(
     approvalId,
     approvalUrl: approvalUrlFor(env, approvalId),
     expiresAt: request.expiresAt.toISOString(),
-    summary,
+    summary: summary + ranBefore,
   };
 }
 
@@ -431,6 +432,8 @@ export interface AgentApprovalView {
    * when a record changed since the person read it.
    */
   recordsDigest: string;
+  /** When exactly this change ran before (or may have), in the last day: approved again, it runs again. */
+  ranBefore: string | null;
 }
 
 async function readRequester(db: Database, grantId: string): Promise<AgentApprovalRequester | null> {
@@ -704,6 +707,7 @@ export async function readAgentApproval(
     targets,
     unreviewable: [...incompleteSummaryReasons(rows), ...unnamedRecordReasons(rows, targets)],
     recordsDigest: await recordsDigest(targets),
+    ranBefore: await lastRunOf(db, row.grantId, approvalId),
   };
 }
 
@@ -830,6 +834,33 @@ async function readOwnRequest(db: Database, env: Env, principal: AgentPrincipal,
 /** How long back a used approval's own audit rows are looked for: far longer than an approval lives. */
 const USED_APPROVAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
+/** The changes run on this approval id in the last day, newest first: a change's id is the same each time it is asked for. */
+function usesOfApproval(db: Database, grantId: string, approvalId: string) {
+  return db.select({
+    operationId: agentAuditEvents.operationId,
+    outcome: agentAuditEvents.outcome,
+    httpStatus: agentAuditEvents.httpStatus,
+    createdAt: agentAuditEvents.createdAt,
+  }).from(agentAuditEvents).where(and(
+    eq(agentAuditEvents.grantId, grantId),
+    gt(agentAuditEvents.createdAt, new Date(Date.now() - USED_APPROVAL_LOOKBACK_MS)),
+    sql`json_extract(${agentAuditEvents.metadataJson}, '$.approvalId') = ${approvalId}`,
+  )).orderBy(desc(agentAuditEvents.createdAt)).limit(20);
+}
+
+/** The store answered that it did not take the change: nothing of it was saved. */
+const refused = (use: { httpStatus: number | null }) => use.httpStatus !== null && use.httpStatus >= 400 && use.httpStatus < 500;
+
+/**
+ * When exactly this change ran before (or may have), or null. Approved again it
+ * runs again, so whoever is asked reads that first.
+ */
+async function lastRunOf(db: Database, grantId: string, approvalId: string): Promise<string | null> {
+  return (await usesOfApproval(db, grantId, approvalId)).find((use) => !refused(use))?.createdAt.toISOString() ?? null;
+}
+
+const ranBeforeText = (at: string | null) => at ? `\nNote: exactly this change already ran at ${at}, or may have. Approved again, it runs again.` : "";
+
 /**
  * Why no live request answers to this id, as exactly as the store knows it.
  * An agent whose call got no answer repeats it: it must learn that its
@@ -837,17 +868,7 @@ const USED_APPROVAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
  * one. The audit row says it: a dashboard write's is written before it runs.
  */
 async function invalidApproval(db: Database, principal: AgentPrincipal, approvalId: string, binding: string): Promise<AgentDispatchError> {
-  const uses = await db.select({
-    operationId: agentAuditEvents.operationId,
-    outcome: agentAuditEvents.outcome,
-    httpStatus: agentAuditEvents.httpStatus,
-    createdAt: agentAuditEvents.createdAt,
-  }).from(agentAuditEvents).where(and(
-    eq(agentAuditEvents.grantId, principal.grantId),
-    gt(agentAuditEvents.createdAt, new Date(Date.now() - USED_APPROVAL_LOOKBACK_MS)),
-    sql`json_extract(${agentAuditEvents.metadataJson}, '$.approvalId') = ${approvalId}`,
-  )).orderBy(desc(agentAuditEvents.createdAt)).limit(20);
-  const refused = (use: (typeof uses)[number]) => use.httpStatus !== null && use.httpStatus >= 400 && use.httpStatus < 500;
+  const uses = await usesOfApproval(db, principal.grantId, approvalId);
   // Several steps ran on one approval: the one that did not surely run is what the agent must know.
   const use = uses.find((each) => each.outcome !== "success" && !refused(each)) ?? uses.find(refused) ?? uses[0];
   if (use) {
@@ -890,9 +911,9 @@ export interface PendingAgentApprovalState {
  * The pending answer for a request still waiting: the same 428 as the first
  * refusal, with the summary the agent reads. Built only for the answer sent.
  */
-export async function pendingApprovalError(db: Database, env: Env, pending: PendingAgentApprovalState): Promise<AgentApprovalPendingError> {
+export async function pendingApprovalError(db: Database, env: Env, grantId: string, pending: PendingAgentApprovalState): Promise<AgentApprovalPendingError> {
   return new AgentApprovalPendingError({
-    summary: await approvalSummary(db, env, pending.rows),
+    summary: await approvalSummary(db, env, pending.rows) + ranBeforeText(await lastRunOf(db, grantId, pending.approvalId)),
     approvalId: pending.approvalId,
     approvalUrl: approvalUrlFor(env, pending.approvalId),
     expiresAt: pending.expiresAt.toISOString(),
@@ -941,7 +962,7 @@ export async function redeemAgentApproval(
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
   if (!row) throw await invalidApproval(db, principal, approvalId, binding);
   if (row.status === "active") {
-    throw await pendingApprovalError(db, env, {
+    throw await pendingApprovalError(db, env, principal.grantId, {
       status: "pending",
       approvalId,
       expiresAt: row.expiresAt,

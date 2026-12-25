@@ -531,20 +531,17 @@ async function derivedUuid(seed: string): Promise<string> {
 }
 
 /**
- * Generates the idempotency key a supporting operation needs, stable for one
- * confirmation, and the repeat key its body requires, which follows from it:
- * a retry with the same idempotency key repeats both. Both are UUIDs, the one
- * shape every operation's key takes.
+ * Generates the idempotency key a supporting operation needs, and the repeat
+ * key its body requires, which follows from it: a retry with the same
+ * idempotency key repeats both. Both are UUIDs, the one shape every
+ * operation's key takes. Every run gets its own: an approval runs once, so the
+ * same change approved again is another change, never the first one's replay.
  */
-async function withIdempotencyKey(
-  operation: AgentOperationManifestEntry,
-  input: AgentOperationInput,
-  seed?: string,
-): Promise<AgentOperationInput> {
+async function withIdempotencyKey(operation: AgentOperationManifestEntry, input: AgentOperationInput): Promise<AgentOperationInput> {
   if (operation.idempotency === "none") return input;
   // A key the body itself declares (a checkout's) is the call's key: a second one beside it is refused, after the approval.
   const own = (input.body as { idempotencyKey?: unknown } | undefined)?.idempotencyKey;
-  const idempotencyKey = input.idempotencyKey ?? (typeof own === "string" && own ? own : undefined) ?? (seed ? await derivedUuid(seed) : crypto.randomUUID());
+  const idempotencyKey = input.idempotencyKey ?? (typeof own === "string" && own ? own : undefined) ?? crypto.randomUUID();
   const bodyKey = filledRepeatKey(operation);
   const body = input.body as Record<string, unknown> | undefined;
   if (!bodyKey || typeof body !== "object" || body === null || body[bodyKey] !== undefined) return { ...input, idempotencyKey };
@@ -696,7 +693,7 @@ async function runWriteSteps(
     let item: ShapedStep;
     try {
       const resolved = resolveStepReferences(step.input, completed) as AgentOperationInput;
-      const input = await withIdempotencyKey(step.operation, resolved, confirmation ? `${confirmation.token}:${step.id}` : undefined);
+      const input = await withIdempotencyKey(step.operation, resolved);
       item = await dispatchStep(deps, principal, step, input, options, confirmation);
     } catch (error) {
       item = { ok: false, error: errorFromUnknown(error, step.operation.operationId), meta: { operationId: step.operation.operationId } };
@@ -798,7 +795,7 @@ async function validateBeforeApproval(
     if (containsStepReference(step.input) || operation.requiredClientAction) continue;
     if (operation.transport !== "json" && operation.transport !== "continuation") continue;
     try {
-      const input = await withIdempotencyKey(operation, step.input, `validate:${step.id}`);
+      const input = await withIdempotencyKey(operation, step.input);
       const result = await dispatchAgentOperation({
         operation, input, principal, env: deps.env, ctx: deps.ctx, validateOnly: true,
       });
@@ -1423,7 +1420,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     return stepsResult(results, options.budget);
   }
   const step = prepared[0]!;
-  const input = await withIdempotencyKey(step.operation, step.input, confirmation ? `${confirmation.token}:main` : undefined);
+  const input = await withIdempotencyKey(step.operation, step.input);
   let written: Awaited<ReturnType<typeof singleResult>>;
   try {
     written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
@@ -1491,7 +1488,7 @@ async function waitForApproval(
     const standing = await peekAgentApproval(db, deps.env, principal, approvalId, binding);
     if (standing.status === "approved") return null;
     if (Date.now() + APPROVAL_POLL_MS > deadline) {
-      const pending = await pendingApprovalError(db, deps.env, standing);
+      const pending = await pendingApprovalError(db, deps.env, principal.grantId, standing);
       return agentErrorResult(
         buildAgentToolError({ code: "confirmation_required", status: 428, message: pending.message }),
         { confirmation: { ...pending.confirmation, pending: true } },

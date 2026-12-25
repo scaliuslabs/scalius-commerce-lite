@@ -13,13 +13,17 @@ import {
 } from "../agent-access/audit";
 import type { OperationDispatchClearance } from "../agent-access/dispatch-context";
 import { routedApiPath } from "../utils/routed-path";
-import { requireWithinRateLimit } from "../utils/rate-limit";
+import { checkAgentGrantRateLimit } from "../agent-access/limits";
+import { RateLimitError } from "../utils/api-error";
+import { RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
 
 export async function enforceAgentRateLimit(
   c: Context,
   principal: AgentPrincipal,
 ): Promise<void> {
-  await requireWithinRateLimit(c.env, "RL_STANDARD", "agent", `grant:${principal.grantId}`, "Agent request rate limit exceeded");
+  if (!(await checkAgentGrantRateLimit(c.env, principal.grantId))) {
+    throw new RateLimitError("Agent request rate limit exceeded", RATE_LIMIT_WINDOW_SECONDS);
+  }
 }
 
 export async function writeDeniedAgentRequestAudit(

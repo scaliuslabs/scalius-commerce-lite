@@ -933,6 +933,7 @@ const approvalSchema = z.object({
   unreviewable: z.array(z.string()),
   /** A digest of the records as shown; send it back with an approval (refused with 409 `approval_changed` when they changed). */
   recordsDigest: z.string(),
+  ranBefore: z.string().nullable().openapi({ description: "When exactly this change ran before, or may have, in the last day (ISO 8601): approved again, it runs again." }),
 });
 const pendingApprovalsSchema = z.object({
   approvals: z.array(approvalSchema.pick({ approvalId: true, rows: true, operationIds: true, expiresAt: true, requester: true })),

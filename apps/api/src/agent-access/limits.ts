@@ -111,7 +111,10 @@ export async function checkAgentRateLimit(
   return isWithinRateLimit(env, "RL_STANDARD", "agent", key, perMinute, calls);
 }
 
-/** `calls` more within the connection's own budget: all of them, or none. */
+/**
+ * `calls` more within the connection's own budget: all of them, or none. The
+ * one count of a connection, through MCP or straight to a route.
+ */
 export function checkAgentGrantRateLimit(env: Env, grantId: string, calls = 1): Promise<boolean> {
   return checkAgentRateLimit(env, `grant:${grantId}`, AGENT_GRANT_CALLS_PER_MINUTE, calls);
 }

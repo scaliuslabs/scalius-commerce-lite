@@ -257,8 +257,8 @@ const formDataProductSchema = z.object({
 const timelineEventSchema = z.object({
     id: z.string(),
     kind: z.enum(ORDER_EVENT_KINDS),
-    body: z.string().nullable().openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
-    data: z.record(z.string(), z.unknown()).nullable(),
+    body: buyerText(z.string().nullable()).openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
+    data: z.object({ reason: buyerText(z.unknown()) }).partial().catchall(z.unknown()).nullable(),
     actorName: z.string().nullable(),
     actorId: z.string().nullable().openapi({ description: "Who wrote the line: `app:<id>` for an app, the staff member's id for staff, null for the system." }),
     own: z.boolean().openapi({ description: "The viewer wrote this comment and may delete it." }),

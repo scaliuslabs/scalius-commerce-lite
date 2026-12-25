@@ -581,9 +581,10 @@ export const paymentRepresentationSchema = z.object({
 const checkoutLineSchema = z.object({
   productId: id,
   variantId: id.nullable(),
-  title: text,
+  /** As the buyer's browser saved it, like the options: nothing checked it against the catalogue. */
+  title: buyerText(text),
   /** The variant's option labels the buyer picked (`Size: M`). */
-  options: z.array(z.object({ name: z.string().max(100), value: z.string().max(200) })),
+  options: z.array(z.object({ name: buyerText(z.string().max(100)), value: buyerText(z.string().max(200)) })),
   quantity: z.number().int(),
   unitPriceMinor: minor,
   totalMinor: minor,
@@ -789,7 +790,7 @@ export const conversationMessageRepresentationSchema = z.object({
   attachments: z.array(z.object({
     kind: state,
     mediaType: text.nullable(),
-    name: text.nullable(),
+    name: buyerText(text.nullable()),
     sizeBytes: z.number().int().nullable(),
     ref: text.nullable(),
     url: text.nullable(),

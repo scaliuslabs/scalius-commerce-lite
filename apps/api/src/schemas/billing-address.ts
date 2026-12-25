@@ -3,6 +3,7 @@
 // sent in the body only, never in a URL.
 import { z } from "@hono/zod-openapi";
 import { ADDRESS_FIELD_MAX_LENGTH } from "@scalius/shared/address";
+import { buyerText } from "@scalius/shared/buyer-text";
 import { protectedField as pii } from "./protected";
 
 const text = (max: number) => z.string().trim().max(max).nullable().optional();
@@ -38,9 +39,9 @@ export const orderBillingAddressShape = {
   billingAddressLine2: pii("address", z.string().nullable()),
   billingCountryCode: z.string().nullable().openapi({ description: "Null with `billingSameAsShipping` false: no billing address (orders placed before billing addresses, pickup orders not asked for one)." }),
   billingDependentLocality: pii("address", z.string().nullable()),
-  billingLocality: z.string().nullable(),
-  billingAdminArea: z.string().nullable(),
-  billingPostalCode: z.string().nullable(),
+  billingLocality: buyerText(z.string().nullable()),
+  billingAdminArea: buyerText(z.string().nullable()),
+  billingPostalCode: buyerText(z.string().nullable()),
   billingPhone: pii("phone", z.string().nullable()),
   billingValidationSkipped: z.boolean().openapi({ description: "Staff kept a billing address that breaks its country's rules." }),
 } as const;

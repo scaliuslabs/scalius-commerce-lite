@@ -72,7 +72,7 @@ const returnLineSchema = z.object({
     rejectedQuantity: z.number().int(),
     remainingReturnableQuantity: z.number().int().min(0),
     reason: buyerText(z.string().nullable()),
-    notes: z.string().nullable(),
+    notes: buyerText(z.string().nullable()),
 });
 
 const returnReceiptSchema = z.object({
@@ -94,8 +94,8 @@ const orderReturnSchema = z.object({
     id: z.string(),
     orderId: z.string(),
     status: z.enum(RETURN_STATUSES),
-    reason: z.string(),
-    notes: z.string().nullable(),
+    reason: buyerText(z.string()),
+    notes: buyerText(z.string().nullable()),
     actorType: z.string(),
     actorId: z.string().nullable(),
     source: z.enum(RETURN_SOURCES),

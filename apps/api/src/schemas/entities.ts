@@ -398,9 +398,9 @@ export const buyerOrderShippingAddressShape = {
   /** ISO 3166-1 alpha-2; it decided the order's market. */
   shippingCountryCode: z.string().nullable(),
   shippingDependentLocality: pii("address", z.string().nullable()),
-  shippingLocality: z.string().nullable(),
-  shippingAdminArea: z.string().nullable(),
-  shippingPostalCode: z.string().nullable(),
+  shippingLocality: buyerText(z.string().nullable()),
+  shippingAdminArea: buyerText(z.string().nullable()),
+  shippingPostalCode: buyerText(z.string().nullable()),
   shippingCompany: pii("address", z.string().nullable()),
   /** The recipient when not the order contact (null: `customerName`). */
   shippingName: pii("name", z.string().nullable()),
@@ -437,9 +437,9 @@ export const customerAddressSchema = z.object({
   line1: pii("address", z.string().nullable()),
   line2: pii("address", z.string().nullable()),
   dependentLocality: pii("address", z.string().nullable()),
-  locality: z.string().nullable(),
-  adminArea: z.string().nullable(),
-  postalCode: z.string().nullable(),
+  locality: buyerText(z.string().nullable()),
+  adminArea: buyerText(z.string().nullable()),
+  postalCode: buyerText(z.string().nullable()),
   /** E.164 (null: the customer's phone, or one that could not be read). */
   phone: pii("phone", z.string().nullable()),
   /** What was typed for the phone. */
@@ -487,7 +487,7 @@ export const orderSummarySchema = z.object({
   version: z.number().int().min(1),
   /** The shipping country (ISO 3166-1 alpha-2); null when nothing ships. */
   shippingCountryCode: z.string().nullable(),
-  shippingLocality: z.string().nullable(),
+  shippingLocality: buyerText(z.string().nullable()),
   city: z.string().nullable(),
   zone: z.string().nullable(),
   area: z.string().nullable(),
@@ -840,9 +840,9 @@ export const customerSummarySchema = z.object({
     line1: pii("address", z.string().nullable()),
     line2: pii("address", z.string().nullable()),
     dependentLocality: pii("address", z.string().nullable()),
-    locality: z.string().nullable(),
-    adminArea: z.string().nullable(),
-    postalCode: z.string().nullable(),
+    locality: buyerText(z.string().nullable()),
+    adminArea: buyerText(z.string().nullable()),
+    postalCode: buyerText(z.string().nullable()),
     /** Bangladesh adapter: delivery location ids and names. */
     city: z.string().nullable(),
     zone: z.string().nullable(),

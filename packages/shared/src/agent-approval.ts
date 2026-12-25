@@ -171,6 +171,9 @@ export const APPROVAL_RECORD_KINDS = [
 ] as const;
 export type ApprovalRecordKind = (typeof APPROVAL_RECORD_KINDS)[number];
 
+/** The kinds a buyer names: the customer's own name, and what a left checkout's browser said was in its cart. An agent reads such a name labelled untrusted. */
+export const BUYER_NAMED_RECORD_KINDS: ReadonlySet<ApprovalRecordKind> = new Set(["customer", "abandoned_checkout"]);
+
 /** Input keys that name a store record, wherever they sit in the input. */
 const RECORD_KEYS: Readonly<Record<string, ApprovalRecordKind>> = {
   productId: "product", productIds: "product", featuredProductId: "product",
