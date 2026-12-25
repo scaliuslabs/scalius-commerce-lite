@@ -1209,6 +1209,9 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
   let previousWord = "";
   let previousWordWasAlias = false;
   let output = "";
+  /** The open parentheses: whether each is a subquery after FROM or JOIN. */
+  const derivedTables: boolean[] = [];
+  let unnamedTables = 0;
 
   while (cursor < source.length) {
     const character = source[cursor]!;
@@ -1318,6 +1321,13 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
         parameterCount += 1;
         output += `$${parameterCount}`;
         cursor += 1;
+        // `? IS NULL` alone gives PostgreSQL nothing to read the parameter's type from.
+        const is = readFollowingWord(source, cursor);
+        if (is?.normalized === "is") {
+          const next = readFollowingWord(source, is.end);
+          const operand = next?.normalized === "not" ? readFollowingWord(source, next.end) : next;
+          if (operand?.normalized === "null") output += "::text";
+        }
       }
       previousWord = "";
       previousWordWasAlias = false;
@@ -1397,6 +1407,13 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
 
     output += character;
     cursor += 1;
+    if (character === "(") {
+      derivedTables.push((previousWord === "from" || previousWord === "join") && readFollowingWord(source, cursor)?.normalized === "select");
+    } else if (character === ")" && derivedTables.pop()) {
+      // PostgreSQL 15 wants a name for a subquery in FROM; SQLite does not.
+      const next = /^\s*(?:(["`[])|([\p{L}_$][\p{L}\p{N}_$]*))?/u.exec(source.slice(cursor))!;
+      if (!next[1] && (!next[2] || NOT_AN_ALIAS.has(next[2].toLowerCase()))) output += ` AS unnamed_${unnamedTables += 1}`;
+    }
     if (!/\s/.test(character)) previousWordWasAlias = false;
     if (!/\s/.test(character) && character !== ".") previousWord = "";
   }
