@@ -610,8 +610,8 @@ export const LIMITS = /* @__PURE__ */ (() => ({
     }),
     checkoutStepsPerMinute: limit({
       means: "Cart saves, checks and quotes one address makes a minute, beside each cart's own 60; and, counted apart, its order attempts.",
-      costs: { dbRowsWrittenPerDay: [40_000, 200] },
-      from: `${BUDGETS}, checkout-20-quote (2 rows written). Estimate: at the cap for 100 minutes a day`,
+      costs: { dbRowsWrittenPerDay: [40_000, 200], dbRowsReadPerDay: [2_000_000, 5_200] },
+      from: `${BUDGETS}, checkout-20-quote (2 rows written, 52 read). Estimate: at the cap for 100 minutes a day`,
       floor: 60, ceiling: 1_200, ceilingWhy: "a flood, not a network of buyers",
     }),
     ordersPerMinute: limit({
