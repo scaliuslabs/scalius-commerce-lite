@@ -129,6 +129,9 @@ export async function pluginKeyId(publicKeyBase64: string): Promise<string> {
   return (await sha256Hex(base64ToBytes(publicKeyBase64))).slice(0, 16);
 }
 
+// Its own file, so the dashboard shows a fingerprint without the validation library this file loads.
+export { pluginKeyFingerprint } from "./key-fingerprint";
+
 /** A trusted key from a public key the operator pasted or an upload carried; null when it is not a 32-byte key. */
 export async function trustedKeyFrom(publicKeyBase64: string, name: string): Promise<PluginTrustedKey | null> {
   if (!BASE64.test(publicKeyBase64)) return null;

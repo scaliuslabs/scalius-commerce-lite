@@ -30,6 +30,7 @@ import {
     type OrderPaymentRecoveryPreview,
     updateOrderDetailsSchema,
     restoreOrderSchema,
+    getOrderLocationCover,
     setOrderFulfillmentLocation,
     setOrderFulfillmentLocationSchema,
 } from "@scalius/core/modules/orders";
@@ -584,18 +585,41 @@ app.openapi(updateOrderDetailsRoute, async (c) => {
     return ok(c, { id: result.id, version: result.version });
 });
 
+// ─── GET /:id/fulfillment-location ──────────────────────────────────────────
+
+const getFulfillmentLocationsRoute = createRoute({
+    operationId: "dashboard.orders.fulfillment_locations",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when choosing a location that has what an order still has to send.",
+    method: "get",
+    path: "/{id}/fulfillment-location",
+    tags: ["Admin - Orders"],
+    summary: "Which locations hold the units an order still has to send",
+    description: "Active locations, the one holding most first. `needed` counts the order's unsent stock-tracked units; `units` how many of them stand at the location.",
+    request: { params: z.object({ id: z.string() }) },
+    onlyErrors: [404],
+    responses: {
+        200: jsonResponse("Locations", successEnvelope(z.object({
+            needed: z.number().int().min(0),
+            locations: z.array(z.object({ id: z.string(), name: z.string(), isDefault: z.boolean(), units: z.number().int().min(0) })),
+        }))),
+    },
+});
+
+app.openapi(getFulfillmentLocationsRoute, async (c) => ok(c, await getOrderLocationCover(c.get("db"), c.req.valid("param").id)));
+
 // ─── PUT /:id/fulfillment-location ──────────────────────────────────────────
 
 const setFulfillmentLocationRoute = createRoute({
     operationId: "dashboard.orders.fulfillment_location_set",
     permission: PERMISSIONS.ORDERS_EDIT,
     agent: { revision: "required" },
-    when: "Use when choosing which location an unshipped order's stock leaves from.",
+    when: "Use when choosing which location the unsent units of an order leave from.",
     method: "put",
     path: "/{id}/fulfillment-location",
     tags: ["Admin - Orders"],
-    summary: "Choose the location an unshipped order's stock leaves from",
-    description: "An active location, or null for the store default. Allowed until anything has left: no stock deducted and no ship or pickup fulfilment.",
+    summary: "Choose the location an order's unsent units leave from",
+    description: "An active location, or null for the store default. Allowed while the order is open, also after a part of it was sent: what left stays with the location it left.",
     request: { params: z.object({ id: z.string() }), body: jsonBody(setOrderFulfillmentLocationSchema) },
     responses: {
         200: jsonResponse("Fulfilment location saved", successEnvelope(z.object({
