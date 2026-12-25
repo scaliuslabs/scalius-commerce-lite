@@ -108,7 +108,7 @@ function overviewStatement(ctx: AnalyticsContext, range: AnalyticsRange): SQL {
     ) as sales_groups
     union all
     select * from (
-      select 'zone' as kind, ox.zone_key as k1, ox.zone_label as k2, ${measures}, ${ZEROS}
+      select 'delivery' as kind, ox.zone_key as k1, ox.zone_label as k2, ${measures}, ${ZEROS}
       from ox group by ox.zone_key, ox.zone_label
       union all
       select 'location', ox.location_key, coalesce(il.name, ''), ${measures}, ${ZEROS}
