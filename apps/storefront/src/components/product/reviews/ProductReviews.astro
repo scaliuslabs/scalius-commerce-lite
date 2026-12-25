@@ -36,20 +36,18 @@ import {
 export interface Props {
   product: Product;
   copy: ReviewCopy;
-  /** Base language code for dates ("en", "bn"). */
-  language: string;
   /** The store's name for "Response from …" (Business settings); null says "the store". */
   storeName: string | null;
   /** The review form's words, for the inline "Write a review" form. */
   formCopy: ReviewFormCopy;
 }
 
-const { product, copy, language, storeName, formCopy } = Astro.props;
+const { product, copy, storeName, formCopy } = Astro.props;
 const reviews = readProductReviews(product.reviews);
 const summary = reviews?.summary ?? null;
 const hasReviews = Boolean(summary && summary.count > 0);
 const listMarkup = reviews && hasReviews
-  ? publicReviewListMarkup(reviews.items, { copy, language, storeName })
+  ? publicReviewListMarkup(reviews.items, { copy, storeName })
   : "";
 const sortLabels: Record<(typeof REVIEW_SORTS)[number], string> = {
   recent: copy.reviewsSortRecentText,
@@ -81,7 +79,6 @@ const scriptCopy = JSON.stringify({
     data-product-reviews={hasReviews ? "" : undefined}
     data-product-id={product.id}
     data-product-slug={product.slug}
-    data-review-language={language}
     data-review-store={storeName ?? ""}
     data-review-copy={hasReviews ? scriptCopy : undefined}
     data-review-cursor={reviews?.nextCursor ?? ""}

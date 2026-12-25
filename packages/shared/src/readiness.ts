@@ -156,20 +156,6 @@ export function mergeReadiness(
   return status === "ready" ? { status, issues: [] } : build(status, issues);
 }
 
-/** Parses untrusted JSON (an API response) back into a Readiness. */
-export function normalizeReadiness(value: unknown): Readiness {
-  const source = value && typeof value === "object"
-    ? (value as { status?: unknown; issues?: unknown })
-    : {};
-  const issues = normalizeReadinessIssues(
-    Array.isArray(source.issues) ? (source.issues as ReadinessIssue[]) : [],
-  );
-  const status = isReadinessStatus(source.status)
-    ? source.status
-    : issues.length === 0 ? "ready" : "incomplete";
-  return status === "ready" ? { status, issues: [] } : build(status, issues);
-}
-
 /** Compact "status:code,code" summary for ops logs. Never merchant copy. */
 export function readinessSummary(value: Readiness): string {
   return isReady(value)

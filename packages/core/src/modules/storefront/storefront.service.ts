@@ -1,6 +1,6 @@
 import { collectObjectBindingRequests } from "@scalius/shared/storefront-theme/bindings";
 import { OBJECT_SECTION_RECORDS_MAX, objectTypeId } from "@scalius/shared/plugins/objects";
-import { resourceProductFieldsSql, readResourceProductFields, type BindingResourceSelector } from "./resource-bindings";
+import { resourceProductFieldsSql, resourceProductOwnersSql, readResourceProductFields, type BindingResourceSelector } from "./resource-bindings";
 import type { BindingResource } from "@scalius/shared/storefront-theme/bindings";
 // src/modules/storefront/storefront.service.ts
 // Data query and shaping functions for the storefront API.
@@ -264,7 +264,7 @@ export async function getHomepageData(
       cardFields: string[];
       loadObjects: StorefrontObjectLoader;
       resource?: BindingResource;
-      /** The page's resource, which a read's `{ resource }` filter binds to. */
+      /** The page's resource, which a read's `{ key }` filter names. */
       resourceSelector?: BindingResourceSelector;
       /** The theme's words in the page's language: translate the sections' text settings with it (none at the root). */
       text?: StorefrontThemeText;
@@ -309,7 +309,7 @@ export async function getHomepageData(
     db
       .select({
         value: themeSettings.colors,
-        ...(options.resource ? { bindingResource: resourceProductFieldsSql(options.resource) } : {}),
+        ...(options.resource ? { bindingResource: resourceProductFieldsSql(options.resource), bindingOwners: resourceProductOwnersSql(options.resource) } : {}),
         ...(translation && !options.requests ? { textContext: translationContextSql(translation) } : {}),
       })
       .from(themeSettings)
@@ -320,7 +320,8 @@ export async function getHomepageData(
 
   const collectionResults = batchResults[batchResults.length - 2];
   const themeResults = batchResults[batchResults.length - 1];
-  const resource = readResourceProductFields((themeResults as Array<{ bindingResource?: string }>)[0]?.bindingResource);
+  const shown = (themeResults as Array<{ bindingResource?: string; bindingOwners?: string | null }>)[0];
+  const resource = readResourceProductFields(shown?.bindingResource, shown?.bindingOwners);
   const seo = options.pageSlug || options.template ? null : await seoDocument.fromRows(batchResults[0] as SettingsDocumentRow[]);
   // Unset copy stays null: the storefront titles the homepage with the
   // store name instead of inventing a platform-branded headline.

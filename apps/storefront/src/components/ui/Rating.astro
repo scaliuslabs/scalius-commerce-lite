@@ -6,7 +6,7 @@
 import { pageDigits } from "@/lib/checkout-text";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 
 interface Props {
   /** The average, 0-5. */
@@ -25,8 +25,8 @@ const copy = storefrontCopy(language).rating;
 const reviews = Math.max(0, Math.floor(count));
 const rounded = Math.round(Math.min(Math.max(average, 0), 5) * 10) / 10;
 // In the page's digits ("৪.৫" on a Bangla page).
-const shown = pageDigits(rounded.toFixed(1), language);
-const counted = formatPageNumber(reviews, language);
+const shown = pageDigits(rounded.toFixed(1));
+const counted = formatCount(reviews);
 // The stars' filled share, in tenths of a star.
 const fill = `${Math.round((rounded / 5) * 1000) / 10}%`;
 ---

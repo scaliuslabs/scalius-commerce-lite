@@ -93,8 +93,14 @@ export type CourierParcel = z.infer<typeof courierParcelSchema>;
 export const courierShipmentInputSchema = z.object({
   /** The local shipment id: stable across retries of this booking. */
   idempotencyKey: providerIdempotencyKeySchema,
-  /** The order number the courier records (its "merchant order id" or invoice), unique per booking: a later one of the order adds a code. */
+  /**
+   * This booking's reference, for machines: record it as your merchant order id
+   * or invoice, as it is. It is the order's id, unique per booking (a later one
+   * of the order adds a code), and what `findShipment` asks for and a push echoes.
+   */
   orderId: providerRefSchema,
+  /** The number staff and the buyer call the order by (1001 is read "#1001"): put it where a person reads it, a label or the rider's note. */
+  orderNumber: z.number().int().positive().nullable().optional(),
   recipient: courierRecipientSchema,
   /** Cash the courier collects on delivery, in minor units of `currency` (0 for prepaid). */
   codAmountMinor: providerMinorSchema,
@@ -179,13 +185,6 @@ export const courierCancelInputSchema = z.object({
 }).strict();
 export const courierCancelSchema = z.object({ cancelled: z.boolean(), message: providerMessageSchema }).strict();
 
-export const courierQuoteInputSchema = courierShipmentInputSchema.omit({ idempotencyKey: true, orderId: true, service: true }).strict();
-export const courierQuoteSchema = z.object({
-  amountMinor: providerMinorSchema,
-  currency: providerCurrencySchema,
-  estimatedDays: z.number().int().min(0).max(365).nullable(),
-}).strict();
-
 const HEADER_NAME = /^[a-z0-9!#$%&'*+.^_`|~-]{1,128}$/;
 /** Headers a courier's answer may carry (an integration secret it echoes): never cookies, a redirect or the content type. */
 const REPLY_HEADER = z.string().regex(HEADER_NAME).refine(
@@ -223,7 +222,7 @@ export type CourierWebhookReply = z.infer<typeof courierWebhookReplySchema>;
  * by the shipment, state and time the push reports.
  *
  * - `update`: a new state of the shipment `externalId`. With `orderId` (the
- *   order number the courier echoes), the platform refuses a push whose order
+ *   booking's reference, echoed), the platform refuses a push whose order
  *   differs from the shipment's, and binds the booking id to a shipment of
  *   that order whose booking the courier confirmed by lookup
  *   (`findShipment`) but whose id it never learned.
@@ -259,20 +258,6 @@ export const courierWebhookSchema = z.discriminatedUnion("status", [
   }).strict(),
 ]);
 export type CourierWebhook = z.infer<typeof courierWebhookSchema>;
-
-export const courierCodInputSchema = z.object({
-  externalId: providerRefSchema,
-  /** What the order expected the courier to collect. */
-  expectedMinor: providerMinorSchema,
-  currency: providerCurrencySchema,
-}).strict();
-/** What the courier says it collected and paid out for one parcel. */
-export const courierCodSchema = z.object({
-  collectedMinor: providerMinorSchema,
-  remittedMinor: providerMinorSchema,
-  currency: providerCurrencySchema,
-  status: z.enum(["pending", "collected", "remitted", "disputed"]),
-}).strict();
 
 /** Checkout rates disclose parcel and region facts only, never buyer contact or street data. */
 export const courierRatesInputSchema = z.object({
@@ -311,7 +296,5 @@ export const COURIER_PORT = {
   trackShipment: { input: courierTrackInputSchema, output: courierTrackingSchema },
   findShipment: { input: courierFindInputSchema, output: courierFindSchema },
   cancelShipment: { input: courierCancelInputSchema, output: courierCancelSchema },
-  quote: { input: courierQuoteInputSchema, output: courierQuoteSchema },
   verifyWebhook: { input: providerHttpRequestSchema, output: courierWebhookSchema },
-  reconcileCod: { input: courierCodInputSchema, output: courierCodSchema },
 } as const;

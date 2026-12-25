@@ -3,7 +3,7 @@
 // update), with a test for each, and nothing that costs a store when it does
 // nothing (no checkout function runs on every checkout). `--storefront` adds
 // a storefront section and its test. Copy the patterns in
-// packages/plugin-sdk/README.md for the rest (settings, checkout functions, cron, webhooks).
+// packages/plugin-sdk/docs/apps.md for the rest (settings, checkout functions, cron, webhooks).
 // `--product-block` and `--theme` write a starter instead (scripts/plugin-scaffold).
 
 import { readFileSync } from "node:fs";

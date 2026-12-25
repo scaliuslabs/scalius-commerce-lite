@@ -47,6 +47,7 @@ import { resolveStorefrontSettings, type StorefrontExtension } from "@scalius/sh
 import type { PluginSettingsSchema } from "@scalius/shared/plugins/settings-schema";
 import { parsePluginSurfaceKey } from "@scalius/shared/plugins/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@scalius/shared/media-variants";
+import { resolveMediaUrl } from "../media-url";
 import type {
   CategoryNavigationNode,
   FooterMenu,
@@ -151,10 +152,12 @@ export function headerMarket(input: {
 
 /** An image from the media library: its URL, renditions and size. */
 export function storefrontImageOf(asset: { url: string; alt?: string | null; width?: number | null; height?: number | null } | null | undefined): StorefrontImage | null {
-  if (!asset?.url) return null;
-  const srcset = mediaImageSrcSet(asset.url) || null;
+  // The store's own sections and its apps name one photo by one address.
+  const url = resolveMediaUrl(asset?.url);
+  if (!asset || !url) return null;
+  const srcset = mediaImageSrcSet(url) || null;
   return {
-    url: srcset ? mediaImageUrl(asset.url, 1200) || asset.url : asset.url,
+    url: srcset ? mediaImageUrl(url, 1200) || url : url,
     srcset,
     width: asset.width ?? null,
     height: asset.height ?? null,

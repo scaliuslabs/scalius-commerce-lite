@@ -57,9 +57,3 @@ export function storefrontThemeAssetIssues(theme: StorefrontThemeAssetHolder, th
     message: `${ref.app}/${ref.file}: a theme names only its own app's files${themeApp ? ` (${themeApp})` : ""}.`,
   }]);
 }
-
-/** The one app an app template's files come from (null when it names none or several: then every file is refused). */
-export function storefrontTemplateAssetApp(theme: StorefrontThemeAssetHolder): string | null {
-  const apps = new Set(storefrontThemeAssetRefs(theme).map(([, ref]) => ref.app));
-  return apps.size === 1 ? [...apps][0]! : null;
-}

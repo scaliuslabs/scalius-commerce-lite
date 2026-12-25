@@ -54,7 +54,6 @@ export function setupProductReviews(): void {
 
   const render = {
     copy,
-    language: root.dataset.reviewLanguage || "en",
     storeName: root.dataset.reviewStore || null,
   };
   let view: ReviewListView = { sort: "recent", rating: null };

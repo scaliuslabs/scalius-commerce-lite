@@ -35,7 +35,7 @@ import { pageLocale, signInApps } from "@/lib/app-services";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
 import { signInCopy } from "@/lib/sign-in-copy";
 import { pagePhoneCountry, phoneCountryChoices, phoneCountryOption, phoneCountryWords, visitorCountry } from "@/lib/phone-countries";
-import { formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
+import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 
 export interface AuthModalPrefill {
   name?: string;
@@ -163,14 +163,14 @@ export default function AuthModal() {
   const ui = useMemo(() => resolveCustomerAuthUi(settings.identity, channel), [settings.identity, channel]);
   const language = pageLanguage();
   const copy = signInCopy(language);
-  const digits = (value: number) => formatPageNumber(value, language);
+  const digits = (value: number) => formatCount(value);
   /** A number typed without its country code is one of the page's one country, else of the one chosen. */
   const pageCountry = pagePhoneCountry();
   const phoneReading: PhoneReading = { country: pageCountry ?? (phoneCountry || null), accepted: settings.phonePolicy };
   const phonePlaceholder = pageCountry === "BD" ? "01XXXXXXXXX" : undefined;
   /** A valid example number for the phone check's message in Bangladesh, in the page's digits. */
   const phoneExample = "01712345678".replace(/\d/g, (digit) => digits(Number(digit)));
-  const wait = (seconds: number) => pageWait(seconds, language);
+  const wait = (seconds: number) => pageWait(seconds);
   const isEmail = ui.requestMethod === "email";
   const locked = refusedCodes >= CODE_MAX_ATTEMPTS;
 

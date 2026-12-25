@@ -146,7 +146,7 @@ function writableByGenerator(table: string): boolean {
 }
 
 /** The cache's own clock tables: never mutated (they are the instrument, not the subject). */
-const MACHINERY_TABLES: ReadonlySet<string> = new Set(["cache_clock", "cache_dep", "cache_generation"]);
+const MACHINERY_TABLES: ReadonlySet<string> = new Set(["cache_clock", "cache_dep"]);
 
 export class RowMutator {
   private counter = 0;

@@ -85,8 +85,3 @@ export function formatGiftCardCode(code: string): string {
   const canonical = canonicalOrThrow(code);
   return canonical.match(/.{4}/g)!.join("-");
 }
-
-/** The last four symbols (`gift_cards.code_last4`), the only part staff and logs see. */
-export function giftCardCodeLast4(code: string): string {
-  return canonicalOrThrow(code).slice(-4);
-}

@@ -15,7 +15,7 @@ import { formatAccountDate } from "@/lib/account-format";
 import { rateLimitedText } from "@/lib/buyer-api-errors";
 import { readRetryAt, setRetryAt } from "@/lib/rate-limit-wait";
 import { storefrontLanguage } from "@/lib/storefront-language";
-import { formatCount, formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
+import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 
 const DOWNLOAD_COPY_EN = {
   pageTitle: "Downloads",
@@ -469,14 +469,14 @@ export function formatFileSize(bytes: number | null | undefined): string {
   if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) return "";
   const language = pageLanguage();
   const units = downloadCopy(language).sizeUnits;
-  if (bytes < 1024) return `${formatPageNumber(Math.round(bytes), language)} ${units[0]}`;
+  if (bytes < 1024) return `${formatCount(Math.round(bytes))} ${units[0]}`;
   let value = bytes / 1024;
   let unit = 1;
   while (value >= 1024 && unit < units.length - 1) {
     value /= 1024;
     unit += 1;
   }
-  return `${formatPageNumber(value >= 10 ? Math.round(value) : Math.round(value * 10) / 10, language)} ${units[unit]}`;
+  return `${formatCount(value >= 10 ? Math.round(value) : Math.round(value * 10) / 10)} ${units[unit]}`;
 }
 
 // ---------------------------------------------------------------------------

@@ -208,7 +208,7 @@ const dashboardActivityRoute = createRoute({
     path: "/activity",
     tags: ["Admin - Dashboard"],
     summary: "Get dashboard daily activity chart data",
-    description: "Answer daily or today's sales, revenue, order-count, and new-customer questions. Request days=1 for a minimal current-day result; the dashboard defaults to 90 days. Revenue is null unless the caller may view sales numbers; order counts are null unless the caller may view orders.",
+    description: "Answer daily or today's sales, revenue, order-count, and new-customer questions. Request days=1 for today alone, which reads the least; without it the answer covers 90 days. Revenue is null unless the caller may view sales numbers; order counts are null unless the caller may view orders.",
     operationId: "dashboard.home.activity",
     permission: PERMISSIONS.DASHBOARD_VIEW,
     agent: { limits: { request: 16_384, response: 32_768 } },

@@ -499,30 +499,6 @@ export async function getCategorySection(
 }
 
 /**
- * Returns a single category by slug (public storefront).
- */
-export async function getCategoryBySlug(db: Database, slug: string) {
-    return db
-        .select({
-            id: categories.id,
-            name: categories.name,
-            slug: categories.slug,
-            description: categories.description,
-            content: categories.content,
-            imageUrl: categories.imageUrl,
-            metaTitle: categories.metaTitle,
-            metaDescription: categories.metaDescription,
-            canonicalPath: categories.canonicalPath,
-            noIndex: categories.noIndex,
-            excludeFromSitemap: categories.excludeFromSitemap,
-            createdAt: sql<number>`CAST(${categories.createdAt} AS INTEGER)`,
-        })
-        .from(categories)
-        .where(and(eq(categories.slug, slug), isNull(categories.deletedAt)))
-        .get();
-}
-
-/**
  * Returns a single category by ID.
  */
 export async function getCategoryById(db: Database, id: string) {

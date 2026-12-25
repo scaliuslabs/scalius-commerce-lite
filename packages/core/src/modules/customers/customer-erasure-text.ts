@@ -17,7 +17,6 @@ import {
   customFieldValues,
   deliveryShipments,
   giftCards,
-  marketingRunRecipients,
   notificationDeliveryReceipts,
   notificationOutbox,
   orderAmendments,
@@ -203,7 +202,7 @@ export function scrubStorefrontCarts(db: Database, scope: Pick<ErasureTextScope,
   )) as unknown as SQLiteBatchItem;
 }
 
-/** Run after the orders are erased: an order line's entries change only once its order names nobody (0270_erasure_clears_line_words). */
+/** Run after the orders are erased: an order line's entries change only once its order names nobody (0272_erasure_clears_line_words). */
 export function scrubOrderText(db: Database, scope: ErasureTextScope): SQLiteBatchItem[] {
   const { inIds, orderIdSet, inTheirConversations } = scope;
   const now = sql`unixepoch()`;
@@ -253,7 +252,6 @@ export function scrubOrderText(db: Database, scope: ErasureTextScope): SQLiteBat
     // A cart shared with staff is withdrawn, as the buyer can do themselves.
     db.update(conversationCartShares).set({ linesJson: "[]", withdrawnAt: now, version: sql`${conversationCartShares.version} + 1` })
       .where(and(inTheirConversations(conversationCartShares.conversationId), ne(conversationCartShares.linesJson, "[]"))),
-    db.delete(marketingRunRecipients).where(inIds(marketingRunRecipients.customerId)),
     db.delete(customerTagLinks).where(inIds(customerTagLinks.customerId)),
     db.delete(customFieldValues).where(and(
       eq(customFieldValues.ownerType, "order"), orderIdSet(customFieldValues.ownerId),

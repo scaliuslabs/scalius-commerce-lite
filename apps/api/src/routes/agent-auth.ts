@@ -1,3 +1,4 @@
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { randomString } from "@scalius/shared/random";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../openapi/route";
@@ -43,10 +44,7 @@ function requireEncryptionKey(env: Env): string {
 }
 
 function randomBase64Url(bytes: number): string {
-  const value = crypto.getRandomValues(new Uint8Array(bytes));
-  let binary = "";
-  for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+  return bytesToBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
 function randomUserCode(): string {

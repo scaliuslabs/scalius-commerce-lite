@@ -661,6 +661,8 @@ export async function listOrders(db: Database, options: {
     endDate?: Date;
     /** An app column filter (plugins/list-columns.ts): an indexed match on the app's records. */
     appCondition?: SQL;
+    /** False for the pages of an export: the matches are not counted, and `pagination` says nothing. */
+    counts?: boolean;
 }) {
     const {
         status,
@@ -808,15 +810,17 @@ export async function listOrders(db: Database, options: {
     // "51-100 of 1,000+" instead of only a total.
     const countProbe = (where: SQL | undefined) =>
         cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(orders).where(where).$dynamic());
-    const positionWhere = plan.positionWhere(whereClause);
-    const statements: unknown[] = [countProbe(whereClause), dataQuery];
-    if (positionWhere) statements.push(countProbe(positionWhere));
+    const statements: unknown[] = [dataQuery];
+    if (options.counts !== false) {
+        statements.push(countProbe(whereClause));
+        const positionWhere = plan.positionWhere(whereClause);
+        if (positionWhere) statements.push(countProbe(positionWhere));
+    }
 
     // Batch counts + data in a single round-trip
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
     const batchResult = await db.batch(statements as any) as any;
-    const countArr = batchResult[0] as { count: number }[];
-    const fetched = batchResult[1] as ({
+    const fetched = batchResult[0] as ({
         id: string; customerName: string; customerPhone: string | null; customerEmail: string | null;
         customerId: string | null;
         currencyDecimalPlaces: number; totalAmountMinor: number; shippingAmountMinor: number;
@@ -992,7 +996,7 @@ export async function listOrders(db: Database, options: {
 
     return {
         orders: formattedResults,
-        pagination: cappedPagination(countArr[0]?.count ?? 0, pageStart, limit),
+        pagination: cappedPagination(batchResult[1]?.[0]?.count ?? 0, pageStart, limit),
         pageInfo,
     };
 }

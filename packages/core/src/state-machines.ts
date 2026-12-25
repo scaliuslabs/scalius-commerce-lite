@@ -121,8 +121,6 @@ export const IMPLICIT: Readonly<Record<StateColumn, string>> = {
     "plugin_installations.status": "installed, active, disabled, failed; 8 writers with three kinds of guard",
     "webhook_subscriptions.status": "active, disabled with a reason",
     "conversation_channel_messages.status": "receipts move by conversations/channels.ts RECEIPT_FROM",
-    "marketing_runs.status": "declared with checks, never read or written",
-    "marketing_run_recipients.status": "declared with checks, never read or written",
     // Identity and access
     "agent_artifact_handles.status": "active to consumed, expired or failed; guarded writes",
     "agent_browser_handoffs.status": "active to consumed or expired; also carries approvals",

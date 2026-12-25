@@ -1484,18 +1484,6 @@ export function normalizePostgresResultRows(
   }));
 }
 
-export function normalizePostgresResultObjects(
-  rows: readonly (readonly unknown[])[],
-  fields: readonly { name: string; dataTypeID: number }[],
-): Record<string, unknown>[] {
-  const normalized = normalizePostgresResultRows(rows, fields);
-  return normalized.map((row) => Object.fromEntries(row.map((value, index) => {
-    const name = fields[index]?.name;
-    if (!name) throw new Error("PostgreSQL result field is missing its name.");
-    return [name, value];
-  })));
-}
-
 /**
  * SQLite's `json_array_length` and `json_each` on any JSON shape: a missing
  * path is NULL (`json_array_length`) or no rows (`json_each`), anything but

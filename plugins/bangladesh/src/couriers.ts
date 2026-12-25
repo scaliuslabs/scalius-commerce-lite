@@ -258,6 +258,11 @@ export function connectionTestFailure(courier: string, credentials: string, fail
 /** A courier answered a setup call successfully but not in the shape its API documents. */
 class UnexpectedAnswer extends Error {}
 
+/** The note the rider reads, led by the number the buyer knows the order by: the courier's own order field holds the reference it is looked up by. */
+function riderNote(input: CourierShipmentInput): string | undefined {
+  return [input.orderNumber ? `Order #${input.orderNumber}` : null, input.note].filter(Boolean).join(". ") || undefined;
+}
+
 /** Pathao quotes its fee in taka: minor units, or null when it is not a usable amount. */
 function feeMinor(fee: unknown, decimalPlaces: number): number | null {
   if (typeof fee !== "number" || !Number.isFinite(fee) || fee < 0) return null;
@@ -399,7 +404,7 @@ const pathao = defineCourierProvider({
           recipient_area: ids.area ? Number(ids.area) : null,
           delivery_type: deliveryType,
           item_type: itemType,
-          special_instruction: input.note || undefined,
+          special_instruction: riderNote(input),
           item_quantity: input.itemCount || 1,
           item_weight: weight,
           item_description: input.itemDescription || undefined,
@@ -579,7 +584,7 @@ const steadfast = defineCourierProvider({
           recipient_phone: toLocalPhone(recipient.phone),
           recipient_address: [recipient.line1, recipient.line2, recipient.placeNames.area, recipient.placeNames.zone, recipient.placeNames.city].filter(Boolean).join(", "),
           cod_amount: codMajor(input),
-          note: input.note || undefined,
+          note: riderNote(input),
         }),
       };
     } catch {

@@ -9,7 +9,7 @@
 // No script: `<details>` opens with the keyboard and a screen reader.
 import type { StorefrontKit } from "@scalius/shared/plugins/storefront-protocol";
 import { STOREFRONT_KIT_DELIVERY_KINDS } from "@scalius/shared/plugins/storefront-protocol";
-import { formatNumber } from "@scalius/shared/locale-format";
+import { formatCount } from "@/lib/store-time-zone";
 import type { CatalogCopy } from "@/lib/catalog-copy";
 
 interface Props {
@@ -38,7 +38,7 @@ const deliveryWords = (kind: string) =>
 {count > 0 && (
   <details class:list={["group kit-contents rounded-lg border border-border bg-card", className]} data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
     <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden" data-kit-part="summary">
-      <span>{words.included(formatNumber(count, language), count === 1)}</span>
+      <span>{words.included(formatCount(count), count === 1)}</span>
       <svg class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
     </summary>
     <ul class="divide-y divide-border border-t border-border" data-kit-part="items">
@@ -68,7 +68,7 @@ const deliveryWords = (kind: string) =>
                 : <span class="font-medium text-foreground" data-kit-part="title">{item.title}</span>}
               {facts && <p class="text-muted-foreground" data-kit-part="options">{facts}</p>}
               <p class="flex flex-wrap gap-x-3 text-muted-foreground">
-                <span data-kit-part="quantity">{words.quantity(formatNumber(item.quantity, language))}</span>
+                <span data-kit-part="quantity">{words.quantity(formatCount(item.quantity))}</span>
                 {delivery && <span data-kit-part="delivery">{delivery}</span>}
               </p>
             </div>
@@ -77,15 +77,15 @@ const deliveryWords = (kind: string) =>
       })}
     </ul>
     {kit.unavailableItems > 0 && (
-      <p class="border-t border-border px-3 py-2 text-sm text-muted-foreground" data-kit-part="unavailable">{words.unavailable(formatNumber(kit.unavailableItems, language), kit.unavailableItems === 1)}</p>
+      <p class="border-t border-border px-3 py-2 text-sm text-muted-foreground" data-kit-part="unavailable">{words.unavailable(formatCount(kit.unavailableItems), kit.unavailableItems === 1)}</p>
     )}
     {unlisted > 0 && moreUrl && (
-      <p class="border-t border-border px-3 py-2 text-sm"><a href={moreUrl} class="font-medium text-primary underline underline-offset-2" data-kit-part="more">{words.seeAll(formatNumber(count, language))}</a></p>
+      <p class="border-t border-border px-3 py-2 text-sm"><a href={moreUrl} class="font-medium text-primary underline underline-offset-2" data-kit-part="more">{words.seeAll(formatCount(count))}</a></p>
     )}
     {kit.saving.amountMinor > 0 && (
       <p class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-sm" data-kit-part="saving">
         <span class="text-muted-foreground">{words.worth(kit.compareAt.formatted)}</span>
-        <span class="font-semibold text-primary-ink">{words.save(kit.saving.formatted, formatNumber(kit.savingPercent, language))}</span>
+        <span class="font-semibold text-primary-ink">{words.save(kit.saving.formatted, formatCount(kit.savingPercent))}</span>
       </p>
     )}
   </details>

@@ -605,6 +605,7 @@ export async function createShipment(
   const input: CourierShipmentInput = {
     idempotencyKey: shipmentId,
     orderId: reference,
+    orderNumber: order.orderNumber,
     recipient,
     // The rider collects what is due only where the store can record it as cash:
     // never on an invoice, nor on an order paid online (its buyer may hold a payment link).
