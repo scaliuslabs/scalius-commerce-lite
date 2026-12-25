@@ -61,6 +61,14 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-tax-region` | 4 | 8 | 5 | 13 | 1 | - |
 | `admin-tax-products` | 3 | 3 | 0 | 52 | 0 | - |
 | `admin-tax-product` | 5 | 16 | 10 | 12 | 2 | - |
+| `admin-shipping-open` | 6 | 13 | 0 | 47 | 5 | - |
+| `admin-shipping-zone-save` | 6 | 23 | 35 | 13 | 0 | - |
+| `admin-shipping-zone-create` | 7 | 18 | 17 | 7 | 0 | - |
+| `admin-shipping-zone-delete` | 4 | 6 | 30 | 4 | 0 | - |
+| `admin-shipping-pickup-save` | 6 | 15 | 11 | 9 | 0 | - |
+| `admin-shipping-profile-save` | 5 | 13 | 15 | 9 | 0 | - |
+| `admin-shipping-profile-create` | 7 | 12 | 12 | 12 | 1 | - |
+| `admin-shipping-profile-delete` | 5 | 7 | 10 | 4 | 0 | - |
 | `admin-suppliers-list` | 2 | 3 | 0 | 3 | 0 | - |
 | `admin-supplier-save` | 4 | 4 | 1 | 4 | 0 | - |
 | `admin-supplier-create` | 6 | 6 | 3 | 4 | 0 | - |

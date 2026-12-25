@@ -110,7 +110,7 @@ export async function startBangladeshStore({
 
   // 3. The starting delivery charges, on a store without zones only.
   const zonesOf = async () => (await admin("GET", SHIPPING_ZONES)).data?.zones ?? [];
-  const rateLines = (zones) => zones.flatMap((zone) => (zone.rates ?? []).filter((rate) => rate.isActive).map((rate) => `${rate.name} ${rate.fee}`));
+  const rateLines = (zones) => zones.flatMap((zone) => (zone.rates ?? []).filter((rate) => rate.isActive).map((rate) => `${rate.name} ${rate.feeMinor / 100}`));
   const existing = await zonesOf();
   if (existing.length > 0) {
     log(`  Delivery charges: kept the store's own (${rateLines(existing).join(", ") || "none on"})`);

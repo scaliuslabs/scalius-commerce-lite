@@ -11,7 +11,7 @@
  * with the default profile's. The pricing rule itself is
  * `priceDeliveryOption` (profile-pricing.ts).
  */
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
@@ -23,12 +23,11 @@ import {
     shippingProfileRates,
     shippingProfiles,
 } from "@scalius/database/schema";
-import { fromMinor, isIncrementMultipleMinor, priceIncrementMessage, toMinor } from "@scalius/shared/money";
-import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { SettingsRevisionConflictError } from "../../settings-store";
+import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import type { StoreCurrency } from "../settings";
 import { leftOutLimit, leftOutLimitMessage } from "../../utils/list-limits";
-import { MAX_DELIVERY_AMOUNT } from "./zones";
+import { filterNull, inJsonArray } from "../../utils/in-json-array";
+import { checkDeliveryAmount, throwIssues, type Issue } from "./zones";
 
 type Statement = BatchItem<"sqlite">;
 
@@ -42,23 +41,12 @@ const RATE_CHUNK = 10;
 const now = sql`(cast(strftime('%s','now') as int))`;
 const PROFILE_REVISION_GUARD = "SHIPPING_PROFILE_REVISION_GUARD";
 
-export interface ShippingProfileRateView {
-    id: string;
-    /** The delivery option (a zone's rate, or local pickup) the rate prices for this profile. */
-    methodId: string;
-    fee: number;
-    minWeightGrams: number | null;
-    maxWeightGrams: number | null;
-    minSubtotal: number | null;
-    maxSubtotal: number | null;
-    freeOver: number | null;
-}
-
+/** A profile as every caller reads it; amounts are minor units of the store currency. */
 export interface ShippingProfileView {
     id: string;
     name: string;
     isDefault: boolean;
-    freeDelivery: boolean;
+    freeShipping: boolean;
     defaultWeightGrams: number | null;
     revision: number;
     /**
@@ -68,7 +56,16 @@ export interface ShippingProfileView {
     productCount: number;
     /** Of those, products with a physical SKU without a weight (they weigh the default weight, else 0 g). */
     unweighedProductCount: number;
-    rates: ShippingProfileRateView[];
+    rates: Array<{
+        /** The delivery option (a zone's rate, or local pickup) the rate prices for this profile. */
+        shippingRateId: string;
+        feeMinor: number;
+        minWeightGrams: number | null;
+        maxWeightGrams: number | null;
+        minSubtotalMinor: number | null;
+        maxSubtotalMinor: number | null;
+        freeOverMinor: number | null;
+    }>;
 }
 
 /** A live physical SKU of the product the outer statement reads (`extra`: more conditions). */
@@ -76,14 +73,17 @@ function shippedSkus(extra: ReturnType<typeof sql>) {
     return sql`SELECT 1 FROM ${productVariants} WHERE ${productVariants.productId} = ${products.id} AND ${productVariants.deletedAt} IS NULL AND ${productVariants.fulfillmentKind} = 'physical' ${extra}`;
 }
 
-export async function listShippingProfiles(db: Database, decimalPlaces: number): Promise<ShippingProfileView[]> {
+/** What `presentProfiles` is made of, for one batch: a write ends its own with these and answers the profile as it now is. */
+function profileReads(db: Database, only?: string) {
     // Inlined, so the selected and grouped expressions are the same text on every provider.
     const profileOf = sql<string>`coalesce(${products.shippingProfileId}, ${sql.raw(`'${DEFAULT_SHIPPING_PROFILE_ID}'`)})`;
-    const [profiles, rates, counts] = await Promise.all([
-        db.select().from(shippingProfiles).orderBy(sql`${shippingProfiles.id} <> ${DEFAULT_SHIPPING_PROFILE_ID}`, asc(shippingProfiles.createdAt), asc(shippingProfiles.id)),
-        db.select().from(shippingProfileRates)
+    const inProfile = only === undefined ? undefined
+        : only === DEFAULT_SHIPPING_PROFILE_ID ? isNull(products.shippingProfileId) : eq(products.shippingProfileId, only);
+    return [
+        db.select().from(shippingProfiles).where(only === undefined ? undefined : eq(shippingProfiles.id, only)).orderBy(sql`${shippingProfiles.id} <> ${DEFAULT_SHIPPING_PROFILE_ID}`, asc(shippingProfiles.createdAt), asc(shippingProfiles.id)),
+        db.select(getTableColumns(shippingProfileRates)).from(shippingProfileRates)
             .innerJoin(shippingMethods, eq(shippingMethods.id, shippingProfileRates.methodId))
-            .where(isNull(shippingMethods.deletedAt))
+            .where(and(isNull(shippingMethods.deletedAt), only === undefined ? undefined : eq(shippingProfileRates.profileId, only)))
             .orderBy(asc(shippingProfileRates.sortOrder), asc(shippingProfileRates.id)),
         db.select({
             profileId: profileOf,
@@ -91,72 +91,67 @@ export async function listShippingProfiles(db: Database, decimalPlaces: number):
             unweighed: sql<number>`sum(CASE WHEN EXISTS (${shippedSkus(sql`AND ${productVariants.weight} IS NULL`)}) THEN 1 ELSE 0 END)`,
         })
             .from(products)
-            .where(and(isNull(products.deletedAt), eq(products.isGiftCard, false), sql`EXISTS (${shippedSkus(sql``)})`))
+            .where(and(inProfile, isNull(products.deletedAt), eq(products.isGiftCard, false), sql`EXISTS (${shippedSkus(sql``)})`))
             .groupBy(profileOf),
-    ]);
-    const money = (minor: number | null) => (minor === null ? null : fromMinor(minor, decimalPlaces));
-    return profiles.map((profile) => ({
-        id: profile.id,
-        name: profile.name,
-        isDefault: profile.id === DEFAULT_SHIPPING_PROFILE_ID,
-        freeDelivery: profile.freeDelivery,
-        defaultWeightGrams: profile.defaultWeightGrams ?? null,
-        revision: profile.revision,
-        productCount: Number(counts.find((row) => row.profileId === profile.id)?.count ?? 0),
-        unweighedProductCount: Number(counts.find((row) => row.profileId === profile.id)?.unweighed ?? 0),
-        rates: rates
-            .filter((row) => row.shipping_profile_rates.profileId === profile.id)
-            .map(({ shipping_profile_rates: rate }) => ({
-                id: rate.id,
-                methodId: rate.methodId,
-                fee: fromMinor(rate.feeMinor, decimalPlaces),
-                minWeightGrams: rate.minWeightGrams ?? null,
-                maxWeightGrams: rate.maxWeightGrams ?? null,
-                minSubtotal: money(rate.minSubtotalMinor ?? null),
-                maxSubtotal: money(rate.maxSubtotalMinor ?? null),
-                freeOver: money(rate.freeOverMinor ?? null),
+    ] as const;
+}
+const runProfileReads = (db: Database, only?: string) => db.batch([...profileReads(db, only)]);
+type ProfileRows = Awaited<ReturnType<typeof runProfileReads>>;
+
+function presentProfiles([profiles, rates, counts]: ProfileRows): ShippingProfileView[] {
+    return profiles.map((profile) => {
+        const count = counts.find((row) => row.profileId === profile.id);
+        return {
+            id: profile.id,
+            name: profile.name,
+            isDefault: profile.id === DEFAULT_SHIPPING_PROFILE_ID,
+            freeShipping: profile.freeDelivery,
+            defaultWeightGrams: profile.defaultWeightGrams,
+            revision: profile.revision,
+            productCount: Number(count?.count ?? 0),
+            unweighedProductCount: Number(count?.unweighed ?? 0),
+            rates: rates.filter((rate) => rate.profileId === profile.id).map((rate) => ({
+                shippingRateId: rate.methodId,
+                feeMinor: rate.feeMinor,
+                minWeightGrams: rate.minWeightGrams,
+                maxWeightGrams: rate.maxWeightGrams,
+                minSubtotalMinor: rate.minSubtotalMinor,
+                maxSubtotalMinor: rate.maxSubtotalMinor,
+                freeOverMinor: rate.freeOverMinor,
             })),
-    }));
+        };
+    });
 }
 
-/** A profile rate as the dashboard sends it; amounts are decimal major units. */
+/** The profile a write batch that ended with `profileReads` left. */
+const writtenProfile = (results: unknown): ShippingProfileView => presentProfiles((results as unknown[]).slice(-3) as unknown as ProfileRows)[0]!;
+
+/** Every profile, the default first; or only the one asked for (none when it is gone). One read. */
+export async function listShippingProfiles(db: Database, only?: string): Promise<ShippingProfileView[]> {
+    return presentProfiles(await runProfileReads(db, only));
+}
+
+export async function getShippingProfile(db: Database, id: string): Promise<ShippingProfileView> {
+    const [profile] = await listShippingProfiles(db, id);
+    if (!profile) throw new NotFoundError("Shipping profile not found");
+    return profile;
+}
+
+/** A profile's rate as a caller sends it; amounts are minor units of the store currency. */
 export interface ShippingProfileRateInput {
-    methodId: string;
-    fee: number;
+    shippingRateId: string;
+    feeMinor: number;
     minWeightGrams?: number | null;
     maxWeightGrams?: number | null;
-    minSubtotal?: number | null;
-    maxSubtotal?: number | null;
-    freeOver?: number | null;
+    minSubtotalMinor?: number | null;
+    maxSubtotalMinor?: number | null;
+    freeOverMinor?: number | null;
 }
 
 export interface ShippingProfileInput {
     name: string;
     defaultWeightGrams?: number | null;
     rates?: ShippingProfileRateInput[];
-}
-
-interface Issue {
-    path: Array<string | number>;
-    message: string;
-}
-
-function throwIssues(issues: readonly Issue[]): void {
-    if (issues.length > 0) throw new ValidationError(issues[0]!.message, { issues });
-}
-
-function amountToMinor(value: number, currency: StoreCurrency, path: Issue["path"], issues: Issue[]): number {
-    if (!Number.isFinite(value) || value < 0 || value > MAX_DELIVERY_AMOUNT) {
-        issues.push({ path, message: "Enter an amount from 0 to 1,00,000." });
-        return 0;
-    }
-    const minor = toMinor(value, currency.decimalPlaces);
-    if (fromMinor(minor, currency.decimalPlaces) !== value) {
-        issues.push({ path, message: `Use up to ${currency.decimalPlaces} decimal places.` });
-    } else if (!isIncrementMultipleMinor(minor, currency.priceIncrementMinor)) {
-        issues.push({ path, message: priceIncrementMessage(currency.code, currency.priceIncrementMinor) });
-    }
-    return minor;
 }
 
 function gramsOf(value: number | null | undefined, path: Issue["path"], issues: Issue[]): number | null {
@@ -179,43 +174,36 @@ function parseRates(rates: readonly ShippingProfileRateInput[], currency: StoreC
     if (rates.length > MAX_PROFILE_RATES) issues.push({ path: ["rates"], message: `Use ${MAX_PROFILE_RATES} rates or fewer.` });
     return rates.map((rate, index) => {
         const path = (field: string) => ["rates", index, field];
-        const minSubtotal = rate.minSubtotal ?? null;
-        const maxSubtotal = rate.maxSubtotal ?? null;
-        const freeOver = rate.freeOver ?? null;
+        const amount = (field: "minSubtotalMinor" | "maxSubtotalMinor" | "freeOverMinor") => rate[field] == null ? null : checkDeliveryAmount(rate[field], currency, path(field), issues);
         const parsed = {
-            methodId: rate.methodId.trim(),
-            feeMinor: amountToMinor(rate.fee, currency, path("fee"), issues),
+            methodId: rate.shippingRateId.trim(),
+            feeMinor: checkDeliveryAmount(rate.feeMinor, currency, path("feeMinor"), issues),
             minWeightGrams: gramsOf(rate.minWeightGrams, path("minWeightGrams"), issues),
             maxWeightGrams: gramsOf(rate.maxWeightGrams, path("maxWeightGrams"), issues),
-            minSubtotalMinor: minSubtotal === null ? null : amountToMinor(minSubtotal, currency, path("minSubtotal"), issues),
-            maxSubtotalMinor: maxSubtotal === null ? null : amountToMinor(maxSubtotal, currency, path("maxSubtotal"), issues),
-            freeOverMinor: freeOver === null ? null : amountToMinor(freeOver, currency, path("freeOver"), issues),
+            minSubtotalMinor: amount("minSubtotalMinor"),
+            maxSubtotalMinor: amount("maxSubtotalMinor"),
+            freeOverMinor: amount("freeOverMinor"),
         };
         if (parsed.minWeightGrams !== null && parsed.maxWeightGrams !== null && parsed.minWeightGrams > parsed.maxWeightGrams) {
             issues.push({ path: path("maxWeightGrams"), message: "Make the heaviest weight at least the lightest." });
         }
         if (parsed.minSubtotalMinor !== null && parsed.maxSubtotalMinor !== null && parsed.minSubtotalMinor > parsed.maxSubtotalMinor) {
-            issues.push({ path: path("maxSubtotal"), message: "Make the highest order value at least the lowest." });
+            issues.push({ path: path("maxSubtotalMinor"), message: "Make the highest order value at least the lowest." });
         }
         return parsed;
     });
 }
 
+/** The delivery options these rates name that are live. */
+const selectLiveMethods = (db: Database, rates: readonly ShippingProfileRateInput[]) => db.select({ id: shippingMethods.id }).from(shippingMethods)
+    .where(and(inJsonArray(shippingMethods.id, [...new Set(rates.map((rate) => rate.shippingRateId.trim()))]), filterNull(shippingMethods.deletedAt)));
+
 /** Every rate names a live delivery option. */
-async function assertLiveMethods(db: Database, methodIds: readonly string[]): Promise<void> {
-    const unique = [...new Set(methodIds)];
-    if (unique.length === 0) return;
-    const live = new Set<string>();
-    for (let start = 0; start < unique.length; start += 90) {
-        const rows = await db.select({ id: shippingMethods.id }).from(shippingMethods)
-            .where(and(inArray(shippingMethods.id, unique.slice(start, start + 90)), isNull(shippingMethods.deletedAt)));
-        for (const row of rows) live.add(row.id);
-    }
-    const index = methodIds.findIndex((id) => !live.has(id));
-    if (index >= 0) {
-        const message = "That delivery option no longer exists. Reload and choose again.";
-        throw new ValidationError(message, { issues: [{ path: ["rates", index, "methodId"], message }] });
-    }
+function assertLiveMethods(rates: readonly { methodId: string }[], live: ReadonlyArray<{ id: string }>): void {
+    const index = rates.findIndex((rate) => !live.some((method) => method.id === rate.methodId));
+    if (index < 0) return;
+    const message = "That delivery option no longer exists. Reload and choose again.";
+    throw new ValidationError(message, { issues: [{ path: ["rates", index, "shippingRateId"], message }] });
 }
 
 function rethrowNameConflict(error: unknown): never {
@@ -239,66 +227,75 @@ function rateInsertStatements(db: Database, profileId: string, rates: ReturnType
     return statements;
 }
 
-/** Creates a profile; `freeDelivery` is fixed for its life (a free profile takes no rates). */
+/** Creates a profile; `freeShipping` is fixed for its life (a free profile takes no rates). */
 export async function createShippingProfile(
     db: Database,
-    input: ShippingProfileInput & { freeDelivery?: boolean },
+    input: ShippingProfileInput & { freeShipping?: boolean },
     currency: StoreCurrency,
-): Promise<{ id: string; revision: number }> {
+): Promise<ShippingProfileView> {
     const issues: Issue[] = [];
     const name = parseName(input.name, issues);
     const defaultWeightGrams = gramsOf(input.defaultWeightGrams, ["defaultWeightGrams"], issues);
     const rates = parseRates(input.rates ?? [], currency, issues);
-    if (input.freeDelivery && rates.length > 0) issues.push({ path: ["rates"], message: "A free delivery profile has no rates: its products ship free." });
+    if (input.freeShipping && rates.length > 0) issues.push({ path: ["rates"], message: "A free delivery profile has no rates: its products ship free." });
     throwIssues(issues);
-    const [{ count }] = await db.select({ count: sql<number>`count(*)` }).from(shippingProfiles) as [{ count: number }];
-    if (Number(count) >= MAX_SHIPPING_PROFILES) throw new ValidationError(`A store can have ${MAX_SHIPPING_PROFILES} shipping profiles.`);
-    await assertLiveMethods(db, rates.map((rate) => rate.methodId));
+    const [[total], live] = await db.batch([db.select({ count: sql<number>`count(*)` }).from(shippingProfiles), selectLiveMethods(db, input.rates ?? [])]);
+    if (Number(total?.count) >= MAX_SHIPPING_PROFILES) throw new ValidationError(`A store can have ${MAX_SHIPPING_PROFILES} shipping profiles.`);
+    assertLiveMethods(rates, live);
     const id = `shp_${nanoid()}`;
     try {
-        await safeBatch(db, [
-            db.insert(shippingProfiles).values({ id, name, freeDelivery: input.freeDelivery === true, defaultWeightGrams }),
+        return writtenProfile(await safeBatch(db, [
+            db.insert(shippingProfiles).values({ id, name, freeDelivery: input.freeShipping === true, defaultWeightGrams }),
             ...rateInsertStatements(db, id, rates),
-        ] as never);
+            ...profileReads(db, id),
+        ] as never));
     } catch (error) {
         rethrowNameConflict(error);
     }
-    return { id, revision: 1 };
 }
 
 /** What holds a profile rate back: without one it serves a parcel or an order it did not. */
-export const PROFILE_RATE_LIMITS = ["minWeightGrams", "maxWeightGrams", "minSubtotal", "maxSubtotal", "freeOver"] as const satisfies readonly (keyof ShippingProfileRateInput)[];
+export const PROFILE_RATE_LIMITS = ["minWeightGrams", "maxWeightGrams", "minSubtotalMinor", "maxSubtotalMinor", "freeOverMinor"] as const satisfies readonly (keyof ShippingProfileRateInput)[];
 
 /** Refuses a sent rate list that leaves out a bound a stored rate of the same delivery option has. */
-async function assertRateLimitsNamed(db: Database, profileId: string, rates: readonly ShippingProfileRateInput[]): Promise<void> {
-    const stored = await db.select({
-        methodId: shippingProfileRates.methodId,
-        minWeightGrams: shippingProfileRates.minWeightGrams,
-        maxWeightGrams: shippingProfileRates.maxWeightGrams,
-        minSubtotal: shippingProfileRates.minSubtotalMinor,
-        maxSubtotal: shippingProfileRates.maxSubtotalMinor,
-        freeOver: shippingProfileRates.freeOverMinor,
-    }).from(shippingProfileRates).where(eq(shippingProfileRates.profileId, profileId));
-    const left = leftOutLimit(stored, rates.map((rate) => ({ ...rate })), (rate) => String(rate.methodId), () => PROFILE_RATE_LIMITS);
+function assertRateLimitsNamed(stored: ReadonlyArray<typeof shippingProfileRates.$inferSelect>, rates: readonly ShippingProfileRateInput[]): void {
+    const left = leftOutLimit(stored.map((rate) => ({ ...rate, shippingRateId: rate.methodId })), rates.map((rate) => ({ ...rate })), (rate) => String(rate.shippingRateId), () => PROFILE_RATE_LIMITS);
     if (!left) return;
     const message = leftOutLimitMessage(left.field);
     throw new ValidationError(message, { issues: [{ path: ["rates", left.index, left.field], message }] });
 }
 
-/** Replaces a profile's name, default weight and rates against the revision the editor loaded. */
+/** A write based on a revision that is no longer current; `current` is 0 for a profile deleted since. */
+const staleProfile = (expected: number, current: number) => new AppError(409, "shipping_profile_revision_conflict",
+    "The shipping profile changed since its revision was read. Read it again, then retry.", { expectedRevision: expected, currentRevision: current });
+
+/** The guard that applies a profile write only to the revision the caller read. */
+const profileRevisionGuard = (db: Database, id: string, expectedRevision: number) =>
+    buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM shipping_profiles WHERE id = ${id} AND revision = ${expectedRevision})`, PROFILE_REVISION_GUARD);
+
+async function rethrowProfileRevisionGuard(db: Database, id: string, expectedRevision: number, error: unknown): Promise<void> {
+    if (!isBatchGuardError(error, PROFILE_REVISION_GUARD)) return;
+    const latest = await db.select({ revision: shippingProfiles.revision }).from(shippingProfiles).where(eq(shippingProfiles.id, id)).get();
+    throw staleProfile(expectedRevision, latest?.revision ?? 0);
+}
+
+/** Changes a profile under the revision read: what is left out stays as stored, `rates` replaces the whole list. */
 export async function updateShippingProfile(
     db: Database,
     id: string,
-    input: ShippingProfileInput,
+    input: Partial<ShippingProfileInput>,
     expectedRevision: number,
     currency: StoreCurrency,
-): Promise<{ id: string; revision: number }> {
-    const current = await db.select({ revision: shippingProfiles.revision, freeDelivery: shippingProfiles.freeDelivery })
-        .from(shippingProfiles).where(eq(shippingProfiles.id, id)).get();
+): Promise<ShippingProfileView> {
+    const [[current], storedRates, live] = await db.batch([
+        db.select().from(shippingProfiles).where(eq(shippingProfiles.id, id)),
+        db.select().from(shippingProfileRates).where(eq(shippingProfileRates.profileId, id)),
+        selectLiveMethods(db, input.rates ?? []),
+    ]);
     if (!current) throw new NotFoundError("Shipping profile not found");
-    if (current.revision !== expectedRevision) throw new SettingsRevisionConflictError("shipping_profile", expectedRevision, current.revision);
+    if (current.revision !== expectedRevision) throw staleProfile(expectedRevision, current.revision);
     const issues: Issue[] = [];
-    const name = parseName(input.name, issues);
+    const name = parseName(input.name ?? current.name, issues);
     const defaultWeightGrams = gramsOf(input.defaultWeightGrams, ["defaultWeightGrams"], issues);
     const rates = parseRates(input.rates ?? [], currency, issues);
     if (current.freeDelivery && rates.length > 0) issues.push({ path: ["rates"], message: "A free delivery profile has no rates: its products ship free." });
@@ -306,26 +303,23 @@ export async function updateShippingProfile(
         issues.push({ path: ["rates"], message: "General's charge on each delivery option is the option's own charge. Set it in the shipping zone, or give the products that ship differently a profile." });
     }
     throwIssues(issues);
-    await assertLiveMethods(db, rates.map((rate) => rate.methodId));
-    if (input.rates) await assertRateLimitsNamed(db, id, input.rates);
+    assertLiveMethods(rates, live);
+    if (input.rates) assertRateLimitsNamed(storedRates, input.rates);
     try {
-        await safeBatch(db, [
-            buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM shipping_profiles WHERE id = ${id} AND revision = ${expectedRevision})`, PROFILE_REVISION_GUARD),
+        return writtenProfile(await safeBatch(db, [
+            profileRevisionGuard(db, id, expectedRevision),
             db.update(shippingProfiles)
                 .set({ name, ...(input.defaultWeightGrams === undefined ? {} : { defaultWeightGrams }), revision: expectedRevision + 1, updatedAt: now })
                 .where(eq(shippingProfiles.id, id)),
             ...(input.rates !== undefined
                 ? [db.delete(shippingProfileRates).where(eq(shippingProfileRates.profileId, id)), ...rateInsertStatements(db, id, rates)]
                 : []),
-        ] as never);
+            ...profileReads(db, id),
+        ] as never));
     } catch (error) {
-        if (isBatchGuardError(error, PROFILE_REVISION_GUARD)) {
-            const latest = await db.select({ revision: shippingProfiles.revision }).from(shippingProfiles).where(eq(shippingProfiles.id, id)).get();
-            throw new SettingsRevisionConflictError("shipping_profile", expectedRevision, latest?.revision ?? 0);
-        }
+        await rethrowProfileRevisionGuard(db, id, expectedRevision, error);
         rethrowNameConflict(error);
     }
-    return { id, revision: expectedRevision + 1 };
 }
 
 /**
@@ -333,27 +327,20 @@ export async function updateShippingProfile(
  * with it. With `expectedRevision`, only the revision the caller read is
  * deleted (a profile edited since is refused).
  */
-export async function deleteShippingProfile(db: Database, id: string, expectedRevision?: number): Promise<void> {
+export async function deleteShippingProfile(db: Database, id: string, expectedRevision: number): Promise<void> {
     const existing = await db.select({ revision: shippingProfiles.revision }).from(shippingProfiles).where(eq(shippingProfiles.id, id)).get();
     if (!existing) throw new NotFoundError("Shipping profile not found");
     if (id === DEFAULT_SHIPPING_PROFILE_ID) throw new ConflictError("The default shipping profile can't be deleted.");
-    if (expectedRevision !== undefined && existing.revision !== expectedRevision) {
-        throw new SettingsRevisionConflictError("shipping_profile", expectedRevision, existing.revision);
-    }
+    if (existing.revision !== expectedRevision) throw staleProfile(expectedRevision, existing.revision);
     try {
         await safeBatch(db, [
-            ...(expectedRevision !== undefined
-                ? [buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM shipping_profiles WHERE id = ${id} AND revision = ${expectedRevision})`, PROFILE_REVISION_GUARD)]
-                : []),
+            profileRevisionGuard(db, id, expectedRevision),
             // The default profile ships nothing free, so its products' mirror is 0.
             db.update(products).set({ shippingProfileId: null, freeDelivery: false }).where(eq(products.shippingProfileId, id)),
             db.delete(shippingProfiles).where(eq(shippingProfiles.id, id)),
         ] as never);
     } catch (error) {
-        if (expectedRevision !== undefined && isBatchGuardError(error, PROFILE_REVISION_GUARD)) {
-            const latest = await db.select({ revision: shippingProfiles.revision }).from(shippingProfiles).where(eq(shippingProfiles.id, id)).get();
-            throw new SettingsRevisionConflictError("shipping_profile", expectedRevision, latest?.revision ?? 0);
-        }
+        await rethrowProfileRevisionGuard(db, id, expectedRevision, error);
         throw error;
     }
 }

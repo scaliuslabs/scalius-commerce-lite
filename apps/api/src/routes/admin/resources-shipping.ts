@@ -1,10 +1,10 @@
 // Shipping setup in the stable app API (operation-registry/README.md),
 // mounted at /admin/resources: what a shipping, courier or shipping-rules app
-// writes so the store delivers, with no core change. Every write runs the
-// dashboard's own core command (`@scalius/core/modules/delivery`), so its
-// rules hold for apps too: a region and a place belong to one zone, rate
-// names are unique in their zone, a free profile has no rates, the default
-// profile has none of its own and is never deleted.
+// writes so the store delivers, and what the dashboard's shipping page saves
+// with. The rules are the core's (`@scalius/core/modules/delivery`): a region
+// and a place belong to one zone, rate names are unique in their zone, a free
+// profile has no rates, the default profile has none of its own and is never
+// deleted.
 //
 //   - `shipping_zones.create`, `.update`, `.delete` (write_shipping): a
 //     delivery zone with its regions, places and rates, answering the sealed
@@ -42,17 +42,18 @@ import {
   MAX_ZONE_LOCATIONS,
   MAX_ZONE_RATES,
   MAX_ZONE_REGIONS,
+  PICKUP_ZONE_ID,
   createDeliveryZone,
   createShippingProfile,
   deleteDeliveryZone,
   deleteShippingProfile,
+  getShippingProfile,
   listShippingProfiles,
   parseJsonObject,
   updateDeliveryZone,
   updatePickupRates,
   updateShippingProfile,
-  type DeliveryRateInput,
-  type ShippingProfileRateInput,
+  type ShippingProfileView,
 } from "@scalius/core/modules/delivery";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import {
@@ -61,22 +62,21 @@ import {
   type ProductShippingProfileRecord,
 } from "@scalius/core/modules/product-admin";
 import { filterNull, inJsonArray } from "@scalius/core/utils/in-json-array";
-import { SettingsRevisionConflictError } from "@scalius/core/settings-store";
 import { containsText } from "@scalius/core/utils/text-match";
 import { keysetCondition, keysetOrderBy, type KeysetOrder } from "@scalius/core/utils/keyset";
-import { fromMinor, MAX_MINOR_AMOUNT } from "@scalius/shared/money";
+import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 import { PLACE_MAX_LEVEL } from "@scalius/shared/places";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { adminRouter } from "./admin-router";
 import { created, ok } from "../../utils/api-response";
-import { AppError, ConflictError, NotFoundError, ValidationError } from "../../utils/api-error";
+import { ValidationError } from "../../utils/api-error";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
-import { PICKUP_ZONE_ID, ShippingZoneResource, readShippingZones, type ShippingZone } from "./resources-settings";
+import { ShippingZoneResource, byKey } from "./resources-settings";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -87,43 +87,7 @@ const deletedEnvelope = successEnvelope(z.object({ id: z.string(), deleted: z.li
 const amountMinor = minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT));
 const grams = z.number().int().min(0).max(MAX_SHIPPING_WEIGHT_GRAMS);
 
-interface Issue { path: Array<string | number>; message: string }
-
-function refuse(issues: readonly Issue[]): void {
-  if (issues.length > 0) throw new ValidationError(issues[0]!.message, { issues });
-}
-
-interface RevisionConflict { code: string; message: string }
-
-/**
- * A core refusal as this operation answers it: issue paths named as its
- * input names them (`fee` is `feeMinor` here), and a stale revision as the
- * resource's own sealed code.
- */
-function asInputError(error: unknown, names: Readonly<Record<string, string>>, conflict: RevisionConflict): unknown {
-  if (error instanceof SettingsRevisionConflictError) return new AppError(409, conflict.code, conflict.message);
-  if (!(error instanceof ValidationError)) return error;
-  const details = error.details as { issues?: Issue[] } | undefined;
-  if (!Array.isArray(details?.issues)) return error;
-  const words = (message: string) => message.replace(/`(\w+)`/g, (quoted, name: string) => (names[name] ? `\`${names[name]}\`` : quoted));
-  return new ValidationError(words(error.message), {
-    ...details,
-    issues: details.issues.map((issue) => ({ message: words(issue.message), path: issue.path.map((key) => (typeof key === "string" ? names[key] ?? key : key)) })),
-  });
-}
-
-async function attempt<T>(run: () => Promise<T>, names: Readonly<Record<string, string>>, conflict: RevisionConflict): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    throw asInputError(error, names, conflict);
-  }
-}
-
 // ─── Shipping zones ─────────────────────────────────────────────────────────
-
-const ZONE_CONFLICT: RevisionConflict = { code: "shipping_zone_revision_conflict", message: "The shipping zone changed since its revision was read. Read it again, then retry." };
-const ZONE_INPUT_NAMES = { locationIds: "placeIds", fee: "feeMinor", freeOver: "freeOverMinor", fallbackFee: "fallbackFeeMinor" };
 
 const ShippingZoneRegionInput = z.object({
   countryCode: z.string().trim().length(2).openapi({ description: "ISO 3166-1 alpha-2." }),
@@ -150,8 +114,6 @@ const ShippingRateInput = z.object({
   isActive: z.boolean().optional().openapi({ description: "Offered at checkout; a new rate is active unless false." }),
 }).strict();
 
-type RateInput = z.infer<typeof ShippingRateInput>;
-
 const ratesInput = z.array(ShippingRateInput).max(MAX_ZONE_RATES).openapi({
   description: "The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged).",
 });
@@ -162,59 +124,6 @@ const placeIdsInput = z.array(z.string().trim().min(1).max(128)).max(MAX_ZONE_LO
   description: "Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone.",
 });
 
-/**
- * The rates as the core command takes them, amounts in the store's major
- * units. A kept rate's fields left out stay as stored (the core keeps them).
- */
-function zoneRateInputs(inputs: readonly RateInput[] | undefined, zone: ShippingZone | null, kind: "delivery" | "pickup", decimalPlaces: number): DeliveryRateInput[] {
-  const majorOf = (minor: number | null | undefined) => (minor == null ? minor : fromMinor(minor, decimalPlaces));
-  const issues: Issue[] = [];
-  const kept = new Set<string>();
-  const rates = (inputs ?? (zone?.rates ?? []).map(({ id }): RateInput => ({ id }))).map((input, index): DeliveryRateInput => {
-    const path = (field: string) => ["rates", index, field];
-    const current = input.id === undefined ? undefined : zone?.rates.find((rate) => rate.id === input.id);
-    if (input.id !== undefined && !current) {
-      issues.push({ path: path("id"), message: zone ? "No rate of this zone has this id; leave it out for a new rate." : "A new zone's rates are new: leave id out." });
-    } else if (current && kept.has(current.id)) {
-      issues.push({ path: path("id"), message: "This rate is already in the list: send each rate once." });
-    }
-    if (current) kept.add(current.id);
-    if (input.id === undefined && input.name === undefined) issues.push({ path: path("name"), message: "A new rate needs a name." });
-    if (input.id === undefined && input.feeMinor === undefined) issues.push({ path: path("feeMinor"), message: "A new rate needs feeMinor." });
-    if (kind === "delivery") {
-      for (const field of ["pickupAddress", "pickupHours"] as const) {
-        if (input[field] != null) issues.push({ path: path(field), message: "Only local pickup (zone `pickup`) has a pickup address and hours." });
-      }
-    }
-    return {
-      id: current?.id ?? null,
-      kind,
-      name: input.name ?? current?.name ?? "",
-      fee: fromMinor(input.feeMinor ?? current?.feeMinor ?? 0, decimalPlaces),
-      freeOver: majorOf(input.freeOverMinor),
-      rateSource: input.rateSource,
-      rateService: input.rateService,
-      fallbackFee: majorOf(input.fallbackFeeMinor),
-      description: input.description,
-      pickupAddress: input.pickupAddress,
-      pickupHours: input.pickupHours,
-      isActive: input.isActive ?? current?.isActive ?? true,
-    };
-  });
-  refuse(issues);
-  return rates;
-}
-
-/** The regions as the core takes them; `scope: "country"` says the whole country in a word. */
-const regionInputs = (regions: ReadonlyArray<z.infer<typeof ShippingZoneRegionInput>>) =>
-  regions.map(({ scope, countryCode, adminArea, postalPrefix }) => ({ countryCode, adminArea: adminArea ?? (scope === "country" ? null : adminArea), postalPrefix }));
-
-async function readZone(db: Database, id: string): Promise<ShippingZone> {
-  const zone = (await readShippingZones(db)).find((candidate) => candidate.id === id);
-  if (!zone) throw new NotFoundError("Shipping zone not found");
-  return zone;
-}
-
 const zoneEnvelope = successEnvelope(z.object({ shippingZone: ShippingZoneResource }));
 
 app.openapi(createRoute({
@@ -224,8 +133,8 @@ app.openapi(createRoute({
   // zones with their regions, places and rates under the zone's revision, local
   // pickup under its own, shipping profiles and the products in them; the
   // delivery locations zones name.
-  agent: { impact: "money", batch: "forbidden" },
-  when: "Use when a shipping or courier app adds a delivery zone with its countries, regions or places and its rates: flat, free over an amount, or a courier quote.",
+  agent: { impact: "money" },
+  when: "Use when adding a shipping zone with its countries, regions or places and its delivery rates: flat, free over an amount, or a courier app's quote.",
   method: "post",
   path: "/shipping-zones",
   tags: ["App API - Shipping"],
@@ -244,23 +153,15 @@ app.openapi(createRoute({
   errors: [409],
 }), async (c) => {
   const db = c.get("db");
-  const body = c.req.valid("json");
   const currency = await readStoreCurrency(db);
-  const rates = zoneRateInputs(body.rates ?? [], null, "delivery", currency.decimalPlaces);
-  const { id } = await attempt(() => createDeliveryZone(db, {
-    name: body.name,
-    regions: regionInputs(body.regions ?? []),
-    locationIds: body.placeIds ?? [],
-    rates,
-  }, currency), ZONE_INPUT_NAMES, ZONE_CONFLICT);
-  return created(c, { shippingZone: await readZone(db, id) });
+  return created(c, { shippingZone: { ...await createDeliveryZone(db, c.req.valid("json"), currency), currency: currency.code } });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_zones.update",
   permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
-  agent: { impact: "money", revision: "required", batch: "forbidden" },
-  when: "Use when an app changes a delivery zone's name, regions, places or rates, or the local pickup points, at the revision it read.",
+  agent: { impact: "money", revision: "required" },
+  when: "Use when changing a shipping zone's name, regions, places or whole rate list, or letting buyers pick up from the shop (zone id pickup).",
   method: "patch",
   path: "/shipping-zones/{id}",
   tags: ["App API - Shipping"],
@@ -282,32 +183,24 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  const body = c.req.valid("json");
-  const [zone, currency] = await Promise.all([readZone(db, id), readStoreCurrency(db)]);
-  // The merge below reads the zone as it is now, so only that revision may change.
-  if (zone.revision !== body.expectedRevision) throw new AppError(409, "shipping_zone_revision_conflict", ZONE_CONFLICT.message);
-  if (zone.kind === "pickup") {
-    refuse((["name", "regions", "placeIds"] as const).filter((field) => body[field] !== undefined)
-      .map((field) => ({ path: [field], message: "Local pickup is offered to every buyer: only its rates change." })));
-    const rates = zoneRateInputs(body.rates, zone, "pickup", currency.decimalPlaces);
-    await attempt(() => updatePickupRates(db, rates, body.expectedRevision, currency), ZONE_INPUT_NAMES, ZONE_CONFLICT);
-  } else {
-    const rates = zoneRateInputs(body.rates, zone, "delivery", currency.decimalPlaces);
-    await attempt(() => updateDeliveryZone(db, id, {
-      name: body.name ?? zone.name,
-      ...(body.regions ? { regions: regionInputs(body.regions) } : {}),
-      ...(body.placeIds ? { locationIds: body.placeIds } : {}),
-      rates,
-    }, body.expectedRevision, currency), ZONE_INPUT_NAMES, ZONE_CONFLICT);
+  const { expectedRevision, ...change } = c.req.valid("json");
+  const currency = await readStoreCurrency(db);
+  if (id === PICKUP_ZONE_ID) {
+    const issues = (["name", "regions", "placeIds"] as const).filter((field) => change[field] !== undefined)
+      .map((field) => ({ path: [field], message: "Local pickup is offered to every buyer: only its rates change." }));
+    if (issues.length > 0) throw new ValidationError(issues[0]!.message, { issues });
   }
-  return ok(c, { shippingZone: await readZone(db, id) });
+  const zone = id === PICKUP_ZONE_ID
+    ? await updatePickupRates(db, change.rates, expectedRevision, currency)
+    : await updateDeliveryZone(db, id, change, expectedRevision, currency);
+  return ok(c, { shippingZone: { ...zone, currency: currency.code } });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_zones.delete",
   permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
   agent: { risk: "destructive", revision: "required" },
-  when: "Use when an app removes a delivery zone it no longer serves; its addresses fall to the next matching zone.",
+  when: "Use when deleting a shipping zone; its addresses fall to the next matching zone.",
   method: "delete",
   path: "/shipping-zones/{id}",
   tags: ["App API - Shipping"],
@@ -318,22 +211,11 @@ app.openapi(createRoute({
   errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
-  if (id === PICKUP_ZONE_ID) throw new ConflictError("Local pickup can't be deleted: update it with no rates to offer none.");
-  await attempt(() => deleteDeliveryZone(c.get("db"), id, c.req.valid("query").expectedRevision), ZONE_INPUT_NAMES, ZONE_CONFLICT);
+  await deleteDeliveryZone(c.get("db"), id, c.req.valid("query").expectedRevision);
   return ok(c, { id, deleted: true as const });
 });
 
 // ─── Shipping profiles ──────────────────────────────────────────────────────
-
-const PROFILE_CONFLICT: RevisionConflict = { code: "shipping_profile_revision_conflict", message: "The shipping profile changed since its revision was read. Read it again, then retry." };
-const PROFILE_INPUT_NAMES = {
-  methodId: "shippingRateId",
-  fee: "feeMinor",
-  minSubtotal: "minSubtotalMinor",
-  maxSubtotal: "maxSubtotalMinor",
-  freeOver: "freeOverMinor",
-  freeDelivery: "freeShipping",
-};
 
 const ShippingProfileRate = z.object({
   shippingRateId: z.string().openapi({ description: "The delivery option it prices for this profile's items: a rate `id` of a shipping zone, or of local pickup." }),
@@ -358,47 +240,8 @@ const ShippingProfileResource = z.object({
   rates: z.array(ShippingProfileRate).openapi({ description: "The profile's own rates behind delivery options. On an option where it has rates, its items pay the cheapest whose weight and subtotal bounds hold (none holding: the option is not offered for them); on an option where it has none, the option's own charge." }),
 }).openapi("ShippingProfileResource");
 
-type ShippingProfileData = z.infer<typeof ShippingProfileResource>;
-
 /** The list order: the default profile first, then by name. */
-const profileSortKey = (profile: ShippingProfileData) => `${profile.isDefault ? 0 : 1}:${profile.name}`;
-
-/** Every profile in minor units (`listShippingProfiles` at 0 decimals converts nothing), in list order. */
-async function readShippingProfiles(db: Database): Promise<ShippingProfileData[]> {
-  const [{ code: currency }, profiles] = await Promise.all([readStoreCurrency(db), listShippingProfiles(db, 0)]);
-  return profiles.map((profile): ShippingProfileData => ({
-    id: profile.id,
-    name: profile.name,
-    isDefault: profile.isDefault,
-    freeShipping: profile.freeDelivery,
-    defaultWeightGrams: profile.defaultWeightGrams,
-    revision: profile.revision,
-    productCount: profile.productCount,
-    unweighedProductCount: profile.unweighedProductCount,
-    currency,
-    rates: profile.rates.map((rate) => ({
-      shippingRateId: rate.methodId,
-      feeMinor: rate.fee,
-      minWeightGrams: rate.minWeightGrams,
-      maxWeightGrams: rate.maxWeightGrams,
-      minSubtotalMinor: rate.minSubtotal,
-      maxSubtotalMinor: rate.maxSubtotal,
-      freeOverMinor: rate.freeOver,
-    })),
-  })).sort((left, right) => {
-    // Code-unit order: the order `boundedPage` compares cursor values in.
-    const a = profileSortKey(left);
-    const b = profileSortKey(right);
-    if (a !== b) return a < b ? -1 : 1;
-    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
-  });
-}
-
-async function readProfile(db: Database, id: string): Promise<ShippingProfileData> {
-  const profile = (await readShippingProfiles(db)).find((candidate) => candidate.id === id);
-  if (!profile) throw new NotFoundError("Shipping profile not found");
-  return profile;
-}
+const profileSortKey = (profile: ShippingProfileView) => `${profile.isDefault ? 0 : 1}:${profile.name}`;
 
 const profileEnvelope = successEnvelope(z.object({ shippingProfile: ShippingProfileResource }));
 
@@ -416,23 +259,10 @@ const profileRatesInput = z.array(ShippingProfileRateInput).max(MAX_PROFILE_RATE
   description: "The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off.",
 });
 
-function profileRateInputs(rates: ReadonlyArray<z.infer<typeof ShippingProfileRateInput>>, decimalPlaces: number): ShippingProfileRateInput[] {
-  const majorOf = (minor: number | null | undefined) => (minor == null ? minor : fromMinor(minor, decimalPlaces));
-  return rates.map((rate) => ({
-    methodId: rate.shippingRateId,
-    fee: fromMinor(rate.feeMinor, decimalPlaces),
-    minWeightGrams: rate.minWeightGrams,
-    maxWeightGrams: rate.maxWeightGrams,
-    minSubtotal: majorOf(rate.minSubtotalMinor),
-    maxSubtotal: majorOf(rate.maxSubtotalMinor),
-    freeOver: majorOf(rate.freeOverMinor),
-  }));
-}
-
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.list",
   permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
-  when: "Use when an app reads the store's shipping profiles: which products ship differently and their weight and order-value rates.",
+  when: "Use when reading shipping profiles: which products ship free or differently, and each profile's weight and order-value rates.",
   method: "get",
   path: "/shipping-profiles",
   tags: ["App API - Shipping"],
@@ -441,34 +271,40 @@ app.openapi(createRoute({
   request: { query: z.object(boundedPageQuery(MAX_SHIPPING_PROFILES)) },
   responses: { 200: jsonResponse("Shipping profiles", successEnvelope(z.object({ shippingProfiles: z.array(ShippingProfileResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
+  const db = c.get("db");
   const query = c.req.valid("query");
-  const page = boundedPage(await readShippingProfiles(c.get("db")), {
+  const [{ code: currency }, profiles] = await Promise.all([readStoreCurrency(db), listShippingProfiles(db)]);
+  const page = boundedPage(profiles.sort(byKey(profileSortKey, (profile) => profile.id)), {
     name: "shipping_profiles",
     cursor: query.cursor,
     limit: query.limit,
     id: (profile) => profile.id,
     sort: { kind: "text", value: profileSortKey },
   });
-  return ok(c, { shippingProfiles: page.items, nextCursor: page.nextCursor });
+  return ok(c, { shippingProfiles: page.items.map((profile) => ({ ...profile, currency })), nextCursor: page.nextCursor });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.get",
   permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
-  when: "Use when an app reads one shipping profile with its product counts and rates behind each delivery option.",
+  when: "Use when reading one shipping profile with its product counts and rates behind each delivery option.",
   method: "get",
   path: "/shipping-profiles/{id}",
   tags: ["App API - Shipping"],
   summary: "Get one shipping profile",
   request: { params: idParam },
   responses: { 200: jsonResponse("The profile", profileEnvelope) },
-}), async (c) => ok(c, { shippingProfile: await readProfile(c.get("db"), c.req.valid("param").id) }));
+}), async (c) => {
+  const db = c.get("db");
+  const [{ code: currency }, profile] = await Promise.all([readStoreCurrency(db), getShippingProfile(db, c.req.valid("param").id)]);
+  return ok(c, { shippingProfile: { ...profile, currency } });
+});
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.create",
   permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
-  agent: { impact: "money", batch: "forbidden" },
-  when: "Use when an app adds a shipping profile for products that ship differently, such as bulky goods or items that ship free.",
+  agent: { impact: "money" },
+  when: "Use when adding a shipping profile for products that ship differently, such as bulky goods or items that ship free.",
   method: "post",
   path: "/shipping-profiles",
   tags: ["App API - Shipping"],
@@ -487,22 +323,15 @@ app.openapi(createRoute({
   errors: [409],
 }), async (c) => {
   const db = c.get("db");
-  const body = c.req.valid("json");
   const currency = await readStoreCurrency(db);
-  const { id } = await attempt(() => createShippingProfile(db, {
-    name: body.name,
-    freeDelivery: body.freeShipping === true,
-    defaultWeightGrams: body.defaultWeightGrams ?? null,
-    rates: profileRateInputs(body.rates ?? [], currency.decimalPlaces),
-  }, currency), PROFILE_INPUT_NAMES, PROFILE_CONFLICT);
-  return created(c, { shippingProfile: await readProfile(db, id) });
+  return created(c, { shippingProfile: { ...await createShippingProfile(db, c.req.valid("json"), currency), currency: currency.code } });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.update",
   permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
-  agent: { impact: "money", revision: "required", batch: "forbidden" },
-  when: "Use when an app renames a shipping profile or replaces its weight and order-value rates at the revision it read.",
+  agent: { impact: "money", revision: "required" },
+  when: "Use when changing a shipping profile's name, default weight or its rates behind each delivery option.",
   method: "patch",
   path: "/shipping-profiles/{id}",
   tags: ["App API - Shipping"],
@@ -523,21 +352,16 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  const body = c.req.valid("json");
-  const [current, currency] = await Promise.all([readProfile(db, id), readStoreCurrency(db)]);
-  await attempt(() => updateShippingProfile(db, id, {
-    name: body.name ?? current.name,
-    defaultWeightGrams: body.defaultWeightGrams !== undefined ? body.defaultWeightGrams : current.defaultWeightGrams,
-    ...(body.rates !== undefined ? { rates: profileRateInputs(body.rates, currency.decimalPlaces) } : {}),
-  }, body.expectedRevision, currency), PROFILE_INPUT_NAMES, PROFILE_CONFLICT);
-  return ok(c, { shippingProfile: await readProfile(db, id) });
+  const { expectedRevision, ...change } = c.req.valid("json");
+  const currency = await readStoreCurrency(db);
+  return ok(c, { shippingProfile: { ...await updateShippingProfile(db, id, change, expectedRevision, currency), currency: currency.code } });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.shipping_profiles.delete",
   permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
   agent: { risk: "destructive", revision: "required" },
-  when: "Use when an app removes a shipping profile; its products move to the default profile.",
+  when: "Use when deleting a shipping profile; its products move to the default profile.",
   method: "delete",
   path: "/shipping-profiles/{id}",
   tags: ["App API - Shipping"],
@@ -548,7 +372,7 @@ app.openapi(createRoute({
   errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
-  await attempt(() => deleteShippingProfile(c.get("db"), id, c.req.valid("query").expectedRevision), PROFILE_INPUT_NAMES, PROFILE_CONFLICT);
+  await deleteShippingProfile(c.get("db"), id, c.req.valid("query").expectedRevision);
   return ok(c, { id, deleted: true as const });
 });
 

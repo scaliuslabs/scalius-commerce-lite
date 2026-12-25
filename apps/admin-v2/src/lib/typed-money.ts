@@ -1,6 +1,7 @@
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { cashForDueMinor } from "@scalius/shared/currency-policy";
 import { fromMinor, toMinor } from "@scalius/shared/money";
+import { draftAmount } from "./money-input";
 
 /**
  * An amount a person typed (decimal major units) as the API takes it:
@@ -16,4 +17,12 @@ export function typedMinor(amount: number, currencyCode: string): number {
 /** The cash to ask for a due amount: the next step cash can pay (whole taka). */
 export function cashForDue(due: number, currencyCode: string): number {
   return fromMinor(cashForDueMinor(typedMinor(due, currencyCode), currencyCode), getDecimalPlaces(currencyCode));
+}
+
+/** A stored amount (minor units) as a money field's text, and that text as the amount the API takes; none is empty. */
+export const minorText = (minor: number | null, currencyCode: string): string =>
+  minor === null ? "" : String(fromMinor(minor, getDecimalPlaces(currencyCode)));
+export function textMinor(text: string, currencyCode: string): number | null {
+  const amount = draftAmount(text);
+  return amount === null ? null : typedMinor(amount, currencyCode);
 }

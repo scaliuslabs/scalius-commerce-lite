@@ -637,14 +637,14 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
       await ctx.agent.describe([...this.ops, "dashboard.shipping_methods.list"]);
       await ctx.agent.change("dashboard.shipping_zones.apply_template", { body: { template: "dhaka_two_zone", fees: { inside: 60, outside: 120 } } });
       // The agent reads the rates back to confirm the charges it asked for (rate_update would change one).
-      const listed = await ctx.agent.read("dashboard.shipping_methods.list", {}, { select: ["/zones/*/name", "/zones/*/rates/*/name", "/zones/*/rates/*/fee"] });
-      const zones = (listed.zones ?? []) as Array<{ name?: string; rates?: Array<{ name?: string; fee?: number }> }>;
-      ctx.facts.methods = zones.flatMap((zone) => (zone.rates ?? []).map((rate) => ({ zone: zone.name, fee: rate.fee })));
+      const listed = await ctx.agent.read("dashboard.shipping_methods.list", {}, { select: ["/zones/*/name", "/zones/*/rates/*/name", "/zones/*/rates/*/feeMinor"] });
+      const zones = (listed.zones ?? []) as Array<{ name?: string; rates?: Array<{ name?: string; feeMinor?: number }> }>;
+      ctx.facts.methods = zones.flatMap((zone) => (zone.rates ?? []).map((rate) => ({ zone: zone.name, feeMinor: rate.feeMinor })));
     },
     verify(ctx) {
       const failures: string[] = [];
-      const seen = (ctx.facts.methods ?? []) as Array<{ zone?: string; fee?: number }>;
-      check(failures, seen.some((rate) => rate.zone === "Inside Dhaka" && rate.fee === 60) && seen.some((rate) => rate.zone === "Outside Dhaka" && rate.fee === 120),
+      const seen = (ctx.facts.methods ?? []) as Array<{ zone?: string; feeMinor?: number }>;
+      check(failures, seen.some((rate) => rate.zone === "Inside Dhaka" && rate.feeMinor === 6_000) && seen.some((rate) => rate.zone === "Outside Dhaka" && rate.feeMinor === 12_000),
         `agent saw delivery rates ${JSON.stringify(seen)}`);
       const stored = all<{ zone: string; fee_minor: number }>(ctx.sqlite, `SELECT z.name AS zone, m.fee_minor FROM shipping_methods m
         JOIN delivery_zones z ON z.id = m.zone_id WHERE m.deleted_at IS NULL AND m.is_active = 1 ORDER BY z.sort_order`);
@@ -655,7 +655,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 23,
-    budget: { calls: 11, describes: 1, resultBytes: 15300 },
+    budget: { calls: 11, describes: 1, resultBytes: 15400 },
     prompt: () => "Charge 5% VAT on Bangladesh orders",
     ops: ["dashboard.resources.tax_regions.create", "dashboard.resources.tax_rates.create"],
     grant: "full",

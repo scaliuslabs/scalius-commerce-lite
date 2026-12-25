@@ -324,8 +324,8 @@
           "steps": [
             ["read", "dashboard.shipping_methods.list", "existing zones"],
             ["read", "dashboard.delivery_locations.list", "the Dhaka city place id"],
-            ["write", "dashboard.shipping_zones.create", "Inside Dhaka: locationIds [Dhaka], rate fee 60"],
-            ["write", "dashboard.shipping_zones.create", "Outside Dhaka: regions [{countryCode:BD}], rate fee 120"],
+            ["write", "dashboard.resources.shipping_zones.create", "Inside Dhaka: placeIds [Dhaka], rate feeMinor 6000"],
+            ["write", "dashboard.resources.shipping_zones.create", "Outside Dhaka: regions [{countryCode:BD}], rate feeMinor 12000"],
             ["verify", "dashboard.shipping_methods.list"]
           ],
           "note": "A place zone beats the country zone; no zone means no delivery."

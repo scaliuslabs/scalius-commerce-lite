@@ -19,7 +19,13 @@ import { useWholeUnitPrices } from "~/components/admin/shared/MoneyInput";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
-import { apiClient, apiData } from "~/lib/api";
+import { apiData, type ApiBody } from "~/lib/api";
+import {
+  deleteApiV1AdminResourcesShippingZonesById,
+  patchApiV1AdminResourcesShippingZonesById,
+  postApiV1AdminResourcesShippingZones,
+  putApiV1AdminSettingsShippingMethodsTemplate,
+} from "@scalius/api-client/sdk";
 import {
   addressPlaceQuery,
   allDeliveryLocationsQueryOptions,
@@ -28,13 +34,10 @@ import {
   type DeliveryLocation,
 } from "~/lib/api-query-options/delivery";
 import { draftAmount } from "~/lib/money-input";
+import { minorText, textMinor } from "~/lib/typed-money";
 import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
-import {
-  ZONES_URL,
-  areaCountsQuery,
-  deliveryZonesQuery,
-  type DeliveryZones,
-} from "~/lib/api-query-options/settings-screens";
+import { areaCountsQuery } from "~/lib/api-query-options/settings-screens";
+import { deliveryZonesQuery, type ShippingRate as Rate, type ShippingZone as Zone } from "~/lib/api-query-options/shipping";
 import { queryKeys } from "~/lib/query-keys";
 import { addressCountriesQueryOptions, addressRulesQueryOptions } from "~/lib/api-query-options/address-rules";
 import { countryName } from "~/lib/country-name";
@@ -55,18 +58,12 @@ import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, Setti
 import { settingsSheet } from "./SettingsSheet";
 import { useCommand } from "~/lib/use-command";
 
-type Zone = DeliveryZones["zones"][number];
-type Rate = Zone["rates"][number];
-type Place = Zone["locations"][number];
-type Region = Zone["regions"][number];
+type Place = Zone["places"][number];
+type RateInput = NonNullable<ApiBody<typeof postApiV1AdminResourcesShippingZones>["rates"]>[number];
 type Kind = Rate["kind"];
 
 /** Bangladesh: served whole, or by its City → Thana → Area delivery areas. */
 const BD = "BD";
-
-const json = { "Content-Type": "application/json" };
-const send = (method: "post" | "put" | "delete", url: string, body?: unknown) =>
-  apiData(apiClient[method]({ url, headers: json, ...(body === undefined ? {} : { body }) }));
 
 function useRefreshZones() {
   const queryClient = useQueryClient();
@@ -97,17 +94,17 @@ interface RateDraft {
 
 const MAX_AMOUNT = 100_000;
 
-function toDraft(rate: Rate): RateDraft {
+function toDraft(rate: Rate, currency: string): RateDraft {
   return {
     key: rate.id,
     id: rate.id,
     kind: rate.kind,
     name: rate.name,
-    fee: String(rate.fee),
-    freeOver: rate.freeOver === null ? "" : String(rate.freeOver),
-    rateSource: rate.rateSource ?? "flat",
+    fee: minorText(rate.feeMinor, currency),
+    freeOver: minorText(rate.freeOverMinor, currency),
+    rateSource: rate.rateSource,
     rateService: rate.rateService ?? "",
-    fallbackFee: rate.fallbackFee == null ? "" : String(rate.fallbackFee),
+    fallbackFee: minorText(rate.fallbackFeeMinor, currency),
     description: rate.description ?? "",
     pickupAddress: rate.pickupAddress ?? "",
     pickupHours: rate.pickupHours ?? "",
@@ -181,32 +178,33 @@ function rateProblems(rates: readonly RateDraft[], wholeTaka: boolean, t: Return
     .map(([field, error]) => [`rate-${index}-${field}`, t(error, { max: formatNumber(MAX_AMOUNT) })])));
 }
 
-export function toRateInput(rate: RateDraft) {
-  const calculated = rate.kind === "delivery" && rate.rateSource !== "flat";
+/** A charge as the API takes it; its zone says whether it is a delivery or a pickup point. */
+export function toRateInput(rate: RateDraft, currency: string): RateInput {
+  const pickup = rate.kind === "pickup";
+  const calculated = !pickup && rate.rateSource !== "flat";
   return {
-    id: rate.id,
-    kind: rate.kind,
+    ...(rate.id ? { id: rate.id } : {}),
     name: rate.name.trim(),
-    fee: feeOf(rate) ?? 0,
-    freeOver: rate.freeOver.trim() ? draftAmount(rate.freeOver) : null,
+    // A courier's quote needs no charge of its own; an empty pickup charge means free pickup.
+    feeMinor: calculated ? 0 : textMinor(rate.fee, currency) ?? 0,
+    freeOverMinor: textMinor(rate.freeOver, currency),
     rateSource: calculated ? rate.rateSource : "flat",
     rateService: calculated ? rate.rateService.trim() || null : null,
-    fallbackFee: calculated && rate.fallbackFee.trim() ? draftAmount(rate.fallbackFee) : null,
+    fallbackFeeMinor: calculated ? textMinor(rate.fallbackFee, currency) : null,
     description: rate.description.trim() || null,
-    pickupAddress: rate.kind === "pickup" ? rate.pickupAddress.trim() : null,
-    pickupHours: rate.kind === "pickup" ? rate.pickupHours.trim() || null : null,
+    ...(pickup ? { pickupAddress: rate.pickupAddress.trim(), pickupHours: rate.pickupHours.trim() || null } : {}),
     isActive: rate.isActive,
   };
 }
 
-/** API body paths (`rates.0.fee`) and draft paths (`rates.<key>.fee`) to the controls showing them. */
+/** API body paths (`rates.0.feeMinor`) and draft paths (`rates.<key>.fee`) to the controls showing them. */
 const fieldId = (path: string, { rates }: { rates: Record<string, RateDraft> }): string | undefined => {
   if (path === "name") return "zone-name";
-  if (path === "locationIds" || path === "places") return "zone-places";
+  if (path === "placeIds" || path === "places") return "zone-places";
   if (path === "countries" || path === "regions" || path.startsWith("regions.")) return "zone-regions";
   const [list, row, field] = path.split(".");
   if (list !== "rates" || !row || !field) return undefined;
-  return `rate-${rates[row] ? rowsOf(rates).indexOf(rates[row]) : row}-${field}`;
+  return `rate-${rates[row] ? rowsOf(rates).indexOf(rates[row]) : row}-${field.replace(/Minor$/, "")}`;
 };
 
 /** Which charge a draft path belongs to. */
@@ -590,7 +588,7 @@ function prefixesOf(country: CountryDraft): string[] {
 }
 
 /** A zone's countries as the editor shows them. */
-export function countryDraftsOf(zone: Pick<Zone, "regions" | "locations"> | null): CountryDraft[] {
+export function countryDraftsOf(zone: { regions: ReadonlyArray<Pick<Zone["regions"][number], "countryCode" | "adminArea" | "postalPrefix">>; places: readonly Place[] } | null): CountryDraft[] {
   const byCode = new Map<string, CountryDraft>();
   for (const region of zone?.regions ?? []) {
     const draft = byCode.get(region.countryCode) ?? { code: region.countryCode, whole: false, adminAreas: [], postalPrefixes: "" };
@@ -599,7 +597,7 @@ export function countryDraftsOf(zone: Pick<Zone, "regions" | "locations"> | null
     else draft.whole = true;
     byCode.set(region.countryCode, draft);
   }
-  if ((zone?.locations.length ?? 0) > 0 && !byCode.has(BD)) {
+  if ((zone?.places.length ?? 0) > 0 && !byCode.has(BD)) {
     byCode.set(BD, { code: BD, whole: false, adminAreas: [], postalPrefixes: "" });
   }
   return [...byCode.values()].sort((left, right) => left.code.localeCompare(right.code));
@@ -616,7 +614,7 @@ export function zoneRegionsBody(countries: readonly CountryDraft[], places: read
     ];
   });
   const bangladeshPart = countries.some((country) => country.code === BD && !country.whole);
-  return { regions, locationIds: bangladeshPart ? places.map((place) => place.id) : [] };
+  return { regions, placeIds: bangladeshPart ? places.map((place) => place.id) : [] };
 }
 
 /** What a chosen country still needs, or null. */
@@ -632,7 +630,7 @@ function regionSummary(zone: Zone, t: ReturnType<typeof useMessages<keyof typeof
     const name = countryName(country.code);
     if (country.whole) return name;
     const parts = country.code === BD
-      ? zone.locations.length <= 2 ? zone.locations.map((place) => place.name) : [t("placeCount", { count: zone.locations.length })]
+      ? zone.places.length <= 2 ? zone.places.map((place) => place.name) : [t("placeCount", { count: zone.places.length })]
       : [...country.adminAreas, ...(prefixesOf(country).length ? [t("postalSummary", { prefixes: prefixesOf(country).join(", ") })] : [])];
     return `${name}: ${parts.join(", ")}`;
   }).join(" · ") || t("noPlacesInZone");
@@ -763,13 +761,14 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
   const queryClient = useQueryClient();
   const refresh = useRefreshZones();
   const wholeTaka = useWholeUnitPrices();
+  const { code: currency } = useCurrency();
   const countryList = useQuery(addressCountriesQueryOptions()).data;
   const { draft, setDraft, base, entry } = useRecordDraft(zone, {
     toDraft: (from) => ({
       name: from ? seededName(from) : "",
       countries: countryDraftsOf(from),
-      places: from?.locations ?? [],
-      rates: byKey(from ? from.rates.map(toDraft) : [emptyDraft()]),
+      places: from?.places ?? [],
+      rates: byKey(from ? from.rates.map((rate) => toDraft(rate, from.currency)) : [emptyDraft()]),
     }),
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...deliveryZonesQuery, staleTime: 0 })).zones.find((other) => other.id === zone?.id),
@@ -778,11 +777,11 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
         // The seeded name shown in this language, untouched, stays stored as it was.
         name: from ? savedSeededName(from, next.name) : next.name.trim(),
         ...zoneRegionsBody(next.countries, next.places),
-        rates: rowsOf(next.rates).map(toRateInput),
+        rates: rowsOf(next.rates).map((rate) => toRateInput(rate, currency)),
       };
       await (from
-        ? send("put", `${ZONES_URL}/${encodeURIComponent(from.id)}`, { ...body, expectedRevision: from.revision })
-        : send("post", ZONES_URL, body));
+        ? apiData(patchApiV1AdminResourcesShippingZonesById({ path: { id: from.id }, body: { ...body, expectedRevision: from.revision } }))
+        : apiData(postApiV1AdminResourcesShippingZones({ body })));
       await refresh();
     },
     fields: fieldId,
@@ -793,11 +792,11 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
   const placesMissing = useBangladeshPlacesMissing();
   const others = zones.filter((other) => other.id !== zone?.id);
   const taken = useMemo(() => {
-    const places = new Map(others.flatMap((other) => other.locations.map((place) => [place.id, seededName(other)] as const)));
+    const places = new Map(others.flatMap((other) => other.places.map((place) => [place.id, seededName(other)] as const)));
     const whole = new Map<string, string>();
     const areas = new Map<string, string>();
     for (const other of others) {
-      for (const region of other.regions as Region[]) {
+      for (const region of other.regions) {
         if (region.adminArea) areas.set(`${region.countryCode}|${region.adminArea}`, seededName(other));
         else if (!region.postalPrefix) whole.set(region.countryCode, seededName(other));
       }
@@ -810,7 +809,7 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
   );
   const remove = useCommand({
     // Deletes the revision on screen: a zone someone changed since is refused and reloaded.
-    mutationFn: () => send("delete", `${ZONES_URL}/${encodeURIComponent(base!.id)}?expectedRevision=${base!.revision}`),
+    mutationFn: () => apiData(deleteApiV1AdminResourcesShippingZonesById({ path: { id: base!.id }, query: { expectedRevision: base!.revision } })),
     onSuccess: async () => {
       toast.success(t("zoneDeleted"));
       await refresh();
@@ -905,17 +904,20 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
   );
 }
 
-function PickupForm({ pickup }: { pickup: DeliveryZones["pickup"] }) {
+function PickupForm({ pickup }: { pickup: Zone }) {
   const t = useMessages(shippingMessages);
   const queryClient = useQueryClient();
   const refresh = useRefreshZones();
   const wholeTaka = useWholeUnitPrices();
   const { draft, setDraft, entry } = useRecordDraft(pickup, {
-    toDraft: (from) => ({ rates: byKey((from?.rates ?? []).map(toDraft)) }),
+    toDraft: (from) => ({ rates: byKey((from?.rates ?? []).map((rate) => toDraft(rate, pickup.currency))) }),
     revisionOf: (from) => from.revision,
     latest: async () => (await queryClient.fetchQuery({ ...deliveryZonesQuery, staleTime: 0 })).pickup,
     send: async (next, from) => {
-      await send("put", `${ZONES_URL}/pickup`, { rates: rowsOf(next.rates).map(toRateInput), expectedRevision: from!.revision });
+      await apiData(patchApiV1AdminResourcesShippingZonesById({
+        path: { id: pickup.id },
+        body: { rates: rowsOf(next.rates).map((rate) => toRateInput(rate, pickup.currency)), expectedRevision: from!.revision },
+      }));
       await refresh();
     },
     fields: fieldId,
@@ -939,14 +941,14 @@ const TEMPLATES = [
 
 function useRateSummary() {
   const t = useMessages(shippingMessages);
-  const { fmt } = useCurrency();
+  const { fmtMinor } = useCurrency();
   return (rates: Rate[]) =>
     rates.length === 0
       ? t("noCharges")
       : rates.map((rate) => [
           rate.name,
-          rate.rateSource && rate.rateSource !== "flat" ? t("calculatedCharge") : rate.fee === 0 ? t("free") : fmt(rate.fee),
-          rate.freeOver === null ? null : t("freeOverSummary", { amount: fmt(rate.freeOver) }),
+          rate.rateSource !== "flat" ? t("calculatedCharge") : rate.feeMinor === 0 ? t("free") : fmtMinor(rate.feeMinor),
+          rate.freeOverMinor === null ? null : t("freeOverSummary", { amount: fmtMinor(rate.freeOverMinor) }),
           // What buyers are promised, so a merchant sees a promise they did not write.
           rate.description ? `(${rate.description})` : null,
           rate.isActive ? null : t("off"),
@@ -974,7 +976,7 @@ export function DeliveryZonesCard() {
   const [templateError, setTemplateError] = useState<string | null>(null);
   const applyTemplate = useCommand({
     // No language: buyers read the zone names, so they are in the store's.
-    mutationFn: (id: string) => send("put", `${ZONES_URL}/template`, { template: id }),
+    mutationFn: (id: (typeof TEMPLATES)[number]["id"]) => apiData(putApiV1AdminSettingsShippingMethodsTemplate({ body: { template: id } })),
     onSuccess: async () => {
       setTemplate(null);
       toast.success(t("templateAdded"));
