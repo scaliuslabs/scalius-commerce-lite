@@ -112,9 +112,8 @@ function inclusiveComponentWeights(rates: readonly TaxRateDefinition[]): Array<{
 }
 
 function inclusiveTax(grossMinor: number, rates: readonly TaxRateDefinition[], unitMinor: number): AmountTax {
-    if (grossMinor === 0 || rates.length === 0) {
-        return { taxableAmountMinor: rates.length > 0 ? grossMinor : 0, taxMinor: 0, components: [] };
-    }
+    // Nothing to tax keeps its rates, as tax-exclusive prices do: a free delivery that later costs something is taxed by them.
+    if (grossMinor === 0) return { taxableAmountMinor: 0, taxMinor: 0, components: rates.map((rate) => ({ rate, amountMinor: 0 })) };
 
     let low = 0;
     let high = grossMinor;

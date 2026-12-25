@@ -84,7 +84,7 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
   // An address of another delivery method: the server's answer to a check that saves nothing, asked once per address.
   const check = useCheckOrderDetails();
   const d = useMessages(deliveryChangeMessages);
-  const [delivery, setDelivery] = useState<{ address: string; change: OrderDeliveryChange } | null>(null);
+  const [delivery, setDelivery] = useState<{ address: AddressDraft; change: OrderDeliveryChange } | null>(null);
   const [deliveryChoice, setDeliveryChoice] = useState<DeliveryChoice>("update");
   const [tellCustomer, setTellCustomer] = useState(true);
   const schema = useMemo(() => z.object({
@@ -207,9 +207,8 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
         ...(update && asks(change) && tellCustomer && canTell ? { notifyCustomer: true } : {}),
       }, { onSuccess: () => onOpenChange(false), onError: refused });
     };
-    const key = JSON.stringify(address);
     if (!ships || sameFormValue(address, details.shipping)) return save(null);
-    if (delivery?.address === key) return save(delivery.change);
+    if (delivery && sameFormValue(delivery.address, address)) return save(delivery.change);
     check.mutate({ ...body, dryRun: true }, {
       onSuccess: ({ deliveryChange }) => {
         setProblems(null);
@@ -217,12 +216,12 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
         setDeliveryChoice("update");
         // Nothing to ask: the same charge, or none of the store's methods involved.
         if (!deliveryChange || (deliveryChange.offered && !asks(deliveryChange))) return save(deliveryChange);
-        setDelivery({ address: key, change: deliveryChange });
+        setDelivery({ address, change: deliveryChange });
       },
       onError: refused,
     });
   });
-  const asked = delivery && delivery.address === JSON.stringify(address) ? delivery.change : null;
+  const asked = delivery && sameFormValue(delivery.address, address) ? delivery.change : null;
   const canTell = Boolean(order.customerEmail || order.customerPhone);
   const money = (minor: number) => fmtIn(fromMinor(minor, order.currencyDecimalPlaces), order.currencyCode);
   const busy = mutation.isPending || check.isPending;

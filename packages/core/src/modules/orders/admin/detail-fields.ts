@@ -2,7 +2,7 @@
 // the details edit and the items edit name them alike on the timeline.
 import type { orders } from "@scalius/database/schema";
 
-export const ORDER_DETAIL_FIELDS = [
+const ORDER_DETAIL_FIELDS = [
     "customerName",
     "customerPhone",
     "customerEmail",

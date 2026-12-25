@@ -29,12 +29,10 @@ import {
     type DeliveryDestination,
     type ShippingLine,
 } from "../../delivery";
-import { deriveOrderPaymentState, paymentUnderwayCondition, type PaymentLedgerTotals } from "../../payments";
-import { BUILT_IN_PAYMENT_PROVIDERS } from "../../payments/gateways/registry";
+import { BUILT_IN_PAYMENT_PROVIDERS, deriveOrderPaymentState, paymentUnderwayCondition, type PaymentLedgerTotals } from "../../payments";
 import { readStoreCurrency } from "../../markets";
 import { priceIncrementForCurrency } from "../../settings";
-import { taxAtFrozenRates } from "../../tax";
-import { SYSTEM_TAX_PROVIDER_ID, type TaxComponentSnapshot } from "../../tax/types";
+import { SYSTEM_TAX_PROVIDER_ID, taxAtFrozenRates, type TaxComponentSnapshot } from "../../tax";
 
 type OrderRow = typeof orders.$inferSelect;
 
