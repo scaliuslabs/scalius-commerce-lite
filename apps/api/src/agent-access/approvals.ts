@@ -491,7 +491,7 @@ function unnamedIds(rows: readonly SummaryRow[], targets: readonly AgentApproval
  * request that fails it is never listed, opened or decided: approving it
  * could not take effect.
  */
-function grantStillAnswerable(ownerUserId: string) {
+export function grantStillAnswerable(ownerUserId: string | typeof agentBrowserHandoffs.ownerUserId) {
   return sql`EXISTS (
     SELECT 1 FROM agent_grants
     WHERE agent_grants.id = ${agentBrowserHandoffs.grantId}
