@@ -507,6 +507,10 @@ export interface CustomerOrderTimelineEvent {
   label: string;
   happenedAt: string | null;
   details?: string | null;
+  /** A refund: how much, and for what. */
+  amount?: number;
+  currency?: string;
+  items?: Array<{ name: string | null; variantLabel: string | null; quantity: number }>;
 }
 
 interface CustomerOrderRefundAttempt {
@@ -621,6 +625,7 @@ interface CustomerOrderDetailOrder {
   balanceDue: number;
   /** Items that came back before they were paid for: no part of what is paid. */
   returnedNotCharged?: number;
+  refundedAmount?: number;
   shippingCharge: number;
   discountAmount: number | null;
   currencyCode?: string | null;

@@ -21,9 +21,11 @@ type MoneyInputProps = Omit<React.ComponentProps<typeof NumberInput>, "integer" 
    * (whole taka in BDT) whatever the store's price increment is.
    */
   cashOnDelivery?: boolean;
+  /** Money that came in or goes back, not a price: any amount of the currency, as it was owed (a discount spread over items leaves ৳93.50). */
+  exact?: boolean;
 };
 
-type MoneyFieldProps = Omit<MoneyInputProps, "cashOnDelivery"> & { whole: boolean };
+type MoneyFieldProps = Omit<MoneyInputProps, "cashOnDelivery" | "exact"> & { whole: boolean };
 
 const MoneyField = React.forwardRef<HTMLInputElement, MoneyFieldProps>(({ currencyCode, whole, ...props }, ref) => {
   const t = useMessages(formMessages);
@@ -61,7 +63,7 @@ function useWholeUnits(currencyCode: string): boolean {
   return isWholeUnitIncrement(amountCode, increment);
 }
 
-const PriceMoneyInput = React.forwardRef<HTMLInputElement, Omit<MoneyInputProps, "cashOnDelivery">>((props, ref) => (
+const PriceMoneyInput = React.forwardRef<HTMLInputElement, Omit<MoneyInputProps, "cashOnDelivery" | "exact">>((props, ref) => (
   <MoneyField ref={ref} {...props} whole={useWholeUnits(props.currencyCode)} />
 ));
 PriceMoneyInput.displayName = "PriceMoneyInput";
@@ -71,11 +73,12 @@ PriceMoneyInput.displayName = "PriceMoneyInput";
  * the same way on every screen (F3). While the store prices in whole units (a BDT store's
  * default: whole taka) the field takes no decimal point and says why; a store
  * that prices in paisa or cents keeps its minor units. Cash on delivery
- * (`cashOnDelivery`) follows its own increment. In a react-hook-form form made
+ * (`cashOnDelivery`) follows its own increment, and money owed (`exact`) none. In a react-hook-form form made
  * with `useFormWithRefusals`, pass the field's `name`: a refused fraction then
  * reads "Taka amounts are whole numbers." as the field's error, not "enter a number".
  */
-export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(({ cashOnDelivery, ...props }, ref) => {
+export const MoneyInput = React.forwardRef<HTMLInputElement, MoneyInputProps>(({ cashOnDelivery, exact, ...props }, ref) => {
+  if (exact) return <MoneyField ref={ref} {...props} whole={false} />;
   if (!cashOnDelivery) return <PriceMoneyInput ref={ref} {...props} />;
   const code = props.currencyCode.trim().toUpperCase();
   return <MoneyField ref={ref} {...props} whole={isWholeUnitIncrement(code, cashOnDeliveryIncrementMinor(code))} />;
@@ -87,7 +90,7 @@ MoneyInput.displayName = "MoneyInput";
  * in taka (a price field would refuse them): ৳12.50 per piece is a real
  * supplier price. Empty means no cost.
  */
-export const CostInput = React.forwardRef<HTMLInputElement, Omit<MoneyInputProps, "currencyCode" | "cashOnDelivery">>((props, ref) => (
+export const CostInput = React.forwardRef<HTMLInputElement, Omit<MoneyInputProps, "currencyCode" | "cashOnDelivery" | "exact">>((props, ref) => (
   <MoneyField ref={ref} {...props} currencyCode={useCurrency().code} whole={false} />
 ));
 CostInput.displayName = "CostInput";
@@ -103,11 +106,11 @@ export function useWholeUnitPrices(): boolean {
  * store writes one, so "1.250,50" typed where a point marks the decimals is
  * not answered with "Enter the amount". Null for any number, and for none.
  */
-export function useUnreadAmount(currencyCode: string, cashOnDelivery = false): (value: number | null) => string | null {
+export function useUnreadAmount(currencyCode: string, { cashOnDelivery, exact }: Pick<MoneyInputProps, "cashOnDelivery" | "exact"> = {}): (value: number | null) => string | null {
   const t = useMessages(formMessages);
   const code = currencyCode.trim().toUpperCase();
   const priced = useWholeUnits(code);
-  const digits = (cashOnDelivery ? isWholeUnitIncrement(code, cashOnDeliveryIncrementMinor(code)) : priced) ? 0 : getDecimalPlaces(code);
+  const digits = !exact && (cashOnDelivery ? isWholeUnitIncrement(code, cashOnDeliveryIncrementMinor(code)) : priced) ? 0 : getDecimalPlaces(code);
   return (value) => value !== null && Number.isNaN(value)
     ? t("amountUnread", { example: formatNumber(digits > 0 ? 1250.5 : 1250, { minimumFractionDigits: digits }) })
     : null;

@@ -157,6 +157,7 @@ export interface OrderLookupStatus {
   paid: number;
   balanceDue: number;
   returnedNotCharged?: number;
+  refunded?: number;
   items: Array<{ productName: string | null; variantLabel: string | null; quantity: number; productImage: string | null }>;
   tracking: OrderReceiptTracking;
   /** Where a code for the full order can go: the store's chosen channels, masked contacts. */

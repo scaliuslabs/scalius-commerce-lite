@@ -1300,6 +1300,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     writeCheckoutFormDraft,
     writeCheckoutTransferSession,
   } from "@/lib/checkout/session-state";
+  import { keepPress, pressEnded } from "@/lib/press-end";
   import { rememberSubmittedCart } from "@/lib/checkout/submitted-cart";
   import { readStoredGiftCards } from "@/lib/checkout/gift-card-storage";
   import { codPaymentStep } from "@/lib/checkout/payment-step";
@@ -1572,11 +1573,14 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   );
   // A region or postal code entered: re-read the zone's options once the field is left.
   for (const name of ["shippingAdminArea", "shippingPostalCode"]) {
-    findNamedCheckoutControl(document, name)?.addEventListener(
+    const field = findNamedCheckoutControl(document, name);
+    field?.addEventListener(
       "change",
       () => void shippingMethods?.setAddress(formAddress()),
       { signal: cartPageSignal },
     );
+    // A place the store refused is being corrected: the button takes the press, which reads the new one.
+    if (field) onTextEdit(field, () => shippingMethods?.addressEdited(), { signal: cartPageSignal });
   }
   window.addEventListener(
     "location-prefill",
@@ -2256,6 +2260,11 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
       if (isCartEmpty()) return fail("cart_empty", checkoutCopy.cartEmptyErrorText);
 
+      // The place changed a moment ago (its code, city, country or the way of delivery): its options are on
+      // their way, and the form is judged with them, never without.
+      submit.move("step", { step: "quote" });
+      await answer(press, shippingMethods?.settled());
+
       // Persist the current DOM immediately so explicit empty edits replace
       // older draft values before any async validation or navigation.
       persistCheckoutFormDraftNow(true);
@@ -2445,6 +2454,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       return false;
     };
 
+    // An answer that moved the button or switched it off under the finger loses no press.
+    keepPress(submitButton, () => form.requestSubmit(), cartPageSignal);
     form.addEventListener(
       "submit",
       (e) => {
@@ -2456,6 +2467,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         if (!submit.move("press", { step: "start" })) return;
         currentPress = press;
         void (async () => {
+          // What the press took the focus from is read first.
+          await answer(press, pressEnded());
           while (await checkPress(press));
         })().catch((error: unknown) => {
           // A check that threw or never answered: the button comes back and the buyer presses again.

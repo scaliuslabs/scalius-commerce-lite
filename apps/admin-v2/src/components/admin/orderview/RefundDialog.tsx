@@ -46,7 +46,7 @@ import { refundSettlementTotals } from "@scalius/shared/refund-sources";
 import { toMinor } from "@scalius/shared/money";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
 import { REFUND_REASONS } from "@scalius/shared/refund-reasons";
-import { typedMinor } from "~/lib/typed-money";
+import { cashForDue, typedMinor } from "~/lib/typed-money";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 /**
@@ -123,6 +123,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const [byHand, setByHand] = useState(false);
   // The manual share (minor units) the merchant confirmed paying back: a changed share asks again.
   const [confirmedManualMinor, setConfirmedManualMinor] = useState<number | null>(null);
+  const [manualError, setManualError] = useState(false);
   const queryClient = useQueryClient();
   // A refund of what came back starts with the returned lines named.
   const [lineQuantities, setLineQuantities] = useState<Record<string, number>>(() => order.refundDue > 0 ? owedLineQuantities(order.items) : {});
@@ -135,7 +136,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const notice = mutation.notice({ orderId: order.id });
   // The most the server said this refund can be (gift cards the order sold were spent).
   const decimalPlaces = order.currencyDecimalPlaces;
-  const unread = useUnreadAmount(order.currencyCode);
+  const unread = useUnreadAmount(order.currencyCode, { exact: true });
   const refusal = giftCardRefundLimit(mutation.error, decimalPlaces);
   // The true maximum from the start (the payments read, for a refund naming no lines), then what
   // the server said for the lines named: naming gift-card units not issued yet can raise it.
@@ -167,6 +168,8 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const manual = manualMinor > 0;
   const manualConfirmed = manual && confirmedManualMinor === manualMinor;
   const manualAmount = money(manualMinor / 10 ** decimalPlaces);
+  // What notes and coins can make of it (whole taka): the refund is recorded as it is owed.
+  const manualCash = cashForDue(manualMinor / 10 ** decimalPlaces, order.currencyCode);
   const cancelsOrder = valid && toMinor(value, decimalPlaces) >= toMinor(paid, decimalPlaces) && fullRefundCancelsOrder(order);
   const unsent = valid ? unsentAfterRefund(order, lineQuantities, toMinor(value, decimalPlaces), toMinor(ownPaid, decimalPlaces)) : null;
   const asksPurpose = !namesLines && asksWhatRefundIsFor(order, amount);
@@ -180,7 +183,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (mutation.isPending || locked || (manual && !manualConfirmed)) return;
+    if (mutation.isPending || locked) return;
     const found = problem();
     setAmountError(found);
     if (found) {
@@ -190,6 +193,11 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
     if (asksPurpose && !goodwill) {
       setPurposeError(true);
       document.getElementById("refundGoodwill")?.focus();
+      return;
+    }
+    if (manual && !manualConfirmed) {
+      setManualError(true);
+      document.getElementById("manualSettlementConfirmed")?.focus();
       return;
     }
     const intent = {
@@ -273,6 +281,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                 : t("refund.max", { amount: money(limit) })}
           >
             <MoneyInput
+              exact
               currencyCode={order.currencyCode}
               value={amount}
               disabled={locked}
@@ -377,10 +386,14 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
             <ChoiceField
               id="manualSettlementConfirmed"
               label={t("refund.manualConfirm", { amount: manualAmount })}
+              help={typedMinor(manualCash, order.currencyCode) === manualMinor ? undefined : t("refund.manualCash", { cash: money(manualCash), amount: manualAmount })}
+              error={manualError && !manualConfirmed ? t("refund.manualConfirmFirst") : undefined}
               control={(
                 <Checkbox
                   id="manualSettlementConfirmed"
                   checked={manualConfirmed}
+                  aria-invalid={(manualError && !manualConfirmed) || undefined}
+                  aria-describedby={manualError && !manualConfirmed ? "manualSettlementConfirmed-error" : undefined}
                   onCheckedChange={(checked) => setConfirmedManualMinor(checked === true ? manualMinor : null)}
                 />
               )}
@@ -391,7 +404,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
             {r("cancel")}
           </Button>
-          <Button type="submit" form="order-refund" loading={mutation.isPending} disabled={locked || (manual && !manualConfirmed)}>
+          <Button type="submit" form="order-refund" loading={mutation.isPending} disabled={locked}>
             {confirmLabel}
           </Button>
         </DialogFooter>

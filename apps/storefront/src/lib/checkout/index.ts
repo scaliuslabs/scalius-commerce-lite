@@ -1,6 +1,7 @@
 import { checkoutText, pagePhone } from "@/lib/checkout-text";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
 import { buyerUiDrawn, buyerUiPending, renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
+import { keepPress, whenPressEnds } from "@/lib/press-end";
 import { cartStore, hydrateCartFromStorage, removeOrderedLines, syncCartFromStorage } from "@/store/cart";
 import type { CheckoutConfig, CheckoutPaymentRequest, PaymentContext } from "./types";
 import { registerGateway, getGateway } from "./registry";
@@ -1195,6 +1196,27 @@ async function selectMethod(
 
 // ── Process payment ───────────────────────────────────────────────────────────
 
+/**
+ * One press on Pay. An answer it took the focus from is priced first; the
+ * press then goes on, unless that changed what the buyer pays, which they see
+ * before they pay it.
+ */
+function pressPay(): void {
+  const due = () => authoritativeTaxQuote && quoteAmountDue(authoritativeTaxQuote).amountDueMinor;
+  const seen = due();
+  const pay = () => {
+    if (retrySelection) return void selectMethod(retrySelection.methodId, retrySelection.gateway);
+    // Off after that re-pricing: its words say why (read from the button, which a card form switches on itself).
+    if ((document.getElementById("payButton") as HTMLButtonElement | null)?.disabled) return;
+    if (due() !== seen) return showError(checkoutCopy.totalChangedReviewText);
+    void processPayment();
+  };
+  whenPressEnds(() => {
+    if (repricing) void repricing.then(pay, pay);
+    else pay();
+  });
+}
+
 /** A Pay press: taken only when the machine declares it, and every way out of it is a move. */
 async function processPayment(): Promise<void> {
   if (!paySubmit.move("press", { step: "start" })) return;
@@ -1559,7 +1581,8 @@ function adoptQuote(quote: CheckoutTaxQuote): void {
       } : {}),
       attributes: readBuyerAttributes(),
     };
-    await requoteForGiftCards();
+    const asked = repricing = requoteForGiftCards();
+    await asked.finally(() => { if (repricing === asked) repricing = null; });
   } });
   const next: Record<string, unknown> = {
     ...checkoutData!,
@@ -1576,6 +1599,8 @@ function adoptQuote(quote: CheckoutTaxQuote): void {
 }
 
 let requoteSequence = 0;
+/** The re-pricing an app field's new answer began: a press on Pay waits for it (`pressPay`). */
+let repricing: Promise<unknown> | null = null;
 
 /** Prices the order again after the cards or app fields changed. */
 async function requoteForGiftCards(): Promise<boolean> {
@@ -1763,14 +1788,8 @@ export async function initCheckoutPage(): Promise<void> {
   const payBtn = document.getElementById("payButton");
   if (payBtn && payBtn.dataset.checkoutBound !== "true") {
     payBtn.dataset.checkoutBound = "true";
-    payBtn.addEventListener("click", () => {
-      if (retrySelection) {
-        const { methodId, gateway } = retrySelection;
-        void selectMethod(methodId, gateway);
-        return;
-      }
-      void processPayment();
-    });
+    payBtn.addEventListener("click", pressPay);
+    keepPress(payBtn, pressPay);
   }
 }
 

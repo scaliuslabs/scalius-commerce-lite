@@ -47,6 +47,7 @@ export function CodDialogs({
   currencyCode,
   amountDue: due,
   sentUnits,
+  partlyDelivered,
   money,
   canCollect,
   canFail,
@@ -66,6 +67,8 @@ export function CodDialogs({
   currencyCode: string;
   amountDue: number;
   sentUnits: number;
+  /** The courier says the customer kept part of a parcel, and nobody said yet what came back. */
+  partlyDelivered: boolean;
   money: (major: number) => string;
   canCollect: boolean;
   canFail: boolean;
@@ -88,10 +91,10 @@ export function CodDialogs({
   const above = amount !== null && Number.isFinite(amount) && amountDue > 0
     ? fromMinor(typedMinor(amount, currencyCode) - typedMinor(amountDue, currencyCode), getDecimalPlaces(currencyCode))
     : 0;
-  const unread = useUnreadAmount(currencyCode, true);
+  const unread = useUnreadAmount(currencyCode, { cashOnDelivery: true });
   function amountProblem(value: number | null): string | null {
     if (value === null || !Number.isFinite(value) || value <= 0) return unread(value) ?? t("cod.amountRequired");
-    return value < amountDue ? t("cod.amountTooLow", { amount: money(amountDue) }) : null;
+    return value < amountDue ? `${t("cod.amountTooLow", { amount: money(amountDue) })} ${t("cod.firstReturn")}` : null;
   }
 
   function submit() {
@@ -140,6 +143,7 @@ export function CodDialogs({
           </DialogHeader>
           <div className="space-y-4">
             {failure}
+            {partlyDelivered && amountDue > 0 ? <Alert variant="warning"><AlertDescription>{t("cod.partlyDelivered")} {t("cod.firstReturn")}</AlertDescription></Alert> : null}
             <Field id="collectedAmount" label={t("cod.amount")} help={amountDue > 0 ? t("cod.amountHelp", { amount: money(amountDue) }) : t("cod.amountHelpPaid")} error={amountError ?? undefined}>
               <MoneyInput
                 currencyCode={currencyCode}

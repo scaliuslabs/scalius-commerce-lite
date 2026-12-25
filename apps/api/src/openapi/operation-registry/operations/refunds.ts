@@ -86,7 +86,7 @@ const goodwillSchema = z.boolean().optional().openapi({
 const refundOrderBodySchema = z.object({
   // Always named: `lines` never sets it, so a refund of one line cannot become a refund of everything.
   amountMinor: minorMoney(z.number({ error: "Say how much goes back, in minor units of the order's currency (dashboard.orders.payments shows what was paid)." }).int().min(1).max(MAX_MINOR_AMOUNT), "order").openapi({
-    description: "What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid, or exactly the order's refundDue.",
+    description: "What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it.",
   }),
   reason: z.string().optional(),
   gateway: z.string().max(160)
@@ -142,9 +142,6 @@ export const ORDER_REFUND = defineOperation({
     const requestKey = await requiredRequestKey(c, "dashboard.orders.refund", header["idempotency-key"], json.requestKey, "requestKey");
     return {
       orderId,
-      // Held to the store's price increment unless it names lines or is what the order owes for
-      // returned goods; the app API's refund (an exact amount) never is.
-      typedAmount: true,
       amountMinor: json.amountMinor,
       reason: json.reason ?? "Refund requested",
       gateway: json.gateway,

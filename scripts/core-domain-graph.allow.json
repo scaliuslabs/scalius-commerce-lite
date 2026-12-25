@@ -136,7 +136,6 @@
     "pages -> translations",
     "payments -> gift-cards",
     "payments -> inventory",
-    "payments -> markets",
     "payments -> notifications",
     "payments -> order-kernel",
     "payments -> promotions",

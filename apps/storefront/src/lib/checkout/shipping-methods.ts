@@ -22,6 +22,7 @@
 import { formatCount } from "@/lib/store-time-zone";
 import { checkoutText } from "@/lib/checkout-text";
 import { redraw } from "@/lib/redraw";
+import { pressEnded } from "@/lib/press-end";
 import type { ShippingMethod } from "@/lib/api";
 import type { CheckoutDeliveryMode } from "./delivery-mode";
 import type { QuotedShippingRate } from "./tax-quote-contract";
@@ -263,6 +264,8 @@ export function enhanceShippingMethods(
    * buyer reviews the new total before placing the order.
    */
   recheck(): Promise<boolean>;
+  /** The buyer is typing another region or postal code: what blocked the last one no longer holds the button. */
+  addressEdited(): void;
   /** Resolves once the address's options in flight have arrived (and been announced). */
   settled(): Promise<void>;
 } | null {
@@ -641,7 +644,11 @@ export function enhanceShippingMethods(
     // ones load; the totals hear once, when they arrive.
     window.lastShippingEventDetail = undefined;
     showSkeleton();
+    // What blocked the address before says nothing of this one.
+    syncBlocked();
     const loaded = await options.loadRates(address);
+    // The options keep still under a finger: they are drawn once its press has ended.
+    await pressEnded();
     if (current !== sequence) return;
     if (!loaded) {
       rates = addressFreeRates();
@@ -777,6 +784,11 @@ export function enhanceShippingMethods(
         }
       }
       emit();
+    },
+    addressEdited() {
+      if (container.dataset.deliveryBlocked === undefined) return;
+      delete container.dataset.deliveryBlocked;
+      window.dispatchEvent(new CustomEvent("delivery-availability-change"));
     },
     async settled() {
       // A read started while waiting (the buyer changed the thana again) is waited for too.

@@ -2,6 +2,7 @@
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { createRoute } from "../../openapi/route";
 import { orders, orderItems, media } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "@scalius/core/modules/promotions";
@@ -165,6 +166,7 @@ const orderReceiptSchema = z.object({
   paidAmount: z.number(),
   balanceDue: z.number(),
   returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
+  refundedAmount: z.number().openapi({ description: "Of the total, what refunds gave back: `paidAmount`, `balanceDue`, `returnedNotCharged` and this make the total." }),
   /** An invoice's terms (pay later by its due date); null when the order is not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -255,6 +257,7 @@ const orderLookupStatusSchema = z.object({
   paid: z.number(),
   balanceDue: z.number(),
   returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
+  refunded: z.number().openapi({ description: "Of the total, what refunds gave back: `paid`, `balanceDue`, `returnedNotCharged` and this make the total." }),
   items: z.array(z.object({
     productName: z.string().nullable(),
     variantLabel: z.string().nullable(),
@@ -387,6 +390,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       paid: money.paidAmount,
       balanceDue: money.balanceDue,
       returnedNotCharged: fromMinor(order.returnedMinor, places),
+      refunded: fromMinor(refundedOfTotalMinor(order), places),
       // A kit's item split into two lines is one row (`foldBuyerOrderLines`).
       items: foldBuyerOrderLines(items).map((item) => ({
         productName: item.productName,
@@ -785,6 +789,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       paidAmount: money.paidAmount,
       balanceDue: fromMinor(getCustomerVisibleBalanceDueMinor(order), order.currencyDecimalPlaces),
       returnedNotCharged: fromMinor(order.returnedMinor, order.currencyDecimalPlaces),
+      refundedAmount: fromMinor(refundedOfTotalMinor(order), order.currencyDecimalPlaces),
       paymentTerms: presentBuyerPaymentTerms(order),
       giftCardTenders,
       // The summary's add-on rows from the real lines, before any fold (a split kit item's add-on once).

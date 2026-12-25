@@ -8,7 +8,7 @@
 // account-copy.test.ts fails when a language lacks a key. Counts, amounts and
 // dates arrive already formatted in the page's digits; these functions only
 // place them in words.
-import { RETURNED_NOT_CHARGED_TEXT } from "@scalius/shared/order-summary-rows";
+import { REFUNDED_TEXT, RETURNED_NOT_CHARGED_TEXT } from "@scalius/shared/order-summary-rows";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 import { pageLanguage } from "./store-time-zone";
 
@@ -140,12 +140,12 @@ export interface AccountCopy {
     taxIncluded: (label: string) => string;
     total: string;
     returnedNotCharged: string;
+    refunded: string;
     deliveryMethod: (name: string) => string;
     updated: (date: string) => string;
     paid: (amount: string) => string;
     collected: (amount: string) => string;
     advance: (amount: string) => string;
-    refundOnWay: (amount: string) => string;
   };
   /**
    * Where an order is, worded here by the API's stable keys (milestones,
@@ -168,6 +168,8 @@ export interface AccountCopy {
     /** A request's line, "Cancellation request submitted": its type, then its state. */
     requestTypes: Record<"cancel_pre_shipment" | "return" | "refund", string>;
     requestStates: Record<"submitted" | "under_review" | "approved" | "rejected" | "withdrawn" | "completed", string>;
+    /** A refund's line, by its state. */
+    refunds: Record<"queued" | "checking" | "processing" | "settled" | "failed", (amount: string) => string>;
     paymentReceived: string;
     paymentFailed: string;
   };
@@ -362,12 +364,12 @@ const EN: AccountCopy = {
     taxIncluded: (label) => `${label} (included)`,
     total: "Total",
     returnedNotCharged: RETURNED_NOT_CHARGED_TEXT.en,
+    refunded: REFUNDED_TEXT.en,
     deliveryMethod: (name) => `Delivery method: ${name}`,
     updated: (date) => `Updated ${date}`,
     paid: (amount) => `${amount} paid`,
     collected: (amount) => `${amount} collected`,
     advance: (amount) => `Advance ${amount}`,
-    refundOnWay: (amount) => `${amount} is on its way back to you.`,
   },
   tracking: {
     milestones: {
@@ -394,6 +396,11 @@ const EN: AccountCopy = {
     requestStates: {
       submitted: "submitted", under_review: "under review", approved: "approved", rejected: "declined",
       withdrawn: "withdrawn", completed: "completed",
+    },
+    refunds: {
+      queued: (amount) => `Refund of ${amount} started`, checking: (amount) => `Refund of ${amount} is being checked`,
+      processing: (amount) => `${amount} is on its way back to you`, settled: (amount) => `${amount} refunded`,
+      failed: (amount) => `Refund of ${amount} didn't go through`,
     },
     paymentReceived: "Payment received",
     paymentFailed: "Payment didn't go through",
@@ -587,12 +594,12 @@ const BN: AccountCopy = {
     taxIncluded: (label) => `${label} (দামে ধরা আছে)`,
     total: "মোট",
     returnedNotCharged: RETURNED_NOT_CHARGED_TEXT.bn,
+    refunded: REFUNDED_TEXT.bn,
     deliveryMethod: (name) => `ডেলিভারির ধরন: ${name}`,
     updated: (date) => `আপডেট ${date}`,
     paid: (amount) => `${amount} পরিশোধিত`,
     collected: (amount) => `${amount} সংগ্রহ করা হয়েছে`,
     advance: (amount) => `অগ্রিম ${amount}`,
-    refundOnWay: (amount) => `${amount} আপনার কাছে ফেরত আসছে।`,
   },
   tracking: {
     milestones: {
@@ -619,6 +626,11 @@ const BN: AccountCopy = {
     requestStates: {
       submitted: "পাঠানো হয়েছে", under_review: "দেখা হচ্ছে", approved: "মঞ্জুর হয়েছে", rejected: "মঞ্জুর হয়নি",
       withdrawn: "তুলে নেওয়া হয়েছে", completed: "সম্পন্ন হয়েছে",
+    },
+    refunds: {
+      queued: (amount) => `${amount} রিফান্ড শুরু হয়েছে`, checking: (amount) => `${amount} রিফান্ড যাচাই করা হচ্ছে`,
+      processing: (amount) => `${amount} আপনার কাছে ফেরত আসছে`, settled: (amount) => `${amount} রিফান্ড করা হয়েছে`,
+      failed: (amount) => `${amount} রিফান্ড হয়নি`,
     },
     paymentReceived: "পেমেন্ট পাওয়া গেছে",
     paymentFailed: "পেমেন্ট হয়নি",

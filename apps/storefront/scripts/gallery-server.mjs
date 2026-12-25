@@ -389,7 +389,7 @@ export async function startStorefrontGallery({ port = DEFAULT_GALLERY_PORT, host
         // step: the editor's sample checkout, drawn as buyers get it.
         // The account's own pages (`account-thread`, `account-profile`, …, `warranty-claim`): drawn as a signed-in buyer gets them.
         const drawnPage = { "sample-receipt": "receipt", "sample-account": "account", "sample-checkout": "checkout" }[body.page] ?? (/^account-|^warranty-claim$/.test(String(body.page)) ? "account" : "cart");
-        const entry = registerPrivatePagesEntry(String(body.id), served, body.state ?? "base", { noor: body.noor === true, localization: body.localization === true, terms: body.terms === true, ...(typeof body.slowCheckMs === "number" ? { slowCheckMs: body.slowCheckMs } : {}), ...(body.page === "home" || drawnPage !== "cart" ? { page: body.page } : {}) });
+        const entry = registerPrivatePagesEntry(String(body.id), served, body.state ?? "base", { noor: body.noor === true, localization: body.localization === true, abroad: body.abroad === true, terms: body.terms === true, ...(typeof body.slowCheckMs === "number" ? { slowCheckMs: body.slowCheckMs } : {}), ...(body.page === "home" || drawnPage !== "cart" ? { page: body.page } : {}) });
         const tables = shared.privatePageTokenMode(served.privatePages, drawnPage) ? galleryTables(shared, served.privatePages, shared.privatePagesContextOf(served), drawnPage) : [];
         return sendJson(response, 200, { id: entry.id, storage: entry.scenario.storage ?? {}, tables, degraded: !reread.ok, refused: Boolean(served.privatePages.compiled.refused?.[drawnPage]) || (shared.privatePagesCompiledCurrent(compiled.value) && !shared.privatePagesCompiledCurrent(served.privatePages)) });
       }

@@ -127,7 +127,7 @@ export function validateCODCollectionDetails(
   if (params.collectedAmountMinor < expectedAmountMinor) {
     const expectedAmount = fromMinor(expectedAmountMinor, currency.decimalPlaces);
     throw new ValidationError(
-      `Record the full cash balance of ${formatOrderMoney(expectedAmountMinor, currency)}.`,
+      `Record the full cash balance of ${formatOrderMoney(expectedAmountMinor, currency)}. If the customer sent something back, record its return first: the balance then becomes what they kept.`,
       { expectedAmount, collectedAmount: fromMinor(params.collectedAmountMinor, currency.decimalPlaces) },
     );
   }
