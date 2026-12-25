@@ -27,6 +27,8 @@ export const ORDER_EVENT_KINDS = [
     "refund_recorded",
     /** Staff kept the rest of a return's value (a restocking fee); `data`: amount, amountMinor. Clears that much refund owed. */
     "refund_kept",
+    /** Staff settled a provider's payment update the store could not apply; `body` is their reason, `data`: provider. */
+    "payment_issue_settled",
     "return_created",
     "return_approved",
     "return_received",

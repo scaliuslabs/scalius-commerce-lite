@@ -16,6 +16,7 @@ import {
     GENERIC_ADMIN_ORDER_STATUS_TARGETS,
     keepOwedRefund,
     recordOrderEvent,
+    settlePaymentIssue,
     updateOrderStatus,
     shipmentCreationOptionsSchema,
     unknownShipmentResolutionSchema,
@@ -249,6 +250,31 @@ const keepOwedRefundRoute = createRoute({
 app.openapi(keepOwedRefundRoute, async (c) => {
     const result = await keepOwedRefund(c.get("db"), c.req.valid("param").id, requestStaffId(c));
     return ok(c, result);
+});
+
+// ─── POST /:id/payment-issues/:issueId/settle ───────────────────────────────
+
+const settlePaymentIssueRoute = createRoute({
+    operationId: "dashboard.orders.payment_issue_settle",
+    permission: PERMISSIONS.ORDERS_REFUND,
+    agent: { impact: "money", batch: "forbidden" },
+    when: "Use when staff checked a payment update the store could not apply (paymentWebhookIssues of dashboard.orders.payments) with the provider, and the order needs no more work for it.",
+    method: "post",
+    path: "/{id}/payment-issues/{issueId}/settle",
+    tags: ["Admin - Orders"],
+    summary: "Settle a payment update the store could not apply",
+    description: "Ends one payment update that failed or waits for staff, with the reason, which stays on the timeline (`payment_issue_settled`). No money moves: refund the buyer or record the payment first. Refused for an update the store still works on by itself.",
+    request: {
+        params: z.object({ id: z.string(), issueId: z.string().max(400) }),
+        body: jsonBody(z.object({ reason: z.string().trim().min(1).max(500) }).strict()),
+    },
+    responses: { 200: jsonResponse("Whether it was settled before", successEnvelope(z.object({ replayed: z.boolean() }))) },
+    onlyErrors: [400, 401, 403, 404, 409],
+});
+
+app.openapi(settlePaymentIssueRoute, async (c) => {
+    const { id: orderId, issueId } = c.req.valid("param");
+    return ok(c, await settlePaymentIssue(c.get("db"), { orderId, issueId, reason: c.req.valid("json").reason, actorId: requestStaffId(c) }));
 });
 
 // ─── POST /:id/mark-delivered ────────────────────────────────────────────────

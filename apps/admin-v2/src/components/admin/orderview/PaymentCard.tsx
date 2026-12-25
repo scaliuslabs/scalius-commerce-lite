@@ -441,7 +441,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
         {webhookIssues.length > 0 || lateMoney.length > 0 ? (
           <Suspense fallback={null}>
-            <PaymentIssues issues={webhookIssues} lateMoney={lateMoney} money={money} methodLabel={methodLabel} refreshButton={refreshButton} />
+            <PaymentIssues orderId={order.id} issues={webhookIssues} lateMoney={lateMoney} canSettle={canRefund} money={money} methodLabel={methodLabel} refreshButton={refreshButton} />
           </Suspense>
         ) : null}
 

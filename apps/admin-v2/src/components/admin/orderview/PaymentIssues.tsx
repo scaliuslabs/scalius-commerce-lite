@@ -1,8 +1,10 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { orderPaymentIssueMessages } from "~/i18n/order-payment-issues";
 import type { OrderPaymentsPayload } from "~/lib/api-query-options/orders";
 import { formatOrderTimestamp } from "./formatters";
+import { SettlePaymentIssueDialog } from "./SettlePaymentIssueDialog";
 import type { OrderTimestamp } from "./types";
 
 type Issue = OrderPaymentsPayload["paymentWebhookIssues"][number];
@@ -18,14 +20,21 @@ function time(value: unknown): string | null {
  * refund made outside Scalius, a payment or dispute waiting for something
  * else to finish, and updates that failed. Loads only for an order that has one.
  */
-export function PaymentIssues({ issues, lateMoney, money, methodLabel, refreshButton }: {
+export function PaymentIssues({ orderId, issues, lateMoney, canSettle, money, methodLabel, refreshButton }: {
+  orderId: string;
   issues: readonly Issue[];
   lateMoney: readonly LateMoney[];
+  /** Staff who may refund end an update nobody else will. */
+  canSettle: boolean;
   money: (major: number) => string;
   methodLabel: (method: string) => string;
   refreshButton: ReactNode;
 }) {
   const t = useMessages(orderPaymentIssueMessages);
+  const [settling, setSettling] = useState<Issue | null>(null);
+  const settleButton = (issue: Issue) => canSettle ? (
+    <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setSettling(issue)}>{t("settle")}</Button>
+  ) : null;
   // A refund the provider reports that the order doesn't record yet is being
   // reconciled, not a failed update: its own words, apart from the failures.
   const externalRefundIssues = issues.filter((issue) => issue.reason === "external_refund");
@@ -75,6 +84,7 @@ export function PaymentIssues({ issues, lateMoney, money, methodLabel, refreshBu
               <li key={issue.id} className="py-2">
                 <p>{[methodLabel(issue.provider), time(issue.processedAt)].filter(Boolean).join(" · ")}</p>
                 <p>{t("reason.external_refund", { gateway: methodLabel(issue.provider) })}</p>
+                {settleButton(issue)}
               </li>
             ))}
           </ul>
@@ -116,10 +126,21 @@ export function PaymentIssues({ issues, lateMoney, money, methodLabel, refreshBu
                 <p>{[methodLabel(issue.provider), time(issue.processedAt)].filter(Boolean).join(" · ")}</p>
                 <p>{t(`reason.${issue.reason}`, { gateway: methodLabel(issue.provider) })}</p>
                 {issue.error ? <p className="break-words">{issue.error}</p> : null}
+                {settleButton(issue)}
               </li>
             ))}
           </ul>
         </section>
+      ) : null}
+
+      {settling ? (
+        <SettlePaymentIssueDialog
+          key={settling.id}
+          orderId={orderId}
+          issueId={settling.id}
+          gateway={methodLabel(settling.provider)}
+          onClose={() => setSettling(null)}
+        />
       ) : null}
     </>
   );

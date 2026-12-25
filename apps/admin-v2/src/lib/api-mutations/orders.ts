@@ -478,6 +478,13 @@ export const useResolveOrderDispute = () => useOrderCommand({
     apiData(postApiV1AdminOrdersByIdDisputesByDisputeIdOutcome({ path: { id: orderId, disputeId }, body: { outcome } })),
 });
 
+/** Staff checked a payment update the store could not apply with its provider: it stops asking for them. */
+export const useSettlePaymentIssue = () => useOrderCommand({
+  subject: ({ issueId }) => issueId, done: "toast.paymentIssueSettled", failure: "dialog",
+  mutationFn: ({ orderId, issueId, reason }: OrderRef & { issueId: string; reason: string }) =>
+    apiData(postApiV1AdminOrdersByIdPaymentIssuesByIssueIdSettle({ path: { id: orderId, issueId }, body: { reason } })),
+});
+
 type OrderMessageRef = OrderRef & { outboxId: string };
 const messageToast = ({ enqueued }: { enqueued: boolean }) => (enqueued ? "toast.messageQueued" : "toast.messageLater");
 

@@ -9,6 +9,7 @@ import { and, inArray, sql, type SQL } from "drizzle-orm";
 import { defineMachine } from "@scalius/shared/machine";
 import { refundAttempts } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
+import { qualifiedColumn } from "../../utils/qualified-column";
 
 export const REFUND_ATTEMPT_STATUSES = ["pending", "processing", "provider_unknown", "provider_processing", "reconcile_required", "refunded", "failed"] as const;
 export type RefundAttemptStatus = (typeof REFUND_ATTEMPT_STATUSES)[number];
@@ -80,6 +81,18 @@ export const REFUND_ATTEMPT_IN_FLIGHT: readonly RefundAttemptStatus[] = REFUND_A
 export const REFUND_TAKEN_STATUS: RefundAttemptStatus = "provider_processing";
 
 /**
+ * The id a provider gave an attempt, as the attempt's update stores it: none
+ * when another refund of the gateway has it already. An id that names two
+ * refunds names neither (some gateways answer with the payment's own id), so
+ * this one is known by its reference and request key, and is not left open.
+ */
+export function ownRefundId(id: string | null | undefined): SQL<string | null> | null {
+    return id ? sql<string | null>`CASE WHEN EXISTS (SELECT 1 FROM ${refundAttempts} AS other
+        WHERE other.gateway = ${qualifiedColumn(refundAttempts.gateway)} AND other.provider_refund_id = ${id}
+          AND other.id <> ${qualifiedColumn(refundAttempts.id)}) THEN NULL ELSE ${id} END` : null;
+}
+
+/**
  * The one way an attempt's status changes: the update of `move` over the
  * attempts `where` selects that are still in one of its source states. A
  * move answers whether a person must look: every move clears `needs_staff`
@@ -96,6 +109,7 @@ export function refundAttemptMove(
         updatedAt: sql`unixepoch()`,
         needsStaff: false,
         ...extra,
+        ...(typeof extra.providerRefundId === "string" ? { providerRefundId: ownRefundId(extra.providerRefundId) } : {}),
         status: to,
     }).where(and(inArray(refundAttempts.status, [...from]), where));
 }

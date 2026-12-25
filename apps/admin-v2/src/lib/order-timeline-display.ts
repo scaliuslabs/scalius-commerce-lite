@@ -126,6 +126,8 @@ export function describeTimelineEvent(
     }
     case "refund_kept":
       return { text: t("timeline.refundKept", { amount: money(count(data.amount)) }), detail: null };
+    case "payment_issue_settled":
+      return { text: t("timeline.paymentIssueSettled"), detail: body };
     case "delivery_message": {
       // Never the text: only that a line's message was added, changed or removed.
       const change = text(data.change);

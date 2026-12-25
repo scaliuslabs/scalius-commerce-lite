@@ -47,7 +47,7 @@ import {
 } from "../order-kernel";
 import type { RefundNotificationFact } from "./refund-service";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
-import { REFUND_ATTEMPT_IN_FLIGHT, refundAttemptMove, refundRecordMove } from "../order-kernel";
+import { REFUND_ATTEMPT_IN_FLIGHT, ownRefundId, refundAttemptMove, refundRecordMove } from "../order-kernel";
 
 const REFUND_RECONCILIATION_LEASE_SECONDS = 5 * 60;
 const REFUND_RECONCILIATION_RETRY_SECONDS = 15 * 60;
@@ -480,7 +480,7 @@ async function markAcceptedBeforeFinalize(
 ): Promise<boolean> {
   const written = await db.update(refundAttempts).set({
     providerStatus: outcome.providerStatus,
-    providerRefundId: outcome.providerRefundId ?? attempt.providerRefundId ?? null,
+    providerRefundId: ownRefundId(outcome.providerRefundId ?? attempt.providerRefundId),
     responsePayload: responsePayload(outcome.responsePayload),
     lastProbeAt: nowSeconds,
     lastError: null,
