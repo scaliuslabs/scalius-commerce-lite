@@ -5,7 +5,7 @@ import { addOnFoldLabel } from "@scalius/shared/add-on-folding";
 // Authoritative cart validation preflight.
 import { z } from "@hono/zod-openapi";
 import { ValidationError } from "../../utils/api-error";
-import { contextCartFields, lazyCallCustomerId, sessionCustomerOf, presentStorefrontBuyerUi, storefrontBuyerUiSchema, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
+import { contextCartFields, lazyCallCustomerId, presentStorefrontBuyerUi, storefrontBuyerUiSchema, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
 import { InventoryPool } from "@scalius/database/schema";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { translationScope } from "@scalius/core/modules/translations";
@@ -14,7 +14,6 @@ import { getActivePaymentMethods } from "@scalius/core/modules/payments";
 import {
   buyerUiCartLines,
   checkoutLineInputs,
-  checkStorefrontCartRules,
   validateCheckoutAttributes,
   presentTransformedCartLines,
   presentedLineTypes,
@@ -49,7 +48,7 @@ import {
 } from "../../schemas/order-lines";
 import { buyerCartLineSchema, validateBuyerCart } from "./buyer-cart";
 import { KIT_ITEMS_MAX, kitItemSchema } from "../../schemas/kits";
-import { cartDiscountSchema, priceCartDiscount } from "./cart-discount";
+import { cartDiscountSchema, priceCartCheck } from "./cart-discount";
 import { discountCodeListSchema } from "../../schemas/storefront-discounts";
 import { phoneNumberSchema } from "@scalius/shared/customer-utils";
 import { checkoutPresenceSchema, giftCardHandlesSchema, giftCardIssueSchema, persistedStorefrontVariantIdSchema, storefrontShippingMethodSnapshotSchema } from "./shared";
@@ -342,33 +341,13 @@ export async function validateContextCart(
       }))
       .filter((app) => app.inputs.length > 0);
   };
-  let appCart: FunctionCart | null = null;
   // Each line's facts for the apps' blocks; offers are priced only for the apps that draw under the lines.
-  const cartLines = async () => {
+  const cartLines = async (appCart: FunctionCart | null) => {
     if (!apps.points.has(PLUGIN_EXTENSION_RUN)) return [];
     const lineApps = new Set(storefrontUiSlotsOn("cart").flatMap((slot) => apps.buyerUiApps?.(slot) ?? []));
     return buyerUiCartLines({ apps, result, buyer: buyerView?.cart ?? result, appCart, lineInputs: checkoutLineInputs(apps), offerApps: lineApps });
   };
-  const buyerUi = async () => apps.buyerUi?.({ language: c.req.header("x-storefront-language"), locale: c.req.header("x-storefront-locale"), targets: CART_VALIDATION_UI_SLOTS, currency: money.currencyCode, cart: appCart, attributes, lines: await cartLines() }) ?? [];
-  /** App rules, once the platform finds nothing to repair (the signed-in buyer's segments included). */
-  const ruleErrorsFor = async (
-    valid: boolean,
-    delivery: Parameters<typeof checkStorefrontCartRules>[1]["delivery"],
-  ) => {
-    if (!valid || (!apps.points.has("cart.validate") && !apps.points.has(PLUGIN_EXTENSION_RUN))) return [];
-    const session = await sessionCustomerOf(c, call).catch(() => null);
-    return checkStorefrontCartRules(db, {
-      cartValidation: result,
-      attributes,
-      onCart: (cart) => { appCart = cart; },
-      delivery,
-      apps,
-      // Apps see the cart in its currency (its market's).
-      currency: { code: money.currencyCode, decimalPlaces: money.decimalPlaces },
-      customerId: session?.customerId ?? null,
-      channel: call.channel,
-    });
-  };
+  const buyerUi = async (appCart: FunctionCart | null) => apps.buyerUi?.({ language: c.req.header("x-storefront-language"), locale: c.req.header("x-storefront-locale"), targets: CART_VALIDATION_UI_SLOTS, currency: money.currencyCode, cart: appCart, attributes, lines: await cartLines(appCart) }) ?? [];
   const sessionCustomerId = lazyCallCustomerId(c, call);
   const appContext = {
     attributes,
@@ -464,32 +443,34 @@ export async function validateContextCart(
     );
   };
   const cartOnly = summarizeStorefrontCartFulfilment(result, null);
-  // The applied codes' effect, when asked: this check's own cart, delivery and buyer price it.
-  const discountFor = async (delivery: Parameters<typeof priceCartDiscount>[1]["delivery"]) => data.discountCodes
-    ? priceCartDiscount(db, {
+  // The apps' rules, and the applied codes' effect when asked: this check's own cart, delivery and buyer price it.
+  const priceCheck = async (delivery: Parameters<typeof priceCartCheck>[1]["delivery"]) => {
+    const { ruleErrors, ...priced } = await priceCartCheck(db, {
       cart: result,
       money,
-      shopCurrency: { code: currency.code, decimalPlaces: currency.decimalPlaces },
       apps,
+      valid: cartValid,
       codes: data.discountCodes,
-      customerId: await sessionCustomerId,
+      customerId: sessionCustomerId,
       // The phone sent, else the one the context kept from discount.apply.
       customerPhone: data.customerPhone ?? call.state.customerPhone,
       delivery,
       shipsNothing: !cartOnly.requiresDeliveryMethod,
       destination: appContext.destination,
       attributes,
+      channel: call.channel,
       buyerLineCount: data.items.length,
-    })
-    : undefined;
+    });
+    return { ...priced, ruleErrors: onBuyerLines(ruleErrors) };
+  };
   // Delivery is priced once a method is chosen: a pickup rate needs no
   // address, a delivery rate needs city and zone.
   const wantsDelivery = Boolean(data.shippingMethodId) || Boolean(data.city && data.zone);
   if (!cartValid || !cartOnly.requiresDeliveryMethod || !wantsDelivery) {
-    const [ruleErrors, discount] = await Promise.all([ruleErrorsFor(cartValid, null).then(onBuyerLines), discountFor(null)]);
+    const { ruleErrors, discount, appCart } = await priceCheck(null);
     return {
       contextRevision: call.state.row.revision,
-      buyerUi: presentStorefrontBuyerUi(await buyerUi()),
+      buyerUi: presentStorefrontBuyerUi(await buyerUi(appCart)),
       lineInputs: cartLineInputs(),
       ...presentCart(cartOnly, propertiesHashes),
       valid: cartValid && ruleErrors.length === 0,
@@ -522,10 +503,10 @@ export async function validateContextCart(
     },
   );
   const presented = presentStorefrontDeliveryPreflight(delivery, decimalPlaces);
-  const [ruleErrors, discount] = await Promise.all([ruleErrorsFor(cartValid, delivery).then(onBuyerLines), discountFor(delivery)]);
+  const { ruleErrors, discount, appCart } = await priceCheck(delivery);
   return {
     contextRevision: call.state.row.revision,
-    buyerUi: presentStorefrontBuyerUi(await buyerUi()),
+    buyerUi: presentStorefrontBuyerUi(await buyerUi(appCart)),
     lineInputs: cartLineInputs(),
     ...presentCart(delivery.fulfilment, propertiesHashes),
     valid: cartValid && ruleErrors.length === 0,

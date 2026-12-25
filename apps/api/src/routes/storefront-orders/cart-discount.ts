@@ -5,14 +5,24 @@
 // same authorities the quote calls (the store's discounts, then the apps').
 import { z } from "@hono/zod-openapi";
 import {
+  appCartDestinationOf,
+  checkStorefrontCartRules,
   platformDiscountClasses,
   previewStorefrontAppDiscounts,
   quotePlatformDiscount,
+  readAppCart,
+  wantsAppCart,
+  type AppCartSource,
+  type AppDiscountResolution,
+  type CheckoutAppFunctions,
+  type CheckoutRuleError,
   type StorefrontCartValidationResult,
   type StorefrontDeliveryPreflightResult,
 } from "@scalius/core/modules/checkout";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
+import { PLUGIN_EXTENSION_RUN, type FunctionCart } from "@scalius/shared/plugins";
+import type { PricingCurrency } from "@scalius/shared/currency-policy";
 import { presentmentPricingCurrency, type PresentmentMoney } from "@scalius/shared/presentment";
 import {
   discountOfferSchema,
@@ -20,9 +30,6 @@ import {
   quotedDiscountLineSchema,
   rejectedDiscountCodeSchema,
 } from "../../schemas/storefront-discounts";
-
-type CheckoutApps = Parameters<typeof previewStorefrontAppDiscounts>[1]["apps"];
-type AppDestination = Parameters<typeof previewStorefrontAppDiscounts>[1]["destination"];
 
 export const cartDiscountSchema = z.object({
   totalDiscount: z.number(),
@@ -48,108 +55,116 @@ export const cartDiscountSchema = z.object({
 
 export type CartDiscount = z.infer<typeof cartDiscountSchema>;
 
-/** The cart's discounts as checkout will price them, for the lines the check validated. */
-export async function priceCartDiscount(
+/**
+ * The apps' part of the cart check, and the applied codes' effect when it was
+ * asked: the store's discounts, then one cart the apps read (the quote's:
+ * those discounts, the codes, the destination, the buyer) for their rules,
+ * their discounts and their blocks.
+ */
+export async function priceCartCheck(
   db: Database,
   input: {
     cart: Pick<StorefrontCartValidationResult, "items" | "bundles" | "marketContext" | "pricingSegmentIds">;
     money: PresentmentMoney;
-    /** The store's own currency: an app's "store" amounts are in it. */
-    shopCurrency: { code: string; decimalPlaces: number };
-    apps: CheckoutApps;
-    codes: readonly string[];
-    customerId: string | null;
+    apps: CheckoutAppFunctions | undefined;
+    /** The check found nothing to repair: the apps' rules are asked, and their blocks see the cart. */
+    valid: boolean;
+    /** The codes the buyer entered; absent: no discount is priced or answered. */
+    codes: readonly string[] | undefined;
+    /** Read only when a discount or an app needs it. */
+    customerId: string | null | PromiseLike<string | null>;
     customerPhone?: string | null;
     /** The delivery the check priced; null before one is chosen. */
     delivery: Pick<StorefrontDeliveryPreflightResult, "shippingMinor" | "shippingShares" | "fulfilment" | "address" | "cityName" | "zoneName"> | null;
     /** Nothing in the cart ships: delivery is known to cost nothing. */
     shipsNothing: boolean;
     /** Where the cart ships before a delivery is priced (its country), as the check's line prices read it. */
-    destination: AppDestination;
+    destination: AppCartSource["destination"];
     attributes: Record<string, string> | undefined;
+    channel: FunctionCart["channel"];
     /** The buyer's lines (the request's `items`): each one's share is answered by its position. */
     buyerLineCount: number;
   },
-): Promise<CartDiscount> {
-  const { cart, money, delivery } = input;
+): Promise<{ ruleErrors: CheckoutRuleError[]; discount?: CartDiscount; appCart: FunctionCart | null }> {
+  const { cart, money, delivery, apps, valid, codes } = input;
   const currency = presentmentPricingCurrency(money);
   const shippingMinor = delivery?.shippingMinor ?? 0;
   // The same authority as the tax quote and the order (pricing.ts quotePlatformDiscount).
-  const interplay = await quotePlatformDiscount(db, {
+  const platform = codes ? await quotePlatformDiscount(db, {
     items: cart.items,
     currency: { code: currency.code, priceIncrementMinor: currency.priceIncrementMinor },
     money,
-    codes: input.codes,
-    customerId: input.customerId,
-    segmentCustomerId: input.customerId,
+    codes,
+    customerId: await input.customerId,
+    segmentCustomerId: await input.customerId,
     customerPhone: input.customerPhone,
     shippingMinor,
     ...(delivery?.shippingShares ? { shippingShares: delivery.shippingShares } : {}),
     // Before a delivery option, delivery discounts wait (`needs_delivery`) instead of failing.
     shippingKnown: delivery !== null || input.shipsNothing,
-  });
-  // Apps' discounts stack after the platform's, on the cart the quote shows them.
-  const appResolution = await previewStorefrontAppDiscounts(db, {
-    marketContext: cart.marketContext,
-    apps: input.apps,
-    currency,
-    storeCurrency: input.shopCurrency,
-    lines: cart.items.map((item, position) => ({
-      lineId: interplay.lineIds[position]!,
-      productId: item.productId,
-      variantId: item.variantId,
-      title: item.variantLabel ? `${item.productName} (${item.variantLabel})` : item.productName,
-      unitPriceMinor: item.unitPriceMinor,
-      quantity: item.quantity,
-      properties: item.properties,
-      purchaseOptions: (item.purchaseOptions ?? []).map((option) => option.id),
-      bundle: item.bundle,
-      ...(item.adjustments ? { adjustments: item.adjustments } : {}),
-      ...(item.isGiftCard ? { giftCard: true } : {}),
-    })),
-    destination: delivery
-      ? delivery.fulfilment.requiresShipping
-        ? { country: delivery.address?.countryCode ?? null, city: delivery.cityName, zone: delivery.zoneName }
-        : null
-      : input.destination,
+  }) : null;
+  const points = [
+    ...(valid ? ["cart.validate", PLUGIN_EXTENSION_RUN] as const : []),
+    ...(platform ? ["checkout.discounts"] as const : []),
+  ];
+  const appCart = wantsAppCart(apps, points) ? await readAppCart(db, apps, points, {
+    cart: { ...cart, money },
+    channel: input.channel,
+    customerId: await input.customerId,
+    destination: delivery ? appCartDestinationOf(delivery) : input.shipsNothing ? null : input.destination,
+    discountCodes: codes ?? [],
     attributes: input.attributes,
-    customerId: input.customerId,
-    ...(cart.pricingSegmentIds ? { segmentIds: cart.pricingSegmentIds } : {}),
-    platformAllocation: interplay.allocation,
-    platformClasses: platformDiscountClasses(interplay),
-    shippingMinor,
-    discountCodes: input.codes,
-  });
+    platform: platform?.allocation,
+  }) : null;
+  const [ruleErrors, appDiscounts] = await Promise.all([
+    valid ? checkStorefrontCartRules(apps, appCart) : [],
+    platform ? previewStorefrontAppDiscounts(apps, appCart, { allocation: platform.allocation, classes: platformDiscountClasses(platform), shippingMinor }) : null,
+  ]);
+  return {
+    ruleErrors,
+    ...(platform ? { discount: presentCartDiscount(cart, currency, platform, appDiscounts, input.buyerLineCount) } : {}),
+    appCart: valid ? appCart?.cart ?? null : null,
+  };
+}
+
+/** The cart's discounts as checkout will price them, for the lines the check validated. */
+function presentCartDiscount(
+  cart: Pick<StorefrontCartValidationResult, "items" | "bundles">,
+  currency: PricingCurrency,
+  platform: Awaited<ReturnType<typeof quotePlatformDiscount>>,
+  appDiscounts: AppDiscountResolution | null,
+  buyerLineCount: number,
+): CartDiscount {
   // A code an app claimed is the app's, not an unknown code.
-  const claimed = new Set(appResolution?.claimedCodes ?? []);
+  const claimed = new Set(appDiscounts?.claimedCodes ?? []);
   const quote = claimed.size > 0
     ? {
-      ...interplay.discount,
-      rejectedCodes: interplay.discount.rejectedCodes.filter((rejection) =>
+      ...platform.discount,
+      rejectedCodes: platform.discount.rejectedCodes.filter((rejection) =>
         !(rejection.reason === "not_found" && claimed.has(rejection.code.trim().toUpperCase()))),
     }
-    : interplay.discount;
-  const appDiscountMinor = (appResolution?.merchandiseMinor ?? 0) + (appResolution?.shippingMinor ?? 0);
+    : platform.discount;
+  const appDiscountMinor = (appDiscounts?.merchandiseMinor ?? 0) + (appDiscounts?.shippingMinor ?? 0);
   // Each buyer line's share: a kit's lines (its items) and an app's rewritten lines speak for the buyer's line.
-  const sourceOf = new Map(cart.items.map((item, position) => [interplay.lineIds[position]!, item.sourceIndex]));
-  const shares = new Array<number>(input.buyerLineCount).fill(0);
-  for (const line of interplay.allocation?.lines ?? []) {
+  const sourceOf = new Map(cart.items.map((item, position) => [platform.lineIds[position]!, item.sourceIndex]));
+  const shares = new Array<number>(buyerLineCount).fill(0);
+  for (const line of platform.allocation?.lines ?? []) {
     const index = sourceOf.get(line.lineId);
     if (index !== undefined && index >= 0 && index < shares.length) shares[index] = shares[index]! + line.amountMinor;
   }
   return {
     totalDiscount: fromMinor(
-      (quote.applied?.totalDiscountMinor ?? 0) + interplay.bundleDiscountMinor + appDiscountMinor,
+      (quote.applied?.totalDiscountMinor ?? 0) + platform.bundleDiscountMinor + appDiscountMinor,
       currency.decimalPlaces,
     ),
-    bundleDiscountAmount: fromMinor(interplay.bundleDiscountMinor, currency.decimalPlaces),
-    bundles: (interplay.bundleDiscountMinor > 0 ? cart.bundles ?? [] : []).map((bundle) => ({
+    bundleDiscountAmount: fromMinor(platform.bundleDiscountMinor, currency.decimalPlaces),
+    bundles: (platform.bundleDiscountMinor > 0 ? cart.bundles ?? [] : []).map((bundle) => ({
       productId: bundle.productId,
       quantity: bundle.quantity,
       discountType: bundle.discountType,
       label: bundle.label,
     })),
-    ...presentStorefrontDiscountQuote(quote, currency.decimalPlaces, appResolution?.applied ?? []),
+    ...presentStorefrontDiscountQuote(quote, currency.decimalPlaces, appDiscounts?.applied ?? []),
     lineDiscounts: shares.map((discountMinor, index) => ({ index, discountMinor })),
   };
 }

@@ -59,14 +59,8 @@ import { buildStorefrontTaxAllocationLineId } from "../tax";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { bundleAnchors } from "./app-line-prices";
 import type { KitItem } from "../products";
-import {
-    appCartMarketCountry,
-    buildAppFunctionCart,
-    functionStoreCurrency,
-    loadAppFunctionCartFacts,
-    type CheckoutAppFunctionResult,
-    type CheckoutAppFunctions,
-} from "./app-functions";
+import { readAppCart } from "./app-cart";
+import type { CheckoutAppFunctionResult, CheckoutAppFunctions } from "./app-functions";
 import type {
     CartLineBundle,
     StorefrontCartItemIssue,
@@ -119,46 +113,16 @@ export function createCartTransformer(
     return async (items, preliminary) => {
         const valid = preliminary.items;
         if (valid.length === 0) return null;
-        const customerId = (await context.customerId) ?? null;
-        const lineIds = valid.map((item) => buildStorefrontTaxAllocationLineId(item.index, item.variantId));
-        const facts = await loadAppFunctionCartFacts(db, {
-            productIds: valid.map((item) => item.productId),
-            variantIds: valid.map((item) => item.variantId),
-            customerId,
-            marketCountry: appCartMarketCountry(context.destination ?? null),
-            market: preliminary.marketContext,
-            apps,
-            points: ["cart.transform"],
+        const appCart = await readAppCart(db, apps, ["cart.transform"], {
+            cart: preliminary,
+            channel: context.channel,
+            customerId: await context.customerId,
+            destination: context.destination ?? null,
+            discountCodes: context.discountCodes ?? [],
             attributes,
         });
-        let cart: FunctionCart;
-        try {
-            cart = buildAppFunctionCart({
-                currency: { code: preliminary.money.currencyCode, decimalPlaces: preliminary.money.decimalPlaces, priceIncrementMinor: preliminary.money.incrementMinor },
-                storeCurrency: functionStoreCurrency(preliminary.money),
-                channel: context.channel,
-                segmentIds: preliminary.pricingSegmentIds,
-                lines: valid.map((item, position) => ({
-                    lineId: lineIds[position]!,
-                    productId: item.productId,
-                    variantId: item.variantId,
-                    title: item.variantLabel ? `${item.productName} (${item.variantLabel})` : item.productName,
-                    quantity: item.quantity,
-                    unitPriceMinor: item.unitPriceMinor,
-                    discountMinor: 0,
-                    properties: item.properties,
-                    purchaseOptions: (item.purchaseOptions ?? []).map((option) => option.id),
-                })),
-                facts,
-                destination: context.destination ?? null,
-                discountCodes: context.discountCodes ?? [],
-                attributes,
-            });
-        } catch (error) {
-            console.error(`[checkout] app transform cart could not be built: ${error instanceof Error ? error.name : "error"}`);
-            return null;
-        }
-        const results = await apps.run("cart.transform", { cart });
+        if (!appCart) return null;
+        const results = await apps.run("cart.transform", { cart: appCart.cart });
         const kits = cartKitExpansions(valid);
         if (kits.size === 0 && results.every((result) => result.output.operations.length === 0)) return null;
         // The product of each component SKU, in one read (live SKUs only); a kit is never a component.
@@ -181,7 +145,7 @@ export function createCartTransformer(
                 else products.set(row.id, row.productId);
             }
         }
-        return applyCartTransform(items, valid, lineIds, results, products, apps, kits, kitSkus);
+        return applyCartTransform(items, valid, appCart.lineIds, results, products, apps, kits, kitSkus);
     };
 }
 

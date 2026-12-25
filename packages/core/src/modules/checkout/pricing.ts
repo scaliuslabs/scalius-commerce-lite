@@ -10,7 +10,7 @@ import { PLUGIN_EXTENSION_RUN, type FunctionCart, type FunctionContact } from "@
 import type { AppProviders } from "../../integrations/provider-port";
 import { fromMinor } from "@scalius/shared/money";
 import type { PricingCurrency } from "@scalius/shared/currency-policy";
-import { presentmentPricingCurrency, type PresentmentMoney } from "@scalius/shared/presentment";
+import { presentmentPricingCurrency, shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { ValidationError } from "@scalius/core/errors";
 import { quoteStorefrontDiscount, type StorefrontDiscountQuote } from "../promotions";
 import {
@@ -20,7 +20,6 @@ import {
   taxAddressSource,
   taxDestinationCountries,
   type StorefrontTaxAuthoritySnapshot,
-  type TaxDiscountAllocationInput,
   type TaxExemption,
   type TaxQuote,
 } from "../tax";
@@ -32,25 +31,16 @@ import type { StorefrontOrderShippingMethodSnapshot } from "../orders";
 import { resolveBundlePromotionInterplay, type BundlePromotionInterplay } from "./bundle-discounts";
 import { deliveryShippingLines, type StorefrontCartValidationResult } from "./cart-validation";
 import { readCheckoutCopy } from "./store-copy";
+import { appCartDestinationOf, appCartRuleErrors, readAppCart, resolveAppCartDiscounts } from "./app-cart";
 import {
   applyAppPaymentMethodOperations,
   applyAppShippingRateOperations,
-  appCartMarketCountry,
-  appLineTargets,
-  buildAppFunctionCart,
-  functionStoreCurrency,
   APP_COMMITS_CONFLICT_REASON,
   CHECKOUT_APP_UNAVAILABLE_REASON,
   CHECKOUT_RULES_FAILED_REASON,
   checkoutAppObjectCommits,
-  collectCheckoutRuleErrors,
   combineDiscountAllocations,
-  loadAppFunctionCartFacts,
   platformDiscountClasses,
-  resolveAppDiscounts,
-  wantsAppCart,
-  type AppCartLineSource,
-  type AppDiscountResolution,
   type AppliedAppDiscount,
   type AppObjectCommit,
   type CheckoutAppFunctions,
@@ -59,7 +49,6 @@ import {
   type CheckoutRuleError,
   PAYMENT_METHOD_UNAVAILABLE_REASON,
 } from "./app-functions";
-import { appCartFactIds } from "./app-reads";
 
 /** The delivery facts pricing needs (a delivery preflight result has them). */
 export interface CheckoutPricingDelivery {
@@ -237,16 +226,6 @@ function cartUsesShippingProfiles(input: StorefrontCheckoutPricingInput, rows: r
       && ((item.shippingProfileId ?? DEFAULT_SHIPPING_PROFILE_ID) !== DEFAULT_SHIPPING_PROFILE_ID || item.freeDelivery === true));
 }
 
-/** A cart that fails its own schema is a platform fault: no app runs (fail-open), checkout goes on. */
-function safeAppCart(build: () => FunctionCart): FunctionCart | null {
-  try {
-    return build();
-  } catch (error) {
-    console.error(`[checkout] app cart could not be built: ${error instanceof Error ? error.name : "error"}`);
-    return null;
-  }
-}
-
 /** A validated line as promotions read it. */
 type PromotionLineSource = Pick<StorefrontCartValidationResult["items"][number], "index" | "productId" | "variantId" | "unitPriceMinor" | "quantity" | "isGiftCard" | "bundle">;
 
@@ -333,14 +312,15 @@ export async function priceStorefrontCheckout(
 ): Promise<StorefrontCheckoutPricing> {
   const { cartValidation, delivery } = input;
   // The cart's currency prices everything (promotions, apps, tax).
-  const currency = cartValidation.money ? presentmentPricingCurrency(cartValidation.money) : input.currency;
+  const money = cartValidation.money ?? shopPresentment(input.currency);
+  const currency = presentmentPricingCurrency(money);
   const apps = input.apps;
   const lineIds = cartValidation.items.map((item) => buildStorefrontTaxAllocationLineId(item.index, item.variantId));
 
   const platformPricing = (shippingMinor: number, shippingShares?: Array<{ profileId: string; amountMinor: number }>) => quotePlatformDiscount(db, {
     items: cartValidation.items,
     currency: { code: currency.code, priceIncrementMinor: currency.priceIncrementMinor },
-    money: cartValidation.money,
+    money,
     codes: input.discountCodes,
     customerId: input.customerId,
     segmentCustomerId: input.segmentCustomerId ?? null,
@@ -362,70 +342,38 @@ export async function priceStorefrontCheckout(
   let shippingRates: CheckoutRateOption[] | null = delivery.rateRows || (delivery.kind !== null && cartUsesShippingProfiles(input, delivery.offeredRows))
     ? await listRateOptions(db, input)
     : null;
-  let appCart: FunctionCart | null = null;
-
-  if (apps && wantsAppCart(apps, ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", PLUGIN_EXTENSION_RUN])) {
-    const wantsRates = apps.points.has("checkout.shipping_rates") && delivery.kind !== null && shippingMethod !== null;
-    const appDestination = delivery.fulfilment.requiresShipping
-      ? { country: delivery.address?.countryCode ?? null, city: delivery.cityName, zone: delivery.zoneName }
-      : null;
-    const [facts, rateOptions] = await Promise.all([
-      loadAppFunctionCartFacts(db, {
-        // Each kit's own SKU and product too: the buyer-facing points see a kit as one line.
-        ...appCartFactIds(cartValidation.items),
-        customerId: input.customerId,
-        // An order that ships nothing is placed in its billing country, where it is taxed.
-        marketCountry: appCartMarketCountry(appDestination, input.billing?.countryCode),
-        market: cartValidation.marketContext,
-        // The apps' declared reads for every point this cart is asked at ride the same batch.
-        apps,
-        points: ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", PLUGIN_EXTENSION_RUN],
-        attributes: input.attributes,
-      }),
-      wantsRates ? listRateOptions(db, input) : Promise.resolve([] as CheckoutRateOption[]),
-    ]);
-    const platformLine = new Map((platform.allocation?.lines ?? []).map((line) => [line.lineId, line.amountMinor]));
-    const appCartOf = (kits: "line" | "items") => safeAppCart(() => buildAppFunctionCart({
-      kits,
-      currency,
-      // Without a market's money the cart is in the store's own currency.
-      storeCurrency: cartValidation.money ? functionStoreCurrency(cartValidation.money) : input.currency,
+  const wantsRates = Boolean(apps?.points.has("checkout.shipping_rates")) && delivery.kind !== null && shippingMethod !== null;
+  const [appCart, rateOptions] = await Promise.all([
+    readAppCart(db, apps, ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", PLUGIN_EXTENSION_RUN], {
+      cart: { ...cartValidation, money },
       channel: input.channel,
-      segmentIds: cartValidation.pricingSegmentIds,
-      lines: cartValidation.items.map((item, position) => ({
-        lineId: lineIds[position]!,
-        productId: item.productId,
-        variantId: item.variantId,
-        title: item.variantLabel ? `${item.productName} (${item.variantLabel})` : item.productName,
-        quantity: item.quantity,
-        unitPriceMinor: item.unitPriceMinor,
-        discountMinor: platformLine.get(lineIds[position]!) ?? 0,
-        properties: item.properties,
-        purchaseOptions: (item.purchaseOptions ?? []).map((option) => option.id),
-        bundle: item.bundle,
-        adjustments: item.adjustments,
-      })),
-      facts,
-      destination: appDestination,
+      customerId: input.customerId,
+      destination: appCartDestinationOf(delivery),
+      // An order that ships nothing is placed in its billing country, where it is taxed.
+      billingCountry: input.billing?.countryCode,
       discountCodes: input.discountCodes,
       attributes: input.attributes,
-    }));
-    // What the buyer chose and pays (a kit one line); shipping reads the items, each naming its kit.
-    appCart = appCartOf("line");
-    const cart = appCart;
-    const itemCart = cartValidation.items.some((item) => item.bundle?.kit) ? appCartOf("items") : cart;
+      platform: platform.allocation,
+    }),
+    wantsRates ? listRateOptions(db, input) : Promise.resolve([] as CheckoutRateOption[]),
+  ]);
+
+  if (apps && appCart) {
+    const { cart } = appCart;
+    // Delivery reads the goods that ship; every other point what the buyer chose and pays.
+    const shipped = wantsRates && rateOptions.length > 0 ? appCart.shipped() : null;
     // One wave of app calls: every point sees the same cart.
-    const [validations, discounts, rates] = !cart ? [[], [], []] as const : await Promise.all([
+    const [validations, discounts, rates] = await Promise.all([
       apps.points.has("cart.validate") ? apps.run("cart.validate", { cart, contact: input.contact ?? null }) : Promise.resolve([]),
       apps.points.has("checkout.discounts") ? apps.run("checkout.discounts", { cart }) : Promise.resolve([]),
-      wantsRates && rateOptions.length > 0 && itemCart
+      shipped
         ? apps.run("checkout.shipping_rates", {
-          cart: itemCart,
+          cart: shipped,
           rates: rateOptions.slice(0, 50).map((rate) => ({ rateId: rate.rateId, name: rate.name.slice(0, 80), amountMinor: rate.amountMinor, kind: rate.kind })),
         })
         : Promise.resolve([]),
     ]);
-    ruleErrors = collectCheckoutRuleErrors(validations, appLineTargets(cartValidation.items, lineIds), apps);
+    ruleErrors = appCartRuleErrors(apps, appCart, validations);
 
     if (rates.length > 0 && shippingMethod) {
       const adjusted = applyAppShippingRateOperations(rateOptions, rates, currency.priceIncrementMinor, apps);
@@ -458,23 +406,10 @@ export async function priceStorefrontCheckout(
     }
 
     if (discounts.length > 0) {
-      const platformLines = new Map((platform.allocation?.lines ?? []).map((line) => [line.lineId, line.amountMinor]));
-      const resolution = resolveAppDiscounts({
-        currencyCode: currency.code,
-        priceIncrementMinor: currency.priceIncrementMinor,
-        lines: cartValidation.items.map((item, position) => ({
-          lineId: lineIds[position]!,
-          grossMinor: item.unitPriceMinor * item.quantity,
-          platformDiscountMinor: platformLines.get(lineIds[position]!) ?? 0,
-          giftCard: item.isGiftCard,
-          ...(item.bundle?.kit ? { kit: item.bundle.id } : {}),
-        })),
+      const resolution = resolveAppCartDiscounts(apps, appCart, discounts, {
+        allocation: platform.allocation,
+        classes: platformDiscountClasses(platform),
         shippingMinor,
-        platformShippingDiscountMinor: platform.allocation?.shippingMinor ?? 0,
-        submittedCodes: input.discountCodes,
-        results: discounts,
-        platformClasses: platformDiscountClasses(platform),
-        apps,
       });
       appDiscounts = resolution.applied;
       appObjectCommits = resolution.commits;
@@ -566,7 +501,7 @@ export async function priceStorefrontCheckout(
     storeCountryCode: taxAuthority.originCountry,
     ruleErrors,
     shippingRates,
-    appCart,
+    appCart: appCart?.cart ?? null,
   };
 }
 
@@ -579,164 +514,6 @@ export function assertNoCheckoutRuleErrors(ruleErrors: readonly CheckoutRuleErro
       : "Some items in your cart need attention.",
     { ...details, reason: CHECKOUT_RULES_FAILED_REASON, ruleErrors },
   );
-}
-
-/**
- * The cart page's `cart.validate` check: the same app cart at catalog
- * totals (discounts are priced by the checkout quote, which runs the rules
- * again with them, as does the order). No app implementing the point: no read.
- */
-export async function checkStorefrontCartRules(
-  db: Database,
-  input: {
-    cartValidation: Pick<StorefrontCartValidationResult, "items" | "pricingSegmentIds" | "marketContext"> & Partial<Pick<StorefrontCartValidationResult, "money">>;
-    /** The chosen delivery, when the cart has one: apps see its region. */
-    delivery: (Pick<CheckoutPricingDelivery, "cityName" | "zoneName" | "fulfilment"> & {
-      address?: Pick<NonNullable<CheckoutPricingDelivery["address"]>, "countryCode"> | null;
-    }) | null;
-    apps: CheckoutAppFunctions | undefined;
-    currency: { code: string; decimalPlaces: number };
-    customerId?: string | null;
-    channel: FunctionCart["channel"];
-    attributes?: Record<string, string>;
-    onCart?: (cart: FunctionCart) => void;
-  },
-): Promise<CheckoutRuleError[]> {
-  const { apps, cartValidation } = input;
-  if ((!apps?.points.has("cart.validate") && !apps?.points.has(PLUGIN_EXTENSION_RUN)) || cartValidation.items.length === 0) return [];
-  const lineIds = cartValidation.items.map((item) => buildStorefrontTaxAllocationLineId(item.index, item.variantId));
-  const destination = input.delivery?.fulfilment.requiresShipping
-    ? { country: input.delivery.address?.countryCode ?? null, city: input.delivery.cityName, zone: input.delivery.zoneName }
-    : null;
-  const facts = await loadAppFunctionCartFacts(db, {
-    ...appCartFactIds(cartValidation.items),
-    customerId: input.customerId,
-    marketCountry: appCartMarketCountry(destination),
-    market: cartValidation.marketContext,
-    apps,
-    points: ["cart.validate", PLUGIN_EXTENSION_RUN],
-    attributes: input.attributes,
-  });
-  const cart = safeAppCart(() => buildAppFunctionCart({
-    currency: { ...input.currency, ...(cartValidation.money ? { priceIncrementMinor: cartValidation.money.incrementMinor } : {}) },
-    // Without a market's money the cart is in the store's own currency.
-    storeCurrency: cartValidation.money ? functionStoreCurrency(cartValidation.money) : input.currency,
-    channel: input.channel,
-    segmentIds: cartValidation.pricingSegmentIds,
-    lines: cartValidation.items.map((item, position) => ({
-      lineId: lineIds[position]!,
-      productId: item.productId,
-      variantId: item.variantId,
-      title: item.variantLabel ? `${item.productName} (${item.variantLabel})` : item.productName,
-      quantity: item.quantity,
-      unitPriceMinor: item.unitPriceMinor,
-      discountMinor: 0,
-      properties: item.properties,
-      purchaseOptions: (item.purchaseOptions ?? []).map((option) => option.id),
-      bundle: item.bundle,
-      adjustments: item.adjustments,
-    })),
-    facts,
-    destination,
-    discountCodes: [],
-    attributes: input.attributes,
-  }));
-  if (!cart) return [];
-  input.onCart?.(cart);
-  if (!apps?.points.has("cart.validate")) return [];
-  return collectCheckoutRuleErrors(await apps.run("cart.validate", { cart, contact: null }), appLineTargets(cartValidation.items, lineIds), apps);
-}
-
-/**
- * The cart's discounts before checkout (the cart check's, a buyer agent's
- * cart) with the apps' discounts stacked the way checkout stacks them. Prices
- * are the cart's own; the checkout quote is authoritative. Given the cart's
- * destination, attributes, buyer and line facts, apps see the cart the quote
- * shows them. Null when no app implements `checkout.discounts` (no read, no call).
- */
-export async function previewStorefrontAppDiscounts(
-  db: Database,
-  input: {
-    apps: CheckoutAppFunctions | undefined;
-    /** A validated cart or the preview page's resolved presence. */
-    marketContext?: FunctionCart["market"];
-    currency: PricingCurrency;
-    /** The store's own currency (`functionStoreCurrency(money)`), which a market's preview is not in. */
-    storeCurrency: { code: string; decimalPlaces: number };
-    lines: ReadonlyArray<{
-      lineId: string; productId: string; variantId: string; unitPriceMinor: number; quantity: number; giftCard?: boolean;
-      /** The line's bundle: a store kit's item lines are one line to apps. */
-      bundle?: AppCartLineSource["bundle"];
-    } & Partial<Pick<AppCartLineSource, "title" | "properties" | "purchaseOptions" | "adjustments">>>;
-    /** Where the cart ships (`AppCartDestinationSource`); absent: not known yet. */
-    destination?: Parameters<typeof buildAppFunctionCart>[0]["destination"];
-    attributes?: Record<string, string>;
-    /** The signed-in buyer (their facts) and the segments that price the cart. */
-    customerId?: string | null;
-    segmentIds?: readonly string[];
-    platformAllocation: TaxDiscountAllocationInput | undefined;
-    /** The classes the platform's discounts applied in (`platformDiscountClasses`); absent: read from the allocation. */
-    platformClasses?: ReturnType<typeof platformDiscountClasses>;
-    shippingMinor: number;
-    discountCodes: readonly string[];
-    /** The channel apps see (a buyer agent's cart previews as "agent"). */
-    channel?: FunctionCart["channel"];
-  },
-): Promise<AppDiscountResolution | null> {
-  const { apps } = input;
-  if (!apps?.points.has("checkout.discounts") || input.lines.length === 0) return null;
-  const facts = await loadAppFunctionCartFacts(db, {
-    ...appCartFactIds(input.lines),
-    customerId: input.customerId,
-    marketCountry: appCartMarketCountry(input.destination ?? null),
-    // The validated cart's market, so facts read the market its prices are in.
-    market: input.marketContext,
-    apps,
-    points: ["checkout.discounts"],
-    attributes: input.attributes,
-  });
-  const platformLines = new Map((input.platformAllocation?.lines ?? []).map((line) => [line.lineId, line.amountMinor]));
-  const cart = safeAppCart(() => buildAppFunctionCart({
-    currency: input.currency,
-    storeCurrency: input.storeCurrency,
-    channel: input.channel ?? "online_store",
-    ...(input.segmentIds ? { segmentIds: input.segmentIds } : {}),
-    lines: input.lines.map((line) => ({
-      lineId: line.lineId,
-      productId: line.productId,
-      variantId: line.variantId,
-      title: line.title ?? "",
-      quantity: line.quantity,
-      unitPriceMinor: line.unitPriceMinor,
-      discountMinor: platformLines.get(line.lineId) ?? 0,
-      properties: line.properties ?? [],
-      ...(line.purchaseOptions ? { purchaseOptions: line.purchaseOptions } : {}),
-      bundle: line.bundle ?? null,
-      ...(line.adjustments ? { adjustments: line.adjustments } : {}),
-    })),
-    facts,
-    destination: input.destination ?? null,
-    discountCodes: input.discountCodes,
-    attributes: input.attributes,
-  }));
-  if (!cart) return null;
-  return resolveAppDiscounts({
-    currencyCode: input.currency.code,
-    priceIncrementMinor: input.currency.priceIncrementMinor,
-    lines: input.lines.map((line) => ({
-      lineId: line.lineId,
-      grossMinor: line.unitPriceMinor * line.quantity,
-      platformDiscountMinor: platformLines.get(line.lineId) ?? 0,
-      giftCard: line.giftCard,
-      ...(line.bundle?.kit && line.bundle.id ? { kit: line.bundle.id } : {}),
-    })),
-    shippingMinor: input.shippingMinor,
-    platformShippingDiscountMinor: input.platformAllocation?.shippingMinor ?? 0,
-    submittedCodes: input.discountCodes,
-    results: await apps.run("checkout.discounts", { cart }),
-    ...(input.platformClasses ? { platformClasses: input.platformClasses } : {}),
-    apps,
-  });
 }
 
 /** A payment method's buyer-facing name (the gateway's checkout name; cash on delivery; the invoice). */
