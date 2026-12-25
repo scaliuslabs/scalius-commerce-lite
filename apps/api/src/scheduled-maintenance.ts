@@ -1081,18 +1081,14 @@ async function runScheduledMaintenanceInner(
     if (failures.length > 0) throw failures[0];
   };
   const at = runContext.scheduledAt ?? null;
-  const sweeps = dueSweepIndexes(runContext.scheduledAt, MAINTENANCE_SWEEPS.length).map((index) => MAINTENANCE_SWEEPS[index]!);
-  const wait = (jobs: readonly WaitingJob[]) => counted(() => saveWaitingJobs(db, jobs)).catch((error: unknown) => failures.push(error));
+  const timeZone = storeTimeZoneOf(env);
+  const sweepsAt = (minute: number | undefined) => dueSweepIndexes(minute, MAINTENANCE_SWEEPS.length).map((index) => MAINTENANCE_SWEEPS[index]!);
 
   // Once a day (the 02:00 store-time minute) the nightly pass has the
-  // invocation to itself; the drains continue next minute, after the sweeps
-  // whose turn this was.
-  if (isNightlyCatalogTick(runContext.scheduledAt, storeTimeZoneOf(env))) {
+  // invocation to itself; everything else continues next minute.
+  if (isNightlyCatalogTick(runContext.scheduledAt, timeZone)) {
     runContext.worked = true;
     await counted(() => runNightlyPass({ db, runContext, timed })).catch((error: unknown) => failures.push(error));
-    const waited = await counted(() => takeWaitingJobs(db));
-    const next = [...waited, ...sweeps.filter(({ name }) => !waited.some(({ job }) => job === name)).map(({ name }) => ({ job: name, at }))];
-    if (next.length > 0) await wait(next);
     await publishAndEnd();
     return;
   }
@@ -1101,7 +1097,7 @@ async function runScheduledMaintenanceInner(
   const due = await counted(() => timed("due_work_probe", () => readDueDrains(db, [...drains, WAITING_JOBS])));
   const waited = !due || due.has(WAITING_JOBS.name) ? await counted(() => takeWaitingJobs(db)) : [];
 
-  // The jobs the last tick did not reach, the drains with due work, the rotation's next sweeps (every one on a
+  // The jobs the last tick did not reach (after the nightly pass, the sweeps of its minute), the drains with due work, the rotation's next sweeps (every one on a
   // standard capacity's sweep tick or a manual run), then the drains that can wait.
   const turns = new Map<string, { job: MaintenanceSweep | BackgroundDrain; turnAt: number | null }>();
   const take = (job: MaintenanceSweep | BackgroundDrain, turnAt: number | null) => {
@@ -1111,7 +1107,9 @@ async function runScheduledMaintenanceInner(
     const known = [...BACKGROUND_DRAINS, ...MAINTENANCE_SWEEPS].find(({ name }) => name === job);
     if (known) take(known, missed);
   }
-  for (const job of [...drains.filter((drain) => !drain.last), ...sweeps, ...drains.filter((drain) => drain.last)]) take(job, at);
+  const lastMinute = at === null ? undefined : at - DRAIN_TICK_MS;
+  if (isNightlyCatalogTick(lastMinute, timeZone)) for (const job of sweepsAt(lastMinute)) take(job, lastMinute!);
+  for (const job of [...drains.filter((drain) => !drain.last), ...sweepsAt(runContext.scheduledAt), ...drains.filter((drain) => drain.last)]) take(job, at);
 
   const left: WaitingJob[] = [];
   const probed = calls.made;
@@ -1143,7 +1141,7 @@ async function runScheduledMaintenanceInner(
 
   if (left.length > 0) {
     console.warn(`[scheduled] the run is full after ${calls.made} database calls: ${left.map(({ job }) => job).join(", ")} go first on the next tick`);
-    await wait(left);
+    await counted(() => saveWaitingJobs(db, left)).catch((error: unknown) => failures.push(error));
   }
   await publishAndEnd();
 }

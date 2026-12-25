@@ -25,7 +25,7 @@ import { claimSystemKv } from "../../utils/system-kv";
 export const HELD_NOTIFICATION_MAX_DAYS = 7;
 /** Bought goods arrive by message, so they wait longer and go out at any hour. */
 const BOUGHT_GOODS: readonly OutboxNotificationType[] = ["order_digital_delivered", "gift_card_issued", "gift_card_sent"];
-export const HELD_GOODS_MAX_DAYS = 30;
+const HELD_GOODS_MAX_DAYS = 30;
 /** Goods one notice counts; more wait for the next day's. */
 const GOODS_PER_NOTICE = 500;
 /** No message that waited goes out between these hours of the store's day. */

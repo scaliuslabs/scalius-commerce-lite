@@ -13,12 +13,10 @@ import { characterText } from "../../../schemas/text";
 import { ok } from "../../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
+  conflictResponse,
 } from "../../../schemas/responses";
 import { requestActorId } from "../request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -69,10 +67,9 @@ app.openapi(createRoute({
     },
     responses: {
         200: jsonResponse("The message as staff see it (null once removed)", successEnvelope(z.object({ message: staffMessageSchema.nullable(), changed: z.boolean() }))),
-        ...errorResponses,
         409: { ...conflictResponse, description: "line_message_revision_conflict: the message changed since it was read" },
-        503: serviceUnavailableResponse,
     },
+    errors: [503],
 }), async (c) => {
     const { id, itemId } = c.req.valid("param");
     const body = c.req.valid("json");
@@ -108,9 +105,8 @@ app.openapi(createRoute({
             text: z.string(),
             link: z.string().nullable(),
         }))),
-        ...errorResponses,
-        503: serviceUnavailableResponse,
     },
+    errors: [503],
 }), async (c) => {
     const { id, itemId } = c.req.valid("param");
     const revealed = await revealStaffOrderLineMessage(c.get("db"), getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>), {

@@ -8,7 +8,8 @@ import { replaceEmailAddresses } from "@scalius/shared/text-scan";
 import type { Database } from "@scalius/database/client";
 import { chunkRowsForD1, safeBatch } from "@scalius/database/client";
 import { pluginLogEntries, type PluginLogLevel } from "@scalius/database/schema";
-import { and, desc, eq, gte, like, lt, not, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, not, sql } from "drizzle-orm";
+import { startsWithText } from "../../utils/text-match";
 
 export const PLUGIN_LOG_RING_SIZE = 500;
 export const PLUGIN_LOG_MESSAGE_MAX = 500;
@@ -138,7 +139,7 @@ export function pluginLogStatements(
         lt(pluginLogEntries.id, ringFloor),
         not(and(
           eq(pluginLogEntries.source, "host"),
-          like(pluginLogEntries.message, `${PLUGIN_STAFF_NOTICE_PREFIX}%`),
+          startsWithText(pluginLogEntries.message, PLUGIN_STAFF_NOTICE_PREFIX),
           gte(pluginLogEntries.id, logIdFloor(now - PLUGIN_STAFF_NOTICE_KEPT_MS)),
         )!),
       )),

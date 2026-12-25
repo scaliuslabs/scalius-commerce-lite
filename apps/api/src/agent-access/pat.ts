@@ -1,3 +1,6 @@
+import { encodeBase64Url } from "@scalius/shared/runtime-secrets";
+import { constantTimeEqual } from "../utils/timing-safe";
+
 const CREDENTIAL_ID_PATTERN = /^agc_[A-Za-z0-9_-]{20}$/;
 const TOKEN_PATTERN = /^(sc_pat|sc_cli)_(agc_[A-Za-z0-9_-]{20})_([A-Za-z0-9_-]{43})$/;
 
@@ -18,15 +21,6 @@ export interface IssuedAgentCredential {
 }
 
 const encoder = new TextEncoder();
-
-function encodeBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/g, "");
-}
 
 function encodeHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -96,15 +90,6 @@ export async function hashAgentCredential(
   const payload = `${parsed.kind}\0${parsed.credentialId}\0${parsed.secret}`;
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
   return encodeHex(new Uint8Array(signature));
-}
-
-export function constantTimeEqual(left: string, right: string): boolean {
-  let mismatch = left.length ^ right.length;
-  const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    mismatch |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0);
-  }
-  return mismatch === 0;
 }
 
 export async function verifyAgentCredentialHash(

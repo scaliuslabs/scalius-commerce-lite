@@ -229,14 +229,8 @@ export function orderMetricsCtes(): SQL {
   ),
   om0 as (
     select so.*, (
-      select sum(given.amount) from (
-        select p.amount_minor as amount from order_payments p
-        where p.order_id = so.id and p.payment_type = 'refund' and p.status = 'refunded'
-        union all
-        -- Money a bank withdrew in a dispute and kept: lost revenue, like a refund.
-        select d.counted_minor as amount from payment_disputes d
-        where d.order_id = so.id and d.funds = 'withdrawn'
-      ) as given
+      -- What went back: the total, less what the store holds and is still owed.
+      select o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor from orders o where o.id = so.id
     ) as refunded_order_minor
     from so
   ),
@@ -256,7 +250,10 @@ export function orderMetricsCtes(): SQL {
       end as shipping,
       case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end as shipping_tax,
       coalesce(lo.line_tax, 0)
-        + case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end as taxes
+        + case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end
+        -- The money left over once goods and delivery are gone was their tax.
+        - case when so.reversed = 1 or coalesce(so.refunded_order_minor, 0) <= 0 then 0
+          else max(0, min(${given} - max(0, coalesce(lo.gross, 0) - coalesce(lo.disc, 0)) - max(0, ${charged}), coalesce(lo.line_tax, 0) + so.tax_amount_minor - coalesce(lo.all_tax, 0))) end as taxes
     from om0 so
     left join lo on lo.order_id = so.id
   )`;

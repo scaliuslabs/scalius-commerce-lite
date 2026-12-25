@@ -28,7 +28,7 @@ import { bulkDeleteCollections } from "@scalius/core/modules/collections";
 import { permanentlyDeleteMediaFile } from "@scalius/core/modules/media";
 import { ok } from "../../utils/api-response";
 import { AppError } from "../../utils/api-error";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -227,10 +227,7 @@ export function registerAppContentRoutes(app: OpenAPIHono<{ Bindings: Env }>): v
       headers: idempotencyKeyHeaderSchema,
       body: jsonBody(z.object({ items: z.array(itemSchema).min(1).max(APP_CONTENT_DELETE_MAX) }).strict()),
     },
-    responses: {
-      200: jsonResponse("One outcome per item, in order", successEnvelope(z.object({ items: z.array(outcomeSchema).max(APP_CONTENT_DELETE_MAX) }))),
-      ...errorResponses,
-    },
+    responses: { 200: jsonResponse("One outcome per item, in order", successEnvelope(z.object({ items: z.array(outcomeSchema).max(APP_CONTENT_DELETE_MAX) }))) },
   }), async (c) => {
     const principal = c.get("pluginPrincipal") as { pluginId: string; permissions: ReadonlySet<string> } | undefined;
     if (!principal?.pluginId) {

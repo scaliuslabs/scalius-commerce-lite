@@ -1,3 +1,5 @@
+import { isRecord } from "@scalius/shared/record";
+
 /**
  * Browser-safe customer-request policy contract and projections.
  * Keep persistence and relational-provider imports in customer-request-policy.ts.
@@ -120,10 +122,6 @@ export function cancellationRequestDescription(mode: CustomerRequestDeliveryMode
 
 export function cancellationUnavailableReason(mode: CustomerRequestDeliveryMode = "ship"): string {
   return CANCELLATION_COPY[mode].unavailable;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseStoredPolicy(value: unknown): unknown {

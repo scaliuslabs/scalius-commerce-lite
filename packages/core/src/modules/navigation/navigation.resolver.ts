@@ -11,8 +11,7 @@ import {
     type ResolvedNavigationItem,
 } from "@scalius/shared/navigation-target";
 import { parseNavigationHref } from "@scalius/shared/navigation-href";
-import { normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
-import { contentEntryPath } from "../pages";
+import { contentEntryPath, normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
 import { deps } from "../../cache-deps";
 import { translateRows, translationColumns, type TranslationScope } from "../translations";
 
