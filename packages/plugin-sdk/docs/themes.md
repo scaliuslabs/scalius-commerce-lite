@@ -331,6 +331,8 @@ What `pnpm plugin validate` checks for portability:
 | Merchant fields | `custom.*` in templates, settings and the compiled module | `!` |
 | Template card fields | Card fields no store is sure to have | `!` |
 | Store name and logo | Header and footer skins that draw neither; your app's name as shop copy | `!` |
+| Claims to buyers | A filled-in customer quote or star rating in a template, a preset or a default | `✗` |
+| Claims to buyers | A number of customers or orders, a founding year or a phone number in their words | `!` |
 | Artwork size, Artwork rights | Images over 200 KiB; file names that suggest a third-party mark | `!` |
 
 ## Before you release
