@@ -12,9 +12,10 @@
  *   outside and focus leaving the item close it; Escape returns focus to the
  *   button. A mouse hovering the item opens it after a short intent delay.
  * - `ul[data-nav-overflow]`: top-level items (`[data-nav-index]`) that don't
- *   fit move, as they are, into the row's "More" item (`[data-nav-more]`,
- *   list `[data-nav-more-list]`), so each link is in the page once (the
- *   header link budget, nav-tree.ts). Refitted on resize and once the fonts
+ *   fit move into the row's "More" item (`[data-nav-more]`, list
+ *   `[data-nav-more-list]`), so each link is in the page once (the header
+ *   link budget, nav-tree.ts). A moved item's own panel is not `hidden`
+ *   there: More lists its links in place. Refitted on resize and once the fonts
  *   have loaded. Without JavaScript the row wraps instead (a <noscript> rule).
  * - `[data-nav-compact-from="<nav id>"]`: the condensed classic header's bar;
  *   the menu moves there on scroll and back to `[data-nav-compact-home]`.
@@ -91,9 +92,16 @@ function closeWithin(root: HTMLElement): void {
   root.querySelectorAll("details[open]").forEach((menu) => menu.removeAttribute("open"));
 }
 
+/** A moved item's panel shows in More; in the row its button opens it. (No stylesheet can show a `hidden` one: the reset is `!important`.) */
+function listLinksInPlace(item: HTMLElement, inMore: boolean): void {
+  const button = popupButton(item);
+  const panel = button && panelFor(button);
+  if (panel) panel.hidden = !inMore;
+}
+
 /**
  * Fits a menu row (`[data-nav-overflow]`) on one line: the items that don't
- * fit move, as they are, into the row's "More" list, ahead of the entries
+ * fit move into the row's "More" list, ahead of the entries
  * the server put there (roots past `maxTopItems`, "All categories"), so
  * every link stays in the page exactly once. Dropdowns near the row's end
  * align to their item's end so they stay on screen. Reads every width
@@ -107,6 +115,7 @@ export function fitNavOverflow(list: HTMLElement): void {
   const items = rowItems(list);
   for (const item of items) {
     closeWithin(item);
+    listLinksInPlace(item, false);
     list.insertBefore(item, more);
     item.hidden = false;
   }
@@ -147,7 +156,11 @@ export function fitNavOverflow(list: HTMLElement): void {
   }
   const shown = new Set(candidates.slice(0, cut));
   const firstExtra = moreList.firstElementChild;
-  for (const item of items) if (!shown.has(item)) moreList.insertBefore(item, firstExtra);
+  for (const item of items) {
+    if (shown.has(item)) continue;
+    moreList.insertBefore(item, firstExtra);
+    listLinksInPlace(item, true);
+  }
   more.hidden = shown.size === items.length && !extras;
   list.toggleAttribute("data-nav-overflowing", !more.hidden);
 
@@ -189,14 +202,8 @@ function rowControls(list: Element): HTMLElement[] {
     .filter((control): control is HTMLElement => control !== null && control.tagName !== "SPAN");
 }
 
-/** A moved row item's own panel: "More" lists it in place (shown by CSS while its `hidden` stays for the row). */
-const MOVED_PANEL = "[data-nav-more-list] > [data-nav-index] > [hidden]";
-
 function panelLinks(panel: HTMLElement): HTMLElement[] {
-  return Array.from(panel.querySelectorAll<HTMLElement>("a[href]")).filter((link) => {
-    const hidden = link.parentElement?.closest("[hidden]");
-    return !hidden || hidden === panel || (hidden.matches(MOVED_PANEL) && panel.contains(hidden));
-  });
+  return Array.from(panel.querySelectorAll<HTMLElement>("a[href]")).filter((link) => !link.closest("[hidden]"));
 }
 
 /** Arrow keys along a menu row (`[data-nav-overflow]`) and inside its open popups. */
