@@ -354,7 +354,7 @@ export async function prepareCODCollection(
     )`,
   );
 
-  const cashRow = (id: string, amountMinor: number, kind: ReturnType<typeof chargeKind>, metadata: string | null) => db
+  const cashRow = (id: string, amountMinor: number, kind: Parameters<typeof chargeKind>[0], metadata: string | null) => db
     .insert(orderPayments)
     .values({
       id,
@@ -364,7 +364,7 @@ export async function prepareCODCollection(
       // Cash in hand is settled as collected.
       ...presentedSettlement(amountMinor, currency.code),
       paymentMethod: PaymentMethod.COD,
-      paymentType: kind,
+      paymentType: chargeKind(kind),
       status: PaymentRecordStatus.SUCCEEDED,
       codCollectedBy: collection.collectedBy,
       codCollectedAt: sql`unixepoch()`,
@@ -390,9 +390,9 @@ export async function prepareCODCollection(
       })
       .where(claim),
 
-    ...(paysMinor > 0 ? [cashRow(paymentId, paysMinor, chargeKind(paymentType), null)] : []),
+    ...(paysMinor > 0 ? [cashRow(paymentId, paysMinor, paymentType, null)] : []),
     ...(aboveMinor > 0 ? [
-      cashRow(aboveId, aboveMinor, chargeKind(isBalanceCollection ? "balance" : "full"), withLateMark(null, {
+      cashRow(aboveId, aboveMinor, paymentType, withLateMark(null, {
         reason: "Cash above what the order owed",
         ...(countsAbove ? {} : { counts: "no" as const }),
         refund: "manual",
