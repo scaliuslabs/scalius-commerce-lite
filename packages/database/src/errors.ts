@@ -105,9 +105,21 @@ export function isBatchGuardError(error: unknown, marker: string): boolean {
   return found?.kind === "guard" && found.marker === marker.toUpperCase();
 }
 
+/** The constraint of a refused text value with a NUL character: PostgreSQL stores none, so no provider does. */
+export const NUL_CHARACTER = "nul_character";
+
 // ---------------------------------------------------------------------------
 // Engine mapping: used only by the adapters.
 // ---------------------------------------------------------------------------
+
+/** Refuses what PostgreSQL would (SQLSTATE 22021) on the engines that store it: a text value with a NUL character. */
+export function refuseNulValues(values: readonly unknown[], provider: DatabaseErrorProvider): void {
+  for (const value of values) {
+    if (typeof value === "string" && value.includes("\0")) {
+      throw new DatabaseError({ kind: "check", provider, message: "A text value has a NUL character", constraint: NUL_CHARACTER });
+    }
+  }
+}
 
 function own(error: unknown, key: string): unknown {
   return error && typeof error === "object" ? (error as Record<string, unknown>)[key] : undefined;
@@ -308,6 +320,8 @@ export function postgresDatabaseError(error: unknown): DatabaseError {
   const constraint = ownString(source, "constraint");
   const base = { provider: "postgres" as const, message, code, cause: error };
   if (code === "40001" || code === "40P01") return new DatabaseError({ ...base, kind: "write_conflict" });
+  // The driver sends text as UTF-8, so the one sequence PostgreSQL refuses in it is a NUL character.
+  if (code === "22021") return new DatabaseError({ ...base, kind: "check", constraint: NUL_CHARACTER });
   if (code === "23505") return new DatabaseError({ ...base, kind: "unique", constraint });
   if (code === "23503") return new DatabaseError({ ...base, kind: "foreign_key", constraint });
   if (code === "23514") {
