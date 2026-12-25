@@ -611,12 +611,14 @@ await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your or
 | `to` | Reaches | Needs |
 | --- | --- | --- |
 | `{ customer: id }` | Their own email or phone | `read_customers` |
-| `{ order: id }` | The contact given with the order, a guest's too, never the parcel's recipient | `read_customers` and `read_orders` |
+| `{ order: id }` | The contact given with a placed order, a guest's too, never the parcel's recipient | `read_customers` and `read_orders` |
 | `{ address }` | A staff member's email | Nothing extra |
 | `{ address }` | An address a declared `messaging.recipients` field holds | The declaration; the consent screen lists it |
 | `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
 
 With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
+
+A checkout that waits for its payment, or ended without it, is no order yet: a service message to it answers `no_contact` whatever the buyer typed, and a push `delivered: false`. To remind its buyer is marketing and needs their consent.
 
 Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
@@ -633,12 +635,13 @@ A recipient field is a `single_line_text` field of your own object that leads an
 | `reason` | Means |
 | --- | --- |
 | `no_consent` | Marketing may not go to this person now. The answer never says why: not subscribed, opted out, without an address and unknown read the same |
-| `no_contact` | The customer or order has no address on this channel (never for marketing) |
+| `no_contact` | The customer or order has no address on this channel, or the order is a checkout that was never placed (never for marketing) |
 | `quiet_hours` | Marketing only: it is night where the customer is |
-| `limit` | The customer had the week's marketing messages, from every app together, or your app sent its messages of the minute (marketing only: any other message throws `rate_limited`) |
+| `limit` | The person had 10 messages from your app in 24 hours; for marketing, the week's from every app together, or your app sent its messages of the minute (any other message throws `rate_limited`) |
 | `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
 | `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
 
+- One person gets at most 10 emails and SMS that are not marketing from your app in 24 hours, counted by their address: a customer, their orders and an address of theirs are one person, their mailbox and their phone two. The next one answers `later`. A message that surely did not go does not count, nor does one to staff, a push, or a reply in a conversation. Whoever must hear of more than ten things a day, such as a seller with many orders, gets one digest of them.
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
 - A marketing message needs an `idempotencyKey` made from what it is about (`cart_${id}:reminder_1`). It goes at most once under that key: a run that died while sending loses the message, and never doubles it.
 - In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals.

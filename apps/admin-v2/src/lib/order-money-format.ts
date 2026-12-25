@@ -1,26 +1,26 @@
-import { currencySymbol } from "@scalius/shared/money-format";
+import { formatNumber } from "@scalius/shared/locale-format";
+import { currencySymbol, placeMoneySymbol } from "@scalius/shared/money-format";
 import type { SavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
-import { formatNumber } from "~/i18n";
+import { dashboardNumberLocale } from "~/i18n";
 
 export function formatSavedMinorAmount(
   amountMinor: number,
   summary: Pick<SavedOrderMoneySummary, "currencyCode" | "decimalPlaces">,
-  /** The language's number format (`useLocaleFormat`); absent: the dashboard's. */
-  number: (value: number, options?: Intl.NumberFormatOptions) => string = formatNumber,
+  /** Whose numbers (`useLocaleFormat`'s `numberLocale`); absent: the dashboard's. */
+  locale: string = dashboardNumberLocale(),
 ): string {
-  const amount = amountMinor / 10 ** summary.decimalPlaces;
-  const formatted = number(Math.abs(amount), {
+  const amount = formatNumber(Math.abs(amountMinor) / 10 ** summary.decimalPlaces, locale, {
     minimumFractionDigits: summary.decimalPlaces,
     maximumFractionDigits: summary.decimalPlaces,
   });
-  return `${amount < 0 ? "-" : ""}${currencySymbol(summary.currencyCode)}${formatted}`;
+  return placeMoneySymbol(amount, currencySymbol(summary.currencyCode), locale, amountMinor < 0);
 }
 
 export function formatSavedMajorAmount(
   amountMajor: number,
   summary: Pick<SavedOrderMoneySummary, "currencyCode" | "decimalPlaces">,
-  number: (value: number, options?: Intl.NumberFormatOptions) => string = formatNumber,
+  locale?: string,
 ): string {
   const factor = 10 ** summary.decimalPlaces;
-  return formatSavedMinorAmount(Math.round(amountMajor * factor), summary, number);
+  return formatSavedMinorAmount(Math.round(amountMajor * factor), summary, locale);
 }

@@ -120,7 +120,7 @@ export const collectionFormMessages = defineMessages({
     active: "সক্রিয়",
     draft: "খসড়া",
     activeHelp: "কাস্টমাররা স্টোরে এটি দেখতে পাবে।",
-    draftHelp: "কাস্টমাররা এখনও এটি দেখতে পাবে না।",
+    draftHelp: "কাস্টমাররা এখনও এটি দেখতে পাবেন না।",
     display: "প্রদর্শন",
     layout: "লেআউট",
     grid: "গ্রিড",

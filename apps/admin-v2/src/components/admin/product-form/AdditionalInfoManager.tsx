@@ -10,6 +10,7 @@ import { Plus, Trash2, GripVertical, ChevronDown } from "lucide-react";
 import {
   DndContext,
   closestCenter,
+  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
@@ -18,11 +19,13 @@ import {
 import {
   arrayMove,
   SortableContext,
+  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { cn } from "@scalius/shared/utils";
 import { Form, FormField } from "~/components/ui/form";
+import { useListDragWords } from "../shared/drag-words";
 import { getSortableStyle } from "../shared/sortable-style";
 import { translate, useMessages } from "~/i18n";
 import { productSectionMessages as productMessages } from "~/i18n/product-sections";
@@ -184,7 +187,12 @@ export function AdditionalInfoManager({
       activationConstraint: {
         distance: 8,
       },
-    })
+    }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const accessibility = useListDragWords(
+    items.map((item) => item.id),
+    (id) => items.find((item) => item.id === id)?.title || t("untitledSection"),
   );
 
   const triggerChange = React.useCallback((newItems: RichContentItem[]) => {
@@ -235,6 +243,7 @@ export function AdditionalInfoManager({
         sensors={sensors}
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
+        accessibility={accessibility}
       >
         <SortableContext items={items} strategy={verticalListSortingStrategy}>
           <div className="divide-y">

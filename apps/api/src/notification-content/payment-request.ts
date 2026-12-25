@@ -44,12 +44,12 @@ export async function resolvePaymentRequestContent(
   if (order.held) return notSent("held");
   // Without a Store URL there is no link to send: retry until the merchant fills it in (then dead-letter).
   if (!buyerStorefrontLink(env.STOREFRONT_URL, order.presence, "/")) throw new Error("Store URL is not configured; payment links need it.");
-  const { language } = buyerMessageScope(await readStoreIdentity(db), order.presence);
+  const scope = buyerMessageScope(await readStoreIdentity(db), order.presence);
   const owed = await orderAsksFor(db, { ...order, fulfillmentTypes: parseOrderLineTypes(order.lineTypes) });
   const link = await issuePayLink(db, { orderId, for: "message", turnedOff: typeof data.turnedOff === "number" ? data.turnedOff : 0 });
   if (!link) return notSent("turned_off");
   return {
-    amount_due: amountToPayText(order, owed, language),
+    amount_due: amountToPayText(order, owed, scope),
     payment_link: buyerStorefrontLink(env.STOREFRONT_URL, order.presence, link.path)!,
   };
 }

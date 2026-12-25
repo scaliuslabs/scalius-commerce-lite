@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, type RouterHistory } from "@tanstack/react-router";
 
 /**
  * A list's search term lives in this tab's session, never in the URL: search
@@ -8,15 +8,31 @@ import { useNavigate } from "@tanstack/react-router";
  * (`listSearchKey`), so a term typed in one tab never filters another. To
  * open a list already searched, write the term first and then navigate:
  * `writeListSearch("customers", term)`.
+ *
+ * A term belongs to one visit: it is there again after a record of the list,
+ * after Back and after a reload. Opening the list afresh (from another part of
+ * the dashboard, or by its address) shows the whole list
+ * (`forgetSearchOnFreshOpen`), or new orders seem to be missing.
  */
 const PREFIX = "admin.listSearch.";
 const memory = new Map<string, string>();
 const listeners = new Set<() => void>();
+/** The page each list was last shown on. */
+const shownAt = new Map<string, string>();
+/** Terms written since the last step of the history: one written just before a link is that link's. */
+const justWritten = new Set<string>();
+
+/** This page load came from an address or a link, not from Reload or Back. */
+function openedByAddress(): boolean {
+  const [entry] = typeof performance === "undefined" ? [] : performance.getEntriesByType?.("navigation") ?? [];
+  return (entry as PerformanceNavigationTiming | undefined)?.type === "navigate";
+}
 
 export function readListSearch(list: string): string {
   if (memory.has(list)) return memory.get(list)!;
   let stored = "";
   try {
+    if (openedByAddress()) sessionStorage.removeItem(PREFIX + list);
     stored = sessionStorage.getItem(PREFIX + list) ?? "";
   } catch {
     // Storage blocked: the term lives in memory only.
@@ -27,6 +43,7 @@ export function readListSearch(list: string): string {
 
 export function writeListSearch(list: string, term: string): void {
   const value = term.trim() ? term : "";
+  justWritten.add(list);
   if (readListSearch(list) === value) return;
   memory.set(list, value);
   try {
@@ -36,6 +53,22 @@ export function writeListSearch(list: string, term: string): void {
     // Storage blocked: the term lives in memory only.
   }
   for (const listener of listeners) listener();
+}
+
+/**
+ * Clears a list's term when the list is opened afresh. A step forward from a
+ * page under the list (an order, back to the orders) is the same visit.
+ */
+export function forgetSearchOnFreshOpen(history: Pick<RouterHistory, "location" | "subscribe">): void {
+  let from = history.location.pathname;
+  history.subscribe(({ location, action }) => {
+    const to = location.pathname;
+    if (action.type === "PUSH" && from !== to && !from.startsWith(`${to}/`)) {
+      for (const [list, path] of shownAt) if (path === to && !justWritten.has(list)) writeListSearch(list, "");
+    }
+    justWritten.clear();
+    from = to;
+  });
 }
 
 /**
@@ -85,6 +118,7 @@ function subscribe(listener: () => void) {
 /** The list's current search term and a setter; every reader re-renders on change. */
 export function useListSearch(list: string): [string, (term: string) => void] {
   const term = useSyncExternalStore(subscribe, () => readListSearch(list), () => "");
+  useEffect(() => void shownAt.set(list, window.location.pathname), [list]);
   const setTerm = useCallback((value: string) => writeListSearch(list, value), [list]);
   return [term, setTerm];
 }

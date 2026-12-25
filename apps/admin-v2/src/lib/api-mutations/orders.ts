@@ -24,6 +24,7 @@ import {
   postApiV1AdminOrdersByIdReturnsByReturnIdReceive,
   postApiV1AdminOrdersByIdReturnsByReturnIdReconcile,
   postApiV1AdminOrdersByIdShipments,
+  postApiV1AdminOrdersByIdShipmentsByShipmentIdCancel,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup,
@@ -432,6 +433,17 @@ export const useReconcileShipment = () => useOrderCommand({
       path: { id: orderId, shipmentId },
       body: courierReport && report ? { courierReport, report } : {},
     })),
+});
+
+/** Asks the courier to cancel a booked parcel; the card says every answer but its yes. */
+export const useCancelBooking = () => useOrderCommand({
+  subject: ({ shipmentId }) => shipmentId, failure: "banner", explainConflict: true, stock: (_input, result) => result?.outcome === "cancelled",
+  mutationFn: ({ orderId, shipmentId }: OrderShipmentRef) =>
+    apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdCancel({ path: { id: orderId, shipmentId } })),
+  onSuccess: ({ outcome, courierName }, { orderId }) => {
+    if (outcome === "cancelled") toast.success(msg("toast.bookingCancelled"));
+    else if (outcome === "moved") showOrderNotice(orderId, msg("toast.bookingMoved", { courier: courierName }));
+  },
 });
 
 export const useLookupUnknownShipment = () => useOrderCommand({

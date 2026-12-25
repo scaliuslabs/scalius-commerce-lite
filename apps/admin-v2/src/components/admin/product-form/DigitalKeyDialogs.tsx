@@ -56,18 +56,32 @@ const SHOWN_REJECTS = 10;
  * first column; `columns` says how many it has, so a key a stray comma cut is
  * noticed. Any other file, and a CSV that can't be read, stays as written.
  */
-async function keysOfFile(file: File): Promise<{ text: string; columns: number }> {
+async function keysOfFile(file: File): Promise<KeyFile> {
   const text = await file.text();
-  if (!/\.csv$/i.test(file.name)) return { text, columns: 1 };
   try {
-    const { records } = parseCsv(text);
-    return {
-      text: records.map(({ fields }) => fields[0]!.replace(/\s*[\r\n]\s*/g, " ").trim()).join("\n"),
-      columns: records.reduce((most, { fields }) => Math.max(most, fields.length), 1),
-    };
+    if (/\.csv$/i.test(file.name)) {
+      const { records } = parseCsv(text);
+      return withoutHeading(
+        records.map(({ fields }) => fields[0]!.replace(/\s*[\r\n]\s*/g, " ").trim()),
+        records.reduce((most, { fields }) => Math.max(most, fields.length), 1),
+      );
+    }
   } catch {
-    return { text, columns: 1 };
+    // Not a CSV after all: its lines.
   }
+  return withoutHeading(text.split(/\r?\n/), 1);
+}
+
+interface KeyFile { text: string; columns: number; heading: string | null }
+
+/** "key", "Licence key", "Serial number", "code": a column's name, which a buyer must never be sold. */
+const KEY_HEADING = /^(?:(?:licen[cs]e|activation|product|serial|gift|voucher|steam|cd)[\s_-]*)?(?:keys?|codes?|serials?|numbers?|no\.?|pins?|licen[cs]es?|vouchers?|কী|কোড)$/i;
+
+/** The lines without the first one when that names the column; the heading is said, never dropped in silence. */
+export function withoutHeading(lines: string[], columns: number): KeyFile {
+  const first = lines.findIndex((line) => line.trim() !== "");
+  const heading = first >= 0 && lines.length > first + 1 && KEY_HEADING.test(lines[first]!.trim()) ? lines[first]!.trim() : null;
+  return { text: (heading === null ? lines : lines.slice(first + 1)).join("\n"), columns, heading };
 }
 
 /** Keys one revoke request takes (the API's bound-parameter chunk). */
@@ -90,6 +104,7 @@ export function KeyImportDialog({ productId, target, onOpenChange, onChanged }: 
   const open = target !== null;
   const [text, setText] = React.useState("");
   const [fileColumns, setFileColumns] = React.useState(1);
+  const [heading, setHeading] = React.useState<string | null>(null);
   const parsed = React.useMemo(() => normalizeLicenceKeyImport(text), [text]);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const createdPool = React.useRef<string | null>(null);
@@ -129,6 +144,7 @@ export function KeyImportDialog({ productId, target, onOpenChange, onChanged }: 
     if (open) return;
     setText("");
     setFileColumns(1);
+    setHeading(null);
     resetImport();
     createdPool.current = null;
   }, [open, resetImport]);
@@ -166,10 +182,11 @@ export function KeyImportDialog({ productId, target, onOpenChange, onChanged }: 
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
-                if (file) void keysOfFile(file).then((read) => { setText(read.text); setFileColumns(read.columns); });
+                if (file) void keysOfFile(file).then((read) => { setText(read.text); setFileColumns(read.columns); setHeading(read.heading); });
               }}
             />
           </div>
+          {heading !== null ? <p role="status" className="text-body">{t("headingSkipped", { heading })}</p> : null}
           {fileColumns > 1 ? <p role="status" className="text-body">{t("firstColumnRead", { count: fileColumns })}</p> : null}
           {parsed.exceedsLimit ? (
             <p role="alert" className="text-body text-destructive">{t("tooMany")}</p>

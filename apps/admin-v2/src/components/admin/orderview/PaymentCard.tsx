@@ -256,7 +256,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   return (
     <Card ref={cardRef} id="order-payment" className="scroll-mt-4">
       <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle as="h2">{t("payment.title")}</CardTitle>
+        <CardTitle>{t("payment.title")}</CardTitle>
         {badge ? <Badge variant={badge.variant}>{o(badge.key)}</Badge> : null}
       </CardHeader>
       <CardContent className="space-y-4">

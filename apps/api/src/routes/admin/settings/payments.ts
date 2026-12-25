@@ -32,7 +32,8 @@ import {
 } from "@scalius/core/modules/payments";
 import { isQualifiedProviderId, parseQualifiedProviderId, qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { readPluginInstallations } from "@scalius/core/modules/plugins";
-import { requireAccepted } from "@scalius/core/integrations/service-check";
+import { acceptedOrKeptOff, keptOffMessage, requireAccepted } from "@scalius/core/integrations/service-check";
+import { serviceNotOnSchema } from "../../../schemas/service-not-on";
 import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
 import { requestPaymentProviders } from "../../../plugins/providers/payment";
 import { requestProviderRuntime, type RequestLike } from "../../../plugins/providers/runtime";
@@ -514,7 +515,7 @@ const saveStripeRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save Stripe settings",
     request: { body: jsonBody(saveStripeSchema) },
-    responses: { 200: jsonResponse("Stripe settings saved", savedRevisionResponse) },
+    responses: { 200: jsonResponse("Stripe settings saved", successEnvelope(z.object({ message: z.string(), revision: revisionSchema, notOn: serviceNotOnSchema }))) },
     errors: [409, 503],
 });
 
@@ -562,13 +563,15 @@ app.openapi(saveStripeRoute, async (c) => {
             if (currencyIssue) throw new ValidationError(currencyIssue);
         }
         // Turning Stripe on, or giving it other keys while it is on, asks Stripe first. A masked or left-out key is no change.
+        let turnsOn = true;
         const keysChange = (["secretKey", "publishableKey", "webhookSecret"] as const).some((key) => effectiveSettings[key] !== (storedSettings?.[key] ?? ""));
         if (effectiveSettings.enabled && (keysChange || !storedSettings?.enabled || (methods && !enabledMethods.includes("stripe")))) {
-            requireAccepted("Stripe", await askStripeAboutKeys(effectiveSettings));
+            turnsOn = acceptedOrKeptOff("Stripe", await askStripeAboutKeys(effectiveSettings), getStripeCheckoutReadiness(storedSettings).usable);
+            if (!turnsOn) patch.enabled = false;
         }
         const [written] = await writeSettingsDocuments(db, [
             { document: stripeDocument, patch, ctx: { encryptionKey: encKey }, expectedRevision: body.expectedRevision },
-            ...(methods && !enabledMethods.includes("stripe")
+            ...(turnsOn && methods && !enabledMethods.includes("stripe")
                 ? [{
                     document: paymentMethodsDocument,
                     patch: { enabledMethods: [...enabledMethods, "stripe"], defaultMethod: methods.value.defaultMethod },
@@ -577,7 +580,7 @@ app.openapi(saveStripeRoute, async (c) => {
                 : []),
         ]);
 
-        return ok(c, { message: "Stripe settings saved successfully", revision: written!.revision });
+        return ok(c, { message: turnsOn ? "Stripe settings saved successfully" : keptOffMessage("Stripe"), revision: written!.revision, ...(turnsOn ? {} : { notOn: "Stripe" }) });
 });
 
 app.openapi(createRoute({

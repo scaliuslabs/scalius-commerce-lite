@@ -45,6 +45,7 @@ import { formatSavedMajorAmount } from "~/lib/order-money-format";
 import { queryKeys } from "~/lib/query-keys";
 import { cn } from "@scalius/shared/utils";
 import { getOrderItemName } from "./order-returns/shared";
+import { CancelBooking, cancellableCourier } from "./CancelBooking";
 import { CourierReportApply } from "./CourierReportApply";
 import { useMarkDelivered } from "./MarkDelivered";
 import { OperationalReadNotice } from "./OperationalReadNotice";
@@ -215,6 +216,7 @@ function ShipmentRow({
   refreshBlockedReason,
   statusLabel,
   failureNote,
+  cancel,
   money,
   onUpdated,
 }: {
@@ -227,6 +229,8 @@ function ShipmentRow({
   statusLabel?: string;
   /** What the rider wrote about a failed delivery. */
   failureNote?: string | null;
+  /** The courier that can still be asked to cancel this parcel, and the cash its rider would collect. */
+  cancel: { courier: string; cash: string | null } | null;
   money: (amount: number) => string;
   onUpdated: () => void;
 }) {
@@ -296,6 +300,7 @@ function ShipmentRow({
           {expanded ? <Suspense fallback={null}><ShipmentMetadataDisplay metadata={shipment.metadata} /></Suspense> : null}
         </>
       ) : null}
+      {cancel ? <CancelBooking orderId={shipment.orderId} shipmentId={shipment.id} {...cancel} /> : null}
     </li>
   );
 }
@@ -514,7 +519,7 @@ export function ShipmentCard({ order }: { order: Order }) {
     <Card id="order-shipments" className="scroll-mt-4">
       {/* The fulfilment status is the page title's badge and each fulfilment card's: not repeated here. */}
       <CardHeader>
-        <CardTitle as="h2">{t("shipments.title")}</CardTitle>
+        <CardTitle>{t("shipments.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <ShipmentRecoveryNotice order={order} canManage={canManage} onCourierCheck={() => setCourierCheckOpen(true)} />
@@ -526,8 +531,10 @@ export function ShipmentCard({ order }: { order: Order }) {
         {read.status === "ready" || read.status === "stale" ? (
           shipments.length > 0 ? (
             <ul className="divide-y">
-              {shipments.map((shipment) => (
-                <ShipmentRow
+              {shipments.map((shipment) => {
+                const courier = canManage && !refreshBlockedReason && ["confirmed", "shipped"].includes(status) ? cancellableCourier(order, shipment) : null;
+                return (
+                  <ShipmentRow
                   key={shipment.id}
                   shipment={shipment}
                   fulfillments={order.fulfillments ?? []}
@@ -536,10 +543,12 @@ export function ShipmentCard({ order }: { order: Order }) {
                   refreshBlockedReason={refreshBlockedReason}
                   statusLabel={shipment.id === openShipmentId ? openLabel : undefined}
                   failureNote={shipment.id === openShipmentId ? failure?.failureNote : null}
+                  cancel={courier ? { courier, cash: order.paymentMethod === "cod" && Number(order.balanceDue ?? 0) > 0 ? money(Number(order.balanceDue)) : null } : null}
                   money={money}
                   onUpdated={refresh}
                 />
-              ))}
+                );
+              })}
             </ul>
           ) : (
             <p className="text-muted-foreground">{t("shipments.empty")}</p>

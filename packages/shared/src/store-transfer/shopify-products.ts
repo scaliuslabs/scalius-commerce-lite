@@ -236,7 +236,7 @@ export function mapShopifyProducts(table: CsvTable, options: ProductMappingOptio
       if (!compareAt.ok) problems.push([importNumberCode("compare_at_invalid", compareAt), "Variant Compare At Price", importNumberProblem("Compare-at price", at("Variant Compare At Price"), compareAt)]);
       if (!cost.ok) problems.push([importNumberCode("cost_invalid", cost), "Cost per item", importNumberProblem("Cost per item", at("Cost per item"), cost)]);
       if (!grams.ok) problems.push([importNumberCode("weight_invalid", grams), "Variant Grams", importNumberProblem("Weight", at("Variant Grams"), grams)]);
-      if (!quantity.ok) problems.push([importNumberCode("quantity_invalid", quantity), "Variant Inventory Qty", quantity.unclear ? importNumberProblem("Quantity", at("Variant Inventory Qty"), quantity) : `Quantity "${at("Variant Inventory Qty")}" is not a whole number.`]);
+      if (!quantity.ok) problems.push([importNumberCode("quantity_invalid", quantity), "Variant Inventory Qty", quantity.unclear ? importNumberProblem("Quantity", at("Variant Inventory Qty"), quantity) : `Quantity "${at("Variant Inventory Qty")}" is not a whole number, 0 or more.`]);
       if (quantity.ok && quantity.value !== null && quantity.value < 0) problems.push(["quantity_negative", "Variant Inventory Qty", "Negative quantities can't be imported; set 0 and adjust stock later."]);
       if (sku && (sku.length < SKU_MIN || sku.length > SKU_MAX)) problems.push(["sku_length", "Variant SKU", `SKU "${sku}" must be ${SKU_MIN} to ${SKU_MAX} characters.`]);
       if (barcode && isScientificNotation(barcode)) problems.push(["barcode_scientific", "Variant Barcode", `Barcode "${barcode}" was turned into scientific notation by a spreadsheet; format the column as text and export again.`]);

@@ -22,6 +22,7 @@ import {
   PLUGIN_EXTENSION_SCHEMAS,
   PLUGIN_FUNCTION_SCHEMAS,
   PLUGIN_MESSAGE_ANY_SCOPE,
+  PLUGIN_MESSAGE_LIMITS,
   PLUGIN_MESSAGE_RECIPIENT_RULE,
   pluginMessageProblem,
   pluginMessageTexts,
@@ -206,6 +207,12 @@ export interface PluginTestHarnessOptions {
    * default every customer is subscribed on both channels.
    */
   subscribed?: { email?: string[]; sms?: string[] };
+  /**
+   * Orders that are checkouts still waiting for their payment, or ended without
+   * it: a message to one answers `no_contact` and a push `delivered: false`, as
+   * on the platform. Marketing goes by its customer's consent all the same.
+   */
+  unplacedOrders?: string[];
   /**
    * Answers an email or SMS the platform would refuse (quiet hours, the
    * week's limit, a provider that is down): `{ status: "later", reason, at }`.
@@ -474,6 +481,11 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if ("address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
   };
 
+  const unplaced = (input: unknown) => {
+    const { to } = input as { to: Person };
+    return "order" in to && options.unplacedOrders?.includes(to.order) === true;
+  };
+  const daysMessages = new Map<string, number[]>();
   /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
   const sendMessage = (channel: "email" | "sms", input: unknown, outbox: unknown[]): PluginMessageResult => {
     checkMessage(input, channel);
@@ -485,8 +497,17 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if ((messageKeys.get(kept) ?? 0) > clock()) return { status: "sent", duplicate: true };
     }
     if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
+    if (marketing !== true && unplaced(input)) return { status: "refused", reason: "no_contact" };
     const refused = options.refuseMessage?.(channel, copy(input) as Parameters<NonNullable<typeof options.refuseMessage>>[1]);
     if (refused) return refused;
+    const { to } = input as { to: Person };
+    if (marketing !== true && !("address" in to && staff.has(to.address.trim().toLowerCase()))) {
+      // The platform counts by the address behind `to`; a test knows only its name here.
+      const person = JSON.stringify(to);
+      const day = (daysMessages.get(person) ?? []).filter((at) => at > clock() - 86_400_000);
+      if (day.length >= PLUGIN_MESSAGE_LIMITS.personPerDay) return { status: "later", reason: "limit", at: new Date(day[0]! + 86_400_000).toISOString() };
+      daysMessages.set(person, [...day, clock()]);
+    }
     if (key !== undefined) messageKeys.set(kept, clock() + (marketing === true ? PLUGIN_MARKETING_KEY_SECONDS : PLUGIN_MESSAGE_KEY_SECONDS) * 1000);
     outbox.push(copy(input));
     return { status: "sent" };
@@ -691,6 +712,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     messagingPush: async (input) => {
       checkPerson(input, "push");
       checkTexts(input, "push");
+      if (unplaced(input)) return { delivered: false };
       sent.pushes.push(copy(input));
       return { delivered: true };
     },

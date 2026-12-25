@@ -84,7 +84,7 @@ export const pageFormMessages = defineMessages({
     visible: "দৃশ্যমান",
     scheduled: "নির্ধারিত",
     publishAt: "প্রকাশের সময়",
-    draftHelp: "কাস্টমাররা এখনও দেখতে পাবে না।",
+    draftHelp: "কাস্টমাররা এখনও দেখতে পাবেন না।",
     visibleHelp: "কাস্টমাররা স্টোরে দেখতে পাবে।",
     notReachable: "পৌঁছানো যাচ্ছে না",
     notReachableHelp: "কাস্টমাররা এতে পৌঁছাতে পারবে না: স্টোর নিজেই এই ওয়েব ঠিকানা ব্যবহার করে। সার্চ লিস্টিং অংশে অন্য ঠিকানা দিন।",

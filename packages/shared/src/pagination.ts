@@ -9,15 +9,16 @@
  * - walk with an opaque cursor naming the last row they showed (sort value
  *   plus id, so equal values stay in one stable order);
  * - learn "is there another page" from `limit + 1` rows, not a count;
- * - show a total that is exact up to the store's count cap and "1,000+" above
- *   it (`SELECT count(*) FROM (SELECT 1 ... LIMIT cap + 1)` reads at most
+ * - show a total that is exact up to `listCountCap` and "1,000+" above it
+ *   (`SELECT count(*) FROM (SELECT 1 ... LIMIT cap + 1)` reads at most
  *   cap + 1 index rows);
  * - keep numbered `page` requests only for shallow offsets (the store's
  *   `maxOffset`).
  *
- * The cap and the offset bound are store limits (`storeLimits().lists`,
- * `@scalius/shared/capacity`: 1,000 at small capacity, 10,000 at standard capacity); everything
- * here takes them as arguments and defaults to the deployment's capacity.
+ * The offset bound is a store limit (`storeLimits().lists`,
+ * `@scalius/shared/capacity`: 1,000 at small capacity, 10,000 at standard), as is the
+ * count cap (`countCap`) of a list that pages by number: its last page comes
+ * from its total, so it counts as far as its pages reach.
  *
  * This module is the pure half (cursor tokens, caps, page info); the SQL
  * half lives in `@scalius/core/utils/keyset`.
@@ -179,17 +180,31 @@ export function decodeListCursor(token: string, shape: ListCursorShape): ListCur
   return { sort: parsed.s, direction: parsed.d, values: parsed.k, id: parsed.i };
 }
 
+/** What a list counts its rows up to where each one must be read to be counted, on every plan. */
+export const LIST_COUNT_CAP = 1_000;
+
+/**
+ * How far a list counts. Where one index alone answers the count (every live
+ * order, those of one status) an entry costs next to nothing, so it goes to
+ * the store's `countCap`: a shop of 5,150 orders reads "5,150". Anywhere else
+ * it stops at LIST_COUNT_CAP.
+ */
+export function listCountCap(indexAlone: boolean): number {
+  const { countCap } = storeLimits().lists;
+  return indexAlone ? countCap : Math.min(LIST_COUNT_CAP, countCap);
+}
+
 /** A total that is exact up to the cap and a lower bound above it. */
 export function capTotal(
   counted: number,
-  cap: number = storeLimits().lists.countCap,
+  cap: number = LIST_COUNT_CAP,
 ): { total: number; totalIsCapped: boolean } {
   const rows = Math.max(0, Math.trunc(Number(counted) || 0));
   return rows > cap ? { total: cap, totalIsCapped: true } : { total: rows, totalIsCapped: false };
 }
 
 /** The number of rows to read behind a capped count: one more than the cap shows. */
-export function cappedCountLimit(cap: number = storeLimits().lists.countCap): number {
+export function cappedCountLimit(cap: number = LIST_COUNT_CAP): number {
   return cap + 1;
 }
 

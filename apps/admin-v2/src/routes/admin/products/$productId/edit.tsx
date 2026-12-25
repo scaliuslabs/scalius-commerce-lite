@@ -26,7 +26,7 @@ import { type RevisionConflict } from "~/lib/admin-api-conflicts";
 import { getServerFnError } from "~/lib/api-helpers";
 import { translate } from "~/i18n";
 import { productMessages } from "~/i18n/products";
-import { pageHead } from "~/i18n/page-titles";
+import { recordHead } from "~/i18n/page-titles";
 import { loadEditorRecord } from "~/lib/route-query-warming";
 import { PresenceSlot, announceSave, presenceKey } from "~/lib/realtime/store";
 import { sameFormValue } from "~/lib/form-values";
@@ -58,8 +58,9 @@ export const Route = createFileRoute("/admin/products/$productId/edit")({
     ]);
     // A missing or trashed product says so and links back to the list (polish bar R2).
     if (!product || (product as ProductDetail).deletedAt) throw notFound();
+    return { name: (product as ProductDetail).name };
   },
-  head: () => pageHead("product"),
+  head: ({ loaderData }) => recordHead(loaderData?.name, "product"),
   errorComponent: RouteErrorComponent,
   component: EditProductPage,
 });

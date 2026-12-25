@@ -1,5 +1,6 @@
 import type { UpdateOrderStatusInput } from "~/lib/api-mutations/orders";
 import { fulfilledUnits, unfulfilledUnits } from "./fulfilment-groups";
+import { bookingsCanBeCancelled } from "./CancelBooking";
 import type { Order } from "./types";
 
 // What cancelling an order does to its units, apart from the status card, so
@@ -32,14 +33,15 @@ export function unitsHandedOverForGood(order: Pick<Order, "items">): number {
 
 /** Why Cancelled isn't offered, in the merchant's words; null when it can be. */
 export function shippedCancelReason(
-  order: Pick<Order, "items">,
+  order: Pick<Order, "items" | "shipments" | "deliveryProviders">,
   t: (
-    key: "cancel.shippedOne" | "cancel.shippedMany" | "cancel.handedOverOne" | "cancel.handedOverMany",
+    key: "cancel.booked" | "cancel.shippedOne" | "cancel.shippedMany" | "cancel.handedOverOne" | "cancel.handedOverMany",
     vars: { count: number },
   ) => string,
 ): string | null {
   const handedOver = unitsHandedOverForGood(order);
   const shipped = unitsWithCourier(order) - handedOver;
   if (handedOver > 0) return t(handedOver === 1 ? "cancel.handedOverOne" : "cancel.handedOverMany", { count: handedOver });
+  if (shipped > 0 && bookingsCanBeCancelled(order)) return t("cancel.booked", { count: shipped });
   return shipped === 0 ? null : t(shipped === 1 ? "cancel.shippedOne" : "cancel.shippedMany", { count: shipped });
 }
