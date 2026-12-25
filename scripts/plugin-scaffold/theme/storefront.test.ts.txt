@@ -24,7 +24,7 @@ describe.each(FIXTURE_STORES)("on the %s store", (name) => {
 
   it("links only the store's own menu and core routes", () => {
     const html = renderHeader(storefront, "header", { sticky: false }, header, { islands, context });
-    const links = [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
+    const links = [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]!);
     const allowed = new Set([header.routes.home, header.routes.account, header.routes.cart, ...header.menu.map((item) => item.url)]);
     expect(links.filter((link) => !allowed.has(link))).toEqual([]);
     // A new store has no menu: no menu markup at all.
@@ -37,7 +37,10 @@ describe.each(FIXTURE_STORES)("on the %s store", (name) => {
     expect(card).toContain(product.url);
     if (!product.image) expect(card).toContain("public/placeholder.svg");
     const row = renderSection(storefront, "product_row", { heading: "New arrivals", products: store.productCards(), link: "", link_label: "Shop all" }, { context });
-    if (store.productCards().length === 0) expect(row).toBe("");
-    else expect(storefrontShown(row, manifest.id).dropped).toBe(0);
+    if (store.productCards().length === 0) {
+      expect(row).toBe("");
+      // The merchant sees in the theme editor what the empty row waits for.
+      expect(renderSection(storefront, "product_row", { heading: "", products: [], link: "", link_label: "" }, { context: { ...context, preview: true } })).toContain("<p");
+    } else expect(storefrontShown(row, manifest.id).dropped).toBe(0);
   });
 });

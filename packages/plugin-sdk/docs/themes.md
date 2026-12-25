@@ -18,6 +18,28 @@ npm run preview                                                   # dist/preview
 
 The starter follows every rule on this page: a template, one section, header, footer and product card skins that draw the store's own identity, an island, a stylesheet, neutral placeholder art and tests. It validates with no warning. Change it from there.
 
+### See it in a shop
+
+`preview` shows your markup, with placeholders where the store draws its own buy form, filters and gallery. To design the real pages, run a store from the checkout (`~/scalius` here; it needs [Node and pnpm](https://github.com/scaliuslabs/scalius-commerce-lite#prerequisites)):
+
+```sh
+cd ~/scalius && pnpm install && pnpm dev:setup   # once: the database and an admin, about two minutes
+pnpm dev                                         # leave it running
+cd ~/code/acme-studio && npx scalius-plugin add --scalius ~/scalius
+```
+
+1. Sign in at `http://localhost:4323/admin` as `admin@local.scalius.test`, password `ScaliusLocal123!` unless you gave your own.
+2. Apps, your theme, Review and activate.
+3. Online store, Theme, Templates: choose your theme, Switch, Publish theme. `http://localhost:4322` now shows your header.
+
+While you design, run `add` again after a change and reload the page: markup, styles and islands are there in about ten seconds. A changed template (tokens, blocks, homepage sections) waits on the Theme page as an update to put in the draft and publish, as it will for a merchant.
+
+- **The page is empty below your header.** The new store has no products, and a row without products draws nothing. Add some, with photos in the shapes your buyers will have.
+- **A `popular` row stays empty** until the store has sold something.
+- **`pnpm dev` says there is no mailbox.** Go on: only the emails the store sends are lost.
+
+**Which stores can take your theme:** a store with live installs takes the ZIP on its Apps page. Every other store, small capacity included, takes no upload: whoever operates it runs `add` in its checkout and deploys ([Quick start](../README.md#quick-start)).
+
 ## The mental model
 
 A theme is an app. Its manifest declares storefront parts and nothing else; there is no backend unless you add one.
@@ -158,6 +180,14 @@ A store that just installed your theme may have no products, categories, collect
 Rules:
 
 - A part with nothing to show returns `null`. A section then disappears, and a skin that draws nothing gives way to the store's own unit. Never draw an empty shell, a heading over nothing, or demo content in its place.
+- In the theme editor a section that disappears leaves the merchant nothing to press. There (`context.preview`) say what it waits for; buyers still get nothing:
+
+  ```tsx fragment
+  if (settings.products.length === 0) {
+    return context.preview ? <p class="studio-row">{t(context, { en: "No products from this source yet.", bn: "এই উৎসে এখনো কোনো পণ্য নেই।" })}</p> : null;
+  }
+  ```
+
 - Guard every nullable value. A skin that throws is replaced by the store's own unit, and a section that throws draws nothing, on every page that uses it.
 - Wrong: `<img src={product.image.url} />` throws for a product without a photo. Right: `{product.image ? <Image image={product.image} /> : <img src={asset(context, "placeholder.svg")} alt="" />}`.
 
@@ -214,9 +244,9 @@ Right:
 
 A template sets tokens, blocks, which skins draw the units (`apps.skins`) and the homepage sections; the merchant's brand, menus, pages and other content stay. Write it for one theme document version (`themeVersion`, 16 today); stores upgrade it from there. [Template reference](theme-template.md) lists every token and block key with its values, the default theme's value and whether it still counts when your own skin draws that part; `defineManifest` types the same keys.
 
-The phone bottom bar is yours too: `blocks.mobileNav` as `{ "variant": "bottom-tabs", "settings": { "tabs": [...], "drawer": "accordion" } }` with 3 to 5 tabs in your order. A tab is a store destination, `{ "kind": "home" }` (also `categories`, `offers`, `search`, `compare`, `cart`, `account`), whose page, words and icon are the store's (the Cart tab shows the store's live count), or a link tab: `{ "kind": "link", "label": "News", "icon": { "source": "store", "name": "news" }, "href": "/blog" }`. A label is at most 24 characters and is translated through the document's `translations` like your other words. The icon is one of the store's (`STOREFRONT_MOBILE_TAB_ICONS`) or a file of your own app, `{ "source": "app", "app": "<your app id>", "file": "icons/support.svg" }`, drawn while your app is active; another app's file is refused (`foreign_asset`). `href` is a path of the store, never another site. A save refuses a repeated tab (`params.reason: "tab_repeated"`) and a link that leaves the store (`"tab_link_external"`). Left out, the bar is the store's: Home, Categories, Offers, Account. The bar never shows where the buyer is paying (the cart, checkout, buy now and the payment page); the receipt and the account keep it. Its look (height, label type and lines, icon chips, colours) is one set of tokens, `privatePages.tokens.tabBar`, drawn on every page that shows the bar, public and the buyer's own: [private-pages.md](private-pages.md#the-phone-tab-bar). A label wraps to a second line rather than ending in "…". A theme that set the bar's label size or height in its public stylesheet drops those rules to take the tokens (its own rules outrank them on public pages).
+The phone bottom bar is yours too: `blocks.mobileNav` as `{ "variant": "bottom-tabs", "settings": { "tabs": [...], "drawer": "accordion" } }` with 3 to 5 tabs in your order. A tab is a store destination, `{ "kind": "home" }` (also `categories`, `offers`, `search`, `compare`, `cart`, `account`), whose page, words and icon are the store's (the Cart tab shows the store's live count), or a link tab: `{ "kind": "link", "label": "News", "icon": { "source": "store", "name": "news" }, "href": "/blog" }`. A label is at most 24 characters and is translated through the document's `translations` like your other words. The icon is one of the store's (`STOREFRONT_MOBILE_TAB_ICONS`) or a file of your own app, `{ "source": "app", "app": "<your app id>", "file": "icons/support.svg" }`, drawn while your app is active; another app's file is refused (`foreign_asset`). `href` is a path of the store, never another site. A save refuses a repeated tab (`params.reason: "tab_repeated"`) and a link that leaves the store (`"tab_link_external"`). Left out, the bar is the store's: Home, Categories, Offers, Account. The bar never shows where the buyer is paying (the cart, checkout, buy now and the payment page). Its look is one set of tokens for every page that shows it, `privatePages.tokens.tabBar` ([The phone tab bar](private-pages.md#the-phone-tab-bar)); a rule of your stylesheet for the same thing wins on public pages, so write none.
 
-A template designs the cart page, the cart drawer and the payment step under `privatePages`: an arrangement of the store's parts and their variants, typed tokens for their look (a colour per scheme where the two differ), your words for its labels, your icons and where the store's controls sit. No script, markup, stylesheet or section of yours runs on those pages (there is no cart page template); the store draws them from that data and keeps what a buyer must see. [Design the buyer's private pages](private-pages.md) is the full guide. The payment step's arrangement replaces `blocks.checkout`: give it `privatePages.pages.checkout` (a `narrow` frame, the summary `folded`, the payment `tiles`) and tokens; without an arrangement the step is drawn as `blocks.checkout` chose (the block goes when the document's next version step turns it into an arrangement). The other buyer pages still take closed choices: `blocks.receipt` (`layout`: `stacked` or `split`; `sections`: `order`, `delivery` and `items`, each once, in your order) and `blocks.account` (`navigation`: `tabs` or `sidebar`). A choice you leave out of a block takes the default; a block or page you leave out keeps the merchant's.
+A template designs the cart page, the cart drawer and the payment step under `privatePages`: an arrangement of the store's parts, typed tokens for their look, your words and your icons. No script, markup, stylesheet or section of yours runs on those pages; the store draws them from that data and keeps what a buyer must see ([Design the buyer's private pages](private-pages.md)). An arranged payment step (`privatePages.pages.checkout`) replaces `blocks.checkout`. The receipt and the account take their choices in `blocks`. A page you leave out keeps the merchant's.
 
 **Dark pages.** While `colorScheme` is not `light`, or the switch (`colorSchemeToggle`) is on, `darkColors` is required and held to the same readable-text checks. The switch stands in the header (a header skin gets it in its `header.actions` slot) and remembers each buyer's choice on their device. A template that leaves dark off keeps the merchant's own scheme, dark colours and switch when applied; one that shows dark brings its own.
 
@@ -257,6 +287,7 @@ Stores that applied your template keep it as theirs, and your next release still
 
 You declare nothing extra. What makes an update land well:
 
+- **Set every value your look needs in the first release.** What you set later for the first time is a value the store already has of its own, so the update asks the merchant instead of improving it.
 - **Keep section ids.** Homepage sections match by `id`. Rename one and a store that changed it keeps its copy and gets yours as a new section. `scalius-plugin validate --previous <your last release.zip>` warns when a section id changes or a template disappears.
 - **Change what you mean to change.** Tokens, a block's fields, a section's settings and a private page's tokens merge one value at a time. These are each one value, taken whole and only where the merchant left them as you shipped them: a private page's arrangement; a label, with all its languages; an icon; any list (tabs, product modules, a receipt's cards); and an object whose `variant`, `type`, `kind`, `app`, `layout` or `style` changed (its other fields belong to that choice).
 - **Keep the template id.** A store matches your release by `<app id>/<template id>`; a new id is a new template.
@@ -303,20 +334,9 @@ What `pnpm plugin validate` checks for portability:
 
 ## Before you release
 
-- [ ] `pnpm plugin validate` shows no `✗`, and every `!` is either fixed or a choice you can explain.
-- [ ] `pnpm plugin preview`: on the empty store the header shows "New Store" and parts with nothing to show draw nothing; on the other store the Harbor & Pine logo, menu and USD prices show; nothing from your own store appears on either.
-- [ ] No literal `/products/…`, `/categories/<slug>` or `/collections/<id>` anywhere, and no page path that is not a core route. Header link lists ship empty.
-- [ ] No `custom.*` in the template, the settings or the code. Your own fields are declared in `customFields`, and your code writes them.
-- [ ] Every image is yours or licensed for redistribution to every store, and each is under 200 KiB.
-- [ ] Every word has English and each language you ship; the stylesheet has no `left` or `right`.
-- [ ] Every control works with JavaScript turned off; the product page buys through `<BuyForm />`.
-- [ ] In a fresh local store: install, apply the template, publish, then browse the home page, a category, a product, search and the cart on a phone and a computer. Repeat in a store with a full catalogue.
+- [ ] `npm run validate` shows no `✗`, and every `!` is fixed or a choice you can explain.
+- [ ] `npm run preview`: on the empty store the header shows "New Store" and parts with nothing to show draw nothing; on the other store the Harbor & Pine logo, menu and USD prices show; nothing from your own store appears on either.
+- [ ] You hold the rights to every image for every store that installs the theme.
+- [ ] Every control works with JavaScript turned off.
+- [ ] In a fresh local store and in one with a full catalogue: apply the template, publish, then browse the home page, a category, a product, search and the cart on a phone and a computer.
 - [ ] Your listing says which pages or categories a merchant can create for the full look.
-
-## More
-
-- [Storefront](storefront.md): the full reference.
-- [Private pages](private-pages.md): arrange, word and style the cart page, the drawer and the payment step, and style the receipt and the account.
-- [Apps](apps.md): the manifest, lifecycle, signing and limits.
-- [Commerce hooks](commerce-hooks.md): scopes, events and the stable app API, when your theme has a backend.
-- [llms.txt](llms.txt): a one-page index for AI tools.

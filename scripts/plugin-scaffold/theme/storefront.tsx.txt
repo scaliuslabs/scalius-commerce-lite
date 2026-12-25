@@ -1,6 +1,6 @@
 import type { StorefrontSettingsOf } from "@scalius/plugin-sdk";
 import {
-  accountLink, asset, CartCount, defineStorefront, editable, Image, Island, Price, quickAdd, Slot, stickyHeader, t,
+  accountLink, asset, CartCount, defineStorefront, editable, Image, Island, Price, quickAdd, searchForm, Slot, stickyHeader, t,
   type FooterProps, type HeaderProps, type ProductCardProps, type SectionProps, type StorefrontProductCard, type StorefrontRenderContext,
 } from "@scalius/plugin-sdk/storefront";
 import type { manifest } from "./index";
@@ -50,7 +50,7 @@ function Header({ data, settings, context }: HeaderProps<HeaderSettings>) {
             </Island>
           </>
         )}
-        <form class="__P__-search" action={data.routes.search} method="get" role="search">
+        <form class="__P__-search" {...searchForm(data)}>
           <label>
             <span class="sr-only">{search}</span>
             <input type="search" name={data.searchParam} placeholder={search} />
@@ -116,8 +116,10 @@ function Card({ data, context }: ProductCardProps) {
 }
 
 function ProductRow({ settings, context }: SectionProps<RowSettings>) {
-  // A store with no products yet: draw nothing rather than an empty shell.
-  if (settings.products.length === 0) return null;
+  // A store with no products yet: nothing for buyers, and in the theme editor a line the merchant can press.
+  if (settings.products.length === 0) {
+    return context.preview ? <p class="__P__-row">{t(context, { en: "No products from this source yet.", bn: "এই উৎসে এখনো কোনো পণ্য নেই।" })}</p> : null;
+  }
   const heading = settings.heading.trim();
   return (
     <section class="__P__-row">

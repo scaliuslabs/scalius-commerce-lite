@@ -228,7 +228,6 @@ export function renderThemeTemplateReference({ version, tokens, blocks, defaults
     "",
     "- **`tokens` is all or nothing.** Set it, and every token below is required (`darkColors` may be `null` while no page is dark).",
     "- **A block may leave keys out**: they take the default theme's value, as long as you keep its `variant`. A list is never filled in: a `listing` block states `toolbar`, a `product` block states `below`, a `receipt` block states `sections`.",
-    "- **Say in your first release every value your look needs.** A value you add later is not an improvement you can ship: the store already has one of its own there, so the update asks the merchant to choose.",
     "",
     "## Tokens",
     "",
