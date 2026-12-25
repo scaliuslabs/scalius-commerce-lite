@@ -53,6 +53,7 @@ import { notificationsDocument } from "./documents";
 import { getNotificationChannels, getOrderWhatsAppTemplateSettings } from "./channel-settings";
 import { getNotificationTemplates } from "./notification-templates.service";
 import { deliverWebPush, readPushSubscriptions, sendAppPush, sendWebPushNotification, webPushPayload, webPushSender } from "./web-push";
+import { retryIdempotentWrite } from "../../utils/transient-d1";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 
 /** An order notification passes `orderId`; other subjects pass their type and id. */
@@ -1695,16 +1696,17 @@ async function markAcceptedOutcome(
     receipt: OrderNotificationDeliveryReceiptClaim,
     result: DeliverySendResult,
 ): Promise<OrderNotificationChannelOutcome> {
-    // A trial send the provider took ends its channel's block. Best effort: the next trial ends it otherwise.
-    await resumeNotificationProvider(db, { channel: target.channel, provider: target.provider }).catch((error: unknown) => {
-        console.error(`[Notifications] Failed to end the ${target.channel} block:`, error instanceof Error ? error.name : "error");
-    });
     try {
-        await markOrderNotificationDeliveryReceiptAccepted(db, receipt, {
+        // The message is out: a receipt that does not say so sends it again once its claim ends.
+        await retryIdempotentWrite(() => markOrderNotificationDeliveryReceiptAccepted(db, receipt, {
             provider: result.provider,
             providerMessageId: result.providerMessageId,
             providerStatus: result.providerStatus,
             rawResponse: result.rawResponse,
+        }));
+        // A trial send the provider took ends its channel's block. Best effort: the next trial ends it otherwise.
+        await resumeNotificationProvider(db, { channel: target.channel, provider: target.provider }).catch((error: unknown) => {
+            console.error(`[Notifications] Failed to end the ${target.channel} block:`, error instanceof Error ? error.name : "error");
         });
         return {
             channel: target.channel,

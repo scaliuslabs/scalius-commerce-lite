@@ -46,6 +46,7 @@ import {
 } from "@scalius/core/modules/customers";
 import { readStoredCredentialStrict } from "@scalius/core/utils/credential-encryption";
 import { withScopedReads } from "@scalius/core/settings-store";
+import { retryIdempotentWrite, wait as waitFor } from "@scalius/core/utils/transient-d1";
 import { detachedAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 
@@ -56,7 +57,7 @@ export async function deliverAuthOtpWithRetries(
   delivery: OtpDelivery,
   db: ReturnType<typeof getDb>,
   env: Env,
-  wait: (ms: number) => Promise<void> = sleep,
+  wait: (ms: number) => Promise<void> = waitFor,
 ): Promise<void> {
   for (let attempt = 1; attempt <= OTP_INLINE_ATTEMPTS; attempt += 1) {
     const outcome = await deliverAuthOtp(delivery, db, env);
@@ -69,44 +70,6 @@ type AuthOtpAttemptOutcome =
   | { status: "done" }
   | { status: "busy" }
   | { status: "retry"; retryAfterSeconds: number };
-
-async function markAuthOtpDeliveryReceiptAcceptedWithRetries(
-  db: ReturnType<typeof getDb>,
-  receipt: Parameters<typeof markAuthOtpDeliveryReceiptAccepted>[1],
-  result: AuthOtpDeliveryReceiptResult,
-): Promise<void> {
-  await retryAuthOtpReceiptWrite(() => markAuthOtpDeliveryReceiptAccepted(db, receipt, result));
-}
-
-async function markAuthOtpDeliveryReceiptSkippedWithRetries(
-  db: ReturnType<typeof getDb>,
-  receipt: Parameters<typeof markAuthOtpDeliveryReceiptSkipped>[1],
-  reason: string,
-  result: AuthOtpDeliveryReceiptResult,
-): Promise<void> {
-  await retryAuthOtpReceiptWrite(() => markAuthOtpDeliveryReceiptSkipped(db, receipt, reason, result));
-}
-
-async function retryAuthOtpReceiptWrite<T>(
-  operation: () => Promise<T>,
-): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      return await operation();
-    } catch (error) {
-      lastError = error;
-      if (attempt < 2) {
-        await sleep(50 * 2 ** attempt);
-      }
-    }
-  }
-  throw lastError;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 /** What one send needs, read from the challenge row (never from the delivery reference). */
 type ResolvedAuthOtp = {
@@ -302,7 +265,7 @@ export async function deliverAuthOtp(
     const scoped = withScopedReads(db);
     const result = await sendAuthOtpByChannel(resolved, code, target, scoped, env);
     await resumeAuthOtpProvider(scoped, target.channel, result.provider ?? target.provider);
-    await markAuthOtpDeliveryReceiptAcceptedWithRetries(db, claim.receipt, result).catch((markError: unknown) => {
+    await retryIdempotentWrite(() => markAuthOtpDeliveryReceiptAccepted(db, claim.receipt, result)).catch((markError: unknown) => {
       // The provider took the code but the receipt could not say so: it stays
       // claimed until its lease ends, so no further attempt sends it again.
       console.error(`[otp] Delivery ${target.deliveryKey} sent, receipt not marked:`, markError instanceof Error ? markError.name : "error");
@@ -313,17 +276,12 @@ export async function deliverAuthOtp(
     if (isAuthOtpTerminalDeliveryFailure(error, failureResult)) {
       const reason = getAuthOtpTerminalDeliveryReason(error, failureResult);
       await blockAuthOtpProviderForMerchantActionableFailure(db, env, target, error, failureResult);
-      await markAuthOtpDeliveryReceiptSkippedWithRetries(
-        db,
-        claim.receipt,
-        reason,
-        {
-          provider: failureResult.provider ?? target.provider,
-          providerMessageId: failureResult.providerMessageId,
-          providerStatus: failureResult.providerStatus ?? reason,
-          rawResponse: failureResult.rawResponse,
-        },
-      );
+      await retryIdempotentWrite(() => markAuthOtpDeliveryReceiptSkipped(db, claim.receipt, reason, {
+        provider: failureResult.provider ?? target.provider,
+        providerMessageId: failureResult.providerMessageId,
+        providerStatus: failureResult.providerStatus ?? reason,
+        rawResponse: failureResult.rawResponse,
+      }));
       console.warn(`[otp] Skipped delivery ${target.deliveryKey}: ${authOtpLogCode(reason)}`);
       return { status: "done" };
     }
