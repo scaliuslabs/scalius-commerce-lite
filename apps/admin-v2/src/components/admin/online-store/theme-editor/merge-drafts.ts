@@ -32,6 +32,17 @@ export interface DraftClash {
   mine?: unknown;
 }
 
+/**
+ * The same value to the server, which stores text without the spaces around
+ * it: a pause after a space saves "Hello " here and "Hello" there, and that
+ * is nobody's change.
+ */
+const trimmed = (value: unknown): unknown => typeof value === "string" ? value.trim()
+  : Array.isArray(value) ? value.map(trimmed)
+    : typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value).map(([key, each]) => [key, trimmed(each)]))
+      : value;
+const same = (left: unknown, right: unknown) => sameFormValue(trimmed(left), trimmed(right));
+
 type Pick = <Value>(key: string, change: ThemeDocumentChange, base: Value, theirs: Value, mine: Value) => Value;
 type List = { sections: Section[]; main: number | null };
 
@@ -48,7 +59,7 @@ function mergeList(page: string, base: List, theirs: List, own: List, pick: Pick
     main: own.main,
     sections: own.sections.map((section) => {
       const other = saved.get(section.id);
-      if (!other || before.has(section.id) || sameFormValue(other, section) || !canAddSectionType(taken, section.type)) return section;
+      if (!other || before.has(section.id) || same(other, section) || !canAddSectionType(taken, section.type)) return section;
       const renamed = { ...section, id: storefrontNextSectionId(section.type, taken) } as Section;
       taken.push(renamed);
       return renamed;
@@ -115,8 +126,8 @@ function mergeTranslations(base: Translations, theirs: Translations, mine: Trans
 export function mergeThemeDrafts(base: Theme, theirs: Theme, mine: Theme, choices: Readonly<Record<string, MergeChoice>> = {}): { theme: Theme; clashes: DraftClash[] } {
   const clashes: DraftClash[] = [];
   const pick: Pick = (key, change, before, saved, edited) => {
-    if (sameFormValue(edited, before) || sameFormValue(edited, saved)) return saved;
-    if (sameFormValue(saved, before)) return edited;
+    if (same(edited, before) || same(edited, saved)) return saved;
+    if (same(saved, before)) return edited;
     clashes.push({ key, change, theirs: saved, mine: edited });
     return choices[key] === "mine" ? edited : saved;
   };

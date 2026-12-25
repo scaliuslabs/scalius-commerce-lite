@@ -64,6 +64,15 @@ const SanitizedPaste = Extension.create({
   },
 });
 
+/** Direction, language and hover title on any block, as an import writes them for an Arabic or Urdu paragraph. */
+const BlockAttributes = Extension.create({
+  name: "blockAttributes",
+  addGlobalAttributes: () => [{
+    types: ["paragraph", "heading", "blockquote", "bulletList", "orderedList", "listItem", "table", "tableRow", "tableHeader", "tableCell", "details", "detailsSummary"],
+    attributes: Object.fromEntries(["dir", "lang", "title"].map((name) => [name, { default: null }])),
+  }],
+});
+
 /**
  * Every part a stored text may have must be here, or editing any of it drops
  * that part: the toolbar offers fewer (headings 1 to 3), the editor keeps
@@ -72,6 +81,7 @@ const SanitizedPaste = Extension.create({
 export function createTiptapExtensions(placeholder: string): Extensions {
   return [
     SanitizedPaste,
+    BlockAttributes,
     StarterKit.configure({
       link: {
         openOnClick: false,
