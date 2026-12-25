@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "32c31c9e-ef4b-4b7e-8537-751632afd1e7",
+  "id": "55ff686f-d2ec-469d-a3f4-aeb843627849",
   "prevId": "49dc0ffa-6342-45f4-a5bd-a729f2f14982",
   "tables": {
     "account": {
@@ -14711,6 +14711,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -26692,7 +26699,7 @@
         },
         "agent_browser_handoffs_expiry": {
           "name": "agent_browser_handoffs_expiry",
-          "value": "\"agent_browser_handoffs\".\"expires_at\" > \"agent_browser_handoffs\".\"created_at\" AND \"agent_browser_handoffs\".\"expires_at\" <= \"agent_browser_handoffs\".\"created_at\" + CASE WHEN substr(\"agent_browser_handoffs\".\"operation_id\", 1, 9) = 'approval:' THEN 1800 ELSE 300 END"
+          "value": "\"agent_browser_handoffs\".\"expires_at\" > \"agent_browser_handoffs\".\"created_at\" AND \"agent_browser_handoffs\".\"expires_at\" <= \"agent_browser_handoffs\".\"created_at\" + 300"
         },
         "agent_browser_handoffs_state": {
           "name": "agent_browser_handoffs_state",
