@@ -8823,6 +8823,7 @@
             "payment_shared",
             "refund_recorded",
             "refund_kept",
+            "payment_issue_settled",
             "return_created",
             "return_approved",
             "return_received",
