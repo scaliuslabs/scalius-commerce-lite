@@ -171,6 +171,7 @@ export function AdjustBalanceDialog({ card, open, onOpenChange }: {
         <Field id="gift-card-adjust-amount" label={t("amount")} error={shown("amount")}>
           <MoneyInput
             id="gift-card-adjust-amount"
+            exact
             currencyCode={card.currencyCode}
             value={amount}
             disabled={mutation.isPending}

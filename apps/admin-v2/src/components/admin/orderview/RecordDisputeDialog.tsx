@@ -64,7 +64,7 @@ export function RecordDisputeDialog({
   if (payments.length > 0 && payments !== shown) setShown(payments);
   const list = payments.length > 0 ? payments : shown;
   const payment: Payment | undefined = list.find((each) => each.id === paymentId) ?? list[0];
-  const unread = useUnreadAmount(payment?.currency ?? "");
+  const unread = useUnreadAmount(payment?.currency ?? "", { exact: true });
   const heldOf = (each: Payment) => fromMinor(each.heldMinor, getDecimalPlaces(each.currency));
   const heldMoneyOf = (each: Payment) =>
     formatSavedMinorAmount(each.heldMinor, { currencyCode: each.currency, decimalPlaces: getDecimalPlaces(each.currency) });
@@ -149,6 +149,7 @@ export function RecordDisputeDialog({
           ) : null}
           <Field id="disputeAmount" label={t("amount")} help={t("amountHelp", { amount: heldMoney })} error={errors.amount}>
             <MoneyInput
+              exact
               currencyCode={payment.currency}
               value={amount}
               onValueChange={(next) => {

@@ -591,6 +591,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             currencyCode={order.currencyCode}
             amountDue={presentation.amountDue}
             sentUnits={sentUnits}
+            partlyDelivered={(order.shipments ?? []).some((shipment) => shipment.status === "partial_delivered")}
             money={money}
             canCollect={canRecordCodCollection}
             canFail={canRecordCodFailure}

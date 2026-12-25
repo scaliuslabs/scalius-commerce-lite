@@ -39,7 +39,7 @@ import {
 } from "@scalius/core/modules/gift-cards";
 import type { Database } from "@scalius/database/client";
 import { buildNotificationOutboxInsert } from "@scalius/core/modules/notifications";
-import { priceIncrementForCurrency, readGiftCardSettings } from "@scalius/core/modules/settings";
+import { readGiftCardSettings } from "@scalius/core/modules/settings";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { customers } from "@scalius/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -321,7 +321,6 @@ export async function appGiftCardAdjustment(
   headerKey: string | undefined,
 ): Promise<{ input: GiftCardAdjustmentInput; limit: { pluginId: string; limitMinor: number } | null; storeCode: string }> {
   const [card, store] = await Promise.all([getStaffGiftCardSummary(db, id), readStoreCurrency(db)]);
-  assertIncrement(body.amountMinor, card.currencyCode, priceIncrementForCurrency(store, card.currencyCode), "amountMinor");
   // An app's top-up counts toward its daily limit, kept in the store currency.
   const appPrincipal = c.get("pluginPrincipal");
   let limit: { pluginId: string; limitMinor: number } | null = null;

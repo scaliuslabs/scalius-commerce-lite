@@ -86,7 +86,7 @@ export function RecordPaymentDialog({
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
 
-  const unread = useUnreadAmount(currencyCode);
+  const unread = useUnreadAmount(currencyCode, { exact: true });
   const problem = (value: number | null): string | null => {
     if (value === null || !Number.isFinite(value) || value <= 0) return unread(value) ?? t("netTerms.amountRequired");
     if (value > balanceDue) return t("netTerms.amountTooHigh", { amount: money(balanceDue) });
@@ -171,6 +171,7 @@ export function RecordPaymentDialog({
             help={t("netTerms.amountHelp", { amount: money(balanceDue) })}
           >
             <MoneyInput
+              exact
               currencyCode={currencyCode}
               value={amount}
               onValueChange={(next) => {
