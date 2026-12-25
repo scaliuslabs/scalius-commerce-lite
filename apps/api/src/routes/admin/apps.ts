@@ -106,6 +106,7 @@ import {
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
 import { providerUse, putServicesToUse } from "../../plugins/provider-adoption";
 import { providerConnections } from "../../plugins/provider-connection";
+import { takesDevices } from "../../plugins/app-sign-in";
 
 import { isPluginSandboxAvailable } from "../../plugins/loaders/sandbox-availability";
 import { planLimits } from "@scalius/shared/plan-limits";
@@ -355,6 +356,7 @@ const appDetailSchema = appSummarySchema.extend({
   activatedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   runtime: z.enum(["bundled", "sandbox"]),
   runtimeAvailable: z.boolean(),
+  takesDevices: z.boolean().openapi({ description: "The app has a phone app, card reader or other device staff sign in to it with a code (dashboard.apps.sign_ins.list lists them)." }),
   functionCircuits: z.array(z.object({
     point: z.string(),
     failures: z.number().int().openapi({ description: "Failed answers counted in the current window." }),
@@ -677,6 +679,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     activatedBy: approver ? { id: approver.id, name: approver.name } : null,
     runtime: installation.source === "bundled" ? "bundled" as const : "sandbox" as const,
     runtimeAvailable: available,
+    takesDevices: takesDevices(manifest),
     functionCircuits: circuits.map((circuit) => ({
       point: circuit.point,
       failures: circuit.failures,

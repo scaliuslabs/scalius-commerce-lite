@@ -70,6 +70,7 @@ import {
 } from "@scalius/core/auth";
 import { RESET_LINK_PREFIX, RESET_TOKEN_MARKER_TTL_MS, liveResetTokenHash, resetTokenMarkerIdentifierForHash } from "@scalius/core/auth/reset-token-markers";
 import { createScannerTokenClaim } from "@scalius/core/auth/scanner-token-claims";
+import { endStaffAppSignIns, endStaffSignIns } from "@scalius/core/auth/app-sign-ins";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
 
 import { ok, created } from "../../utils/api-response";
@@ -912,7 +913,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
                     updatedAt: changedAt,
                 })
                 .where(and(eq(user.id, userId), eq(user.banned, false))),
-            db.delete(sessionTable).where(eq(sessionTable.userId, userId)),
+            ...endStaffSignIns(db, userId),
             // Phones they paired as scanners stop with their sign-in.
             db.delete(scannerTokenClaims).where(eq(scannerTokenClaims.adminId, userId)),
         ]);
@@ -1021,6 +1022,8 @@ app.openapi(changePasswordRoute, async (c) => {
         db.update(user)
             .set({ mustChangePassword: false, updatedAt: changedAt })
             .where(eq(user.id, sessionUser.id)),
+        // Better Auth ended the other sessions; the devices in apps end with them.
+        endStaffAppSignIns(db, sessionUser.id),
         ...(rotatedToken && session.twoFactorVerified === true
             ? [db.update(sessionTable)
                 .set({ twoFactorVerified: true, updatedAt: changedAt })
@@ -1614,10 +1617,7 @@ app.openapi(update2faMethodRoute, async (c) => {
                         )),
                     // A new second factor signs out every other session: each
                     // must sign in again with the method in use now.
-                    db.delete(sessionTable).where(and(
-                        eq(sessionTable.userId, sessionUser.id),
-                        ne(sessionTable.id, proofSession.sessionId),
-                    )),
+                    ...endStaffSignIns(db, sessionUser.id, { keep: eq(sessionTable.id, proofSession.sessionId) }),
                     db.delete(verification).where(and(
                         eq(verification.id, methodInput.challengeId),
                         eq(verification.identifier, identifier),
@@ -1683,10 +1683,7 @@ app.openapi(update2faMethodRoute, async (c) => {
                         eq(sessionTable.id, session.id),
                         eq(sessionTable.userId, sessionUser.id),
                     )),
-                db.delete(sessionTable).where(and(
-                    eq(sessionTable.userId, sessionUser.id),
-                    ne(sessionTable.id, session.id),
-                )),
+                ...endStaffSignIns(db, sessionUser.id, { keep: eq(sessionTable.id, session.id) }),
                 db.delete(verification).where(and(
                     eq(verification.id, methodInput.challengeId),
                     eq(verification.identifier, identifier),
@@ -1773,10 +1770,7 @@ app.openapi(update2faMethodRoute, async (c) => {
             // sit at the code prompt guessing.
             ...(hasEstablishedMethod
                 ? []
-                : [db.delete(sessionTable).where(and(
-                    eq(sessionTable.userId, sessionUser.id),
-                    ne(sessionTable.id, proofSession.sessionId),
-                ))]),
+                : endStaffSignIns(db, sessionUser.id, { keep: eq(sessionTable.id, proofSession.sessionId) })),
         ]);
     } catch (error) {
         if (isBatchGuardError(error, "TWO_FACTOR_ENROLLMENT_CONFLICT")) {
@@ -2258,7 +2252,7 @@ const revokeOtherAccountSessionsRoute = createRoute({
     tags: ["Admin - Auth Management"],
     summary: "Sign out browser sessions",
     description:
-        "A dashboard browser keeps its current session and signs out every other device. An agent credential has no browser session to preserve, so CLI and MCP calls sign out every browser session for the owner.",
+        "A dashboard browser keeps its current session and signs out every other device, the ones signed in to an app included. An agent credential has no browser session to preserve, so CLI and MCP calls sign out every browser session for the owner.",
     responses: {
         200: jsonResponse("Other sessions revoked", successEnvelope(z.object({
             message: z.string(),
@@ -2279,10 +2273,7 @@ app.openapi(revokeOtherAccountSessionsRoute, async (c) => {
         throw new UnauthorizedError("No active session found");
     }
     if (!currentSession) {
-        const revoked = await db
-            .delete(sessionTable)
-            .where(eq(sessionTable.userId, sessionUser.id))
-            .returning({ id: sessionTable.id });
+        const revoked = (await db.batch(endStaffSignIns(db, sessionUser.id))).flat();
         return ok(c, {
             message: revoked.length === 0
                 ? "No active browser sessions were found"
@@ -2300,14 +2291,10 @@ app.openapi(revokeOtherAccountSessionsRoute, async (c) => {
         throw new UnauthorizedError("The current session is no longer active");
     }
 
-    const revoked = await db
-        .delete(sessionTable)
-        .where(and(
-            eq(sessionTable.userId, sessionUser.id),
-            ne(sessionTable.id, currentSession.id),
-            activeCurrentAccountSessionGuard(sessionUser.id, currentSession.id),
-        ))
-        .returning({ id: sessionTable.id });
+    const revoked = (await db.batch(endStaffSignIns(db, sessionUser.id, {
+        keep: eq(sessionTable.id, currentSession.id),
+        when: activeCurrentAccountSessionGuard(sessionUser.id, currentSession.id),
+    }))).flat();
 
     return ok(c, {
         message: revoked.length === 0

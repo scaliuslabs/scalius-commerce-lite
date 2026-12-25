@@ -15,9 +15,12 @@ import {
   type AccountSession,
   type AccountSessionsResponse,
 } from "~/lib/api-query-options/auth-management";
+import { myAppSignInsQueryOptions } from "~/lib/api-query-options/app-sign-ins";
+import { AppDeviceList } from "~/components/admin/app-devices/AppDeviceList";
 import { queryKeys } from "~/lib/query-keys";
 import { formatDateTime, useMessages } from "~/i18n";
 import { accountMessages } from "~/i18n/account";
+import { appDevicesMessages } from "~/i18n/app-devices";
 import { accountFailureMessage, type AccountMessage } from "./account-error";
 import { useCommand } from "~/lib/use-command";
 
@@ -28,17 +31,22 @@ function when(value: string): string {
   return Number.isNaN(date.getTime()) ? "—" : formatDateTime(date, { dateStyle: "medium", timeStyle: "short" });
 }
 
-/** Signed-in devices: where this account is signed in, with sign out per device or for all others. */
+/** Signed-in devices: where this account is signed in, the dashboard and apps on other devices, with sign out per device or for all others. */
 export function AccountSessions() {
   const t = useMessages(accountMessages);
   const say = (message: AccountMessage) => t(message.key, message.vars);
   const queryClient = useQueryClient();
   const sessionsQuery = useQuery(accountSessionsQueryOptions());
+  const appSignIns = useQuery(myAppSignInsQueryOptions()).data?.signIns ?? [];
+  const devices = useMessages(appDevicesMessages);
   const [confirm, setConfirm] = useState<AccountSession | "others" | null>(null);
   const sessions = sessionsQuery.data?.sessions ?? [];
-  const canSignOutOthers = sessions.some((session) => !session.current) || Boolean(sessionsQuery.data?.hasMore);
+  const canSignOutOthers = sessions.some((session) => !session.current) || Boolean(sessionsQuery.data?.hasMore) || appSignIns.length > 0;
 
-  const settle = () => void queryClient.invalidateQueries({ queryKey: queryKeys.auth.sessions() });
+  const settle = () => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auth.sessions() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.auth.appSignIns() });
+  };
   const keep = (filter: (session: AccountSession) => boolean, hasMore?: boolean) =>
     queryClient.setQueryData<AccountSessionsResponse>(queryKeys.auth.sessions(), (current) =>
       current ? { sessions: current.sessions.filter(filter), hasMore: hasMore ?? current.hasMore } : current,
@@ -142,6 +150,12 @@ export function AccountSessions() {
           </ul>
         )}
         {sessionsQuery.data?.hasMore ? <p className="pt-3 text-body text-muted-foreground">{t("moreDevices")}</p> : null}
+        {appSignIns.length > 0 ? (
+          <section aria-labelledby="app-devices" className="mt-3 border-t border-border pt-3">
+            <h3 id="app-devices" className="pb-3 text-body font-medium">{devices("inApps")}</h3>
+            <AppDeviceList signIns={appSignIns} of="me" />
+          </section>
+        ) : null}
       </CardContent>
       {/* Only when another device is signed in: never a disabled button without a reason (C5). */}
       {canSignOutOthers && !loadFailed ? (

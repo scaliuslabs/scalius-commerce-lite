@@ -171,6 +171,13 @@ const adminRouteSchema = routeSchema.extend({
    * running it (their permissions ∩ the app's grant).
    */
   scope: scopeName.optional(),
+  /**
+   * Also open to the app's own phone app, card reader or other device a staff
+   * member signed in to this app (apps.md, "Devices outside the dashboard"):
+   * the call acts as that person, within their permissions. Without it the
+   * route answers the dashboard only.
+   */
+  external: z.boolean().default(false),
 });
 
 /**

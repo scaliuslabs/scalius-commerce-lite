@@ -77,6 +77,9 @@ export const ROUTE_TABLE = [
   { mount: "/auth", router: "authRoutes", group: "system" },
   { use: "/agent-auth/*", middleware: ["privateNoStore"], group: "system" },
   { mount: "/agent-auth", router: "agentAuthRoutes", group: "system" },
+  // A device signing in to an app (plugins/app-sign-in.ts).
+  { use: "/app-sign-in/*", middleware: ["privateNoStore"], group: "system" },
+  { mount: "/app-sign-in", router: "appSignInRoutes", group: "system" },
   { use: "/agent-artifacts/*", middleware: ["privateNoStore"], group: "system" },
   { mount: "/agent-artifacts", router: "agentArtifactRoutes", group: "system" },
   { mount: "/attributes", router: "attributeRoutes", group: "public-catalog" },
@@ -230,6 +233,7 @@ export const ROUTE_TABLE = [
   { mount: "/admin/webhooks", router: "adminWebhookRoutes", group: "admin-access" },
   { mount: "/admin/events", router: "adminEventRoutes", group: "admin-access" },
   { mount: "/admin/apps", router: "adminAppRoutes", group: "admin-access" },
+  { mount: "/admin/app-sign-ins", router: "adminAppSignInRoutes", group: "admin-access" },
   { mount: "/admin/custom-field-definitions", router: "customFieldDefinitionRoutes", group: "admin-content" },
   { mount: "/admin/custom-fields", router: "customFieldValueRoutes", group: "admin-content" },
   { mount: "/admin/reviews", router: "adminReviewRoutes", group: "admin-catalog" },

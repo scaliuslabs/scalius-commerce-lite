@@ -55,6 +55,7 @@ import { appJobScheduleText } from "./app-job-schedule";
 const AppStopAction = lazy(() => import("./AppLifecycleParts").then((module) => ({ default: module.AppStopAction })));
 const AppLifecycleNotices = lazy(() => import("./AppLifecycleParts").then((module) => ({ default: module.AppLifecycleNotices })));
 const UploadAppDialog = lazy(() => import("./UploadAppDialog").then((module) => ({ default: module.UploadAppDialog })));
+const AppDevicesCard = lazy(() => import("../app-devices/AppDevicesCard").then((module) => ({ default: module.AppDevicesCard })));
 const AppRunFacts = lazy(() => import("./AppLifecycleParts").then((module) => ({ default: module.AppRunFacts })));
 
 type DialogName = "activate" | "deactivate" | "uninstall" | null;
@@ -290,6 +291,16 @@ function ServicesSummary({ app }: { app: AppDetail }) {
   );
 }
 
+/** The devices signed in to an app that takes them (whoever manages apps sees and ends everyone's). */
+function Devices({ app, canManage }: { app: AppDetail; canManage: boolean }) {
+  if (!canManage || !app.takesDevices) return null;
+  return (
+    <Suspense fallback={null}>
+      <AppDevicesCard appId={app.id} />
+    </Suspense>
+  );
+}
+
 /** The app's own settings (no feature's): one draft, saved by the page's save bar. */
 function SettingsSection({ app, canManage }: { app: AppDetail; canManage: boolean }) {
   const owned = serviceSettingKeys(app);
@@ -341,6 +352,7 @@ function SinglePage({ app, canManage, isSuperAdmin, onDialog }: PageProps) {
         <AppSettingsSections app={app} form={form} canManage={canManage} />
         <AppWhereItAppears app={app} />
         <AppMore app={app} />
+        <Devices app={app} canManage={canManage} />
         <AppActivity appId={app.id} canManage={canManage} />
         {canManage ? <TurnOffCard app={app} onDialog={onDialog} /> : null}
       </div>
@@ -370,6 +382,7 @@ function SectionContent({ app, section, canManage, isSuperAdmin, onDialog }: Pag
           <Access app={app} />
           <AppWhereItAppears app={app} />
           <AppMore app={app} />
+          <Devices app={app} canManage={canManage} />
           {canManage ? <TurnOffCard app={app} onDialog={onDialog} /> : null}
         </>
       );

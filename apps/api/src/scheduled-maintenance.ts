@@ -36,6 +36,7 @@ import {
 } from "@scalius/core/auth";
 import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { planLimits } from "@scalius/shared/plan-limits";
+import { cleanupExpiredAppSignIns } from "@scalius/core/auth/app-sign-ins";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
 import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
@@ -688,6 +689,18 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             `deleted=${scannerTokenClaimsCleanup.deleted}, limit=${scannerTokenClaimsCleanup.limit}, ` +
             `hasMore=${scannerTokenClaimsCleanup.hasMore}`,
         );
+      }
+    },
+  },
+  {
+    // Codes nobody allowed and devices whose sign-in to an app is past its end.
+    name: "app_sign_in_cleanup",
+    async run({ db, timed }) {
+      const cleanup = await timed("app_sign_in_cleanup", () =>
+        cleanupExpiredAppSignIns(db, { limit: scaled(SCANNER_TOKEN_CLAIM_SWEEP_LIMIT) }),
+      );
+      if (cleanup.scanned > 0 || cleanup.hasMore) {
+        console.log(`[scheduled] App sign-in cleanup: deleted=${cleanup.deleted}, limit=${cleanup.limit}, hasMore=${cleanup.hasMore}`);
       }
     },
   },

@@ -97,6 +97,8 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   ["GET /auth/firebase-config", read],
   ["GET /auth/token", standard()],
   ["POST /agent-auth/*", standard()],
+  ["POST /app-sign-in/start", exempt("codes a minute per address and per store, in the route")],
+  ["POST /app-sign-in/*", standard()],
   ["GET /agent-artifacts/*", read],
   ["POST /cache/clear", exempt("a dashboard session with settings.cache.manage (adminAuth)")],
 
@@ -288,6 +290,7 @@ export const ROUTE_BODY_RULES: ReadonlyArray<readonly [pattern: string, body: Bo
   ["POST /checkout/gift-cards/*", "form"],
   ["POST /address-rules/autocomplete/*", "form"],
   ["POST /agent-auth/*", "form"],
+  ["POST /app-sign-in/*", "form"],
   ["POST /setup", "form"],
   ["POST /cache/clear", "form"],
 ];

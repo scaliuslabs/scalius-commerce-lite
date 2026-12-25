@@ -1,7 +1,8 @@
 // Plugin routes (packages/plugin-sdk/docs/apps.md, "Extension points" 4): every HTTP
 // request a plugin answers enters here and goes through `PluginHost.invokeRoute`.
 //
-//   /api/v1/plugins/<id>/admin/<route>[/<sub path>]     dashboard session, apps.view (+ apps.use to change)
+//   /api/v1/plugins/<id>/admin/<route>[/<sub path>]     dashboard session, apps.view (+ apps.use to change); an
+//                                                       `external` one also takes a device signed in to the app (app-sign-in.ts)
 //   /api/v1/plugins/<id>/public/<route>[/<sub path>]    unauthenticated, rate-limited per client
 //   /api/v1/plugins/<id>/webhooks/<name>[/<sub path>]   provider callbacks, raw body preserved
 //
@@ -41,6 +42,7 @@ import { privateNoStore } from "../middleware/private-no-store";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
 import { PayloadTooLargeError, readLimitedText } from "@scalius/shared/request-body-limit";
+import { appSignInAuth, unlessAppSignIn } from "./app-sign-in";
 import type { PluginHostOptions, PluginInvocationFailure } from "./host";
 
 export type PluginRouteSurface = "admin" | "public" | "webhooks";
@@ -265,7 +267,9 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     return jsonError(405, "method_not_allowed", `Use ${methods.join(", ")}.`, { Allow: methods.join(", ") });
   }
   if (target.surface === "admin") {
-    const scope = installation.manifest.routes.admin.find((route) => route.name === target.name)?.scope;
+    const route = installation.manifest.routes.admin.find((entry) => entry.name === target.name);
+    if (c.get("appSignIn") && !route?.external) return jsonError(403, "forbidden", "This route answers only in the dashboard.");
+    const scope = route?.scope;
     // The app's approved grant cannot elevate the operator opening its UI: the
     // run acts within their permissions (host.ts, `invokeRoute`), and a
     // scope-gated route needs the scope granted and its staff permission
@@ -351,12 +355,13 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   return new Response(empty ? null : JSON.stringify(body ?? null), { status, headers });
 }
 
-/** The plugin route family: one catch-all per surface; the dashboard surface is behind the admin stack. */
+/** The plugin route family: one catch-all per surface; the dashboard surface is behind the admin stack, or a device's sign-in to the app. */
 export function createPluginRoutes(deps: PluginRouteDependencies = {}) {
   const app = new Hono<{ Bindings: Env }>();
   app.use("/plugins/:pluginId/admin/*", privateNoStore);
-  app.use("/plugins/:pluginId/admin/*", dashboardOriginGuardMiddleware);
-  app.use("/plugins/:pluginId/admin/*", adminAuthMiddleware);
+  app.use("/plugins/:pluginId/admin/*", appSignInAuth);
+  app.use("/plugins/:pluginId/admin/*", unlessAppSignIn(dashboardOriginGuardMiddleware));
+  app.use("/plugins/:pluginId/admin/*", unlessAppSignIn(adminAuthMiddleware));
   app.all("/plugins/*", (c) => handlePluginRoute(c, deps));
   return app;
 }

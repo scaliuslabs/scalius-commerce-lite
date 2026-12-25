@@ -51,7 +51,7 @@ export type {
   ConsumedScannerTokenClaim,
   ScannerTokenCleanupResult,
 } from "./scanner-token-claims";
-export { sendStaffPasswordChangedEmail, sendStaffTwoStepOffEmail } from "./staff-emails";
+export { sendStaffDeviceAllowedEmail, sendStaffPasswordChangedEmail, sendStaffTwoStepOffEmail } from "./staff-emails";
 export { INVITATION_MACHINE, invitationCan } from "./invitation-state";
 export {
   buildTotpUri,
