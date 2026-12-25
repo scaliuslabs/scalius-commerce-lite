@@ -613,7 +613,7 @@ export async function getInventoryOverview(db: Database, params: {
         }
         // Live stock decides what needs review; a stored alert row only
         // remembers that the merchant marked it as seen (or that it was low).
-        if (aStatus === "active") alertConditions.push(sql`(${needs} AND COALESCE(${acknowledged}, 0) = 0)`);
+        if (aStatus === "active") alertConditions.push(sql`(${needs} AND (${productLowStockAlerts.alertStatus} IS NULL OR NOT ${acknowledged}))`);
         else if (aStatus === "acknowledged") alertConditions.push(sql`(${needs} AND ${acknowledged})`);
         else if (aStatus === "resolved") alertConditions.push(sql`(NOT ${needs} AND ${productLowStockAlerts.id} IS NOT NULL)`);
         else alertConditions.push(sql`(${needs} OR ${productLowStockAlerts.id} IS NOT NULL)`);
