@@ -129,8 +129,6 @@ app.openapi(createRoute({
       shippingLocality: orders.shippingLocality,
       cityName: orders.cityName,
       zoneName: orders.zoneName,
-      status: orders.status,
-      paymentStatus: orders.paymentStatus,
       paymentMethod: orders.paymentMethod,
       currencyCode: orders.currencyCode,
       subtotalAmountMinor: orders.subtotalAmountMinor,

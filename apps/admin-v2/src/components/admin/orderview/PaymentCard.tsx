@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { SessionStatus } from "@scalius/shared/payment-session-state";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
 import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/recorded-payment";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
@@ -283,7 +284,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
         <dl className="space-y-1 tabular-nums">
           <OrderSummaryRows order={order} />
-          {(order.returnedNotCharged ?? 0) > 0 ? <Row label={t("payment.returnedNotCharged")} value={`−${money(order.returnedNotCharged!)}`} /> : null}
+          {(order.returnedNotCharged ?? 0) > 0 ? <Row label={t(isOrderOver(order) ? "payment.notCharged" : "payment.returnedNotCharged")} value={`−${money(order.returnedNotCharged!)}`} /> : null}
           {methodPaidMinor > 0 ? (
             <Row label={t("payment.paidWith", { method: methodLabel(order.paymentMethod ?? "cod") })} value={money(methodPaid)} />
           ) : order.paymentMethod === "gift_card" && giftCardHeldMinor > 0 ? null : (

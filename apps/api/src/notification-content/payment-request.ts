@@ -12,6 +12,7 @@ import { amountToPayText, buyerMessageScope, buyerStorefrontLink, readStoreIdent
 import { issuePayLink, orderLineTypesSql, parseOrderLineTypes, recordOrderEvent } from "@scalius/core/modules/orders";
 import { getUnpayableOrderReason, paymentHeldSql } from "@scalius/core/modules/payments";
 import { orderAsksFor } from "../routes/payment/payment-session-policy";
+import { orderDueMinor } from "@scalius/shared/order-due";
 
 export async function resolvePaymentRequestContent(
   db: Database,
@@ -40,7 +41,7 @@ export async function resolvePaymentRequestContent(
     await recordOrderEvent(db, { orderId, kind: "payment_link", actorId: null, data: { change: "not_sent", reason, via: data.channel ?? null }, requestKey: `not-sent:${message.outboxId}` });
     return null;
   };
-  if (order.balanceDueMinor <= 0 || getUnpayableOrderReason(order)) return notSent("nothing_due");
+  if (orderDueMinor(order) <= 0 || getUnpayableOrderReason(order)) return notSent("nothing_due");
   if (order.held) return notSent("held");
   // Without a Store URL there is no link to send: retry until the merchant fills it in (then dead-letter).
   if (!buyerStorefrontLink(env.STOREFRONT_URL, order.presence, "/")) throw new Error("Store URL is not configured; payment links need it.");

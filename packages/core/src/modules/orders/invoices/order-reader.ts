@@ -20,7 +20,7 @@ import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { capAddOnDetails } from "@scalius/shared/add-on-document";
-import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql, returnOwedMinorSql } from "../../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql } from "../../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 
 /**
@@ -45,9 +45,7 @@ function completedRefundCondition(orderId: string) {
 export async function readInvoiceOrderToday(db: Database, orderId: string) {
   return db
     .select({
-      refundedMinor: sql<number>`CAST(COALESCE((
-        SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments} WHERE ${completedRefundCondition(orderId)}
-      ), 0) AS BIGINT)`,
+      refundedMinor: refundedMinorSql(),
       totalAmountMinor: orders.totalAmountMinor,
       paidAmountMinor: orders.paidAmountMinor,
       balanceDueMinor: orders.balanceDueMinor,
@@ -102,10 +100,7 @@ export async function readInvoiceOrderSource(
       createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,
       updatedAt: sql<number>`CAST(${orders.updatedAt} AS INTEGER)`,
       deletedAt: sql<number | null>`CAST(${orders.deletedAt} AS INTEGER)`,
-      refundedMinor: sql<number>`COALESCE((
-        SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments}
-        WHERE ${completedRefundCondition(orderId)}
-      ), 0)`,
+      refundedMinor: refundedMinorSql(),
     })
     .from(orders)
     .where(eq(orders.id, orderId))

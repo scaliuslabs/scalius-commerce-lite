@@ -27,6 +27,7 @@ import { clearPayLinkCookieHeader, createOrderReceiptCookieHeader, readOrderPaym
 import { payCopy, type PayMessage } from "@/lib/pay-copy";
 import { askProvider, openPayView, PAY_ORDER_ID, payPageState, readPayReturn, readShownAmount, startHostedPayment, type PayPageState, type PayView } from "@/lib/pay-page";
 import { accountCopy } from "@/lib/account-copy";
+import { notChargedLabel } from "@/lib/placed-order-rows";
 import { serverPagePath } from "@/lib/server-presence";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA } from "@scalius/shared/checkout-language";
@@ -251,7 +252,7 @@ const row = "flex justify-between gap-4";
             {order.discount > 0 && <div class={row} data-summary-row="discount"><dt class="text-muted-foreground">{copy.discountText}</dt><dd>−{money(order.discount)}</dd></div>}
             {order.tax > 0 && <div class={row} data-summary-row="tax"><dt class="text-muted-foreground">{copy.taxText}</dt><dd>{money(order.tax)}</dd></div>}
             <div class={`${row} text-base font-semibold`} data-summary-row="total"><dt>{copy.totalText}</dt><dd>{money(order.total)}</dd></div>
-            {(order.returnedNotCharged ?? 0) > 0 && <div class={row} data-summary-row="returned"><dt class="text-muted-foreground">{accountCopy(languageCode).order.returnedNotCharged}</dt><dd>−{money(order.returnedNotCharged!)}</dd></div>}
+            {(order.returnedNotCharged ?? 0) > 0 && <div class={row} data-summary-row="returned"><dt class="text-muted-foreground">{notChargedLabel(order, accountCopy(languageCode))}</dt><dd>−{money(order.returnedNotCharged!)}</dd></div>}
             {(order.refunded ?? 0) > 0 && <div class={row} data-summary-row="refunded"><dt class="text-muted-foreground">{accountCopy(languageCode).order.refunded}</dt><dd>−{money(order.refunded!)}</dd></div>}
             {order.paid > 0 && <div class={row} data-summary-row="paid"><dt class="text-muted-foreground">{copy.orderReceiptPaidText}</dt><dd data-pay-paid>{money(order.paid)}</dd></div>}
             {order.address && <div class={row}><dt class="text-muted-foreground">{words.deliveryTo}</dt><dd class="text-end">{order.address}</dd></div>}

@@ -32,6 +32,7 @@ import {
 import { sql, eq, and } from "drizzle-orm";
 import { unsendableStatus } from "@scalius/shared/bulk-order-refusals";
 import { sendsUnpaid } from "@scalius/shared/order-admin-actions";
+import { orderDueMinor } from "@scalius/shared/order-due";
 import type { BatchItem } from "drizzle-orm/batch";
 import { safeBatch } from "@scalius/database/client";
 import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -217,7 +218,8 @@ export async function bulkShipOrders(
                 shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
                 paymentMethod: orders.paymentMethod,
                 paymentTermsDays: orders.paymentTermsDays,
-                balanceDue: orders.balanceDueMinor,
+                paymentStatus: orders.paymentStatus,
+                balanceDueMinor: orders.balanceDueMinor,
                 paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
                 shipsSomething: sql<number>`CASE WHEN ${shipUnitsLeftCondition(orderId)} THEN 1 ELSE 0 END`.mapWith(Number),
             }).from(orders).where(eq(orders.id, orderId)).get();
@@ -264,7 +266,7 @@ export async function bulkShipOrders(
                 results.push(refusedOrder(orderId, "nothing_to_ship", NOTHING_TO_SHIP_MESSAGE));
                 continue;
             }
-            if (!validatedOptions.sendUnpaid && sendsUnpaid(order)) {
+            if (!validatedOptions.sendUnpaid && sendsUnpaid({ ...order, balanceDue: orderDueMinor(order) })) {
                 results.push(refusedOrder(orderId, "money_due", SENDS_UNPAID_MESSAGE));
                 continue;
             }
