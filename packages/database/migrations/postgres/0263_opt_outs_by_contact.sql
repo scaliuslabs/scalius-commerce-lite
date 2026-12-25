@@ -1,5 +1,5 @@
 -- See ../0263_opt_outs_by_contact.sql.
-ALTER TABLE "customer_marketing_consents" ADD COLUMN "opt_out_covers_address" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "customer_marketing_consents" ADD COLUMN "opt_out_covers_address" bigint DEFAULT 0 NOT NULL;
 --> statement-breakpoint
 DELETE FROM "customer_marketing_consents" WHERE "state" = 'unsubscribed' AND "source" = 'unsubmitted_checkout';
 --> statement-breakpoint

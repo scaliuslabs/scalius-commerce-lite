@@ -1,5 +1,5 @@
 -- See ../0264_unconfirmed_phone_numbers.sql.
-ALTER TABLE "customers" ADD COLUMN "phone_unconfirmed" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "customers" ADD COLUMN "phone_unconfirmed" bigint DEFAULT 0 NOT NULL;
 --> statement-breakpoint
 UPDATE "customers" SET "phone_unconfirmed" = 1
 WHERE "phone" LIKE '+880%' AND "account_claimed_at" IS NULL AND "deleted_at" IS NULL
