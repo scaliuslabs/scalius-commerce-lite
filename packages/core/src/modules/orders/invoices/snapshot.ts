@@ -12,7 +12,7 @@ import type { AddOnTotalRow } from "@scalius/shared/add-on-totals";
  * words ("15 Nov 2023"), `invoice-v2` as the pages the order was placed on do.
  */
 export const INVOICE_RENDER_VERSION = "invoice-v2" as const;
-export type InvoiceRenderVersion = "invoice-v1" | typeof INVOICE_RENDER_VERSION;
+type InvoiceRenderVersion = "invoice-v1" | typeof INVOICE_RENDER_VERSION;
 
 /** A buyer input frozen on the order line, as the invoice prints it. */
 interface InvoiceLinePropertySnapshot {
