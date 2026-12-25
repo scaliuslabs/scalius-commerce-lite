@@ -34874,7 +34874,7 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         amountMinor: number;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund.
          */
         lines?: Array<{
             orderItemId: string;
@@ -76138,9 +76138,9 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownResponse 
 export type PostApiV1AdminOrdersByIdRefundData = {
     body: {
         /**
-         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.
+         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.
          */
-        amountMinor?: number;
+        amountMinor: number;
         reason?: string;
         /**
          * Refund only payments taken by this method (`cod`, a gateway id, an app provider's `<plugin id>:<provider id>`, or gift_card: only the gift-card tenders).
@@ -76160,7 +76160,7 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         requestKey?: string;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund.
          */
         lines?: Array<{
             orderItemId: string;
@@ -81152,9 +81152,9 @@ export type PostApiV1AdminOrdersByIdFulfillmentsData = {
          */
         kind: 'ship' | 'pickup' | 'service';
         /**
-         * Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet.
+         * Which units to hand over; part of a line is fine. For the whole order, name every line with the units not handed over yet.
          */
-        lines?: Array<{
+        lines: Array<{
             /**
              * The order line (`lines[].id` from dashboard.orders.get).
              */
@@ -93647,7 +93647,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                    code?: 'money_field' | 'step_reference' | 'body_not_shown';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'left_out_all' | 'no_amount';
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                     entries?: Array<number>;
@@ -93724,7 +93724,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                code?: 'money_field' | 'step_reference' | 'body_not_shown';
+                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'left_out_all' | 'no_amount';
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                 entries?: Array<number>;
