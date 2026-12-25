@@ -8020,6 +8020,9 @@ export type TranslatableResource = {
      * The resource's source title.
      */
     title: string;
+    /**
+     * What tells it from another of the same title: a page's type, a menu's handle, a delivery rate's zone.
+     */
     subtitle: string | null;
     /**
      * Source text by field.
@@ -8061,6 +8064,9 @@ export type TranslatableResource = {
      * The localized URL handle in this language, or null.
      */
     slug: string | null;
+    /**
+     * How it stands in this language; a product with its options and values, except in a walk of one type's resources, where each stands for itself.
+     */
     status: 'translated' | 'outdated' | 'partial' | 'untranslated';
 };
 
