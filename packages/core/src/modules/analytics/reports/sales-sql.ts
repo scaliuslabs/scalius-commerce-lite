@@ -46,7 +46,7 @@ export interface SalesScope extends AnalyticsInstantRange {
  * and refund reports): the same conversion as `shopMinorSql`.
  */
 export function orderShopMinorSql(expr: string, shopCurrency: string, alias = "o"): SQL {
-  return sql.raw(`(case when ${alias}.currency_code = ${alias}.shop_currency then (${expr}) else cast(round((${expr}) * ${fxMultiplierText(getDecimalPlaces(shopCurrency), alias)}, 0) as bigint) end)`);
+  return sql.raw(`(case when ${alias}.currency_code = ${alias}.shop_currency then (${expr}) else cast(round((${expr}) * (${fxMultiplierText(getDecimalPlaces(shopCurrency), alias)}), 0) as bigint) end)`);
 }
 
 /**
@@ -102,7 +102,8 @@ const ORDER_MEASURES = ["gross", "disc", "returns", "shipping", "taxes", "net_un
  * covering range index: who and when, the measures, and what a line needs to
  * be measured (rate, tax mode, reversal). `beside` is the money given back
  * beside the returned goods (a goodwill refund, a lost dispute; below zero, a
- * restocking fee kept): it belongs to the order, not to one of its lines.
+ * restocking fee kept): it belongs to the order, not to one of its lines, as
+ * does `beside_tax`, what it took off the taxes once goods and delivery were gone.
  */
 export function salesOrdersCte(scope: SalesScope): SQL {
   const measure = analyticsFactMeasureSql("f");
@@ -111,7 +112,8 @@ export function salesOrdersCte(scope: SalesScope): SQL {
       case when f.fx_shift is null then 0 else 1 end as fx, ${sql.raw(factFxMultiplierSql("f"))} as fxm,
       f.order_discount, case when f.reversed = 1 then 0 else f.order_tax - f.line_tax_all end as shipping_tax,
       ${sql.raw(ORDER_MEASURES.map((name) => `${measure[name]} as ${name}`).join(", "))},
-      ${sql.raw(measure.returns)} - ${sql.raw(factItemReturnsSql("f"))} as beside
+      ${sql.raw(measure.returns)} - ${sql.raw(factItemReturnsSql("f"))} as beside,
+      ${sql.raw(measure.taxes)} - (case when f.reversed = 1 then f.line_rev_kept_tax else f.line_kept_tax + f.order_tax - f.line_tax_all end) as beside_tax
     from analytics_order_facts f
     where f.shop_currency = ${scope.currency} and f.order_count = 1
       and f.created_at >= ${scope.start} and f.created_at < ${scope.endExclusive}

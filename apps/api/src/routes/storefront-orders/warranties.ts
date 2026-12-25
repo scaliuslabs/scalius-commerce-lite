@@ -27,7 +27,7 @@ import {
   type BuyerClaimThread,
 } from "@scalius/core/modules/warranty";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import {
   attachmentUploadRequest,
   attachmentUploadResponseSchema,
@@ -65,8 +65,6 @@ const receiptHeaders = z.object({ "x-receipt-token": z.string().optional() });
 const orderId = z.string().trim().min(1).max(128);
 const warrantyParams = z.object({ id: orderId, warrantyId: warrantyIdSchema });
 const claimParams = z.object({ id: orderId, claimId: warrantyClaimIdSchema });
-const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
-
 /** Validates the receipt proof for this order and returns the guest actor. */
 async function receiptActor(c: Context<{ Bindings: Env }>, order: string): Promise<ConversationActor & { kind: "guest_receipt" }> {
   await validateReceiptToken(c.get("db"), order, c.req.header(RECEIPT_TOKEN_HEADER)?.trim() || undefined);
@@ -95,8 +93,8 @@ app.openapi(createRoute({
   request: { params: warrantyParams, headers: receiptHeaders, body: { required: true, ...claimAttachmentUploadRequest } },
   responses: {
     201: { description: "Staged photo", content: { "application/json": { schema: successEnvelope(attachmentUploadResponseSchema) } } },
-    ...writeResponses,
   },
+  errors: [409, 503],
 }), async (c) => {
   const { id, warrantyId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
@@ -132,8 +130,8 @@ app.openapi(createRoute({
   },
   responses: {
     201: { description: "The claim and its conversation", content: { "application/json": { schema: successEnvelope(openedClaimSchema) } } },
-    ...writeResponses,
   },
+  errors: [409, 503],
 }), async (c) => {
   const { id, warrantyId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
@@ -159,7 +157,6 @@ app.openapi(createRoute({
   request: { params: claimParams, headers: receiptHeaders, query: buyerMessagePageQuerySchema },
   responses: {
     200: { description: "The claim", content: { "application/json": { schema: claimThreadEnvelope } } },
-    ...errorResponses,
   },
 }), async (c) => {
   const { id, claimId } = c.req.valid("param");
@@ -185,8 +182,8 @@ app.openapi(createRoute({
   },
   responses: {
     201: { description: "Posted; the claim after the post", content: { "application/json": { schema: claimThreadEnvelope } } },
-    ...writeResponses,
   },
+  errors: [409, 503],
 }), async (c) => {
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
@@ -217,7 +214,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: { description: "Read marker", content: { "application/json": { schema: successEnvelope(z.object({ readSeq: z.number().int() })) } } },
-    ...errorResponses,
   },
 }), async (c) => {
   const { id, claimId } = c.req.valid("param");
@@ -236,8 +232,8 @@ app.openapi(createRoute({
   request: { params: claimParams, headers: receiptHeaders, body: { required: true, ...attachmentUploadRequest } },
   responses: {
     201: { description: "Staged photo", content: { "application/json": { schema: successEnvelope(attachmentUploadResponseSchema) } } },
-    ...writeResponses,
   },
+  errors: [409, 503],
 }), async (c) => {
   const { id, claimId } = c.req.valid("param");
   const actor = await receiptActor(c, id);
@@ -262,7 +258,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: { description: "The re-encoded image", content: { "image/webp": { schema: z.string().openapi({ format: "binary" }) } } },
-    ...errorResponses,
   },
 }), async (c) => {
   const { id, claimId, attachmentId } = c.req.valid("param");

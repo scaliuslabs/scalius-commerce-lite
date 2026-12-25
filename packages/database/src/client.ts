@@ -54,8 +54,13 @@ export function getDb(env?: DatabaseEnvironment): Database {
   if (config.provider === "postgres") {
     const { connectionString, transport } = config;
     return whenFirstQueried("postgres", async () => {
-      const { connectNativePostgres, connectNeonPostgres, postgresCallbacks } = await import("./postgres-adapter");
-      return postgresCallbacks(connectionString, { connect: transport === "neon-http" ? connectNeonPostgres : connectNativePostgres });
+      const [{ postgresCallbacks }, connect] = await Promise.all([
+        import("./postgres-callbacks"),
+        transport === "neon-http"
+          ? import("./postgres-neon").then((driver) => driver.connectNeonPostgres)
+          : import("./postgres-native").then((driver) => driver.connectNativePostgres),
+      ]);
+      return postgresCallbacks(connectionString, { connect });
     });
   }
 

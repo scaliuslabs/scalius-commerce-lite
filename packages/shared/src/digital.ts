@@ -205,29 +205,6 @@ export interface LicenceKeyImport {
   exceedsLimit: boolean;
 }
 
-/** The first CSV column of one line: a quoted field (with `""` escapes) or the text before the first comma. */
-function firstCsvColumn(line: string): string {
-  const trimmed = line.trimStart();
-  if (!trimmed.startsWith('"')) {
-    const comma = trimmed.indexOf(",");
-    return comma === -1 ? trimmed : trimmed.slice(0, comma);
-  }
-  let value = "";
-  for (let index = 1; index < trimmed.length; index += 1) {
-    const character = trimmed[index]!;
-    if (character === '"') {
-      if (trimmed[index + 1] === '"') {
-        value += '"';
-        index += 1;
-        continue;
-      }
-      return value;
-    }
-    value += character;
-  }
-  return value;
-}
-
 function hasControlCharacter(value: string): boolean {
   for (let index = 0; index < value.length; index += 1) {
     if (isControlCode(value.charCodeAt(index))) return true;
@@ -236,8 +213,9 @@ function hasControlCharacter(value: string): boolean {
 }
 
 /**
- * Pasted or uploaded keys → the keys to import. One key per line (LF or CRLF);
- * for CSV, the first column. Each key is NFC-normalized and trimmed; blank lines
+ * Pasted keys → the keys to import. A line (LF or CRLF) is one key, whole: a
+ * comma or quote is part of it ("user@x.com,pass123"). Only the import dialog
+ * splits columns, for a CSV file. Each key is NFC-normalized and trimmed; blank lines
  * are skipped; keys over 200 characters or with control characters are
  * rejected; repeats are dropped keeping the first (case-sensitive: keys are
  * exact strings). A header row is imported like any other line; the pool's
@@ -250,7 +228,7 @@ export function normalizeLicenceKeyImport(text: string): LicenceKeyImport {
   let exceedsLimit = false;
   const lines = text.split(/\r\n|\n|\r/);
   for (let index = 0; index < lines.length; index += 1) {
-    const key = firstCsvColumn(lines[index]!).normalize("NFC").trim();
+    const key = lines[index]!.normalize("NFC").trim();
     if (!key) continue;
     const line = index + 1;
     if (hasControlCharacter(key)) {

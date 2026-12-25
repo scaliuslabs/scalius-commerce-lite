@@ -34,8 +34,8 @@ export function OrderFulfillmentLocation({ order }: { order: Order }) {
   const [choice, setChoice] = useState(current?.id ?? "");
   const save = useSetOrderFulfillmentLocation();
   const { details } = order.editReadiness;
-  const canChange = permissions.canEditOrders && (details.allowed || details.reason === "part_sent");
-  const { data: cover } = useQuery({ ...orderLocationCoverQueryOptions(order.id), enabled: canChange && hasSeveralLocations(locations) });
+  const canChange = hasSeveralLocations(locations) && permissions.canEditOrders && (details.allowed || details.reason === "part_sent");
+  const { data: cover } = useQuery({ ...orderLocationCoverQueryOptions(order.id), enabled: canChange });
 
   if (!current || !hasSeveralLocations(locations)) return null;
   const needed = cover?.needed ?? 0;

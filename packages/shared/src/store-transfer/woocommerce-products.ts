@@ -9,10 +9,13 @@
 // address handle, so handles are derived from the product name.
 
 import { handleFromText } from "../handle";
+import { POINT_DECIMAL } from "../number-text";
 import { normalizeProductOptionIdentity } from "../product-options";
 import type { CsvTable, ParsedNumber } from "./values";
 import {
   ColumnIndex,
+  columnNumberStyle,
+  importNumberCode,
   importNumberProblem,
   isScientificNotation,
   parseImportBoolean,
@@ -92,7 +95,8 @@ function readAttributes(columns: ColumnIndex, row: Row): WooAttribute[] {
 function weightGrams(columns: ColumnIndex, row: Row): ParsedNumber {
   for (const [column, factor] of WEIGHT_COLUMNS) {
     if (!columns.has(column)) continue;
-    const parsed = parseImportDecimal(columns.get(row.cells, column));
+    // WooCommerce writes a weight as stored, with a point; only prices are in the shop's own format.
+    const parsed = parseImportDecimal(columns.get(row.cells, column), POINT_DECIMAL);
     if (!parsed.ok) return parsed;
     if (parsed.value !== null) return { ok: true, value: Math.round(parsed.value * factor * 100) / 100 };
   }
@@ -115,6 +119,10 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
     else context.unsupported.add("unknown_column", "Columns Scalius does not recognize.", header);
   }
   const barcodeColumn = columns.find(...BARCODE_COLUMNS);
+  const priceNumbers = columnNumberStyle(
+    table.rows.flatMap((row) => [columns.get(row.cells, "Regular price"), columns.get(row.cells, "Sale price")]),
+    options.numbers,
+  );
 
   const parents: Row[] = [];
   const variationsByParent = new Map<string, Row[]>();
@@ -175,7 +183,7 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
       context.unsupported.add("product_tags", "Product tags (Scalius has collections and categories instead).", ref);
     }
     if (get("Visibility in catalog") && !["visible", ""].includes(get("Visibility in catalog").toLowerCase())) {
-      context.unsupported.add("catalog_visibility", "Catalog visibility (search-only or hidden products are imported as visible).", ref);
+      context.unsupported.add("catalog_visibility", "Catalog visibility (hidden products are imported as drafts, search-only or shop-only ones as visible).", ref);
     }
     if (parseImportBoolean(get("Backorders allowed?")) === true || get("Backorders allowed?").toLowerCase() === "notify") {
       context.unsupported.add("backorders", "Backorders (not imported: a tracked SKU stops selling at zero stock).", ref);
@@ -206,7 +214,7 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
       descriptionHtml: importDescription(context, description, row.line, ref),
       brand,
       categoryPath: categories[0] ? importCategoryPath(context, categories[0].split(">"), row.line, ref) : [],
-      status: wooStatus(columns, row),
+      status: get("Visibility in catalog").toLowerCase() === "hidden" ? "draft" : wooStatus(columns, row),
       seoTitle: null,
       seoDescription: null,
       isGiftCard: false,
@@ -226,11 +234,11 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
       return { value: sku || null, failed: false };
     };
     const readPricing = (at: Row): { price: number; compareAtPrice: number | null } | null => {
-      const regular = parseImportDecimal(get("Regular price", at));
-      const sale = parseImportDecimal(get("Sale price", at));
+      const regular = parseImportDecimal(get("Regular price", at), priceNumbers);
+      const sale = parseImportDecimal(get("Sale price", at), priceNumbers);
       if (!regular.ok || !sale.ok) {
-        const column = regular.ok ? "Sale price" : "Regular price";
-        context.error(at.line, "price_invalid", importNumberProblem("Price", get(column, at), regular.ok ? sale : regular), { subject: get("SKU", at) || ref, column });
+        const [column, refused] = regular.ok ? ["Sale price", sale] as const : ["Regular price", regular] as const;
+        context.error(at.line, importNumberCode("price_invalid", refused), importNumberProblem("Price", get(column, at), refused), { subject: get("SKU", at) || ref, column });
         return null;
       }
       if (regular.value === null && sale.value === null) {
@@ -242,15 +250,26 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
       }
       return { price: regular.value ?? sale.value!, compareAtPrice: null };
     };
-    const readStock = (at: Row): { stock: number | null; track: boolean } | null => {
-      const stock = parseImportInteger(get("Stock", at));
+    /** `shared`: the parent's count, which WooCommerce sells its variations from. */
+    const readStock = (at: Row, shared: string): { stock: number | null; track: boolean } | null => {
+      const subject = { subject: get("SKU", at) || ref, column: "Stock" };
+      const own = get("Stock", at).toLowerCase() === "parent" ? "" : get("Stock", at);
+      const stock = parseImportInteger(own, POINT_DECIMAL);
       if (!stock.ok) {
-        context.error(at.line, "quantity_invalid", `Stock "${get("Stock", at)}" is not a whole number.`, { subject: get("SKU", at) || ref, column: "Stock" });
+        context.error(at.line, importNumberCode("quantity_invalid", stock), stock.unclear ? importNumberProblem("Stock", own, stock) : `Stock "${own}" is not a whole number.`, subject);
         return null;
+      }
+      if (parseImportBoolean(get("In stock?", at)) === false) {
+        if (stock.value !== null && stock.value > 0) context.warn(at.line, "marked_out_of_stock", `Marked out of stock with ${stock.value} counted; imported as 0.`, subject);
+        return { stock: 0, track: true };
+      }
+      if (stock.value === null && shared) {
+        context.warn(at.line, "stock_shared", `Sells from its parent's count (${shared}); imported as 0. Count this variation on its own.`, subject);
+        return { stock: 0, track: true };
       }
       if (stock.value === null) return { stock: null, track: false };
       if (stock.value < 0) {
-        context.warn(at.line, "quantity_negative", "Negative stock was imported as 0.", { subject: get("SKU", at) || ref, column: "Stock" });
+        context.warn(at.line, "quantity_negative", "Negative stock was imported as 0.", subject);
         return { stock: 0, track: true };
       }
       return { stock: stock.value, track: true };
@@ -264,6 +283,11 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
       return { value: barcode || null, failed: false };
     };
 
+    const refuseWeight = (at: Row, weight: ParsedNumber, subject: string) => {
+      const raw = columns.get(at.cells, ...WEIGHT_COLUMNS.map(([column]) => column)) || columns.get(row.cells, ...WEIGHT_COLUMNS.map(([column]) => column));
+      context.error(at.line, importNumberCode("weight_invalid", weight), importNumberProblem("Weight", raw, weight), { subject });
+    };
+
     let failed = false;
     if (type.includes("simple")) {
       draft.attributes = attributes
@@ -271,10 +295,10 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
         .map((attribute) => ({ name: attribute.name, value: truncateText(attribute.values.join(", "), 100) }));
       const sku = readSku(row);
       const pricing = readPricing(row);
-      const stock = readStock(row);
+      const stock = readStock(row, "");
       const weight = weightGrams(columns, row);
       const barcode = readBarcode(row);
-      if (!weight.ok) context.error(row.line, "weight_invalid", !weight.ok && weight.negative ? "Weight must be 0 or more." : "Weight is not a number.", { subject: ref });
+      if (!weight.ok) refuseWeight(row, weight, ref);
       if (sku.failed || !pricing || !stock || !weight.ok || barcode.failed) {
         context.failedProducts += 1;
         continue;
@@ -345,11 +369,11 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
       }
       const sku = readSku(variation);
       const pricing = readPricing(variation);
-      const stock = readStock(variation);
+      const stock = readStock(variation, get("Stock"));
       const ownWeight = weightGrams(columns, variation);
       const weight = ownWeight.ok && ownWeight.value === null ? weightGrams(columns, row) : ownWeight;
       const barcode = readBarcode(variation);
-      if (!weight.ok) context.error(variation.line, "weight_invalid", !weight.ok && weight.negative ? "Weight must be 0 or more." : "Weight is not a number.", { subject: get("SKU", variation) || ref });
+      if (!weight.ok) refuseWeight(variation, weight, get("SKU", variation) || ref);
       if (sku.failed || !pricing || !stock || !weight.ok || barcode.failed) {
         failed = true;
         continue;
