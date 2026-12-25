@@ -149,7 +149,7 @@ function remember(entry: Entry) {
  * list already searched. The query stays in this dialog and the list's
  * session search: nothing goes into the URL.
  */
-export function GlobalSearchDialog({ nav, canOpen, goKeys, open, setOpen }: GlobalSearchProps & { open: boolean; setOpen: (open: boolean) => void }) {
+export function GlobalSearchDialog({ nav, canOpen, goKeys, open, onOpenChange }: GlobalSearchProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useMessages(shellMessages);
   const resourceT = useMessages(resourceMessages);
   const customerT = useMessages(customersMessages);
@@ -347,7 +347,7 @@ export function GlobalSearchDialog({ nav, canOpen, goKeys, open, setOpen }: Glob
 
   const go = (entry: Entry) => {
     remember(entry);
-    setOpen(false);
+    onOpenChange(false);
     setQuery("");
     if (entry.listSearch) writeListSearch(entry.listSearch, lookupTerm);
     if (entry.run) entry.run();
@@ -367,7 +367,7 @@ export function GlobalSearchDialog({ nav, canOpen, goKeys, open, setOpen }: Glob
   );
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}>
+    <Dialog open={open} onOpenChange={(next) => { onOpenChange(next); if (!next) setQuery(""); }}>
       <DialogContent variant="palette" aria-describedby={undefined}>
         <DialogTitle className="sr-only">{t("search")}</DialogTitle>
         <Command shouldFilter={false} loop>

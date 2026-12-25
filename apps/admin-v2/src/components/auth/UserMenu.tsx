@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
+import { lazy } from "~/lib/lazy";
 
 const loadUserMenuContent = () => import("./UserMenuContent");
 const UserMenuContent = lazy(loadUserMenuContent);

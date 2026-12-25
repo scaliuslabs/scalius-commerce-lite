@@ -1,7 +1,8 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { listPendingAgentApprovals } from "./api";
+import { lazy } from "~/lib/lazy";
 
 // The changes agents wait for this owner to approve, listed where agent access
 // is managed, so an approval does not depend on the link the agent sent. Each

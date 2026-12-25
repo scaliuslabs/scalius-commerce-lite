@@ -32,7 +32,16 @@ const numberFieldRules = [
   },
 ];
 
+// A part that loads later (lib/lazy.tsx): React's own lazy keeps a file that did not come missing for ever, and takes the page with it.
+const lazyRules = [
+  {
+    selector: "ImportDeclaration[source.value='react'] > ImportSpecifier[imported.name='lazy'], MemberExpression[object.name='React'][property.name='lazy']",
+    message: "Use lazy from ~/lib/lazy: with React's, a file that did not load takes the whole page.",
+  },
+];
+
 const designRules = [
+  ...lazyRules,
   ...numberReaderRules,
   ...numberFieldRules,
   ...classRule(`(^|\\s)container(\\s|$)`, "Use explicit w-full max-w-* sizing instead of container; dashboard widths have one authority."),
@@ -224,7 +233,7 @@ export default [
   {
     files: ["src/**/*.ts"],
     ignores: ["src/**/*.test.ts"],
-    rules: { "no-restricted-syntax": ["error", ...numberReaderRules] },
+    rules: { "no-restricted-syntax": ["error", ...lazyRules, ...numberReaderRules] },
   },
   {
     files: ["src/**/*.{ts,tsx}"],

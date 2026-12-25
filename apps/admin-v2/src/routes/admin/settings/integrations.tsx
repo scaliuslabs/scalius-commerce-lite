@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AiAccessCard } from "~/components/admin/agent-access/AiAccessCard";
@@ -21,6 +21,7 @@ import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import { aiAccessQuery, metaQuery, trackingQuery } from "~/lib/api-query-options/settings-screens";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { viewerHolds } from "~/lib/route-query-warming";
+import { lazy } from "~/lib/lazy";
 
 /** Who may read the store's app providers (`GET /api/v1/admin/settings/providers`). */
 const PROVIDER_READERS = [

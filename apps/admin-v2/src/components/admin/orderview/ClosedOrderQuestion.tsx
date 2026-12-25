@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "~/components/ui/button";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
@@ -7,6 +7,7 @@ import { formatDateTime, formatNumber, useMessages } from "~/i18n";
 import { parcelMessages } from "~/i18n/parcel";
 import { getOrderItemName } from "./order-returns/shared";
 import type { ClosedOrder, Order } from "./types";
+import { lazy } from "~/lib/lazy";
 
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
 

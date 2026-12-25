@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import type { SessionStatus } from "@scalius/shared/payment-session-state";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
 import { isOrderOver } from "@scalius/shared/order-due";
@@ -33,6 +33,7 @@ import { resolveOrderOperationalReadState } from "~/lib/order-operational-read-s
 import { resolveSavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
 import { formatSavedMajorAmount } from "~/lib/order-money-format";
 import { buildOrderPaymentPresentation } from "~/lib/order-payment-presentation";
+import { lazy } from "~/lib/lazy";
 import { formatCurrencyAmount, formatOrderDate, formatOrderTimestamp } from "./formatters";
 import type { CodAction } from "./CodDialogs";
 import { OperationalReadNotice } from "./OperationalReadNotice";
@@ -590,7 +591,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             key={codSession}
             orderId={order.id}
             action={codAction}
-            onClose={() => setCodAction(null)}
+            open={codAction !== null}
+            onOpenChange={(open) => { if (!open) setCodAction(null); }}
             initialCollector={codCollector}
             hasBalanceDue={hasCashBalanceDueOnDelivery}
             delivered={["delivered", "completed"].includes(order.status.toLowerCase())}
@@ -610,7 +612,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           <RecordPaymentDialog
             key={recordSession}
             open={recordOpen}
-            onClose={() => setRecordOpen(false)}
+            onOpenChange={setRecordOpen}
             orderId={order.id}
             orderVersion={order.version}
             currencyCode={order.currencyCode}
@@ -621,7 +623,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
         </Suspense>
       ) : null}
       {linkLoaded ? (
-        <Suspense fallback={null}><PaymentLinkDialog open={linkOpen} onClose={() => setLinkOpen(false)} orderId={order.id} /></Suspense>
+        <Suspense fallback={null}><PaymentLinkDialog open={linkOpen} onOpenChange={setLinkOpen} orderId={order.id} /></Suspense>
       ) : null}
       {refundLoaded && refundSources ? (
         <Suspense fallback={null}>

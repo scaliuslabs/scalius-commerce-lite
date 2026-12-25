@@ -1,6 +1,7 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import type { RelatedObjectRecord } from "@scalius/shared/plugins/objects";
 import { usePermissions } from "~/contexts/PermissionContext";
+import { lazy } from "~/lib/lazy";
 
 const RelatedObjectsCardContent = lazy(() => import("./RelatedObjectsCardContent").then((module) => ({ default: module.RelatedObjectsCardContent })));
 

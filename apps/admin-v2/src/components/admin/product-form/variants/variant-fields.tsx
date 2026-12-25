@@ -22,11 +22,12 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { formatNumber, useMessages } from "~/i18n";
 import { productVariantMessages } from "~/i18n/product-variants";
 import type { ProductSkuImageChoice } from "~/lib/api-query-options/products";
+import { lazy } from "~/lib/lazy";
 import { isDigitalSku, useProductKindRules } from "../product-kind-rules";
 import type { DraftIssueField, DraftVariant } from "./option-matrix-editor-model";
 
 // The policy list loads only when a variant's details open (the products/new bundle stays in budget).
-const VariantWarrantyField = React.lazy(() =>
+const VariantWarrantyField = lazy(() =>
   import("./VariantWarrantyField").then((module) => ({ default: module.VariantWarrantyField })));
 
 /** The message a field shows, if the current (or server's) problem is about it. */

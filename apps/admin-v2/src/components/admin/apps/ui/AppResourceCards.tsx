@@ -2,8 +2,9 @@
 // only whether an app has one (the shell's cached surfaces read); the frames,
 // their copy and the renderer load once there is something to draw, below
 // the page's own content.
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { useAppCards, useAppWidgets, type AppTarget } from "./surfaces";
+import { lazy } from "~/lib/lazy";
 
 const AppCardList = lazy(() => import("./AppSurfaceFrame").then((module) => ({ default: module.AppCardList })));
 const AppWidgetSection = lazy(() => import("./AppSurfaceFrame").then((module) => ({ default: module.AppWidgetSection })));

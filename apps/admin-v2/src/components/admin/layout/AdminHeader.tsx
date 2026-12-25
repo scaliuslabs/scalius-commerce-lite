@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { CircleHelp, Menu, Search } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
 import { UserMenu, type UserMenuUser } from "@/components/auth/UserMenu";
@@ -9,6 +9,7 @@ import { TOP_BAR_BUTTON } from "./nav-button";
 import { ariaKeys, comboCaps, SHORTCUTS } from "./shortcuts";
 import { StoreBadge, useShownStoreIdentity } from "./store-identity";
 import { useShell } from "./shell";
+import { lazy } from "~/lib/lazy";
 
 // The bell and its list load after the shell.
 const NotificationDropdown = lazy(() =>

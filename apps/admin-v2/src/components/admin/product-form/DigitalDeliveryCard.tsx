@@ -7,9 +7,10 @@ import { CollapsibleCard } from "./CollapsibleCard";
 import { DIGITAL_CARD_ID } from "./digital-stock";
 import type { ProductFormValues } from "./types";
 import { LazyPart } from "~/components/admin/states/loading-sign";
+import { lazy } from "~/lib/lazy";
 
 // Loaded only once a digital product's card is open, so physical products never download it.
-const DigitalDeliveryPanel = React.lazy(() =>
+const DigitalDeliveryPanel = lazy(() =>
   import("./DigitalDeliveryPanel").then((module) => ({ default: module.DigitalDeliveryPanel })));
 
 /**

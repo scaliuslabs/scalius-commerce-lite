@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { PresenceSlot, announceSave, presenceKey } from "~/lib/realtime/store";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -27,6 +27,7 @@ import {
 } from "~/lib/api-query-options/online-store";
 import type { NavigationMenuItemRow } from "~/lib/api-query-options/navigation";
 import { queryKeys } from "~/lib/query-keys";
+import { lazy } from "~/lib/lazy";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { realtimeMergeMessages } from "~/i18n/realtime-merge";
@@ -282,7 +283,8 @@ function MenuEditor({ menuId }: { menuId: string }) {
           <MenuItemDialog
             menu={menu}
             target={dialog}
-            onClose={() => setDialog(null)}
+            open={dialog !== null}
+            onOpenChange={(open) => { if (!open) setDialog(null); }}
             onSaved={(revision) => {
               setDialog(null);
               void itemChanged(revision, dialog?.itemId === "new" ? "itemAdded" : "itemSaved");

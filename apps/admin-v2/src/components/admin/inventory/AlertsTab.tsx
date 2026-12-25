@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { createDateColumn } from "~/components/admin/data-table/columns/column-factories";
 import { toast } from "~/lib/toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -32,6 +32,7 @@ import {
   type InventoryFiltersChange,
 } from "./inventory-search";
 import { useCommand } from "~/lib/use-command";
+import { lazy } from "~/lib/lazy";
 
 /** Its number field loads with the first time it is opened. */
 const AlertLevelForm = lazy(() => import("./AlertLevelForm").then((module) => ({ default: module.AlertLevelForm })));

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -10,6 +10,7 @@ import {
   currencyQuery,
   platformQuery,
 } from "~/lib/api-query-options/settings-screens";
+import { lazy } from "~/lib/lazy";
 import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { storeSettingsMessages } from "~/i18n/settings-store";

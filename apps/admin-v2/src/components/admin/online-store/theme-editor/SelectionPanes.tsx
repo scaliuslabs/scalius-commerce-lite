@@ -5,7 +5,7 @@
  * it; the settings are there before a merchant's first click.
  */
 import { DynamicSourcePicker } from "../schema-form/DynamicSourcePicker";
-import { Suspense, lazy, useState, type FocusEvent, type ReactNode } from "react";
+import { Suspense, useState, type FocusEvent, type ReactNode } from "react";
 import { ChevronRight, Plus } from "lucide-react";
 import {
   storefrontSectionBlockLists,
@@ -21,6 +21,7 @@ import { sectionLabelScope } from "../schema-form/label-keys";
 import { settingLabelKey } from "../schema-form/labels";
 import { settingFieldId } from "../schema-form/SchemaSettingsForm";
 import type { ThemeApp } from "~/lib/api-query-options/online-store";
+import { lazy } from "~/lib/lazy";
 import type { MediaPreviews } from "../schema-form/media-previews";
 import { BlockSettingsForm, HeroAddSlides, SectionSettingsForm, sectionFieldPrefix, useSectionErrors } from "../SectionSettings";
 import { blockId } from "./editor-selection";

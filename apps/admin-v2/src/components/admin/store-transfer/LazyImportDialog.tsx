@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import type { ImportKind } from "./import-plan";
+import { lazy } from "~/lib/lazy";
 
 // The import dialog carries the CSV parser, the Shopify and WooCommerce mappers
 // and phone validation: lists load it on the first Import, never with the page.

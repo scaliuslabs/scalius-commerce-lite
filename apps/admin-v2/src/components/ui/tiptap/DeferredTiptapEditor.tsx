@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@scalius/shared/utils";
 import { hasRenderableHtmlContent } from "@scalius/shared/html-sanitize";
 import { RichContent } from "../rich-content";
@@ -8,6 +8,7 @@ import { TiptapToolbarSkeleton } from "./TiptapToolbarSkeleton";
 import { useMessages } from "~/i18n";
 import { resourceMessages } from "~/i18n/resource";
 import { richTextMessages } from "~/i18n/rich-text";
+import { lazy } from "~/lib/lazy";
 
 let tiptapEditorModulePromise: Promise<{
   default: typeof import("./TiptapEditor").TiptapEditor;

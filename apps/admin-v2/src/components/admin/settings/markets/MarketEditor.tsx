@@ -6,7 +6,7 @@
 // buyers read it in. The handle, rarely changed, is folded away. One save bar saves the page under the revision it loaded; the
 // delete action sits apart at the bottom.
 import { RecordNotFound } from "~/components/admin/states/NotFound";
-import { useState, lazy, Suspense } from "react";
+import { useState, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { getDecimalPlaces } from "@scalius/shared/currency";
@@ -50,6 +50,7 @@ import { SettingsAdvanced } from "../SettingsAdvanced";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { ExchangeRateSource } from "./ExchangeRateSource";
 import { countryName } from "~/lib/country-name";
+import { lazy } from "~/lib/lazy";
 import { MarketCountryPicker } from "./MarketCountryPicker";
 import { MarketPriceLists } from "./MarketPriceLists";
 import { money } from "./market-money";

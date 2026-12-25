@@ -39,7 +39,8 @@ const COD_FAILURE_REASONS: CodFailureReason[] = ["not_home", "refused", "no_cash
 export function CodDialogs({
   orderId,
   action,
-  onClose,
+  open,
+  onOpenChange,
   initialCollector,
   hasBalanceDue,
   delivered = false,
@@ -54,7 +55,8 @@ export function CodDialogs({
   orderId: string;
   /** The open dialog, or null while both are closed. */
   action: CodAction | null;
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** Usually the rider who took the parcel collected the cash (R3-ORD-08); still editable. */
   initialCollector: string;
   hasBalanceDue: boolean;
@@ -70,6 +72,7 @@ export function CodDialogs({
   canCollect: boolean;
   canFail: boolean;
 }) {
+  const onClose = () => onOpenChange(false);
   const t = useMessages(orderPaymentDialogMessages);
   const r = useMessages(resourceMessages);
   const amountDue = cashForDue(due, currencyCode);
@@ -124,12 +127,12 @@ export function CodDialogs({
     });
   }
 
-  const onOpenChange = (open: boolean) => { if (!open && !mutation.isPending) onClose(); };
+  const closing = (next: boolean) => { if (!next && !mutation.isPending) onClose(); };
   const failure = mutation.isError ? <Alert variant="destructive"><AlertDescription>{orderErrorMessage(mutation.error)}</AlertDescription></Alert> : null;
 
   return (
     <>
-      <Dialog open={action === "collected"} onOpenChange={onOpenChange}>
+      <Dialog open={open && action === "collected"} onOpenChange={closing}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{collectTitle}</DialogTitle>
@@ -175,7 +178,7 @@ export function CodDialogs({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={action === "failed"} onOpenChange={onOpenChange}>
+      <Dialog open={open && action === "failed"} onOpenChange={closing}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("cod.recordFailure")}</DialogTitle>

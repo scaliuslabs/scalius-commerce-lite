@@ -22,6 +22,7 @@ export function InlineError({
   kind: kindProp,
   description,
   onRetry,
+  retrying = false,
 }: {
   /** What failed: "Couldn't load shipments". */
   title?: string;
@@ -29,6 +30,8 @@ export function InlineError({
   kind?: FailureKind;
   description?: string;
   onRetry?: () => void;
+  /** It is being asked for again. */
+  retrying?: boolean;
 }) {
   const t = useMessages(shellMessages);
   const kind = kindProp ?? classifyFailure(error);
@@ -41,7 +44,7 @@ export function InlineError({
       <p className="min-w-0 flex-1 text-body text-muted-foreground">
         <span className="font-medium text-foreground">{title ?? t("sectionTitle")}</span> {reason}
       </p>
-      {onRetry ? <Button type="button" variant="outline" onClick={onRetry}>{t("retry")}</Button> : null}
+      {onRetry ? <Button type="button" variant="outline" loading={retrying} onClick={onRetry}>{t("retry")}</Button> : null}
     </div>
   );
 }

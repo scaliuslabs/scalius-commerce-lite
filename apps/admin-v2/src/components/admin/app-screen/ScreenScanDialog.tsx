@@ -1,8 +1,9 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "~/components/ui/dialog";
 import { useMessages } from "~/i18n";
 import { appScreenMessages } from "~/i18n/app-screen";
 import type { Scanned } from "./use-screen-frame";
+import { lazy } from "~/lib/lazy";
 
 // The camera reader's code, loaded the first time a screen scans.
 const BarcodeScanner = lazy(() => import("../scanner/BarcodeScanner").then((module) => ({ default: module.BarcodeScanner })));

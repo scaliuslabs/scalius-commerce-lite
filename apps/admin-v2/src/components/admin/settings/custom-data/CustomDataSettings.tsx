@@ -4,7 +4,7 @@
 // plugin's fields are listed but only the plugin edits or deletes them; the
 // fields of an app that is no longer installed read "From a removed app", and
 // that app's data can be deleted from the card above the list.
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, MoreHorizontal } from "lucide-react";
 import { toast } from "~/lib/toast";
@@ -37,6 +37,7 @@ import {
   type CustomFieldDefinition,
   type CustomFieldDefinitionListItem,
 } from "~/lib/api-query-options/custom-fields";
+import { lazy } from "~/lib/lazy";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { useOpenedOnce } from "~/hooks/use-opened-once";

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, MessageCircle, Phone } from "lucide-react";
@@ -19,6 +19,7 @@ import { orderSkipReason } from "./order-list/order-bulk-actions";
 import { clearOrderNotice, useOrderNotice } from "~/lib/order-notice";
 import { useOrderListReturnHref } from "~/lib/order-list-return";
 import { useToastsAboveBar } from "~/lib/toast-lift";
+import { lazy, lazyQuiet } from "~/lib/lazy";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { OrderCustomerCard } from "./orderview/OrderCustomerCard";
 import { OrderFulfilmentCards, usePickupReadyAction } from "./orderview/OrderFulfilmentCards";
@@ -48,7 +49,7 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { usePermissions } from "~/contexts/PermissionContext";
 
 /** Who else has this order open: loaded after the first render, into a reserved box. */
-const OrderPresence = lazy(() => import("./realtime/OrderPresence"));
+const OrderPresence = lazyQuiet(() => import("./realtime/OrderPresence"));
 const OrderMoreActionsMenu = lazy(() => import("./orderview/OrderMoreActionsMenu").then((module) => ({ default: module.OrderMoreActionsMenu })));
 import { Page } from "~/components/admin/resource/Page";
 
