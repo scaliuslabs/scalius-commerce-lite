@@ -220,8 +220,8 @@ export async function drainEnds(world: EndsWorld) {
   await world.settle();
 }
 
-/** Two weeks pass over the order's pages: each left alone has ended, and a last question is due. An unpaid checkout's are the sweep's. */
-export async function pagesEnd(world: EndsWorld, orderId: string) {
+/** Two weeks pass over the order's pages: each left alone has ended, and a last question is due. */
+async function pagesEnd(world: EndsWorld, orderId: string) {
   const { db } = world;
   await db.update(paymentSessionAttempts).set({
     createdAt: sql`unixepoch() - 15 * 86400`, updatedAt: sql`unixepoch() - 15 * 86400`,

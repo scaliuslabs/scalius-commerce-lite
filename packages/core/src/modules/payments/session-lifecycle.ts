@@ -318,25 +318,24 @@ export async function readOpenPaymentAttempt(db: Database, orderId: string): Pro
 }
 
 /**
- * Pages of placed orders that ended (an unpaid checkout's are the
- * stale-checkout sweep's), the session drain's first statement
+ * Pages that ended, the session drain's first statement
  * (`cancelDueSessions`): one the buyer left untouched past
  * `PLACED_ORDER_SESSION_IDLE_SECONDS`, and a payment its provider has been
  * completing past `PROVIDER_PROCESSING_HOLD_SECONDS`. Each becomes a cancel
  * command (`hold_ended`), which the drain's read in the same batch takes:
- * closed at its provider, or asked about, on an order that owes nothing any
- * more too, since its page may still have been paid. At most `rows` per tick,
- * oldest first (no D1 call of its own). A provider declares no expiry of its
+ * closed at its provider, or asked about, whatever became of the order, since
+ * its page may still have been paid (an unpaid checkout's hold is long over
+ * by then, and the stale-checkout sweep has asked first). At most `rows` per
+ * tick, oldest first (no D1 call of its own). A provider declares no expiry of its
  * own pages to the platform: a page that must live longer (a voucher, a bank
  * reference) reports `processing`, which keeps its own 14-day bound.
  */
 function endedSessionsSql(rows: number): SQL {
-    return sql`SELECT s.id FROM payment_session_attempts s JOIN orders o ON o.id = s.order_id
+    return sql`SELECT s.id FROM payment_session_attempts s
         WHERE s.status IN ('created', 'failed', 'provider_processing') AND s.provider_session_id IS NOT NULL
           AND substr(s.attempt_key, 1, 16) = 'payment_session:'
           AND CASE s.status WHEN 'provider_processing' THEN s.created_at <= unixepoch() - ${PROVIDER_PROCESSING_HOLD_SECONDS}
             ELSE s.updated_at <= unixepoch() - ${PLACED_ORDER_SESSION_IDLE_SECONDS} END
-          AND o.status <> 'incomplete'
         ORDER BY s.updated_at, s.id LIMIT ${rows}`;
 }
 
