@@ -76958,6 +76958,10 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -76975,6 +76979,10 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -80024,7 +80032,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             currencyCode: string;
             currencyDecimalPlaces: number;
             /**
-             * Placed to be paid at the door or by a plan: a courier may collect its balance.
+             * To be paid at the door or by a plan: a courier may collect its balance.
              */
             cashAtDoor?: boolean;
             paymentTerms: {
@@ -80041,7 +80049,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             moneyChain?: {
                 shopCurrencyCode: string;
                 /**
-                 * Shop currency units per order currency unit, locked at checkout.
+                 * Shop currency per order currency.
                  */
                 rate: string;
                 source: string;
@@ -80281,7 +80289,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
             /**
-             * The returned items' share of the delivery charge, suggested with refundDue.
+             * Returned items' share of the delivery charge.
              */
             returnDeliveryShare?: number;
             /**
@@ -80289,7 +80297,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             overpaid?: number;
             /**
-             * Worth of items that came back unpaid for: `balanceDue` is that much less.
+             * Worth of items back unpaid for: `balanceDue` is that much less.
              */
             returnedNotCharged?: number;
             editReadiness: {
@@ -80320,6 +80328,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
