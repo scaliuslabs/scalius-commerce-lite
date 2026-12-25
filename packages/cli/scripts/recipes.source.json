@@ -151,7 +151,7 @@
           "steps": [
             ["read", "dashboard.orders.list", "query {search:\"1042\"}"],
             ["read", "dashboard.orders.payments", "what was paid and is refundable"],
-            ["write", "dashboard.orders.refund", "amount 500 (major units), reason"],
+            ["write", "dashboard.orders.refund", "amountMinor 50000 (500.00 in minor units), reason"],
             ["verify", "dashboard.orders.payments"]
           ]
         },
