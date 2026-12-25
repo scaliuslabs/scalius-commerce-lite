@@ -162,7 +162,7 @@ function isTypoOf(left: string, right: string): boolean {
 }
 
 /** Every entry sharing a word with the query, best first (BM25: a rare word says more, a repeated one little). */
-export function rankCatalogue(query: string, surface: AgentResource): Entry[] {
+function rankCatalogue(query: string, surface: AgentResource): Entry[] {
   const { entries, postings } = indexOf(surface);
   const words = wordsOf(query);
   // "check out" is "checkout" here.
