@@ -15,7 +15,8 @@ import {
 } from "@scalius/database/schema";
 import { sql, isNull, asc, eq, and, or, inArray, getTableColumns, type SQL, type SQLWrapper } from "drizzle-orm";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../utils/bulk-matching";
-import { alias } from "drizzle-orm/sqlite-core";
+import { inJsonArray } from "../../utils/in-json-array";
+import { alias, type SelectedFields } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
 import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
@@ -34,8 +35,9 @@ import {
     type MarketingChannel,
 } from "@scalius/shared/customer-marketing";
 import { listCustomerTags } from "./customer-tags";
-import { contactSearchKeys, contactSearchMatch, type ListSearch, readListSearch } from "../../utils/phone-search";
-import { anySetIsSmall } from "../../utils/list-lead";
+import { contactSearchKeys, readTypedSearch, type TypedSearch } from "../../utils/phone-search";
+import { matchesSearchPrefix, searchKeyColumn, searchMatcher } from "../../search";
+import { listTotal, planListRead, walkMatches, type ListSearch, type NamedSet } from "../../utils/list-lead";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
 import {
@@ -134,12 +136,25 @@ export interface CustomerListFilter {
     filters?: CustomerListFilters;
     /** An app column filter (plugins/list-columns.ts): an indexed match on the app's records. */
     appCondition?: SQL;
-    /** Read the customers a filter names first (`customerListLeads`). */
-    leadWithMatches?: boolean;
 }
 
-/** The filter with its search box read (`readListSearch`). */
-type CustomerListQuery = Omit<CustomerListFilter, "search"> & { search: ListSearch | null };
+/** The filter with its search box read (`readTypedSearch`). */
+type CustomerListQuery = Omit<CustomerListFilter, "search"> & { search: TypedSearch | null };
+
+/**
+ * The customers a search finds: a word of the name, phone or email, or the
+ * phone in any of its forms as a prefix ("01712" finds +8801712…). Index
+ * lookups only, never a scan of every customer.
+ */
+function customerSearch(db: Database, search: TypedSearch): ListSearch<{ name: string; phone: string | null; email: string | null }> | undefined {
+    const keys = contactSearchKeys(db, "customers", search);
+    if (!keys) return undefined;
+    const hasWords = searchMatcher(db, search.term);
+    return {
+        set: { key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys },
+        matches: ({ name, phone, email }) => (hasWords?.([name, phone, email]) ?? false) || matchesSearchPrefix(phone, search.phones),
+    };
+}
 
 /** The rowids of the customers a set names (`customerIds` selects `customer_id`), the set first. */
 function namedCustomerRowids(customerIds: SQL): SQL {
@@ -152,38 +167,42 @@ function namedCustomerRowids(customerIds: SQL): SQL {
  * links, the channels' subscribed consents (a superset: the list's own
  * condition also checks the consent is for the current contact).
  */
-function customerFilterSets(filters: CustomerListFilters = {}): SQL[] {
-    const sets: SQL[] = [];
+function customerFilterSets(filters: CustomerListFilters = {}): NamedSet[] {
+    // The list's own condition (`customerListFilterSql`) asks the same of each customer, so nothing is left to ask.
+    const named = (customerIds: SQL): NamedSet => ({ key: sql`customers.rowid`, keys: namedCustomerRowids(customerIds), has: sql`1 = 1` });
+    const sets: NamedSet[] = [];
     if (filters.tag) {
-        sets.push(namedCustomerRowids(sql`SELECT ${customerTagLinks.customerId} AS customer_id FROM ${customerTagLinks}
+        sets.push(named(sql`SELECT ${customerTagLinks.customerId} AS customer_id FROM ${customerTagLinks}
             WHERE ${customerTagLinks.tag} = ${filters.tag}`));
     }
     if (filters.subscribed) {
         const channels = filters.subscribed === "any" ? [...MARKETING_CHANNELS] : [filters.subscribed];
-        sets.push(namedCustomerRowids(sql`SELECT ${customerMarketingConsents.customerId} AS customer_id FROM ${customerMarketingConsents}
+        sets.push(named(sql`SELECT ${customerMarketingConsents.customerId} AS customer_id FROM ${customerMarketingConsents}
             WHERE ${inArray(customerMarketingConsents.channel, channels)} AND ${customerMarketingConsents.state} = 'subscribed'`));
     }
     return sets;
 }
 
-/**
- * Whether a list read should start from a set of customers its filter names
- * (`utils/list-lead.ts`): the search's matches, a tag, or a channel's
- * subscribers, when one of them is small.
- */
-export async function customerListLeads(db: Database, filter: CustomerListQuery): Promise<boolean> {
-    if (getDatabaseProviderForClient(db) === "postgres") return false;
-    const searchRowids = filter.search ? contactSearchKeys(db, "customers", filter.search) : undefined;
-    return anySetIsSmall(db, [...(searchRowids ? [searchRowids] : []), ...customerFilterSets(filter.filters)]);
+/** How a customers list reads its rows (`utils/list-lead.ts`): the same rows for the list and for an "all matching" bulk action. */
+function planCustomerListRead(db: Database, filter: CustomerListQuery) {
+    return planListRead(db, {
+        table: sql`customers`,
+        // Segments read the order facts.
+        joins: sql` LEFT JOIN ${customerOrderStats} ON ${customerOrderStats.customerId} = ${customers.id}`,
+        conditions: (named) => customerListConditions(filter, named),
+        // PostgreSQL's planner orders the filters' own conditions itself.
+        sets: getDatabaseProviderForClient(db) === "postgres" ? [] : customerFilterSets(filter.filters),
+        search: filter.search ? customerSearch(db, filter.search) : undefined,
+    });
 }
 
-/** The list's WHERE conditions: the same rows for the list and for an "all matching" bulk action. */
-export function customerListConditions(db: Database, filter: CustomerListQuery): SQL[] {
-    const { search, showTrashed = false } = filter;
+/** The list's conditions but its sets and its search. `named`: a set of customers is read first. */
+function customerListConditions(filter: Omit<CustomerListFilter, "search">, named: boolean): SQL[] {
+    const { showTrashed = false } = filter;
     const whereConditions: SQL[] = filter.appCondition ? [filter.appCondition] : [];
     // The list indexes start with `deleted_at`: the unary `+` keeps SQLite
     // off them when the list reads a named set first.
-    const deletedAt = filter.leadWithMatches ? sql`+${customers.deletedAt}` : sql`${customers.deletedAt}`;
+    const deletedAt = named ? sql`+${customers.deletedAt}` : sql`${customers.deletedAt}`;
     if (showTrashed) {
         // A retired guest record (all its orders joined an account) is merged, not trashed.
         // Nearly every customer is unmerged: SQLite's `+` keeps it reading the trash by `deleted_at`
@@ -193,13 +212,7 @@ export function customerListConditions(db: Database, filter: CustomerListQuery):
     } else {
         whereConditions.push(sql`${deletedAt} IS NULL`);
     }
-    const match = search ? contactSearchMatch(db, "customers", search) : undefined;
-    if (match) whereConditions.push(match);
-
     whereConditions.push(...customerListFilterSql(filter.filters));
-    if (getDatabaseProviderForClient(db) !== "postgres") {
-        for (const set of customerFilterSets(filter.filters)) whereConditions.push(sql`customers.rowid IN (${set})`);
-    }
     return whereConditions;
 }
 
@@ -216,22 +229,26 @@ export async function listMatchingCustomerIds(
     limit: number = BULK_MATCHING_SLICE,
     options: { deletableOnly?: boolean } = {},
 ): Promise<{ ids: string[]; next: string | null }> {
-    const query = { ...filter, search: await readListSearch(db, filter.search) };
-    const conditions = customerListConditions(db, { ...query, leadWithMatches: await customerListLeads(db, query) });
-    const after = matchingSliceCondition(customers.id, cursor);
-    if (after) conditions.push(after);
-    if (options.deletableOnly) {
-        conditions.push(sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.customerId} = ${customers.id})`);
-        conditions.push(sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.accountOwnerCustomerId} = ${customers.id})`);
-    }
+    const read = await planCustomerListRead(db, { ...filter, search: await readTypedSearch(db, filter.search) });
+    const slice = (where: SQL) => and(
+        where,
+        matchingSliceCondition(customers.id, cursor),
+        ...(options.deletableOnly ? [
+            sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.customerId} = ${customers.id})`,
+            sql`NOT EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.accountOwnerCustomerId} = ${customers.id})`,
+        ] : []),
+    );
     // Filters read `customer_order_stats` (segments), as the list does.
-    const rows = await db
-        .select({ id: customers.id })
+    const matching = (where: SQL, window: { limit: number; offset: number }) => db
+        .select({ id: customers.id, name: customers.name, phone: customers.phone, email: customers.email })
         .from(customers)
         .leftJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
-        .where(and(...conditions))
+        .where(slice(where))
         .orderBy(asc(customers.id))
-        .limit(limit);
+        .limit(window.limit)
+        .offset(window.offset);
+    const walked = read.walk && await walkMatches(limit, (window) => matching(read.where, window), read.walk.matches);
+    const rows = walked?.rows.slice(0, limit) ?? await matching(read.walk?.where ?? read.where, { limit, offset: 0 });
     return { ids: rows.map((row) => row.id), next: nextMatchingCursor(rows, limit) };
 }
 
@@ -287,14 +304,8 @@ export async function listCustomers(
     } = options;
     const limit = Math.min(Math.max(rawLimit, 1), 100);
 
-    const listFilter: CustomerListQuery = { search: await readListSearch(db, search), showTrashed, filters: options.filters, appCondition: options.appCondition };
-    const leadWithMatches = await customerListLeads(db, listFilter);
-    const whereConditions = customerListConditions(db, { ...listFilter, leadWithMatches });
-
-    const whereClause =
-        whereConditions.length > 0
-            ? sql`${sql.join(whereConditions, sql` AND `)}`
-            : undefined;
+    const listFilter: CustomerListQuery = { search: await readTypedSearch(db, search), showTrashed, filters: options.filters, appCondition: options.appCondition };
+    const read = await planCustomerListRead(db, listFilter);
 
     const { totalOrders, totalSpentMinor } = customerOrderFacts();
     // Every sort walks by keyset (sort value + id). Only `lastOrderAt` can be NULL
@@ -321,7 +332,7 @@ export async function listCustomers(
         totalSpent: customerOrderStats.totalSpentMinor,
         lastOrderAt: customerOrderStats.lastOrderAt,
     } as const;
-    const statsDriven = sortKey in statsSorts && !showTrashed && !leadWithMatches;
+    const statsDriven = sortKey in statsSorts && !showTrashed && !read.lead?.first;
     const keysetSpec = statsDriven
         ? { ...keysetSorts[sortKey], column: statsSorts[sortKey as keyof typeof statsSorts] }
         : keysetSorts[sortKey];
@@ -339,31 +350,29 @@ export async function listCustomers(
         referenced: keysetSpec.referenced,
     });
 
-    // Filters read `customer_order_stats`, so every count joins it too.
-    const countProbe = (where: SQL | undefined) => cappedCountQuery(
-        db,
-        db.select(COUNT_PROBE_COLUMN).from(customers)
-            .leftJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
-            .where(where)
-            .$dynamic(),
-    );
-
     // The page's ids first, from the sort index; the address, latest order
     // and spend are then read for those ids only (a 200,000-customer store).
-    const pageKeys = (statsDriven
+    const pageRead = (fields: SelectedFields, where: SQL) => (statsDriven
         ? db
-            .select({ id: customers.id })
+            .select(fields)
             .from(customerOrderStats)
             .crossJoin(customers)
-            .where(and(eq(customers.id, customerOrderStats.customerId), plan.pageWhere(whereClause)))
+            .where(and(eq(customers.id, customerOrderStats.customerId), plan.pageWhere(where)))
         : db
-            .select({ id: customers.id })
+            .select(fields)
             .from(customers)
             .leftJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
-            .where(plan.pageWhere(whereClause)))
-        .orderBy(...plan.orderBy)
-        .limit(plan.fetchLimit)
-        .offset(plan.offset);
+            .where(plan.pageWhere(where)))
+        .orderBy(...plan.orderBy);
+    // A search too common to read whole: the page's customers are found walking the sort order.
+    const walked = read.walk && await walkMatches(
+        plan.offset + plan.fetchLimit,
+        ({ limit: rows, offset }) => pageRead({ id: customers.id, name: customers.name, phone: customers.phone, email: customers.email }, read.where)
+            .limit(rows).offset(offset) as unknown as Promise<Array<{ id: string; name: string; phone: string | null; email: string | null }>>,
+        read.walk.matches,
+    );
+    const whereClause = walked ? read.where : read.walk?.where ?? read.where;
+    const pageKeys = pageRead({ id: customers.id }, whereClause).limit(plan.fetchLimit).offset(plan.offset);
 
     const resultsQuery = db
         .select({
@@ -399,20 +408,36 @@ export async function listCustomers(
             eq(defaultAddress.customerId, customers.id),
             eq(defaultAddress.isDefault, true),
         ))
-        .where(inArray(customers.id, pageKeys))
+        .where(walked
+            ? inJsonArray(customers.id, walked.rows.slice(plan.offset, plan.offset + plan.fetchLimit).map(({ id }) => id))
+            : inArray(customers.id, pageKeys))
         .orderBy(...plan.orderBy);
 
-    // The total reads at most `countCap` + 1 rows; a cursor page also
+    // The total reads at most LIST_COUNT_CAP + 1 rows; a cursor page also
     // counts the rows leading up to it (same cap) for its "51-100 of 1,000+".
-    const positionWhere = plan.positionWhere(whereClause);
-    const statements: unknown[] = [countProbe(whereClause), resultsQuery];
-    if (positionWhere) statements.push(countProbe(positionWhere));
-    const batchResult = await db.batch(statements as unknown as Parameters<Database["batch"]>[0]) as unknown as [
-        { count: number }[],
-        { id: string; name: string; email: string | null; phone: string | null; defaultCountryCode: string | null; defaultLine1: string | null; defaultLine2: string | null; defaultDependentLocality: string | null; defaultLocality: string | null; defaultAdminArea: string | null; defaultPostalCode: string | null; defaultCity: string | null; defaultZone: string | null; defaultArea: string | null; defaultCityName: string | null; defaultZoneName: string | null; defaultAreaName: string | null; accountClaimedAt: number | null; origin: string; latestOrderName: string | null; totalOrders: number; totalSpentMinor: number; spendCurrency: string | null; lastOrderAt: number | null; createdAt: number; updatedAt: number; keysetValue: number | string | null }[],
-        { count: number }[]?,
+    // Filters that name sets have their total already; past a large one,
+    // neither is counted. A segment and an order-facts sort read
+    // `customer_order_stats`; nothing else a count asks does.
+    const countProbe = (where: SQL, readsStats: boolean) => {
+        const probe = db.select(COUNT_PROBE_COLUMN).from(customers).$dynamic();
+        return cappedCountQuery(db, (readsStats
+            ? probe.leftJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
+            : probe).where(where).$dynamic());
+    };
+    const positionWhere = !read.lead || read.lead.first ? plan.positionWhere(whereClause) : null;
+    const segmented = options.filters?.segment !== undefined;
+    const statements: unknown[] = [
+        resultsQuery,
+        ...(read.lead ? [] : [countProbe(whereClause, segmented)]),
+        ...(positionWhere ? [countProbe(positionWhere, segmented || sortKey in statsSorts)] : []),
     ];
-    const { rows: results, pageInfo, pageStart } = plan.finish(batchResult[1], batchResult[2]?.[0]?.count);
+    const [fetched, ...counts] = await db.batch(statements as unknown as Parameters<Database["batch"]>[0]) as unknown as [
+        { id: string; name: string; email: string | null; phone: string | null; defaultCountryCode: string | null; defaultLine1: string | null; defaultLine2: string | null; defaultDependentLocality: string | null; defaultLocality: string | null; defaultAdminArea: string | null; defaultPostalCode: string | null; defaultCity: string | null; defaultZone: string | null; defaultArea: string | null; defaultCityName: string | null; defaultZoneName: string | null; defaultAreaName: string | null; accountClaimedAt: number | null; origin: string; latestOrderName: string | null; totalOrders: number; totalSpentMinor: number; spendCurrency: string | null; lastOrderAt: number | null; createdAt: number; updatedAt: number; keysetValue: number | string | null }[],
+        ...{ count: number }[][],
+    ];
+    const counted = counts.map(([row]) => Number(row?.count ?? 0));
+    const { rows: results, pageInfo, pageStart } = plan.finish(fetched, positionWhere ? counted.at(-1) : Number.POSITIVE_INFINITY);
+    const total = listTotal(read.lead, { counted: counted[0], walked, page: { start: pageStart, rows: results.length, more: pageInfo.hasNextPage } });
 
     const formattedCustomers = results.map(({
         totalSpentMinor, spendCurrency, origin, keysetValue: _keysetValue,
@@ -450,7 +475,7 @@ export async function listCustomers(
 
     return {
         customers: formattedCustomers,
-        pagination: cappedPagination(batchResult[0][0]?.count ?? 0, pageStart, limit),
+        pagination: cappedPagination(total.counted, pageStart, limit, total),
         pageInfo,
     };
 }

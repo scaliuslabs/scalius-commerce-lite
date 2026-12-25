@@ -1054,10 +1054,15 @@ export async function prepareTakenBackStock(
     voided: ReadonlyArray<{ orderItemId: string; quantity: number }>,
     /** Where the hand-over's units left from. */
     locationId: string | null,
+    /** The status the void's own batch gives the order; the one it has when left out. */
+    becomes?: string,
 ): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
+    const status = becomes ?? snapshot?.order.status ?? "";
+    // Nothing of a sent order is left to hold: its units only go back on the shelf.
+    const staysSent = becomes === "shipped";
     // A closed order's stock came back with its return or cancel.
-    if (!snapshot || !isStockReservableStatus(snapshot.order.status) || !["reserved", "deducted"].includes(snapshot.order.inventoryAction)) {
+    if (!snapshot || !(isStockReservableStatus(status) || staysSent) || !["reserved", "deducted"].includes(snapshot.order.inventoryAction)) {
         return unchangedInventory("none");
     }
     const { order, movements } = snapshot;
@@ -1072,7 +1077,7 @@ export async function prepareTakenBackStock(
         ...entry,
         quantity: Math.min(entry.quantity, (toLeave.get(entry.variantId) ?? 0) - Math.max(0, orderLedgerUnits(movements, order.id, entry.variantId, pool).held)),
     })).filter((entry) => entry.quantity > 0);
-    return prepareStrictInventoryPhases(db, snapshot, "reserved", [
+    return prepareStrictInventoryPhases(db, snapshot, staysSent ? "deducted" : "reserved", [
         { operation: "restore", entries, backTo: locationId },
         { operation: "reserve", entries: again },
     ], assignedKeyCount(snapshot.lines), openOrderClaimKey(order));

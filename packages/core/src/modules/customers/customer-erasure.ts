@@ -40,7 +40,9 @@
 //   0201): their rows are deleted and their objects become delete tasks;
 // - sign-in codes and their delivery receipts for the buyer's own or their
 //   orders' email or phone: deleted, found by the keyed hash both keep (so
-//   erasure needs the credential key, as sending a code does).
+//   erasure needs the credential key, as sending a code does);
+// - how many messages each app sent to those contacts today (`app-message-limit.ts`):
+//   deleted, found the same way.
 //
 // Outside the database (migration 0186, `customer_erasure_tasks`): the batch
 // also records one task a buyer image to delete from storage and one a saved
@@ -103,6 +105,7 @@ import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 import { REVIEW_FALLBACK_DISPLAY_NAME } from "@scalius/shared/reviews";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
+import { forgetAppMessageDays } from "./app-message-limit";
 import { buyerContacts } from "./buyer-contacts";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
 import { foundByAny, scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
@@ -176,8 +179,9 @@ async function erasureScope(db: Database, subjectId: string, { encryptionKey, en
   const contacts = await buyerContacts(db, records, inIds, theirOrders);
   // None without the credential key: then no code could have been sent either.
   const otpReceiptHashes = encryptionKey?.trim() ? await Promise.all(contacts.map((contact) => hashCustomerAuthOtpIdentifier(contact, encryptionKey))) : [];
+  const appMessageDays = await forgetAppMessageDays(db, encryptionKey, contacts);
   const optOuts = await eraseOptOutContacts(db, env ?? {}, contacts);
-  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, optOuts };
+  return { records, inIds, theirOrders, orderIdSet, inTheirConversations, blockingOrder, otpReceiptHashes, appMessageDays, optOuts };
 }
 
 type ErasureScope = Awaited<ReturnType<typeof erasureScope>>;
@@ -380,6 +384,7 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
           db.delete(customerAuthOtpChallenges).where(inJsonArray(customerAuthOtpChallenges.identifierHash, scope.otpReceiptHashes)),
         ]
       : []),
+    ...scope.appMessageDays,
     db.delete(customerPaymentMethods).where(inIds(customerPaymentMethods.customerId)),
     // Their "no" stays, as a digest of the address: respecting it is what they asked for.
     ...scope.optOuts,

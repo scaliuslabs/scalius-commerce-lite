@@ -27,7 +27,7 @@ export function isLikelyPhoneSearch(input: string): boolean {
 }
 
 /** A list's search box, read once per request. */
-export interface ListSearch {
+export interface TypedSearch {
     /** What was typed, trimmed. */
     term: string;
     /** The digits a phone it means starts with (`phoneSearchPrefixes`); empty when it is not a phone. */
@@ -39,7 +39,7 @@ export interface ListSearch {
  * country code is looked up in every country the store sells to, as those
  * buyers' numbers were read when they ordered; only that costs a read.
  */
-export async function readListSearch(db: Database, typed: string | null | undefined): Promise<ListSearch | null> {
+export async function readTypedSearch(db: Database, typed: string | null | undefined): Promise<TypedSearch | null> {
     const term = typed?.trim();
     if (!term) return null;
     if (!isLikelyPhoneSearch(term)) return { term, phones: [] };
@@ -54,7 +54,7 @@ const PHONE_COLUMNS = { customers: "phone", abandoned_checkouts: "customer_phone
  * whose phone starts as typed ("01712" finds +8801712…). Index lookups only.
  * Undefined when nothing typed can be looked up.
  */
-export function contactSearchKeys(db: Database, source: keyof typeof PHONE_COLUMNS, { term, phones }: ListSearch): SQL | undefined {
+export function contactSearchKeys(db: Database, source: keyof typeof PHONE_COLUMNS, { term, phones }: TypedSearch): SQL | undefined {
     const words = searchKeys(db, source, term);
     const sources = [
         ...(words ? [words] : []),
@@ -64,7 +64,7 @@ export function contactSearchKeys(db: Database, source: keyof typeof PHONE_COLUM
 }
 
 /** `contactSearchKeys` as a condition on `source`. */
-export function contactSearchMatch(db: Database, source: keyof typeof PHONE_COLUMNS, search: ListSearch): SQL | undefined {
+export function contactSearchMatch(db: Database, source: keyof typeof PHONE_COLUMNS, search: TypedSearch): SQL | undefined {
     const keys = contactSearchKeys(db, source, search);
     return keys && sql`${sql.raw(source)}.${sql.raw(searchKeyColumn(db))} IN (${keys})`;
 }

@@ -31,4 +31,4 @@ INSERT INTO `order_phone_doubts` (`order_id`) SELECT `orders`.`id` FROM `custome
 WHERE `customers`.`phone_unconfirmed` = 1 AND `orders`.`customer_phone` = `customers`.`phone` AND `orders`.`account_owner_customer_id` IS NULL AND `orders`.`requires_shipping` = 0
   AND `orders`.`id` NOT IN (SELECT `order_id` FROM `order_phone_doubts`);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (275, '0275_unconfirmed_phone_numbers', '46c5193c7f42964175e53ee77961a7355573010e2e95093ee01d7474dc560574');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (277, '0277_unconfirmed_phone_numbers', '46c5193c7f42964175e53ee77961a7355573010e2e95093ee01d7474dc560574');

@@ -1,0 +1,45 @@
+// The service messages one app sends one person in a day
+// (`PLUGIN_MESSAGE_LIMITS.personPerDay`). A person is their contact, so a
+// customer, an order and an address of theirs count as one. The row
+// (`utils/send-limit.ts`) names the contact only by a digest keyed with the
+// store's credential key: a bare hash of a phone number is the number to
+// whoever tries them all. It ends a day after the last message, or with the
+// person's erasure.
+import type { Database } from "@scalius/database/client";
+import { pluginInstallations, systemKv } from "@scalius/database/schema";
+import { hmacSha256Hex } from "@scalius/shared/hash";
+import { PLUGIN_MESSAGE_LIMITS } from "@scalius/shared/plugins/messaging";
+import { and, count, gt, sql } from "drizzle-orm";
+import { ServiceUnavailableError } from "@scalius/core/errors";
+import type { SendWindow } from "../../utils/send-limit";
+import { startsWithText } from "../../utils/text-match";
+
+const PREFIX = "app-day:";
+const DAY = 24 * 60 * 60;
+
+function digestOf(credentialKey: string | undefined, contact: string): Promise<string> {
+  if (!credentialKey?.trim()) throw new ServiceUnavailableError("The store's credential key is missing.");
+  return hmacSha256Hex(credentialKey.trim(), `app-message-contact:${contact.trim().toLowerCase()}`);
+}
+
+/** The day of one app and one contact (an e-mail address, or a phone in E.164). */
+export const appMessageDay = async (credentialKey: string | undefined, pluginId: string, contact: string): Promise<SendWindow> =>
+  ({ key: `${PREFIX}${pluginId}:${await digestOf(credentialKey, contact)}`, seconds: DAY });
+
+/** How many people had the day's last message this app may send them. */
+export async function countPeopleAtAppMessageLimit(db: Database, pluginId: string, now = Math.floor(Date.now() / 1000)): Promise<number> {
+  const row = await db.select({ people: count() }).from(systemKv).where(and(
+    startsWithText(systemKv.key, `${PREFIX}${pluginId}:`),
+    gt(systemKv.expiresAt, now),
+    sql`json_array_length(${systemKv.value}) >= ${PLUGIN_MESSAGE_LIMITS.personPerDay}`,
+  )).get();
+  return Number(row?.people ?? 0);
+}
+
+/** Forgets these contacts in every app's count, for the erasure's batch. Without the key no message was counted. */
+export async function forgetAppMessageDays(db: Database, credentialKey: string | undefined, contacts: readonly string[]) {
+  if (!credentialKey?.trim() || contacts.length === 0) return [];
+  const digests = JSON.stringify(await Promise.all(contacts.map((contact) => digestOf(credentialKey, contact))));
+  return [db.delete(systemKv).where(sql`${systemKv.key} IN (
+    SELECT ${PREFIX} || ${pluginInstallations.pluginId} || ':' || person.value FROM ${pluginInstallations} CROSS JOIN json_each(${digests}) AS person)`)];
+}

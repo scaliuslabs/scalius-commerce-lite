@@ -1,4 +1,4 @@
--- See ../0274_opt_outs_by_contact.sql.
+-- See ../0276_opt_outs_by_contact.sql.
 CREATE TABLE "marketing_opt_outs" (
 	"contact" text NOT NULL,
 	"channel" text NOT NULL,
@@ -38,4 +38,4 @@ UPDATE "customer_marketing_consents" SET "state" = 'unsubscribed',
   "unsubscribed_at" = unixepoch(), "requested_at" = NULL, "confirmation_hash" = NULL, "updated_at" = unixepoch()
 WHERE "state" <> 'unsubscribed' AND EXISTS (SELECT 1 FROM "marketing_opt_outs" AS "said_no" WHERE "said_no"."contact" = "customer_marketing_consents"."contact" AND "said_no"."channel" = "customer_marketing_consents"."channel");
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (274, '0274_opt_outs_by_contact', 'f9a19e2ca9be36ba2e833ec2e4636a2320bf1b574a16c427abbc2e83076ac8c4');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (276, '0276_opt_outs_by_contact', 'f9a19e2ca9be36ba2e833ec2e4636a2320bf1b574a16c427abbc2e83076ac8c4');

@@ -66,6 +66,7 @@ async function serializeProviderForClient(
         requiredLocations: [...(courier?.requiredLocations ?? [])],
         /** Whether the courier can find a booking by the order number (recovering a lost answer). */
         canFindShipment: Boolean(courier?.findShipment),
+        canCancelShipment: Boolean(courier?.cancelShipment),
         createdAt: requiredTimestampForClient(provider.createdAt),
         updatedAt: requiredTimestampForClient(provider.updatedAt),
         readiness: {
@@ -102,6 +103,7 @@ const deliveryProviderSchema = z.object({
     courierName: z.string().max(100),
     requiredLocations: z.array(z.enum(["city", "zone", "area"])).max(3),
     canFindShipment: z.boolean(),
+    canCancelShipment: z.boolean(),
     isActive: z.boolean(),
     /** `any`, or the ISO countries it delivers to (MARKETS-DESIGN step 3a): offered only for an order shipping there. */
     countries: z.union([z.literal("any"), z.array(z.string().length(2)).max(250)]),

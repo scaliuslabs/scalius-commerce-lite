@@ -23,7 +23,8 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "~/components/ui/card";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { formatList } from "@scalius/shared/locale-words";
-import { getLocale, useLocale, useMessages } from "~/i18n";
+import { PLUGIN_MESSAGE_LIMITS } from "@scalius/shared/plugins/messaging";
+import { formatNumber, getLocale, useLocale, useMessages } from "~/i18n";
 import { providerLabel } from "~/i18n/provider-copy";
 import { installedAppsMessages } from "~/i18n/apps";
 import { appsLifecycleMessages } from "~/i18n/apps-lifecycle";
@@ -460,6 +461,11 @@ function AppPage({ app, section }: { app: AppDetail; section: AppSection }) {
         {app.goneEvents.length > 0 ? (
           <Alert variant="info">
             <AlertDescription>{t("goneEvents", { events: formatList(app.goneEvents, getLocale()) })}</AlertDescription>
+          </Alert>
+        ) : null}
+        {app.peopleAtMessageLimit > 0 ? (
+          <Alert variant="info">
+            <AlertDescription>{t("messageLimit", { count: app.peopleAtMessageLimit, limit: formatNumber(PLUGIN_MESSAGE_LIMITS.personPerDay) })}</AlertDescription>
           </Alert>
         ) : null}
         {/* A storefront part the store drew without lately: what, why and what shoppers saw. */}

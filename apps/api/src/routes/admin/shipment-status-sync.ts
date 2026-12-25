@@ -6,11 +6,10 @@ import {
   getShipment,
   type CourierProvidersSource,
   type ShipmentView,
-  updateOrderStatusFromShipment,
 } from "@scalius/core/modules/delivery";
 import { assertNoRefundLocksOrder, assertNoActivePaymentSessionAttempt } from "@scalius/core/modules/order-kernel";
 import { eq } from "drizzle-orm";
-import { syncCourierFulfilmentFromShipment } from "@scalius/core/modules/fulfilment";
+import { followParcel } from "@scalius/core/modules/fulfilment";
 import { NotFoundError } from "../../utils/api-error";
 
 import {
@@ -72,15 +71,7 @@ export async function checkAndSyncShipmentStatus(options: {
     ? await getDeliveryProvider(db, updatedShipment.providerId)
     : null;
 
-  // The ledger follows the parcel (F11): before the order moves for units
-  // the courier holds, after it for units the courier never took.
-  await syncCourierFulfilmentFromShipment(db, shipment.id, updatedShipment.status);
-  const orderSync = await updateOrderStatusFromShipment(
-    db,
-    shipment.id,
-    updatedShipment.status,
-  );
-  await syncCourierFulfilmentFromShipment(db, shipment.id, updatedShipment.status);
+  const orderSync = await followParcel(db, shipment.id, updatedShipment.status);
   const orderStatusChange = orderSync?.statusChange ?? null;
 
   const notificationResult = await sendOrderStatusChangeNotification({

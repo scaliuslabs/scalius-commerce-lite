@@ -376,6 +376,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/orders/*/returns/*/reconcile": { POST: "orders.change_status" },
   "/api/v1/admin/orders/*/shipments": { GET: "orders.view", POST: "orders.manage_shipments" },
   "/api/v1/admin/orders/*/shipments/*": { DELETE: "orders.manage_shipments", GET: "orders.view" },
+  "/api/v1/admin/orders/*/shipments/*/cancel": { POST: "orders.manage_shipments" },
   "/api/v1/admin/orders/*/shipments/*/reconcile": { POST: "orders.manage_shipments" },
   "/api/v1/admin/orders/*/shipments/*/refresh": { POST: "orders.manage_shipments" },
   "/api/v1/admin/orders/*/shipments/*/resolve-unknown": { POST: "orders.manage_shipments" },
