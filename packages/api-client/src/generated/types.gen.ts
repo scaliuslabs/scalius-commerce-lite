@@ -9350,6 +9350,13 @@ export type AppTranslations = {
         listColumns?: {
             [key: string]: string;
         };
+        providers?: {
+            [key: string]: {
+                name?: string;
+                checkoutName?: string;
+                checkoutDescription?: string;
+            };
+        };
         timeline?: {
             [key: string]: string;
         };
@@ -17011,6 +17018,15 @@ export type GetApiV1CheckoutConfigResponses = {
                 countries?: Array<string>;
                 testMode?: boolean;
                 publishableKey?: string;
+                provider?: string;
+                description?: string;
+                words?: {
+                    [key: string]: {
+                        name?: string;
+                        description?: string;
+                    };
+                };
+                mark?: string | null;
                 amountLimits?: {
                     currency: string;
                     min: number;
@@ -17029,6 +17045,15 @@ export type GetApiV1CheckoutConfigResponses = {
                 countries?: Array<string>;
                 testMode?: boolean;
                 publishableKey?: string;
+                provider?: string;
+                description?: string;
+                words?: {
+                    [key: string]: {
+                        name?: string;
+                        description?: string;
+                    };
+                };
+                mark?: string | null;
             }>;
             activeDefaultMethod?: string;
             guestCheckoutEnabled: boolean;
@@ -71070,6 +71095,10 @@ export type PatchApiV1AdminSettingsMarketsByIdData = {
          * End rounded prices in this amount within the step (major units); null for none.
          */
         priceEnding?: number | null;
+        /**
+         * With a new currency, what the market's price lists charge in it. `earlier` (the default): the prices they have in it from when the market last sold in it, and today's converted for a SKU without one. `today`: today's prices converted for all; the earlier ones go.
+         */
+        listPrices?: 'earlier' | 'today';
     };
     path: {
         id: string;
@@ -71135,6 +71164,106 @@ export type PatchApiV1AdminSettingsMarketsByIdResponses = {
 };
 
 export type PatchApiV1AdminSettingsMarketsByIdResponse = PatchApiV1AdminSettingsMarketsByIdResponses[keyof PatchApiV1AdminSettingsMarketsByIdResponses];
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        currencyCode: string;
+        fxRate?: string;
+        fxRateSource?: string;
+        priceRounding?: number;
+        priceEnding?: number;
+        /**
+         * With a new currency, what the market's price lists charge in it. `earlier` (the default): the prices they have in it from when the market last sold in it, and today's converted for a SKU without one. `today`: today's prices converted for all; the earlier ones go.
+         */
+        listPrices?: 'earlier' | 'today';
+    };
+    url: '/api/v1/admin/settings/markets/{id}/currency-preview';
+};
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewError = GetApiV1AdminSettingsMarketsByIdCurrencyPreviewErrors[keyof GetApiV1AdminSettingsMarketsByIdCurrencyPreviewErrors];
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewResponses = {
+    /**
+     * The preview
+     */
+    200: {
+        success: true;
+        data: {
+            fromCurrencyCode: string;
+            currencyCode: string;
+            /**
+             * Units of the new currency per unit of the old one.
+             */
+            rate: string;
+            prices: number;
+            /**
+             * How many of them are today's prices, converted.
+             */
+            converted: number;
+            /**
+             * The prices the lists have in the new currency already, and when they last changed; null: none.
+             */
+            earlier: {
+                prices: number;
+                changedAt: string;
+            } | null;
+            /**
+             * Struck-through prices rounding leaves no higher than their price: they are removed.
+             */
+            compareAtDropped: number;
+            samples: Array<{
+                productName: string;
+                variantLabel: string | null;
+                minQuantity: number;
+                /**
+                 * Today's price, in the old currency; null: none. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                todayMinor: number | null;
+                /**
+                 * Today's price at the rate, before rounding; null for an earlier price. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                exactMinor: number | null;
+                /**
+                 * The new price. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                amountMinor: number;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewResponse = GetApiV1AdminSettingsMarketsByIdCurrencyPreviewResponses[keyof GetApiV1AdminSettingsMarketsByIdCurrencyPreviewResponses];
 
 export type GetApiV1AdminSettingsSalesChannelsData = {
     body?: never;
@@ -91512,7 +91641,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back' | 'list_prices';
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                     entries?: Array<number>;
@@ -91595,7 +91724,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back';
+                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back' | 'list_prices';
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                 entries?: Array<number>;

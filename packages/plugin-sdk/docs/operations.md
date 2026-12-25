@@ -497,6 +497,7 @@ Parameters:
 | `limit` | query | integer |  | At most this many records; a page may hold fewer to stay within the response budget; 1 to 50; default `20` |
 | `updatedSince` | query | string |  | Only records updated at or after this ISO 8601 time: keep the last `updatedAt` you saw to resume a sync; ISO 8601 date-time |
 | `groupId` | query | string |  | Only the attributes of this group; 1 to 180 characters |
+| `search` | query | string |  | Only attributes whose name or slug contains this text (any case); 1 to 120 characters |
 | `trashed` | query | "true" \| "false" |  | true lists trashed attributes instead |
 
 Response `data`:
@@ -578,6 +579,7 @@ Body:
 | `keySpec` | boolean |  |  |
 | `highlight` | boolean |  |  |
 | `facetDisplay` | "checkbox" \| "range" \| "swatch" \| "search_list" |  |  |
+| `values` | string[] |  | A text or enum attribute's whole list of values, in order: one it has (any case) stays the same value under the text sent, a new one is added, one left out is deleted. An enum value products have cannot be left out (409 `conflict`): merge it first with `attribute_values.delete`; at most 500 items |
 
 Response `data`:
 
@@ -6917,7 +6919,7 @@ The resources and shapes the operations name.
 | --- | --- | --- | --- |
 | `categoryId` | string | yes |  |
 | `revision` | integer | yes | The revision of the category's own set (not the category's): send it as `expectedRevision` to set it; every change advances it; at least 1 |
-| `attributes` | { attributeId: string, sortOrder: integer, inheritedFromCategoryId: string \| null }[] | yes | The attributes the category's products are described by: its own set and every ancestor's, live attributes only, root-most first (then sortOrder, then name). Inherited entries change on their ancestor |
+| `attributes` | { attributeId: string, name: string, valueType: "text" \| "number" \| "boolean" \| "enum", unit: string \| null, sortOrder: integer, inheritedFromCategoryId: string \| null }[] | yes | The attributes the category's products are described by: its own set and every ancestor's, live attributes only, root-most first (then sortOrder, then name). Inherited entries change on their ancestor |
 
 ### AttributeValueResource
 
