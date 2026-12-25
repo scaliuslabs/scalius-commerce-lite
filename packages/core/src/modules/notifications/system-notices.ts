@@ -7,6 +7,7 @@ import { paymentSessionAttempts } from "@scalius/database/schema";
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { eq } from "drizzle-orm";
+import { AD_PURCHASE_MAX_AGE_SECONDS, type AdDestination } from "../../integrations/tracking/held-purchases";
 import { SAVED_KEY_UNREADABLE } from "../../integrations/provider-port";
 import { claimSystemKv } from "../../utils/system-kv";
 import { MESSAGE_COPY } from "./message-copy";
@@ -100,6 +101,23 @@ export async function sendPaymentCallbacksRefusedNotice(
     body: copy.body(gateway.label),
     link: resolveDashboardLink(env, "/admin/settings/payments"),
     data: { gateway: gateway.id, notificationType: "payment_callbacks_refused" },
+  });
+}
+
+/**
+ * An ad platform refused the store's saved settings, so its purchases wait
+ * and are lost once too old. Once a day per platform while it lasts.
+ */
+export async function sendAdPurchasesHeldNotice(db: Database, env: Env, destination: AdDestination): Promise<void> {
+  if (!(await claimSystemKv(db, `notice:ad-purchases-held:${destination}`, new Date().toISOString().slice(0, 10)))) return;
+  const store = await readStoreIdentity(db);
+  const copy = MESSAGE_COPY[store.language].adPurchasesHeld;
+  const platform = { meta: "Meta", ga4: "Google Analytics", tiktok: "TikTok" }[destination];
+  await sendAdminPushNotice(db, env, {
+    title: copy.title(platform),
+    body: copy.body(platform, AD_PURCHASE_MAX_AGE_SECONDS[destination] / 86_400),
+    link: resolveDashboardLink(env, "/admin/settings/integrations"),
+    data: { destination, notificationType: "ad_purchases_held" },
   });
 }
 

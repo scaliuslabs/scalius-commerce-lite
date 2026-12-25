@@ -83,6 +83,8 @@ export interface MessageCopy {
   };
   /** Staff push when download links or gift cards waited 30 days for a channel and were given up. `orders` lists the first ones ("" for none), `more` counts the rest. */
   goodsNotSent: { title: (messages: number) => string; body: (orders: string, more: number) => string };
+  /** Staff push when an ad platform refuses the store's saved settings, so its purchases wait. `days` is how old a purchase it still takes. */
+  adPurchasesHeld: { title: (platform: string) => string; body: (platform: string, days: number) => string };
   /** Staff push when a gateway's payment events cannot be verified: its settings are missing or unreadable. */
   paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
@@ -216,6 +218,10 @@ const EN: MessageCopy = {
     title: (channel) => `${channel} messages are not going out`,
     body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
     keyUnreadable: (channel) => `The saved ${channel} key can no longer be opened. Customer messages are waiting and go out once you save the key again. Start in Settings → Notifications.`,
+  },
+  adPurchasesHeld: {
+    title: (platform) => `${platform} is not getting your sales`,
+    body: (platform, days) => `${platform} does not accept the settings your store has saved. Your sales are waiting: save a new access key in Settings → Integrations and they go out. After ${formatNumber(days, "en")} days ${platform} no longer takes a sale.`,
   },
   goodsNotSent: {
     title: (messages) => `${formatNumber(messages, "en")} download or gift card ${pluralCategory(messages, "en") === "one" ? "message was" : "messages were"} never sent`,
@@ -354,6 +360,10 @@ const BN: MessageCopy = {
     title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
     body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। ক্রেতাদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
     keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। ক্রেতাদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
+  },
+  adPurchasesHeld: {
+    title: (platform) => `${platform} আপনার বিক্রির খবর পাচ্ছে না`,
+    body: (platform, days) => `আপনার স্টোরে সেভ করা সেটিংস ${platform} গ্রহণ করছে না। বিক্রির খবর অপেক্ষায় আছে: সেটিংস → ইন্টিগ্রেশন থেকে নতুন অ্যাক্সেস কী সেভ করলে চলে যাবে। ${formatNumber(days, "bn-BD")} দিনের পুরোনো বিক্রি ${platform} আর নেয় না।`,
   },
   goodsNotSent: {
     title: (messages) => `${formatNumber(messages, "bn-BD")}টি ডাউনলোড বা গিফট কার্ডের মেসেজ যায়নি`,

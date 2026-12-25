@@ -3,7 +3,8 @@
 //
 //   checkout commit ─▶ purchase rows (pending) ──claim──▶ processing ──▶ sent
 //   refund confirmed ─▶ GA4 refund row (trigger,           │         ├──▶ failed (backoff, retried)
-//                       only after its purchase was sent)  │         └──▶ skipped (consent, ineligible, config)
+//                       only after its purchase was sent)  │         ├──▶ skipped (consent, ineligible, off)
+//                                                          │         └──▶ pending (settings refused: held-purchases.ts)
 //
 // The row is the idempotency key: a purchase is sent at most once per
 // `transaction_id`, a refund once per refund payment. The cron's tracking
@@ -18,7 +19,7 @@ import type { BatchItem } from "drizzle-orm/batch";
 type SQLiteBatchItem = BatchItem<"sqlite">;
 import type { ConsentState } from "@scalius/shared/tracking-consent";
 import { selectSettingsDocuments } from "../../settings-store";
-import { createMetaPurchaseEventId, isOrderEligibleForMetaPurchase } from "../meta/purchase-outbox";
+import { createMetaPurchaseEventId, heldMetaPurchase, isOrderEligibleForMetaPurchase } from "../meta/purchase-outbox";
 import {
   buildGa4PurchasePayload,
   buildGa4RefundPayload,
@@ -38,6 +39,7 @@ import {
   tiktokEventsDocument,
   trackingConsentDocument,
 } from "./settings";
+import { AD_PURCHASE_MAX_AGE_SECONDS, heldForSettings, heldPurchaseError, type AdDestination } from "./held-purchases";
 import { expiredTrackingSignalsDelete, orderConsent, TRACKING_SIGNALS_RETENTION_SECONDS, type OrderTrackingSignalsRow } from "./signals";
 import { leasedQueue } from "../../utils/leased-queue";
 
@@ -58,9 +60,17 @@ export const TRACKING_QUEUE = leasedQueue(trackingDeliveries, {
   doneAt: "sentAt",
   errorLength: 300,
   capReason: "attempt_limit",
-  // A purchase waiting for its hosted payment is held as not yet started.
+  // A purchase waiting for its hosted payment or the store's settings is held as not yet started.
   holds: true,
+  requeues: true,
 });
+
+/** Makes the deliveries that wait for a destination's settings due, oldest first (the settings save runs it in its batch). */
+export function releaseHeldTrackingDeliveries(db: Database, destination: TrackingDestination): SQLiteBatchItem {
+  return TRACKING_QUEUE.requeue(db, and(heldForSettings(trackingDeliveries), eq(trackingDeliveries.destination, destination)), {
+    nextAttemptAt: sql`${trackingDeliveries.createdAt}`,
+  }) as SQLiteBatchItem;
+}
 /** Sent and skipped rows are kept this long for tracking_health and refund matching. */
 export const TRACKING_DELIVERY_RETENTION_SECONDS = 90 * 24 * 60 * 60;
 export const CONSENT_DENIED = "consent_denied";
@@ -130,10 +140,15 @@ export async function runTrackingSweep(
   return plan.finish(await db.batch(plan.statements as [SQLiteBatchItem, ...SQLiteBatchItem[]]));
 }
 
-export type TrackingSweepResult = TrackingFlushResult & { signalsPurged: number; deliveriesPurged: number };
+export type TrackingSweepResult = TrackingFlushResult & {
+  signalsPurged: number;
+  deliveriesPurged: number;
+  /** The platforms whose purchases wait for the store's settings (read with the hourly purges). */
+  waitingForSettings: AdDestination[];
+};
 
 /**
- * The sweep's three statements, to batch with another job's read (the Meta
+ * The sweep's statements, to batch with another job's read (the Meta
  * outbox's due rows), and what to do with their results.
  */
 export function planTrackingSweep(
@@ -148,12 +163,20 @@ export function planTrackingSweep(
       ...(runtime.purge === false ? [] : [
         expiredTrackingSignalsDelete(db, purge) as unknown as SQLiteBatchItem,
         finishedTrackingDeliveriesDelete(db, purge) as unknown as SQLiteBatchItem,
+        heldMetaPurchase(db),
+        db.selectDistinct({ destination: trackingDeliveries.destination }).from(trackingDeliveries)
+          .where(heldForSettings(trackingDeliveries)) as unknown as SQLiteBatchItem,
       ]),
     ],
     async finish(results) {
-      const [due, signals, finished] = (results ?? []) as [DeliveryRef[]?, unknown[]?, unknown[]?];
+      const [due, signals, finished, meta, others] = (results ?? []) as [DeliveryRef[]?, unknown[]?, unknown[]?, unknown[]?, Array<{ destination: TrackingDestination }>?];
       const flushed = await processRows(db, due ?? [], runtime);
-      return { ...flushed, signalsPurged: signals?.length ?? 0, deliveriesPurged: finished?.length ?? 0 };
+      return {
+        ...flushed,
+        signalsPurged: signals?.length ?? 0,
+        deliveriesPurged: finished?.length ?? 0,
+        waitingForSettings: [...(meta?.length ? ["meta" as const] : []), ...(others ?? []).map((row) => row.destination)],
+      };
     },
   };
 }
@@ -227,7 +250,11 @@ async function settle(db: Database, row: DeliveryRow, claimId: string, attempt: 
   const ofRow = eq(trackingDeliveries.id, row.id);
   const held = TRACKING_QUEUE.heldBy(claimId);
   if (attempt.outcome === "sent") {
-    await TRACKING_QUEUE.finish(db, ofRow, held, { matchSignals: attempt.matchSignals.join(",") });
+    // The platform takes the settings: deliveries that waited for them go next.
+    await db.batch([
+      TRACKING_QUEUE.finish(db, ofRow, held, { matchSignals: attempt.matchSignals.join(",") }) as SQLiteBatchItem,
+      releaseHeldTrackingDeliveries(db, row.destination as TrackingDestination),
+    ]);
   } else if (attempt.outcome === "skipped") {
     await TRACKING_QUEUE.giveUp(db, ofRow, held, attempt.error);
   } else if (attempt.outcome === "deferred") {
@@ -282,6 +309,13 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
     return { outcome: "skipped", error: "not_eligible: the refund is not confirmed." };
   }
 
+  /** Waits for the settings to be saved, until the platform would no longer take the event. */
+  const heldUntilSaved = (reason: string): Attempt => {
+    const since = row.eventName === "purchase" ? committedAt : row.createdAt;
+    const delaySeconds = since + AD_PURCHASE_MAX_AGE_SECONDS[row.destination as TrackingDestination] - now;
+    return delaySeconds > 0 ? { outcome: "deferred", error: heldPurchaseError(reason), delaySeconds } : { outcome: "skipped", error: reason };
+  };
+
   const consentSettings = await trackingConsentDocument.fromRows(settingRows);
   const consent = orderConsent(signals, order.shippingCountryCode ?? order.billingCountryCode ?? null, consentSettings.value);
   const facts: Ga4OrderFacts = {
@@ -302,14 +336,16 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
     if (row.eventName === "purchase" && !consent.analytics) return { outcome: "skipped", error: `${CONSENT_DENIED}: the buyer did not grant analytics consent.` };
     const read = await ga4MeasurementDocument.fromRows(settingRows, { encryptionKey: runtime.encryptionKey });
     const settings = read.value;
-    if (!settings.isEnabled || !settings.measurementId || !settings.apiSecret) {
-      return { outcome: "skipped", error: "not_configured: GA4 Measurement Protocol is off or has no readable API secret." };
+    if (!settings.isEnabled) return { outcome: "skipped", error: "not_configured: GA4 Measurement Protocol is off." };
+    if (!settings.measurementId || !settings.apiSecret) {
+      return heldUntilSaved("The saved GA4 measurement ID or API secret is missing or cannot be read.");
     }
     const identity = ga4Identity(signals, consent);
     const payload = row.eventName === "purchase"
       ? await buildGa4PurchasePayload(facts, lines, identity, now)
       : await buildGa4RefundPayload(facts, refund!.amountMinor, identity, now);
     const sent = await sendGa4Payload(payload, settings, runtime.fetcher);
+    if (sent.setup) return heldUntilSaved(`Google Analytics refused the saved settings (${sent.error}).`);
     if (sent.ok) return { outcome: "sent", matchSignals: ga4MatchSignals(identity, order.customerId) };
     return sent.retryable ? { outcome: "failed", error: sent.error ?? "GA4 send failed." } : { outcome: "skipped", error: sent.error ?? "GA4 refused the event." };
   }
@@ -317,8 +353,9 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
   if (!consent.marketing) return { outcome: "skipped", error: `${CONSENT_DENIED}: the buyer did not grant marketing consent.` };
   const read = await tiktokEventsDocument.fromRows(settingRows, { encryptionKey: runtime.encryptionKey });
   const settings = read.value;
-  if (!settings.isEnabled || !settings.pixelCode || !settings.accessToken) {
-    return { outcome: "skipped", error: "not_configured: TikTok Events API is off or has no readable access token." };
+  if (!settings.isEnabled) return { outcome: "skipped", error: "not_configured: TikTok Events API is off." };
+  if (!settings.pixelCode || !settings.accessToken) {
+    return heldUntilSaved("The saved TikTok pixel code or access token is missing or cannot be read.");
   }
   const origin = storefrontOrigin(runtime.storefrontUrl);
   if (!origin) return { outcome: "skipped", error: "not_configured: the Store URL is not set." };
@@ -346,6 +383,7 @@ async function attemptDelivery(db: Database, row: DeliveryRow, runtime: Tracking
       limitedDataUse: !consent.saleOfData,
     })],
   }, settings.accessToken, runtime.fetcher);
+  if (sent.setup) return heldUntilSaved(`TikTok refused the saved settings (${sent.error}).`);
   if (sent.ok) return { outcome: "sent", matchSignals: tiktokMatchSignals(user) };
   return sent.retryable ? { outcome: "failed", error: sent.error ?? "TikTok send failed." } : { outcome: "skipped", error: sent.error ?? "TikTok refused the event." };
 }
