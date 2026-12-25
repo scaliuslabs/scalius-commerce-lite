@@ -359,7 +359,8 @@ export async function readOrderMessageContext(input: OrderMessageInput, db: Data
 
 /**
  * The order's message context in one round trip (its facts, the store's
- * identity and, for a shipped message, its parcel); null when the order is gone.
+ * identity and, for a shipped message, its parcel), and one more for an order
+ * with part of its total neither paid nor due; null when the order is gone.
  */
 export async function findOrderMessageContext(input: OrderMessageInput, db: Database): Promise<OrderMessageContext | null> {
   const queuedTrackingId = String(input.data?.trackingId ?? "").trim();

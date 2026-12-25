@@ -137,7 +137,7 @@ export function validateCODCollectionDetails(
     collectedAmountMinor: params.collectedAmountMinor,
     paysMinor: expectedAmountMinor,
     // A rest between two cash steps is paid with the next one: that rounding is no money of the buyer's to return.
-    aboveMinor: params.collectedAmountMinor - cashForDueMinor(expectedAmountMinor, currency.code),
+    aboveMinor: Math.max(0, params.collectedAmountMinor - cashForDueMinor(expectedAmountMinor, currency.code)),
   };
 }
 
@@ -298,7 +298,7 @@ export async function prepareCODCollection(
   });
   // What is above counts as received, like any money that comes late, unless the order was given money back.
   const countsAbove = countsLateMoney({ status: order.status, paymentStatus: stateAfter(paysMinor).paymentStatus });
-  const next = stateAfter(countsAbove ? collection.collectedAmountMinor : paysMinor);
+  const next = stateAfter(countsAbove ? paysMinor + aboveMinor : paysMinor);
   const isBalanceCollection = paymentPlan != null && paysMinor > 0 && paymentPlan.status !== PaymentPlanStatus.COMPLETED;
   if (isBalanceCollection) {
     if (paymentPlan.status !== PaymentPlanStatus.DEPOSIT_PAID) {
