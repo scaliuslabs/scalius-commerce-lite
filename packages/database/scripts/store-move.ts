@@ -328,12 +328,13 @@ async function measureLine(client: pg.Client): Promise<number> {
  */
 export function estimateClosedSeconds(size: { rows: number; bytes: number; megabytesPerSecond: number; holdMs?: number }): Record<string, number> {
   const megabytes = size.bytes / 1e6;
-  const line = (2 * megabytes) / size.megabytesPerSecond;
+  // The rows alone, without D1's indexes, cross the line once each way.
+  const line = (0.62 * megabytes) / size.megabytesPerSecond;
   const parts = {
     "closing the shop": 20 + (size.holdMs ?? 60_000) / 1_000,
-    "taking the copy from D1": 10 + megabytes / 10,
-    "writing it to PostgreSQL": 10 + size.rows / 60_000 + megabytes / 15 + line,
-    "comparing every row": 5 + size.rows / 70_000 + line,
+    "taking the copy from D1": 10 + megabytes / 10 + megabytes / 20,
+    "writing it to PostgreSQL": 10 + size.rows / 25_000 + megabytes / 25 + line,
+    "comparing every row": 5 + size.rows / 40_000 + line,
     "opening on PostgreSQL": 40,
   };
   return Object.fromEntries(Object.entries(parts).map(([part, seconds]) => [part, Math.ceil(seconds)]));
@@ -420,7 +421,7 @@ async function plan(host: StoreHost, options: MoveOptions, client: pg.Client, fa
     if (disk.bavail * disk.bsize < diskBytes) problems.push(`This computer needs ${megabytes(diskBytes)} free at ${options.stateDir}.`);
     return {
       version: STORE_MOVE_VERSION, source: host.source, target: { ...targetName(options.databaseUrl), serverVersion }, problems, notes,
-      tables: tables.length, rows: total, bytes, targetBytes: Math.ceil(bytes * 2.1), diskBytes,
+      tables: tables.length, rows: total, bytes, targetBytes: Math.ceil(bytes * 1.9 + 20e6), diskBytes,
       numbers: tables.length > 0 ? toNumbers(await host.query(NUMBERS_SQL)) : null,
       closedSeconds: estimateClosedSeconds({ rows: total, bytes, megabytesPerSecond: await measureLine(client), holdMs: options.holdMs }),
       reads: await host.timeReads(),
@@ -558,7 +559,8 @@ async function goBack(host: StoreHost, options: MoveOptions): Promise<void> {
 
 async function applySql(host: StoreHost, options: MoveOptions, name: string, statements: readonly string[]): Promise<void> {
   const file = join(options.stateDir, `${name}.sql`);
-  await writeFile(file, `${statements.join("\n")}\n`, { mode: 0o600 });
+  // Cloudflare knows a file it has run by its content and may not run it a second time.
+  await writeFile(file, `-- ${randomBytes(8).toString("hex")}\n${statements.join("\n")}\n`, { mode: 0o600 });
   await host.applyFile(file);
   await rm(file);
 }
@@ -609,12 +611,12 @@ export async function moveStore(host: StoreHost, options: MoveOptions): Promise<
   return locked(options.databaseUrl, async (client) => {
     const facts = await readFacts(host, client);
     if (facts.target.move?.openedAt) {
-      if (facts.provider !== "postgres") throw new StoreMoveError(`This PostgreSQL database opened on ${facts.target.move.openedAt} and may hold orders, but the API uses ${facts.provider ?? "no database that it names"}. A person must decide: point the API at this PostgreSQL database again, or give an empty one.`, "unknown");
+      if (facts.provider === null) throw new StoreMoveError("The store has moved to PostgreSQL, but its API did not answer. Run the same command again.", "unknown");
+      if (facts.provider !== "postgres") throw new StoreMoveError(`This PostgreSQL database opened on ${facts.target.move.openedAt} and may hold orders, but the API uses ${facts.provider}. A person must decide: point the API at this PostgreSQL database again, or give an empty one.`, "unknown");
       enter("open");
       await finishOpen(host, options);
-      const receipt = await finishReceipt(host, options, facts.target.move.id);
       enter(null);
-      return receipt;
+      return finishReceipt(host, options, facts.target.move.id, milliseconds);
     }
     const continues = facts.fence.id !== null && facts.fence.id === facts.target.move?.id;
     if (facts.provider === "postgres" && !(continues && facts.target.phase === "complete" && facts.closed === true)) {
@@ -711,9 +713,8 @@ export async function moveStore(host: StoreHost, options: MoveOptions): Promise<
       if (rowCount !== 1) throw new Error("PostgreSQL lost the record of this move.");
       opened = true;
       await finishOpen(host, options);
-      const receipt = await finishReceipt(host, options, id);
       enter(null);
-      return receipt;
+      return await finishReceipt(host, options, id, milliseconds);
     } catch (error) {
       if (opened) throw error instanceof StoreMoveError ? error : new StoreMoveError(`The store is open on PostgreSQL, but the end of the move failed: ${errorText(error)}`, "open-on-postgres");
       emit({ type: "back", reason: errorText(error) });
@@ -736,12 +737,13 @@ async function removeCopies(stateDir: string): Promise<void> {
 const writeReceipt = (path: string, receipt: MoveReceipt) => writeFile(path, `${JSON.stringify(receipt, null, 2)}\n`, { mode: 0o600 });
 
 /** After the opening: what is left to note and to throw away. */
-async function finishReceipt(host: StoreHost, options: MoveOptions, id: string): Promise<MoveReceipt | null> {
+async function finishReceipt(host: StoreHost, options: MoveOptions, id: string, milliseconds: Record<string, number>): Promise<MoveReceipt | null> {
   const { receipt: path } = stateFiles(options.stateDir, id);
   if (!existsSync(path)) return null;
   const receipt = JSON.parse(await readFile(path, "utf8")) as MoveReceipt;
   if (receipt.openedAt) return receipt;
   receipt.openedAt = new Date().toISOString();
+  Object.assign(receipt.milliseconds, milliseconds);
   if (!await host.ready()) receipt.warnings.push("The API is open on PostgreSQL but does not call itself ready: run pnpm ops:check.");
   receipt.reads.after = await host.timeReads();
   await writeReceipt(path, receipt);

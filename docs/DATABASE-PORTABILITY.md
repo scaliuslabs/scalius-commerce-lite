@@ -36,7 +36,23 @@ It exits with 0 when all is well, 1 when the shop is open but has not moved, and
 
 ### How long
 
-@@TIMES@@
+The shop is closed for the whole copy, reading included. The command computes the time from your store's rows and size and from the speed of your line. Measured on 25 December 2026, on a busy 32-core server with PostgreSQL 15 on it, and no Cloudflare in between:
+
+| Seconds | 100 orders, 200 products | 100,000 orders, 20,000 SKUs |
+|---|---|---|
+| Rows, and D1's size | 16,133; 10 MB | 1,835,350; 619 MB |
+| Read the export into a file | 0.3 | 31 |
+| Digest of every table | 1.3 | 34 |
+| Write the rows | 5.1 | 44 |
+| Indexes, search index and statistics | 1.2 | 27 |
+| Read every row back and compare | 0.9 | 45 |
+| **Measured, from closing to open** | **11** | **195** |
+| Size on PostgreSQL | 41 MB | 1,171 MB |
+| **Expected on Cloudflare, with a line of 10 MB/s** | **about 2.5 minutes** | **about 8 minutes** |
+
+The expected time adds the minute in which running requests end, and assumptions that no real move has confirmed yet: D1 exports 10 MB a second, and a new API version serves everywhere within 20 seconds. The time grows with the store, so move before it holds gigabytes.
+
+**What it costs.** Cloudflare counts the rows it reads, about six times each: at the prices of December 2026 less than a cent for a million rows. PostgreSQL is billed by its provider, every hour of the month, because the shop asks it something every minute: at Neon the smallest size was about $20 a month in December 2026, plus storage.
 
 After a move, an ordinary deploy needs `--database-provider postgres --database-target-host <host>`, and a release with migrations needs `upgrade:schema` first ("Release ledger and schema upgrades").
 

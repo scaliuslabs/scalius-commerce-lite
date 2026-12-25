@@ -1421,7 +1421,7 @@ export async function migrateSqliteToPostgres(
       await advance();
     }
     if (checkpoint.phase !== "complete") {
-      await timed("copy", async () => {
+      await timed("write the rows", async () => {
         for (const table of sourceTables) {
           if (checkpoint.tables.some((receipt) => receipt.name === table.name)) continue;
           const receipt = sourceFingerprints.get(table.name);
@@ -1434,6 +1434,8 @@ export async function migrateSqliteToPostgres(
           hooks.onRows?.(checkpoint.tables.reduce((sum, committed) => sum + committed.rows, 0));
         }
       });
+      // The search index is built by joins; without statistics they took twice as long (170 s, then 78 s, for 100,000 orders).
+      await timed("statistics for the build", () => session.run("SET jit = off; SET maintenance_work_mem = '256MB'; ANALYZE"));
       await timed("indexes and triggers", () => session.run(buildPostDataCompletionSql(
         schema.postDataSql,
         expected.migrationId,
@@ -1441,7 +1443,7 @@ export async function migrateSqliteToPostgres(
       )));
       await advance();
     }
-    // A bulk load leaves no planner statistics: the first buyers would meet bad plans.
+    // Again, with the indexes and the search table: without statistics the first buyers would meet bad plans.
     await timed("statistics", () => session.run("ANALYZE"));
     await timed("read back", () => revalidateMigrationCheckpointTarget(
       checkpoint,

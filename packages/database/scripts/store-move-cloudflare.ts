@@ -157,7 +157,7 @@ export function describePlan(plan: MovePlan): string {
   ].join("\n");
 }
 
-export function describeReceipt(receipt: MoveReceipt, apiUrl: string): string {
+export function describeReceipt(receipt: MoveReceipt): string {
   const closed = receipt.openedAt ? (Date.parse(receipt.openedAt) - Date.parse(receipt.closedAt)) / 1_000 : 0;
   const reads = Object.entries(receipt.reads.after).map(([name, took]) => `${name} ${whole(took)} ms${receipt.reads.before[name] ? ` (on D1 ${whole(receipt.reads.before[name]!)} ms)` : ""}`);
   return [
@@ -167,8 +167,8 @@ export function describeReceipt(receipt: MoveReceipt, apiUrl: string): string {
     ...(reads.length > 0 ? [`First answers: ${reads.join(", ")}.`] : []),
     ...receipt.warnings.map((warning) => `Look at this: ${warning}`),
     "",
-    "Now deploy once, so the API runs beside its new database (every later deploy takes the same words):",
-    `  pnpm run deploy --database-provider postgres --database-target-host ${receipt.target.host} --api-url ${apiUrl} --yes`,
+    "Now deploy once as you always do, with two options more, so the API runs beside its new database (keep them for every later deploy):",
+    `  pnpm run deploy <your usual options> --database-provider postgres --database-target-host ${receipt.target.host}`,
     "The old D1 database is closed and complete. Nothing reads it any more: keep it as long as you want to be able to look something up.",
   ].join("\n");
 }
@@ -264,7 +264,7 @@ export async function main(argv: readonly string[], test: Partial<MoveOptions & 
       say("Cancelled. The shop is open on D1 as before.", { type: "cancelled" });
     } else if (flags.has("--yes")) {
       const receipt = await moveStore(host, options);
-      say(receipt ? describeReceipt(receipt, apiUrl) : "The shop has moved and is open on PostgreSQL. The receipt is on the computer that moved it.", { type: "moved", receipt });
+      say(receipt ? describeReceipt(receipt) : "The shop has moved and is open on PostgreSQL. The receipt is on the computer that moved it.", { type: "moved", receipt });
     } else {
       const plan = await planMove(host, options);
       say(describePlan(plan), { type: "plan", ...plan });
