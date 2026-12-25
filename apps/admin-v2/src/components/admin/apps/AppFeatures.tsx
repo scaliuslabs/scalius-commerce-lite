@@ -117,7 +117,7 @@ export function FeatureAccess({ feature }: { feature: AppFeature }) {
         <span className="text-muted-foreground">{apps("access_events_help")}</span>
       </span>
     ) }] : []),
-    ...request.lentScopes.map(({ right, scope }) => ({ key: `lent:${right.id}.${scope}`, content: (
+    ...(request.lentScopes ?? []).map(({ right, scope }) => ({ key: `lent:${right.id}.${scope}`, content: (
       <span className="flex flex-col gap-0.5">
         <span>{apps("lentScope", { right: right.name, access: scopeText(`scope_${scope}`) })}</span>
         <span className="text-muted-foreground">{apps("access_rights_help")}</span>

@@ -227,10 +227,11 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
     );
   }
 
-  if (request.lentScopes.length > 0) {
+  const lentScopes = request.lentScopes ?? [];
+  if (lentScopes.length > 0) {
     sections.push(
       <Section key="rights" title={t("access_rights")}>
-        {request.lentScopes.map((lent) => {
+        {lentScopes.map((lent) => {
           const [right, scope] = lent.split(".") as [string, string];
           const asked = app.scopes.find((each) => each.name === scope);
           return (

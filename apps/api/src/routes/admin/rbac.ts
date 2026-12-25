@@ -11,7 +11,8 @@ import { roles, permissions, userRoles, user } from "@scalius/database/schema";
 import {
     getAllRolesWithPermissions,
     getUserPermissionContext,
-    getRolePermissions
+    getRolePermissions,
+    ROLE_PERMISSIONS_MAX,
 } from "@scalius/core/auth/rbac/helpers";
 import {
     PERMISSIONS,
@@ -29,8 +30,6 @@ import { listPluginInstallations } from "@scalius/core/modules/plugins";
 import { scopeRowSchema, scopeRows } from "../../plugins/scope-rows";
 const app = adminRouter();
 const ROLE_LIST_PAGE_LIMIT = 1;
-/** The platform's permissions and those of the installed apps. */
-const ROLE_PERMISSION_LIMIT = 400;
 const ACCOUNT_ROLE_LIMIT = 10;
 const ACCOUNT_OVERRIDE_LIMIT = 100;
 
@@ -97,13 +96,13 @@ const createRoleSchema = z.object({
     name: z.string().min(1).max(50).regex(/^[a-z0-9_]+$/, "Name must be lowercase alphanumeric with underscores"),
     displayName: z.string().min(1).max(100),
     description: z.string().max(500).optional(),
-    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSION_LIMIT).default([])
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX).default([])
 });
 
 const updateRoleSchema = z.object({
     displayName: z.string().min(1).max(100).optional(),
     description: z.string().max(500).optional(),
-    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSION_LIMIT).optional()
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX).optional()
 });
 
 const userRoleSchema = z.object({
@@ -130,7 +129,7 @@ const roleSchema = z.object({
     displayName: z.string().max(100),
     description: z.string().max(500).nullable(),
     isSystem: z.boolean(),
-    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSION_LIMIT),
+    permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX),
     permissionsTruncated: z.boolean().optional(),
     /** Staff who hold this role; a role in use can't be deleted. */
     staffCount: z.number().int().min(0),
@@ -266,7 +265,7 @@ app.openapi(getRoleRoute, (async (c: AdminRouteContext<typeof getRoleRoute>) => 
     }
 
     const allPerms = await getRolePermissions(db, roleId);
-    const perms = allPerms.slice(0, ROLE_PERMISSION_LIMIT).map((name) => name.slice(0, 150));
+    const perms = allPerms.slice(0, ROLE_PERMISSIONS_MAX).map((name) => name.slice(0, 150));
     const counts = await staffCounts(db, [roleId]);
 
     return ok(c, {
@@ -615,7 +614,7 @@ const listPermissionsRoute = createRoute({
                 name: z.string().max(150),
                 description: z.string().max(500).nullable(),
                 category: z.string().max(100),
-            })).max(ROLE_PERMISSION_LIMIT),
+            })).max(ROLE_PERMISSIONS_MAX),
             grouped: z.record(z.string().max(100), z.array(z.object({
                 name: z.string().max(150),
                 displayName: z.string().max(100),
@@ -652,7 +651,7 @@ app.openapi(listPermissionsRoute, async (c) => {
 
     const db = c.get("db");
 
-    const allPermissions = (await db.select().from(permissions).limit(ROLE_PERMISSION_LIMIT)).map((permission) => ({
+    const allPermissions = (await db.select().from(permissions).limit(ROLE_PERMISSIONS_MAX)).map((permission) => ({
         id: permission.id.slice(0, 100),
         name: permission.name.slice(0, 150),
         description: null,
@@ -723,7 +722,7 @@ const myPermissionsRoute = createRoute({
             isSuperAdmin: z.boolean(),
             roles: z.array(z.object({ id: z.string().max(100), name: z.string().max(50), displayName: z.string().max(100) })).max(ACCOUNT_ROLE_LIMIT),
             rolesTruncated: z.boolean(),
-            permissions: z.array(z.string().max(150)).max(ROLE_PERMISSION_LIMIT),
+            permissions: z.array(z.string().max(150)).max(ROLE_PERMISSIONS_MAX),
             permissionsTruncated: z.boolean(),
             overrides: z.object({
                 grants: z.array(z.string().max(150)).max(ACCOUNT_OVERRIDE_LIMIT),
@@ -768,8 +767,8 @@ app.openapi(myPermissionsRoute, async (c) => {
         isSuperAdmin: context.isSuperAdmin,
         roles: accountRoles,
         rolesTruncated: context.roles.length > accountRoles.length,
-        permissions: accountPermissions.slice(0, ROLE_PERMISSION_LIMIT).map((name) => name.slice(0, 150)),
-        permissionsTruncated: accountPermissions.length > ROLE_PERMISSION_LIMIT,
+        permissions: accountPermissions.slice(0, ROLE_PERMISSIONS_MAX).map((name) => name.slice(0, 150)),
+        permissionsTruncated: accountPermissions.length > ROLE_PERMISSIONS_MAX,
         overrides: {
             grants: grants.map((name) => name.slice(0, 150)),
             denials: denials.map((name) => name.slice(0, 150)),

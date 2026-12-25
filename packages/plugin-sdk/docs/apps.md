@@ -178,9 +178,7 @@ Buyer contact data is protected field by field. `address` means the street: addr
 
 ### Rights
 
-> Not yet in this version: `validate` and every store refuse a manifest with `rights`. Until then, gate a route or a screen with its `scope`.
-
-A right is something in your app a merchant lets a person do. It is ticked by name for a role or a person, so a shop can give its cashier the till and nothing else:
+A right is something in your app a merchant lets a person do. It is ticked by name for a role or a person, so a shop can give its cashier the till and nothing else. That person signs in to the dashboard, starts on your screen or page, and finds every other part of the dashboard closed:
 
 ```ts fragment
 rights: [
@@ -191,11 +189,14 @@ routes: { admin: [{ name: "sell", methods: ["POST"], rights: ["sell"] }] },
 admin: { screens: [{ id: "till", title: "Till", rights: ["sell"] }] },
 ```
 
-- `rights` on a route or a screen names the rights that open it: any one of them. Pages, cards, actions and widgets follow their route. A route without `rights` is open to whoever may use the app.
+- `rights` on a route or a screen names the rights that open it: any one of them. Pages, cards, actions and widgets follow their route. A route without `rights` is open to whoever may use the app: staff who may use every app, and those given "Use" of yours, which the role editor lists for each app. Somebody given only a right does not open it, so give a route that everyone needs every right that needs it.
 - `request.rights` and `screen.rights` list the rights the person has. Ask your route for what no route of its own guards: `if (discount && !request.rights.includes("discount")) return { status: 403 }`. What a screen hides, its route still has to refuse.
 - `lends` names scopes of yours. For a person given that right by name, your admin routes may use them also where the person may not in the dashboard: the cashier's sale is placed, and the dashboard's orders stay closed to them. The merchant reads each beside the right and a Super Admin approves it; an update that lends more waits for that approval. Without `lends`, a route never does more than its person may.
+- Everything the person's rights lend is there in every route of yours they open. A buyer's name, email, phone and street in an answer that only lending opened read `null` unless you lend that contact scope too.
 - Staff who may use every app have every right, and are lent nothing: they do what they may do themselves.
-- Cron, events and jobs have no person, so no rights.
+- A right your update drops is taken from everyone who had it. Bring it back under the same id and nobody has it until the merchant ticks it again; a new `name` keeps the ticks.
+- Cron, events and jobs have no person, so no rights. A job a route starts runs with all your app was granted: check the right before you start it.
+- Say each right's name and description in the merchant's languages: `translations.<tag>.rights.<id>`.
 
 ### Consent and approvals
 
@@ -917,7 +918,7 @@ Methods: `event`, `fn`, `commit`, `extension`, `route`, `cron`, `lifecycle`, `pr
 - `harness.fn(point, input)` is as strict as checkout: it is typed by point, parses the input with the point's schema (a mismatch throws) and checks the answer the way the host does. An invalid answer returns `ok: false` with `function_invalid_output`, which production skips (or, with `onError: "block"`, stops checkout on). Pass `reads` as the host would resolve them. `ctx.messaging` and `ctx.orders` refuse without the scopes the host requires.
 - `harness.records` holds each record as `ctx.objects` reads it: money as `{ amountMinor, currency }`, never bare minor units. Set a record directly (`harness.records.get("slots")!.set(id, data)`) in that same shape.
 - `harness.fn(point, input)` reads the function's declared reads from the harness's own records and custom fields, as checkout does, unless the input passes `reads` itself. `harness.commit(result)` then places that order: the answer's holds (`commit`) are written at the revision the function read, all or nothing, or the order is refused with `app_offer_changed`. Two checkouts racing for the last place: run `fn` twice on the same records, commit both, and the second loses (the [`delivery-slots` example](../examples/delivery-slots)).
-- `createScreenTestHarness(app, id, screen, { root?, person?, locale? })` runs a full screen as the dashboard does, its calls through your routes (`offline()`, `online()`, `queued()`, `prints`, `scan(code)`); see [Full screens](#full-screens).
+- `createScreenTestHarness(app, id, screen, { root?, person?, rights?, locale? })` runs a full screen as the dashboard does, its calls through your routes (`offline()`, `online()`, `queued()`, `prints`, `scan(code)`); see [Full screens](#full-screens).
 - `createDeviceTestHarness(app)` is the store as your own phone app or card reader speaks to it: `fetch` answers the sign-in calls and your `external` routes (`allow(code)`, `refuse(code)`, `endSignIns()`, `offline()`, `online()`, `calls`); see [Devices outside the dashboard](#devices-outside-the-dashboard).
 - `createPixelTestHarness(app, pixel, { settings?, consent?, visitorId? })` runs a pixel as the store's frame does (`emit(fixtures.buyerEvent(name, data?))`, `requests`, `running`); see [Pixels](storefront.md#pixels).
 

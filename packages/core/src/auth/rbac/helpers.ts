@@ -15,6 +15,9 @@ import type { AccessStep } from "./access-step";
 import type { PermissionName, UserPermissionContext } from "./types";
 import { getAllPermissionNames, withPrerequisites, withoutUnmetPrerequisites } from "./permissions";
 
+/** The most permissions one role names: the platform's, and those of the installed apps. */
+export const ROLE_PERMISSIONS_MAX = 400;
+
 interface D1PermissionResolution {
   userFound: boolean;
   permissions: Set<string>;
@@ -325,9 +328,9 @@ export async function getAllRolesWithPermissions(
     createdAt: role.createdAt,
     updatedAt: role.updatedAt,
     permissions: (permissionNamesByRoleId.get(role.id) ?? [])
-      .slice(0, 200)
+      .slice(0, ROLE_PERMISSIONS_MAX)
       .map((name) => name.slice(0, 150)),
-    permissionsTruncated: (permissionNamesByRoleId.get(role.id)?.length ?? 0) > 200,
+    permissionsTruncated: (permissionNamesByRoleId.get(role.id)?.length ?? 0) > ROLE_PERMISSIONS_MAX,
   }));
 }
 
