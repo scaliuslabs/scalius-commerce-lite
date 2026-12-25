@@ -10,13 +10,12 @@ export interface OrderOperationalReadState {
 }
 
 export function resolveOrderOperationalReadState(input: {
-  hydrated: boolean;
   loading: boolean;
   error: boolean;
   fetching: boolean;
   hasData: boolean;
 }): OrderOperationalReadState {
-  if (!input.hydrated || input.loading) {
+  if (input.loading) {
     return { status: "loading", refreshing: false };
   }
 

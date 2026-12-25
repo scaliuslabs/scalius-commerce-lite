@@ -58,8 +58,9 @@ const key = (what: string) => `${what}-${crypto.randomUUID()}`;
 /** What the courier was told to carry. */
 const booked: Array<number | null> = [];
 export const gateway = createFakeGateway();
-/** What the courier answers when it is asked to cancel; a test sets another. */
-export const courier: { cancel: NonNullable<Courier["cancelShipment"]> } = { cancel: async () => ({ outcome: "cancelled" }) };
+export const inTransit: Courier["trackShipment"] = async () => ({ status: "in_transit", rawStatus: "In transit", updatedAt: "2026-01-01T00:00:00.000Z" });
+/** What the courier answers when it is asked to cancel, and where the parcel is; a test sets others. */
+export const courier: { cancel: NonNullable<Courier["cancelShipment"]>; track: Courier["trackShipment"] } = { cancel: async () => ({ outcome: "cancelled" }), track: inTransit };
 const couriers = createCourierProviders([{
   id: COURIER, label: "Parcel", countries: ["BD"], bookingOptions: [],
   setup: async (provider) => ({ settings: {}, readiness: getDeliveryProviderReadinessSummary({ type: provider.type, activationBlockers: [], isActive: provider.isActive }) }),
@@ -67,7 +68,7 @@ const couriers = createCourierProviders([{
     booked.push(input.itemCount);
     return { externalId: key("X"), trackingId: key("T"), status: "pending" as const, rawStatus: "Pending", chargeMinor: null, label: null };
   },
-  trackShipment: async () => ({ status: "in_transit", rawStatus: "In transit", updatedAt: "2026-01-01T00:00:00.000Z" }),
+  trackShipment: (input, call) => courier.track(input, call),
   cancelShipment: (input, call) => courier.cancel(input, call),
   testConnection: async () => ({ ok: true, message: "" }),
 }]);
@@ -96,7 +97,7 @@ export async function bookParcel(db: Database, id: string): Promise<string> {
 /** Staff press Cancel booking. */
 export const cancelBooking = (db: Database, id: string, shipmentId: string) => cancelCourierParcel(db, { orderId: id, shipmentId, actorId: null, couriers });
 /** The courier's push, applied as its webhook applies it. */
-export async function push(db: Database, shipmentId: string, status: "cancelled" | "picked_up" | "delivered" | "in_transit", rawStatus: string = status) {
+export async function push(db: Database, shipmentId: string, status: "cancelled" | "pickup_assigned" | "pickup_failed" | "picked_up" | "delivered" | "in_transit", rawStatus: string = status) {
   const applied = await applyCourierReport(db, shipmentId, { status, rawStatus });
   if (applied.outcome === "applied") await followParcel(db, shipmentId, status);
   return applied.outcome;

@@ -960,6 +960,9 @@ function BulkBar({ count, allSelected, printableIds, printingDisabled, canEditCo
   const { fulfilmentMode } = useProductKindRules();
   const canAdjustStock = usePermissions().hasPermission(PERMISSIONS.PRODUCTS_ADJUST_STOCK);
   const toggle = (next: BulkPanel) => onPanel(panel === next ? null : next);
+  // The open menu keeps the keyboard until it has closed, then gives it to its button: a panel chosen in it takes it instead.
+  const openedPanel = React.useRef(false);
+  const choose = (next: BulkPanel) => { openedPanel.current = panel !== next; toggle(next); };
   return (
     <div className={cn("col-span-3 col-start-2 flex min-w-0 flex-wrap items-center gap-1 py-1", layout.bulkSpan)}>
       <strong className="font-medium text-foreground">{r("selected", { count })}</strong>
@@ -979,10 +982,19 @@ function BulkBar({ count, allSelected, printableIds, printingDisabled, canEditCo
             <ChevronDown aria-hidden="true" className="ms-1 size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {canEditCosts ? <DropdownMenuItem onSelect={() => toggle("cost")}>{t("editCosts")}</DropdownMenuItem> : null}
-          <DropdownMenuItem onSelect={() => toggle("sku")}>{t("setSkus")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => toggle("photo")}>{t("setPhoto")}</DropdownMenuItem>
+        <DropdownMenuContent
+          align="start"
+          onCloseAutoFocus={(event) => {
+            const field = openedPanel.current ? document.querySelector<HTMLElement>("[data-variant-bulk-panel] :is(input, button)") : null;
+            openedPanel.current = false;
+            if (!field) return;
+            event.preventDefault();
+            field.focus();
+          }}
+        >
+          {canEditCosts ? <DropdownMenuItem onSelect={() => choose("cost")}>{t("editCosts")}</DropdownMenuItem> : null}
+          <DropdownMenuItem onSelect={() => choose("sku")}>{t("setSkus")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => choose("photo")}>{t("setPhoto")}</DropdownMenuItem>
           <DropdownMenuItem disabled={printableIds.length === 0} onSelect={() => onPrint(printableIds)}>
             <Printer aria-hidden="true" /> {printingDisabled ? t("saveBeforePrinting") : t("printLabels")}
           </DropdownMenuItem>
@@ -1086,6 +1098,7 @@ function BulkPanelRow({ panel, options, images, money, productName, selectedVari
     // Inside the product form, so no form of its own: Enter applies the panel and stops here.
     <div
       role="group"
+      data-variant-bulk-panel
       aria-label={label}
       className="flex flex-wrap items-end gap-2 border-b bg-muted/30 px-2 py-2"
       onKeyDown={(event) => {

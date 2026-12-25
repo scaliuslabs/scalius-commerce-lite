@@ -145,18 +145,20 @@ export async function testProviderConnection(
 /**
  * Refuses, in the service's own words, a provider that would face buyers with
  * keys it does not accept. One that is not set up yet passes (nothing offers
- * it), and so does one whose app has no test to run.
+ * it), and so does one whose app has no test to run. `keepSilent`: a service
+ * that gave no answer is returned as it is, for a caller that keeps it off.
  */
 export async function requireAnsweringProvider(
   runtime: AppProviderRuntime,
   installation: PluginInstallation,
   declaration: Declaration,
   encryptionKey: string | undefined,
+  keepSilent = false,
 ): Promise<ProviderConnectionTest | null> {
   if (!providerOffersConnectionTest(declaration)) return null;
   if (!(await providerSetup(runtime, installation, declaration, encryptionKey)).ready) return null;
   const result = await testProviderConnection(runtime, installation, declaration);
-  if (!result.ok) throw new ServiceRefusedError(declaration.name, { reason: appTextIn(result.message, runtime.language), timedOut: result.timedOut });
+  if (!result.ok && !(keepSilent && result.timedOut)) throw new ServiceRefusedError(declaration.name, { reason: appTextIn(result.message, runtime.language), timedOut: result.timedOut });
   return result;
 }
 

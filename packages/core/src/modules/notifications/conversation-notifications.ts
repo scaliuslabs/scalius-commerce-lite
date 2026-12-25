@@ -36,7 +36,7 @@ import {
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { conversationProductSnapshots } from "@scalius/shared/conversation";
 import { formatOrderNumber, orderNumberTextIn } from "@scalius/shared/order-utils";
-import { numberLocale } from "@scalius/shared/locale-format";
+import { readerFormat } from "@scalius/shared/reader-format";
 import { isReady } from "@scalius/shared/readiness";
 import { and, eq } from "drizzle-orm";
 import { sendEmail, type EmailRuntimeContext } from "../../integrations/email";
@@ -378,14 +378,14 @@ async function sendReplyToBuyer(
 
   const store = await readStoreIdentity(db);
   // The buyer's language: the presence of the thread's order, else the store's.
-  const { language, locale } = buyerMessageScope(store, party?.presence);
+  const { language, reader, locale } = buyerMessageScope(store, party?.presence);
   const { templates } = await getNotificationTemplates(db, language, { locale });
   // No message text: only who replied, the order and where this contact reads it.
   const variables = (reach: BuyerReach | null | undefined): NotificationVariableValues => ({
     customer_name: party?.name ?? "",
     store_name: store.name ?? "",
     // The order number in the buyer's digits, as the storefront writes it.
-    order_number: party?.orderNumber ? orderNumberTextIn(party.orderNumber, numberLocale(language)) : "",
+    order_number: party?.orderNumber ? orderNumberTextIn(party.orderNumber, readerFormat(reader).locale) : "",
     conversation_link: (party && reach ? buyerThreadLink(options.env.STOREFRONT_URL, thread, party, reach) : null) ?? "",
   });
   const emailContext: EmailRuntimeContext = { db, env: options.env as unknown as Record<string, unknown>, encryptionKey: options.encryptionKey, appProviders: options.appProviders };
@@ -573,7 +573,7 @@ async function sendMessageToStaff(
 
   const [party, store] = await Promise.all([readThreadParty(db, thread), readStoreIdentity(db)]);
   const copy = MESSAGE_COPY[store.language].conversation;
-  const order = party?.orderNumber ? orderNumberTextIn(party.orderNumber, numberLocale(store.language)) : null;
+  const order = party?.orderNumber ? orderNumberTextIn(party.orderNumber, readerFormat(store.reader).locale) : null;
   const link = dashboardInboxLink(options.env, thread.id);
 
   if (channels.includes("push")) {

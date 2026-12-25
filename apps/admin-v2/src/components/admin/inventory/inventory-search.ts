@@ -81,6 +81,8 @@ export function validateInventorySearch(search: Record<string, unknown>): Invent
 
 type InventoryQuery = Parameters<typeof inventoryQueryOptions>[0];
 export type VariantSort = { field: "productName" | "sku" | "available"; order: "asc" | "desc" };
+/** Product name, A to Z: the order the list is indexed in, however many SKUs there are. The Low and Out filters and Alerts find what to restock. */
+export const DEFAULT_VARIANT_SORT: VariantSort = { field: "productName", order: "asc" };
 export const MOVEMENT_PAGE_SIZE = 50;
 
 /** One query builder per tab, shared by the route prefetch and the tab so their cache keys match. */
@@ -88,7 +90,7 @@ export const variantsQuery = (
   search: Pick<InventoryFilters, "q" | "stock"> & { location?: string },
   page = 1,
   limit = 50,
-  sort: VariantSort = { field: "available", order: "asc" },
+  sort: VariantSort = DEFAULT_VARIANT_SORT,
 ): InventoryQuery => ({
   section: "variants",
   search: search.q || undefined,

@@ -329,7 +329,7 @@ async function codeSender(
 
   const store = await readOtpStoreIdentity(db);
   // The language of the page the buyer asked from, through the one fallback chain.
-  const message = composeAuthOtpMessage({ ...store, language: buyerMessageScope(store, payload.presence).language }, {
+  const message = composeAuthOtpMessage({ ...store, ...buyerMessageScope(store, payload.presence) }, {
     purpose: payload.purpose,
     code,
     name: payload.name,
@@ -373,7 +373,7 @@ async function readOtpStoreIdentity(db: ReturnType<typeof getDb>) {
       "[otp] Store identity unavailable; sending unbranded:",
       error instanceof Error ? error.name : "error",
     );
-    return { name: null, logoUrl: null, language: "en" as const };
+    return { name: null, logoUrl: null, language: "en" as const, reader: { language: "en", region: null } };
   }
 }
 

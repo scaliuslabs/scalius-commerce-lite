@@ -26,7 +26,7 @@ export function resolveDeliveryMethodPresentation(
   order: DeliveryMethodSnapshotFields,
   savedSummary: SavedOrderMoneySummary | null,
   /** A document in another language (`useLocaleFormat`); absent: the dashboard's. */
-  scope?: { locale: Locale; formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string },
+  scope?: { locale: Locale; numberLocale: string },
   place: CashCollectionPoint = "delivery",
 ): DeliveryMethodPresentation {
   const pickup = place === "pickup";
@@ -35,7 +35,7 @@ export function resolveDeliveryMethodPresentation(
   const baseAmount = savedSummary
     && Number.isSafeInteger(order.shippingMethodBaseAmountMinor)
     && Number(order.shippingMethodBaseAmountMinor) >= 0
-    ? formatSavedMinorAmount(Number(order.shippingMethodBaseAmountMinor), savedSummary, scope?.formatNumber)
+    ? formatSavedMinorAmount(Number(order.shippingMethodBaseAmountMinor), savedSummary, scope?.numberLocale)
     : null;
   const waiverDetails = order.shippingFeeWaived === true
     ? baseAmount

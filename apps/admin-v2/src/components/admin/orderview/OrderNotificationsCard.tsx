@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { catalogLabel, hasMessage, useMessages } from "~/i18n";
 import { orderNotificationMessages } from "~/i18n/order-notifications";
@@ -112,11 +111,9 @@ function MessageRow({ orderId, message, canRetry }: {
 export function OrderNotificationsCard({ order }: { order: Order }) {
   const t = useMessages(orderNotificationMessages);
   const r = useMessages(resourceMessages);
-  const isHydrated = useHydrated();
   const canRetry = useOrderActionPermissions().canRetryOrderNotifications;
   const query = useQuery({
     ...orderNotificationsQueryOptions(order.id),
-    enabled: isHydrated,
     staleTime: ORDER_DETAIL_PREFETCH_STALE_MS,
   });
   const messages = query.data?.notifications ?? [];
@@ -124,10 +121,10 @@ export function OrderNotificationsCard({ order }: { order: Order }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">{t("messages.title")}</CardTitle>
+        <CardTitle>{t("messages.title")}</CardTitle>
       </CardHeader>
       <CardContent>
-        {!isHydrated || query.isLoading ? (
+        {query.isLoading ? (
           <p className="text-muted-foreground">{r("loading")}</p>
         ) : query.isError ? (
           <InlineError title={t("messages.loadFailed")} error={query.error} onRetry={() => void query.refetch()} />

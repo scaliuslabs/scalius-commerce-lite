@@ -20,7 +20,7 @@ import { recordStaffAlert } from "./staff-alerts";
 import type { Database } from "@scalius/database/client";
 import { orders } from "@scalius/database/schema";
 import { formatOrderNumberIn, orderNumberTextIn } from "@scalius/shared/order-utils";
-import { numberLocale } from "@scalius/shared/locale-format";
+import { readerFormat } from "@scalius/shared/reader-format";
 import { isReady } from "@scalius/shared/readiness";
 import { eq } from "drizzle-orm";
 import { sendEmail, type EmailRuntimeContext } from "../../integrations/email";
@@ -175,13 +175,13 @@ export async function sendResolvedNotification(
       : Promise.resolve(undefined),
   ]);
   // The buyer's language: the presence their order was placed on, else the store's.
-  const { language, locale } = buyerMessageScope(store, order?.presence);
+  const { language, reader, locale } = buyerMessageScope(store, order?.presence);
   const { templates } = await getNotificationTemplates(db, language, { locale });
   const variables: NotificationVariableValues = {
     customer_name: input.recipient.name?.trim() ?? "",
     store_name: store.name ?? "",
     // An order number in the buyer's digits ("#১০১৭" in Bangla), as the storefront writes it.
-    order_number: orderNumberTextIn(input.orderNumber ?? "", numberLocale(language)),
+    order_number: orderNumberTextIn(input.orderNumber ?? "", readerFormat(reader).locale),
     ...input.extraTemplateData,
   };
   const redact = isCodeBearingNotificationType(type)
@@ -322,7 +322,7 @@ export async function sendStaffAlertNotification(
     db.select({ orderNumber: orders.orderNumber }).from(orders).where(eq(orders.id, input.orderId)).get(),
     readStoreIdentity(db),
   ]);
-  const orderNumber = formatOrderNumberIn(order?.orderNumber ?? null, input.orderId, numberLocale(store.language));
+  const orderNumber = formatOrderNumberIn(order?.orderNumber ?? null, input.orderId, readerFormat(store.reader).locale);
   const copy = MESSAGE_COPY[store.language].staffAlert;
   const alert = copy[type];
   const link = resolveDashboardOrderLink(options.env, input.orderId);

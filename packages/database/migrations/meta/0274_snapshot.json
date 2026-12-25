@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "b03cf856-6c67-4dc8-982f-81f55125e05b",
-  "prevId": "4a4756fa-4d96-46c6-a25f-6d5726a3923b",
+  "id": "3b99f808-c22f-4fc2-b66c-efe063ea6209",
+  "prevId": "8432a1a6-aee8-4257-b6a9-f7bac4d4f2a7",
   "tables": {
     "account": {
       "name": "account",
@@ -18569,6 +18569,37 @@
             "id"
           ],
           "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "inventory_restock": {
+      "name": "inventory_restock",
+      "columns": {
+        "variant_id": {
+          "name": "variant_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "inventory_restock_variant_id_product_variants_id_fk": {
+          "name": "inventory_restock_variant_id_product_variants_id_fk",
+          "tableFrom": "inventory_restock",
+          "tableTo": "product_variants",
+          "columnsFrom": [
+            "variant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

@@ -34,16 +34,19 @@ export default function CategoryPickerList({
   onSelect,
   onCreated,
   onClose,
+  typedEarly = "",
 }: {
   categories: Category[];
   selectedId: string;
   onSelect: (categoryId: string) => void;
   onCreated: (category: Category) => void;
   onClose: () => void;
+  /** What was typed while this list was still loading. */
+  typedEarly?: string;
 }) {
   const t = useMessages(productMessages);
   const r = useMessages(resourceMessages);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(typedEarly);
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -58,6 +61,8 @@ export default function CategoryPickerList({
       const data = await apiData(postApiV1AdminCategories({
         body: {
           name,
+          // As the product it is made for: a link to a draft is "not found" for shoppers.
+          status: "published",
           description: null,
           content: null,
           metaTitle: null,

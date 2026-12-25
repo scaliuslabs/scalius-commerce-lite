@@ -23,6 +23,7 @@ import {
   arrayMove,
 } from "@dnd-kit/sortable";
 import { cn } from "@scalius/shared/utils";
+import { useListDragWords } from "./drag-words";
 import { getSortableStyle } from "./sortable-style";
 
 // ---------------------------------------------------------------------------
@@ -53,7 +54,9 @@ export interface SortableListProps<T extends { id: string }> {
   className?: string;
   /** Minimum distance (px) before drag activates. Default 5. */
   activationDistance?: number;
-  /** The handle's instructions and the drag announcements in the dashboard's language (dnd-kit's own are English). */
+  /** An item's name, for what a screen reader hears while it moves. */
+  nameOf: (item: T) => string;
+  /** Words of its own instead (a list that announces its moves itself). */
   accessibility?: DndContextProps["accessibility"];
 }
 
@@ -113,6 +116,7 @@ export function SortableList<T extends { id: string }>({
   strategy = "vertical",
   className,
   activationDistance = 5,
+  nameOf,
   accessibility,
 }: SortableListProps<T>) {
   const sensors = useSensors(
@@ -125,6 +129,11 @@ export function SortableList<T extends { id: string }>({
   );
 
   const itemIds = useMemo(() => items.map((item) => item.id), [items]);
+
+  const words = useListDragWords(itemIds, (id) => {
+    const item = items.find((candidate) => candidate.id === id);
+    return item ? nameOf(item) : "";
+  });
 
   const handleDragEnd = useCallback(
     (event: DragEndEvent) => {
@@ -148,7 +157,7 @@ export function SortableList<T extends { id: string }>({
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
-      accessibility={accessibility}
+      accessibility={accessibility ?? words}
     >
       <SortableContext items={itemIds} strategy={sortingStrategy}>
         <div className={cn(strategy === "vertical" ? "space-y-2" : "grid gap-2", className)}>

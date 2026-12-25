@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useMemo, useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { UseFormReturn } from "react-hook-form";
 import { ChevronsUpDown } from "lucide-react";
@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { categoryPathLabel, indexCategories } from "@/lib/category-tree";
 import { useMessages } from "~/i18n";
 import { productMessages } from "~/i18n/products";
@@ -113,6 +114,7 @@ function CategoryCombobox({
 }) {
   const t = useMessages(productMessages);
   const [open, setOpen] = useState(false);
+  const typedEarly = useRef("");
   const byId = useMemo(() => indexCategories(categories), [categories]);
   const selected = categories.find((category) => category.id === selectedId);
   const selectedStatus = selected ? categoryStatusLabel(t, selected) : null;
@@ -122,7 +124,7 @@ function CategoryCombobox({
   const control = useFieldControl({});
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={(next) => { typedEarly.current = ""; setOpen(next); }}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
@@ -140,8 +142,10 @@ function CategoryCombobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-72 p-0" align="start">
-        <Suspense fallback={<div className="h-24" aria-hidden />}>
+        {/* The field is here at once: letters typed while the list still loads are carried into it. */}
+        <Suspense fallback={<div className="h-24"><Input autoFocus type="search" aria-label={t("searchCategories")} placeholder={t("searchCategories")} onChange={(event) => { typedEarly.current = event.target.value; }} /></div>}>
           <CategoryPickerList
+            typedEarly={typedEarly.current}
             categories={categories}
             selectedId={selectedId}
             onSelect={onSelect}
