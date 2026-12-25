@@ -63,7 +63,7 @@ const PayoutResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.payout, "P
 const payoutEnvelope = successEnvelope(z.object({ payout: PayoutResource }));
 const idParam = z.object({ id: z.string().min(1).max(128) });
 /** The calling app: payouts are sent and read by apps only. */
-export function appIdOf(c: Context): string {
+function appIdOf(c: Context): string {
   const appId = requestAppId(c);
   if (!appId) throw new AppError(403, "app_principal_required", "Only an app sends and reads its payouts.");
   return appId;
