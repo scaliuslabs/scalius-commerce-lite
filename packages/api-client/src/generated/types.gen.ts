@@ -927,6 +927,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         layout: 'full-bleed' | 'contained-banners' | 'split' | 'full-screen' | 'wide-editorial';
         slides: Array<{
@@ -962,6 +971,13 @@ export type StorefrontSectionList = Array<{
             bindings?: StorefrontSettingBindings;
         }>;
         phoneHeight?: 'screen' | 'compact';
+        look?: {
+            placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
+            words?: 'dark';
+            shade?: 'light' | 'strong';
+            behind?: 'picture';
+            height?: 'short' | 'tall';
+        };
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -972,6 +988,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         style: 'icons' | 'ticker';
         source: {
@@ -995,6 +1020,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         style: 'photo' | 'photo-grid' | 'round' | 'round-small' | 'round-row' | 'icons' | 'quad' | 'square';
         title: string;
@@ -1009,6 +1043,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         carousel: 'large' | 'compact';
         collectionIds: Array<string>;
@@ -1023,6 +1066,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1037,6 +1089,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1052,6 +1113,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         source: StorefrontProductSource;
@@ -1067,6 +1137,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         tabs: Array<{
@@ -1086,6 +1165,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         cards: Array<{
@@ -1106,6 +1194,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         tiles: Array<{
             mediaId: string;
@@ -1124,6 +1221,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         mediaId: string | null;
@@ -1139,6 +1245,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         layout: 'full' | 'two-up' | 'four-up';
         heading: string;
@@ -1148,6 +1263,13 @@ export type StorefrontSectionList = Array<{
             label: string;
             href: string;
         } | null;
+        look?: {
+            placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
+            words?: 'dark';
+            shade?: 'light' | 'strong';
+            behind?: 'picture';
+            height?: 'short' | 'tall';
+        };
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1158,6 +1280,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         style: 'grid' | 'rail';
@@ -1171,6 +1302,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         layout: 'rich-text';
         heading: string;
@@ -1208,6 +1348,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         objectField?: string;
@@ -1227,6 +1376,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         items: Array<{
@@ -1245,6 +1403,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         cards: Array<{
             title: string;
@@ -1263,9 +1430,41 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
         pageSize: 12 | 24 | 36;
+    };
+    bindings?: StorefrontSettingBindings;
+    skin?: StorefrontSkinRef;
+} | {
+    id: string;
+    type: 'video';
+    version: 1;
+    hidden?: boolean;
+    aiDraft?: true;
+    keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
+    settings: {
+        title: string;
+        video: string;
+        mediaId: string | null;
     };
     bindings?: StorefrontSettingBindings;
     skin?: StorefrontSkinRef;
@@ -1276,6 +1475,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         body: string;
@@ -1289,6 +1497,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         title: string;
     };
@@ -1301,6 +1518,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         typeId: string;
@@ -1316,6 +1542,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         heading: string;
         text: string;
@@ -1333,6 +1568,15 @@ export type StorefrontSectionList = Array<{
     hidden?: boolean;
     aiDraft?: true;
     keptFrom?: string | string;
+    style?: {
+        scheme?: 'soft' | 'accent' | 'brand' | 'dark';
+        image?: string;
+        phoneImage?: string;
+        width?: 'narrow' | 'wide';
+        spaceAbove?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
+        hideOn?: 'phone' | 'computer';
+    };
     settings: {
         app: string;
         values: StorefrontAppSettingValues;
@@ -1352,6 +1596,9 @@ export type StorefrontProductSource = {
 } | {
     kind: 'category';
     categoryId: string;
+} | {
+    kind: 'products';
+    productIds: Array<string>;
 };
 
 export type StorefrontLandingPage = {
