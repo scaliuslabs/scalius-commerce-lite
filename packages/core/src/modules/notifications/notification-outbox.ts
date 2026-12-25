@@ -12,13 +12,20 @@
 //
 // A row whose channel is blocked goes back to `pending` with no next attempt
 // and waits there (held-notifications.ts).
+//
+// The messages of one order go in the order they happened: a row is not
+// claimed while an earlier one of its order is still to be sent
+// (`nothingEarlierOpen`); the sender takes that one first.
 
-import type { Database } from "@scalius/database/client";
+import { safeBatch, type Database } from "@scalius/database/client";
 import { notificationOutbox, type NotificationOutboxStatus } from "@scalius/database/schema";
 import { and, asc, eq, or, sql, type SQL } from "drizzle-orm";
+import { inJsonArray } from "../../utils/in-json-array";
 import { insertSelectColumns } from "../../utils/json-row-set";
 import { leasedQueue, NEVER_DUE } from "../../utils/leased-queue";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { containsText } from "../../utils/text-match";
+import { resetRetryableNotificationDeliveryReceipts } from "./order-notification-delivery-receipts";
 import type {
     NotificationAudience,
     NotificationSubjectType,
@@ -284,16 +291,60 @@ export function notificationOutboxDueProbes(db: Database) {
 }
 
 /**
+ * `earlier` is a message to the buyer of the same order as `row`, written
+ * before it and still to be sent. One never tried and not due yet (a review
+ * request days ahead) is not: it is news of its own time. Rows of one second
+ * are told apart by their ids, which sort by time.
+ */
+const earlierOpen = (row: Record<"orderId" | "createdAt" | "id", SQL>): SQL => sql`earlier.order_id = ${row.orderId} AND earlier.audience = 'customer'
+    AND earlier.status IN ('pending', 'processing', 'failed')
+    AND (earlier.created_at < ${row.createdAt} OR (earlier.created_at = ${row.createdAt} AND earlier.id < ${row.id}))
+    AND NOT (earlier.status = 'pending' AND earlier.next_attempt_at > unixepoch() AND earlier.queued_at IS NULL)`;
+
+/** No earlier message of the row's order is still to be sent, but those of `tried`. */
+function nothingEarlierOpen(tried: readonly string[]): SQL {
+    const row = { orderId: qualifiedColumn(notificationOutbox.orderId), createdAt: qualifiedColumn(notificationOutbox.createdAt), id: qualifiedColumn(notificationOutbox.id) };
+    return sql`(${qualifiedColumn(notificationOutbox.audience)} <> 'customer' OR NOT EXISTS (
+        SELECT 1 FROM ${notificationOutbox} AS earlier WHERE ${earlierOpen(row)}${tried.length > 0 ? sql` AND NOT (${inJsonArray(sql`earlier.id`, tried)})` : sql``}))`;
+}
+
+/** The messages that go before this one, oldest first; `running`: another worker is sending it now. */
+export async function listEarlierNotifications(db: Database, outboxId: string): Promise<Array<{ id: string; due: boolean; running: boolean }>> {
+    const rows = await db.all<{ id: string; due: number; running: number }>(sql`
+        SELECT earlier.id AS id,
+            CASE WHEN earlier.status <> 'processing' AND earlier.next_attempt_at <= unixepoch() THEN 1 ELSE 0 END AS due,
+            CASE WHEN earlier.status = 'processing' AND earlier.claim_expires_at > unixepoch() THEN 1 ELSE 0 END AS running
+        FROM ${notificationOutbox} AS mine INNER JOIN ${notificationOutbox} AS earlier
+            ON ${earlierOpen({ orderId: sql`mine.order_id`, createdAt: sql`mine.created_at`, id: sql`mine.id` })}
+        WHERE mine.id = ${outboxId}
+        ORDER BY earlier.created_at, earlier.id`);
+    return rows.map((row) => ({ id: row.id, due: Number(row.due) === 1, running: Number(row.running) === 1 }));
+}
+
+/**
+ * Makes a waiting message due now, whatever it waited for: a later one of its
+ * order is about to go, so this one goes first or is found out of date.
+ */
+export async function tryNotificationNow(db: Database, outboxId: string): Promise<void> {
+    await safeBatch(db, [
+        NOTIFICATION_QUEUE.requeue(db, eq(notificationOutbox.id, outboxId), { nextAttemptAt: sql`unixepoch()` }),
+        resetRetryableNotificationDeliveryReceipts(db, outboxId),
+    ]);
+}
+
+/**
  * A drain's lease on one row; returns what the sender needs to resolve
  * recipients. A lapsed lease with every attempt used is dead-lettered
- * instead (utils/queue-claim.ts).
+ * instead (utils/queue-claim.ts). Refused `earlier_first` while an earlier
+ * message of its order is still to be sent, unless the sender `tried` it.
  */
 export async function claimNotificationOutboxForProcessing(
     db: Database,
     outboxId: string,
-): Promise<ClaimedNotificationOutbox | { claimed: false; reason: "already_sent" | "busy" | "missing" | "dead_lettered" }> {
+    tried: readonly string[] = [],
+): Promise<ClaimedNotificationOutbox | { claimed: false; reason: "already_sent" | "busy" | "missing" | "dead_lettered" | "earlier_first" }> {
     // One row at a time, always: its runner dies only with it.
-    const rows = await NOTIFICATION_QUEUE.claim(db, eq(notificationOutbox.id, outboxId), { alone: true })
+    const rows = await NOTIFICATION_QUEUE.claim(db, and(eq(notificationOutbox.id, outboxId), nothingEarlierOpen(tried))!, { alone: true })
         .returning({
             id: notificationOutbox.id,
             dedupeKey: notificationOutbox.dedupeKey,
@@ -332,7 +383,10 @@ export async function claimNotificationOutboxForProcessing(
     const existing = await selectNotificationOutboxById(db, outboxId);
     if (!existing) return { claimed: false, reason: "missing" };
     if (existing.status === "sent") return { claimed: false, reason: "already_sent" };
-    return { claimed: false, reason: "busy" };
+    if (existing.status === "dead_lettered") return { claimed: false, reason: "dead_lettered" };
+    const now = Math.floor(Date.now() / 1000);
+    const due = existing.status === "processing" ? (existing.claimExpiresAt ?? 0) <= now : existing.nextAttemptAt <= now;
+    return { claimed: false, reason: due && existing.orderId !== null ? "earlier_first" : "busy" };
 }
 
 export async function markNotificationOutboxSent(
@@ -344,26 +398,34 @@ export async function markNotificationOutboxSent(
     await NOTIFICATION_QUEUE.finish(db, eq(notificationOutbox.id, outboxId), NOTIFICATION_QUEUE.heldBy(claimId));
 }
 
-/** Records a failed send: retried after the backoff, or dead-lettered on its last attempt. */
+/** Records a failed send: retried after the backoff (answers its seconds), or dead-lettered on its last attempt (null). */
 export async function markNotificationOutboxProcessingFailed(
     db: Database,
     outboxId: string,
     claimId: string,
     attempts: number,
     error: unknown,
-): Promise<void> {
-    await NOTIFICATION_QUEUE.fail(db, eq(notificationOutbox.id, outboxId), NOTIFICATION_QUEUE.heldBy(claimId), attempts, error).statement;
+): Promise<number | null> {
+    const { statement, retryInSeconds } = NOTIFICATION_QUEUE.fail(db, eq(notificationOutbox.id, outboxId), NOTIFICATION_QUEUE.heldBy(claimId), attempts, error);
+    await statement;
+    return retryInSeconds;
 }
 
-/** A claimed row's channels are blocked: it waits, its attempt given back, until `releaseHeldNotifications`. */
+/**
+ * A claimed row cannot go on these channels yet: it waits, its attempt given
+ * back. A blocked one waits until `releaseHeldNotifications`; one whose
+ * earlier message on the channel is still tried, until `after`, when that one
+ * is tried again.
+ */
 export async function holdNotificationOutbox(
     db: Database,
     claim: Pick<ClaimedNotificationOutbox, "outboxId" | "claimId" | "notificationType" | "data">,
     channels: readonly string[],
+    after: number | null = null,
 ): Promise<void> {
     const held = [...new Set(channels)];
-    await NOTIFICATION_QUEUE.release(db, eq(notificationOutbox.id, claim.outboxId), NOTIFICATION_QUEUE.heldBy(claim.claimId), `held: ${held.join(" ")}`, {
-        delaySeconds: null,
+    await NOTIFICATION_QUEUE.release(db, eq(notificationOutbox.id, claim.outboxId), NOTIFICATION_QUEUE.heldBy(claim.claimId), `${after === null ? "held" : "after an earlier message"}: ${held.join(" ")}`, {
+        delaySeconds: after === null ? null : after - Math.floor(Date.now() / 1000),
         waiting: true,
         set: { heldAt: sql`COALESCE(${notificationOutbox.heldAt}, unixepoch())`, payload: serializeNotificationPayload(claim, held) },
     });
@@ -465,10 +527,7 @@ function valuesToRow(values: NotificationOutboxInsert): NotificationOutboxRow {
     };
 }
 
+/** Ids sort by the time they were made. One fixed by its order's placing (`ono_created_`) sorts before them all, one fixed by a payment or refund after. */
 function createNotificationOutboxId(): string {
-    return `ono_${createRandomId()}`;
-}
-
-function createRandomId(): string {
-    return crypto.randomUUID().replace(/-/g, "");
+    return `ono_${Date.now().toString(36).padStart(9, "0")}${crypto.randomUUID().replace(/-/g, "")}`;
 }

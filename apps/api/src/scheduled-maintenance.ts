@@ -27,7 +27,7 @@ import {
 } from "@scalius/core/modules/customers";
 import { dueHoldReleases, dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { clearExpiredRows } from "@scalius/core/utils/expired-rows";
-import { storeLimits } from "@scalius/shared/capacity";
+import { fitsInRun, limitCost, storeLimits } from "@scalius/shared/capacity";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
 import { appPaymentProvidersLoader } from "./plugins/providers/payment";
 import { sendOrderNotificationsForStatus, sendOrderRefundNotification } from "./utils/order-notifications";
@@ -780,6 +780,11 @@ export interface BackgroundDrain extends DueProbedDrain {
   /** What it costs (scheduled/job-calls.ts). */
   cost: JobCost;
   run(context: SweepContext): Promise<unknown>;
+  /**
+   * Goes on with a backlog in what the run has left once every job had its turn: when `run` answered that `more` is
+   * due, and while `room` says that the run still pays for one of `limit`.
+   */
+  rest?: { limit: string; run(context: SweepContext, room: () => boolean): Promise<unknown> };
   last?: { everyMinutes(): number };
 }
 
@@ -819,6 +824,14 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
       const limit = share.of("background.notificationsPerDrain");
       await releaseWaitingNotifications(db, env, limit);
       return drainNotificationOutbox(db, env, executionCtx, limit);
+    },
+    rest: {
+      limit: "background.notificationsPerDrain",
+      async run({ db, env, executionCtx }, room) {
+        const { drainNotificationOutbox } = await import("./background/notifications");
+        const { notificationsPerDrain, notificationsPerTick } = storeLimits().background;
+        return drainNotificationOutbox(db, env, executionCtx, notificationsPerTick - notificationsPerDrain, room);
+      },
     },
   },
   {
@@ -1011,6 +1024,7 @@ async function runScheduledMaintenanceInner(
   for (const job of [...drains.filter((drain) => !drain.last), ...sweepsAt(runContext.scheduledAt), ...drains.filter((drain) => drain.last)]) take(job, at);
 
   const left: WaitingJob[] = [];
+  const backlogs: Array<{ drain: BackgroundDrain; context: SweepContext }> = [];
   const probed = calls.made;
   for (const { job, turnAt } of turns.values()) {
     const drain = "due" in job ? job : null;
@@ -1027,15 +1041,24 @@ async function runScheduledMaintenanceInner(
     try {
       // A probed drain runs because it had due rows: its completion is work done.
       // An unprobed one runs every tick and logs only what it found.
-      await counted(() => (BACKGROUND_DRAINS.includes(job as BackgroundDrain)
+      const done = await counted(() => (BACKGROUND_DRAINS.includes(job as BackgroundDrain)
         ? timed(job.name, () => job.run(context), { logSuccess: Boolean(drain) })
         : job.run(context)));
+      if ("rest" in job && job.rest && (done as { more?: boolean } | undefined)?.more) backlogs.push({ drain: job, context });
     } catch (error) {
       failures.push(error);
     }
     // An app's own web requests cannot be stated beforehand; they count once made.
     const made = calls.made - spent.database;
     if (made > share.calls.database) console.warn(`[scheduled] ${job.name} made more calls to the database than its share: ${made} of ${share.calls.database}`);
+  }
+
+  for (const { drain, context } of backlogs) {
+    const { limit, run } = drain.rest!;
+    const { each } = limitCost(limit);
+    // Besides one item, the list of what is due and the list of jobs that wait.
+    const room = () => fitsInRun({ database: calls.made + each.database + 2, outside: (calls.outside ?? 0) + each.outside });
+    if (room()) await counted(() => timed(`${drain.name}_backlog`, () => run(context, room))).catch((error: unknown) => failures.push(error));
   }
 
   if (left.length > 0) {

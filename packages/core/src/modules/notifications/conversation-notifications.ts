@@ -340,6 +340,8 @@ export async function sendConversationNotification(
   if (claim.notificationType === "conversation_reply") {
     if (thread.authorType !== "staff" && !isBuyerStatusEvent(thread)) return { kind: "nothing_to_send", reason: "not_a_staff_reply" };
     if (thread.channel) return { kind: "dispatched", result: await sendReplyOnChannel(db, thread, options) };
+    // It says that something waits to be read: untrue once the buyer read it.
+    if (thread.customerReadSeq >= thread.seq) return { kind: "nothing_to_send", reason: "already_read" };
     return { kind: "dispatched", result: await sendReplyToBuyer(db, claim, thread, options) };
   }
   if (!buyerLine) return { kind: "nothing_to_send", reason: "not_a_buyer_message" };

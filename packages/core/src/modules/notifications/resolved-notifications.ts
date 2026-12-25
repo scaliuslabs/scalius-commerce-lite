@@ -47,6 +47,7 @@ import {
 import {
   NOTIFICATION_TURNED_OFF,
   buildDispatchResult,
+  channelsInTurn,
   compactProviderLogDetail,
   dispatchWithReceipt,
   maskEmail,
@@ -62,6 +63,7 @@ import {
   type DeliveryReceiptSubject,
   type OrderNotificationChannelOutcome,
   type OrderNotificationDispatchResult,
+  type WaitsOn,
 } from "./notifications.service";
 import { createProviderClientReference } from "./order-notification-delivery-receipts";
 import { buyerMessageScope, readStoreIdentity } from "./store-messages";
@@ -95,6 +97,8 @@ export interface ResolvedNotificationSend {
   extraTemplateData: NotificationExtraTemplateData;
   /** The channels staff chose for this one message; the merchant's rules otherwise. */
   channels?: readonly string[];
+  /** The channels on which an earlier message of the order is still to go: this one waits there. */
+  waitsOn?: WaitsOn;
 }
 
 export interface ResolvedNotificationOptions {
@@ -167,6 +171,11 @@ export async function sendResolvedNotification(
     }));
     return buildDispatchResult(outcomes);
   }
+
+  const turn = channelsInTurn(channels, input.waitsOn);
+  channels = turn.now;
+  outcomes.push(...turn.waiting);
+  if (channels.length === 0) return buildDispatchResult(outcomes);
 
   const [store, order] = await Promise.all([
     readStoreIdentity(db),

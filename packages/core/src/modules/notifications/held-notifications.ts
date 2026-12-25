@@ -1,156 +1,47 @@
 // Messages that wait for a blocked channel (notification-provider-health.ts).
 // Their rows sit in the outbox with no next attempt and cost nothing while
 // they wait. This file makes them due once the block ends, at the drain's own
-// pace, and decides what is still worth sending then.
+// pace, and lets go of what waited too long. Whether one is still true is
+// judged when it is sent, as for every message (message-truth.ts).
 
 import type { Database } from "@scalius/database/client";
-import { giftCards, notificationDeliveryReceipts, notificationOutbox, orders, refundAttempts } from "@scalius/database/schema";
+import { giftCards, notificationOutbox, orders } from "@scalius/database/schema";
 import { timeZoneOffsetSeconds } from "@scalius/shared/commerce-time";
 import { and, asc, eq, gte, inArray, lt, not, sql, type SQL } from "drizzle-orm";
 import {
     heldFor,
     heldNotifications,
-    parseNotificationPayload,
     releaseHeldNotifications,
     type ClaimedNotificationOutbox,
 } from "./notification-outbox";
 import { listNotificationProviderBlocks, PROVIDER_TRIAL_AFTER_SECONDS } from "./notification-provider-health";
-import { skipOpenOrderNotificationDeliveryReceipts, type OrderNotificationDeliveryChannel } from "./order-notification-delivery-receipts";
-import { recordSkippedDelivery } from "./notifications.service";
-import type { OrderNotificationType, OutboxNotificationType } from "./notification-types";
+import { skipUnsentNotificationDeliveries, type OrderNotificationDeliveryChannel } from "./order-notification-delivery-receipts";
+import { BOUGHT_GOODS_NOTIFICATION_TYPES, type OutboxNotificationType } from "./notification-types";
 import { inJsonArray } from "../../utils/in-json-array";
 import { claimSystemKv } from "../../utils/system-kv";
 
 /** How long a message may wait for its channel. */
 export const HELD_NOTIFICATION_MAX_DAYS = 7;
 /** Bought goods arrive by message, so they wait longer and go out at any hour. */
-const BOUGHT_GOODS: readonly OutboxNotificationType[] = ["order_digital_delivered", "gift_card_issued", "gift_card_sent"];
+const BOUGHT_GOODS: readonly OutboxNotificationType[] = BOUGHT_GOODS_NOTIFICATION_TYPES;
 const HELD_GOODS_MAX_DAYS = 30;
 /** Goods one notice counts; more wait for the next day's. */
 const GOODS_PER_NOTICE = 500;
 /** No message that waited goes out between these hours of the store's day. */
 const NIGHT = { from: 22, until: 8 };
 
-/** An order's messages in the order its story goes: a later one makes an earlier one untrue. */
-const ORDER_PROGRESS = [
-    "order_created", "order_confirmed", "order_processing", "order_shipped", "order_ready_for_pickup",
-    "order_delivered", "order_completed", "order_cancelled", "order_returned",
-] as const satisfies readonly OrderNotificationType[];
-const ORDER_ENDED: readonly OutboxNotificationType[] = ["order_cancelled", "order_returned"];
-/** The same for one refund, return or request of an order (`sameMatter`). */
-const REPLACED_BY: Partial<Record<OutboxNotificationType, readonly OrderNotificationType[]>> = {
-    refund_processing: ["refund_failed", "order_partially_refunded", "order_refunded"],
-    refund_failed: ["order_partially_refunded", "order_refunded"],
-    return_approved: ["return_received"],
-    support_request_submitted: ["support_request_status_updated"],
-};
-
-type HeldClaim = Pick<ClaimedNotificationOutbox, "outboxId" | "dedupeKey" | "subjectType" | "subjectId" | "notificationType" | "createdAt" | "held">;
-
-export interface HeldNotificationVerdict {
-    reason: "held_too_long" | "no_longer_true";
-    /** The channels it waited for and is not sent on any more. */
-    channels: string[];
-    /** Let go only there, because a later message took its place; on its other channels it still goes. */
-    onlyThere: boolean;
+/** Whether a message waited so long for its channel that it is not worth sending any more. */
+export function heldTooLong({ held, notificationType }: Pick<ClaimedNotificationOutbox, "held" | "notificationType">, now = Math.floor(Date.now() / 1000)): boolean {
+    const days = BOUGHT_GOODS.includes(notificationType) ? HELD_GOODS_MAX_DAYS : HELD_NOTIFICATION_MAX_DAYS;
+    return held !== null && held.since < now - days * 86_400;
 }
 
-/** Why a message that waited is not worth sending any more, or null when it still is. */
-export async function heldNotificationVerdict(db: Database, claim: HeldClaim, now = Math.floor(Date.now() / 1000)): Promise<HeldNotificationVerdict | null> {
-    if (!claim.held) return null;
-    const { channels, since } = claim.held;
-    const type = claim.notificationType;
-    const goods = BOUGHT_GOODS.includes(type);
-    if (since < now - (goods ? HELD_GOODS_MAX_DAYS : HELD_NOTIFICATION_MAX_DAYS) * 86_400) return { reason: "held_too_long", channels, onlyThere: false };
-    if (goods || claim.subjectType !== "order") return null;
-
-    const progress = (ORDER_PROGRESS as readonly OutboxNotificationType[]).includes(type);
-    if ((progress || type === "order_updated") && !ORDER_ENDED.includes(type)) {
-        const order = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, claim.subjectId)).get();
-        if (order?.status === "cancelled" || order?.status === "returned") return { reason: "no_longer_true", channels, onlyThere: false };
-    }
-    const replaced = await replacedOn(db, claim);
-    const gone = channels.filter((channel) => replaced.has(channel));
-    return gone.length > 0 ? { reason: "no_longer_true", channels: gone, onlyThere: true } : null;
-}
-
-/** The channels on which a later message about the same matter reached the buyer, or waits as this one does. */
-async function replacedOn(db: Database, claim: HeldClaim): Promise<Set<string>> {
-    const channels = new Set<string>();
-    const step = ORDER_PROGRESS.findIndex((type) => type === claim.notificationType);
-    const later = step >= 0 ? ORDER_PROGRESS.slice(step + 1) : REPLACED_BY[claim.notificationType] ?? [];
-    if (later.length === 0) return channels;
-    const rows = await db.select({
-        type: notificationOutbox.notificationType,
-        dedupeKey: notificationOutbox.dedupeKey,
-        status: notificationOutbox.status,
-        payload: notificationOutbox.payload,
-        reached: notificationDeliveryReceipts.channel,
-    }).from(notificationOutbox)
-        .leftJoin(notificationDeliveryReceipts, and(
-            eq(notificationDeliveryReceipts.outboxId, notificationOutbox.id),
-            inArray(notificationDeliveryReceipts.status, ["accepted", "delivered"]),
-            // Staff copies: their email, and the pushes only staff devices take while an app sends the buyer's.
-            sql`COALESCE(${notificationDeliveryReceipts.recipientMasked}, '') NOT LIKE 'staff %'`,
-            sql`${notificationDeliveryReceipts.provider} NOT IN ('webpush', 'fcm')`,
-        ))
-        .where(and(
-            eq(notificationOutbox.orderId, claim.subjectId),
-            inArray(notificationOutbox.notificationType, [...later]),
-            gte(notificationOutbox.createdAt, claim.createdAt),
-        ));
-    for (const row of rows) {
-        if (step < 0 && !(await sameMatter(db, claim, row))) continue;
-        if (row.reached) channels.add(row.reached);
-        if (row.status === "sent" || row.status === "dead_lettered") continue;
-        for (const channel of parseNotificationPayload(row.payload, row.type).held ?? []) channels.add(channel);
-    }
-    return channels;
-}
-
-/** Whether both messages are about the same refund, return or request: their keys share all but the last part, its state. */
-async function sameMatter(db: Database, claim: HeldClaim, later: { type: string; dedupeKey: string }): Promise<boolean> {
-    // A full refund settles every earlier one of the order.
-    if (later.type === "order_refunded") return true;
-    const matter = (key: string) => key.slice(0, key.lastIndexOf(":"));
-    if (matter(claim.dedupeKey) === matter(later.dedupeKey)) return true;
-    // A finished refund's key names its attempts (`refund-reconcile:<order>:<ids>:partial`), an open one's the group they are in.
-    const group = `refund:${claim.subjectId}:`;
-    const finished = `refund-reconcile:${claim.subjectId}:`;
-    if (!claim.dedupeKey.startsWith(group) || !later.dedupeKey.startsWith(finished)) return false;
-    const attempts = matter(later.dedupeKey).slice(finished.length).split(",");
-    const shared = await db.select({ id: refundAttempts.id }).from(refundAttempts)
-        .where(and(eq(refundAttempts.refundGroupId, matter(claim.dedupeKey).slice(group.length)), inArray(refundAttempts.id, attempts.slice(0, 50))))
-        .limit(1).get();
-    return shared !== undefined;
-}
-
-/** Records on each channel the message is let go on why it was not sent there; one it did reach keeps that record. */
-export async function recordHeldNotificationNotSent(db: Database, claim: ClaimedNotificationOutbox, { reason, channels }: HeldNotificationVerdict): Promise<void> {
-    const reached = await db.select({ channel: notificationDeliveryReceipts.channel }).from(notificationDeliveryReceipts).where(and(
-        eq(notificationDeliveryReceipts.outboxId, claim.outboxId),
-        inArray(notificationDeliveryReceipts.status, ["accepted", "delivered"]),
-    ));
+/** Records on each channel the message waited for that it was let go; one it did reach keeps that record. */
+export async function recordHeldTooLong(db: Database, claim: ClaimedNotificationOutbox): Promise<void> {
     const orderId = claim.subjectType === "gift_card"
         ? (await db.select({ orderId: giftCards.sourceOrderId }).from(giftCards).where(eq(giftCards.id, claim.subjectId)).get())?.orderId ?? null
         : undefined;
-    for (const channel of channels) {
-        if (await skipOpenOrderNotificationDeliveryReceipts(db, claim.outboxId, channel, reason) > 0) continue;
-        if (reached.some((receipt) => receipt.channel === channel)) continue;
-        await recordSkippedDelivery({
-            db,
-            outboxId: claim.outboxId,
-            subjectType: claim.subjectType,
-            subjectId: claim.subjectId,
-            orderId,
-            notificationType: claim.notificationType,
-            channel: channel as OrderNotificationDeliveryChannel,
-            provider: channel,
-            recipient: `held:${claim.subjectId}`,
-            recipientMasked: "held",
-            reason,
-        });
-    }
+    await skipUnsentNotificationDeliveries(db, { ...claim, orderId }, (claim.held?.channels ?? []) as OrderNotificationDeliveryChannel[], "held_too_long");
 }
 
 export interface GoodsGivenUp {

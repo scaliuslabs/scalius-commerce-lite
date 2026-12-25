@@ -32,6 +32,61 @@ export const ORDER_NOTIFICATION_TYPES = [
 
 export type OrderNotificationType = (typeof ORDER_NOTIFICATION_TYPES)[number];
 
+/** What can have become of an order, by the time one of its messages goes, that makes the message untrue (`overtakenBy`, message-truth.ts). */
+const OVERTAKING_FACTS = [
+    "cancelled", "refunded", "returned",
+    /** It was sent (an order with something to send). */
+    "left",
+    /** The buyer has it. */
+    "handed_over",
+    /** It stands ready for its buyer to collect. */
+    "ready",
+    /** The parcel the message names came to an end, or is on its way back. */
+    "parcel_over",
+    /** The return it names is no longer waiting for the goods. */
+    "return_over",
+    /** The refund it names ended. */
+    "refund_over",
+    /** The refund it names was made after all, or is being made again. */
+    "refund_retried",
+    /** The provider gave back a refund it had made. */
+    "refund_undone",
+    /** The request it names was answered. */
+    "request_answered",
+] as const;
+export type OvertakingFact = (typeof OVERTAKING_FACTS)[number];
+
+/**
+ * What each message says stops being true once one of these holds, whatever
+ * delayed it. An empty list is a message that stays true: a receipt for money,
+ * and news of something that cannot be undone. Two messages that are both true
+ * go in the order they happened (`claimNotificationOutboxForProcessing`).
+ */
+export const ORDER_MESSAGE_OVERTAKEN_BY: Readonly<Record<OrderNotificationType, readonly OvertakingFact[]>> = {
+    // "We have it": also said once confirmed, and of a download or a sale at the counter, which are done at once.
+    order_created: ["cancelled", "refunded", "returned", "left"],
+    // "We're getting it ready."
+    order_confirmed: ["cancelled", "refunded", "returned", "left", "handed_over", "ready"],
+    order_processing: ["cancelled", "refunded", "returned", "left", "handed_over", "ready"],
+    order_shipped: ["cancelled", "refunded", "returned", "handed_over", "parcel_over"],
+    order_ready_for_pickup: ["cancelled", "refunded", "returned", "handed_over"],
+    order_delivered: ["returned"],
+    order_completed: ["refunded", "returned"],
+    order_cancelled: [],
+    order_returned: [],
+    // It shows the order as it is when it goes.
+    order_updated: ["cancelled", "refunded", "returned"],
+    return_approved: ["return_over"],
+    return_received: [],
+    refund_processing: ["refund_over"],
+    refund_failed: ["refund_retried"],
+    order_refunded: ["refund_undone"],
+    order_partially_refunded: ["refund_undone"],
+    payment_balance_paid: [],
+    support_request_submitted: ["request_answered"],
+    support_request_status_updated: ["request_answered"],
+};
+
 export const CONVERSATION_NOTIFICATION_TYPES = [
     "conversation_reply",
     "conversation_message",
@@ -58,6 +113,9 @@ export const RESOLVED_NOTIFICATION_TYPES = [
 ] as const;
 
 export type ResolvedNotificationType = (typeof RESOLVED_NOTIFICATION_TYPES)[number];
+
+/** What the buyer paid for and receives by message: it goes at any hour, and waits for no other message. */
+export const BOUGHT_GOODS_NOTIFICATION_TYPES = ["order_digital_delivered", "gift_card_issued", "gift_card_sent"] as const satisfies readonly ResolvedNotificationType[];
 
 /** Staff alerts about an order raised by a domain, not by an order status (Wave B §10). */
 export const STAFF_ALERT_NOTIFICATION_TYPES = [
