@@ -11,7 +11,7 @@ import {
   joinPlatformUrl,
   type PlatformConfig,
 } from "@scalius/shared/platform-config";
-import type { AppProviders } from "../integrations/provider-port";
+import { mayHaveGone, sendFailureOf, type AppProviders } from "../integrations/provider-port";
 import { identityHandoff } from "./identity-handoff";
 import { createTwoFactorRecoveryCodeStorage, generateRecoveryCodes } from "./two-factor-method-challenge";
 import { onlyTheAuthenticatorInUse, twoStepCodePurpose } from "./authenticator-in-use";
@@ -198,9 +198,9 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         const message = isAdminInviteSetup
           ? staffInviteEmail({ store, inviterName: inviter?.name.trim() || null, name: user.name, link: link.href })
           : staffPasswordResetEmail({ store, name: user.name, link: link.href });
-        const delivery = await sendEmail({ to: user.email, ...message }, emailRuntimeContext);
+        const failure = await sendEmail({ to: user.email, ...message }, emailRuntimeContext).then(() => null, sendFailureOf);
 
-        if (!delivery.success) {
+        if (failure) {
           if (invitationId) {
             await db
               .update(schema.adminInvitations)
@@ -362,12 +362,13 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
               // The email says why the code came: turning two-step on, a sign-in, or a change.
               const purpose = await twoStepCodePurpose(user, ctx);
               const message = staffTwoStepCodeEmail({ store: await readStoreName(db), name: user.name, code: otp, purpose });
-              const delivery = await sendEmail({ to: user.email, ...message }, emailRuntimeContext);
-              // An unsure send may have gone: the code may still arrive.
-              if (delivery.success || delivery.uncertain) return;
-              console.error("[auth] Staff two-step code not sent", { provider: delivery.provider });
+              await sendEmail({ to: user.email, ...message }, emailRuntimeContext);
+              return;
             } catch (error) {
-              console.error("[auth] Staff two-step code not sent", { error: error instanceof Error ? error.name : typeof error });
+              const failure = sendFailureOf(error);
+              // The code may still arrive.
+              if (mayHaveGone(failure)) return;
+              console.error("[auth] Staff two-step code not sent", { code: failure.code });
             }
             options.onStaffCodeNotSent?.();
           },

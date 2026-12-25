@@ -3,7 +3,6 @@ import { safeBatch } from "@scalius/database/client";
 import { settings } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
-import { SAVED_KEY_UNREADABLE } from "../../integrations/provider-port";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
 
@@ -186,22 +185,6 @@ export function buildClearNotificationProviderBlocksStatements(
     ];
 }
 
-/**
- * Whether a refusal is about the store's own account (its credentials,
- * permission or sender), so every other message on the channel would fail too.
- * Anything else, a 400, 404 or 422 above all, is about that one message: its
- * recipient or its text. A buyer chooses the recipient, so such an answer must
- * never stop the channel for the others. Only what a provider answered is
- * read here, or that the key it needs cannot be opened: a channel that is not
- * set up was never asked, and is skipped.
- */
-export function isNotificationProviderBreakerFailure(value: string | null | undefined): boolean {
-    const status = value?.trim();
-    if (!status) return false;
-
-    return status === SAVED_KEY_UNREADABLE || PROVIDER_BREAKER_PATTERNS.some((pattern) => pattern.test(status));
-}
-
 export function describeNotificationProviderBlock(
   block: Pick<NotificationProviderBlock, "channel" | "provider" | "reason">,
 ): string {
@@ -362,23 +345,3 @@ function isPhoneCandidateCharacter(character: string | undefined): boolean {
         || character === "."
         || character === "-";
 }
-
-const PROVIDER_BREAKER_PATTERNS = [
-    /not[_\s]configured/i,
-    /missing[_\s-]?credentials/i,
-    /mismatch(?:ed)?\s+credential/i,
-    /auth(?:orization|entication)?\s+(?:required|failed|error)/i,
-    /unauthori[sz]ed/i,
-    /forbidden/i,
-    /permissions?\s+denied|denied\s+permission|(?:missing|insufficient|lacks?)\s+(?:the\s+)?(?:required\s+)?permission/i,
-    /invalid\s+(?:api\s*)?(?:key|token|credential)/i,
-    /(?:api\s*(?:key|token)|access\s+token)\s+(?:is\s+|has\s+)?(?:invalid|expired|missing|not (?:configured|active)|suspended|restricted|revoked)/i,
-    /invalid[_\s-]?grant/i,
-    /private key/i,
-    /service account/i,
-    /sender(?:\s+id)?(?:\s+is)?\s+(?:not\s+(?:approved|verified|allowed|ready)|unverified|rejected|invalid|mismatch)/i,
-    /invalid\s+sender/i,
-    /(?:from address|domain)\b[^.]*\b(?:verified domain|(?:not|be)\s+verified)/i,
-    /account\s+(?:is\s+)?(?:expired|suspended|inactive|disabled|locked)/i,
-    /\b(?:http|status|code|error)[^0-9]*(?:401|402|403)\b/i,
-];

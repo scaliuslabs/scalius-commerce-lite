@@ -35,6 +35,7 @@ import { matchCustomerSegments } from "../customers";
 import { customerRedemptionsQuery, promotionCandidateRecord, promotionUsageOf, promotionUsageQuery } from "./promotions.service";
 import type { AppliedPromotion, PromotionCheckoutSnapshot, StorefrontDiscountCart } from "./checkout-snapshot";
 import { deps } from "../../cache-deps";
+import type { DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
 import { isForeignPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { storeAmountMinor } from "@scalius/shared/market-pricing";
 import { isBatchGuardError, isDatabaseError } from "@scalius/database/client";
@@ -165,6 +166,8 @@ export interface StorefrontDiscountQuote {
 export interface StorefrontDiscountInput {
     /** Codes the buyer typed. Active automatic discounts always compete. */
     codes?: readonly string[] | null;
+    /** Typed codes apps gave out for a store discount: priced as that discount's own. */
+    claims?: readonly DiscountCodeClaim[];
     cart: StorefrontDiscountCart;
     /** False before the buyer has a delivery option: delivery discounts wait instead of failing. */
     shippingKnown?: boolean;
@@ -269,17 +272,20 @@ function liveAutomaticIdsSql(now: number, guest: boolean): SQL {
         ) AS live ORDER BY live.priority, live.id LIMIT ${MAX_ACTIVE_AUTOMATIC_PROMOTIONS}) AS live_ids`;
 }
 
-/** The candidate promotion ids: the submitted codes' promotions and the automatic ones on now. */
-export function promotionCandidateIdsSql(codes: readonly string[], now: number, guest: boolean): SQL {
+/** The candidate promotion ids: the submitted codes' promotions (their own and those apps claim them for) and the automatic ones on now. */
+export function promotionCandidateIdsSql(codes: readonly string[], now: number, guest: boolean, claims: readonly DiscountCodeClaim[] = []): SQL {
     const live = liveAutomaticIdsSql(now, guest);
     return codes.length > 0
-        ? sql`(${promotionCodeIdsSql(codes)} UNION ${live})`
+        ? sql`(${promotionCodeIdsSql(codes, claims)} UNION ${live})`
         : sql`(${live})`;
 }
 
 /** The promotions of the submitted codes (at most `MAX_SUBMITTED_DISCOUNT_CODES`). */
-function promotionCodeIdsSql(codes: readonly string[]): SQL {
-    return sql`SELECT ${promotionCodes.promotionId} FROM ${promotionCodes} WHERE ${inArray(promotionCodes.normalizedCode, [...codes])}`;
+function promotionCodeIdsSql(codes: readonly string[], claims: readonly DiscountCodeClaim[]): SQL {
+    const own = sql`SELECT ${promotionCodes.promotionId} FROM ${promotionCodes} WHERE ${inArray(promotionCodes.normalizedCode, [...codes])}`;
+    return claims.length > 0
+        ? sql`${own} UNION SELECT ${promotions.id} FROM ${promotions} WHERE ${inArray(promotions.id, claims.map(({ discountId }) => discountId))}`
+        : own;
 }
 
 /**
@@ -300,12 +306,13 @@ async function loadCandidates(
     options: { declareTransition?: boolean } = {},
 ) {
     const declareTransition = Boolean(options.declareTransition) && deps.active();
-    const candidateIds = promotionCandidateIdsSql(codes, now, !input.segmentCustomerId);
+    const claims = input.claims ?? [];
+    const candidateIds = promotionCandidateIdsSql(codes, now, !input.segmentCustomerId, claims);
     const customerIds = input.customerId ? sql`(${input.customerId})` : null;
     // Usage limits code discounts only; a cart without codes reads none.
-    const usageStatements = codes.length > 0 ? [promotionUsageQuery(db, sql`(${promotionCodeIdsSql(codes)})`)] : [];
+    const usageStatements = codes.length > 0 ? [promotionUsageQuery(db, sql`(${promotionCodeIdsSql(codes, claims)})`)] : [];
     const customerStatements = codes.length > 0 && customerIds
-        ? [customerRedemptionsQuery(db, sql`(${promotionCodeIdsSql(codes)})`, customerIds)]
+        ? [customerRedemptionsQuery(db, sql`(${promotionCodeIdsSql(codes, claims)})`, customerIds)]
         : [];
     const [parents, codeRows, conditionRows, effectRows, segmentRows, ...optionalRows] = await db.batch([
         db.select().from(promotions).where(sql`${promotions.id} IN ${candidateIds}`),
@@ -330,6 +337,8 @@ async function loadCandidates(
     if (declareTransition) {
         declareNextAutomaticPromotionTransition(optionalRows.at(-1) as Array<{ nextStart: number | null; nextEnd: number | null }> | undefined);
     }
+    // A code the store has is its own: no app's claim moves it to another discount or turns it on.
+    const storeCodes = new Set(codeRows.map((row) => row.normalizedCode));
     // Only an active promotion can apply; the others fail on their status first.
     const activeIds = new Set(parents.filter((parent) => parent.status === "active").map(({ id }) => id));
     const members = await matchCustomerSegments(
@@ -343,7 +352,11 @@ async function loadCandidates(
         return {
             ...promotionCandidateRecord(
                 parent,
-                codeRows.filter((row) => row.promotionId === parent.id),
+                [
+                    ...codeRows.filter((row) => row.promotionId === parent.id),
+                    ...claims.filter((claim) => parent.method === "code" && claim.discountId === parent.id && !storeCodes.has(claim.code))
+                        .map(({ code }) => ({ normalizedCode: code, isActive: true })),
+                ],
                 conditionRows.filter((row) => row.promotionId === parent.id),
                 effectRows.filter((row) => row.promotionId === parent.id),
                 segments,
@@ -881,7 +894,7 @@ export async function quoteStorefrontDiscount(
         applied,
         snapshot: {
             // The whole cart as checkout prices it: the commit's re-check groups its lines again.
-            cart: { ...priced.cart, submittedCodes: accepted },
+            cart: { ...priced.cart, submittedCodes: accepted, ...(input.claims?.length ? { claims: [...input.claims] } : {}) },
             applied,
         },
         taxAllocation: buildPromotionTaxAllocation(applied),
@@ -1020,9 +1033,10 @@ export async function verifyPromotionCheckoutSnapshot(
     buyer: PromotionCheckoutBuyer,
     evaluatedAtEpochSeconds?: number,
 ): Promise<AppliedPromotion> {
-    const { submittedCodes, ...cart } = snapshot.cart;
+    const { submittedCodes, claims, ...cart } = snapshot.cart;
     const quote = await quoteStorefrontDiscount(db, {
         codes: submittedCodes,
+        claims,
         cart,
         customerId: buyer.customerId,
         segmentCustomerId: buyer.segmentCustomerId,

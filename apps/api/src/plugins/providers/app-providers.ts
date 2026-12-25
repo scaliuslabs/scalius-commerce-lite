@@ -26,7 +26,6 @@ import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { appCourierHistoryProvider } from "./courier-history";
-import { appEmailProvider, appSmsProvider } from "./messaging";
 import { appTaxProvider } from "./tax";
 import { appPortProvider } from "./port";
 import {
@@ -40,8 +39,8 @@ import {
 type Adapter = (runtime: AppProviderRuntime, installation: PluginInstallation, declaration: PluginProviderDeclaration) => BoundProvider<AppProviderKind>;
 
 const ADAPTERS: Record<AppProviderKind, Adapter> = {
-  sms: appSmsProvider as Adapter,
-  email: appEmailProvider as Adapter,
+  sms: appPortProvider("sms") as Adapter,
+  email: appPortProvider("email") as Adapter,
   courier_history: appCourierHistoryProvider as Adapter,
   tax: appTaxProvider as Adapter,
   translation: appPortProvider("translation") as Adapter,

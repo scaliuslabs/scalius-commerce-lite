@@ -85,6 +85,7 @@ import {
 import { prepareAppObjectCommit, ObjectError } from "@scalius/core/modules/objects";
 import {
   appReadContextOfInput,
+  appReadTargetKey,
   createAppReadsCache,
   NO_APP_FUNCTION_READS,
   type AppFunctionReadRequest,
@@ -109,6 +110,7 @@ import {
 } from "@scalius/shared/plugins";
 import type { PluginCustomerRole } from "@scalius/shared/plugins/customer-roles";
 import { functionClock } from "@scalius/shared/plugins/function-reads";
+import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { STOREFRONT_UI_SLOT_PAGES, type StorefrontUiSlot } from "@scalius/shared/plugins/storefront-protocol";
 import { CHECKOUT_APP_BUDGET_MS, PLUGIN_FUNCTION_WALL_MS } from "@scalius/shared/plugins/app-limits";
 import { grantedProtectedData, redactProtectedData } from "@scalius/shared/plugins/protected-data";
@@ -529,9 +531,9 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
         }
       }
       const result: PluginFunctionResult<P> = { pluginId: installation.pluginId, priority, output: outcome.value };
-      const commit = (outcome.value as { commit?: Array<{ as: string; record: unknown }> }).commit;
-      if (commit?.length) {
-        const prepared = await prepareCommits(host, installation, point, read, commit, (checked.data as { cart: FunctionCart }).cart.storeCurrency);
+      const answer = outcome.value as CommittingAnswer;
+      if (answer.commit?.length) {
+        const prepared = await prepareCommits(host, installation, point, read, answer, (checked.data as { cart: FunctionCart }).cart.storeCurrency);
         if (!prepared) {
           failed("invalid_answer");
           continue;
@@ -546,13 +548,20 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
   return results.filter((result): result is PluginFunctionResult<P> => result !== null);
 }
 
+/** What an answer may commit, and the typed codes its discounts and claims name. */
+interface CommittingAnswer {
+  commit?: ReadonlyArray<{ as: string; key?: string; record: unknown }>;
+  discounts?: ReadonlyArray<{ code?: string }>;
+  claims?: ReadonlyArray<{ code: string }>;
+}
+
 /** The answer's commits as the order will write them, or null (logged) when the platform cannot take one. */
 async function prepareCommits(
   host: PluginHost,
   installation: RegisteredPlugin["installation"],
   point: PluginRunPoint,
   read: Extract<AppFunctionReadResult, { ok: true }>,
-  commits: ReadonlyArray<{ as: string; record: unknown }>,
+  answer: CommittingAnswer,
   /** What a record's money is in: from the cart, since a record that does not exist yet has no row to tell. */
   storeCurrency: FunctionCart["storeCurrency"],
 ): Promise<AppObjectCommit[] | null> {
@@ -562,16 +571,21 @@ async function prepareCommits(
   };
   const prepared: AppObjectCommit[] = [];
   const seen = new Set<string>();
-  for (const commit of commits) {
-    if (seen.has(commit.as)) return refuse(`The answer commits ${commit.as} twice.`);
-    seen.add(commit.as);
-    const target = read.targets[commit.as];
-    if (!target) return refuse(`A commit names ${commit.as}, which is not a single-key object read of this function with a record id (a guest's customer read, an empty attribute or hop, a per-line or custom-field read).`);
+  const codes = new Set([...answer.discounts ?? [], ...answer.claims ?? []].flatMap(({ code }) => (code ? [normalizeDiscountCode(code)] : [])));
+  for (const commit of answer.commit ?? []) {
+    const name = appReadTargetKey(commit.as, commit.key);
+    const label = commit.key === undefined ? commit.as : `${commit.as} ${commit.key}`;
+    if (seen.has(name)) return refuse(`The answer commits ${label} twice.`);
+    seen.add(name);
+    const target = read.targets[name];
+    if (!target) return refuse(`A commit names ${label}, which is no record this function asked for by key: name an object read, with \`key\` when it answers several (per line, per typed code). A guest's customer read and an empty attribute or hop have no record.`);
+    // The record of a code goes with that code's discount: a discount that never names it would leave the code unspent.
+    if (point === "checkout.discounts" && target.typedCode && !codes.has(target.id!)) return refuse(`A commit writes the typed code ${commit.key}, which no discount (\`code\`) or claim of the answer names.`);
     const declaration = installation.manifest.objects[target.object];
     if (!declaration) return refuse(`Storage object ${target.object} is not declared.`);
     if (point !== "checkout.discounts" && point !== "cart.validate") return refuse(`${point} answers commit nothing.`);
     try {
-      prepared.push(prepareAppObjectCommit({
+      prepared.push({ ...(target.typedCode ? { ofCode: true as const } : {}), ...prepareAppObjectCommit({
         pluginId: installation.pluginId,
         point,
         object: target.object,
@@ -580,9 +594,9 @@ async function prepareCommits(
         expectedRevision: target.revision,
         record: commit.record,
         context: { currencyCode: storeCurrency.code, decimalPlaces: storeCurrency.decimalPlaces },
-      }));
+      }) });
     } catch (error) {
-      if (error instanceof PluginError || error instanceof ObjectError) return refuse(`The commit record for ${commit.as} was refused: ${error.message}`);
+      if (error instanceof PluginError || error instanceof ObjectError) return refuse(`The commit record for ${label} was refused: ${error.message}`);
       throw error;
     }
   }

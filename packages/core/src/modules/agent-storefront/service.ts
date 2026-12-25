@@ -50,6 +50,7 @@ import { inJsonArray } from "../../utils/in-json-array";
 import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { nanoid } from "nanoid";
 import { sha256Hex } from "@scalius/shared/hash";
+import type { DiscountCodeClaim } from "@scalius/shared/checkout-app-facts";
 import { STOREFRONT_CONTEXT_UNAVAILABLE_CODE } from "@scalius/shared/storefront-context-checkout";
 import {
   addAgentStorefrontCartLine,
@@ -1048,8 +1049,9 @@ async function quoteAgentStorefrontDiscount(
   const shippingMinor = projection.delivery?.shippingMinor ?? 0;
   // Only a context bound to a live customer session counts as signed in.
   const signedInCustomerId = await getLiveContextCustomerId(db, row);
-  const quote = await quoteStorefrontDiscount(db, {
+  const priced = (claims: readonly DiscountCodeClaim[]) => quoteStorefrontDiscount(db, {
     codes: code ? [code] : [],
+    claims,
     customerId: signedInCustomerId,
     segmentCustomerId: signedInCustomerId,
     // The cart's currency (its market's); a promotion's shop amounts convert at its rate.
@@ -1061,20 +1063,22 @@ async function quoteAgentStorefrontDiscount(
       ...(projection.money.currencyCode !== projection.money.shopCurrencyCode ? { money: projection.money } : {}),
     },
   });
+  let quote = await priced([]);
   const unknownCode = quote.rejectedCodes.some((rejection) => rejection.reason === "not_found");
   if (!code || !unknownCode || !apps.points.has("checkout.discounts")) {
     assertDiscountCodesApplied(quote);
     return quote;
   }
-  const interplay = resolveBundlePromotionInterplay(
+  const withBundles = (priced: typeof quote) => resolveBundlePromotionInterplay(
     projection.items.map((item, position) => ({
       lineId: lines[position]!.id,
       unitPriceMinor: item.unitPriceMinor,
       quantity: item.quantity,
       bundleDiscountMinor: item.bundleDiscountMinor ?? 0,
     })),
-    quote,
+    priced,
   );
+  const interplay = withBundles(quote);
   const preview = await previewStorefrontAppDiscounts(db, {
     apps,
     marketContext: projection.marketContext,
@@ -1098,6 +1102,7 @@ async function quoteAgentStorefrontDiscount(
     platformClasses: platformDiscountClasses(interplay),
     shippingMinor,
     discountCodes: [code],
+    withClaims: async (claims) => withBundles(quote = await priced(claims)),
     channel: "agent",
   });
   const claimed = new Set(preview?.claimedCodes ?? []);

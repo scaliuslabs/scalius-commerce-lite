@@ -8,13 +8,14 @@
 //     { as: "company", object: "companies", key: { from: "member.company_id" } }, // one bounded hop
 //     { as: "moq",     object: "moq",       key: "line.variantId", max: 100 },     // one record per cart SKU
 //     { as: "fields",  customFields: ["product:min_qty"] },                         // the app's own fields on the cart's products
+//     { as: "code",    object: "codes", key: "discountCode" },                 // one record per code the buyer typed
 //     { as: "slot",    object: "slots", key: { join: ["attribute.day", "attribute.window"] } }, // record id `<day>:<window>`
 //     { as: "open",    object: "slots", list: { where: { status: "open" }, orderBy: "starts_at", from: "now", limit: 20 } },
 //     { as: "recent",  object: "entries", list: { where: { customer_id: { key: "customer" } }, orderBy: "at", direction: "desc", limit: 10 } }, // this buyer's own
 //   ] }]
 //
 // `input.reads[as]` is `{ revision, data } | null` for a single-key read,
-// `Record<key, { revision, data }>` (records that exist) for a per-line read,
+// `Record<key, { revision, data }>` (records that exist) for a keyed read (per line, per code),
 // and `Array<{ id, revision, data }>` in index order for a list read.
 // Every run also gets `input.now`, the minute it started (`functionClock`):
 // a function stays pure, and a list read `from: "now"` and the function see
@@ -64,6 +65,8 @@ const CUSTOM_FIELD_NAME = /^(product|variant|customer):([a-z][a-z0-9_]{0,63})$/;
  * - `line.variantId` / `line.productId`: one record per distinct SKU or
  *   product in the cart, the ones its bundles were bought as
  *   (`bundle.parent`) included, at most `max`;
+ * - `discountCode`: one record per code the buyer typed, by the code as the
+ *   store reads its own: outer spaces cut, upper case (`normalizeDiscountCode`);
  * - `attribute.<key>`: the value the buyer entered in one of the app's
  *   checkout attributes;
  * - `{ from: "<as>.<field>" }`: the id held in a field of an earlier
@@ -73,7 +76,7 @@ const CUSTOM_FIELD_NAME = /^(product|variant|customer):([a-z][a-z0-9_]{0,63})$/;
  *   name one slot); no record while any of them is empty.
  */
 export const functionReadKeySchema = z.union([
-  z.enum(["customer", "order", "line.variantId", "line.productId"]),
+  z.enum(["customer", "order", "line.variantId", "line.productId", "discountCode"]),
   z.string().regex(ATTRIBUTE_RECORD_KEY, "Use attribute.<checkout attribute key>."),
   z.object({ from: z.string().regex(HOP, "Use <as>.<field> of an earlier read.") }).strict(),
   joinedRecordKeySchema,
@@ -155,7 +158,7 @@ export type FunctionReadRecord = z.infer<typeof functionReadRecordSchema>;
 export const functionListReadRecordSchema = functionReadRecordSchema.extend({ id: z.string().min(1).max(128) }).strict();
 export type FunctionListReadRecord = z.infer<typeof functionListReadRecordSchema>;
 
-/** `input.reads`: by `as`, a single-key read's record (or null), a per-line read's records by key, or a list read's records in order. */
+/** `input.reads`: by `as`, a single-key read's record (or null), a keyed read's records by key, or a list read's records in order. */
 export const functionReadsSchema = z.record(
   z.string().regex(FUNCTION_READ_AS_PATTERN),
   z.union([
@@ -196,10 +199,10 @@ export function functionReadKey(read: FunctionReadDeclaration): FunctionReadKey 
   return FUNCTION_READ_CUSTOM_FIELD_OWNERS[owner];
 }
 
-/** Whether a read gives one record per cart line (`Record<key, …>`) rather than one record. */
-export function isPerLineRead(read: FunctionReadDeclaration): boolean {
+/** Whether a read answers a record for each of several keys (`Record<key, …>`: per line, per typed code) rather than one record. */
+export function isKeyedRead(read: FunctionReadDeclaration): boolean {
   const key = functionReadKey(read);
-  return key === "line.variantId" || key === "line.productId";
+  return key === "line.variantId" || key === "line.productId" || key === "discountCode";
 }
 
 /** The parsed hop of a `{ from }` key. */
@@ -249,7 +252,7 @@ export function functionReadIssues(
       return;
     }
     const key = functionReadKey(read);
-    if ("max" in read && read.max !== undefined && !isPerLineRead(read)) issue(["max"], "Only a per-line read (line.variantId, line.productId) takes max.");
+    if ("max" in read && read.max !== undefined && !isKeyedRead(read)) issue(["max"], "Only a read of several records (line.variantId, line.productId, discountCode) takes max.");
     checkKey(key, ["key"]);
     if (isCustomFieldsRead(read)) {
       const fields = customFieldsReadFields(read);
@@ -268,7 +271,7 @@ export function functionReadIssues(
       const hop = functionReadHop(read.key);
       if (hop) {
         const source = seen.get(hop.as);
-        if (!source || isCustomFieldsRead(source) || isListRead(source) || isPerLineRead(source) || functionReadHop(source.key)) {
+        if (!source || isCustomFieldsRead(source) || isListRead(source) || isKeyedRead(source) || functionReadHop(source.key)) {
           issue(["key", "from"], `A hop starts from an earlier single-key object read (customer, order or attribute), not ${hop.as}.`);
         } else {
           const field = manifest.objects[source.object]?.fields.find((candidate) => candidate.key === hop.field);

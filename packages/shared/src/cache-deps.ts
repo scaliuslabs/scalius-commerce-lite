@@ -1157,7 +1157,6 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   search_fts_terms: "The FTS index of Turso and PostgreSQL, maintained by triggers from the same columns as the FTS5 tables, whose rules advance srch and pg:<id>/pg:*.",
   cache_clock: MACHINERY,
   cache_dep: MACHINERY,
-  cache_generation: MACHINERY,
   scalius_schema_migrations: "Schema ledger; a release changes the Worker version, which is in every cache key.",
   inventory_movements: DERIVED_STOCK,
   inventory_operations: DERIVED_STOCK,

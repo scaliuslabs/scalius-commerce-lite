@@ -6,7 +6,7 @@
 // ride the app cart's facts batch (`loadAppFunctionCartFacts`), so they add
 // statements to a batch checkout already sends and never a wave:
 //
-// - one statement per object type read by key (customer, attribute, line):
+// - one statement per object type read by key (customer, attribute, line, typed code):
 //   `type_id = ? AND id IN (json_each(?))`, the primary key;
 // - one statement per hop, the source record's field read in a subquery;
 // - one statement per (app, owner type) of custom-field reads;
@@ -47,6 +47,7 @@ import {
   type ResolvedListRead,
 } from "@scalius/shared/plugins/function-reads";
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
+import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import type { BundleParent } from "@scalius/shared/line-properties";
 import type { PluginRunPoint } from "@scalius/shared/plugins";
 import { storeCurrencyCodeSql, storeCurrencyFromCode, storeDecimalPlacesFromCode } from "../settings";
@@ -69,6 +70,8 @@ export interface AppFunctionReadContext {
   productIds: readonly string[];
   /** Validated checkout attributes by `<app id>.<key>`. */
   attributes: Readonly<Record<string, string>>;
+  /** The discount codes the buyer typed. */
+  discountCodes: readonly string[];
   /**
    * The run's clock (`functionClock`) a list read `from: "now"` starts at;
    * absent, the current minute. Not part of the context key: a request
@@ -77,13 +80,15 @@ export interface AppFunctionReadContext {
   now?: string;
 }
 
-/** A single-key object read an answer may commit: the record it names and the revision seen. */
+/** A record an answer may commit: the one its read named (a keyed read's by its key too) and the revision seen. */
 export interface AppReadCommitTarget {
   object: string;
   /** Null: the new order's own id (`key: "order"`), known when the order is written. */
   id: string | null;
   /** Null: the record did not exist (the commit creates it). */
   revision: number | null;
+  /** The read was by typed code: the commit goes with that code's discount only. */
+  typedCode?: true;
 }
 
 export type AppFunctionReadResult =
@@ -94,6 +99,11 @@ export type AppFunctionReadResult =
 export interface AppFunctionReadSet {
   contextKey: string;
   results: Map<string, AppFunctionReadResult>;
+}
+
+/** A commit target's name: the read, and its key when the read answers several. */
+export function appReadTargetKey(as: string, key?: string): string {
+  return key === undefined ? as : `${as}\u0000${key}`;
 }
 
 export const NO_APP_FUNCTION_READS: AppFunctionReadResult = { ok: true, reads: {}, targets: {} };
@@ -112,6 +122,7 @@ export function appReadContextKey(context: AppFunctionReadContext): string {
     unique(context.variantIds),
     unique(context.productIds),
     Object.entries(context.attributes).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
+    unique(context.discountCodes.map(normalizeDiscountCode)),
   ]);
 }
 
@@ -124,7 +135,7 @@ export function appCartFactIds(items: ReadonlyArray<BundleParent & { bundle?: { 
 /** The context of a function input (a cart, or Buyer UI's order and customer). */
 export function appReadContextOfInput(input: unknown): AppFunctionReadContext {
   const value = (input ?? {}) as {
-    cart?: { customer?: { id?: string } | null; lines?: Parameters<typeof appCartFactIds>[0]; attributes?: Record<string, string> } | null;
+    cart?: { customer?: { id?: string } | null; lines?: Parameters<typeof appCartFactIds>[0]; attributes?: Record<string, string>; discountCodes?: string[] } | null;
     order?: { orderId?: string; lines?: Parameters<typeof appCartFactIds>[0] } | null;
     customer?: { id?: string } | null;
     attributes?: Record<string, string>;
@@ -134,11 +145,12 @@ export function appReadContextOfInput(input: unknown): AppFunctionReadContext {
     orderId: value.order?.orderId ?? null,
     ...appCartFactIds(value.cart?.lines ?? value.order?.lines ?? []),
     attributes: value.cart?.attributes ?? value.attributes ?? {},
+    discountCodes: value.cart?.discountCodes ?? [],
   };
 }
 
 type PlannedRead =
-  | { as: string; kind: "object"; typeId: string; object: string; ids: string[]; perLine: boolean; single: string | null; ofOrder?: boolean }
+  | { as: string; kind: "object"; typeId: string; object: string; ids: string[]; perLine: boolean; single: string | null; ofOrder?: boolean; typedCode?: boolean }
   | { as: string; kind: "hop"; spec: Hop; hop: number; object: string }
   | { as: string; kind: "fields"; group: string; ownerIds: string[]; perLine: boolean; keys: string[] }
   | { as: string; kind: "list"; list: number; object: string; spec: PlannedList | null };
@@ -166,6 +178,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
   if (live.length === 0) return null;
   const variantIds = unique(context.variantIds);
   const productIds = unique(context.productIds);
+  const codeIds = unique(context.discountCodes.map(normalizeDiscountCode)).filter((code) => recordId(code) !== null);
   const objectIds = new Map<string, Set<string>>();
   const hops: Hop[] = [];
   const lists: PlannedList[] = [];
@@ -184,6 +197,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
       const key = functionReadKey(read);
       if (key === "line.variantId") return { ids: variantIds, perLine: true };
       if (key === "line.productId") return { ids: productIds, perLine: true };
+      if (key === "discountCode") return { ids: codeIds, perLine: true };
       const id = key && (typeof key === "string" || "join" in key) ? recordKeyId(key, facts) : null;
       return { ids: id ? [id] : [], perLine: false };
     };
@@ -215,7 +229,7 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
         }
         continue;
       }
-      reads.push({ as: read.as, kind: "object", typeId, object: read.object, ids, perLine, single: perLine ? null : ids[0] ?? null, ofOrder: read.key === "order" });
+      reads.push({ as: read.as, kind: "object", typeId, object: read.object, ids, perLine, single: perLine ? null : ids[0] ?? null, ofOrder: read.key === "order", typedCode: read.key === "discountCode" });
       if (!perLine) single.set(read.as, { typeId, id: ids[0] ?? null });
     }
     // Over a bound: nothing of this function is read.
@@ -377,6 +391,12 @@ export function planAppFunctionReads(requests: readonly AppFunctionReadRequest[]
               const row = stored.get(`${read.typeId}\u0000${id}`);
               return row ? [[id, decode(read.object, row)]] : [];
             }));
+            for (const id of read.ids) {
+              const row = stored.get(`${read.typeId}\u0000${id}`);
+              targets[appReadTargetKey(read.as, id)] = {
+                object: read.object, id, revision: row?.revision ?? null, ...(read.typedCode ? { typedCode: true as const } : {}),
+              };
+            }
             continue;
           }
           const row = read.single ? stored.get(`${read.typeId}\u0000${read.single}`) : undefined;

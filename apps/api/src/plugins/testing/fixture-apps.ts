@@ -48,6 +48,8 @@
 // - acme.pos: a point of sale on the stable app API: its own sales channel,
 //   cashiers from staff.list, and in-person sales (orders.create with
 //   pointOfSale) paid by tenders and handed over at a shop's counter.
+// - acme.vouchers: one-use codes for a store discount (`claims`), marked used
+//   in the order's own write and given back when the order ends.
 //
 // Each fingerprint is a fixed test value: an installation made from an entry
 // matches the "deployed" code, and a test that changes it sees an update.
@@ -73,6 +75,7 @@ import { manifest as cartRecoveryManifest } from "../../../../../packages/plugin
 import { manifest as reviewsManifest } from "../../../../../packages/plugin-sdk/examples/reviews/src/index";
 import { manifest as affiliatesManifest } from "./apps/affiliates/src/index";
 import { manifest as posManifest } from "../../../../../packages/plugin-sdk/examples/pos/src/index";
+import { manifest as vouchersManifest } from "./apps/vouchers/src/index";
 import type { BundledPluginEntry } from "../loaders/bundled";
 
 export const HELLO_BUNDLED: BundledPluginEntry = {
@@ -103,6 +106,7 @@ export const FIXTURE_APPS: Readonly<Record<string, BundledPluginEntry>> = {
   "acme.reviews": { version: reviewsManifest.version, sha256: "4e71".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/reviews/src/index") },
   "acme.affiliates": { version: affiliatesManifest.version, sha256: "af11".repeat(16), load: () => import("./apps/affiliates/src/index") },
   "acme.pos": { version: posManifest.version, sha256: "9050".repeat(16), load: () => import("../../../../../packages/plugin-sdk/examples/pos/src/index") },
+  "acme.vouchers": { version: vouchersManifest.version, sha256: "70c4".repeat(16), load: () => import("./apps/vouchers/src/index") },
 };
 
 /** The bundled registry with every fixture app added. */

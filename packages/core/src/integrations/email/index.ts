@@ -4,10 +4,11 @@
 // with the store's settings, or an app provider through the context's
 // AppProviders, asked only when the choice names an app. While the chosen
 // sender cannot send (not configured, the app not ready), the other built-in
-// one takes the message when it can; with none, nothing is delivered and the
-// result says so. Local development captures everything in Mailpit.
+// one takes the message when it can; with none, nothing is delivered and
+// `sendEmail` throws. Local development captures everything in Mailpit.
 
-import { bindProvider, isAppProviderId, resolveAppProvider, SAVED_KEY_UNREADABLE } from "../provider-port";
+import type { ProviderError } from "@scalius/shared/plugins/providers";
+import { bindProvider, isAppProviderId, noSender, resolveAppProvider } from "../provider-port";
 import { cloudflareEmail } from "./cloudflare";
 import { mailpitEmail } from "./mailpit";
 import {
@@ -20,7 +21,7 @@ import {
   type EmailRuntimeContext,
   type EmailRuntimeSettings,
   type SendEmailOptions,
-  type SendEmailResult,
+  type SentEmail,
 } from "./provider";
 import { resendEmail } from "./resend";
 import { getEmailRuntimeSettings } from "./settings";
@@ -34,7 +35,7 @@ export type {
   EmailRuntimeContext,
   EmailRuntimeSettings,
   SendEmailOptions,
-  SendEmailResult,
+  SentEmail,
 } from "./provider";
 export { BUILT_IN_EMAIL_PROVIDER_IDS } from "./provider";
 export { cloudflareEmail } from "./cloudflare";
@@ -48,25 +49,18 @@ const BUILT_IN_EMAIL_ADAPTERS: Record<BuiltInEmailProviderId, EmailAdapter> = {
   resend: resendEmail,
 };
 
-function logEmailFallback(
-  { to, subject, html, from, text }: SendEmailOptions,
-  settings: EmailRuntimeSettings,
-): SendEmailResult {
-  const fromAddress = from || settings.sender;
+/** No sender can take the message: logged (never its words), and thrown. */
+function noEmailSender({ to, subject, html, from, text }: SendEmailOptions, settings: EmailRuntimeSettings): ProviderError {
   console.warn("[Email] No configured provider available; email was not delivered", {
     providerPreference: settings.provider,
-    from: maskEmailForLog(fromAddress),
+    from: maskEmailForLog(from || settings.sender),
     to: maskEmailForLog(to),
     subjectLength: subject.length,
     htmlLength: html.length,
     textLength: text?.length ?? 0,
     contentLogged: false,
   });
-  return {
-    success: false,
-    provider: "log",
-    rawStatus: "No configured email provider available; email not delivered",
-  };
+  return noSender("No email sender is set up.");
 }
 
 /** The senders a message may go through, in order: the merchant's choice, then the other built-in one. */
@@ -98,18 +92,14 @@ async function resolveEmailProvider(
   return { provider: null, unreadableKey };
 }
 
-/**
- * Send an email through the merchant's sender (see the file comment). A
- * sender that cannot take the message throws or answers `success: false`.
- */
+/** Sends an email through the merchant's sender (see the file comment). It answers once a sender took it; otherwise it throws a `ProviderError`. */
 export async function sendEmail(
   options: SendEmailOptions,
   context?: EmailRuntimeContext,
-): Promise<SendEmailResult> {
+): Promise<SentEmail> {
   const settings = await getEmailRuntimeSettings(context);
   const { provider, unreadableKey } = await resolveEmailProvider(settings, context);
-  if (!provider && unreadableKey) return { success: false, provider: settings.provider, rawStatus: SAVED_KEY_UNREADABLE, retryable: false };
-  if (!provider) return logEmailFallback(options, settings);
+  if (!provider) throw unreadableKey ? noSender("", true) : noEmailSender(options, settings);
 
   // Every sender gets the store's sender address and name, resolved once.
   const sender = resolveSender(options, settings);

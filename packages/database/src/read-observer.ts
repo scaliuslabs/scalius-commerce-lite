@@ -25,6 +25,7 @@
  * the statement pinned.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { savedNothing } from "./errors";
 
 export interface ReadObserver {
   /**
@@ -64,7 +65,12 @@ export interface DatabaseCalls {
   made: number;
   /** To services outside the host (`providerFetch`). */
   outside?: number;
+  /** Those that saved something or may have: a write under way, answered, or cut off, never one the database refused whole. */
+  wrote?: number;
 }
+
+/** A statement that changes rows, in any provider's dialect. */
+export const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE(?:\s+OR\s+\w+)?|DELETE|REPLACE)\b/i;
 
 const callStorage = new AsyncLocalStorage<readonly DatabaseCalls[]>();
 
@@ -77,9 +83,19 @@ export function runCountingDatabaseCalls<T>(calls: DatabaseCalls, callback: () =
   return callStorage.run([...(callStorage.getStore() ?? []), calls], callback);
 }
 
-/** Transport hook, once a trip. */
-export function countDatabaseCall(): void {
-  for (const calls of callStorage.getStore() ?? []) calls.made += 1;
+/** Transport hook around each trip (a statement, or a batch, which is saved whole or not at all); `writes`: it carries a write. */
+export async function countDatabaseCall<T>(writes: boolean, trip: () => Promise<T>): Promise<T> {
+  const scopes = callStorage.getStore() ?? [];
+  for (const calls of scopes) {
+    calls.made += 1;
+    if (writes) calls.wrote = (calls.wrote ?? 0) + 1;
+  }
+  try {
+    return await trip();
+  } catch (error) {
+    if (writes && savedNothing(error)) for (const calls of scopes) calls.wrote! -= 1;
+    throw error;
+  }
 }
 
 /** `providerFetch` calls it once a request. */
