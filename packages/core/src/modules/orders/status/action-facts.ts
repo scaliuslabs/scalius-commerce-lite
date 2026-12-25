@@ -13,7 +13,6 @@ import {
     orderPayments,
     orders,
     orderSupportRequests,
-    paymentPlans,
     PaymentRecordStatus,
     PaymentStatus,
 } from "@scalius/database/schema";
@@ -25,6 +24,7 @@ import {
     activePaymentSessionAttemptExistsCondition,
     noActiveRefundAttemptForOrderColumnCondition,
     noRefundLocksOrderForColumnCondition,
+    orderPaymentPlanStatusSql,
     shipmentClaimShipmentStatusSql,
 } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
@@ -169,7 +169,7 @@ export function orderActionFactsSelection() {
             AND ${giftCardMinor} = ${orders.paidAmountMinor} AND ${otherMoneyRows} = 0
             AND ${heldTenderMinor} = ${orders.paidAmountMinor} THEN 1 ELSE 0 END`.mapWith(Number).as("action_gift_card_only"),
         setAsideMinor: setAsideHeldSql(OUTER).as("action_set_aside"),
-        paymentPlanStatus: sql<string | null>`(SELECT ${paymentPlans.status} FROM ${paymentPlans} WHERE ${paymentPlans.orderId} = ${OUTER})`.as("action_payment_plan_status"),
+        paymentPlanStatus: sql<string | null>`${orderPaymentPlanStatusSql(OUTER)}`.as("action_payment_plan_status"),
     };
 }
 

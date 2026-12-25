@@ -210,7 +210,7 @@ const previewProductsRoute = createRoute({
         200: jsonResponse("Matching product count", successEnvelope(z.object({
             count: z.number(),
             countIsCapped: z.boolean().openapi({
-                description: "More products match than `count` (a lower bound: 1,000; 10,000 at standard capacity).",
+                description: "More products match than `count` (a lower bound: the store's count cap).",
             }),
         }))),
         ...errorResponses,

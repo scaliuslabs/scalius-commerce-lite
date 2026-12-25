@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
 import { SearchableSelect } from "~/components/ui/searchable-select";
+import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { formatNumber, useMessages } from "~/i18n";
 import { readKitLineRefusal } from "~/i18n/kit-line-refusals";
 import { scannerMessages } from "~/i18n/scanner";
@@ -25,13 +26,9 @@ type AdjustmentReason =
   | "Correction"
   | "Transfer";
 
-const REASONS: AdjustmentReason[] = [
-  "Receiving",
-  "Damaged",
-  "Returned",
-  "Correction",
-  "Transfer",
-];
+/** The reasons that fit a change's direction, the usual one first. An exact count is always a correction. */
+const INCREASE_REASONS: AdjustmentReason[] = ["Receiving", "Returned", "Correction", "Transfer"];
+const DECREASE_REASONS: AdjustmentReason[] = ["Damaged", "Correction", "Transfer"];
 
 const QUICK_BUTTONS = [-10, -5, -1, 1, 5, 10] as const;
 const LARGE_THRESHOLD = 50;
@@ -60,7 +57,7 @@ export function ManualSheet({
   const [adjustment, setAdjustment] = useState(0);
   const [isAbsolute, setIsAbsolute] = useState(false);
   const [absoluteValue, setAbsoluteValue] = useState("");
-  const [reason, setReason] = useState<AdjustmentReason>("Receiving");
+  const [reasonChoice, setReasonChoice] = useState<AdjustmentReason>("Receiving");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const operationIntentRef = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -70,6 +67,9 @@ export function ManualSheet({
   const newStock = isAbsolute
     ? Number(absoluteValue) || 0
     : onHand + adjustment;
+
+  const reasons = adjustment < 0 ? DECREASE_REASONS : INCREASE_REASONS;
+  const reason = isAbsolute ? "Correction" : reasons.includes(reasonChoice) ? reasonChoice : reasons[0]!;
 
   const isLargeAdjustment =
     !isAbsolute && Math.abs(adjustment) > LARGE_THRESHOLD;
@@ -122,7 +122,9 @@ export function ManualSheet({
       });
     } catch (err) {
       // A bundle holds no stock: the dashboard's sentence, in its language, not the server's text.
-      setError(readKitLineRefusal(err)?.message ?? (err instanceof Error ? err.message : t("changeFailed")));
+      setError(err instanceof AdminApiResponseError && (err.details as { reason?: unknown } | undefined)?.reason === "stock_count_changed"
+        ? t("stockChangedCounting")
+        : readKitLineRefusal(err)?.message ?? (err instanceof Error ? err.message : t("changeFailed")));
     } finally {
       setIsSubmitting(false);
     }
@@ -177,12 +179,13 @@ export function ManualSheet({
           <dl className="grid grid-cols-3 gap-2 rounded-lg bg-muted px-4 py-3">
             {([
               [product.location ? "onHandHere" : "onHand", onHand],
-              ["committed", product.reserved],
-              ["available", available],
+              // Orders hold and sell the SKU's units, wherever they are.
+              [product.location ? "committedEverywhere" : "committed", product.reserved],
+              [product.location ? "availableEverywhere" : "available", available],
             ] as const).map(([key, value]) => (
               <div key={key} className="space-y-1">
                 <dt className="text-body text-muted-foreground">{t(key)}</dt>
-                <dd className={cn("text-body font-medium tabular-nums", key === "available" && available <= 0 && "text-destructive")}>
+                <dd className={cn("text-body font-medium tabular-nums", key.startsWith("available") && available <= 0 && "text-destructive")}>
                   {formatNumber(value)}
                 </dd>
               </div>
@@ -212,6 +215,7 @@ export function ManualSheet({
                   <button
                     key={amt}
                     type="button"
+                    aria-label={`${amt < 0 ? "−" : "+"}${formatNumber(Math.abs(amt))}`}
                     onClick={() => handleQuick(amt)}
                     className={cn(
                       "flex h-12 items-center justify-center rounded-lg text-body font-medium transition-transform active:scale-95",
@@ -260,13 +264,15 @@ export function ManualSheet({
             </div>
           )}
 
-          <SearchableSelect
-            triggerClassName="w-full"
-            value={reason}
-            onValueChange={(value) => setReason(value as AdjustmentReason)}
-            ariaLabel={t("reason")}
-            options={REASONS.map((value) => ({ value, label: t(`reason_${value}`) }))}
-          />
+          {isAbsolute ? null : (
+            <SearchableSelect
+              triggerClassName="w-full"
+              value={reason}
+              onValueChange={(value) => setReasonChoice(value as AdjustmentReason)}
+              ariaLabel={t("reason")}
+              options={reasons.map((value) => ({ value, label: t(`reason_${value}`) }))}
+            />
+          )}
 
           {isLargeAdjustment ? (
             <div className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-body text-destructive">

@@ -26,6 +26,7 @@ import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { EMPTY_LOCATION, LocationPicker, type LocationValue } from "~/components/admin/location/LocationPicker";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { AdminApiResponseError, isAdminApiConflictError } from "~/lib/admin-api-error";
 import { apiData } from "~/lib/api";
@@ -33,6 +34,7 @@ import { countryName } from "~/lib/country-name";
 import {
   OVERRIDES_PAGE_SIZE,
   fetchTaxSettings,
+  withTaxRevision,
   taxClassificationsQueryOptions,
   taxConfigurationQueryOptions,
   taxSettingsQueryOptions,
@@ -133,16 +135,16 @@ export function TaxCollectionCard() {
   const services = useTaxServices();
   const configuration = useQuery(configurationQuery);
   const config = configuration.data;
-  const { values, setValue, isLoadError, refetch } = useSettingsForm<TaxSettingsRecord, TaxSettingsRecord>({
+  const { values, setValue, isLoadError, refetch } = useSettingsForm<TaxSettingsRecord, ReturnType<typeof withTaxRevision>>({
     label: t("collectionTitle"),
     fields: { label: "tax-label" },
     queryKey: taxSettingsQuery.queryKey,
     fetchFn: fetchTaxSettings,
-    saveFn: async (draft) => {
+    saveFn: async (draft, expectedVersion) => {
       try {
         const saved = await apiData(putApiV1AdminTaxesSettings({
           body: {
-            expectedVersion: draft.version,
+            expectedVersion,
             enabled: draft.enabled,
             taxShipping: draft.taxShipping,
             defaultTaxClassId: draft.defaultTaxClassId,
@@ -151,7 +153,7 @@ export function TaxCollectionCard() {
             providerId: draft.providerId,
           },
         }));
-        return saved.settings;
+        return withTaxRevision(saved.settings);
       } catch (error) {
         if (!isAdminApiConflictError(error)) throw new MerchantError(common("saveFailed"));
         // A 409 is either the version check (someone else saved first) or a rule the
@@ -159,10 +161,10 @@ export function TaxCollectionCard() {
         // Only a moved version is the settings conflict whose banner offers
         // "Reload and keep my edits" (the card's reload merges the newer version under the edits).
         const latest = await fetchTaxSettings().catch(() => null);
-        if (!latest || latest.version === draft.version) throw error;
+        if (!latest || latest.version === expectedVersion) throw error;
         throw new AdminApiResponseError(t("conflict"), 409, "settings_revision_conflict", {
           document: "tax",
-          expectedRevision: draft.version,
+          expectedRevision: expectedVersion,
           currentRevision: latest.version,
         });
       }
@@ -282,10 +284,21 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
   const t = useMessages(taxesMessages);
   const common = useMessages(settingsMessages);
   const refresh = useRefreshTaxes();
+  const queryClient = useQueryClient();
   const failWrite = useWriteFailure();
-  const saveFailure = useSaveFailure();
-  const [saved] = useState(() => ({ name: group?.name ?? "", isExempt: group?.isExempt ?? false }));
-  const [draft, setDraft] = useState(saved);
+  const { draft, setDraft, base, entry } = useRecordDraft(group, {
+    toDraft: (from) => ({ name: from?.name ?? "", isExempt: from?.isExempt ?? false }),
+    revisionOf: (from) => from.version,
+    latest: async () => (await queryClient.fetchQuery({ ...configurationQuery, staleTime: 0 })).classes.find((other) => other.id === group?.id),
+    send: async (next, from) => {
+      const body = { name: next.name.trim(), isExempt: next.isExempt };
+      await (from
+        ? apiData(putApiV1AdminTaxesClassesById({ path: { id: from.id }, body: { ...body, expectedVersion: from.version } }))
+        : apiData(postApiV1AdminTaxesClasses({ body })));
+      await refresh();
+    },
+    fields: (path) => ({ name: "tax-group-name", isExempt: "tax-group-exempt" } as Record<string, string>)[path],
+  });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { settings } = config;
   const deliveryGroupId = settings.taxShipping ? settings.shippingTaxClassId ?? settings.defaultTaxClassId : null;
@@ -298,18 +311,9 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
   const needsRate = settings.enabled && inSettings && group?.isExempt === true && !draft.isExempt
     && !config.rates.some((rate) => rate.isActive && rate.taxClassId === group?.id);
 
-  const save = useCommand({
-    mutationFn: () => {
-      const body = { name: draft.name.trim(), isExempt: draft.isExempt };
-      return group
-        ? apiData(putApiV1AdminTaxesClassesById({ path: { id: group.id }, body: { ...body, expectedVersion: group.version } }))
-        : apiData(postApiV1AdminTaxesClasses({ body }));
-    },
-    onSuccess: refresh,
-  });
   const remove = useCommand({
     mutationFn: () =>
-      apiData(deleteApiV1AdminTaxesClassesById({ path: { id: group!.id }, query: { expectedVersion: group!.version } })),
+      apiData(deleteApiV1AdminTaxesClassesById({ path: { id: base!.id }, query: { expectedVersion: base!.version } })),
     onSuccess: async () => {
       toast.success(t("groupDeleted"));
       await refresh();
@@ -317,14 +321,7 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
     onError: (error) => failWrite(error, t("groupDeleteFailed")),
     onSettled: () => setConfirmDelete(false),
   });
-  useSaveBar({
-    fields: { name: "tax-group-name" },
-    dirty: draft.name !== saved.name || draft.isExempt !== saved.isExempt,
-    saving: save.isPending,
-    invalid: !draft.name.trim() || nameTaken || needsRate,
-    save: () => save.mutateAsync().catch(saveFailure),
-    discard: () => setDraft(saved),
-  });
+  useSaveBar({ ...entry, invalid: !draft.name.trim() || nameTaken || needsRate });
 
   return (
     <>
@@ -735,41 +732,38 @@ export function TaxRegionsCard() {
 
 // ── Overrides ───────────────────────────────────────────────────────────
 
-function OverrideForm({ item, groups }: { item: TaxClassificationItem; groups: TaxClassRecord[] }) {
+function OverrideForm({ item, groups, reread }: { item: TaxClassificationItem; groups: TaxClassRecord[]; reread: () => Promise<TaxClassificationItem | undefined> }) {
   const t = useMessages(taxesMessages);
   const queryClient = useQueryClient();
-  const overrideFailure = useSaveFailure(queryKeys.settings.taxClassifications());
   const groupName = useGroupName();
-  const saved = item.taxClassId ?? NONE;
-  const [draft, setDraft] = useState(saved);
-  const save = useCommand({
-    mutationFn: () =>
-      apiData(putApiV1AdminTaxesClassificationsByKindById({
+  const { draft: { group: draft }, setDraft, entry } = useRecordDraft(item, {
+    toDraft: (from) => ({ group: from?.taxClassId ?? NONE }),
+    // A product's group is saved under the product's revision, a SKU's under its own version too.
+    revisionOf: (from) => from.aggregateRevision + from.version,
+    latest: reread,
+    send: async (next, from) => {
+      await apiData(putApiV1AdminTaxesClassificationsByKindById({
         path: { kind: item.kind, id: item.id },
         body: {
-          taxClassId: draft === NONE ? null : draft,
-          expectedVersion: item.version,
-          expectedAggregateRevision: item.aggregateRevision,
+          taxClassId: next.group === NONE ? null : next.group,
+          expectedVersion: from!.version,
+          expectedAggregateRevision: from!.aggregateRevision,
         },
-      })),
-    onSuccess: () =>
-      Promise.all([
+      }));
+      await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.settings.taxClassifications() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.products.all }),
-      ]),
+      ]);
+    },
+    fields: () => "tax-override-group",
   });
-  useSaveBar({
-    dirty: draft !== saved,
-    saving: save.isPending,
-    save: () => save.mutateAsync().catch(overrideFailure),
-    discard: () => setDraft(saved),
-  });
+  useSaveBar(entry);
   return (
     <SettingsField id="tax-override-group" label={t("rateGroup")}>
       <SearchableSelect
         id="tax-override-group"
         value={draft}
-        onValueChange={setDraft}
+        onValueChange={(group) => setDraft({ group })}
         options={[
           { value: NONE, label: item.kind === "variant" ? t("sameAsProduct") : t("useDefault") },
           ...groups.map((group) => ({ value: group.id, label: groupName(group) })),
@@ -820,7 +814,11 @@ export function TaxOverridesCard() {
             />
           }
         >
-          <OverrideForm item={item} groups={groups} />
+          <OverrideForm
+            item={item}
+            groups={groups}
+            reread={async () => (await list.refetch()).data?.items.find((other) => other.kind === item.kind && other.id === item.id)}
+          />
         </SettingsDialog>
       ))
     ) : (
