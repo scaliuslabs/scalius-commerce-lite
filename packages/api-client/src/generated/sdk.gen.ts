@@ -4660,7 +4660,7 @@ export const postApiV1AdminResourcesPurchaseOrdersByIdMarkOrdered = <ThrowOnErro
 /**
  * Receive stock on a purchase order
  *
- * Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones. One Idempotency-Key receives once: a repeat returns the first result and moves nothing.
+ * Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.
  */
 export const postApiV1AdminResourcesPurchaseOrdersByIdReceive = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveResponses, PostApiV1AdminResourcesPurchaseOrdersByIdReceiveErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPurchaseOrdersByIdReceiveResponses, PostApiV1AdminResourcesPurchaseOrdersByIdReceiveErrors, ThrowOnError>({
     url: '/api/v1/admin/resources/purchase-orders/{id}/receive',
@@ -5065,7 +5065,7 @@ export const postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdOrder = <Thro
 /**
  * Receive stock on a purchase order
  *
- * Books some or all of the open quantities at the PO's destination: one ledger `received` movement per SKU with its stock compare-and-set, the receipt's unit costs (cost history) and the new PO status, in one atomic write. updateCost moves each SKU's unit cost to the weighted average of its on-hand units and the received ones. An exact retry with the same Idempotency-Key replays the result.
+ * Books some or all of the open quantities at the PO's destination: one ledger `received` movement per SKU with its stock compare-and-set, the receipt's unit costs (cost history) and the new PO status, in one atomic write. updateCost moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). An exact retry with the same Idempotency-Key replays the result.
  */
 export const postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveData, ThrowOnError>): RequestResult<PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveResponses, PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveResponses, PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveErrors, ThrowOnError>({
     url: '/api/v1/admin/inventory/purchase-orders/{purchaseOrderId}/receive',
