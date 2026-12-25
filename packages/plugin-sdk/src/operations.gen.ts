@@ -25,7 +25,7 @@ export interface StableSchemas {
   DeliveryLocationResource: { id: string; name: string; countryCode: string; level: number; type: "city" | "zone" | "area" | (string & {}) | null; parentId: string | null; isActive: boolean; sourceKey: string | null; externalIds: Record<string, (string) | (number)> };
   DigitalAccessResource: { id: string; orderId: string; orderItemId: string; assetId: string; productId: string; variantId: string | null; customerId: string | null; kind: "file" | "licence_keys" | (string & {}); name: string; quantity: number; downloadCount: number; downloadLimit: number | null; expiresAt: string | null; revokedAt: string | null; lastDownloadAt: string | null; status: "active" | "exhausted" | "expired" | "ended" | "revoked" | (string & {}); createdAt: string; updatedAt: string };
   DigitalAssetResource: { id: string; productId: string; variantId: string | null; kind: "file" | "licence_keys" | (string & {}); status: "draft" | "ready" | "archived" | (string & {}); name: string; filename: string | null; contentType: string | null; sizeBytes: number | null; downloadLimit: number | null; accessDays: number | null; licenceKeys: { available: number; assigned: number } | null; revision: number; createdAt: string; updatedAt: string };
-  DiscountResource: { id: string; revision: number; name: string; title: string | null; method: "automatic" | "code" | (string & {}); status: "draft" | "active" | "paused" | "archived" | (string & {}); priority: number; conflictPolicy: "best" | (string & {}); combinesWith: { product: boolean; order: boolean; shipping: boolean }; startsAt: string | null; endsAt: string | null; timeZone: string; maxRedemptions: number | null; maxRedemptionsPerCustomer: number | null; currency: string; maxDiscountSpendMinor: number | null; budgetCurrency: string | null; redemptionCount: number; customerRedemptionCount: number; discountSpendMinor: number; createdAt: string; updatedAt: string; deletedAt: string | null; codes: Array<{ code: string; isActive: boolean }>; conditions: Array<{ id: string; kind: "minimum_merchandise_subtotal" | "minimum_item_quantity" | (string & {}); config: Record<string, unknown> }>; effects: Array<{ id: string; kind: "percentage_off" | "fixed_amount_off" | "free" | (string & {}); target: "line" | "order" | "shipping" | (string & {}); allocation: "across" | "once" | (string & {}); config: Record<string, unknown> }>; customerSegmentIds: Array<string> };
+  DiscountResource: { id: string; revision: number; name: string; title: string | null; method: "automatic" | "code" | (string & {}); status: "draft" | "active" | "paused" | "archived" | (string & {}); priority: number; conflictPolicy: "best" | (string & {}); combinesWith: { product: boolean; order: boolean; shipping: boolean }; startsAt: string | null; endsAt: string | null; timeZone: string; maxRedemptions: number | null; maxRedemptionsPerCustomer: number | null; currency: string; maxDiscountSpendMinor: number | null; budgetCurrency: string | null; redemptionCount: number; customerRedemptionCount: number; discountSpendMinor: number; createdAt: string; updatedAt: string; deletedAt: string | null; codes: Array<{ code: string; isActive: boolean }>; conditions: Array<{ id: string; kind: "minimum_merchandise_subtotal" | "minimum_item_quantity" | (string & {}); config: Record<string, unknown> }>; effects: Array<{ id: string; kind: "percentage_off" | "fixed_amount_off" | "free" | (string & {}); target: "line" | "order" | "shipping" | (string & {}); allocation: "across" | "once" | (string & {}); config: Record<string, unknown> }>; customerSegmentIds: ("all" | (string & {})) | (Array<string>) };
   DiscountSummary: { id: string; name: string; title: string | null; method: string; status: string; priority: number; revision: number; codeCount: number; startsAt: string | null; endsAt: string | null; maxRedemptions: number | null; redemptions: number; createdAt: string; updatedAt: string; deletedAt: string | null };
   FulfillmentResource: { id: string; orderId: string; kind: "ship" | "pickup" | "digital" | "gift_card" | "service" | (string & {}); status: "active" | "voided" | (string & {}); shipmentId: string | null; locationId: string | null; currency: string; cashCollectedMinor: number | null; lines: Array<{ id: string; orderItemId: string; quantity: number }>; createdAt: string; voidedAt: string | null };
   GiftCardResource: { id: string; last4: string; status: "active" | "disabled" | (string & {}); currency: string; initialAmountMinor: number; balanceMinor: number; source: "purchase" | "manual" | "refund" | (string & {}); sourceOrderId: string | null; customerId: string | null; recipient: { name: string | null; email: string | null; phone: string | null }; message: string | null; note: string | null; expiresAt: string | null; expired: boolean; revision: number; createdAt: string; updatedAt: string };
@@ -318,7 +318,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/discounts */
   "discounts.create": {
-    input: { body: { name: string; title?: string | null; method: "automatic" | "code"; priority?: number; conflictPolicy?: "best"; combinesWith?: { product: boolean; order: boolean; shipping: boolean }; startsAt?: string | null; endsAt?: string | null; timeZone?: string; maxRedemptions?: number | null; maxRedemptionsPerCustomer?: number | null; maxDiscountSpendMinor?: number | null; budgetCurrency?: string | null; codes?: Array<{ code: string; isActive?: boolean }>; conditions?: Array<({ kind: "minimum_merchandise_subtotal"; config: { amountMinor: number; currency: string; productIds?: Array<string>; collectionIds?: Array<string>; shippingOnly?: boolean } }) | ({ kind: "minimum_item_quantity"; config: { quantity: number; productIds?: Array<string>; collectionIds?: Array<string> } })>; effects: Array<({ target: "line" | "order" | "shipping"; allocation: "across" | "once"; kind: "percentage_off"; config: { basisPoints: number; productIds?: Array<string>; collectionIds?: Array<string>; buy?: { quantity?: number; amountMinor?: number; currency?: string; productIds?: Array<string>; collectionIds?: Array<string> }; getQuantity?: number; maxUsesPerOrder?: number } }) | ({ target: "line" | "order" | "shipping"; allocation: "across" | "once"; kind: "fixed_amount_off"; config: { amountMinor: number; currency: string; productIds?: Array<string>; collectionIds?: Array<string>; eachItem?: boolean } }) | ({ kind: "free"; target: "shipping"; allocation: "once"; config: { maxRateMinor?: number; excludedProfileIds?: Array<string> } })>; customerSegmentIds?: Array<string> }; idempotencyKey?: string };
+    input: { body: { name: string; title?: string | null; method: "automatic" | "code"; priority?: number; conflictPolicy?: "best"; combinesWith?: { product: boolean; order: boolean; shipping: boolean }; timeZone?: string; codes?: Array<{ code: string; isActive?: boolean }>; effects: Array<({ target: "line" | "order" | "shipping"; allocation: "across" | "once"; kind: "percentage_off"; config: { basisPoints: number; productIds?: Array<string>; collectionIds?: Array<string>; buy?: { quantity?: number; amountMinor?: number; currency?: string; productIds?: Array<string>; collectionIds?: Array<string> }; getQuantity?: number; maxUsesPerOrder?: number } }) | ({ target: "line" | "order" | "shipping"; allocation: "across" | "once"; kind: "fixed_amount_off"; config: { amountMinor: number; currency: string; productIds?: Array<string>; collectionIds?: Array<string>; eachItem?: boolean } }) | ({ kind: "free"; target: "shipping"; allocation: "once"; config: { maxRateMinor?: number; excludedProfileIds?: Array<string> } })>; customerSegmentIds: ("all") | (Array<string>); startsAt?: string | null; endsAt?: string | null; maxRedemptions?: number | null; maxRedemptionsPerCustomer?: number | null; maxDiscountSpendMinor?: number | null; budgetCurrency?: string | null; conditions?: Array<({ kind: "minimum_merchandise_subtotal"; config: { amountMinor: number; currency: string; productIds?: Array<string>; collectionIds?: Array<string>; shippingOnly?: boolean } }) | ({ kind: "minimum_item_quantity"; config: { quantity: number; productIds?: Array<string>; collectionIds?: Array<string> } })> }; idempotencyKey?: string };
     data: { discount: StableSchemas["DiscountResource"] };
   };
   /** GET /api/v1/admin/discounts/{id} */
@@ -333,7 +333,7 @@ export interface StableOperations {
   };
   /** PUT /api/v1/admin/discounts/{id} */
   "discounts.update": {
-    input: { path: { id: string }; body: { expectedRevision: number; name: string; title?: string | null; method: "automatic" | "code"; priority?: number; conflictPolicy?: "best"; combinesWith?: { product: boolean; order: boolean; shipping: boolean }; startsAt?: string | null; endsAt?: string | null; timeZone?: string; maxRedemptions?: number | null; maxRedemptionsPerCustomer?: number | null; maxDiscountSpendMinor?: number | null; budgetCurrency?: string | null; codes?: Array<{ code: string; isActive?: boolean }>; conditions?: Array<({ kind: "minimum_merchandise_subtotal"; config: { amountMinor: number; currency: string; productIds?: Array<string>; collectionIds?: Array<string>; shippingOnly?: boolean } }) | ({ kind: "minimum_item_quantity"; config: { quantity: number; productIds?: Array<string>; collectionIds?: Array<string> } })>; effects: Array<({ target: "line" | "order" | "shipping"; allocation: "across" | "once"; kind: "percentage_off"; config: { basisPoints: number; productIds?: Array<string>; collectionIds?: Array<string>; buy?: { quantity?: number; amountMinor?: number; currency?: string; productIds?: Array<string>; collectionIds?: Array<string> }; getQuantity?: number; maxUsesPerOrder?: number } }) | ({ target: "line" | "order" | "shipping"; allocation: "across" | "once"; kind: "fixed_amount_off"; config: { amountMinor: number; currency: string; productIds?: Array<string>; collectionIds?: Array<string>; eachItem?: boolean } }) | ({ kind: "free"; target: "shipping"; allocation: "once"; config: { maxRateMinor?: number; excludedProfileIds?: Array<string> } })>; customerSegmentIds?: Array<string> }; idempotencyKey?: string };
+    input: { path: { id: string }; body: { expectedRevision: number; name: string; title?: string | null; method: "automatic" | "code"; priority?: number; conflictPolicy?: "best"; combinesWith?: { product: boolean; order: boolean; shipping: boolean }; timeZone?: string; codes?: Array<{ code: string; isActive?: boolean }>; effects: Array<({ target: "line" | "order" | "shipping"; allocation: "across" | "once"; kind: "percentage_off"; config: { basisPoints: number; productIds?: Array<string>; collectionIds?: Array<string>; buy?: { quantity?: number; amountMinor?: number; currency?: string; productIds?: Array<string>; collectionIds?: Array<string> }; getQuantity?: number; maxUsesPerOrder?: number } }) | ({ target: "line" | "order" | "shipping"; allocation: "across" | "once"; kind: "fixed_amount_off"; config: { amountMinor: number; currency: string; productIds?: Array<string>; collectionIds?: Array<string>; eachItem?: boolean } }) | ({ kind: "free"; target: "shipping"; allocation: "once"; config: { maxRateMinor?: number; excludedProfileIds?: Array<string> } })>; customerSegmentIds: ("all") | (Array<string>); startsAt: string | null; endsAt: string | null; maxRedemptions: number | null; maxRedemptionsPerCustomer: number | null; maxDiscountSpendMinor: number | null; budgetCurrency: string | null; conditions: Array<({ kind: "minimum_merchandise_subtotal"; config: { amountMinor: number; currency: string; productIds?: Array<string>; collectionIds?: Array<string>; shippingOnly?: boolean } }) | ({ kind: "minimum_item_quantity"; config: { quantity: number; productIds?: Array<string>; collectionIds?: Array<string> } })> }; idempotencyKey?: string };
     data: { discount: StableSchemas["DiscountResource"] };
   };
   /** POST /api/v1/admin/inventory/{variantId}/adjust */
@@ -343,7 +343,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/inventory/stock-set */
   "inventory.set_stock": {
-    input: { body: { variantId: string; newStock: number; reason?: string; locationId?: string; expectedStockVersion?: number }; idempotencyKey: string };
+    input: { body: { variantId: string; newStock: number; reason?: string; locationId?: string; expectedStockVersion?: number; expectedOnHand?: number }; idempotencyKey: string };
     data: { variantId: string; previousStock: number; newStock: number; delta: number; locationId?: string; locationPreviousStock?: number; locationNewStock?: number; variant: StableSchemas["VariantResource"] };
   };
   /** GET /api/v1/admin/settings/languages */
@@ -394,7 +394,7 @@ export interface StableOperations {
   /** GET /api/v1/admin/orders/{id}/timeline */
   "order_timeline.list": {
     input: { path: { id: string }; query?: { cursor?: string; limit?: number } };
-    data: { events: Array<{ id: string; kind: "placed" | "comment" | "status_changed" | "details_edited" | "items_edited" | "shipment_created" | "cod_collected" | "cod_failed" | "cod_returned" | "payment_recorded" | "refund_recorded" | "refund_kept" | "return_created" | "return_approved" | "return_received" | "parcel_returned" | "request_submitted" | "request_resolved" | "archived" | "unarchived" | "invoice_issued" | "fulfillment_location_changed" | "prices_set" | "pos_sale" | "app_event" | "stock_held" | "late_payment" | "payment_dispute" | "delivery_message" | "terms_accepted" | "courier_report" | (string & {}); body: string | null; data: Record<string, unknown> | null; actorName: string | null; actorId: string | null; own: boolean; createdAt: string }>; nextCursor: string | null };
+    data: { events: Array<{ id: string; kind: "placed" | "comment" | "status_changed" | "details_edited" | "items_edited" | "shipment_created" | "cod_started" | "cod_collected" | "cod_failed" | "cod_returned" | "payment_recorded" | "refund_recorded" | "refund_kept" | "return_created" | "return_approved" | "return_received" | "parcel_returned" | "request_submitted" | "request_resolved" | "archived" | "unarchived" | "invoice_issued" | "fulfillment_location_changed" | "prices_set" | "pos_sale" | "app_event" | "stock_held" | "late_payment" | "payment_dispute" | "delivery_message" | "terms_accepted" | "courier_report" | (string & {}); body: string | null; data: Record<string, unknown> | null; actorName: string | null; actorId: string | null; own: boolean; createdAt: string }>; nextCursor: string | null };
   };
   /** PUT /api/v1/admin/orders/{id}/status */
   "orders.set_status": {
@@ -618,7 +618,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/customers/bulk-tag */
   "customers.bulk_tag": {
-    input: { body: { customerIds?: Array<string>; filter?: { tag?: string; minOrders?: number; maxOrders?: number }; add?: Array<string>; remove?: Array<string>; dryRun?: boolean }; idempotencyKey?: string };
+    input: { body: { customerIds?: Array<string>; filter?: { tag?: string; minOrders?: number; maxOrders?: number }; add?: Array<string>; remove?: Array<string>; dryRun?: boolean; continueRunId?: string }; idempotencyKey?: string };
     data: { run: StableSchemas["BulkRun"] };
   };
   /** GET /api/v1/admin/resources/customers/{id} */
@@ -668,7 +668,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/orders/{id}/fulfillments */
   "fulfillments.create": {
-    input: { path: { id: string }; body: { kind: "ship" | "pickup" | "service"; lines?: Array<{ orderItemId: string; quantity: number }>; tracking?: { courierName?: string; trackingId?: string; trackingUrl?: string; note?: string; amountMinor?: number }; cashReceivedMinor?: number }; idempotencyKey?: string };
+    input: { path: { id: string }; body: { kind: "ship" | "pickup" | "service"; lines: ("all") | (Array<{ orderItemId: string; quantity: number }>); tracking?: { courierName?: string; trackingId?: string; trackingUrl?: string; note?: string; amountMinor?: number }; cashReceivedMinor?: number }; idempotencyKey?: string };
     data: { fulfillment: StableSchemas["FulfillmentResource"]; order: StableSchemas["OrderResource"] };
   };
   /** GET /api/v1/admin/resources/orders/{id}/fulfillments */
@@ -853,7 +853,7 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/orders/{id}/payments/charge */
   "payments.charge": {
-    input: { path: { id: string }; body: { paymentMethodId: string; amountMinor?: number; capture?: "automatic" | "manual"; expectedRevision?: number }; idempotencyKey: string };
+    input: { path: { id: string }; body: { paymentMethodId: string; amountMinor: ("balance") | (number); capture?: "automatic" | "manual"; expectedRevision?: number }; idempotencyKey: string };
     data: { outcome: "succeeded" | "authorized" | "pending" | "voided" | (string & {}); orderId: string; providerId: string; amountMinor: number; currency: string; payment: (StableSchemas["PaymentResource"]) & (unknown); replayed: boolean };
   };
   /** POST /api/v1/admin/resources/orders/{id}/payments */
@@ -953,12 +953,12 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/products/bulk-publish */
   "products.bulk_publish": {
-    input: { body: { productIds?: Array<string>; filter?: { search?: string; category?: string; status?: "active" | "draft"; salesChannel?: string }; channelIds: Array<string>; action: "publish" | "unpublish"; dryRun?: boolean }; idempotencyKey?: string };
+    input: { body: { productIds?: Array<string>; filter?: { search?: string; category?: string; status?: "active" | "draft"; salesChannel?: string }; channelIds: Array<string>; action: "publish" | "unpublish"; dryRun?: boolean; continueRunId?: string }; idempotencyKey?: string };
     data: { run: StableSchemas["BulkRun"] };
   };
   /** POST /api/v1/admin/resources/products/bulk-set-status */
   "products.bulk_set_status": {
-    input: { body: { products?: Array<{ id: string; expectedRevision?: number }>; filter?: { search?: string; category?: string; status?: "active" | "draft"; salesChannel?: string }; status: "active" | "draft"; dryRun?: boolean }; idempotencyKey?: string };
+    input: { body: { products?: Array<{ id: string; expectedRevision?: number }>; filter?: { search?: string; category?: string; status?: "active" | "draft"; salesChannel?: string }; status: "active" | "draft"; dryRun?: boolean; continueRunId?: string }; idempotencyKey?: string };
     data: { run: StableSchemas["BulkRun"] };
   };
   /** POST /api/v1/admin/resources/products */
@@ -1353,12 +1353,12 @@ export interface StableOperations {
   };
   /** POST /api/v1/admin/resources/variants/bulk-set-prices */
   "variants.bulk_set_prices": {
-    input: { body: { variants?: Array<{ id: string; expectedPriceMinor?: number }>; filter?: { search?: string; category?: string; status?: "active" | "draft"; salesChannel?: string }; change: ({ mode: "set"; amountMinor: number }) | ({ mode: "percent"; percent: number }) | ({ mode: "amount"; amountMinor: number }); dryRun?: boolean }; idempotencyKey?: string };
+    input: { body: { variants?: Array<{ id: string; expectedPriceMinor?: number }>; filter?: { search?: string; category?: string; status?: "active" | "draft"; salesChannel?: string }; change: ({ mode: "set"; amountMinor: number }) | ({ mode: "percent"; percent: number }) | ({ mode: "amount"; amountMinor: number }); dryRun?: boolean; continueRunId?: string }; idempotencyKey?: string };
     data: { run: StableSchemas["BulkRun"] };
   };
   /** POST /api/v1/admin/resources/variants/bulk-set-stock */
   "variants.bulk_set_stock": {
-    input: { body: { locationId?: string; items: Array<{ variantId: string; quantity: number; expectedStockVersion?: number }>; reason?: string; dryRun?: boolean }; idempotencyKey?: string };
+    input: { body: { locationId?: string; items: Array<{ variantId: string; quantity: number; expectedStockVersion?: number }>; reason?: string; dryRun?: boolean; continueRunId?: string }; idempotencyKey?: string };
     data: { run: StableSchemas["BulkRun"] };
   };
   /** POST /api/v1/admin/resources/products/{id}/variants */

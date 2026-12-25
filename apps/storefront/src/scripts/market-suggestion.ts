@@ -1,5 +1,5 @@
-// The geo suggestion banner (components/markets/MarketSuggestion.astro). It
-// runs after load and changes nothing until the private endpoint answers.
+// The geo suggestion banner (components/markets/MarketSuggestion.astro, which
+// loads this after the page). It changes nothing until the private endpoint answers.
 // A buyer who chose a market (the `localization` cookie) or dismissed the
 // banner for this market is never asked.
 import { MARKET_SELECTION_COOKIE } from "@scalius/shared/markets";
@@ -52,7 +52,5 @@ export function initMarketSuggestion(): void {
     });
     banner.hidden = false;
   };
-  const start = () => void run().catch(() => undefined);
-  if (document.readyState === "complete") start();
-  else addEventListener("load", start, { once: true });
+  void run().catch(() => undefined);
 }
