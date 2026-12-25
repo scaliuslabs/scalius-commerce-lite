@@ -19,7 +19,7 @@ A store starts on Cloudflare D1, which costs almost nothing. When it outgrows D1
 
 **What it does.** It looks at both sides while the shop sells. It closes the shop, and D1 itself then refuses every write. It copies everything, builds the indexes and the planner's statistics, reads every row back and compares all tables. It compares the orders, payments, items in stock and customers with D1's. It points the API at PostgreSQL while the shop is still closed, sees it ready, and opens the shop.
 
-**Nothing can be lost.** Until the shop opens on PostgreSQL, every failure opens it on D1 as before. After that there is no way back, because D1 lacks the new orders. D1 stays closed and complete: keep it as long as you may want to look something up.
+**What can go wrong.** Until the shop opens on PostgreSQL, every failure opens it on D1 as before. After that there is no way back, because D1 lacks the new orders. D1 stays closed and complete: keep it as long as you may want to look something up. One thing depends on others: a payment gateway's notice that arrives while the shop is closed is refused, and the gateway must send it again. Afterwards look at the online payments of those minutes that still wait.
 
 ### When it stops
 
