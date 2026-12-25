@@ -25,7 +25,7 @@ const cash = takesCash(storeMethods(checkoutConfig));
 
 <form method="post" action={serverPagePath("/pay/start-over")} class:list={["no-print", className]} data-start-over hidden>
   <input type="hidden" name="orderId" value={orderId} />
-  <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-background px-5 py-2 text-sm font-medium text-foreground hover:bg-muted">{words.startOver}</button>
+  <button type="submit" data-control="action" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-background px-5 py-2 text-sm font-medium text-foreground hover:bg-muted">{words.startOver}</button>
   <p class="mt-2 text-sm text-muted-foreground">{cash ? words.startOverHelpCash : words.startOverHelp}</p>
 </form>
 

@@ -24722,7 +24722,8 @@
         "enum": [
          "pending",
          "partial",
-         "complete"
+         "complete",
+         "refunded"
         ]
        },
        {
@@ -24739,7 +24740,8 @@
         "enum": [
          "pending",
          "partial",
-         "complete"
+         "complete",
+         "refunded"
         ]
        },
        {

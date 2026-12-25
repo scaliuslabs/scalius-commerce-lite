@@ -38717,7 +38717,8 @@
      "enum": [
       "pending",
       "partial",
-      "complete"
+      "complete",
+      "refunded"
      ]
     },
     "channel": {
