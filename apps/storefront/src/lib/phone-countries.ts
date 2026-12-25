@@ -6,9 +6,10 @@
 // request's layout payload; browser code reads the `data-phone-countries`
 // Layout.astro writes on <html> ("DE+49 FR+33") for every page whose bare
 // numbers the API would not read the same way by itself.
-import { baseLanguage } from "@scalius/shared/locale-format";
 import { getRuntimePhoneCountries } from "./api/runtime";
+import { countryName } from "./country-name";
 import { storeRegion } from "./store-time-zone";
+import { storefrontLanguage } from "./storefront-language";
 
 export interface PhoneCountryChoice {
   country: string;
@@ -53,14 +54,10 @@ const WORDS = {
 } as const;
 
 export function phoneCountryWords(language: string): { label: string; missing: string } {
-  return WORDS[baseLanguage(language) === "bn" ? "bn" : "en"];
+  return WORDS[storefrontLanguage(language)];
 }
 
-/** "+33 France": the code first, so a closed choice always shows it. */
+/** "+33 France": the code first, so a closed choice always shows it; the name in the language of the words beside it. */
 export function phoneCountryOption({ country, code }: PhoneCountryChoice, language: string): string {
-  try {
-    return `${code} ${new Intl.DisplayNames([language, "en"], { type: "region" }).of(country) ?? country}`;
-  } catch {
-    return `${code} ${country}`;
-  }
+  return `${code} ${countryName(country, storefrontLanguage(language))}`;
 }
