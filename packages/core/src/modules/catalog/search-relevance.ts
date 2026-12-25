@@ -1,9 +1,13 @@
 import type { Database } from "@scalius/database/client";
-import { categories, products } from "@scalius/database/schema";
-import { and, eq, or, sql, type SQL } from "drizzle-orm";
+import { categories, products, productVariants } from "@scalius/database/schema";
+import { and, eq, isNull, min, or, sql, type SQL } from "drizzle-orm";
 
 import { publicCategoryConditions } from "../categories";
 import { searchMatch, searchRank } from "../../search";
+import { deps } from "./declare-deps";
+
+/** The most products a SKU search lists: one page of a parts list. */
+const SKU_SEARCH_LIMIT = 50;
 
 const MAX_CATEGORY_SLUG_SEARCH_LENGTH = 160;
 
@@ -63,4 +67,26 @@ export function productSearchRelevanceOrder(db: Database, query: string): SQL[] 
  */
 export function productSearchRank(db: Database, query: string) {
   return searchRank(db, "products", query, { alias: "search_rank", weights: [10, 1] });
+}
+
+/**
+ * The products with a live SKU the query names ("EW-1842", or its start), in
+ * SKU order: a buyer reads the code off a box, an advert or an old invoice.
+ * Callers run it only after the words found nothing, and only a query that
+ * looks like a code reads it (a digit, or a mark joining two parts): the
+ * answer then depends on every SKU of the store.
+ */
+export async function productIdsBySku(db: Database, query: string): Promise<string[]> {
+  if (!/\p{Nd}|[\p{L}\p{N}][-_./][\p{L}\p{N}]/u.test(query)) return [];
+  const match = searchMatch(db, "product_variants", query);
+  if (!match) return [];
+  deps.table("product_variants");
+  const rows = await db
+    .select({ id: productVariants.productId })
+    .from(productVariants)
+    .where(and(match, isNull(productVariants.deletedAt)))
+    .groupBy(productVariants.productId)
+    .orderBy(min(productVariants.sku), productVariants.productId)
+    .limit(SKU_SEARCH_LIMIT);
+  return rows.map((row) => row.id);
 }

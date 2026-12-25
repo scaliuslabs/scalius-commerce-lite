@@ -97,7 +97,7 @@ const shellState = inbox.ok ? "ok" : inbox.reason === "signed_out" ? "signed_out
             ) : (
               <p class="text-sm text-muted-foreground">
                 {copy.startNeedsVerification}{" "}
-                <a href="/account" data-astro-prefetch="false" class="font-medium text-primary hover:underline">{copy.startNeedsVerificationLink}</a>
+                <a href="/account" class="font-medium text-primary hover:underline">{copy.startNeedsVerificationLink}</a>
               </p>
             )}
           </div>
@@ -107,10 +107,10 @@ const shellState = inbox.ok ? "ok" : inbox.reason === "signed_out" ? "signed_out
           <div hidden={items.length > 0} data-buyer-inbox-empty class={ui.empty}>
             <h2 class={ui.emptyTitle}>{copy.noMessages}</h2>
             <p class={ui.emptyBody}>{copy.inboxEmpty}</p>
-            <a href="/account" data-astro-prefetch="false" class={`${ui.secondaryButton} mt-6`}>{accountCopy().shell.goToOrders}</a>
+            <a href="/account" class={`${ui.secondaryButton} mt-6`}>{accountCopy().shell.goToOrders}</a>
           </div>
           <div class="text-center">
-            <a hidden={!olderHref} data-buyer-inbox-older href={olderHref ?? "/account/inbox"} data-astro-prefetch="false" class="inline-flex min-h-11 items-center rounded-lg border border-border px-6 text-sm font-medium text-foreground hover:bg-muted">{copy.olderConversations}</a>
+            <a hidden={!olderHref} data-buyer-inbox-older href={olderHref ?? "/account/inbox"} class="inline-flex min-h-11 items-center rounded-lg border border-border px-6 text-sm font-medium text-foreground hover:bg-muted">{copy.olderConversations}</a>
           </div>
       </div>
     )}

@@ -125,7 +125,12 @@ const searchRoute = createRoute({
         categoryId: z.string().nullable(),
         categoryName: z.string().nullable(),
       })),
-      pages: z.array(z.object({ id: z.string(), title: z.string(), slug: z.string() })),
+      pages: z.array(z.object({
+        id: z.string(),
+        title: z.string(),
+        slug: z.string(),
+        contentType: z.enum(["page", "article"]).openapi({ description: "An article's address is /blog/<slug>, a page's /<slug>." }),
+      })),
       categories: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
       query: z.string(),
       correctedQuery: z.string().nullable().openapi({

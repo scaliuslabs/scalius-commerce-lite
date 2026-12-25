@@ -948,7 +948,8 @@ app.openapi(createProductRoute, async (c) => {
 
     let result: { id: string; aggregateRevision: number };
     try {
-        result = await createProduct(db, data, { ...(id ? { id } : {}), ...(media ? { media } : {}) });
+        const { id: productId, aggregateRevision } = await createProduct(db, data, { ...(id ? { id } : {}), ...(media ? { media } : {}) });
+        result = { id: productId, aggregateRevision };
     } catch (error) {
         const { isWorkerLimitError } = await import("@scalius/core/modules/store-transfer");
         // The create's batch is one statement: a create stopped by the Worker's limits wrote nothing.

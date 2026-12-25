@@ -157,20 +157,12 @@ import {
 import { fetchWithTransientRetry } from "@/lib/transient-fetch";
 import { CART_VALIDATION_TIMEOUT_MS, QUOTE_RETRY_DELAYS_MS } from "../checkout/check-budgets";
 import { currentPresence } from "@/lib/presence-url";
+import { escapeHtml } from "@scalius/shared/html-escape";
 
 /**
  * Escape HTML entities in user-supplied strings to prevent XSS when
  * interpolating into innerHTML templates.
  */
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
 // Pixel mappers load on first use, off the checkout's critical path.
 
 // cart.astro always serializes the fully resolved active checkout language

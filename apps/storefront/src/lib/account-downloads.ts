@@ -507,7 +507,7 @@ function hiddenFields(context: DeliveryMarkupContext, fields: Record<string, str
 function reasonMarkup(state: DownloadFileState, context: DeliveryMarkupContext): string {
   if (state === "available") return "";
   if (state === "limit") {
-    return `<p class="text-sm text-foreground">${escapeHtml(downloadCopy().usedUp)} <a href="${escapeHtml(context.askHref)}" data-astro-prefetch="false" class="font-medium text-primary hover:underline">${escapeHtml(downloadCopy().askForMore)}</a></p>`;
+    return `<p class="text-sm text-foreground">${escapeHtml(downloadCopy().usedUp)} <a href="${escapeHtml(context.askHref)}" class="font-medium text-primary hover:underline">${escapeHtml(downloadCopy().askForMore)}</a></p>`;
   }
   const copy = downloadCopy();
   const text = state === "revoked" ? copy.revoked : state === "expired" ? copy.expired : copy.notAvailable;
@@ -577,7 +577,7 @@ export function renderDownloadLines(lines: readonly BuyerDigitalLine[], options:
     };
     const delivered = formatAccountDate(line.deliveredAt, { time: false });
     const meta = [
-      `<a href="${escapeHtml(orderHref)}" data-astro-prefetch="false" class="font-medium text-primary hover:underline">${escapeHtml(fillCopy(downloadCopy().order, { number: pageOrderNumber(line.orderNumber, line.orderId) }))}</a>`,
+      `<a href="${escapeHtml(orderHref)}" class="font-medium text-primary hover:underline">${escapeHtml(fillCopy(downloadCopy().order, { number: pageOrderNumber(line.orderNumber, line.orderId) }))}</a>`,
       delivered ? escapeHtml(fillCopy(downloadCopy().deliveredOn, { date: delivered })) : "",
     ].filter(Boolean).join(" · ");
     return `<li data-part="card" class="rounded-xl border border-border bg-card p-5">

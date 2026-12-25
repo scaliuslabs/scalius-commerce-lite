@@ -14,7 +14,7 @@
  * The store's own analytics snippets are not here: their hashes come from the
  * saved settings, per request (lib/analytics-csp.ts).
  */
-import { cspHashSource } from "@scalius/shared/http-security";
+import { cspHashSource, htmlScriptBlocks } from "@scalius/shared/http-security";
 import { CONSENT_REGIMES } from "@scalius/shared/tracking-consent";
 // Astro renders these from its own @astrojs/runtime; inline-script-policy.test.ts
 // proves the storefront's copy is the same file.
@@ -92,10 +92,31 @@ export function storefrontInlineScripts(development = import.meta.env.DEV): stri
   ].filter(Boolean);
 }
 
-let hashes: Promise<string[]> | null = null;
+let hashes: Promise<ReadonlyMap<string, string>> | null = null;
 
-/** The hash sources of every listed inline script, computed once per isolate. */
-export function storefrontInlineScriptHashes(): Promise<string[]> {
-  hashes ??= Promise.all(storefrontInlineScripts().map(cspHashSource)).then((sources) => [...new Set(sources)]);
+/** Every listed inline script by its hash source, computed once per isolate. */
+function scriptsByHash(): Promise<ReadonlyMap<string, string>> {
+  hashes ??= Promise.all(storefrontInlineScripts().map(async (code) => [await cspHashSource(code), code] as const)).then((entries) => new Map(entries));
   return hashes;
+}
+
+/** The hash sources of every listed inline script. */
+export async function storefrontInlineScriptHashes(): Promise<string[]> {
+  return [...(await scriptsByHash()).keys()];
+}
+
+/**
+ * A finished page's policy without the hashes of the storefront's own scripts
+ * the page does not hold: it allows exactly what the page runs, about 1.7 KB
+ * smaller on every answer from the page cache (a live page holds 8 to 14 of
+ * the 42). Every other source stays, the store's saved scripts included (one
+ * waiting for consent runs later). Nothing adds one of the storefront's own
+ * scripts to a page after it is written.
+ */
+export async function policyOfWrittenPage(policy: string, html: string): Promise<string> {
+  const scripts = await scriptsByHash();
+  // One pass over the page's scripts, not a search of the page per listed script.
+  const held = new Set(htmlScriptBlocks(html).map((block) => block.body));
+  const unused = (source: string) => scripts.has(source) && !held.has(scripts.get(source)!);
+  return policy.split("; ").map((directive) => directive.split(" ").filter((source) => !unused(source)).join(" ")).join("; ");
 }

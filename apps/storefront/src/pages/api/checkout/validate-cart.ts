@@ -11,10 +11,7 @@ import { isMarketSubfolder } from "@scalius/shared/markets";
 import { CART_REQUEST_MAX_BYTES, payloadTooLargeResponse, readBoundedJson } from "@/lib/bounded-body";
 import { withRateLimitWait } from "@/lib/rate-limited";
 import { CART_LINE_INPUT_LIMITS } from "@scalius/shared/line-identity";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+import { isRecord } from "@/lib/is-record";
 
 function normalizeItem(value: unknown): CartValidationRequestItem | null {
   if (!isRecord(value)) return null;

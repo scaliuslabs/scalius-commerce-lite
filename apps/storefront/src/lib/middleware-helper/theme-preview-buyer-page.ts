@@ -15,13 +15,10 @@ import { readThemePreviewCookie } from "@/lib/theme-preview-cookie";
 import { themePreviewCopy } from "@/lib/theme-preview-copy";
 import { isBuyerOwnPagePath } from "@/lib/theme-preview-route";
 import { themeEditorOrigin } from "@scalius/shared/theme-editor-bridge";
+import { escapeHtml } from "@scalius/shared/html-escape";
 
 /** Fetch destinations of a page navigation; a script's fetch of an endpoint is never answered here. */
 const NAVIGATION_DESTINATIONS = new Set(["document", "iframe", "frame"]);
-
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
 
 /**
  * The notice for a buyer's page requested under a live preview, or null to

@@ -3,8 +3,7 @@ import { buyerApiErrorText } from "./buyer-api-errors";
 // page makes (the tab counts, the orders, the profile) and the profile write,
 // all through the storefront's proxy transport with the `cs_tok` session
 // cookie only. Nothing here logs a body, a cookie or a customer field.
-import { resolveBackendTarget } from "@/lib/api/transport";
-import { sessionCookieOf } from "@/lib/account-inbox-server";
+import { READ_TIMEOUT_MS, WRITE_TIMEOUT_MS, buyerProofHeaders, callBuyerApi } from "@/lib/buyer-api";
 import { readAccountSummary, type AccountSummary } from "@/lib/account-tabs";
 import type { BuyerUiBlock } from "@scalius/shared/plugins/buyer-ui";
 import type { OrderPaymentFacts } from "@/lib/private-pages/payment-step";
@@ -23,9 +22,6 @@ import type {
   PhoneVerificationPrompt,
 } from "@/lib/api/customer-auth";
 
-const READ_TIMEOUT_MS = 6_000;
-const WRITE_TIMEOUT_MS = 10_000;
-
 export type AccountRead<T> =
   | { ok: true; data: T }
   | { ok: false; reason: "signed_out" | "unavailable" };
@@ -43,36 +39,26 @@ async function callAccountApi(
   path: string,
   init: { method?: "GET" | "PUT" | "POST" | "DELETE"; body?: unknown } = {},
 ): Promise<ApiAnswer | null> {
-  const session = sessionCookieOf(request);
-  if (!session) return { status: 401, data: null, error: null };
-  const target = resolveBackendTarget(path);
-  if (!target) return null;
-  const headers = new Headers({ Accept: "application/json", Cookie: session });
+  const headers = buyerProofHeaders(request, { kind: "account" });
+  if (!headers) return { status: 401, data: null, error: null };
   if (path === "/api/v1/customer-auth/account-summary") {
     for (const [key, value] of Object.entries(await buyerUiLocaleHeaders())) headers.set(key, value);
   }
-  const connectingIp = request.headers.get("cf-connecting-ip");
-  if (connectingIp) headers.set("cf-connecting-ip", connectingIp);
   if (init.body !== undefined) headers.set("Content-Type", "application/json");
-  try {
-    const response = await target.fetch(target.url, {
-      method: init.method ?? "GET",
-      headers,
-      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-      signal: AbortSignal.timeout(init.method && init.method !== "GET" ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS),
-    });
-    const payload = await response.json().catch(() => null) as {
-      success?: unknown;
-      data?: unknown;
-      error?: { code?: unknown; message?: unknown; details?: { reason?: unknown } } | string | null;
-    } | null;
-    const error = payload?.success === true ? null : buyerApiErrorText(payload, { status: response.status, headers: response.headers });
-    const reason = payload && typeof payload.error === "object" && typeof payload.error?.details?.reason === "string" ? payload.error.details.reason : null;
-    return { status: response.status, data: payload?.success === true ? payload.data : null, error, reason };
-  } catch (error) {
-    console.warn("[account] API call failed:", error instanceof Error ? error.name : "unknown");
-    return null;
-  }
+  const response = await callBuyerApi("account", path, {
+    method: init.method ?? "GET",
+    headers,
+    ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+  }, init.method && init.method !== "GET" ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS);
+  if (!response) return null;
+  const payload = await response.json().catch(() => null) as {
+    success?: unknown;
+    data?: unknown;
+    error?: { code?: unknown; message?: unknown; details?: { reason?: unknown } } | string | null;
+  } | null;
+  const error = payload?.success === true ? null : buyerApiErrorText(payload, { status: response.status, headers: response.headers });
+  const reason = payload && typeof payload.error === "object" && typeof payload.error?.details?.reason === "string" ? payload.error.details.reason : null;
+  return { status: response.status, data: payload?.success === true ? payload.data : null, error, reason };
 }
 
 function failed(answer: ApiAnswer | null): { ok: false; reason: "signed_out" | "unavailable" } {

@@ -136,6 +136,11 @@ const responsePolicyMiddleware = defineMiddleware(async (context, next) => {
     appComponentsRenderOn(storefrontAppPage(url.pathname)) ? readStorefrontExtensions(layout?.appExtensions) : [],
     url.pathname,
   );
+  // The browser fetches the next public page while the buyer reaches for its link, on a phone too
+  // (public/speculation-rules.json says which links). A preview's links belong to the editor.
+  if (response.headers.get("Content-Type")?.toLowerCase().includes("text/html") && (locals as PreviewFramingLocals).themePreviewRender !== true) {
+    response.headers.set("Speculation-Rules", '"/speculation-rules.json"');
+  }
   // Every inline script the page can run is known now, before its body renders:
   // the storefront's own (constant code) and the store's saved scripts (from the
   // layout read). A payment page marked itself in its frontmatter and runs no store script.

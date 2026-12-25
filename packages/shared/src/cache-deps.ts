@@ -1183,6 +1183,7 @@ export type CacheDepSoftTable = never;
 export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   // Derived or machinery.
   products_fts: FTS,
+  product_variants_fts: "FTS index maintained by triggers from product_variants; a reader of it declares t:product_variants, as for the SKUs themselves.",
   product_facet_public_counts: "Derived public facet counts read by plain shop-all facets; canonical facet lf and buyer-state lm dependencies cover them.",
   product_facet_scope_counts: "Derived public facet counts per category and brand (0174), read by plain category, brand and shop-all listings; canonical facet lf, buyer-state lm and review-stat dependencies cover them.",
   recommendation_order_products: "Derived order/product popularity read only by the background recommendation and sales-stats refreshes, which store their results in product_recommendations and product_sales_stats (registered: rec, sold, popular).",

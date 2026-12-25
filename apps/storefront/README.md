@@ -66,7 +66,7 @@ The gateway stores anonymous public pages in the Cache API (`caches.default`) wi
 - A page built from a failed read calls `markRenderUncacheable()`. The middleware then answers `X-Cache-Status: BYPASS_DEGRADED`, and the gateway does not store it.
 - Public HTML carries only a `Link` header with a `preconnect` to the media CDN, and none while media is served on the store origin (`/media/`, `lib/media-proxy.ts`). Never add merchant, product, query-specific or build-versioned URLs to it (Early Hints ignores cache validity).
 - Public product, search and feed data is band-stable: `availabilityBand` is the buyer-visible truth, and `stock` and `reservedStock` are not exact quantities. Never render them as stock counts. Cart and checkout validate quantity against the live API.
-- Speculative prefetch stays on for anonymous public pages. `src/lib/prefetch-policy.ts` is the deny list for private routes and product option URLs. Keep account, buy, cart, checkout, order-success, payment-recovery, track-order and theme-preview links opted out, also inside merchant-authored content.
+- The browser loads the next public page ahead (`public/speculation-rules.json`, named by the `Speculation-Rules` header `src/middleware.ts` sets): on a phone the links near the last touch, on a computer the link under the pointer. It is prefetch only: a prerendered page would run scripts and count as a view nobody made. `src/lib/speculation-rules.test.ts` fails when a private root, `/api` or `/apps` could be loaded ahead. A link that opens a dialog (`data-search-open`), a new tab or a file, or carries `rel="nofollow"`, is left out.
 
 ## Routes (`src/pages/`)
 
@@ -128,7 +128,7 @@ Proxies exist where the browser needs a same-origin cookie, the derived `API_TOK
 
 ## Build
 
-- `scripts/generate-build-id.js` writes `src/config/build-id.ts` (git-ignored). `BUILD_ID` is `commit-<16 chars of the commit SHA>` when the CI provider sets one, else `src-<hash of src/, public/, bundled workspace packages, config and the lockfile>`.
+- `scripts/generate-build-id.js` writes `src/config/build-id.ts` (git-ignored). `BUILD_ID` is `src-<hash of src/, public/, integrations/, bundled workspace packages, config and the lockfile>`, tests left out: it never follows the commit, so a deploy that changes no storefront code leaves every buyer's cached files good.
 - Generated JS and CSS live under `/_astro/<BUILD_ID>/`. Keep that build-scoped path: an Astro entry file name can stay the same when a client module changes, and Cloudflare serves generated assets as immutable.
 - `integrations/build-env-isolation.mjs` keeps `.dev.vars`, `.env*` and `process.env` values out of `dist/`. Only the built-in `import.meta.env` keys (`ASSETS_PREFIX`, `BASE_URL`, `DEV`, `MODE`, `PROD`, `SITE`, `SSR`) are inlined. Never write a bare `import.meta.env` (not even in a comment) or `process.env` in source. `__SCALIUS_DEV_API_ORIGIN__` exists only for `astro dev`.
 - `astro.config.mjs` lists React, React DOM, `react-dom/server` and the JSX runtimes in `resolve.dedupe`. Keep them together: two React copies cause invalid-hook errors in the React components under `astro dev`.
