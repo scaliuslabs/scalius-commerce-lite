@@ -28,6 +28,27 @@ export type RouteConfig = {
  */
 export const ANY_STAFF: PermissionName[] = Object.values(PERMISSIONS);
 
+/** Taking or editing an order. */
+const ORDER_FORM: PermissionName[] = [PERMISSIONS.ORDERS_CREATE, PERMISSIONS.ORDERS_EDIT];
+
+/** The store's delivery methods: their settings page, and the order form, which charges one. */
+export const DELIVERY_METHODS_READ: RoutePermission = { anyOf: [PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW, ...ORDER_FORM] };
+
+/**
+ * The store's delivery places: their settings page, and every form that names
+ * one (an order's or customer's address, a delivery zone, a tax region).
+ */
+export const DELIVERY_PLACES_READ: RoutePermission = {
+  anyOf: [
+    PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW,
+    PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+    PERMISSIONS.TAXES_VIEW,
+    PERMISSIONS.CUSTOMERS_CREATE,
+    PERMISSIONS.CUSTOMERS_EDIT,
+    ...ORDER_FORM,
+  ],
+};
+
 /** Keys are URL patterns (glob-like); values define required permissions per HTTP method. */
 export type RoutePermissionMap = Record<string, RouteConfig>;
 

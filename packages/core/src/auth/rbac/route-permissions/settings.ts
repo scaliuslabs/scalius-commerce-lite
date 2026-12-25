@@ -1,7 +1,7 @@
 // Route permissions for the settings, tax, fraud-checker and cache API.
 import { PERMISSIONS } from "../permissions";
 import { providerPortRouteUnion } from "../provider-permissions";
-import { ANY_STAFF, MARKETS_EDIT, MARKETS_VIEW, TRANSLATION_VIEW, type RoutePermissionMap } from "./shared";
+import { ANY_STAFF, DELIVERY_METHODS_READ, DELIVERY_PLACES_READ, MARKETS_EDIT, MARKETS_VIEW, TRANSLATION_VIEW, type RoutePermissionMap } from "./shared";
 
 /** Reading customer notifications: the store settings, or either notification permission. */
 const NOTIFICATIONS_READ = [
@@ -330,7 +330,7 @@ export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
     POST: { permission: PERMISSIONS.SETTINGS_GENERAL_EDIT },
   },
   "/api/v1/admin/settings/delivery-locations": {
-    GET: { permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_VIEW },
+    GET: DELIVERY_PLACES_READ,
     POST: { permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT },
     DELETE: { permission: PERMISSIONS.SETTINGS_DELIVERY_LOCATIONS_EDIT },
   },
@@ -387,7 +387,7 @@ export const SETTINGS_ROUTE_PERMISSIONS: RoutePermissionMap = {
   },
   // Admin Settings
   "/api/v1/admin/settings/shipping-methods": {
-    GET: { permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW },
+    GET: DELIVERY_METHODS_READ,
     POST: { permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT },
   },
   "/api/v1/admin/settings/shipping-methods/*": {
