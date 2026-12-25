@@ -22,6 +22,7 @@ export * from "./content-blocks";
 export * from "./bundles";
 export * from "./kits";
 export * from "./emi";
+export * from "./digital-deliverable";
 export * from "./digital-stock-rules";
 export * from "./gift-card-rules";
 export * from "./url-redirects";
