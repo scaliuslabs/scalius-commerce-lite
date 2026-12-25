@@ -19,17 +19,17 @@ import { qualifiedColumn } from "../../utils/qualified-column";
 import { receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
 
 /**
- * A hand-over whose units came back, or are coming back, on a return: undone,
- * the same units would be back in the store twice. It was carried, whatever
- * its courier says later, and the rest of it comes back on a return too.
+ * A hand-over with an item of which units came back, or are coming back, on a
+ * return: undone, they could be back in the store twice. No record says which
+ * parcel a returned unit was in, so none that holds the item is undone,
+ * whatever its courier says later; its units come back on a return too.
  */
 export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
-  return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines} INNER JOIN ${orderItems} ON ${qualifiedColumn(orderItems.id)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
-    WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)}
-      AND ${qualifiedColumn(orderItems.fulfilledQuantity)} - ${qualifiedColumn(orderFulfillmentLines.quantity)} < COALESCE((
-        SELECT SUM(CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END)
-        FROM ${orderReturnLines} INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
-        WHERE ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderItems.id)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')), 0))`;
+  return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines}
+    INNER JOIN ${orderReturnLines} ON ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
+    INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
+    WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')
+      AND CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END > 0)`;
 }
 
 /** Units of the `order_items` row that must not be handed over. Correlated to it. */

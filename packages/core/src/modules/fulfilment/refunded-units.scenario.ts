@@ -242,7 +242,8 @@ export async function assertCancelRacesPickup(db: Database, open: (sql: string) 
  * The rule in words, kept apart from the code's own sums:
  *
  * - The buyer paid for the units ordered, less those a refund gave back what they cost.
- * - What they paid for and do not have is still to be sent, or owed in money.
+ * - What they paid for and is neither with them nor with a courier is still to be
+ *   sent, or owed in money. A parcel on its way back is with the courier until it is there.
  * - Money is owed for a unit they sent back, unless a refund was made for it: a
  *   refund is for units already back and owed first.
  * - A refund that gives less than its units cost pays first for those of them
@@ -327,6 +328,8 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
       const some = (most: (line: (typeof now.lines)[string]) => number): Units => Object.fromEntries(Object.entries(now.lines)
         .map(([sku, line]) => [sku, random(Math.max(0, most(line)) + 1)] as const).filter(([, units]) => units > 0));
       const pickSome = (units: Units) => Object.keys(units).length > 0 ? units : null;
+      const parcelsIn = async (state: "pending" | "returning") => (await db.select({ id: deliveryShipments.id }).from(deliveryShipments)
+        .where(and(eq(deliveryShipments.orderId, id), eq(deliveryShipments.status, state))).orderBy(deliveryShipments.id).all()).map((parcel) => parcel.id);
       const moves: Record<string, () => Promise<unknown>> = {
         async refundUnits() {
           const units = pickSome(some((line) => line.quantity - line.refunded));
@@ -381,14 +384,31 @@ export async function assertRefundedUnitsWalk(db: Database, open: (sql: string) 
         },
         /** Asked by staff, said by the courier, or both, whoever is first. */
         async cancelBooking() {
-          const parcels = await db.select({ id: deliveryShipments.id }).from(deliveryShipments)
-            .where(and(eq(deliveryShipments.orderId, id), eq(deliveryShipments.status, "pending"))).orderBy(deliveryShipments.id).all();
+          const parcels = await parcelsIn("pending");
           if (parcels.length === 0 || !["confirmed", "shipped"].includes(now.status)) return "skip";
-          const parcel = parcels[random(parcels.length)]!.id;
+          const parcel = parcels[random(parcels.length)]!;
           const ways = [[cancelBooking], [push], [cancelBooking, push], [push, cancelBooking]][random(4)]!;
           await (ways[0] === push ? push(db, parcel, "cancelled") : cancelBooking(db, id, parcel));
           if (ways[1]) await (ways[1] === push ? push(db, parcel, "cancelled") : cancelBooking(db, id, parcel).catch((error: unknown) => { if (!(error instanceof AppError)) throw error; }));
           return ways.map((way) => way.name).join(", then ");
+        },
+        /** The courier brings a booked parcel back, and may call it cancelled on the way: its units are nowhere to be sent from yet. */
+        async comeBack() {
+          const parcels = await parcelsIn("pending");
+          if (parcels.length === 0 || !["confirmed", "shipped"].includes(now.status)) return "skip";
+          const parcel = parcels[random(parcels.length)]!;
+          await push(db, parcel, "returning");
+          if (random(2)) await push(db, parcel, "cancelled");
+          const { lines, shelf: onShelf } = await readOrder(db, id);
+          expect({ lines, onShelf }, `${id} came back before it did`).toEqual({ lines: now.lines, onShelf: now.shelf });
+          return parcel;
+        },
+        /** One of several is there: the last one brings its whole order back, which is another story. */
+        async arriveBack() {
+          const [parcel] = await parcelsIn("returning");
+          const out = await db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(and(eq(orderFulfillments.orderId, id), eq(orderFulfillments.status, "active"))).all();
+          if (!parcel || out.length < 2 || now.status !== "shipped") return "skip";
+          return await push(db, parcel, "returned") === "applied" ? parcel : "skip";
         },
         deliver: () => markOrderDelivered(db, id),
         async sendBack() {
