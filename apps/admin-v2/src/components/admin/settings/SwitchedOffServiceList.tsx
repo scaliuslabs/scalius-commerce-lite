@@ -12,7 +12,7 @@ import { providerLabel } from "~/i18n/provider-copy";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { appQueryOptions, type AppDetail } from "~/lib/api-query-options/apps";
-import type { SwitchedOffService } from "~/lib/api-query-options/settings-screens";
+import type { SwitchedOffService } from "~/lib/api-query-options/app-providers";
 import { queryKeys } from "~/lib/query-keys";
 import type { SwitchedOffServicesProps } from "./SwitchedOffServices";
 

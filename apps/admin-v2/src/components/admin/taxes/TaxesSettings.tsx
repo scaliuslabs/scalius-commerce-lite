@@ -44,7 +44,7 @@ import {
   type TaxConfigurationPayload,
   type TaxSettingsRecord,
 } from "~/lib/api-query-options/taxes";
-import { appProvidersQuery } from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import { addressCountriesQueryOptions, addressRulesQueryOptions } from "~/lib/api-query-options/address-rules";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { queryKeys } from "~/lib/query-keys";

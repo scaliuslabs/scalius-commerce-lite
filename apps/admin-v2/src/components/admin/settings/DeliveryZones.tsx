@@ -27,10 +27,10 @@ import {
   type DeliveryLocation,
 } from "~/lib/api-query-options/delivery";
 import { parseAmountInput } from "~/lib/money-input";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import {
   ZONES_URL,
   areaCountsQuery,
-  appProvidersQuery,
   deliveryZonesQuery,
   type DeliveryZones,
 } from "~/lib/api-query-options/settings-screens";

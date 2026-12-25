@@ -5,7 +5,7 @@
 // Most stores have none, so the rows' code loads only once there is one.
 import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { switchedOffServicesQuery, type AppProviderKind, type SwitchedOffService } from "~/lib/api-query-options/settings-screens";
+import { switchedOffServicesQuery, type AppProviderKind, type SwitchedOffService } from "~/lib/api-query-options/app-providers";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 
 const SwitchedOffServiceList = lazy(() => import("./SwitchedOffServiceList").then((module) => ({ default: module.SwitchedOffServiceList })));
