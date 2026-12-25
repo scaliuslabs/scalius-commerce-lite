@@ -16,8 +16,7 @@ import { fromMinor } from "@scalius/shared/money";
 import type { AnyBuyerEvent, BuyerLine, BuyerMerchandise, BuyerMoney } from "@scalius/shared/plugins/buyer-events";
 import { onBuyerEvents } from "./buyer-events/bus";
 import { claimOnce } from "./buyer-events/once";
-import type { MetaCapiEventPayload } from "./api/tracking";
-import { sendServerEvent } from "./tracking/meta-capi";
+import { sendServerEvent, type ServerEvent } from "./tracking/meta-capi";
 import { marketingAllowed } from "./tracking/consent";
 import { createMetaEventId } from "./tracking/meta-event-id";
 import { createPurchaseEventId } from "./tracking/meta-purchase-guard";
@@ -75,7 +74,7 @@ const quantityOf = (c: Commerce) => c.items.reduce((total, item) => total + item
 const productIds = (c: Commerce) => [...new Set(c.items.map((item) => item.productId))];
 
 /** Meta Pixel (`eventID`) and its server relay under one id; the server reports a purchase itself, from the order. */
-function meta(name: MetaCapiEventPayload["eventName"] | "Purchase", c: Commerce, eventId: string): void {
+function meta(name: ServerEvent["eventName"] | "Purchase", c: Commerce, eventId: string): void {
   const data = clean({
     content_ids: productIds(c),
     content_type: "product_group" as const,
@@ -89,7 +88,7 @@ function meta(name: MetaCapiEventPayload["eventName"] | "Purchase", c: Commerce,
     search_string: c.query,
   });
   if (marketingAllowed() && typeof window.fbq === "function") window.fbq("track", name, data, { eventID: eventId });
-  if (name !== "Purchase") sendServerEvent({ eventId, eventName: name, customData: data });
+  if (name !== "Purchase") void sendServerEvent({ eventId, eventName: name, customData: data });
 }
 
 /** TikTok's standard events; only a configured pixel hears them (an unrelated `ttq` global never does). */
@@ -115,7 +114,11 @@ function tiktok(name: string, c: Commerce | null, eventId: string): void {
   }
 }
 
-/** GA4/GTM: an e-commerce event (the previous `ecommerce` cleared first), or a plain one. */
+/**
+ * GA4/GTM: an e-commerce event (the previous `ecommerce` cleared first), or a
+ * plain one. Its `value` is the items' price times quantity, as Google defines
+ * it: delivery and tax, which a checkout's total holds, stay out.
+ */
 function ga4(name: string, c: Commerce | null, eventId: string, params: Params = {}): void {
   window.dataLayer = window.dataLayer || [];
   if (!c) {
@@ -134,7 +137,7 @@ function ga4(name: string, c: Commerce | null, eventId: string, params: Params =
   window.dataLayer.push(clean({
     event: name,
     event_id: eventId,
-    ecommerce: { currency: c.currency, value: c.value, items, transaction_id: c.orderId, ...params, event_id: eventId },
+    ecommerce: { currency: c.currency, value: c.value === undefined ? undefined : sum(c.items) ?? c.value, items, transaction_id: c.orderId, ...params, event_id: eventId },
   }));
 }
 
@@ -260,7 +263,7 @@ export function trackLead(data: { source?: string } = {}): void {
   if (marketingAllowed() && typeof window.fbq === "function") window.fbq("track", "Lead", customData ?? {}, { eventID: eventId });
   tiktok("SubmitForm", null, eventId);
   ga4("generate_lead", null, eventId, data.source ? { lead_source: data.source } : {});
-  sendServerEvent({ eventId, eventName: "Lead", customData });
+  void sendServerEvent({ eventId, eventName: "Lead", customData });
 }
 
 /**
@@ -275,7 +278,7 @@ export function trackCompleteRegistration(data: { customerId?: string | null; me
   if (marketingAllowed() && typeof window.fbq === "function") window.fbq("track", "CompleteRegistration", { status: true }, { eventID: eventId });
   tiktok("CompleteRegistration", null, eventId);
   ga4("sign_up", null, eventId, { method: data.method ?? "otp" });
-  sendServerEvent({ eventId, eventName: "CompleteRegistration", ...(customerId ? { userData: { external_id: [customerId] } } : {}) });
+  void sendServerEvent({ eventId, eventName: "CompleteRegistration", ...(customerId ? { customerId } : {}) });
 }
 
 /** Test seam. */
