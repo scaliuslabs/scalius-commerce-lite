@@ -57,7 +57,7 @@ const laterCopy = defineMessages({
     "requests.open": "{count}টি খোলা",
     "requests.review": "দেখুন",
     "requests.note": "টিমের জন্য নোট",
-    "requests.returnHelp": "মেনে নিলে কাস্টমারকে প্রোডাক্ট ফেরত পাঠাতে বলা হবে। হাতে পেলে রিটার্ন অংশে বুঝে নিন। রিফান্ড আলাদা।",
+    "requests.returnHelp": "মেনে নিলে কাস্টমারকে পণ্য ফেরত পাঠাতে বলা হবে। হাতে পেলে রিটার্ন অংশে বুঝে নিন। রিফান্ড আলাদা।",
     "requests.nothingToReturn": "ফেরত দেওয়ার মতো কিছু বাকি নেই। অন্য উত্তর বাছাই করুন।",
     "requests.resolve.under_review": "যাচাই চলছে",
     "requests.resolve.approved": "মেনে নিন",

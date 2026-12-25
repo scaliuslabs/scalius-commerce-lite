@@ -886,7 +886,7 @@ export const customerDetailSchema = z.object({
     phoneProven: z.boolean(),
     emailProven: z.boolean(),
     recovery: z.object({
-      method: z.enum(["phone", "email"]).openapi({ description: "Which of the customer's contacts recovers the account (the phone or the email shown above)." }),
+      method: z.enum(["phone", "email"]).openapi({ description: "Which of the customer's contacts recovers the account." }),
       expiresAt: z.number().int().openapi({ description: "Unix seconds: after it the recovery contact reaches nothing." }),
     }).nullable(),
   }).optional().openapi({ description: "On the customer read (not the history page's header)." }),
@@ -1073,7 +1073,7 @@ export const deliveryShipmentSchema = z.object({
   metadata: z.string().nullable(),
   lastChecked: nullableTimestampSchema,
   shipmentAmount: z.number().nullable(),
-  courierCharge: z.number().nullable().openapi({ description: "What the courier charges the store for this parcel, as it answered the booking." }),
+  courierCharge: z.number().nullable().openapi({ description: "What the courier charges for this parcel, as it answered the booking." }),
   labelUrl: z.string().nullable().openapi({ description: "The courier's printable label." }),
   isFinalShipment: z.boolean().nullable(),
   createdAt: timestampSchema,
