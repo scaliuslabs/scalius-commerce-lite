@@ -49,7 +49,7 @@ import {
 import { readTaxClassifications, setTaxClassifications, type TaxClassificationRecord } from "@scalius/core/modules/product-admin";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
@@ -62,8 +62,6 @@ const app = adminRouter();
 
 const TAG = "App API - Tax";
 const idParam = z.object({ id: z.string().min(1).max(180) });
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
 const deletedEnvelope = successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }));
 const revisionQuery = (record: string) => z.object({
   expectedRevision: z.coerce.number().int().min(1).openapi({ description: `The ${record}'s \`revision\` you read.` }),
@@ -110,7 +108,8 @@ app.openapi(createRoute({
       providerId: providerIdInput.nullable().optional().openapi({ description: "A country's tax provider; null or omitted uses the store-wide one (tax_settings)." }),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The tax region", regionEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The tax region", regionEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -136,7 +135,8 @@ app.openapi(createRoute({
       providerId: providerIdInput.nullable().openapi({ description: "Null uses the store-wide provider." }),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The tax region", regionEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The tax region", regionEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { expectedRevision: revision, providerId } = c.req.valid("json");
@@ -156,7 +156,8 @@ app.openapi(createRoute({
   summary: "Stop collecting tax in a region",
   description: "Deletes the region and its rates (orders keep their own copy); a country takes its regions and theirs along. Refused with 409 while tax is on and a taxable default or shipping class would be left without an active rate.",
   request: { headers: idempotencyKeyHeaderSchema, params: idParam, query: revisionQuery("region") },
-  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteTaxRegion(c.get("db"), id, c.req.valid("query").expectedRevision);
@@ -225,7 +226,7 @@ app.openapi(createRoute({
   summary: "Get one tax rate",
   description: "A rate with its class and revision; tax_regions.get lists a region's rates.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The tax rate", rateEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The tax rate", rateEnvelope) },
 }), async (c) => {
   const db = c.get("db");
   return ok(c, { taxRate: await rateResource(db, await getTaxRate(db, c.req.valid("param").id)) });
@@ -251,7 +252,8 @@ app.openapi(createRoute({
       isActive: rateFields.isActive.default(true),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The tax rate", rateEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The tax rate", rateEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   return created(c, { taxRate: await rateResource(db, await createTaxRate(db, c.req.valid("json"))) });
@@ -282,7 +284,8 @@ app.openapi(createRoute({
       isActive: rateFields.isActive.optional(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The tax rate", rateEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The tax rate", rateEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { expectedRevision: revision, ...edit } = c.req.valid("json");
@@ -301,7 +304,8 @@ app.openapi(createRoute({
   summary: "Delete a tax rate",
   description: "Orders keep their own copy. While tax is on, deleting the last active rate of a taxable default or shipping class is refused with 409.",
   request: { headers: idempotencyKeyHeaderSchema, params: idParam, query: revisionQuery("rate") },
-  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteTaxRate(c.get("db"), id, c.req.valid("query").expectedRevision);
@@ -352,10 +356,7 @@ app.openapi(createRoute({
   summary: "List tax classes, least recently updated first",
   description: "The store's tax classes in (updatedAt, id) order. A product or SKU without a class uses the store's default class (tax_settings); a rate applies to one class.",
   request: { query: z.object(resourcePageQuery) },
-  responses: {
-    200: jsonResponse("A page of tax classes", successEnvelope(z.object({ taxClasses: z.array(TaxClassResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of tax classes", successEnvelope(z.object({ taxClasses: z.array(TaxClassResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -382,7 +383,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Get one tax class",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The tax class", classEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The tax class", classEnvelope) },
 }), async (c) => ok(c, { taxClass: classResource(await getTaxClass(c.get("db"), c.req.valid("param").id)) }));
 
 app.openapi(createRoute({
@@ -403,7 +404,8 @@ app.openapi(createRoute({
       isExempt: classFields.isExempt.default(false),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The tax class", classEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The tax class", classEnvelope) },
+  errors: [409],
 }), async (c) => created(c, { taxClass: classResource(await createTaxClass(c.get("db"), c.req.valid("json"))) }));
 
 app.openapi(createRoute({
@@ -426,7 +428,8 @@ app.openapi(createRoute({
       isExempt: classFields.isExempt.optional(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The tax class", classEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The tax class", classEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const id = c.req.valid("param").id;
@@ -447,7 +450,8 @@ app.openapi(createRoute({
   summary: "Delete an unused tax class",
   description: "Refused with 409 while any rate, product or SKU is in it or the store's settings name it as the default or shipping class: move them first.",
   request: { headers: idempotencyKeyHeaderSchema, params: idParam, query: revisionQuery("class") },
-  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteTaxClass(c.get("db"), id, c.req.valid("query").expectedRevision);
@@ -491,7 +495,6 @@ app.openapi(createRoute({
   }) },
   responses: {
     200: jsonResponse("A page of classifications", successEnvelope(z.object({ taxClassifications: z.array(TaxClassificationResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
   },
 }), async (c) => {
   const query = c.req.valid("query");
@@ -531,6 +534,12 @@ app.openapi(createRoute({
   return ok(c, { taxClassifications: page.items, nextCursor: page.nextCursor });
 });
 
+/** Which SKU an item classes, or null for the product, always said: a SKU's id lost on the way would class every SKU of the product. */
+const classifiedVariantId = z.string({
+  error: (issue) => (issue.input === undefined ? "Say what is classed: a SKU's `variantId`, or null for the product itself." : undefined),
+}).trim().min(1).max(180).nullable()
+  .openapi({ description: "A SKU of the product; null: the product itself, and with it every SKU without a class of its own." });
+
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_classifications.set",
   permission: PERMISSIONS.TAXES_MANAGE,
@@ -546,7 +555,7 @@ app.openapi(createRoute({
     body: jsonBody(z.object({
       items: z.array(z.object({
         productId: z.string().trim().min(1).max(180),
-        variantId: z.string().trim().min(1).max(180).nullable().optional().openapi({ description: "A SKU of the product; omitted or null: the product itself." }),
+        variantId: classifiedVariantId,
         taxClassId: z.string().trim().min(1).max(180).nullable().openapi({ description: "An active class; null: a product uses the store's default class, a SKU its product's." }),
         expectedRevision: z.number().int().min(1).optional().openapi({ description: "The product's `revision` you read; several items of one product all name the one read before this call." }),
       }).strict()).min(1).max(MAX_CLASSIFICATION_TARGETS),
@@ -560,8 +569,8 @@ app.openapi(createRoute({
         error: z.object({ code: z.string().max(64), message: z.string().max(300) }).nullable(),
       })).max(MAX_CLASSIFICATION_TARGETS),
     }))),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const results = await setTaxClassifications(c.get("db"), c.req.valid("json").items);
   return ok(c, {
@@ -611,7 +620,7 @@ app.openapi(createRoute({
   path: "/tax-settings",
   tags: [TAG],
   summary: "Get the store's tax settings",
-  responses: { 200: jsonResponse("The tax settings", settingsEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The tax settings", settingsEnvelope) },
 }), async (c) => ok(c, { taxSettings: settingsResource(await getTaxSettingsDocument(c.get("db"))) }));
 
 app.openapi(createRoute({
@@ -636,7 +645,8 @@ app.openapi(createRoute({
       providerId: providerIdInput.optional(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The tax settings", settingsEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The tax settings", settingsEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { expectedRevision: revision, ...edit } = c.req.valid("json");

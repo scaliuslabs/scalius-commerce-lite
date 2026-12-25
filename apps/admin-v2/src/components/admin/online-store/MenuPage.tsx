@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { PresenceSlot, announceSave, presenceKey } from "~/lib/realtime/store";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -31,9 +31,12 @@ import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { realtimeMergeMessages } from "~/i18n/realtime-merge";
 import { useEditBase } from "~/hooks/use-edit-base";
-import { MenuItemDialog, type MenuItemTarget } from "./MenuItemDialog";
+import type { MenuItemTarget } from "./MenuItemDialog";
 import { MenuTree, type MoveDestination } from "./MenuTree";
 import { actionErrorText, failSave, Field, OnlineStorePage, SectionCard } from "./shared";
+
+// Its form (pickers, the draft and its merge) loads the first time an item is added or edited.
+const MenuItemDialog = lazy(() => import("./MenuItemDialog").then((module) => ({ default: module.MenuItemDialog })));
 
 function MenuEditor({ menuId }: { menuId: string }) {
   const t = useMessages(onlineStoreMessages);
@@ -59,6 +62,8 @@ function MenuEditor({ menuId }: { menuId: string }) {
   const [discarding, setDiscarding] = useState(false);
   const [discardError, setDiscardError] = useState<string>();
   const [dialog, setDialog] = useState<MenuItemTarget | null>(null);
+  const [dialogUsed, setDialogUsed] = useState(false);
+  if (dialog && !dialogUsed) setDialogUsed(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deletingItem, setDeletingItem] = useState<NavigationMenuItemRow | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -251,15 +256,19 @@ function MenuEditor({ menuId }: { menuId: string }) {
         ) : null}
       </div>
 
-      <MenuItemDialog
-        menu={menu}
-        target={dialog}
-        onClose={() => setDialog(null)}
-        onSaved={() => {
-          setDialog(null);
-          void queryClient.invalidateQueries({ queryKey: queryKeys.navigation.menu(menu.id) });
-        }}
-      />
+      {dialogUsed ? (
+        <Suspense fallback={null}>
+          <MenuItemDialog
+            menu={menu}
+            target={dialog}
+            onClose={() => setDialog(null)}
+            onSaved={() => {
+              setDialog(null);
+              void queryClient.invalidateQueries({ queryKey: queryKeys.navigation.menu(menu.id) });
+            }}
+          />
+        </Suspense>
+      ) : null}
       <ConfirmDialog
         open={deletingItem !== null}
         onOpenChange={(open) => !open && setDeletingItem(null)}

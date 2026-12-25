@@ -9,7 +9,8 @@ import { MAX_SKU_STOCK } from "../product-options";
 import type { ImportIssue, UnsupportedSummary } from "./issues";
 import { UnsupportedCollector } from "./issues";
 import type { ProductImportItem } from "./products";
-import { ColumnIndex, parseImportInteger, type CsvTable } from "./values";
+import type { NumberStyle } from "../number-text";
+import { ColumnIndex, importNumberCode, importNumberProblem, parseImportInteger, type CsvTable } from "./values";
 
 export const INVENTORY_IMPORT_BATCH_MAX = 100;
 export const INVENTORY_IMPORT_BATCH_DEFAULT = 50;
@@ -46,8 +47,8 @@ export interface InventoryMappingResult {
   stats: { rows: number; counts: number; failed: number; locations: string[] };
 }
 
-/** Maps our inventory export, Shopify's inventory export or any SKU/quantity sheet. */
-export function mapInventory(table: CsvTable): InventoryMappingResult {
+/** Maps our inventory export, Shopify's inventory export or any SKU/quantity sheet, read as the store writes numbers. */
+export function mapInventory(table: CsvTable, numbers: NumberStyle): InventoryMappingResult {
   const columns = new ColumnIndex(table.headers);
   const issues: ImportIssue[] = [];
   const unsupported = new UnsupportedCollector();
@@ -68,9 +69,9 @@ export function mapInventory(table: CsvTable): InventoryMappingResult {
       continue;
     }
     const rawQuantity = quantityColumn ? columns.get(row.cells, quantityColumn) : "";
-    const quantity = parseImportInteger(rawQuantity);
+    const quantity = parseImportInteger(rawQuantity, numbers);
     if (!quantity.ok || quantity.value === null) {
-      issues.push({ severity: "error", code: "quantity_invalid", message: `Quantity "${rawQuantity}" is not a whole number.`, line: row.line, subject: sku, column: quantityColumn });
+      issues.push({ severity: "error", code: importNumberCode("quantity_invalid", quantity), message: !quantity.ok && quantity.unclear ? importNumberProblem("Quantity", rawQuantity, quantity) : `Quantity "${rawQuantity}" is not a whole number.`, line: row.line, subject: sku, column: quantityColumn });
       failed += 1;
       continue;
     }

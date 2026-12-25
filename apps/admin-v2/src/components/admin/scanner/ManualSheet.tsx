@@ -12,6 +12,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { cn } from "@scalius/shared/utils";
+import { NumberInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { formatNumber, useMessages } from "~/i18n";
@@ -56,7 +57,7 @@ export function ManualSheet({
   const t = useMessages(scannerMessages);
   const [adjustment, setAdjustment] = useState(0);
   const [isAbsolute, setIsAbsolute] = useState(false);
-  const [absoluteValue, setAbsoluteValue] = useState("");
+  const [counted, setCounted] = useState<number | null>(null);
   const [reasonChoice, setReasonChoice] = useState<AdjustmentReason>("Receiving");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +66,7 @@ export function ManualSheet({
   // With several locations the sheet counts the scanner's location; reservations stay the SKU's.
   const onHand = product.locationStock ?? product.stock;
   const newStock = isAbsolute
-    ? Number(absoluteValue) || 0
+    ? counted || 0
     : onHand + adjustment;
 
   const reasons = adjustment < 0 ? DECREASE_REASONS : INCREASE_REASONS;
@@ -77,7 +78,7 @@ export function ManualSheet({
   const canSubmit =
     !isSubmitting &&
     (isAbsolute
-      ? absoluteValue !== "" && !isNaN(Number(absoluteValue))
+      ? Number.isInteger(counted) && counted! >= 0
       : adjustment !== 0);
 
   const handleQuick = useCallback(
@@ -103,7 +104,7 @@ export function ManualSheet({
       const fingerprint = JSON.stringify({
         variantId: product.variantId,
         isAbsolute,
-        adjustment: isAbsolute ? Number(absoluteValue) : adjustment,
+        adjustment: isAbsolute ? counted! : adjustment,
         reason,
       });
       if (operationIntentRef.current?.fingerprint !== fingerprint) {
@@ -114,7 +115,7 @@ export function ManualSheet({
       }
       await onSubmit({
         variantId: product.variantId,
-        adjustment: isAbsolute ? Number(absoluteValue) : adjustment,
+        adjustment: isAbsolute ? counted! : adjustment,
         reason,
         isAbsolute,
         operationKey: operationIntentRef.current.key,
@@ -130,7 +131,7 @@ export function ManualSheet({
     }
     // `t` only formats the fallback error text.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canSubmit, isLargeAdjustment, onHaptic, onSubmit, product, isAbsolute, absoluteValue, adjustment, reason]);
+  }, [canSubmit, isLargeAdjustment, onHaptic, onSubmit, product, isAbsolute, counted, adjustment, reason]);
 
   const available = product.stock - product.reserved;
 
@@ -199,7 +200,7 @@ export function ManualSheet({
               onClick={() => {
                 setIsAbsolute(!isAbsolute);
                 setAdjustment(0);
-                setAbsoluteValue("");
+                setCounted(null);
               }}
               className="flex h-11 items-center gap-2 rounded-full bg-muted px-4 text-body text-muted-foreground active:bg-accent"
             >
@@ -243,22 +244,21 @@ export function ManualSheet({
             </>
           ) : (
             <div className="space-y-2">
-              <input
-                type="number"
-                value={absoluteValue}
-                onChange={(e) => setAbsoluteValue(e.target.value)}
+              <NumberInput
+                integer
+                value={counted}
+                onValueChange={setCounted}
                 placeholder={t("newStock")}
                 aria-label={t("newStock")}
-                inputMode="numeric"
-                min={0}
                 autoFocus
-                className="h-14 w-full rounded-lg border bg-muted px-4 text-center text-body font-medium placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+                // eslint-disable-next-line shadcn/no-restyle -- the one number of the sheet, typed on a phone while counting
+                className="h-14 text-center font-medium"
               />
-              {absoluteValue !== "" ? (
+              {counted !== null ? (
                 <div className="flex items-center justify-center gap-3 rounded-lg bg-muted py-2 text-body">
                   <span className="text-muted-foreground">{formatNumber(onHand)}</span>
                   <span className="text-muted-foreground">→</span>
-                  <span className="font-medium">{formatNumber(Number(absoluteValue) || 0)}</span>
+                  <span className="font-medium">{formatNumber(newStock)}</span>
                 </div>
               ) : null}
             </div>

@@ -236,12 +236,26 @@ function selectFrom<const F extends readonly string[]>(ctx: AnalyticsContext, fi
   return ctx.db.select(selection).from(sql`(${statement}) as q`);
 }
 
-/** The zone of a delivery group's `area|zone|city` key: its area's, else its thana's, else its city's (checkout's order). */
+/**
+ * The zone of a delivery group's address (`factDeliveryKeySql`), by checkout's
+ * rule (`resolveDestinationZoneId`): its area's, else its thana's, else its
+ * city's; else the longest postal prefix, the region, then the whole country.
+ */
 const ADDRESS_ZONE = (() => {
-  const until = (text: string) => `substr(${text}, 1, cast(instr(${text}, '|') - 1 as smallint))`;
-  const after = (text: string) => `substr(${text}, cast(instr(${text}, '|') + 1 as smallint))`;
-  const zoneOf = (place: string) => `(select zl.zone_id from delivery_zone_locations zl where zl.location_id = ${place})`;
-  return sql.raw(`coalesce(${[until("px.key2"), until(after("px.key2")), after(after("px.key2"))].map(zoneOf).join(", ")})`);
+  // The key's four parts, between bars.
+  // PostgreSQL's substr takes an int and refuses a length below zero: a part without its bar ends where the text does.
+  const bar = (text: string) => `cast(instr(${text} || '|', '|') as int)`;
+  const rest = (text: string) => `substr(${text}, ${bar(text)} + 1)`;
+  const head = (text: string) => `substr(${text}, 1, ${bar(text)} - 1)`;
+  const second = rest("px.key2");
+  const third = rest(second);
+  const zoneOf = (place: string) => `(select zl.zone_id from delivery_zone_locations zl where ${head("px.key2")} = 'BD' and zl.location_id = ${place})`;
+  return sql.raw(`coalesce(${[head(second), head(third), rest(third)].map(zoneOf).join(", ")},
+    (select zr.zone_id from delivery_zone_regions zr where zr.country_code = ${head("px.key2")}
+        and case when zr.postal_prefix = '' and zr.admin_area = '' then 1 = 1 when zr.country_code = 'BD' then 1 = 0
+          when zr.postal_prefix <> '' then substr(${head(second)}, 1, cast(length(zr.postal_prefix) as int)) = zr.postal_prefix
+          else upper(zr.admin_area) = upper(${head(third)}) end
+      order by length(zr.postal_prefix) desc, length(zr.admin_area) desc limit 1))`);
 })();
 
 const GROUP_FIELDS = ["pn", "kind", "currency", "k1", "k2", ...ROLLUP_MEASURES, "zone_key", "zone_label", "location_key", "location_label"] as const;

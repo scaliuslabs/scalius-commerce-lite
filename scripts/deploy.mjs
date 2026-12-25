@@ -2135,7 +2135,6 @@ export async function main() {
       console.log(`Source: ${describeDeploySource(source)}`);
     }
     requireAccount();
-    refuseCapacityDrop();
   }
 
   if (args.includes("--check-upgrade")) {
@@ -2187,6 +2186,8 @@ export async function main() {
   // 0. Before anything is built or changed: the upgrade pre-flight. A dry run
   // reads nothing remote; a real deploy refuses here on a diverged database.
   if (guardsRemoteD1) await preflightUpgrade({ readRemote: !dryRun });
+  // After the pre-flight: a store that cannot be upgraded hears that first, not a question about its capacity.
+  if (changesCloudflare) refuseCapacityDrop();
 
   let apiShipped = false;
   try {

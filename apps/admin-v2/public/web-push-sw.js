@@ -50,9 +50,10 @@ self.addEventListener("message", (event) => {
 
 async function ownsPush(payload) {
   const recipient = payload?.recipient;
-  const requires = payload?.requires;
+  // One permission, or any one of a list.
+  const requires = [payload?.requires].flat();
   if (payload?.v !== 2 || !recipient || recipient.audience !== "staff" || typeof recipient.id !== "string" || !recipient.id) return false;
-  if (typeof requires !== "string" || !requires || requires.length > 100) return false;
+  if (requires.length > 10 || !requires.every((name) => typeof name === "string" && name && name.length <= 100)) return false;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2_000);
   try {
@@ -63,9 +64,9 @@ async function ownsPush(payload) {
     const session = await response.json();
     const current = session?.session;
     if (current?.user?.id !== recipient.id || !Array.isArray(current.permissions)) return false;
-    if (requires === "self") return true;
-    if (requires === "super_admin") return current.user.isSuperAdmin === true;
-    return current.permissions.includes(requires);
+    if (requires[0] === "self") return true;
+    if (requires[0] === "super_admin") return current.user.isSuperAdmin === true;
+    return requires.some((name) => current.permissions.includes(name));
   } catch { return false; }
   finally { clearTimeout(timer); }
 }

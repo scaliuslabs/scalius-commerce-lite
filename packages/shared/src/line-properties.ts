@@ -62,6 +62,7 @@ export type LineInputFieldType = (typeof LINE_INPUT_FIELD_TYPES)[number];
 
 export { LINE_INPUT_SURFACES, lineInputDrawnOn, isAppDrawnChoice, printedLineAnswers, type LineInputSurface } from "./line-input-surfaces";
 import { isAppDrawnChoice, type LineInputSurface } from "./line-input-surfaces";
+import { isRecord } from "./record";
 
 export const CUSTOMIZATION_LIMITS = {
   fields: 10,
@@ -217,10 +218,6 @@ export interface CustomizationSchemaOptions {
 export type CustomizationSchemaResult =
   | { ok: true; schema: CustomizationSchema | null }
   | { ok: false; issues: string[] };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function characterLength(value: string): number {
   let length = 0;
