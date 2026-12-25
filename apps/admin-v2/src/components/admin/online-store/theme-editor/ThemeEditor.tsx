@@ -38,6 +38,7 @@ import {
 } from "@scalius/shared/storefront-theme";
 import { presencePath as presencePathOf } from "@scalius/shared/markets";
 import { PLUGIN_HOME_SECTIONS_MAX } from "@scalius/shared/plugins/storefront";
+import { HOME_SECTION_LIMITS, homeSectionsLeftOut } from "@scalius/shared/storefront-theme/home-data";
 import { cn } from "@scalius/shared/utils";
 import { toast } from "~/lib/toast";
 import { useToastsAboveBar } from "~/lib/toast-lift";
@@ -785,11 +786,17 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
       : selectedSection ? sectionName(selectedSection)
         : partTitle(selected, page) ?? "";
   const translatable = previewLocale !== null && defaultLocale !== null && previewLocale !== defaultLocale && (selectedSection !== null || sharedSelected);
+  const leftOut = homeSectionsLeftOut(sections ?? []);
   const notices: ReactNode = (
     <>
       {sharedSelected ? <Alert variant="info"><AlertDescription>{t("sharedNotice")}</AlertDescription></Alert> : null}
       {selectedSection && !block && selectedSection.hidden === true && selectedSection.keptFrom ? (
         <Alert variant="info" data-kept-section-notice><AlertDescription>{t("sectionKeptNotice", { theme: templateName(selectedSection.keptFrom) })}</AlertDescription></Alert>
+      ) : null}
+      {selectedSection && !block && leftOut.has(selectedSection.id) ? (
+        <Alert variant="warning" data-section-left-out>
+          <AlertDescription>{t(`leftOut.${leftOut.get(selectedSection.id)!}`, { count: HOME_SECTION_LIMITS[leftOut.get(selectedSection.id)!] })}</AlertDescription>
+        </Alert>
       ) : null}
       {translatable ? (
         <Alert variant="info">
