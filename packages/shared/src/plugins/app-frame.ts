@@ -1,8 +1,8 @@
 // The sealed frame an app's own browser code runs in: a pixel on the
 // storefront (buyer-events.ts) and a full screen in the dashboard
 // (screens.ts). The store writes the document around the app's code, never
-// the app, and its policy is the boundary: `sandbox allow-scripts` gives it
-// an opaque origin wherever it is opened (no cookies, storage or same-origin
+// the app, and its policy is the boundary: its `sandbox` gives it an opaque
+// origin wherever it is opened (no cookies, storage or same-origin
 // requests, no access to the page that frames it), its scripts are only the
 // two inline ones named by their hashes, and it reaches only what the caller
 // names. The page talks to it over one port it transfers.
@@ -32,11 +32,18 @@ export interface AppFrame {
 
 const sources = (list: readonly string[]) => (list.length > 0 ? list.join(" ") : "'none'");
 
+/**
+ * What the sandbox of a page people look at allows, on the frame and in its policy. A browser that forbids forms
+ * fires no `submit` either, so a barcode reader's Enter would be lost: forms are allowed here, and `form-action 'none'`
+ * keeps every one of them from being sent.
+ */
+export const APP_PAGE_SANDBOX = "allow-scripts allow-forms";
+
 /** The document around an app's code, and the policy it is served with. */
 export async function appFrameDocument(frame: AppFrame): Promise<{ html: string; policy: string }> {
   const app = inlineScript(frame.code);
   const policy = [
-    "sandbox allow-scripts",
+    `sandbox ${frame.page ? APP_PAGE_SANDBOX : "allow-scripts"}`,
     "default-src 'none'",
     `script-src ${await cspHashSource(app)} ${await cspHashSource(frame.runtime)}`,
     `connect-src ${sources(frame.connect)}`,

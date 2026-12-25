@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AppWindow, WifiOff, X } from "lucide-react";
+import { APP_PAGE_SANDBOX } from "@scalius/shared/plugins/app-frame";
 import { EmptyState } from "~/components/admin/states/EmptyState";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
@@ -126,7 +127,7 @@ function OpenScreen({ app, screen, person }: { app: AppAdminSurfaces; screen: Ap
             <iframe
               key={view.attempt}
               title={t("screenOf", names)}
-              sandbox="allow-scripts"
+              sandbox={APP_PAGE_SANDBOX}
               src={withDashboardBasePath(`/api/v1/admin/apps/${encodeURIComponent(app.id)}/screens/${encodeURIComponent(screen.id)}`)}
               className="relative size-full border-0"
               onLoad={(event) => {
