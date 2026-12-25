@@ -25,6 +25,7 @@ import {
   recordSkippedDelivery,
   renderMessageEmail,
 } from "../notifications";
+import { wasPlacedSql } from "../order-kernel";
 import { MARKETING_OPT_IN_NOTIFICATION } from "./consent";
 import {
     deriveOptInToken,
@@ -78,7 +79,9 @@ export interface MarketingMessageRuntime {
 /**
  * Sends one opt-in confirmation. Nothing is sent (a terminal skipped
  * receipt) when the request is no longer the pending one (confirmed,
- * replaced by a newer request, unsubscribed) or the store has no URL.
+ * replaced by a newer request, unsubscribed), the order it was given on ended
+ * unpaid, or the store has no URL. While that order waits for its payment, so
+ * does the message (`waits`).
  */
 export async function sendMarketingOptInEmail(
     db: Database,
@@ -103,6 +106,13 @@ export async function sendMarketingOptInEmail(
 
     const nonce = typeof claim.data.nonce === "string" && /^[0-9a-f]{32}$/.test(claim.data.nonce) ? claim.data.nonce : null;
     if (!nonce) return skip("invalid_request");
+    if (typeof claim.data.orderId === "string") {
+        const order = await db.select({ status: orders.status, placed: wasPlacedSql() }).from(orders).where(eq(orders.id, claim.data.orderId)).get();
+        if (order?.status === "incomplete") {
+            return buildDispatchResult([{ channel: "email", provider: "email", recipientMasked: "", status: "waits", retryable: false }]);
+        }
+        if (Number(order?.placed ?? 0) !== 1) return skip("order_not_placed");
+    }
     const row = await db.select({
         state: customerMarketingConsents.state,
         contact: customerMarketingConsents.contact,

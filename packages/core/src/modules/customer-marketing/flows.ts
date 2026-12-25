@@ -290,6 +290,8 @@ export async function recordCheckoutMarketingConsent(
         order: { phone: string | null; email: string | null; whatsapp: string | null };
         language: string | null | undefined;
         channels: readonly MarketingChannel[];
+        /** The order, while it waits for its payment (`ConsentChange.waitsForOrder`). */
+        waitsForOrder?: string;
     },
     runtime: ConsentRuntime,
 ): Promise<ConsentChangeResult[]> {
@@ -301,13 +303,13 @@ export async function recordCheckoutMarketingConsent(
                 phone: sql<string | null>`CASE WHEN ${customers.phoneVerifiedAt} IS NOT NULL THEN ${customers.phone} END`,
             }).from(customers).where(eq(customers.id, input.signedInCustomerId)).get()
             : null;
-        const changes = await checkoutConsentChanges({
+        const changes = (await checkoutConsentChanges({
             settings,
             language: input.language,
             channels: input.channels,
             order: input.order,
             proven: account ?? null,
-        });
+        })).map((change) => (change.action === "subscribe" ? { ...change, waitsForOrder: input.waitsForOrder } : change));
         // A signed-in buyer's order may carry somebody else's contact: that one's consent is its own record's, never the
         // account's, whose page would show what the other person chose.
         const typed = account ? changes.filter((change) => change.action === "subscribe" && !change.contactProven) : [];
@@ -374,8 +376,8 @@ export interface UnsubmittedCheckoutConsentBox {
  * files the typed contact as the newsletter does (that contact's own record,
  * under the signup rate limits) and subscribes it with
  * source `unsubmitted_checkout` and this checkout session, which allows one
- * marketing message, the cart reminder; e-mail waits for its confirmation
- * link with double opt-in, as at checkout. A newly unticked channel takes back
+ * marketing message, the cart reminder. With double opt-in e-mail stays pending
+ * and no link is sent: the order sends it, once it is placed. A newly unticked channel takes back
  * the consent this same checkout gave, and nothing else (a buyer never
  * unsubscribes someone by typing their phone, `takeBackCheckoutConsent`). Best effort: the autosave
  * stands whatever happens here.
