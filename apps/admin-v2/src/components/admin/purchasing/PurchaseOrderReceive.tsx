@@ -48,6 +48,8 @@ export function PurchaseOrderReceive({ order, onReload }: { order: PurchaseOrder
   // Moving costs to the average writes them: only for staff who can see costs.
   const { inventory: { canViewCosts } } = useCatalogActionPermissions();
   const [quantities, setQuantities] = useState<ReceiveQuantities>({});
+  // The revision the count began on: a receipt someone books meanwhile is shown (reload), never booked twice.
+  const [countedOn, setCountedOn] = useState<number | null>(null);
   const [costChoice, setUpdateCost] = useState(false);
   const updateCost = canViewCosts && costChoice;
   const [problem, setProblem] = useState<PurchasingProblem | null>(null);
@@ -64,7 +66,7 @@ export function PurchaseOrderReceive({ order, onReload }: { order: PurchaseOrder
     if (!canSubmit) return;
     setProblem(null);
     receive.mutate(
-      { id: order.id, body: { lines: receipt.lines, updateCost } },
+      { id: order.id, body: { lines: receipt.lines, updateCost, expectedRevision: countedOn ?? order.revision } },
       {
         onSuccess: () => {
           // Rendered before leaving, so the unsaved-count guard lets the page go.
@@ -81,6 +83,7 @@ export function PurchaseOrderReceive({ order, onReload }: { order: PurchaseOrder
     setReloading(true);
     try {
       await onReload();
+      setCountedOn(null);
       setProblem(null);
     } finally {
       setReloading(false);
@@ -121,6 +124,7 @@ export function PurchaseOrderReceive({ order, onReload }: { order: PurchaseOrder
               quantities={quantities}
               onChange={(next) => {
                 setQuantities(next);
+                setCountedOn((began) => began ?? order.revision);
                 setProblem(null);
               }}
               notOnDocument={(code) => t("notOnPurchaseOrder", { code })}

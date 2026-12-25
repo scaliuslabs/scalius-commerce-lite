@@ -55693,6 +55693,10 @@ export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveData = 
             quantity: number;
         }>;
         updateCost?: boolean;
+        /**
+         * The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since.
+         */
+        expectedRevision?: number;
     };
     headers?: {
         /**
@@ -56185,6 +56189,10 @@ export type PostApiV1AdminInventoryTransfersByTransferIdReceiveData = {
             lineId: string;
             quantity: number;
         }>;
+        /**
+         * The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since.
+         */
+        expectedRevision?: number;
     };
     headers?: {
         /**
@@ -57196,6 +57204,10 @@ export type PostApiV1AdminInventoryStockSetData = {
          * The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is.
          */
         expectedStockVersion?: number;
+        /**
+         * The on-hand at the location the count was made against. When it moved since (a sale, another count, a receipt) the count is refused with 409 and nothing is written; a reservation alone never moves it.
+         */
+        expectedOnHand?: number;
     };
     headers?: {
         /**

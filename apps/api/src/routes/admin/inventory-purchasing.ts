@@ -404,6 +404,7 @@ adminPurchaseOrderRoutes.openapi(createRoute({
               quantity: z.number().int().min(1).max(1_000_000),
             })).min(1).max(PURCHASE_ORDER_MAX_LINES),
             updateCost: z.boolean().optional().default(false),
+            expectedRevision: z.number().int().min(1).optional().openapi({ description: "The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since." }),
           }),
         },
       },
@@ -658,6 +659,7 @@ adminTransferRoutes.openapi(createRoute({
               lineId: z.string().trim().min(1).max(100),
               quantity: z.number().int().min(1).max(1_000_000),
             })).min(1).max(INVENTORY_TRANSFER_MAX_LINES),
+            expectedRevision: z.number().int().min(1).optional().openapi({ description: "The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since." }),
           }),
         },
       },
@@ -670,9 +672,9 @@ adminTransferRoutes.openapi(createRoute({
     409: conflictResponse,
   },
 }), async (c) => {
-  const { operationKey, lines } = c.req.valid("json");
+  const { operationKey, ...body } = c.req.valid("json");
   const key = await operationKeyFrom(c, "dashboard.inventory_transfers.receive", c.req.valid("header")["idempotency-key"], operationKey);
-  return ok(c, await receiveTransfer(c.get("db"), c.req.valid("param").transferId, { operationKey: key, lines }, requestActorId(c)));
+  return ok(c, await receiveTransfer(c.get("db"), c.req.valid("param").transferId, { ...body, operationKey: key }, requestActorId(c)));
 });
 
 adminTransferRoutes.openapi(createRoute({

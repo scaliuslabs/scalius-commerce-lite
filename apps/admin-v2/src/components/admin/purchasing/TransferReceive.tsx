@@ -39,6 +39,8 @@ export function TransferReceive({ transfer, onReload }: { transfer: Transfer; on
   const navigate = useNavigate();
   const receive = useReceiveTransfer();
   const [quantities, setQuantities] = useState<ReceiveQuantities>({});
+  // The revision the count began on: a receipt someone books meanwhile is shown (reload), never booked twice.
+  const [countedOn, setCountedOn] = useState<number | null>(null);
   const [problem, setProblem] = useState<PurchasingProblem | null>(null);
   const [touched, setTouched] = useState(false);
   const [reloading, setReloading] = useState(false);
@@ -52,7 +54,7 @@ export function TransferReceive({ transfer, onReload }: { transfer: Transfer; on
     setTouched(true);
     if (!canSubmit) return;
     setProblem(null);
-    receive.mutate({ id: transfer.id, lines: receipt.lines }, {
+    receive.mutate({ id: transfer.id, revision: countedOn ?? transfer.revision, lines: receipt.lines }, {
       onSuccess: () => {
         // Rendered before leaving, so the unsaved-count guard lets the page go.
         flushSync(() => setQuantities({}));
@@ -67,6 +69,7 @@ export function TransferReceive({ transfer, onReload }: { transfer: Transfer; on
     setReloading(true);
     try {
       await onReload();
+      setCountedOn(null);
       setProblem(null);
     } finally {
       setReloading(false);
@@ -110,6 +113,7 @@ export function TransferReceive({ transfer, onReload }: { transfer: Transfer; on
             quantities={quantities}
             onChange={(next) => {
               setQuantities(next);
+              setCountedOn((began) => began ?? transfer.revision);
               setProblem(null);
             }}
             notOnDocument={(code) => t("notOnTransfer", { code })}
