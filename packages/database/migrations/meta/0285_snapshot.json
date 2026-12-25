@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "a0c3f23a-9d15-4083-a66c-9c60d6b5e5ab",
-  "prevId": "00000000-0000-0000-0000-000000000000",
+  "id": "bf136623-75d3-47dc-8c5a-78083f08a492",
+  "prevId": "a0c3f23a-9d15-4083-a66c-9c60d6b5e5ab",
   "tables": {
     "account": {
       "name": "account",
@@ -10983,6 +10983,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "settlement_fee_minor": {
+          "name": "settlement_fee_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {

@@ -1016,6 +1016,8 @@ export const orderPayments = sqliteTable("order_payments", {
      * cost, or owes again. 0 on every other row.
      */
     notForgivenMinor: integer("not_forgiven_minor").notNull().default(0),
+    /** What the provider said it kept of the payment, in minor units of `settlementCurrency`; null: it has not said. */
+    settlementFeeMinor: integer("settlement_fee_minor"),
 }, (table) => [
     check("order_payments_settlement_provenance_check", sql`${table.settlementProvenance} IN ('reported', 'assumed')`),
     index("order_payments_order_id_idx").on(table.orderId),

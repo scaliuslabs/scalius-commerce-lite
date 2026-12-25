@@ -61,6 +61,26 @@ export function convertMinorAtRate(
   return amountMinor < 0 ? -value : value;
 }
 
+/**
+ * The way back over a rate: the amount (minor units at `toDecimalPlaces`) that
+ * `convertMinorAtRate` takes to `amountMinor` at `rate`, rounded half up once.
+ */
+export function convertMinorBackAtRate(
+  amountMinor: number,
+  rate: string,
+  fromDecimalPlaces: number,
+  toDecimalPlaces: number,
+): number {
+  assertMinorAmount(amountMinor);
+  const { numerator, scale } = rateParts(rate);
+  const shift = toDecimalPlaces - fromDecimalPlaces;
+  const top = BigInt(Math.abs(amountMinor)) * scale * (shift >= 0 ? 10n ** BigInt(shift) : 1n);
+  const bottom = numerator * (shift < 0 ? 10n ** BigInt(-shift) : 1n);
+  const value = Number((top * 2n + bottom) / (bottom * 2n));
+  assertMinorAmount(value);
+  return amountMinor < 0 ? -value : value;
+}
+
 /** The rate `to / from` of two amounts as a decimal string with at most 12 fraction digits, half up. */
 export function rateBetweenMinor(
   fromMinor: number,
@@ -167,6 +187,8 @@ export interface PaymentSettlementColumns {
   settlementAmountMinor: number;
   settlementRate: string;
   exchangeAdjustmentMinor: number;
+  /** What the provider kept, in the settlement currency; null: it has not said. */
+  settlementFeeMinor: number | null;
 }
 
 /** A movement that settled as presented: same currency, same amount, rate "1". */
@@ -178,6 +200,7 @@ export function presentedSettlement(amountMinor: number, currency: string): Paym
     settlementAmountMinor: amountMinor,
     settlementRate: SAME_CURRENCY_FX_RATE,
     exchangeAdjustmentMinor: 0,
+    settlementFeeMinor: null,
   };
 }
 
@@ -187,6 +210,8 @@ export interface ReportedSettlement {
   amountMinor: number;
   /** Presentment → settlement rate as a decimal string; absent for same-currency settlement. */
   exchangeRate?: string;
+  /** What the provider kept of the payment, in minor units of `currency`. */
+  feeMinor?: number;
 }
 
 /**
@@ -211,6 +236,8 @@ export function paymentSettlement(input: {
     return presentedSettlement(input.amountMinor, currency);
   }
   const settlementCurrency = reported.currency.toUpperCase();
+  const fee = reported.feeMinor;
+  const settlementFeeMinor = fee !== undefined && Number.isSafeInteger(fee) && fee >= 0 && fee <= MAX_MINOR_AMOUNT ? fee : null;
   if (settlementCurrency === currency) {
     return {
       settlementProvenance: "reported",
@@ -218,6 +245,7 @@ export function paymentSettlement(input: {
       settlementAmountMinor: reported.amountMinor,
       settlementRate: SAME_CURRENCY_FX_RATE,
       exchangeAdjustmentMinor: 0,
+      settlementFeeMinor,
     };
   }
   const from = currencyExponent(currency);
@@ -232,5 +260,5 @@ export function paymentSettlement(input: {
     ? reported.amountMinor - convertMinorAtRate(input.amountMinor, order.fxRate, from, to)
     : 0;
   assertMinorAmount(exchangeAdjustmentMinor);
-  return { settlementProvenance: "reported", settlementCurrency, settlementAmountMinor: reported.amountMinor, settlementRate, exchangeAdjustmentMinor };
+  return { settlementProvenance: "reported", settlementCurrency, settlementAmountMinor: reported.amountMinor, settlementRate, exchangeAdjustmentMinor, settlementFeeMinor };
 }

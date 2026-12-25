@@ -450,6 +450,19 @@ async function landLatePayment(
 }
 
 /**
+ * The settlement of a payment counted already, reported with its fee by a
+ * later event: a first report only, so a replay writes nothing. What the order
+ * was paid and owes stays; it reads as changed, for what it earned did.
+ */
+async function recordLateFee(db: Database, orderId: string, paymentId: string, settlement: ReturnType<typeof paymentSettlement>): Promise<void> {
+  await safeBatch(db, [
+    db.update(orderPayments).set({ ...settlement, updatedAt: sql`unixepoch()` })
+      .where(and(eq(orderPayments.id, paymentId), isNull(orderPayments.settlementFeeMinor))),
+    db.update(orders).set({ updatedAt: sql`unixepoch()` }).where(eq(orders.id, orderId)),
+  ]);
+}
+
+/**
  * Apply one provider-confirmed payment to its order.
  *
  * 1. Claims (or resumes) the order_payments row keyed by UNIQUE(provider, provider_ref)
@@ -502,6 +515,8 @@ export async function processPaymentConfirmed(
         shipmentClaimShipmentStatus: shipmentClaimShipmentStatusSql(),
         currencyCode: orders.currencyCode,
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
+        shopCurrency: orders.shopCurrency,
+        fxRate: orders.fxRate,
       })
       .from(orders)
       .where(eq(orders.id, params.orderId))
@@ -542,6 +557,7 @@ export async function processPaymentConfirmed(
         currency: orderPayments.currency,
         paymentType: orderPayments.paymentType,
         metadata: orderPayments.metadata,
+        settlementFeeMinor: orderPayments.settlementFeeMinor,
       })
       .from(orderPayments)
       .where(and(
@@ -570,6 +586,11 @@ export async function processPaymentConfirmed(
         // A row not counted yet takes the amount the provider confirms now.
         if (existing.amountMinor !== incomingAmountMinor) {
           return { success: false, retryable: false, error: "Existing provider payment amount does not match the confirmed amount" };
+        }
+        // Many providers know their fee only after the capture: a later event of the same payment brings it, once.
+        if (existing.settlementFeeMinor === null) {
+          const settlement = paymentSettlement({ amountMinor: incomingAmountMinor, currency: currency.code, settlement: params.settlement, order: shipmentClaim });
+          if (settlement.settlementFeeMinor !== null) await recordLateFee(db, params.orderId, existing.id, settlement);
         }
         const late = latePaymentOf(existing.metadata);
         // Money that came late: an earlier attempt recorded it; its refund is the caller's to (re)start.
