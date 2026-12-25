@@ -10426,38 +10426,6 @@ export type GetApiV1AgentArtifactsByArtifactIdResponses = {
     200: unknown;
 };
 
-export type GetApiV1AttributesCategoryByCategoryIdData = {
-    body?: never;
-    path: {
-        categoryId: string;
-    };
-    query?: never;
-    url: '/api/v1/attributes/category/{categoryId}';
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdErrors = {
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdError = GetApiV1AttributesCategoryByCategoryIdErrors[keyof GetApiV1AttributesCategoryByCategoryIdErrors];
-
-export type GetApiV1AttributesCategoryByCategoryIdResponses = {
-    /**
-     * Category-specific filterable attributes
-     */
-    200: {
-        success: true;
-        data: {
-            facets: Array<CatalogFacet>;
-        };
-    };
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdResponse = GetApiV1AttributesCategoryByCategoryIdResponses[keyof GetApiV1AttributesCategoryByCategoryIdResponses];
-
 export type GetApiV1AttributesCategorySlugByCategorySlugData = {
     body?: never;
     path: {
@@ -12327,43 +12295,6 @@ export type GetApiV1ArticlesSlugBySlugResponses = {
 };
 
 export type GetApiV1ArticlesSlugBySlugResponse = GetApiV1ArticlesSlugBySlugResponses[keyof GetApiV1ArticlesSlugBySlugResponses];
-
-export type GetApiV1AnalyticsConfigurationsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/analytics/configurations';
-};
-
-export type GetApiV1AnalyticsConfigurationsErrors = {
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AnalyticsConfigurationsError = GetApiV1AnalyticsConfigurationsErrors[keyof GetApiV1AnalyticsConfigurationsErrors];
-
-export type GetApiV1AnalyticsConfigurationsResponses = {
-    /**
-     * Active analytics configurations
-     */
-    200: {
-        success: true;
-        data: {
-            analytics: Array<{
-                id: string;
-                type: string;
-                config: string;
-                usePartytown: boolean;
-                location: string;
-                [key: string]: unknown;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AnalyticsConfigurationsResponse = GetApiV1AnalyticsConfigurationsResponses[keyof GetApiV1AnalyticsConfigurationsResponses];
 
 export type PostApiV1MetaEventsData = {
     body: {
@@ -18348,7 +18279,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -19121,56 +19052,6 @@ export type PostApiV1CustomerAuthConversationsResponses = {
 };
 
 export type PostApiV1CustomerAuthConversationsResponse = PostApiV1CustomerAuthConversationsResponses[keyof PostApiV1CustomerAuthConversationsResponses];
-
-export type GetApiV1CustomerAuthConversationsUnreadData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/customer-auth/conversations/unread';
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadError = GetApiV1CustomerAuthConversationsUnreadErrors[keyof GetApiV1CustomerAuthConversationsUnreadErrors];
-
-export type GetApiV1CustomerAuthConversationsUnreadResponses = {
-    /**
-     * Unread count
-     */
-    200: {
-        success: true;
-        data: {
-            unread: number;
-        };
-    };
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadResponse = GetApiV1CustomerAuthConversationsUnreadResponses[keyof GetApiV1CustomerAuthConversationsUnreadResponses];
 
 export type GetApiV1CustomerAuthConversationsByIdData = {
     body?: never;
@@ -22823,69 +22704,6 @@ export type PostApiV1AbandonedCheckoutsRecoverResponses = {
 };
 
 export type PostApiV1AbandonedCheckoutsRecoverResponse = PostApiV1AbandonedCheckoutsRecoverResponses[keyof PostApiV1AbandonedCheckoutsRecoverResponses];
-
-export type PostApiV1AbandonedCheckoutsCleanupData = {
-    body: {
-        checkoutId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/abandoned-checkouts/cleanup';
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupError = PostApiV1AbandonedCheckoutsCleanupErrors[keyof PostApiV1AbandonedCheckoutsCleanupErrors];
-
-export type PostApiV1AbandonedCheckoutsCleanupResponses = {
-    /**
-     * Abandoned checkout cleaned up
-     */
-    200: {
-        success: true;
-        data: {
-            message: string;
-        };
-    };
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupResponse = PostApiV1AbandonedCheckoutsCleanupResponses[keyof PostApiV1AbandonedCheckoutsCleanupResponses];
 
 export type PostApiV1MarketingSubscribeData = {
     body: {
@@ -26581,7 +26399,7 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 shippingMethodKind: string | null;
                 shippingMethodName: string | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotal: number;
                 shipping: number;
                 discount: number;
@@ -27789,7 +27607,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -48557,6 +48375,7 @@ export type GetApiV1AdminCustomersByIdHistoryResponses = {
                 orderNumber: number | null;
                 customerName: string;
                 totalAmount: number;
+                currencyCode: string;
                 status: string;
                 createdAt: string | number;
             }>;
@@ -51197,65 +51016,6 @@ export type PostApiV1AdminMediaUploadsByIdCompleteResponses = {
 };
 
 export type PostApiV1AdminMediaUploadsByIdCompleteResponse = PostApiV1AdminMediaUploadsByIdCompleteResponses[keyof PostApiV1AdminMediaUploadsByIdCompleteResponses];
-
-export type PostApiV1AdminMediaUploadsReconcileData = {
-    body?: never;
-    path?: never;
-    query?: {
-        limit?: number;
-    };
-    url: '/api/v1/admin/media/uploads/reconcile';
-};
-
-export type PostApiV1AdminMediaUploadsReconcileErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminMediaUploadsReconcileError = PostApiV1AdminMediaUploadsReconcileErrors[keyof PostApiV1AdminMediaUploadsReconcileErrors];
-
-export type PostApiV1AdminMediaUploadsReconcileResponses = {
-    /**
-     * Reconciliation result
-     */
-    200: {
-        success: true;
-        data: {
-            scanned: number;
-            expired: number;
-            retrySessionIds: Array<string>;
-            hasMore: boolean;
-        };
-    };
-};
-
-export type PostApiV1AdminMediaUploadsReconcileResponse = PostApiV1AdminMediaUploadsReconcileResponses[keyof PostApiV1AdminMediaUploadsReconcileResponses];
 
 export type GetApiV1AdminMediaByIdData = {
     body?: never;
@@ -63205,6 +62965,7 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                 orderNumber: number | null;
                 customerName: string;
                 totalAmount: number;
+                currencyCode: string;
                 status: string;
                 createdAt: string | number;
             }>;
@@ -76277,6 +76038,14 @@ export type PostApiV1AdminOrdersByIdRefundErrors = {
         };
     };
     /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
      * Service unavailable
      */
     503: ErrorResponse;
@@ -76475,7 +76244,7 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -76720,7 +76489,7 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -77996,7 +77765,7 @@ export type GetApiV1AdminOrdersResponses = {
                 customerEmail: string | null;
                 customerId: string | null;
                 totalAmount: number;
-                currencyCode?: string;
+                currencyCode: string;
                 shippingCharge: number;
                 discountAmount: number;
                 status: string;
@@ -78543,7 +78312,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 customerEmail: string | null;
                 customerId: string | null;
                 totalAmount: number;
-                currencyCode?: string;
+                currencyCode: string;
                 shippingCharge: number;
                 discountAmount: number;
                 status: string;
@@ -80065,8 +79834,8 @@ export type GetApiV1AdminOrdersByIdResponses = {
             totalAmount: number;
             shippingCharge: number;
             discountAmount: number;
-            currencyCode: string | null;
-            currencyDecimalPlaces: number | null;
+            currencyCode: string;
+            currencyDecimalPlaces: number;
             paymentTerms: {
                 kind: 'net';
                 days: number;
@@ -80646,6 +80415,10 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             discountAmountMinor: number | null;
             taxableAmountMinor: number | null;
             taxAmountMinor: number;
+            /**
+             * The order's currency: the line's amounts are in it.
+             */
+            currencyCode: string;
         }>;
     };
 };
@@ -101692,6 +101465,10 @@ export type GetApiV1AdminAbandonedCheckoutsSummariesResponses = {
                 stage: 'session_created' | 'cart_started' | 'info_captured' | 'archived_hosted_payment' | 'unreadable';
                 itemCount: number;
                 total: number;
+                /**
+                 * What `total` is in; null: the store's currency (an older snapshot).
+                 */
+                currencyCode: string | null;
                 hasCustomerContact: boolean;
                 orderId: string | null;
                 paymentMethod: string | null;

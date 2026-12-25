@@ -34,7 +34,7 @@ export interface OperationPolicy {
 }
 
 /** The refusals a route documents beside its `responses`. */
-interface Refusals {
+export interface Refusals {
   /** Statuses it answers besides the common ones: `errors: [409]`. */
   errors?: readonly RefusalStatus[];
   /** Exactly these, for a route that cannot answer every common one. */
