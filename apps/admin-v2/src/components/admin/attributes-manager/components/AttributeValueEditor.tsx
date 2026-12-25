@@ -5,7 +5,7 @@ import { Check, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminAttributesByIdValues,
-  postApiV1AdminAttributesByIdValues,
+  postApiV1AdminResourcesAttributesByIdValues,
   putApiV1AdminAttributesByIdValues,
 } from "@scalius/api-client/sdk";
 import { Badge } from "~/components/ui/badge";
@@ -108,7 +108,7 @@ export function AttributeValueEditor({
     if (!value || !attributeId) return;
     void run(
       "new",
-      () => apiData(postApiV1AdminAttributesByIdValues({ path: { id: attributeId }, body: { value } })),
+      () => apiData(postApiV1AdminResourcesAttributesByIdValues({ path: { id: attributeId }, body: { value } })),
       t("added"),
       t("addFailed"),
       () => {

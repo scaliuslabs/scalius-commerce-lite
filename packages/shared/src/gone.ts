@@ -58,6 +58,22 @@ export function goneProviderOperationSentence(port: string, operation: string): 
  * with that one. No app could call them: an assistant's saved plan or a script of the command line reads the sentence.
  */
 export const GONE_OPERATIONS: Readonly<Record<string, string>> = {
+  "dashboard.attributes.create": "dashboard.resources.attributes.create",
+  "dashboard.attributes.update": "dashboard.resources.attributes.update",
+  "dashboard.attributes.trash": "dashboard.resources.attributes.trash",
+  "dashboard.attributes.restore": "dashboard.resources.attributes.restore",
+  "dashboard.attributes.list_summaries": "dashboard.resources.attributes.list",
+  "dashboard.attribute_groups.create": "dashboard.resources.attribute_groups.create",
+  "dashboard.attribute_groups.update": "dashboard.resources.attribute_groups.update",
+  "dashboard.attribute_groups.trash": "dashboard.resources.attribute_groups.delete",
+  "dashboard.attribute_sets.get": "dashboard.resources.attribute_sets.get",
+  "dashboard.attribute_sets.replace": "dashboard.resources.attribute_sets.set",
+  "dashboard.attribute_values.create": "dashboard.resources.attribute_values.create",
+  "dashboard.attribute_values.create_normalized": "dashboard.resources.attribute_values.create",
+  "dashboard.attribute_values.list_normalized": "dashboard.resources.attribute_values.list",
+  "dashboard.attribute_values.update_by_id": "dashboard.resources.attribute_values.update",
+  "dashboard.attribute_values.delete_by_id": "dashboard.resources.attribute_values.delete",
+  "dashboard.attribute_values.reorder": "dashboard.resources.attributes.update",
   "dashboard.inventory_suppliers.get": "dashboard.resources.suppliers.get",
   "dashboard.inventory_suppliers.create": "dashboard.resources.suppliers.create",
   "dashboard.inventory_suppliers.update": "dashboard.resources.suppliers.update",

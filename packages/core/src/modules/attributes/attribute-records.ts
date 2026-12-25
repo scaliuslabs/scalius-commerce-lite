@@ -56,64 +56,73 @@ function inIdOrder<T extends { id: string }>(ids: readonly string[], rows: reado
     return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
+/** What a read and a write of one answer. */
+export const attributeColumns = {
+    id: productAttributes.id,
+    name: productAttributes.name,
+    slug: productAttributes.slug,
+    valueType: productAttributes.valueType,
+    unit: productAttributes.unit,
+    groupId: productAttributes.groupId,
+    sortOrder: productAttributes.sortOrder,
+    filterable: productAttributes.filterable,
+    keySpec: productAttributes.keySpec,
+    highlight: productAttributes.highlight,
+    facetDisplay: productAttributes.facetDisplay,
+    revision: productAttributes.revision,
+    createdAt: productAttributes.createdAt,
+    updatedAt: productAttributes.updatedAt,
+    deletedAt: productAttributes.deletedAt,
+};
+
 export async function readAttributeRecords(db: Database, ids: readonly string[]): Promise<AttributeRecord[]> {
     if (ids.length === 0) return [];
     const rows = await db
-        .select({
-            id: productAttributes.id,
-            name: productAttributes.name,
-            slug: productAttributes.slug,
-            valueType: productAttributes.valueType,
-            unit: productAttributes.unit,
-            groupId: productAttributes.groupId,
-            sortOrder: productAttributes.sortOrder,
-            filterable: productAttributes.filterable,
-            keySpec: productAttributes.keySpec,
-            highlight: productAttributes.highlight,
-            facetDisplay: productAttributes.facetDisplay,
-            revision: productAttributes.revision,
-            createdAt: productAttributes.createdAt,
-            updatedAt: productAttributes.updatedAt,
-            deletedAt: productAttributes.deletedAt,
-        })
+        .select(attributeColumns)
         .from(productAttributes)
         .where(sql`${productAttributes.id} IN ${jsonIdSet([...new Set(ids)])}`)
         .all();
     return inIdOrder(ids, rows);
 }
 
+/** What a read and a write of one answer. */
+export const attributeValueColumns = {
+    id: attributeValues.id,
+    attributeId: attributeValues.attributeId,
+    value: attributeValues.value,
+    sortOrder: attributeValues.sortOrder,
+    swatchHex: attributeValues.swatchHex,
+    revision: attributeValues.revision,
+    createdAt: attributeValues.createdAt,
+    updatedAt: attributeValues.updatedAt,
+    deletedAt: attributeValues.deletedAt,
+};
+
 export async function readAttributeValueRecords(db: Database, ids: readonly string[]): Promise<AttributeValueRecord[]> {
     if (ids.length === 0) return [];
     const rows = await db
-        .select({
-            id: attributeValues.id,
-            attributeId: attributeValues.attributeId,
-            value: attributeValues.value,
-            sortOrder: attributeValues.sortOrder,
-            swatchHex: attributeValues.swatchHex,
-            revision: attributeValues.revision,
-            createdAt: attributeValues.createdAt,
-            updatedAt: attributeValues.updatedAt,
-            deletedAt: attributeValues.deletedAt,
-        })
+        .select(attributeValueColumns)
         .from(attributeValues)
         .where(sql`${attributeValues.id} IN ${jsonIdSet([...new Set(ids)])}`)
         .all();
     return inIdOrder(ids, rows);
 }
 
+/** What a read and a write of one answer. */
+export const attributeGroupColumns = {
+    id: attributeGroups.id,
+    name: attributeGroups.name,
+    sortOrder: attributeGroups.sortOrder,
+    revision: attributeGroups.revision,
+    createdAt: attributeGroups.createdAt,
+    updatedAt: attributeGroups.updatedAt,
+    deletedAt: attributeGroups.deletedAt,
+};
+
 export async function readAttributeGroupRecords(db: Database, ids: readonly string[]): Promise<AttributeGroupRecord[]> {
     if (ids.length === 0) return [];
     const rows = await db
-        .select({
-            id: attributeGroups.id,
-            name: attributeGroups.name,
-            sortOrder: attributeGroups.sortOrder,
-            revision: attributeGroups.revision,
-            createdAt: attributeGroups.createdAt,
-            updatedAt: attributeGroups.updatedAt,
-            deletedAt: attributeGroups.deletedAt,
-        })
+        .select(attributeGroupColumns)
         .from(attributeGroups)
         .where(sql`${attributeGroups.id} IN ${jsonIdSet([...new Set(ids)])}`)
         .all();

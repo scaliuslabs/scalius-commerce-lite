@@ -1,35 +1,36 @@
 // src/server/routes/admin/attributes.ts
-// Admin OpenAPI routes for product attributes.
-// Thin HTTP layer: validate → delegate to core → respond.
+// The attribute page's own operations beside the ones every caller changes an
+// attribute, a value, a group or a category's set with (resources-attributes.ts):
+// its lists with counts, many at once, the group order, a rename or removal by
+// text on every product, and the type conversion.
 
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
-    createAttributeSchema,
-    updateAttributeSchema,
     bulkActionSchema,
     bulkRestoreSchema,
-    addValueSchema,
-    updateValueSchema,
+    convertAttributeTypeSchema,
     deleteValueSchema,
+    reorderAttributeGroupsSchema,
+    updateValueSchema,
 } from "@scalius/core/modules/attributes/browser";
 import {
     listAttributes,
-    listAttributeAgentSummaries,
-    createAttribute,
-    updateAttribute,
-    deleteAttribute,
     permanentlyDeleteAttribute,
     bulkDeleteAttributes,
     bulkRestoreAttributes,
-    restoreAttribute,
+    convertAttributeValueType,
+    listAttributeGroups,
     listAttributeValues,
-    addAttributeValue,
     renameAttributeValue,
     deleteAttributeValue,
+    reorderAttributeGroups,
+    type CatalogProjectionRefresh,
 } from "@scalius/core/modules/attributes";
-import { ok, created, noContent } from "../../utils/api-response";
+import { catalogProjectionRefreshStatements } from "@scalius/core/modules/products";
+import type { Database } from "@scalius/database/client";
+import { ok, noContent } from "../../utils/api-response";
 import {
   jsonBody,
   jsonResponse,
@@ -39,13 +40,15 @@ import {
   successEnvelope,
 } from "../../schemas/responses";
 import { attributeSchema } from "../../schemas/entities";
+import { timestampSchema } from "../../schemas/timestamps";
 
-import { adminAttributesTypedRoutes, projectionRefresh } from "./attributes-typed";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
-// Typed-attribute routes (groups, value vocabulary, conversion, category
-// sets) register first so their literal segments win over `/{id}` routes.
-app.route("/", adminAttributesTypedRoutes);
+
+/** The catalogue projection refresh the attribute writes append to their batches. */
+export function projectionRefresh(db: Database): CatalogProjectionRefresh {
+    return (productIds) => catalogProjectionRefreshStatements(db, productIds);
+}
 
 /** Typed definition fields (migration 0090), carried by every attribute response. */
 const typedAttributeFields = {
@@ -57,17 +60,6 @@ const typedAttributeFields = {
     highlight: z.boolean(),
     facetDisplay: z.enum(["checkbox", "range", "swatch", "search_list"]),
 };
-const attributeMutationResultSchema = z.object({
-    id: z.string().max(180),
-    name: z.string().max(100),
-    slug: z.string().max(100),
-    filterable: z.boolean(),
-    ...typedAttributeFields,
-});
-const attributeAgentSummarySchema = attributeMutationResultSchema.extend({
-    deletedAt: z.union([z.string(), z.number()]).nullable(),
-});
-
 // ── List Attributes ──
 
 const listRoute = createRoute({
@@ -81,7 +73,7 @@ const listRoute = createRoute({
     permission: { anyOf: [PERMISSIONS.ATTRIBUTES_VIEW, PERMISSIONS.PRODUCTS_VIEW] },
     agent: {
       exposure: "excluded",
-      reason: "Legacy dashboard list may include up to 500 preset values per attribute; use dashboard.attributes.list_summaries and dashboard.attribute_values.list.",
+      reason: "Legacy dashboard list may include up to 500 preset values per attribute; use dashboard.resources.attributes.list and dashboard.attribute_values.list.",
     },
     tags: ["Admin - Attributes"],
     summary: "List all product attributes",
@@ -97,7 +89,7 @@ const listRoute = createRoute({
         })
     },
     responses: {
-        200: jsonResponse("Attribute list with pagination", paginatedEnvelope("attributes", attributeSchema.extend({ valueCount: z.number(), ...typedAttributeFields }))),
+        200: jsonResponse("Attribute list with pagination", paginatedEnvelope("attributes", attributeSchema.extend({ valueCount: z.number(), revision: z.number().int(), ...typedAttributeFields }))),
     }
 });
 
@@ -114,112 +106,6 @@ app.openapi(listRoute, async (c) => {
         showTrashed: query.trashed === "true",
     });
     return ok(c, result);
-});
-
-const listAgentSummariesRoute = createRoute({
-    method: "get",
-    path: "/summaries",
-    operationId: "dashboard.attributes.list_summaries",
-    permission: PERMISSIONS.ATTRIBUTES_VIEW,
-    when: "Use when listing or searching product attributes (spec fields, filters).",
-    tags: ["Admin - Attributes"],
-    summary: "List bounded attribute summaries",
-    request: {
-        query: z.object({
-            page: z.coerce.number().int().min(1).default(1),
-            limit: z.coerce.number().int().min(1).max(50).default(20),
-            search: z.string().trim().max(120).optional().default(""),
-            sort: z.enum(["name", "slug", "filterable", "createdAt", "updatedAt", "sortOrder"]).optional().default("name"),
-            order: z.enum(["asc", "desc"]).optional().default("asc"),
-            ids: z.string().max(9000).optional(),
-            trashed: z.enum(["true", "false"]).optional(),
-        }),
-    },
-    responses: { 200: jsonResponse("Bounded attribute summaries with pagination", paginatedEnvelope("attributes", attributeAgentSummarySchema)) },
-});
-
-app.openapi(listAgentSummariesRoute, async (c) => {
-    const query = c.req.valid("query");
-    return ok(c, await listAttributeAgentSummaries(c.get("db"), {
-        page: query.page,
-        limit: query.limit,
-        search: query.search,
-        sort: query.sort,
-        order: query.order,
-        ids: query.ids?.split(","),
-        showTrashed: query.trashed === "true",
-    }));
-});
-
-// ── Create Attribute ──
-
-const createAttributeRoute = createRoute({
-    method: "post",
-    path: "/",
-    operationId: "dashboard.attributes.create",
-    permission: PERMISSIONS.ATTRIBUTES_CREATE,
-    when: "Use when adding something buyers can filter products by (fabric, material, fit): creates the product attribute.",
-    tags: ["Admin - Attributes"],
-    summary: "Create a product attribute",
-    request: { body: jsonBody(createAttributeSchema) },
-    responses: { 201: jsonResponse("Attribute created", successEnvelope(z.object({ attribute: attributeMutationResultSchema }))) },
-    errors: [409],
-});
-
-app.openapi(createAttributeRoute, async (c) => {
-    const db = c.get("db");
-    const data = c.req.valid("json");
-    const result = await createAttribute(db, data);
-
-    return created(c, result);
-});
-
-// ── Update Attribute ──
-
-const updateAttributeRoute = createRoute({
-    method: "put",
-    path: "/{id}",
-    operationId: "dashboard.attributes.update",
-    permission: PERMISSIONS.ATTRIBUTES_EDIT,
-    when: "Use when renaming a product attribute or changing whether it filters, shows or is required.",
-    tags: ["Admin - Attributes"],
-    summary: "Update a product attribute",
-    request: { params: z.object({ id: z.string() }), body: jsonBody(updateAttributeSchema) },
-    responses: { 200: jsonResponse("Attribute updated", successEnvelope(z.object({ attribute: attributeMutationResultSchema }))) },
-    errors: [409],
-});
-
-app.openapi(updateAttributeRoute, async (c) => {
-    const db = c.get("db");
-    const { id } = c.req.valid("param");
-    const data = c.req.valid("json");
-    const result = await updateAttribute(db, id, data, projectionRefresh(db));
-
-    return ok(c, result);
-});
-
-// ── Delete Attribute ──
-
-const deleteAttributeRoute = createRoute({
-    method: "delete",
-    path: "/{id}",
-    operationId: "dashboard.attributes.trash",
-    permission: PERMISSIONS.ATTRIBUTES_DELETE,
-    agent: { risk: "destructive" },
-    when: "Use when moving one product attribute to trash.",
-    tags: ["Admin - Attributes"],
-    summary: "Soft-delete a product attribute",
-    request: { params: z.object({ id: z.string() }) },
-    responses: { 204: noContentResponse },
-    errors: [409],
-});
-
-app.openapi(deleteAttributeRoute, async (c) => {
-    const db = c.get("db");
-    const { id } = c.req.valid("param");
-    await deleteAttribute(db, id);
-
-    return noContent(c);
 });
 
 // ── Permanent Delete Attribute ──
@@ -291,29 +177,6 @@ app.openapi(bulkRestoreRoute, async (c) => {
     return noContent(c);
 });
 
-// ── Restore Attribute ──
-
-const restoreRoute = createRoute({
-    method: "post",
-    path: "/{id}/restore",
-    operationId: "dashboard.attributes.restore",
-    permission: PERMISSIONS.ATTRIBUTES_EDIT,
-    when: "Use when bringing one trashed product attribute back.",
-    tags: ["Admin - Attributes"],
-    summary: "Restore a soft-deleted product attribute",
-    request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Attribute restored", messageResponse) },
-    errors: [409],
-});
-
-app.openapi(restoreRoute, async (c) => {
-    const db = c.get("db");
-    const { id } = c.req.valid("param");
-    await restoreAttribute(db, id);
-
-    return ok(c, { message: "Attribute restored" });
-});
-
 // ── List Attribute Values ──
 
 const listValuesRoute = createRoute({
@@ -366,30 +229,6 @@ app.openapi(listValuesRoute, async (c) => {
     return ok(c, result);
 });
 
-// ── Add Attribute Value ──
-
-const addValueRoute = createRoute({
-    method: "post",
-    path: "/{id}/values",
-    operationId: "dashboard.attribute_values.create",
-    permission: PERMISSIONS.ATTRIBUTES_EDIT,
-    when: "Use when adding a preset value to a product attribute.",
-    tags: ["Admin - Attributes"],
-    summary: "Add a preset value to an attribute",
-    request: { params: z.object({ id: z.string() }), body: jsonBody(addValueSchema) },
-    responses: { 200: jsonResponse("Value added", successEnvelope(z.object({}))) },
-    errors: [409],
-});
-
-app.openapi(addValueRoute, async (c) => {
-    const db = c.get("db");
-    const { id: attributeId } = c.req.valid("param");
-    const { value } = c.req.valid("json");
-    await addAttributeValue(db, attributeId, value);
-
-    return ok(c, {});
-});
-
 // ── Update Attribute Value ──
 
 const updateValueRoute = createRoute({
@@ -440,6 +279,92 @@ app.openapi(deleteValueRoute, async (c) => {
     return ok(c, {
         message: `Value "${value}" deleted from all products`
     });
+});
+
+// ── Attribute groups ──
+
+const groupListSchema = z.object({ groups: z.array(z.object({
+    id: z.string().max(80),
+    name: z.string().max(80),
+    sortOrder: z.number().int(),
+    createdAt: timestampSchema,
+    updatedAt: timestampSchema,
+    revision: z.number().int(),
+    attributeCount: z.number().int().nonnegative(),
+})).max(500) });
+
+app.openapi(createRoute({
+    method: "get",
+    path: "/groups",
+    operationId: "dashboard.attribute_groups.list",
+    // The product form groups the specs it shows.
+    permission: { anyOf: [PERMISSIONS.ATTRIBUTES_VIEW, PERMISSIONS.PRODUCTS_VIEW] },
+    when: "Use when listing the spec-table attribute groups in display order.",
+    tags: ["Admin - Attributes"],
+    summary: "List attribute groups",
+    description: "Live spec-table groups in display order, each with its live attribute count.",
+    responses: { 200: jsonResponse("Attribute groups", successEnvelope(groupListSchema)) },
+}), async (c) => ok(c, await listAttributeGroups(c.get("db"))));
+
+app.openapi(createRoute({
+    method: "put",
+    path: "/groups/order",
+    operationId: "dashboard.attribute_groups.reorder",
+    permission: PERMISSIONS.ATTRIBUTES_EDIT,
+    when: "Use when changing the display order of product spec attribute groups.",
+    tags: ["Admin - Attributes"],
+    summary: "Reorder attribute groups",
+    request: { body: jsonBody(reorderAttributeGroupsSchema) },
+    responses: { 200: jsonResponse("Groups reordered", successEnvelope(groupListSchema)) },
+}), async (c) => {
+    const result = await reorderAttributeGroups(c.get("db"), c.req.valid("json").items);
+
+    return ok(c, result);
+});
+
+// ── Value type conversion ──
+
+app.openapi(createRoute({
+    method: "post",
+    path: "/{id}/convert-type",
+    operationId: "dashboard.attributes.convert_type",
+    permission: PERMISSIONS.ATTRIBUTES_EDIT,
+    when: "Use when an attribute must change value type (text to number, list, and so on); refuses if any product value would not fit.",
+    tags: ["Admin - Attributes"],
+    summary: "Convert an attribute to another value type",
+    description:
+        "Validates every product value first and refuses the whole conversion (count and up to 10 samples) "
+        + "when any does not convert; `dryRun` returns that preview without writing. Otherwise switches the "
+        + "type, then rewrites product values 90 products per batch with their projection refresh. Repeating "
+        + "a conversion continues with the values not yet converted. A number kept a number under a new unit "
+        + "rewrites each value's text from its number first and switches the unit last.",
+    request: { params: z.object({ id: z.string().trim().min(1).max(180) }), body: jsonBody(convertAttributeTypeSchema) },
+    responses: {
+        200: jsonResponse("Conversion preview or result", successEnvelope(z.object({
+            attributeId: z.string().max(180),
+            fromType: typedAttributeFields.valueType,
+            valueType: typedAttributeFields.valueType,
+            facetDisplay: typedAttributeFields.facetDisplay,
+            unit: z.string().max(16).nullable(),
+            dryRun: z.boolean(),
+            rows: z.number().int().nonnegative(),
+            distinctValues: z.number().int().nonnegative(),
+            newValues: z.number().int().nonnegative(),
+            unconvertibleCount: z.number().int().nonnegative(),
+            unconvertibleSamples: z.array(z.string().max(2000)).max(10),
+            converted: z.number().int().nonnegative(),
+            skipped: z.number().int().nonnegative(),
+            skippedSamples: z.array(z.string().max(2000)).max(10),
+            changed: z.boolean(),
+        }))),
+    },
+}), async (c) => {
+    const db = c.get("db");
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
+    const result = await convertAttributeValueType(db, { attributeId: id, ...body }, projectionRefresh(db));
+
+    return ok(c, result);
 });
 
 export { app as adminAttributesRoutes };

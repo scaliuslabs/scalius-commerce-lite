@@ -138,11 +138,11 @@ export const OPTIONED_PRODUCT_WORKFLOW: AgentWorkflowCard = {
         {
           id: "attributes",
           title: "Attributes",
-          operationId: "dashboard.attributes.list_summaries",
+          operationId: "dashboard.resources.attributes.list",
           mutation: "read",
           condition: "Only requested attribute names.",
           input: {
-            template: { query: { page: 1, limit: 20, search: null } },
+            template: { query: { limit: 20, search: null } },
             dependencies: [],
             defaults: [],
           },
@@ -234,11 +234,11 @@ export const OPTIONED_PRODUCT_WORKFLOW: AgentWorkflowCard = {
         {
           id: "attributeCreate",
           title: "Attribute",
-          operationId: "dashboard.attributes.create",
+          operationId: "dashboard.resources.attributes.create",
           mutation: "create",
           condition: "Skip when createOrder is empty; otherwise use its approved keys.",
           input: {
-            template: { body: { name: null, slug: null, filterable: null, options: null } },
+            template: { body: { name: null, slug: null, filterable: null, values: null } },
             dependencies: [],
             defaults: [],
           },
@@ -252,11 +252,11 @@ export const OPTIONED_PRODUCT_WORKFLOW: AgentWorkflowCard = {
               { templatePointer: "/body/name", itemPointer: "/name" },
               { templatePointer: "/body/slug", itemPointer: "/slug" },
               { templatePointer: "/body/filterable", itemPointer: "/filterable" },
-              { templatePointer: "/body/options", itemPointer: "/options" },
+              { templatePointer: "/body/values", itemPointer: "/options" },
             ],
             capture: { responsePointer: "/data/attribute/id", itemPointer: "/attributeId" },
           },
-          policies: createPolicies,
+          policies: replayCreatePolicies,
         },
         {
           id: "discoveryUpdate",
