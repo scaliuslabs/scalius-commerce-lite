@@ -57,6 +57,8 @@ export function buyerApiErrorKind(payload: unknown, status?: number): BuyerApiEr
   const inner = record(outer?.error) ?? outer;
   const rawCode = typeof payload === "string" ? payload : inner?.code ?? inner?.errorCode ?? outer?.errorCode;
   const code = typeof rawCode === "string" ? rawCode.toLowerCase() : undefined;
+  // Not the connection: the store has no exchange rate to sell in this market with.
+  if (code === "market_prices_unavailable") return "marketPricesUnavailable";
   // Server failures never expose a validation or provider detail even if its code is recognized.
   if (status === 0 || status === 408 || (status !== undefined && status >= 500)) return "unavailable";
   const details = record(inner?.details) ?? record(outer?.details);

@@ -9,15 +9,50 @@
 // A new rate advances the market's pricing dependency through the market
 // trigger (`fx_rate`), so cached prices follow it; the same rate again only
 // moves `fx_rate_as_of`, which no cached read depends on.
+//
+// Staff hear of a rate that grows old while half its time is left
+// (`oldAppRatesSql`): on Home, in checkout readiness, and by a push.
 
 import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { markets } from "@scalius/database/schema";
 import { MANUAL_FX_RATE_SOURCE_ID, type FxRateSource } from "@scalius/shared/market-pricing";
-import { isMarketFxRateFresh } from "@scalius/shared/presentment";
+import { isMarketFxRateFresh, MAX_APP_FX_RATE_AGE_SECONDS, OLD_APP_FX_RATE_AGE_SECONDS } from "@scalius/shared/presentment";
+import { parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { isFxRate } from "@scalius/shared/money-chain";
 import { readStoreCurrency } from "./pricing";
+
+/** An active market whose app has given no new rate for half a day or more: buyers there cannot order after `MAX_APP_FX_RATE_AGE_SECONDS`. */
+export interface OldAppRate {
+  marketId: string;
+  market: string;
+  currencyCode: string;
+  appId: string;
+  /** Unix seconds; null when the rate never had a time. */
+  asOf: number | null;
+  /** Checkout there refuses orders already. */
+  stopped: boolean;
+}
+
+/** The old rates as one JSON text, for a statement that reads other things too (NULL: none). It reads the store's markets, no index: at most 50. */
+export const oldAppRatesSql = () => sql<string | null>`(SELECT '[' || group_concat(json_object('id', old_market.id, 'name', old_market.name, 'c', old_market.currency_code,
+    's', old_market.fx_rate_source, 'at', CAST(old_market.fx_rate_as_of AS TEXT)), ',') || ']'
+  FROM markets AS old_market WHERE old_market.fx_rate_source <> ${MANUAL_FX_RATE_SOURCE_ID} AND old_market.status = 'active' AND old_market.is_backup = 0
+    AND old_market.currency_code IS NOT NULL AND (old_market.fx_rate_as_of IS NULL OR old_market.fx_rate_as_of < unixepoch() - ${OLD_APP_FX_RATE_AGE_SECONDS}))`;
+
+export function readOldAppRates(value: string | null | undefined, nowSeconds = Math.floor(Date.now() / 1_000)): OldAppRate[] {
+  const rows = JSON.parse(value ?? "[]") as Array<{ id: string; name: string; c: string; s: string; at: string | null }>;
+  return rows.map(({ id, name, c, s, at }) => {
+    const asOf = at === null ? null : Number(at);
+    return { marketId: id, market: name, currencyCode: c, appId: parseQualifiedProviderId(s)?.pluginId ?? s, asOf, stopped: asOf === null || nowSeconds - asOf > MAX_APP_FX_RATE_AGE_SECONDS };
+  });
+}
+
+export async function listOldAppRates(db: Database): Promise<OldAppRate[]> {
+  const row = await db.select({ rates: oldAppRatesSql() }).from(sql`(SELECT 1) AS old_rates`).get();
+  return readOldAppRates(row?.rates);
+}
 
 export interface MarketFxRefreshResult {
   /** Markets whose rate an app sets. */

@@ -34,6 +34,9 @@
  * the price and its product's checkout fence. D1 bills five or six, a price's three indexes and a first fence with it
  * (market-currency-writes.test.ts).
  *
+ * Old exchange rates (2026-12-25): Home's setup guide asks its one statement for markets whose app went quiet,
+ * a row for each market of the store: admin-setup-guide 2,124 -> 2,125 rows read, 8 -> 9 scans.
+ *
  * The nightly pass is remembered (2026-12-25): the hour's first tick reads one row, whether the day's pass is
  * done (cron-idle and the standard drain-idle-pages +1 call and row, one tick in 60). The pass counts its try,
  * hands its minute's sweeps to the next tick and marks the day done: cron-nightly 20 -> 25 / 26 -> 31 calls.
@@ -589,7 +592,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
     "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 172, fullScans: 2 },
     "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
-    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2124, fullScans: 8 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2125, fullScans: 9 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -722,7 +725,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-transfer-ship": { d1Calls: 14, d1Statements: 66, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
     "admin-transfer-receive": { d1Calls: 12, d1Statements: 64, externalFetches: 0, rowsWritten: 104, rowsRead: 172, fullScans: 2 },
     "admin-transfer-cancel": { d1Calls: 13, d1Statements: 65, externalFetches: 0, rowsWritten: 104, rowsRead: 173, fullScans: 2 },
-    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2124, fullScans: 8 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2125, fullScans: 9 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).

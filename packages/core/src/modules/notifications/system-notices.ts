@@ -127,6 +127,23 @@ export async function sendAdPurchasesHeldNotice(db: Database, env: Env, destinat
 }
 
 /**
+ * A market's exchange rate app has given no new rate for half a day: buyers
+ * there soon cannot order, or cannot any more. Once a day per market, and
+ * again when orders stop.
+ */
+export async function sendOldRateNotice(db: Database, env: Env, rate: { marketId: string; market: string; app: string; stopped: boolean }): Promise<void> {
+  if (!(await claimSystemKv(db, `notice:old-rate:${rate.marketId}`, `${new Date().toISOString().slice(0, 10)}${rate.stopped ? ":stopped" : ""}`))) return;
+  const store = await readStoreIdentity(db);
+  const copy = MESSAGE_COPY[store.language].oldRate;
+  await sendAdminPushNotice(db, env, {
+    title: copy.title(rate.market, rate.stopped),
+    body: copy.body(rate.app, rate.stopped),
+    link: resolveDashboardLink(env, `/admin/settings/markets/${encodeURIComponent(rate.marketId)}`),
+    data: { marketId: rate.marketId, notificationType: "old_rate" },
+  });
+}
+
+/**
  * The platform revoked an AI connection because one of its refresh tokens was
  * presented twice (a stolen copy). The revocation and its audit row are the
  * durable record; this tells staff at once.

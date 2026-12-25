@@ -98,7 +98,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-transfer-ship` | 14 | 66 | 104 | 173 | 2 | - |
 | `admin-transfer-receive` | 12 | 64 | 104 | 172 | 2 | - |
 | `admin-transfer-cancel` | 13 | 65 | 104 | 173 | 2 | - |
-| `admin-setup-guide` | 15 | 19 | 0 | 2,124 | 8 | - |
+| `admin-setup-guide` | 15 | 19 | 0 | 2,125 | 9 | - |
 | `admin-order-list-deep` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |

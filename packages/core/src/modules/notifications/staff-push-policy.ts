@@ -16,6 +16,7 @@ const STAFF_PUSH_PERMISSIONS = {
   // Who can correct the keys, and who acts on the orders that stay unpaid meanwhile.
   payment_callbacks_refused: [PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT, PERMISSIONS.ORDERS_REFUND],
   ad_purchases_held: PERMISSIONS.ANALYTICS_EDIT,
+  old_rate: PERMISSIONS.SETTINGS_MARKETS_EDIT,
   webhook_disabled: PERMISSIONS.WEBHOOKS_VIEW,
   plugin_stopped: PERMISSIONS.APPS_VIEW,
   plugin_function_circuit: PERMISSIONS.APPS_VIEW,

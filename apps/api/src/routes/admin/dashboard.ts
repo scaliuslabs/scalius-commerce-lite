@@ -29,6 +29,7 @@ import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { openPaymentMethods } from "@scalius/shared/open-payment";
 import { PLACE_ADDRESS_COUNTRY } from "@scalius/shared/places";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
+import { nameOldRates } from "../../plugins/providers/fx";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { readDatabaseRoom } from "../../scheduled/database-size";
 import { ok } from "../../utils/api-response";
@@ -321,6 +322,14 @@ const setupGuideSchema = z.object({
         point: z.string().optional().openapi({ description: "The function point that refuses (`cart.validate`, `cart.line_prices`, …)." }),
         failure: z.enum(FUNCTION_FAILURES).optional().openapi({ description: "How a failing function failed, in the platform's words (never the app's text)." }),
     })).openapi({ description: "Active apps keeping checkout from taking orders: a function approved as blocking that is failing, or a cart rule refusing every recent checkout (a delivery-slot app with no open slot); empty otherwise. One per app, a failing function first." }),
+    oldRates: z.array(z.object({
+        marketId: z.string(),
+        market: z.string(),
+        appId: z.string(),
+        app: z.string(),
+        asOf: z.string().nullable().openapi({ description: "When its app last gave a rate (ISO 8601); null when it never did." }),
+        stopped: z.boolean().openapi({ description: "Buyers there cannot order any more: the rate is older than a day." }),
+    })).openapi({ description: "Active markets whose app has given no new exchange rate for half a day or more; empty otherwise." }),
     databaseStorage: z.object({
         usedBytes: z.number().int().min(0),
         capBytes: z.number().int().min(0).openapi({ description: "The largest D1 database the deployment's capacity allows." }),
@@ -399,6 +408,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         placesApp: placesAppOf(PLACE_ADDRESS_COUNTRY, installations),
         onlinePayment: { ready: onlinePaymentReady, blockedProducts: onlinePaymentReady === false ? facts.onlinePaidProducts : 0 },
         waitingScripts: facts.waitingScripts,
+        oldRates: await nameOldRates(db, facts.oldAppRates),
     };
 }
 
