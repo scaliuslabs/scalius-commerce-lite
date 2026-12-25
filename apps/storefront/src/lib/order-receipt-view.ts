@@ -19,10 +19,9 @@ import {
   getOrderSuccessViewState,
 } from "@/lib/order-success-state";
 import { formatOrderReceiptDate, formatOrderReceiptDay } from "@/lib/order-success-localization";
-import { formatCount } from "@/lib/store-time-zone";
+import { formatCount, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
-import { storeRegion } from "@/lib/store-time-zone";
 import { fromMinor } from "@scalius/shared/money";
 import { resolveSavedOrderLineMoney, resolveSavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
 import { readAddOnRows } from "@scalius/shared/add-on-totals";
@@ -129,7 +128,7 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
   const quantityText = (quantity: number) => formatCount(quantity);
   // The apps' answers the buyer gave (a delivery day and window), under the apps' words, in the receipt's language.
   const appAnswers = presentCheckoutAttributes(order.appAnswers ?? {}, order.attributeApps ?? [], {
-    locale: digitsLanguage, defaultLocale: digitsLanguage, words: copy, region: storeRegion(),
+    locale: digitsLanguage, defaultLocale: digitsLanguage, words: copy, numbers: { language: pageLanguage(), region: storeRegion() },
   });
   return {
     appAnswers,

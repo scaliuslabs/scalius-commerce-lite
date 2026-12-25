@@ -32,6 +32,7 @@ import {
   checkoutReadinessQuery,
   customerRequestsQuery,
   languagesQuery,
+  policiesQuery,
 } from "~/lib/api-query-options/settings-screens";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
@@ -45,6 +46,7 @@ import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
 import { SettingsCheckbox } from "./SettingsCheckbox";
 import { FieldRow } from "~/components/ui/field";
+import { Alert, AlertDescription } from "~/components/ui/alert";
 import { standaloneLinkClassName } from "~/components/ui/link";
 import { useCommand } from "~/lib/use-command";
 
@@ -274,6 +276,7 @@ export function CustomerContactCard() {
   const canEdit = useCanEditCheckout();
   const readiness = useQuery(checkoutReadinessQuery);
   const languages = useQuery(languagesQuery);
+  const policies = useQuery(policiesQuery);
   // Requiring accounts fails closed until customer sign-in is known to work.
   const signInReady = readiness.data?.hasUsableCustomerSignIn === true;
   const { values, setValue, isLoaded, isLoadError, refetch } = useCheckoutFlowForm(
@@ -309,6 +312,15 @@ export function CustomerContactCard() {
         disabled={!canEdit}
         onCheckedChange={(on) => setValue("requireTermsAcceptance", on)}
       />
+      {/* Agreeing to a page that does not exist means nothing: the buyer's sentence has no link then. */}
+      {values.requireTermsAcceptance === true && policies.data && !policies.data.terms ? (
+        <Alert variant="warning">
+          <AlertDescription>
+            {t("termsPageMissing")}{" "}
+            <Link to="/admin/settings/policies" className={standaloneLinkClassName}>{t("termsPageChoose")}</Link>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <div>
         <Link to="/admin/settings/customer-accounts" className={standaloneLinkClassName}>{t("contactFieldsPointer")}</Link>
       </div>

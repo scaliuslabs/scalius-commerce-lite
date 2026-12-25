@@ -14,6 +14,15 @@ export interface LocationComboboxCopy {
   /** "No match for {query}". */
   noMatchText: string;
   closeText: string;
+  /** Said while `elsewhere` looks. */
+  loadingText?: string;
+}
+
+/** A place that is not an option of this select, with what choosing it does. */
+export interface ElsewhereChoice {
+  id: string;
+  name: string;
+  choose(): void;
 }
 
 export interface LocationCombobox {
@@ -22,10 +31,8 @@ export interface LocationCombobox {
   focus(): void;
 }
 
-interface Choice {
-  id: string;
-  name: string;
-}
+type Choice = Pick<ElsewhereChoice, "id" | "name"> & Partial<ElsewhereChoice>;
+
 
 const PHONE_QUERY = "(max-width: 639px)";
 let comboboxCount = 0;
@@ -34,6 +41,8 @@ export function enhanceLocationCombobox(
   select: HTMLSelectElement,
   copy: LocationComboboxCopy,
   signal?: AbortSignal,
+  /** Asked for a typed name no option has (an area typed as a thana). */
+  elsewhere?: (query: string) => Promise<ElsewhereChoice[]>,
 ): LocationCombobox {
   const doc = select.ownerDocument;
   const id = select.id || `location-combobox-${++comboboxCount}`;
@@ -146,8 +155,20 @@ export function enhanceLocationCombobox(
     }
   };
 
+  /** The last name looked for elsewhere, and what was found once it answered. */
+  let sought: { query: string; found?: ElsewhereChoice[] } | undefined;
+
   const render = (query: string) => {
     shown = rankPlaces(choices(), query);
+    if (!elsewhere || shown.length > 0 || query.trim().length < 3) sought = undefined;
+    else if (sought?.query !== query) {
+      const search: NonNullable<typeof sought> = sought = { query };
+      void elsewhere(query).catch(() => []).then((found) => {
+        search.found = found;
+        if (sought === search && open) render(query);
+      });
+    }
+    if (sought?.found) shown = sought.found;
     list.replaceChildren(...shown.map((choice, index) => {
       const item = doc.createElement("li");
       item.id = `${listId}-${index}`;
@@ -167,8 +188,9 @@ export function enhanceLocationCombobox(
       return item;
     }));
     const busy = select.getAttribute("aria-busy") === "true";
-    empty.textContent = busy
-      ? select.options[0]?.text ?? ""
+    const seeking = sought && !sought.found;
+    empty.textContent = busy || seeking
+      ? (seeking && copy.loadingText) || (select.options[0]?.text ?? "")
       : shown.length === 0
         ? copy.noMatchText.replace("{query}", query.trim())
         : "";
@@ -209,6 +231,11 @@ export function enhanceLocationCombobox(
 
   const choose = (choice: Choice | undefined) => {
     if (!choice) return;
+    if (choice.choose) {
+      closeList();
+      choice.choose();
+      return;
+    }
     const changed = choice.id !== select.value;
     select.value = choice.id;
     closeList();

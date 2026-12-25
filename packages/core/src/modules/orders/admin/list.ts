@@ -1,4 +1,5 @@
 // The dashboard order list: views, filters, search and export details.
+import { listCountCap } from "@scalius/shared/pagination";
 import { looksLikeDiscountCode, normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { chunkForD1, type Database, getDatabaseProviderForClient, safeBatch } from "@scalius/database/client";
 import {
@@ -860,17 +861,22 @@ export async function listOrders(db: Database, options: {
             : inArray(orders.id, pageKeys))
         .orderBy(...plan.orderBy);
 
-    // The total reads at most LIST_COUNT_CAP + 1 rows. A cursor page also
-    // counts the rows up to its cursor (same cap) so the dashboard can print
-    // "51-100 of 1,000+" instead of only a total. Filters that name sets have
-    // their total already; past a large one, neither is counted.
-    const countProbe = (where: SQL | undefined) =>
-        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(orders).where(where).$dynamic());
+    // The total stops at `listCountCap`. A cursor page also counts the rows up
+    // to its cursor so the dashboard can print "51-100 of 1,000+" instead of
+    // only a total. Filters that name sets have their total already; past a
+    // large one, neither is counted. The list indexes hold the live orders by
+    // one of these fields, then by date (list-scale.d1.test.ts).
+    const fields = [status, paymentStatus, paymentMethod, fulfillmentStatus, channel].filter(Boolean).length;
+    const indexAlone = fields <= 1 && !(ids || search?.trim() || view || openRequest || paymentRecovery || deliveryMethod || channelSource || discountCode?.trim() || showArchived || options.appCondition);
+    const totalCap = listCountCap(indexAlone);
+    const positionCap = listCountCap(indexAlone && (keysetSort === "createdAt" || (fields === 0 && !startDate && !endDate)));
+    const countProbe = (where: SQL | undefined, cap: number) =>
+        cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(orders).where(where).$dynamic(), cap);
     const positionWhere = counts && (!read.lead || read.lead.first) ? plan.positionWhere(whereClause) : null;
     const statements: unknown[] = [
         dataQuery,
-        ...(counts && !read.lead ? [countProbe(whereClause)] : []),
-        ...(positionWhere ? [countProbe(positionWhere)] : []),
+        ...(counts && !read.lead ? [countProbe(whereClause, totalCap)] : []),
+        ...(positionWhere ? [countProbe(positionWhere, positionCap)] : []),
     ];
 
     // Batch counts + data in a single round-trip
@@ -892,7 +898,7 @@ export async function listOrders(db: Database, options: {
         paymentRecoveryApplicable: number;
         keysetValue: number | string;
     } & OrderListFactsRow & OrderActionFactsRow)[];
-    const { rows: results, pageInfo, pageStart } = plan.finish(fetched, positionWhere ? counted.at(-1) : Number.POSITIVE_INFINITY);
+    const { rows: results, pageInfo, pageStart } = plan.finish(fetched, positionWhere ? counted.at(-1) : Number.POSITIVE_INFINITY, positionCap);
     const total = listTotal(read.lead, { counted: counts ? counted[0] : undefined, walked, page: { start: pageStart, rows: results.length, more: pageInfo.hasNextPage } });
 
     const orderIds = results.map((r) => r.id);
@@ -1054,7 +1060,7 @@ export async function listOrders(db: Database, options: {
 
     return {
         orders: formattedResults,
-        pagination: cappedPagination(total.counted, pageStart, limit, total),
+        pagination: cappedPagination(total.counted, pageStart, limit, { ...total, cap: totalCap }),
         pageInfo,
     };
 }

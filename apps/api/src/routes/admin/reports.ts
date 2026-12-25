@@ -39,6 +39,7 @@ import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { REPORT_CSV_MAX_BYTES } from "@scalius/core/modules/analytics";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
+import { staffLanguage } from "../../plugins/providers/runtime";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { csvStream } from "../../utils/csv-stream";
 
@@ -206,6 +207,7 @@ const reportPageSchema = z.object({
   })).max(ANALYTICS_REPORT_MAX_PAGE_SIZE),
   totals: z.record(z.string(), cellSchema),
   notes: z.array(z.string().max(64)).max(8),
+  otherCurrencyOrders: z.number().int().openapi({ description: "Orders of the range placed in another shop currency: in no row and no total." }),
 });
 
 // ─── Edge projection (minor → major units) ──────────────────────────────────
@@ -439,6 +441,7 @@ app.openapi(reportRoute, async (c) => {
     })),
     totals: cellsView(page.report, page.totals, decimals),
     notes: page.notes.slice(0, 8),
+    otherCurrencyOrders: page.otherCurrencyOrders,
   });
 });
 
@@ -498,6 +501,7 @@ app.openapi(exportRoute, async (c) => {
     const providers = await requestPaymentProviders(c);
     ctx.paymentMethodName = (id) => providers.label(id);
   }
+  ctx.language = staffLanguage(c.req.raw);
   const { format = "csv", ...request } = query;
   const exported = await exportAnalyticsReport(ctx, reportId, request, access(c), format);
   return c.body(csvStream(exported.artifact.chunks), 200, {

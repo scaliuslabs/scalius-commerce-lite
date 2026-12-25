@@ -3,10 +3,9 @@
 // the store currency formatter, enums and unnamed rows through the catalog).
 import type { AnalyticsGranularity, AnalyticsRange } from "@scalius/shared/analytics-period";
 import type { AnalyticsColumn } from "@scalius/shared/analytics-reports";
-import { formatDateTime, formatNumber, hasMessage, translate } from "~/i18n";
-import { orderMessages, paymentMethodLabel } from "~/i18n/orders";
-import { isBuiltInOrderPaymentMethod } from "@scalius/shared/order-payment-methods";
-import { analyticsMessages, type AnalyticsMessageKey } from "~/i18n/analytics";
+import { reportEnumWordKey, reportTokenWordKey } from "@scalius/shared/analytics-report-words";
+import { formatDateTime, formatNumber } from "~/i18n";
+import type { AnalyticsMessageKey } from "~/i18n/analytics";
 import { appPaymentMethodName } from "~/lib/app-payment-method";
 
 type Translate = (key: AnalyticsMessageKey, vars?: Record<string, string | number>) => string;
@@ -49,24 +48,6 @@ function formatCount(value: number | null | undefined): string {
   return formatNumber(value, { maximumFractionDigits: 0 });
 }
 
-/** Empty or placeholder text cells of a column, worded. */
-function tokenFor(column: string, value: string, t: Translate, row: Record<string, unknown>): string | null {
-  if (value.startsWith("__")) {
-    const key = `token.${value}`;
-    return isAnalyticsKey(key) ? t(key) : t("token.other");
-  }
-  if (value !== "") return null;
-  if (column === "discount" && row.method === "manual") return t("token.__manual");
-  if (column === "category" || column === "brand" || column === "city" || column === "tax_class" || column === "source") {
-    return t(`token.${column}` as AnalyticsMessageKey);
-  }
-  return t("token.none");
-}
-
-function isAnalyticsKey(key: string): key is AnalyticsMessageKey {
-  return hasMessage(analyticsMessages, key);
-}
-
 /**
  * A payment method as the overview and every report name it: the store's own
  * methods in words, an app's method (`<plugin id>:<provider id>`) as its
@@ -74,10 +55,8 @@ function isAnalyticsKey(key: string): key is AnalyticsMessageKey {
  * namespaced stored id. Any other code has no words here and shows as it is.
  */
 export function analyticsPaymentMethodLabel(id: string, t: Translate, appNames?: ReadonlyMap<string, string>): string {
-  if (id === "other") return t("enum.paymentMethod.other");
-  // The orders' own words: one name per method on every screen.
-  if (isBuiltInOrderPaymentMethod(id)) return paymentMethodLabel((key, vars) => translate(orderMessages, key, vars), id, null, appNames);
-  return appPaymentMethodName(id, appNames) ?? id;
+  const key = reportEnumWordKey({ key: "payment_method", type: "enum", enum: "paymentMethod" }, id);
+  return key ? t(key) : appPaymentMethodName(id, appNames) ?? id;
 }
 
 export interface CellFormatContext {
@@ -114,11 +93,13 @@ export function formatReportCell(
     case "enum": {
       if (column.enum === "paymentMethod") return analyticsPaymentMethodLabel(String(value), context.t, context.paymentMethodNames);
       // A status an app added has no words here: show its code.
-      const key = `enum.${column.enum}.${value}`;
-      return isAnalyticsKey(key) ? context.t(key) : String(value);
+      const key = reportEnumWordKey(column, String(value));
+      return key ? context.t(key) : String(value);
     }
-    default:
-      return tokenFor(column.key, String(value), context.t, row) ?? String(value);
+    default: {
+      const key = reportTokenWordKey(column.key, String(value), row);
+      return key ? context.t(key) : String(value);
+    }
   }
 }
 

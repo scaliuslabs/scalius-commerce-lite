@@ -148,7 +148,7 @@ export const PUBLIC_API_QUERY_KEYS: ReadonlyArray<{
   { template: "/api/v1/locations/zones", keys: ["cityId"] },
   { template: "/api/v1/locations/zones/summaries", keys: ["page", "limit", "search", "cityId"] },
   { template: "/api/v1/locations/areas", keys: ["zoneId"] },
-  { template: "/api/v1/locations/areas/summaries", keys: ["page", "limit", "search", "zoneId"] },
+  { template: "/api/v1/locations/areas/summaries", keys: ["page", "limit", "search", "zoneId", "cityId"] },
   { template: "/api/v1/address-rules", keys: [] },
   { template: "/api/v1/address-rules/{countryCode}", keys: [] },
   { template: "/api/v1/objects/{type}", keys: ["handle", "limit"] },
