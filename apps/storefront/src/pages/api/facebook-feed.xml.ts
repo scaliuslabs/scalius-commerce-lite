@@ -6,7 +6,7 @@
  * Each URL is one complete feed file (`@scalius/shared/catalog-feed-files`):
  * the bare URL is the first, `?from=<stored start>` a later one. Merchant
  * platforms fetch one file per registered URL and follow no continuation;
- * a file lists at most the plan's `feedProductsPerRequest` products, and the
+ * a file lists at most the store's `feedProductsPerRequest` products, and the
  * dashboard lists every file and offers the next before the newest is full.
  * `limit` reads only the first products of a file (release smokes and the
  * live probe).
@@ -40,9 +40,9 @@ import {
 
 export const prerender = false;
 
-/** The file size when the layout does not say (the Free plan's). */
+/** The file size when the layout does not say (small capacity's). */
 const DEFAULT_FILE_PRODUCTS = 1000;
-/** The largest `limit` the URL may spell; the plan's `feedProductsPerRequest` then bounds what is read. */
+/** The largest `limit` the URL may spell; the store's `feedProductsPerRequest` then bounds what is read. */
 const MAX_LIMIT = 5000;
 const API_FEED_PAGE_SIZE = 100;
 const FEED_XML_HEADERS = {
@@ -447,7 +447,7 @@ export function createCatalogFeedGet(format: CatalogFeedFormat): APIRoute {
         );
       }
       setRuntimeImageCdnPolicy(layoutData.media);
-      // One request reads at most the plan's products, whatever `limit` asks:
+      // One request reads at most the store's products, whatever `limit` asks:
       // a file holds no more product rows than that.
       const planCap = layoutData.platform?.feedProductsPerRequest;
       const limit = Math.min(

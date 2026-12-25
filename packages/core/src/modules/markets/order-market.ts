@@ -3,9 +3,11 @@
 // else the backup market. Every order writer records it
 // in the order insert (`orders.market_id`), so placing an order reads nothing
 // more than it did before markets.
-import { BACKUP_MARKET_ID } from "@scalius/database/schema";
+import type { Database } from "@scalius/database/client";
+import { BACKUP_MARKET_ID, marketCountries, markets } from "@scalius/database/schema";
 import { MARKET_COUNTRY_PATTERN } from "@scalius/shared/markets";
-import { sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
+import { deps } from "../../cache-deps";
 
 /**
  * The order's market id as a scalar for the order insert: the active market that
@@ -21,4 +23,23 @@ export function orderMarketIdSql(shippingCountry: string | null): SQL<string> {
         INNER JOIN markets AS order_market ON order_market.id = order_market_country.market_id
         WHERE order_market_country.country_code = ${sql.raw(`'${shippingCountry}'`)} AND order_market.status = 'active'
     ), ${backup})`;
+}
+
+/**
+ * The own currency and rate of the market an order to this country is placed
+ * in (null: the shop's currency), for amounts shown before the quote: the
+ * delivery options of an address read as checkout charges them. Declares
+ * which market sells to the country (`mk:*`) and its rate (`pl:<id>`).
+ */
+export async function readCountryMarketCurrency(db: Database, country: string): Promise<{ currencyCode: string; rate: string | null } | null> {
+    deps.anyMarket();
+    const [market] = await db
+        .select({ id: markets.id, currencyCode: markets.currencyCode, rate: markets.fxRate })
+        .from(marketCountries)
+        .innerJoin(markets, eq(markets.id, marketCountries.marketId))
+        .where(and(eq(marketCountries.countryCode, country.toUpperCase()), eq(markets.status, "active")))
+        .limit(1);
+    if (!market) return null;
+    deps.marketPricing(market.id);
+    return market.currencyCode ? { currencyCode: market.currencyCode, rate: market.rate } : null;
 }

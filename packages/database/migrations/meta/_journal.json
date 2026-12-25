@@ -1664,8 +1664,15 @@
     {
       "idx": 237,
       "version": "6",
+      "when": 1798149600000,
+      "tag": "0237_promotion_budget_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "6",
       "when": 1798182000000,
-      "tag": "0237_analytics_delivery_place",
+      "tag": "0238_analytics_delivery_place",
       "breakpoints": true
     }
   ]

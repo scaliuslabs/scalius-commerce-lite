@@ -13,7 +13,7 @@
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { SQLiteSelect } from "drizzle-orm/sqlite-core";
 import type { Database } from "@scalius/database/client";
-import { planLimits, type PlanLimits } from "@scalius/shared/plan-limits";
+import { storeLimits, type StoreLimits } from "@scalius/shared/capacity";
 import {
     InvalidCursorError,
     LIST_OFFSET_ERROR_CODE,
@@ -34,8 +34,8 @@ import {
 import { AppError } from "../errors";
 import { formatNumber } from "@scalius/shared/locale-format";
 
-/** The plan's list limits: the count cap and the deepest numbered page. */
-export type ListLimits = PlanLimits["lists"];
+/** The store's list limits: the count cap and the deepest numbered page. */
+export type ListLimits = StoreLimits["lists"];
 
 /** One sort: the column, its unique tiebreaker, and the direction the list reads in. */
 export interface KeysetOrder {
@@ -108,7 +108,7 @@ export function keysetCondition(
 export function cappedCountQuery(
     db: Database,
     probe: SQLiteSelect,
-    cap: number = planLimits().lists.countCap,
+    cap: number = storeLimits().lists.countCap,
 ) {
     return db
         .select({ count: sql<number>`count(*)` })
@@ -137,7 +137,7 @@ export function readListCursor(token: string, shape: ListCursorShape): ListCurso
     }
 }
 
-export function tooDeepPage(offset: number, maxOffset: number = planLimits().lists.maxOffset): AppError {
+export function tooDeepPage(offset: number, maxOffset: number = storeLimits().lists.maxOffset): AppError {
     return new AppError(
         400,
         LIST_OFFSET_ERROR_CODE,
@@ -158,7 +158,7 @@ export type ListPaging =
 export function resolveListPaging(
     input: { page: number; limit: number; after?: string | null; before?: string | null },
     shape: ListCursorShape,
-    maxOffset: number = planLimits().lists.maxOffset,
+    maxOffset: number = storeLimits().lists.maxOffset,
 ): ListPaging {
     const after = input.after?.trim() || undefined;
     const before = input.before?.trim() || undefined;
@@ -190,7 +190,7 @@ export function positionCursor(sort: string, position: number): string {
 export function resolvePositionalPaging(
     input: { page: number; limit: number; after?: string | null; before?: string | null },
     sort: string,
-    maxOffset: number = planLimits().lists.maxOffset,
+    maxOffset: number = storeLimits().lists.maxOffset,
 ): { offset: number; take: number } {
     const after = input.after?.trim() || undefined;
     const before = input.before?.trim() || undefined;
@@ -286,7 +286,7 @@ export interface KeysetRow {
 export function planKeysetPage(
     input: KeysetPageInput,
     spec: KeysetListSpec,
-    lists: ListLimits = planLimits().lists,
+    lists: ListLimits = storeLimits().lists,
 ) {
     const { limit } = input;
     const positional = spec.ranked ? resolvePositionalPaging(input, spec.sort, lists.maxOffset) : null;
@@ -368,7 +368,7 @@ export function cappedPagination(
     counted: number,
     pageStart: number | null,
     limit: number,
-    cap: number = planLimits().lists.countCap,
+    cap: number = storeLimits().lists.countCap,
 ) {
     const { total, totalIsCapped } = capTotal(counted, cap);
     return {

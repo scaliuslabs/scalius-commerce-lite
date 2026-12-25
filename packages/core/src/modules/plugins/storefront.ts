@@ -92,7 +92,7 @@ export function activePluginLineInputs(installations: Iterable<PluginInstallatio
   for (const { pluginId, manifest, storedSettings } of sorted) {
     const readByCheckout = manifest.functions.length > 0 || manifest.storefront.extensions.length > 0
       || manifest.providers.some((provider) => provider.kind === "payment");
-    // A file input carries the plan's bounds, so the buy form draws what checkout enforces.
+    // A file input carries the store's bounds, so the buy form draws what checkout enforces.
     // In the page's language (`translations`, through `translationChain()`), as checkout freezes them.
     const chain = language ? pluginTextChain(manifest.translations, language) : [];
     // The merchant's words where an input names a setting for them, as checkout freezes them.

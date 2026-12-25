@@ -8,9 +8,9 @@
 // pickers and page-numbered lists stay its beta operations
 // (`dashboard.categories.*`, `dashboard.collections.*`, `dashboard.brands.list`,
 // `dashboard.content.list`).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { gte, inArray, isNotNull, isNull, eq, sql, type SQL } from "drizzle-orm";
 import { brands, categories, collections, CONTENT_ENTRY_TYPES, pages } from "@scalius/database/schema";
 import { getBrandsByIds } from "@scalius/core/modules/brands";
@@ -23,18 +23,13 @@ import { normalizeCollectionConfig } from "@scalius/core/modules/collections/bro
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { NotFoundError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const iso = (value: Date | null): string | null => (value ? value.toISOString() : null);
 
@@ -112,16 +107,16 @@ const categoryParams = z.object({ id: z.string().trim().min(1).max(180) });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.categories.get",
+  permission: PERMISSIONS.CATEGORIES_VIEW,
+  // Categories and collections as resources (routes/admin/resources-catalog-content.ts).
+  when: "Use when an app reads one category with its SEO fields, place in the tree and the revision to change it at.",
   method: "get",
   path: "/categories/{id}",
   tags: ["App API - Categories"],
   summary: "Get a category",
   description: "The category, in the trash or not (`deletedAt`), with the revision to change it at.",
   request: { params: categoryParams },
-  responses: {
-    200: { description: "The category", content: { "application/json": { schema: successEnvelope(z.object({ category: CategoryResource })) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The category", successEnvelope(z.object({ category: CategoryResource }))), ...errorResponses },
 }), async (c) => ok(c, { category: await readCategoryResource(c.get("db"), c.req.valid("param").id) }));
 
 const ROOT_PARENT = "root";
@@ -135,6 +130,9 @@ const categoriesQuery = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.categories.list",
+  // The stable app API's category and collection reads (resources-catalog-content.ts).
+  permission: PERMISSIONS.CATEGORIES_VIEW,
+  when: "Use when an app syncs the store's categories, or lists one level of the category tree, page by page.",
   method: "get",
   path: "/categories",
   tags: ["App API - Categories"],
@@ -142,7 +140,7 @@ app.openapi(createRoute({
   description: "Categories (CategoryResource) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor; parentId lists one level of the tree.",
   request: { query: categoriesQuery },
   responses: {
-    200: { description: "A page of categories", content: { "application/json": { schema: successEnvelope(z.object({ categories: z.array(CategoryResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of categories", successEnvelope(z.object({ categories: z.array(CategoryResource), nextCursor: nextCursorSchema }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -254,16 +252,15 @@ const collectionParams = z.object({ id: z.string().trim().min(1).max(180) });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.collections.get",
+  permission: PERMISSIONS.COLLECTIONS_VIEW,
+  when: "Use when an app reads one collection with its products or categories and the revision to change it at.",
   method: "get",
   path: "/collections/{id}",
   tags: ["App API - Collections"],
   summary: "Get a collection",
   description: "The collection, in the trash or not (`deletedAt`), with its products or categories and the revision to change it at.",
   request: { params: collectionParams },
-  responses: {
-    200: { description: "The collection", content: { "application/json": { schema: successEnvelope(z.object({ collection: CollectionResource })) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The collection", successEnvelope(z.object({ collection: CollectionResource }))), ...errorResponses },
 }), async (c) => ok(c, { collection: await readCollectionResource(c.get("db"), c.req.valid("param").id) }));
 
 const collectionsQuery = z.object({
@@ -273,6 +270,8 @@ const collectionsQuery = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.collections.list",
+  permission: PERMISSIONS.COLLECTIONS_VIEW,
+  when: "Use when an app syncs the store's collections page by page, or finds changed ones since a time.",
   method: "get",
   path: "/collections",
   tags: ["App API - Collections"],
@@ -280,7 +279,7 @@ app.openapi(createRoute({
   description: "Collections (CollectionResource) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor.",
   request: { query: collectionsQuery },
   responses: {
-    200: { description: "A page of collections", content: { "application/json": { schema: successEnvelope(z.object({ collections: z.array(CollectionResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of collections", successEnvelope(z.object({ collections: z.array(CollectionResource), nextCursor: nextCursorSchema }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -310,6 +309,9 @@ const brandsQuery = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.brands.list",
+  // The stable app API's brand list (resources-catalog-content.ts).
+  permission: PERMISSIONS.CATEGORIES_VIEW,
+  when: "Use when an app syncs the store's brands page by page, or finds changed ones since a time.",
   method: "get",
   path: "/brands",
   tags: ["App API - Brands"],
@@ -317,7 +319,7 @@ app.openapi(createRoute({
   description: "Brands (BrandResource, as `brands.get` reads them) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor.",
   request: { query: brandsQuery },
   responses: {
-    200: { description: "A page of brands", content: { "application/json": { schema: successEnvelope(z.object({ brands: z.array(BrandResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of brands", successEnvelope(z.object({ brands: z.array(BrandResource), nextCursor: nextCursorSchema }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -348,6 +350,9 @@ const pagesQuery = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.pages.list",
+  // The stable app API's page list (resources-catalog-content.ts).
+  permission: PERMISSIONS.PAGES_VIEW,
+  when: "Use when an app syncs the store's content pages and blog articles page by page, or finds changed ones since a time.",
   method: "get",
   path: "/pages",
   tags: ["App API - Content"],
@@ -355,7 +360,7 @@ app.openapi(createRoute({
   description: "Pages and blog articles (PageResource, as `pages.get` reads them) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor.",
   request: { query: pagesQuery },
   responses: {
-    200: { description: "A page of content pages", content: { "application/json": { schema: successEnvelope(z.object({ pages: z.array(PageResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of content pages", successEnvelope(z.object({ pages: z.array(PageResource), nextCursor: nextCursorSchema }))),
     ...errorResponses,
   },
 }), async (c) => {

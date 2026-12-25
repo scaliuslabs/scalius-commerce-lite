@@ -753,7 +753,7 @@ export async function advanceBulkRun(db: Database, id: string, maxChunks: number
     try {
       // Coarse cache clock (as the projection rebuild): a chunk of 90 items
       // advances `store` a few times instead of every row's keys, so a
-      // 5,000-item run fits Free's daily writes.
+      // 5,000-item run fits small capacity's daily writes.
       const current = row;
       await withCoarseCacheClock(() => runChunk(db, current));
       chunk += 1;

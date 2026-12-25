@@ -7,7 +7,7 @@
 // too, so the row reads like the rows around it.
 import type { AddOnTotalRow } from "@scalius/shared/add-on-totals";
 import { fromMinor } from "@scalius/shared/money";
-import { formatMoney } from "@/lib/currency";
+import { formatMinorMoney } from "@/lib/currency";
 
 /** Each surface's row and amount classes: those of the money rows it draws around the row. */
 const LOOKS = {
@@ -66,7 +66,7 @@ const drawn = new WeakMap<Element, string>();
 export function drawAddOnRows(
   root: HTMLElement,
   rows: readonly AddOnTotalRow[],
-  decimalPlaces: number,
+  currency: string,
   look: "cart" | "drawer",
   shown: AddOnRowsShown,
   checked: boolean,
@@ -74,7 +74,7 @@ export function drawAddOnRows(
   const before = shown.keys;
   if (checked) shown.keys = new Set(rows.map(addOnRowKey));
   const html = (open?: (key: string) => boolean) => rows.map((row) =>
-    addOnRowHtml(row, formatMoney(fromMinor(row.amountMinor, decimalPlaces)), look, open?.(addOnRowKey(row)))).join("");
+    addOnRowHtml(row, formatMinorMoney({ amountMinor: row.amountMinor, currency }), look, open?.(addOnRowKey(row)))).join("");
   const closed = html();
   if (drawn.get(root) === closed) return;
   drawn.set(root, closed);

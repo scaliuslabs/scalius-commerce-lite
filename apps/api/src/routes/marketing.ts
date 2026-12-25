@@ -3,7 +3,8 @@
 // double opt-in confirmation and the signed unsubscribe link. Tokens travel
 // in POST bodies here (the storefront page reads them from the e-mail link);
 // responses never say whether a contact or customer exists.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import {
     confirmMarketingOptIn,
     describeUnsubscribeLink,
@@ -17,7 +18,7 @@ import {
     newsletterSubscribeSchema,
 } from "@scalius/shared/customer-marketing";
 import { authMiddleware } from "../middleware/auth";
-import { errorResponses, successEnvelope } from "../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
 import { ok } from "../utils/api-response";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
@@ -35,15 +36,17 @@ const subscribeRoute = createRoute({
     method: "post",
     path: "/subscribe",
     operationId: "storefront.marketing.subscribe",
+    agent: {
+      exposure: "excluded",
+      openWorld: true,
+      reason: "Newsletter signups record a buyer's marketing consent and may send a confirmation e-mail; only the buyer can give consent, in the storefront form.",
+    },
     tags: ["Marketing"],
     summary: "Subscribe to the newsletter",
     description: "Files the phone (and optional e-mail) under a customer record and records SMS (and WhatsApp, e-mail) marketing consent. E-mail waits for its confirmation link when double opt-in is on.",
-    request: { body: { required: true, content: { "application/json": { schema: newsletterSubscribeSchema } } } },
+    request: { body: jsonBody(newsletterSubscribeSchema) },
     responses: {
-        200: {
-            description: "Signup recorded (or a confirmation e-mail is on its way)",
-            content: { "application/json": { schema: successEnvelope(z.object({ result: z.enum(["subscribed", "pending"]) })) } },
-        },
+        200: jsonResponse("Signup recorded (or a confirmation e-mail is on its way)", successEnvelope(z.object({ result: z.enum(["subscribed", "pending"]) }))),
         ...errorResponses,
     },
 });
@@ -65,15 +68,17 @@ const confirmRoute = createRoute({
     method: "post",
     path: "/confirm",
     operationId: "storefront.marketing.confirm",
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "Consumes the single-use confirmation token from the buyer's e-mail; the buyer confirms in the hosted page.",
+    },
     tags: ["Marketing"],
     summary: "Confirm an e-mail subscription",
     description: "Uses the single-use confirmation token from the double opt-in e-mail. Unknown, used, replaced and expired tokens all read invalid.",
-    request: { body: { required: true, content: { "application/json": { schema: tokenBody } } } },
+    request: { body: jsonBody(tokenBody) },
     responses: {
-        200: {
-            description: "Confirmation outcome",
-            content: { "application/json": { schema: successEnvelope(z.object({ status: z.enum(["confirmed", "invalid"]) })) } },
-        },
+        200: jsonResponse("Confirmation outcome", successEnvelope(z.object({ status: z.enum(["confirmed", "invalid"]) }))),
         ...errorResponses,
     },
 });
@@ -89,24 +94,22 @@ const unsubscribePreviewRoute = createRoute({
     method: "post",
     path: "/unsubscribe/preview",
     operationId: "storefront.marketing.unsubscribe_preview",
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "Reads a signed unsubscribe link from the buyer's message; only the hosted unsubscribe page uses it.",
+    },
     tags: ["Marketing"],
     summary: "Describe an unsubscribe link",
     description: "The channel and a masked address a valid signed unsubscribe link covers, for the confirmation page. Changes nothing.",
-    request: { body: { required: true, content: { "application/json": { schema: tokenBody } } } },
+    request: { body: jsonBody(tokenBody) },
     responses: {
-        200: {
-            description: "What the link unsubscribes",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        valid: z.boolean(),
-                        channel: z.enum(MARKETING_CHANNELS).nullable(),
-                        status: z.enum(MARKETING_CONSENT_STATUSES).nullable(),
-                        contactMasked: z.string().nullable(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("What the link unsubscribes", successEnvelope(z.object({
+            valid: z.boolean(),
+            channel: z.enum(MARKETING_CHANNELS).nullable(),
+            status: z.enum(MARKETING_CONSENT_STATUSES).nullable(),
+            contactMasked: z.string().nullable(),
+        }))),
         ...errorResponses,
     },
 });
@@ -124,22 +127,20 @@ const unsubscribeRoute = createRoute({
     method: "post",
     path: "/unsubscribe",
     operationId: "storefront.marketing.unsubscribe",
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "Uses a signed unsubscribe link from the buyer's message (RFC 8058 one-click and the hosted page).",
+    },
     tags: ["Marketing"],
     summary: "Unsubscribe with a signed link",
     description: "Turns off the channel a signed unsubscribe link names (RFC 8058 one-click and the unsubscribe page). Idempotent.",
-    request: { body: { required: true, content: { "application/json": { schema: tokenBody } } } },
+    request: { body: jsonBody(tokenBody) },
     responses: {
-        200: {
-            description: "Unsubscribe outcome",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        status: z.enum(["unsubscribed", "invalid"]),
-                        channel: z.enum(MARKETING_CHANNELS).nullable(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Unsubscribe outcome", successEnvelope(z.object({
+            status: z.enum(["unsubscribed", "invalid"]),
+            channel: z.enum(MARKETING_CHANNELS).nullable(),
+        }))),
         ...errorResponses,
     },
 });

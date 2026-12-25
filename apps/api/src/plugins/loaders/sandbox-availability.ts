@@ -1,5 +1,5 @@
-// Whether this Worker can run sandboxed plugins: the Worker Loader binding
-// (Workers Paid, `pnpm run deploy --plugin-sandbox`) and the PluginBridge
+// The live-installs capability: whether apps can be added while the store runs.
+// It asks what is really bound, the Worker Loader and the PluginBridge
 // loopback export. Kept apart from the sandbox loader so asking costs no
 // import of the sandbox wrapper module.
 import type { PluginBridgeProps } from "../bridge";
@@ -13,6 +13,6 @@ export function pluginBridgeFactory(ctx: ExecutionContext): PluginBridgeFactory 
   return typeof factory === "function" ? factory as PluginBridgeFactory : null;
 }
 
-export function isPluginSandboxAvailable(env: Env, ctx: ExecutionContext): boolean {
+export function canInstallLive(env: Env, ctx: ExecutionContext): boolean {
   return Boolean(env.LOADER) && pluginBridgeFactory(ctx) !== null;
 }

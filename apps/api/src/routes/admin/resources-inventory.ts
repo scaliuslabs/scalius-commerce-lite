@@ -8,8 +8,9 @@
 // carries (`purchase_order`, `inventory_transfer`); money is integer minor
 // units of the purchase order's `currency`. Lists page by cursor in
 // (updatedAt, id) order; `updatedSince` starts a sync.
-import { createRoute, z } from "@hono/zod-openapi";
-import type { Context, MiddlewareHandler } from "hono";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
+import type { Context } from "hono";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import {
@@ -52,7 +53,14 @@ import type { ListCursorShape } from "@scalius/shared/pagination";
 import { adminRouter } from "./admin-router";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { readInventoryTransferRepresentations, readPurchaseOrderRepresentations } from "../../events/representations";
-import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  successEnvelope,
+} from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
@@ -60,14 +68,9 @@ import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
 import { requestActorId } from "./request-actor";
 import { minorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const TAG = "App API - Inventory";
 const PurchaseOrderResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.purchase_order, "PurchaseOrderResource");
@@ -144,6 +147,18 @@ const levelsQuery = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_levels.list",
+  // =============================================
+  // The stable app API's stock documents (resources-inventory.ts): the same
+  // permissions as above. A purchase order is a cost document: its sealed
+  // representation always carries its money, so every purchase-order
+  // operation also needs products.view_costs (an app: read_product_costs).
+  // =============================================
+  permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW] },
+  // The stable app API's stock documents (routes/admin/resources-inventory.ts):
+  // the same inventory services as above, minor units in and out, the sealed
+  // purchase_order and inventory_transfer representations. Stock commands
+  // derive their operation key from the required Idempotency-Key.
+  when: "Use when an ERP or stock sync reads how many units each SKU has at each location, page by page by when they last moved.",
   method: "get",
   path: "/inventory-levels",
   tags: [TAG],
@@ -151,7 +166,7 @@ app.openapi(createRoute({
   description: "Each SKU's on-hand units at each location that has held them, in (updatedAt, SKU and location) order. A level moves only through stock movements (adjustments, receipts, transfers, fulfilments); start a sync with updatedSince and follow nextCursor.",
   request: { query: levelsQuery },
   responses: {
-    200: { description: "A page of levels", content: { "application/json": { schema: successEnvelope(z.object({ levels: z.array(InventoryLevelResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of levels", successEnvelope(z.object({ levels: z.array(InventoryLevelResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -230,6 +245,8 @@ const supplierFields = {
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.suppliers.list",
+  permission: PERMISSIONS.INVENTORY_VIEW,
+  when: "Use when an ERP or purchasing app syncs the store's suppliers page by page by updatedAt.",
   method: "get",
   path: "/suppliers",
   tags: [TAG],
@@ -242,7 +259,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of suppliers", content: { "application/json": { schema: successEnvelope(z.object({ suppliers: z.array(SupplierResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of suppliers", successEnvelope(z.object({ suppliers: z.array(SupplierResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -267,36 +284,35 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.suppliers.get",
+  permission: PERMISSIONS.INVENTORY_VIEW,
+  when: "Use when an app reads one supplier's contact details and status.",
   method: "get",
   path: "/suppliers/{id}",
   tags: [TAG],
   summary: "Get a supplier",
   request: { params: idParam },
-  responses: {
-    200: { description: "The supplier", content: { "application/json": { schema: supplierEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The supplier", supplierEnvelope), ...readResponses },
 }), async (c) => ok(c, { supplier: supplierResource(await getSupplier(c.get("db"), c.req.valid("param").id)) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.suppliers.create",
+  permission: PERMISSIONS.INVENTORY_MANAGE,
+  agent: { batch: "forbidden" },
+  when: "Use when an ERP or purchasing app adds a supplier the store buys stock from.",
   method: "post",
   path: "/suppliers",
   tags: [TAG],
   summary: "Add a supplier",
   description: "A business the store buys stock from, for purchase orders to name.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: z.object({ name: z.string().trim().min(1).max(120), ...supplierFields }).strict() } } },
-  },
-  responses: {
-    201: { description: "The supplier", content: { "application/json": { schema: supplierEnvelope } } },
-    ...writeResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(z.object({ name: z.string().trim().min(1).max(120), ...supplierFields }).strict()) },
+  responses: { 201: jsonResponse("The supplier", supplierEnvelope), ...writeResponses },
 }), async (c) => created(c, { supplier: supplierResource(await createSupplier(c.get("db"), c.req.valid("json"))) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.suppliers.update",
+  permission: PERMISSIONS.INVENTORY_MANAGE,
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app changes a supplier's name or contact details at the revision it read.",
   method: "patch",
   path: "/suppliers/{id}",
   tags: [TAG],
@@ -305,15 +321,9 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ expectedRevision, name: z.string().trim().min(1).max(120).optional(), ...supplierFields }).strict() } },
-    },
+    body: jsonBody(z.object({ expectedRevision, name: z.string().trim().min(1).max(120).optional(), ...supplierFields }).strict()),
   },
-  responses: {
-    200: { description: "The supplier", content: { "application/json": { schema: supplierEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The supplier", supplierEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const id = c.req.valid("param").id;
@@ -388,6 +398,8 @@ function majorCosts<T extends { shippingMinor?: number; otherCostsMinor?: number
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.list",
+  permission: { allOf: [PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  when: "Use when an ERP syncs purchase orders to suppliers page by page by updatedAt, costs in minor units.",
   method: "get",
   path: "/purchase-orders",
   tags: [TAG],
@@ -402,7 +414,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of purchase orders", content: { "application/json": { schema: successEnvelope(z.object({ purchaseOrders: z.array(PurchaseOrderResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of purchase orders", successEnvelope(z.object({ purchaseOrders: z.array(PurchaseOrderResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -427,20 +439,22 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.get",
+  permission: { allOf: [PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  when: "Use when an app reads one purchase order with its lines, received quantities and costs in minor units.",
   method: "get",
   path: "/purchase-orders/{id}",
   tags: [TAG],
   summary: "Get a purchase order",
   description: "The purchase order as webhooks carry it: its lines with ordered and received quantities and unit costs in minor units of `currency`.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The purchase order", content: { "application/json": { schema: purchaseOrderEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...readResponses },
 }), async (c) => ok(c, await purchaseOrderAnswer(c, c.req.valid("param").id)));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.create",
+  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  agent: { batch: "forbidden" },
+  when: "Use when an ERP drafts a purchase order to a supplier with unit costs in minor units.",
   method: "post",
   path: "/purchase-orders",
   tags: [TAG],
@@ -448,23 +462,13 @@ app.openapi(createRoute({
   description: `A draft to a supplier, in the store currency. Lines are live physical SKUs, each once, at most ${PURCHASE_ORDER_MAX_LINES}; the destination is the default location when omitted. Nothing is incoming until purchase_orders.mark_ordered.`,
   request: {
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            ...purchaseOrderHeaderInput,
-            destinationLocationId: z.string().trim().min(1).max(128).optional().openapi({ description: "Where the goods arrive (an active location); the default location when omitted." }),
-            lines: z.array(purchaseOrderLineInput).max(PURCHASE_ORDER_MAX_LINES).optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      ...purchaseOrderHeaderInput,
+      destinationLocationId: z.string().trim().min(1).max(128).optional().openapi({ description: "Where the goods arrive (an active location); the default location when omitted." }),
+      lines: z.array(purchaseOrderLineInput).max(PURCHASE_ORDER_MAX_LINES).optional(),
+    }).strict()),
   },
-  responses: {
-    201: { description: "The purchase order", content: { "application/json": { schema: purchaseOrderEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 201: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -482,6 +486,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.update",
+  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app edits a purchase order's supplier, dates, reference, charges or a draft's lines.",
   method: "patch",
   path: "/purchase-orders/{id}",
   tags: [TAG],
@@ -490,24 +497,14 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision,
-            ...purchaseOrderHeaderInput,
-            destinationLocationId: z.string().trim().min(1).max(128).optional().openapi({ description: "Drafts only: where the goods arrive." }),
-            lines: z.array(purchaseOrderLineInput).max(PURCHASE_ORDER_MAX_LINES).optional().openapi({ description: "Drafts only: replaces every line." }),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision,
+      ...purchaseOrderHeaderInput,
+      destinationLocationId: z.string().trim().min(1).max(128).optional().openapi({ description: "Drafts only: where the goods arrive." }),
+      lines: z.array(purchaseOrderLineInput).max(PURCHASE_ORDER_MAX_LINES).optional().openapi({ description: "Drafts only: replaces every line." }),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The purchase order", content: { "application/json": { schema: purchaseOrderEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const id = c.req.valid("param").id;
@@ -528,16 +525,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.mark_ordered",
+  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app records that a draft purchase order went to the supplier, so its units become incoming.",
   method: "post",
   path: "/purchase-orders/{id}/mark-ordered",
   tags: [TAG],
   summary: "Mark a draft purchase order as ordered",
   description: "The order went to the supplier: its lines become incoming stock at the destination and can no longer change.",
-  request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: { required: true, content: { "application/json": { schema: revisionBody } } } },
-  responses: {
-    200: { description: "The purchase order", content: { "application/json": { schema: purchaseOrderEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(revisionBody) },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
 }), async (c) => {
   const id = c.req.valid("param").id;
   await markPurchaseOrderOrdered(c.get("db"), id, c.req.valid("json").expectedRevision);
@@ -551,6 +548,9 @@ const receiptLines = (max: number) => z.array(z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.receive",
+  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  agent: { idempotency: "required", batch: "forbidden" },
+  when: "Use when goods from a supplier arrived and an app books the received quantities into stock.",
   method: "post",
   path: "/purchase-orders/{id}/receive",
   tags: [TAG],
@@ -559,22 +559,12 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: stockCommandHeaders,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            lines: receiptLines(PURCHASE_ORDER_MAX_LINES),
-            updateCost: z.boolean().default(false),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      lines: receiptLines(PURCHASE_ORDER_MAX_LINES),
+      updateCost: z.boolean().default(false),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The purchase order", content: { "application/json": { schema: purchaseOrderEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
 }), async (c) => {
   const id = c.req.valid("param").id;
   const body = c.req.valid("json");
@@ -585,16 +575,17 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.cancel",
+  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  // Cancelling a document is a write (what was received stays): agents still confirm it.
+  agent: { confirmation: "required", revision: "required", batch: "forbidden" },
+  when: "Use when an app stops the rest of a purchase order to a supplier (not a customer order).",
   method: "post",
   path: "/purchase-orders/{id}/cancel",
   tags: [TAG],
   summary: "Cancel a purchase order",
   description: "Stops what is still to come; units already received stay in stock.",
-  request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: { required: true, content: { "application/json": { schema: revisionBody } } } },
-  responses: {
-    200: { description: "The purchase order", content: { "application/json": { schema: purchaseOrderEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(revisionBody) },
+  responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope), ...writeResponses },
 }), async (c) => {
   const id = c.req.valid("param").id;
   await cancelPurchaseOrder(c.get("db"), id, c.req.valid("json").expectedRevision);
@@ -636,6 +627,8 @@ async function transfersAtLocation(db: Database, locationId: string, condition: 
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.list",
+  permission: PERMISSIONS.INVENTORY_VIEW,
+  when: "Use when an ERP syncs stock transfers between locations page by page by updatedAt.",
   method: "get",
   path: "/inventory-transfers",
   tags: [TAG],
@@ -649,7 +642,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of transfers", content: { "application/json": { schema: successEnvelope(z.object({ transfers: z.array(InventoryTransferResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of transfers", successEnvelope(z.object({ transfers: z.array(InventoryTransferResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -674,20 +667,22 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.get",
+  permission: PERMISSIONS.INVENTORY_VIEW,
+  when: "Use when an app reads one stock transfer with its shipped, received and returned quantities.",
   method: "get",
   path: "/inventory-transfers/{id}",
   tags: [TAG],
   summary: "Get a stock transfer",
   description: "The transfer as webhooks carry it: its lines with shipped, received and returned quantities.",
   request: { params: idParam },
-  responses: {
-    200: { description: "The transfer", content: { "application/json": { schema: transferEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...readResponses },
 }), async (c) => ok(c, await transferAnswer(c, c.req.valid("param").id)));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.create",
+  permission: PERMISSIONS.INVENTORY_MANAGE,
+  agent: { batch: "forbidden" },
+  when: "Use when an app drafts moving stock from one location to another (warehouse to shop).",
   method: "post",
   path: "/inventory-transfers",
   tags: [TAG],
@@ -695,25 +690,15 @@ app.openapi(createRoute({
   description: `Between two different active locations; lines are live physical SKUs, each once, at most ${INVENTORY_TRANSFER_MAX_LINES}. Nothing moves until inventory_transfers.ship.`,
   request: {
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            originLocationId: locationId("Where the units leave from."),
-            destinationLocationId: locationId("Where they arrive."),
-            expectedOn: dateOnly.nullable().optional().openapi({ description: "Expected arrival date (YYYY-MM-DD)." }),
-            reference: optionalText(100),
-            lines: z.array(transferLineInput).max(INVENTORY_TRANSFER_MAX_LINES).optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      originLocationId: locationId("Where the units leave from."),
+      destinationLocationId: locationId("Where they arrive."),
+      expectedOn: dateOnly.nullable().optional().openapi({ description: "Expected arrival date (YYYY-MM-DD)." }),
+      reference: optionalText(100),
+      lines: z.array(transferLineInput).max(INVENTORY_TRANSFER_MAX_LINES).optional(),
+    }).strict()),
   },
-  responses: {
-    201: { description: "The transfer", content: { "application/json": { schema: transferEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 201: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
 }), async (c) => {
   const draft = await createTransfer(c.get("db"), c.req.valid("json"), actorId(c));
   return created(c, await transferAnswer(c, draft.id));
@@ -721,6 +706,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.update",
+  permission: PERMISSIONS.INVENTORY_MANAGE,
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app edits a draft stock transfer's locations, date, reference or lines.",
   method: "patch",
   path: "/inventory-transfers/{id}",
   tags: [TAG],
@@ -729,26 +717,16 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision,
-            originLocationId: locationId("Where the units leave from.").optional(),
-            destinationLocationId: locationId("Where they arrive.").optional(),
-            expectedOn: dateOnly.nullable().optional(),
-            reference: optionalText(100),
-            lines: z.array(transferLineInput).max(INVENTORY_TRANSFER_MAX_LINES).optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision,
+      originLocationId: locationId("Where the units leave from.").optional(),
+      destinationLocationId: locationId("Where they arrive.").optional(),
+      expectedOn: dateOnly.nullable().optional(),
+      reference: optionalText(100),
+      lines: z.array(transferLineInput).max(INVENTORY_TRANSFER_MAX_LINES).optional(),
+    }).strict()),
   },
-  responses: {
-    200: { description: "The transfer", content: { "application/json": { schema: transferEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
 }), async (c) => {
   const id = c.req.valid("param").id;
   await updateTransfer(c.get("db"), id, c.req.valid("json"));
@@ -757,16 +735,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.ship",
+  permission: PERMISSIONS.INVENTORY_MANAGE,
+  agent: { idempotency: "required", revision: "required", batch: "forbidden" },
+  when: "Use when a stock transfer leaves its origin location and an app takes the units out of stock in transit.",
   method: "post",
   path: "/inventory-transfers/{id}/ship",
   tags: [TAG],
   summary: "Ship a stock transfer",
   description: "Every line leaves the origin in one atomic write (ledger `transfer_out` movements). Units in transit are out of both locations and of the SKU's stock, so buyers cannot buy them. Refused before writing when the origin lacks a line's units or they are committed to orders.",
-  request: { params: idParam, headers: stockCommandHeaders, body: { required: true, content: { "application/json": { schema: revisionBody } } } },
-  responses: {
-    200: { description: "The transfer", content: { "application/json": { schema: transferEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: idParam, headers: stockCommandHeaders, body: jsonBody(revisionBody) },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.ship", c.req.valid("header")["idempotency-key"]);
@@ -776,6 +754,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.receive",
+  permission: PERMISSIONS.INVENTORY_MANAGE,
+  agent: { idempotency: "required", batch: "forbidden" },
+  when: "Use when transferred units arrived and an app books them in at the destination location.",
   method: "post",
   path: "/inventory-transfers/{id}/receive",
   tags: [TAG],
@@ -784,12 +765,9 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: stockCommandHeaders,
-    body: { required: true, content: { "application/json": { schema: z.object({ lines: receiptLines(INVENTORY_TRANSFER_MAX_LINES) }).strict() } } },
+    body: jsonBody(z.object({ lines: receiptLines(INVENTORY_TRANSFER_MAX_LINES) }).strict()),
   },
-  responses: {
-    200: { description: "The transfer", content: { "application/json": { schema: transferEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.receive", c.req.valid("header")["idempotency-key"]);
@@ -799,16 +777,16 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.cancel",
+  permission: PERMISSIONS.INVENTORY_MANAGE,
+  agent: { confirmation: "required", idempotency: "required", revision: "required", batch: "forbidden" },
+  when: "Use when an app cancels a stock transfer; units still in transit go back to the origin.",
   method: "post",
   path: "/inventory-transfers/{id}/cancel",
   tags: [TAG],
   summary: "Cancel a stock transfer",
   description: "A draft just closes. One in transit returns every unit still on the road to the origin (ledger `transfer_in` there) in one atomic write.",
-  request: { params: idParam, headers: stockCommandHeaders, body: { required: true, content: { "application/json": { schema: revisionBody } } } },
-  responses: {
-    200: { description: "The transfer", content: { "application/json": { schema: transferEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: idParam, headers: stockCommandHeaders, body: jsonBody(revisionBody) },
+  responses: { 200: jsonResponse("The transfer", transferEnvelope), ...writeResponses },
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.cancel", c.req.valid("header")["idempotency-key"]);
