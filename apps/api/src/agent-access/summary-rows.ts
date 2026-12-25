@@ -7,7 +7,7 @@
 import { APPROVAL_RECORD_KINDS, approvalAction, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
-export const SUMMARY_ROW_KINDS = ["change", "price", "money", "target", "setting", "words", "note"] as const;
+export const SUMMARY_ROW_KINDS = ["change", "address", "price", "money", "target", "setting", "words", "note"] as const;
 export type SummaryRowKind = (typeof SUMMARY_ROW_KINDS)[number];
 
 /** What a setting's value is, so the page words it (an enum by its label, a boolean as a statement). */
@@ -156,6 +156,8 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
         const ids = (row.values ?? []).map(String);
         return `${fieldWords(row.field)}: ${ids.length > 0 ? ids.map(named).join(", ") : row.text || "none"}`;
       }
+      case "address":
+        return (row.values ?? []).map((address) => `Address outside your shop (${row.text}): ${shortText(String(address))}`).join("\n");
       case "price": {
         const lines = (row.prices ?? []).map(([before, after, from], index) => `${named(String(row.values?.[index] ?? ""))}${from > 1 ? ` from ${from} units` : ""}: ${before ?? "no price"} → ${after} ${row.currency ?? "(currency unknown)"}`);
         return `Prices: ${lines.slice(0, PRICES_IN_TEXT).join("; ")}${lines.length > PRICES_IN_TEXT ? `; and ${lines.length - PRICES_IN_TEXT} more (shortened here: the owner reads every price)` : ""}`;
