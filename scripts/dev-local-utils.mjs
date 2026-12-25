@@ -393,3 +393,6 @@ function isLocalHostname(hostname) {
 function normalizeHostname(hostname) {
   return hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "");
 }
+
+/** The admin and the store a local setup makes unless told otherwise. The password must pass the store's own rule: it names neither. */
+export const LOCAL_ADMIN = { email: "admin@local.scalius.test", password: "amber-lantern-4821", name: "Local Admin", storeName: "Scalius Local" };
