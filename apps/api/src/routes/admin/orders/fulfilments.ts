@@ -67,8 +67,8 @@ const orderRevisionBodySchema = z.object({
 const fulfilmentLinesInputSchema = z.array(z.object({
     orderItemId: z.string().min(1).max(180).openapi({ description: "The order line (`lines[].id` from dashboard.orders.get)." }),
     quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
-})).min(1).max(MAX_ORDER_LINES).optional().openapi({
-    description: "Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet.",
+}), { error: "Name the lines and how many units of each you hand over (dashboard.orders.get lists them)." }).min(1).max(MAX_ORDER_LINES).openapi({
+    description: "Which units to hand over; part of a line is fine. For the whole order, name every line with the units not handed over yet.",
 });
 
 const fulfilmentTrackingInputSchema = z.object({

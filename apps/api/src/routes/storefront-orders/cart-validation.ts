@@ -65,6 +65,7 @@ import { requestCourierProviders } from "../../plugins/providers/courier";
 import type { Database } from "@scalius/database/client";
 import type { StorefrontGiftCardIssue } from "@scalius/core/modules/orders";
 import { shopPresentment, type StoreCurrencyRate } from "@scalius/shared/presentment";
+import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 
 
 /**
@@ -388,7 +389,8 @@ export async function validateContextCart(
     market: {
       shippingMethodId: data.shippingMethodId,
       presence: data.presence,
-      shippingCountryCode: data.shippingCountryCode,
+      // A Bangladesh address is its city and thana, sent without a country (as the quote reads it).
+      shippingCountryCode: data.shippingCountryCode ?? (data.city ? DELIVERY_HIERARCHY_COUNTRY : null),
       customerId: sessionCustomerId,
     },
     appContext,

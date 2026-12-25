@@ -24,7 +24,7 @@ export interface DeliveryFactsInput {
   shippingMethods: ShippingMethod[] | null | undefined;
   checkoutConfig: CheckoutConfig | null | undefined;
   returnPolicy: StorefrontReturnPolicySettings | null | undefined;
-  formatMoney: (amount: number) => string;
+  formatMoney: (amount: number, code?: string) => string;
   /** The product ships free (PDP only). */
   freeDelivery?: boolean;
   /**
@@ -251,7 +251,7 @@ function deliveryFact(
  */
 function pickupFact(
   rates: DeliveryRateSplit,
-  formatMoney: (amount: number) => string,
+  formatMoney: (amount: number, code?: string) => string,
   freeDelivery: boolean,
   copy: DeliveryCopy,
   title = "Pickup available",
@@ -261,8 +261,10 @@ function pickupFact(
   const fees = pickup.map((method) => (freeDelivery ? 0 : method.fee));
   const min = Math.min(...fees);
   const max = Math.max(...fees);
-  const price = min === 0 ? "" : min === max ? formatMoney(min) : copy.pickupFrom(formatMoney(min));
   const first = pickup[0]!;
+  // Pickup is charged in the store's own currency, which another market's page is not in.
+  const least = formatMoney(min, first.currencyCode);
+  const price = min === 0 ? "" : min === max ? least : copy.pickupFrom(least);
   return {
     kind: "pickup",
     title: [title, price].filter(Boolean).join(" · "),
