@@ -841,7 +841,8 @@ export async function assertShipmentDeletable(db: Database, shipmentId: string):
 
 /**
  * A courier booking hands every unsent `ship` line to the courier: record
- * them as one system fulfilment linked to the parcel. Idempotent per parcel
+ * them as one system fulfilment linked to the parcel, its stock with it (a
+ * location that lacks the units refuses both). Idempotent per parcel
  * (and a no-op once every ship line is handed over), so booking retries,
  * repairs and webhooks can all call it.
  */
@@ -868,7 +869,7 @@ export async function recordCourierBookingFulfilment(
     if (lines.length === 0) return { fulfillmentId: null, lines: [], recorded: false };
     const fulfillmentId = createFulfilmentId();
     try {
-        await safeBatch(db, [
+        await commitWithStock(db, [
             ...buildFulfilmentInsertStatements(db, {
                 fulfillmentId,
                 orderId,
@@ -883,7 +884,7 @@ export async function recordCourierBookingFulfilment(
                 version: sql`${orders.version} + 1`,
                 updatedAt: sql`unixepoch()`,
             }).where(eq(orders.id, orderId)) as Statement,
-        ]);
+        ], () => prepareHandOverStock(db, orderId, lines));
     } catch (error) {
         const raced = await findFulfilmentByRequestKey(db, orderId, requestKey).catch(() => null);
         if (raced) return { fulfillmentId: raced.id, lines: raced.lines, recorded: false };

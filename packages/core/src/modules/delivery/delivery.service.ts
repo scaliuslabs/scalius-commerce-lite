@@ -565,13 +565,13 @@ export async function createShipment(
 
   const [{ itemCount: totalItemCount, itemDescription }, earlier] = await Promise.all([
     readCourierItems(db, orderId),
-    db.$count(deliveryShipments, eq(deliveryShipments.orderId, orderId)),
+    db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, orderId)).limit(1),
   ]);
 
   // The local shipment id is the booking's idempotency key: a retry after a
   // lost answer names the same booking.
   const shipmentId = internalOptions?.shipmentId ?? nanoid();
-  const reference = courierReference(order.id, shipmentId, earlier === 0);
+  const reference = courierReference(order.id, shipmentId, earlier.length === 0);
 
   // Provider money and contents are order authority, never browser/provider-
   // form authority. Keep only genuine merchant choices from the caller and
