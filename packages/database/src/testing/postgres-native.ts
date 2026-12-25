@@ -315,6 +315,9 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
   const admin = new Client({ connectionString: serverUrl });
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
+  // PostgreSQL compiles a query it guesses is dear to machine code, on every run: on a store of a few
+  // hundred products that took ten times as long as the reads themselves, and changes no answer.
+  url.searchParams.set("options", "-c jit=off");
   const client = new Client({ connectionString: url.toString(), types: { getTypeParser: parseBigint } });
   const { db, pool } = pooledDatabase(url.toString());
   let created = false;
@@ -343,7 +346,8 @@ export async function createNativePostgres(options: NativePostgresOptions): Prom
       templates.set(key, template);
       template.catch(() => templates.delete(key));
     }
-    await admin.query(`CREATE DATABASE ${name} TEMPLATE ${await template}`);
+    // Copied as files, not through the write-ahead log, which makes concurrent copies wait for each other.
+    await admin.query(`CREATE DATABASE ${name} TEMPLATE ${await template} STRATEGY FILE_COPY`);
     created = true;
     await client.connect();
     return { db, client, url: url.toString(), name, close };
