@@ -262,6 +262,8 @@ const appSummarySchema = z.object({
     on: z.number().int(),
     total: z.number().int(),
   }).openapi({ description: "How many of the app's features are on, of how many it declares (0 of 0: an app without features)." }),
+  deliveryPlaces: z.array(z.object({ feature: z.string(), countries: z.array(z.string()), on: z.boolean() }))
+    .openapi({ description: "The features that load a country's delivery places (regions, cities, areas) into the store when they are turned on." }),
   functions: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
     priority: z.number().int().openapi({ description: "Lower runs first among apps at the same point." }),
@@ -526,6 +528,7 @@ function summary(installation: PluginInstallation) {
       on: knownPluginFeatures(installation.declaredManifest, installation.features).length,
       total: installation.declaredManifest.features.length,
     },
+    deliveryPlaces: installation.declaredManifest.features.flatMap(({ id, deliveryPlaces }) => deliveryPlaces ? [{ feature: id, countries: [...deliveryPlaces], on: installation.features.includes(id) }] : []),
     functions: manifest.functions.map((fn) => ({
       point: fn.point,
       priority: fn.priority,
@@ -898,6 +901,7 @@ function unreadableSummary(installation: UnreadablePluginInstallation): ReturnTy
     activatedAt: isoOrNull(installation.activatedAt),
     updatedAt: iso(installation.updatedAt),
     featureCount: { on: 0, total: 0 },
+    deliveryPlaces: [],
     functions: [],
     extensions: [],
   };

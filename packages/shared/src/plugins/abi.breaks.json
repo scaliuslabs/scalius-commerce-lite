@@ -5029,7 +5029,7 @@
   "snapshot": "./abi.sdk.snapshot.txt",
   "from": "c68b95648c5713c8",
   "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginMessaging: an existing signature changed or gained a required member.",
-  "reason": "Pre-release (one person in every message, Dec 25, 2026): `email` and `sms` take `to: { customer: id }`, `{ order: id }` or `{ address }` instead of `customerId` or a bare `to`, and `push({ to })` takes the place of `pushCustomer({ customerId })`. Write a text in several languages in its place, `text: { en, bn }`, instead of `translations` beside it. An app built already goes on sending the same words to the same people.",
+  "reason": "Pre-release (one person in every message, Dec 25, 2026): `email` and `sms` take `to: { customer: id }`, `{ order: id }` or `{ address }` instead of `customerId` or a bare `to`, and `push({ to })` takes the place of `pushCustomer({ customerId })`. Write a text in several languages in its place, `text: { en, bn }`, instead of `translations` beside it. An app built already goes on sending the same words to the same people, except a customer known only from a checkout nobody placed or a newsletter form: a service message or push to them answers `no_contact` and `delivered: false`; use `marketing: true`.",
   "type": "break"
  },
  {
@@ -5072,6 +5072,13 @@
   "from": "6b664d5bac9b8e1c",
   "change": "providers.courier.cancelShipment output outcome: a new required field.",
   "reason": "Pre-release (the store cancels a booking, Dec 25, 2026): the store calls `cancelShipment` now, for the first time, and a yes or no could not say \"I decide later\". Answer `{ outcome: \"cancelled\" | \"refused\" | \"requested\", message? }`. An app built with `{ cancelled, message }` goes on working: true reads as cancelled, false as refused.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/resource-states.d.ts#variable:SHIPMENT_STATUSES: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (a parcel on its way back, Dec 25, 2026): the list has `returning` among the courier's states, so the states listed after it moved by one place. No state left; an app reads them by name, and treats one it does not know as a parcel still open.",
   "type": "break"
  }
 ]

@@ -471,7 +471,11 @@ export const paymentCaptureInputSchema = z.object({
   /** The authorization's provider reference (its `authorized` event's `providerRef`). */
   providerRef: providerRefSchema,
   orderId: providerRefSchema,
-  /** What to capture: at most what was authorized. */
+  /**
+   * What to capture: at most what was authorized, and less when goods came
+   * back since. If you can capture only the whole hold, capture it and say so
+   * in the event's `amountMinor`: the store gives the rest back.
+   */
   amountMinor: providerPositiveMinorSchema,
   currency: providerCurrencySchema,
   wireAmount: providerWireAmountSchema,

@@ -15851,6 +15851,7 @@
         "partial_delivered",
         "delivery_failed",
         "on_hold",
+        "returning",
         "failed",
         "cancelled",
         "returned",
@@ -15982,6 +15983,7 @@
         "partial_delivered",
         "delivery_failed",
         "on_hold",
+        "returning",
         "failed",
         "cancelled",
         "returned",
@@ -16084,6 +16086,7 @@
             "partial_delivered",
             "delivery_failed",
             "on_hold",
+            "returning",
             "failed",
             "cancelled",
             "returned",
@@ -16420,6 +16423,7 @@
             "partial_delivered",
             "delivery_failed",
             "on_hold",
+            "returning",
             "failed",
             "cancelled",
             "returned",
@@ -25144,6 +25148,7 @@
          "partial_delivered",
          "delivery_failed",
          "on_hold",
+         "returning",
          "failed",
          "cancelled",
          "returned",
@@ -25174,6 +25179,7 @@
          "partial_delivered",
          "delivery_failed",
          "on_hold",
+         "returning",
          "failed",
          "cancelled",
          "returned",
@@ -28467,6 +28473,7 @@
     "out_for_delivery",
     "on_hold",
     "delivery_failed",
+    "returning",
     "unknown",
     "delivered",
     "partial_delivered",
@@ -28491,6 +28498,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28510,6 +28518,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28529,6 +28538,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28548,6 +28558,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28567,6 +28578,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28586,6 +28598,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28605,6 +28618,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "delivered"
      ],
@@ -28624,6 +28638,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "partial_delivered"
      ],
@@ -28643,6 +28658,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28662,10 +28678,31 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
      "to": "on_hold",
+     "by": [
+      "courier"
+     ]
+    },
+    "returning": {
+     "from": [
+      "creating",
+      "pending",
+      "pickup_assigned",
+      "picked_up",
+      "pickup_failed",
+      "in_transit",
+      "out_for_delivery",
+      "delivery_failed",
+      "on_hold",
+      "returning",
+      "unknown",
+      "cancelled"
+     ],
+     "to": "returning",
      "by": [
       "courier"
      ]
@@ -28681,6 +28718,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "failed"
      ],
@@ -28719,6 +28757,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "delivered",
       "returned"
@@ -28739,6 +28778,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown"
      ],
      "to": "unknown",
@@ -28758,6 +28798,7 @@
       "out_for_delivery",
       "on_hold",
       "delivery_failed",
+      "returning",
       "unknown",
       "delivered",
       "partial_delivered",
@@ -28856,6 +28897,15 @@
       "reconcile_required"
      ],
      "to": "on_hold",
+     "by": [
+      "store"
+     ]
+    },
+    "restore_returning": {
+     "from": [
+      "reconcile_required"
+     ],
+     "to": "returning",
      "by": [
       "store"
      ]

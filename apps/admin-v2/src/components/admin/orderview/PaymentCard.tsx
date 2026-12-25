@@ -14,8 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { standaloneLinkClassName } from "~/components/ui/link";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentProvider } from "~/hooks/use-app-payment-method-names";
-import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
+import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentApp } from "~/hooks/use-app-payment-method-names";
 import { useOrderMoney } from "~/hooks/use-order-currency";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { formatNumber, useMessages } from "~/i18n";
@@ -43,7 +42,7 @@ import { giftCardTenderLines } from "./gift-card-tender-lines";
 import { getOrderItemName } from "./order-returns/shared";
 import { OrderSummaryRows } from "./OrderItemsCard";
 import type { Order, OrderRefundAttempt, OrderTimestamp } from "./types";
-import { fromMinor } from "@scalius/shared/money";
+import { fromMinor, toMinor } from "@scalius/shared/money";
 
 // The refund form loads the first time it opens.
 const RefundDialog = lazy(() => import("./RefundDialog"));
@@ -147,12 +146,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   ]));
   const methodLabel = (method: string) => paymentMethodLabel(o, method, order, appNames);
   // An app's method whose app is not active (or removed) can't refund, check or take a payment.
-  const orderProvider = useOrderPaymentProvider(order.paymentMethod, hasAppPaymentMethod([order.paymentMethod]));
-  const inactiveApp = orderProvider === undefined || (orderProvider !== null && orderProvider.readiness?.enabled !== false)
-    ? null
-    : orderProvider?.appName ?? (order.paymentMethod?.startsWith(`${BANGLADESH_PACK_ID}:`)
-      ? t("payment.bangladeshPack")
-      : methodLabel(order.paymentMethod ?? ""));
+  const orderApp = useOrderPaymentApp(order.paymentMethod, hasAppPaymentMethod([order.paymentMethod]));
+  const inactiveApp = orderApp === undefined || orderApp?.working ? null : orderApp?.appName ?? methodLabel(order.paymentMethod ?? "");
   const activeRefundCopy = activeRefund
     ? refundStateCopy(t, activeRefund.status, activeRefund.gateway, methodLabel(activeRefund.gateway))
     : null;
@@ -285,6 +280,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
         <dl className="space-y-1 tabular-nums">
           <OrderSummaryRows order={order} />
+          {(order.returnedNotCharged ?? 0) > 0 ? <Row label={t("payment.returnedNotCharged")} value={`−${money(order.returnedNotCharged!)}`} /> : null}
           {methodPaidMinor > 0 ? (
             <Row label={t("payment.paidWith", { method: methodLabel(order.paymentMethod ?? "cod") })} value={money(methodPaid)} />
           ) : order.paymentMethod === "gift_card" && giftCardHeldMinor > 0 ? null : (
@@ -336,7 +332,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               />
               <Row
                 label={t("plan.balance")}
-                value={`${fmt(plan.balanceDue)} · ${plan.balancePaidAt
+                value={`${fmt(plan.status === "deposit_paid" ? presentation.amountDue : plan.balanceDue)} · ${plan.balancePaidAt
                   ? t("plan.paid")
                   : presentation.collectionClosed
                     ? t("plan.closed")

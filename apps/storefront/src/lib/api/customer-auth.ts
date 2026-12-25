@@ -619,6 +619,8 @@ interface CustomerOrderDetailOrder {
   totalAmount: number;
   paidAmount: number;
   balanceDue: number;
+  /** Items that came back before they were paid for: no part of what is paid. */
+  returnedNotCharged?: number;
   shippingCharge: number;
   discountAmount: number | null;
   currencyCode?: string | null;

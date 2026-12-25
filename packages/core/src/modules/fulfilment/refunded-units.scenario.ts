@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { deliveryShipments, orderFulfillments, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, productVariants } from "@scalius/database/schema";
 import { AppError } from "@scalius/core/errors";
-import { ProviderError } from "@scalius/shared/plugins/providers";
+import { ProviderError, type CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 import { applyCourierReport, readParcel, type Courier } from "../delivery";
 import { createCourierProviders } from "../delivery/couriers/registry";
 import { getDeliveryProviderReadinessSummary } from "../delivery/provider-readiness";
@@ -97,7 +97,7 @@ export async function bookParcel(db: Database, id: string): Promise<string> {
 /** Staff press Cancel booking. */
 export const cancelBooking = (db: Database, id: string, shipmentId: string) => cancelCourierParcel(db, { orderId: id, shipmentId, actorId: null, couriers });
 /** The courier's push, applied as its webhook applies it. */
-export async function push(db: Database, shipmentId: string, status: "cancelled" | "pickup_assigned" | "pickup_failed" | "picked_up" | "delivered" | "in_transit", rawStatus: string = status) {
+export async function push(db: Database, shipmentId: string, status: CourierShipmentStatus, rawStatus: string = status) {
   const applied = await applyCourierReport(db, shipmentId, { status, rawStatus });
   if (applied.outcome === "applied") await followParcel(db, shipmentId, status);
   return applied.outcome;

@@ -187,10 +187,12 @@ const invoiceDataSchema = z.object({
   businessInfo: businessInfoSchema,
   issuedAt: z.number().int().nullable(),
   contentHash: z.string().length(64).nullable(),
-  renderVersion: z.literal("invoice-v1"),
+  renderVersion: z.enum(["invoice-v1", "invoice-v2"]).openapi({ description: "How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does." }),
   orderVersion: z.number().int().positive(),
   /** Refunds made after the invoice was issued; the issued invoice itself never changes. */
   refundedSinceIssue: z.number().optional(),
+  returnedNotCharged: z.number().optional().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays" }),
+  returnedToRefund: z.number().optional().openapi({ description: "What was paid for items that came back and is not given back yet" }),
   orderClosedAs: z.enum(["cancelled", "returned"]).optional().openapi({ description: "The order was cancelled or came back since; nothing unpaid on it is due" }),
   deliveryNote: pii("address", z.string()).optional().openapi({ description: "The buyer's note on the order, for the packing slip" }),
   refundedUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()

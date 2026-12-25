@@ -12,10 +12,25 @@
 // owed money (./return-owed), never another unit. Together the units left and
 // the units owed are exactly those the buyer paid for and has not got.
 import type { Database } from "@scalius/database/client";
-import { orderItems, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { orderFulfillmentLines, orderItems, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
+
+/**
+ * A hand-over whose units came back, or are coming back, on a return: undone,
+ * the same units would be back in the store twice. It was carried, whatever
+ * its courier says later, and the rest of it comes back on a return too.
+ */
+export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines} INNER JOIN ${orderItems} ON ${qualifiedColumn(orderItems.id)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
+    WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)}
+      AND ${qualifiedColumn(orderItems.fulfilledQuantity)} - ${qualifiedColumn(orderFulfillmentLines.quantity)} < COALESCE((
+        SELECT SUM(CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END)
+        FROM ${orderReturnLines} INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
+        WHERE ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderItems.id)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')), 0))`;
+}
 
 /** Units of the `order_items` row that must not be handed over. Correlated to it. */
 export function unitsKeptBackSql(): SQL<number> {

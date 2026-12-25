@@ -33,6 +33,7 @@ import {
   assertNoActivePaymentSessionAttempt,
   assertNoRefundLocksOrder,
   assertNoActiveShipmentClaim,
+  handOverReturnedSql,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
@@ -112,7 +113,7 @@ async function waitsForMoney(
     complete: boolean,
 ): Promise<boolean> {
     return complete && kind !== "ship" && order.status === OrderStatus.CONFIRMED
-        && await orderMoneyRefusal(db, order.id, order, OrderStatus.DELIVERED) !== null;
+        && orderMoneyRefusal(order, OrderStatus.DELIVERED) !== null;
 }
 
 const KIND_WORDING: Record<ManualFulfilmentKind, { verb: string; noun: string }> = {
@@ -681,6 +682,7 @@ async function readFulfilment(db: Database, orderId: string, fulfillmentId: stri
         locationId: orderFulfillments.locationId,
         providerType: deliveryShipments.providerType,
         providerId: deliveryShipments.providerId,
+        returned: sql<number>`${handOverReturnedSql(orderFulfillments.id)}`.mapWith(Number),
         // Aliased: two `status` columns in one join collide by name.
         shipmentStatus: sql<string | null>`${deliveryShipments.status}`.as("shipment_status"),
     }).from(orderFulfillments)
@@ -737,6 +739,7 @@ export async function voidOrderFulfilment(
         default:
             break;
     }
+    if (fulfilment.returned) throw new ValidationError("Some of these items already came back. Record a return for the rest instead.");
     assertNoActiveShipmentClaim(order);
     const claimedVersion = order.version + 1;
     const claimCondition = and(
@@ -1000,6 +1003,7 @@ const COURIER_HANDED_OVER_STATUSES = new Set<string>([
     ShipmentStatus.PARTIAL_DELIVERED,
     ShipmentStatus.DELIVERY_FAILED,
     ShipmentStatus.ON_HOLD,
+    ShipmentStatus.RETURNING,
 ]);
 
 /** An order past these takes no units back from a courier's parcel here. */
@@ -1049,7 +1053,7 @@ export async function syncCourierFulfilmentFromShipment(
                 quantity: orderFulfillmentLines.quantity,
             }).from(orderFulfillments)
                 .innerJoin(orderFulfillmentLines, eq(orderFulfillmentLines.fulfillmentId, orderFulfillments.id))
-                .where(and(eq(orderFulfillments.shipmentId, shipment.id), eq(orderFulfillments.status, "active")))
+                .where(and(eq(orderFulfillments.shipmentId, shipment.id), eq(orderFulfillments.status, "active"), sql`NOT ${handOverReturnedSql(orderFulfillments.id)}`))
                 .all();
             if (lines.length === 0) return { recorded: false, voided: false };
             const { fulfillmentId } = lines[0]!;

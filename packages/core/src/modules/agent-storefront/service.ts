@@ -24,9 +24,10 @@ import {
   NO_CHECKOUT_APP_FUNCTIONS,
   presentCheckoutRateOptions,
   platformDiscountClasses,
-  functionStoreCurrency,
+  appCartDestinationOf,
   previewStorefrontAppDiscounts,
   priceStorefrontCheckout,
+  readAppCart,
   resolveAppPaymentMethods,
   resolveBundlePromotionInterplay,
   paymentCountryOf,
@@ -761,7 +762,6 @@ export async function setAgentStorefrontDiscount(
       db,
       current,
       normalizedCode,
-      undefined,
       options.apps,
     );
   }
@@ -1035,31 +1035,19 @@ async function quoteAgentStorefrontDiscount(
     priced,
   );
   const interplay = withBundles(quote);
-  const preview = await previewStorefrontAppDiscounts(db, {
-    apps,
-    marketContext: projection.marketContext,
-    currency: {
-      code: projection.money.currencyCode,
-      decimalPlaces: projection.money.decimalPlaces,
-      priceIncrementMinor: projection.money.incrementMinor,
-    },
-    storeCurrency: functionStoreCurrency(projection.money),
-    lines: lines.map((line, position) => ({
-      lineId: line.id,
-      productId: line.productId,
-      variantId: line.variantId,
-      unitPriceMinor: line.unitPriceMinor,
-      quantity: line.quantity,
-      ...(line.giftCard ? { giftCard: true } : {}),
-      // A store kit's item lines are one line to apps.
-      bundle: projection.items[position]?.bundle ?? null,
-    })),
-    platformAllocation: interplay.allocation,
-    platformClasses: platformDiscountClasses(interplay),
-    shippingMinor,
-    discountCodes: [code],
-    withClaims: async (claims) => withBundles(quote = await priced(claims)),
+  const appCart = await readAppCart(db, apps, ["checkout.discounts"], {
+    cart: projection,
     channel: "agent",
+    customerId: signedInCustomerId,
+    destination: projection.delivery ? appCartDestinationOf(projection.delivery) : row.countryCode ? { country: row.countryCode, city: null, zone: null } : null,
+    discountCodes: [code],
+    platform: interplay.allocation,
+  });
+  const preview = await previewStorefrontAppDiscounts(apps, appCart, {
+    allocation: interplay.allocation,
+    classes: platformDiscountClasses(interplay),
+    shippingMinor,
+    withClaims: async (claims) => withBundles(quote = await priced(claims)),
   });
   const claimed = new Set(preview?.claimedCodes ?? []);
   const checked = {
@@ -1075,10 +1063,10 @@ async function assertAgentStorefrontDiscountValid(
   db: Database,
   row: ContextRow,
   normalizedCode: string,
-  currentCart?: AgentStorefrontCartState,
   apps?: CheckoutAppFunctions,
 ): Promise<void> {
-  const projection = currentCart ?? await loadAgentStorefrontCart(db, row);
+  // Every app reads the cart as the code would leave it, the line prices too.
+  const projection = await loadAgentStorefrontCart(db, { ...row, discountCodesJson: JSON.stringify([normalizedCode]) }, apps);
   if (!projection.valid || projection.items.length === 0) {
     throw new ValidationError("Add valid available items before applying a discount.", {
       itemIssues: presentAgentStorefrontCartIssues(projection.issues),

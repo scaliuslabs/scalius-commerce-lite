@@ -44,6 +44,7 @@ import {
   beyondTotalMinorSql,
   noActiveRefundAttemptForOrderIdCondition,
   returnOwedMinorSql,
+  unsettledGoodsMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   refundAttemptHeldCondition,
 } from "../order-kernel";
@@ -1094,10 +1095,11 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
     // Money set aside is no part of the order's totals, nor is its refund.
     refundRowMinor: refundRow(orderPayments.amountMinor),
     refundRowNotForgivenMinor: refundRow(orderPayments.notForgivenMinor),
+    unsettledGoodsWithoutMinor: unsettledGoodsMinorSql({ not: attempt.refundPaymentId }),
     sourceMetadata: sql<string | null>`(SELECT ${orderPayments.metadata} FROM ${orderPayments} WHERE ${orderPayments.id} = ${attempt.sourcePaymentId})`,
   }).from(orders).where(eq(orders.id, attempt.orderId)).get();
   if (!order) return null;
-  const totals = { receivedMinor: Number(order.receivedMinor), returnedMinor: Number(order.returnedMinor), notForgivenMinor: Number(order.notForgivenMinor), withdrawnMinor: Number(order.withdrawnMinor) };
+  const totals = { receivedMinor: Number(order.receivedMinor), returnedMinor: Number(order.returnedMinor), notForgivenMinor: Number(order.notForgivenMinor), withdrawnMinor: Number(order.withdrawnMinor), unsettledGoodsMinor: Number(order.unsettledGoodsMinor) };
   const money = deriveOrderPaymentState({
     totalAmountMinor: order.totalAmountMinor,
     deferred: order.paymentTermsDays !== null,
@@ -1105,6 +1107,7 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
       ...totals,
       returnedMinor: totals.returnedMinor - Number(order.refundRowMinor ?? 0),
       notForgivenMinor: totals.notForgivenMinor - Number(order.refundRowNotForgivenMinor ?? 0),
+      unsettledGoodsMinor: Number(order.unsettledGoodsWithoutMinor),
     },
   });
   const lateAgain = lateReturnDueAgain(order.sourceMetadata);

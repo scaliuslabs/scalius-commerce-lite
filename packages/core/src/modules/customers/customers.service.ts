@@ -33,8 +33,7 @@ import {
     type MarketingChannel,
 } from "@scalius/shared/customer-marketing";
 import { listCustomerTags } from "./customer-tags";
-import { matchesSearchPrefix, searchKeyColumn, searchKeys, searchMatcher, searchPrefixKeys } from "../../search";
-import { buildPhoneSearchTerms, isLikelyPhoneSearch } from "../../utils/phone-search";
+import { peopleSearch, searchKeyColumn } from "../../search";
 import { listTotal, planListRead, walkMatches, type ListSearch, type NamedSet } from "../../utils/list-lead";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
@@ -136,23 +135,12 @@ export interface CustomerListFilter {
     appCondition?: SQL;
 }
 
-/**
- * The customers a search finds: a word of the name, phone or email, or the
- * phone in any of its forms as a prefix ("01712" finds +8801712…). Index
- * lookups only, never a scan of every customer.
- */
+/** The customers a search finds (`peopleSearch`): index lookups only, never a scan of every customer. */
 function customerSearch(db: Database, term: string): ListSearch<{ name: string; phone: string | null; email: string | null }> | undefined {
-    const words = searchKeys(db, "customers", term);
-    const hasWords = searchMatcher(db, term);
-    const phoneTerms = isLikelyPhoneSearch(term) ? buildPhoneSearchTerms(term) : [];
-    const sources = [
-        ...(words ? [words] : []),
-        ...(phoneTerms.length > 0 ? [searchPrefixKeys(db, "customers", "phone", phoneTerms)] : []),
-    ];
-    if (sources.length === 0) return undefined;
-    return {
-        set: { key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys: sql.join(sources, sql` UNION ALL `) },
-        matches: ({ name, phone, email }) => (hasWords?.([name, phone, email]) ?? false) || matchesSearchPrefix(phone, phoneTerms),
+    const people = peopleSearch(db, "customers", term);
+    return people && {
+        set: { key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys: people.keys },
+        matches: ({ name, phone, email }) => people.matches({ text: [name, phone, email], phone, email }),
     };
 }
 

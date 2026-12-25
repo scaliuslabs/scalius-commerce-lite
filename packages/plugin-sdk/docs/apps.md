@@ -126,6 +126,8 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 
 **Listing fields** describe the app on the Apps page. They grant nothing, and changing them needs no new approval: `icon` (square SVG or PNG, at most 64 KiB), `tagline` (100 characters), `categories` (3, the main one first: `payments`, `shipping`, `orders`, `inventory`, `returns`, `checkout`, `pricing`, `marketing`, `loyalty`, `store-design`, `content`, `notifications`, `analytics`, `finances`, `support`, `operations`, `compliance`), `screenshots` (6 PNG, JPEG or WebP files, at most 512 KiB each), `support` (`{ url?, email? }`), `privacyPolicyUrl`, `documentationUrl`, `changelogUrl` (https), `countries` (ISO 3166-1 alpha-2, upper case) and `minPlatformVersion`. The packer checks every image file by its bytes and refuses an SVG with scripts, links, external references or entities.
 
+**An app for one country** names it (`countries: ["IN"]`): a store set up there is offered the app in its first steps, with the recommended features ticked. A feature that loads a country's delivery places (regions, cities, areas) says so with `deliveryPlaces: ["IN"]` and asks for `write_places`: the shipping screens then offer it wherever those places are missing.
+
 **Settings types:** `text`, `textarea`, `number`, `boolean`, `select`, `multiselect`, `secret`, `url` (https; with `store: true`, a page of this store instead, a path such as `/pages/protection`: another site's address is refused on save, and one stored before shows as invalid on the settings screen until it is fixed), `email`, `color`. A `secret` is encrypted at rest and masked everywhere. Only `ctx.settings` sees it decrypted. A secret that cannot be opened reads as `null`.
 
 ## Access and consent
@@ -618,7 +620,7 @@ await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your or
 
 With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
 
-A checkout that waits for its payment, or ended without it, is no order yet: a service message to it answers `no_contact` whatever the buyer typed, and a push `delivered: false`. To remind its buyer is marketing and needs their consent.
+A service message or a push reaches everybody the store has dealt with: who ever placed an order, who has an account, and whom staff added. Anybody else is only a name somebody typed into a checkout or a form: `{ order }` of a checkout that waits for its payment or ended without it, and `{ customer }` known only from one, answer `no_contact` and `delivered: false`. To write to them is marketing and needs their consent.
 
 Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
@@ -635,7 +637,7 @@ A recipient field is a `single_line_text` field of your own object that leads an
 | `reason` | Means |
 | --- | --- |
 | `no_consent` | Marketing may not go to this person now. The answer never says why: not subscribed, opted out, without an address and unknown read the same |
-| `no_contact` | The customer or order has no address on this channel, or the order is a checkout that was never placed (never for marketing) |
+| `no_contact` | The customer or order has no address on this channel, or the store has not dealt with them yet (never for marketing) |
 | `quiet_hours` | Marketing only: it is night where the customer is |
 | `limit` | The person had 10 messages from your app in 24 hours; for marketing, the week's from every app together, or your app sent its messages of the minute (any other message throws `rate_limited`) |
 | `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |

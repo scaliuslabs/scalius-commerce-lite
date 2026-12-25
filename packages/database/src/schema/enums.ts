@@ -112,6 +112,7 @@ export const ShipmentStatus = {
     PARTIAL_DELIVERED: "partial_delivered",
     DELIVERY_FAILED: "delivery_failed",
     ON_HOLD: "on_hold",
+    RETURNING: "returning",
     FAILED: "failed",
     RETURNED: "returned",
     CANCELLED: "cancelled",

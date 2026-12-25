@@ -1,6 +1,6 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
-import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinor, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { orders, orderItems, media } from "@scalius/database/schema";
@@ -164,6 +164,7 @@ const orderReceiptSchema = z.object({
   paymentStatus: z.string(),
   paidAmount: z.number(),
   balanceDue: z.number(),
+  returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
   /** An invoice's terms (pay later by its due date); null when the order is not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -253,6 +254,7 @@ const orderLookupStatusSchema = z.object({
   total: z.number(),
   paid: z.number(),
   balanceDue: z.number(),
+  returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
   items: z.array(z.object({
     productName: z.string().nullable(),
     variantLabel: z.string().nullable(),
@@ -384,6 +386,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       total: money.totalAmount,
       paid: money.paidAmount,
       balanceDue: money.balanceDue,
+      returnedNotCharged: fromMinor(await returnedNotChargedMinor(db, order.id, order), places),
       // A kit's item split into two lines is one row (`foldBuyerOrderLines`).
       items: foldBuyerOrderLines(items).map((item) => ({
         productName: item.productName,
@@ -783,6 +786,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       paymentStatus: order.paymentStatus,
       paidAmount: money.paidAmount,
       balanceDue: fromMinor(getCustomerVisibleBalanceDueMinor(order), order.currencyDecimalPlaces),
+      returnedNotCharged: fromMinor(await returnedNotChargedMinor(db, id, order), order.currencyDecimalPlaces),
       paymentTerms: presentBuyerPaymentTerms(order),
       giftCardTenders,
       // The summary's add-on rows from the real lines, before any fold (a split kit item's add-on once).
