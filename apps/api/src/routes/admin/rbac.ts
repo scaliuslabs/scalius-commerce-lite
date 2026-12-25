@@ -7,13 +7,9 @@ import { adminRouter } from "./admin-router";
 import { eq, inArray, and, count } from "drizzle-orm";
 import { chunkForD1, type Database } from "@scalius/database/client";
 import { autoSeedRbacIfNeeded } from "@scalius/core/auth/rbac/auto-seed";
-import { roles, rolePermissions, permissions, userRoles, user } from "@scalius/database/schema";
+import { roles, permissions, userRoles, user } from "@scalius/database/schema";
 import {
     getAllRolesWithPermissions,
-    assignRoleToUser,
-    removeRoleFromUser,
-    setUserPermissionOverride,
-    removeUserPermissionOverride,
     getUserPermissionContext,
     getRolePermissions
 } from "@scalius/core/auth/rbac/helpers";
@@ -26,7 +22,8 @@ import { getPermissionsByCategory } from "@scalius/core/auth/rbac/permission-met
 import { ok, created } from "../../utils/api-response";
 import { UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "../../utils/api-error";
 import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
-import { assertMayTakePermission, assertPermissionSubset, delegatingUser } from "./delegation";
+import { changeAccess } from "./access-changes";
+import { delegatingUser } from "./delegation";
 const app = adminRouter();
 const ROLE_LIST_PAGE_LIMIT = 1;
 const ROLE_PERMISSION_LIMIT = 200;
@@ -216,12 +213,6 @@ app.openapi(createRoleRoute, (async (c: AdminRouteContext<typeof createRoleRoute
 
         const data = c.req.valid("json");
         assertPrerequisites(data.permissions);
-        assertPermissionSubset(
-            delegatingUser(c),
-            c.get("adminPermissions"),
-            data.permissions,
-        );
-
         const existingRole = await db.select().from(roles).where(eq(roles.name, data.name)).limit(1);
         if (existingRole.length > 0) {
             throw new ConflictError("A role with this name already exists");
@@ -229,26 +220,11 @@ app.openapi(createRoleRoute, (async (c: AdminRouteContext<typeof createRoleRoute
 
         const permRecords = await permissionRowsFor(db, data.permissions);
         const roleId = crypto.randomUUID();
-        // The role and its permissions land together or not at all.
-        await db.batch([
-            db.insert(roles).values({
-                id: roleId,
-                name: data.name,
-                displayName: data.displayName,
-                description: data.description || null,
-                isSystem: false,
-                createdAt: new Date(),
-                updatedAt: new Date()
-            }),
-            ...permRecords.map((perm) =>
-                db.insert(rolePermissions).values({
-                    id: crypto.randomUUID(),
-                    roleId,
-                    permissionId: perm.id,
-                    createdAt: new Date()
-                })
-            ),
-        ] as const);
+        await changeAccess(c, {
+            kind: "create_role",
+            role: { id: roleId, name: data.name, displayName: data.displayName, description: data.description || null },
+            permissions: permRecords,
+        });
 
         return created(c, {
             role: {
@@ -357,56 +333,14 @@ app.openapi(updateRoleRoute, async (c) => {
                 throw new ValidationError("Cannot modify permissions of system roles");
             }
             assertPrerequisites(data.permissions);
-            assertPermissionSubset(
-                delegatingUser(c),
-                c.get("adminPermissions"),
-                data.permissions,
-            );
-            // What the role holds now is taken from its staff unless it is kept.
-            assertPermissionSubset(
-                delegatingUser(c),
-                c.get("adminPermissions"),
-                await getRolePermissions(db, roleId),
-                "You cannot change a role with permissions you do not have",
-            );
         }
-        const permRecords = data.permissions === undefined ? null : await permissionRowsFor(db, data.permissions);
-
-        if (data.displayName || data.description !== undefined) {
-            const changedAt = new Date();
-            await db.batch([
-                db
-                    .update(roles)
-                    .set({
-                        ...(data.displayName && { displayName: data.displayName }),
-                        ...(data.description !== undefined && { description: data.description }),
-                        updatedAt: changedAt
-                    })
-                    .where(eq(roles.id, roleId)),
-                // The staff directory shows each holder's roles by display
-                // name: a rename changes their record, so a sync by
-                // updatedSince (staff.list) reads it again.
-                db
-                    .update(user)
-                    .set({ updatedAt: changedAt })
-                    .where(inArray(user.id, db.select({ id: userRoles.userId }).from(userRoles).where(eq(userRoles.roleId, roleId)))),
-            ] as const);
-        }
-
-        if (permRecords) {
-            // The old set is replaced in one batch: never a role left without its permissions.
-            await db.batch([
-                db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId)),
-                ...permRecords.map((perm) =>
-                    db.insert(rolePermissions).values({
-                        id: crypto.randomUUID(),
-                        roleId,
-                        permissionId: perm.id,
-                        createdAt: new Date()
-                    })
-                ),
-            ] as const);
-        }
+        await changeAccess(c, {
+            kind: "edit_role",
+            roleId,
+            displayName: data.displayName,
+            description: data.description,
+            ...(data.permissions === undefined ? {} : { permissions: await permissionRowsFor(db, data.permissions) }),
+        });
 
         const updatedRole = await db.select().from(roles).where(eq(roles.id, roleId)).limit(1);
         const updatedPerms = await getRolePermissions(db, roleId);
@@ -473,15 +407,7 @@ app.openapi(deleteRoleRoute, async (c) => {
         if (usersWithRole.length > 0) {
             throw new ConflictError("Cannot delete role that is assigned to users");
         }
-        assertPermissionSubset(
-            delegatingUser(c),
-            c.get("adminPermissions"),
-            await getRolePermissions(db, roleId),
-            "You cannot delete a role with permissions you do not have",
-        );
-
-        await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
-        await db.delete(roles).where(eq(roles.id, roleId));
+        await changeAccess(c, { kind: "delete_role", roleId });
 
         return ok(c, {});
     } catch (error: unknown) {
@@ -534,12 +460,6 @@ app.openapi(assignRoleRoute, async (c) => {
         if (role[0]?.name === "super_admin" && !delegatingUser(c).isSuperAdmin) {
             throw new ForbiddenError("Only the store owner can assign the Super Admin role");
         }
-        assertPermissionSubset(
-            delegatingUser(c),
-            c.get("adminPermissions"),
-            await getRolePermissions(db, data.roleId),
-        );
-
         const existingAssignment = await db
             .select()
             .from(userRoles)
@@ -550,7 +470,7 @@ app.openapi(assignRoleRoute, async (c) => {
             throw new ConflictError("User already has this role");
         }
 
-        await assignRoleToUser(db, data.userId, data.roleId, sessionUser.id);
+        await changeAccess(c, { kind: "give_role", roleId: data.roleId, userId: data.userId, by: sessionUser.id });
 
         return created(c, {});
     } catch (error: unknown) {
@@ -604,13 +524,6 @@ app.openapi(removeRoleRoute, async (c) => {
         if (role[0]?.name === "super_admin" && !delegatingUser(c).isSuperAdmin) {
             throw new ForbiddenError("Only the store owner can remove the Super Admin role");
         }
-        assertPermissionSubset(
-            delegatingUser(c),
-            c.get("adminPermissions"),
-            await getRolePermissions(db, data.roleId),
-            "You cannot remove a role with permissions you do not have",
-        );
-
         // Staff always keep a role; removing access entirely is "Remove staff".
         const heldRoles = await db
             .select({ roleId: userRoles.roleId })
@@ -620,7 +533,7 @@ app.openapi(removeRoleRoute, async (c) => {
             throw new ValidationError("Staff need a role. Give them another role first");
         }
 
-        await removeRoleFromUser(db, data.userId, data.roleId);
+        await changeAccess(c, { kind: "take_role", roleId: data.roleId, userId: data.userId });
 
         return ok(c, {});
     } catch (error: unknown) {
@@ -666,15 +579,9 @@ app.openapi(setOverrideRoute, async (c) => {
             throw new ValidationError("Cannot modify super admin's permissions");
         }
 
-        assertPermissionSubset(
-            delegatingUser(c),
-            c.get("adminPermissions"),
-            [data.permission],
-        );
-        if (!data.granted) await assertMayTakePermission(c, data.userId, data.permission);
 
         try {
-            await setUserPermissionOverride(db, data.userId, data.permission, data.granted, sessionUser.id);
+            await changeAccess(c, { kind: "override", userId: data.userId, permission: data.permission, granted: data.granted, by: sessionUser.id });
         } catch (error: unknown) {
             if (error instanceof Error && error.message?.includes("not found")) {
                 throw new NotFoundError("Permission not found");
@@ -726,14 +633,8 @@ app.openapi(removeOverrideRoute, async (c) => {
             throw new ValidationError("Cannot modify super admin's permissions");
         }
 
-        assertPermissionSubset(
-            delegatingUser(c),
-            c.get("adminPermissions"),
-            [data.permission],
-        );
-        await assertMayTakePermission(c, data.userId, data.permission);
 
-        await removeUserPermissionOverride(db, data.userId, data.permission);
+        await changeAccess(c, { kind: "override", userId: data.userId, permission: data.permission, granted: null, by: sessionUser.id });
 
         return ok(c, {});
     } catch (error: unknown) {
