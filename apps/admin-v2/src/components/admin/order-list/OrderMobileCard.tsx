@@ -65,7 +65,7 @@ export const OrderMobileCard = memo(function OrderMobileCard({
         <label className="flex size-11 shrink-0 items-center justify-center">
           <Checkbox
             checked={isSelected}
-            onCheckedChange={onToggleSelection}
+            onCheckedChange={() => onToggleSelection()}
             aria-label={tr("select", { name: to("order", { number: orderName(order) }) })}
           />
         </label>

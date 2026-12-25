@@ -215,7 +215,7 @@ export function OrderList({
         dateField={dateField}
         selectable
         isSelected={row.getIsSelected()}
-        onToggleSelection={() => row.toggleSelected()}
+        onToggleSelection={row.toggleSelected}
       />
     ),
     [dateField, presence],
