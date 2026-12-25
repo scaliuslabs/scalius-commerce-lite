@@ -34,7 +34,7 @@ import {
   type StorefrontHandleLookup,
   type StorefrontHandleRef,
 } from "./handles";
-import { STOREFRONT_BLOCK_TEXT, STOREFRONT_SECTION_TEXT, storefrontThemeTranslationsSchema } from "./text";
+import { STOREFRONT_WORD_KEYS, storefrontThemeTranslationsSchema, type STOREFRONT_BLOCK_TEXT, type STOREFRONT_SECTION_TEXT } from "./text";
 import { textByLanguage, wordsIn, type AppSentence, type AppWords } from "../plugins/reader-text";
 import { LANGUAGE_TAG } from "../plugins/reader-text-schema";
 import { isRecord } from "../record";
@@ -135,8 +135,6 @@ export interface StorefrontLanguages {
   locales: readonly string[];
 }
 
-const WORD_KEYS = new Set([...Object.values(STOREFRONT_SECTION_TEXT), ...Object.values(STOREFRONT_BLOCK_TEXT)].flat().map((path) => path.split(".").at(-1)!));
-
 /** Words by language (`{ en, bn }`): only language tags, English among them. */
 function isSentence(value: Record<string, unknown>): value is AppSentence {
   return typeof value.en === "string" && Object.entries(value).every(([tag, text]) => LANGUAGE_TAG.test(tag) && typeof text === "string");
@@ -146,7 +144,7 @@ function isSentence(value: Record<string, unknown>): value is AppSentence {
  * A declaration's parts with each word in the store's default language, and
  * the theme translations its other languages make, keyed by those words.
  * `languages` null: English, and every language the declaration has (a check
- * without a store). Only where the store translates (`WORD_KEYS`, an app
+ * without a store). Only where the store translates (`STOREFRONT_WORD_KEYS`, an app
  * part's `values`): elsewhere, a link say, words by language stay and the
  * schema refuses them. A private page's labels carry their languages themselves.
  */
@@ -156,7 +154,7 @@ function inStoreLanguages(declaration: unknown, languages: StorefrontLanguages |
   const read = (node: unknown, key: string, own: boolean): unknown => {
     if (Array.isArray(node)) return node.map((item) => read(item, key, own));
     if (!isRecord(node) || key === "privatePages") return node;
-    if ((own || WORD_KEYS.has(key)) && isSentence(node)) {
+    if ((own || STOREFRONT_WORD_KEYS.has(key)) && isSentence(node)) {
       words.push(node);
       return wordsIn(node, defaultLocale);
     }

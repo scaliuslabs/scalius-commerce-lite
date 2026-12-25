@@ -48,6 +48,9 @@ export const STOREFRONT_BLOCK_TEXT = {
   mobileNav: ["tabs.*.label"],
 } as const;
 
+/** The keys those words stand under (`title`, `label`, ...). */
+export const STOREFRONT_WORD_KEYS: ReadonlySet<string> = new Set([...Object.values(STOREFRONT_SECTION_TEXT), ...Object.values(STOREFRONT_BLOCK_TEXT)].flat().map((path) => path.split(".").at(-1)!));
+
 /** A landing page's words (`pages.landing.<slug>.<key>`). */
 export const STOREFRONT_LANDING_TEXT = ["title", "description"] as const;
 
