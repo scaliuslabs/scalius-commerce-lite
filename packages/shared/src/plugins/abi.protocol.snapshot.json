@@ -17246,9 +17246,6 @@
      "$schema": "https://json-schema.org/draft/2020-12/schema",
      "type": "object",
      "properties": {
-      "success": {
-       "type": "boolean"
-      },
       "providerRef": {
        "type": "string",
        "minLength": 1,
@@ -17257,17 +17254,8 @@
       "rawStatus": {
        "type": "string",
        "maxLength": 300
-      },
-      "retryable": {
-       "type": "boolean"
-      },
-      "uncertain": {
-       "type": "boolean"
       }
      },
-     "required": [
-      "success"
-     ],
      "additionalProperties": false
     }
    },

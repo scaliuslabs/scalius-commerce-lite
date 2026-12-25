@@ -4786,5 +4786,61 @@
   "change": "manifest admin: the default changed from {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]} to {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"screens\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]}.",
   "reason": "Pre-release (full screens, Dec 25, 2026): an app may declare full screens (`admin.screens`), and one that declares no `admin` has none of them, as it has no pages. Nothing to change in a manifest you have.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.sms.send output success: the field is no longer accepted.",
+  "reason": "Pre-release (one answer for every sender, Dec 25, 2026): `send` of an sms, email, messaging or push provider answers `{ providerRef?, rawStatus? }` only when the provider took the message. Drop `success: true`. Instead of answering `success: false`, throw `ProviderError`: `declined` for this one message (was `retryable: false`), `misconfigured` for the store's account, `retryable` when nothing went (was `retryable: true`), and `{ uncertain: true }` when it may have gone (was `uncertain: true`). An answer in the old shape is refused and the message counts as one that may have gone.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.sms.send output retryable: the field is no longer accepted.",
+  "reason": "Pre-release (one answer for every sender, Dec 25, 2026): `send` of an sms, email, messaging or push provider answers `{ providerRef?, rawStatus? }` only when the provider took the message. Instead of answering `success: false`, throw `ProviderError`: `declined` for this one message (was `retryable: false`), `misconfigured` for the store's account, `retryable` when nothing went (was `retryable: true`), and `{ uncertain: true }` when it may have gone (was `uncertain: true`). An answer in the old shape is refused and the message counts as one that may have gone.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.sms.send output uncertain: the field is no longer accepted.",
+  "reason": "Pre-release (one answer for every sender, Dec 25, 2026): `send` of an sms, email, messaging or push provider answers `{ providerRef?, rawStatus? }` only when the provider took the message. Instead of answering `success: false`, throw `ProviderError`: `declined` for this one message (was `retryable: false`), `misconfigured` for the store's account, `retryable` when nothing went (was `retryable: true`), and `{ uncertain: true }` when it may have gone (was `uncertain: true`). An answer in the old shape is refused and the message counts as one that may have gone.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/index.d.ts#export:EmailSend: the declaration was removed.",
+  "reason": "Pre-release (one answer for every sender, Dec 25, 2026): import `MessageSent`, what every send answers.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/index.d.ts#export:SmsSend: the declaration was removed.",
+  "reason": "Pre-release (one answer for every sender, Dec 25, 2026): import `MessageSent`, what every send answers.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Ports: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one answer for every sender, Dec 25, 2026): `send` of an sms, email, messaging or push provider answers `{ providerRef?, rawStatus? }` only when the provider took the message. Instead of answering `success: false`, throw `ProviderError`: `declined` for this one message (was `retryable: false`), `misconfigured` for the store's account, `retryable` when nothing went (was `retryable: true`), and `{ uncertain: true }` when it may have gone (was `uncertain: true`). An answer in the old shape is refused and the message counts as one that may have gone.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/providers/messaging.d.ts#TypeAliasDeclaration:EmailSend: the declaration was removed.",
+  "reason": "Pre-release (one answer for every sender, Dec 25, 2026): `MessageSent` replaces it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/providers/messaging.d.ts#TypeAliasDeclaration:SmsSend: the declaration was removed.",
+  "reason": "Pre-release (one answer for every sender, Dec 25, 2026): `MessageSent` replaces it.",
+  "type": "break"
  }
 ]
