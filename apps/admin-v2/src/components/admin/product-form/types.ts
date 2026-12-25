@@ -54,9 +54,9 @@ export const productFormSchema = z.object({
   discountAmount: z.number(msg("issueNotANumber")).min(0, msg("discountNegative")).nullish(),
   /**
    * Set by the Pricing card while the typed compare-at price can't be stored
-   * (not above the price, or not an amount). Never sent: it only stops a save.
+   * (not above the price, not an amount, or a fraction where prices are whole). Never sent: it only stops a save.
    */
-  compareAtProblem: z.enum(["notHigher", "invalid"]).nullish(),
+  compareAtProblem: z.enum(["notHigher", "invalid", "notWhole"]).nullish(),
   /** The product's shipping profile; null: the default profile. */
   shippingProfileId: z.string().nullable(),
   metaTitle: z.string().nullable(),
@@ -146,7 +146,7 @@ export const productFormSchema = z.object({
     ctx.addIssue({ code: "custom", message: translate(productMessages, key), path: ["price"] });
   }
   if (data.compareAtProblem) {
-    const key = data.compareAtProblem === "notHigher" ? "compareAtNotHigher" : "issueNotANumber";
+    const key = ({ notHigher: "compareAtNotHigher", invalid: "issueNotANumber", notWhole: "issuePriceWhole" } as const)[data.compareAtProblem];
     ctx.addIssue({ code: "custom", message: translate(productMessages, key), path: ["compareAtProblem"] });
   }
   if (data.discountType === "flat" && (data.discountAmount ?? 0) > (data.price ?? 0)) {

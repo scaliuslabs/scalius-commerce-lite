@@ -45,7 +45,7 @@ export const removedAppDataMessages = defineMessages({
     records: "{count}টি এন্ট্রি",
     customFields: "{count}টি কাস্টম ফিল্ড",
     keyValues: "{count}টি সংরক্ষিত মান",
-    customerRoles: "{count}টি গ্রাহক ভূমিকা",
+    customerRoles: "{count}টি কাস্টমার ভূমিকা",
     jobs: "{count}টি ব্যাকগ্রাউন্ড কাজ",
     catalogItems: "এর তৈরি {count}টি ক্যাটালগ আইটেম",
     settings: "এর সেটিংস",

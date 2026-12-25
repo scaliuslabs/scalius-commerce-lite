@@ -1,5 +1,5 @@
-import { lazy, Suspense, type ReactNode } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { Suspense, type ReactNode } from "react";
+import { createFileRoute, lazyRouteComponent, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, ChevronRight, CreditCard, ImageOff, Inbox, Link2, Menu, Package, TriangleAlert } from "lucide-react";
 import { formatOrderNumber } from "~/lib/order-number";
@@ -42,7 +42,7 @@ const ONLINE_PAID_PRODUCT_COUNT_CAP = 1000;
 export const Route = createFileRoute("/admin/")({
   // Every Home read starts here, in one round trip, rather than after the
   // page's code has loaded and rendered.
-  loader: ({ context: { queryClient, permissions, isSuperAdmin } }) => {
+  loader: async ({ context: { queryClient, permissions, isSuperAdmin } }) => {
     const canOpen = (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin });
     // Order counts and recent orders are order data: read only for a role that may see orders.
     if (canOpen("/admin/orders")) void queryClient.prefetchQuery(homeOrdersQueryOptions());
@@ -51,17 +51,19 @@ export const Route = createFileRoute("/admin/")({
       void queryClient.prefetchQuery(dashboardActivityQueryOptions());
     }
     void queryClient.prefetchQuery(currencySettingsQueryOptions());
-    void queryClient.prefetchQuery(setupGuideQueryOptions());
-    // The sales strip's code downloads with the navigation, then starts its
-    // read (a failed download shows in the strip itself).
-    if (canOpen("/admin/analytics")) {
-      import("~/components/admin/analytics/HomeAnalytics")
-        .then(({ homeOverviewQuery }) => queryClient.prefetchQuery(homeOverviewQuery("last_30_days")))
-        .catch(() => undefined);
-    }
+    // The sales strip's code downloads with the navigation, then starts its read.
+    const strip = canOpen("/admin/analytics")
+      ? import("~/components/admin/analytics/HomeAnalytics")
+        .then(({ homeOverviewQuery }) => { void queryClient.prefetchQuery(homeOverviewQuery("last_30_days")); return HomeAnalytics.preload?.(); })
+        .catch(() => undefined)
+      : undefined;
     if (canOpen("/admin/inventory")) void queryClient.prefetchQuery(homeLowStockQueryOptions());
     if (canOpen("/admin/online-store/preferences")) void queryClient.prefetchQuery({ ...feedDiagnosticsQueryOptions(), staleTime: HOME_FEED_STALE_TIME_MS });
     if (canOpen("/admin/online-store/navigation")) void queryClient.prefetchQuery(navigationPlacementsQueryOptions());
+    // The setup guide stands above everything else, so Home is first drawn with it (or without it, once
+    // dismissed): a card that arrives later pushes the whole page down. A failed read only leaves it out.
+    const guide = await queryClient.ensureQueryData({ ...setupGuideQueryOptions(), retry: false, revalidateIfStale: true }).catch(() => null);
+    await Promise.all([strip, guide && (guide.dismissed ? HomeMoreActions : SetupGuide).preload?.()]);
   },
   head: () => pageHead("home"),
   errorComponent: RouteErrorComponent,
@@ -73,29 +75,12 @@ function readsOrderCounts(canOpen: (to: string) => boolean): boolean {
   return canOpen("/admin/orders") && !canOpen("/admin/analytics");
 }
 
-// The sales strip (its chart, tiles and copy) loads just after Home's own code;
-// its read already started in the loader.
-const HomeAnalytics = lazy(() => import("~/components/admin/analytics/HomeAnalytics").then((module) => ({ default: module.HomeAnalytics })));
-
-// The setup guide's code loads after Home's first render; its read starts in
-// the loader, and Home mounts it only while this staff member keeps it.
-const SetupGuide = lazy(() => import("~/components/admin/onboarding/SetupGuide"));
-// Its "Show setup guide" item is the way back once the guide is dismissed.
-const HomeMoreActions = lazy(() => import("~/components/admin/onboarding/HomeMoreActions"));
-
-/** The strip's own loading shape: the range buttons, then four tiles. */
-function HomeAnalyticsSkeleton() {
-  return (
-    <div className="space-y-3" aria-busy="true">
-      <Skeleton className="h-8 w-72 max-w-full" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {["a", "b", "c", "d"].map((key) => <Skeleton key={key} className="h-28" />)}
-      </div>
-    </div>
-  );
-}
-
-
+// The sales strip (its chart, tiles and copy), only in the download of a role that sees sales.
+const HomeAnalytics = lazyRouteComponent(() => import("~/components/admin/analytics/HomeAnalytics"), "HomeAnalytics");
+// The setup guide, and the "Show setup guide" item that is the way back once it is dismissed: each is only in the
+// download of a Home that shows it, and the loader has it ready before Home is drawn.
+const SetupGuide = lazyRouteComponent(() => import("~/components/admin/onboarding/SetupGuide"));
+const HomeMoreActions = lazyRouteComponent(() => import("~/components/admin/onboarding/HomeMoreActions"));
 
 function HomePage() {
   const t = useMessages(homeMessages);
@@ -180,7 +165,7 @@ function HomePage() {
         </Suspense>
       ) : null}
       {sales ? (
-        <Suspense fallback={<HomeAnalyticsSkeleton />}>
+        <Suspense fallback={null}>
           <HomeAnalytics />
         </Suspense>
       ) : canSeeOrders ? (
