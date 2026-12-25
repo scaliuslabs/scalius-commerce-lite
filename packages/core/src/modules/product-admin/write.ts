@@ -1488,7 +1488,9 @@ export async function updateProduct(
 
     let saved: ProductAggregateRevisionResult;
     try {
-        const results = await holdCacheClock(() => safeBatch(db, batchOps as never)) as unknown[];
+        const save = () => safeBatch(db, batchOps as never);
+        // Many SKUs name the same cache keys; one product's own rows do not earn the two clock statements.
+        const results = await (data.optionMatrix ? holdCacheClock(save) : save()) as unknown[];
         saved = readProductAggregateRevisionResult(results[revisionIndex]);
     } catch (error) {
         rethrowProductRuleViolation(error);
