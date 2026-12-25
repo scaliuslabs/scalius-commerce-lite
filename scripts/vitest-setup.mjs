@@ -13,9 +13,26 @@ Reflect.set(globalThis, Symbol.for("scalius.appErrorDetails.strict"), true);
 // Background work handed to a test execution context (scripts/test-background.mjs) never outlives its file: a file
 // that ends with such work still pending, or rejected, fails (its logs would land after the file, and at the worker's
 // teardown fail a green run).
-import { afterAll, beforeAll, inject } from "vitest";
+import { availableParallelism, loadavg } from "node:os";
+import { afterAll, beforeAll, inject, vi } from "vitest";
 import { unsettledBackground } from "./test-background.mjs";
 import { childEntries, installRecorder, newChildLog, RECORD_DIR, recordNativeReaders, recorderState, ROOT, runState } from "./test-read-recorder.mjs";
+
+// With twice as much work as processors a test takes twice as long: its limit (vitest.config.ts) follows.
+const load = loadavg()[0] / availableParallelism();
+if (load > 1) {
+  const { testTimeout, hookTimeout } = Reflect.get(globalThis, "__vitest_worker__").config;
+  vi.setConfig({ testTimeout: Math.ceil(testTimeout * load), hookTimeout: Math.ceil(hookTimeout * load) });
+}
+
+// `vi.waitFor` gives up after one second of real time unless a call says otherwise, and on a busy machine a part
+// loaded on demand takes longer. A wait ends the moment its check holds, so only a real failure takes this long.
+const WAIT_LIMIT = 30_000;
+for (const name of ["waitFor", "waitUntil"]) {
+  const wait = vi[name];
+  if (wait.patient) continue;
+  vi[name] = Object.assign((check, options) => wait(check, { timeout: WAIT_LIMIT, ...(typeof options === "number" ? { timeout: options } : options) }), { patient: true });
+}
 
 // What this test file reads with fs, the packages it loads and what the processes it
 // spawns read join Vitest's per-file dependency record (scripts/test-read-recorder.mjs),

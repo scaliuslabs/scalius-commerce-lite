@@ -13,13 +13,15 @@
 // still runs its checks when it runs (the record can change in between): a
 // prepare only says "this would be refused" early, it never decides what runs.
 //
-// Gated operations without a prepare are listed in prepare.census.test.ts, a
-// list that only shrinks.
+// Which writes need one, and why the others may wait for their own refusal:
+// prepare.census.test.ts.
 import type { Context } from "hono";
 import type { z } from "@hono/zod-openapi";
 import type { Database } from "@scalius/database/client";
 import type { AgentOperationPolicy } from "../openapi/agent-operation-manifest";
 import type { AgentOperationInput } from "./dispatch-error";
+import { NotFoundError } from "../utils/api-error";
+import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { routeConfigForOperation } from "./route-validation";
 import type { ValidatedRequest } from "../openapi/operation-registry/define";
 
@@ -52,6 +54,8 @@ const preparePriceListEdit: Prepare = async (_c, db, { param, json }) => {
   await prepareUpdatePriceList(db, param.id, priceListEditInput(json));
 };
 
+const credentialKey = (c: Context) => getCredentialEncryptionKey(c.env as Record<string, unknown>);
+
 /**
  * By operation id. Services and declarations load when an agent's change is
  * prepared, never at the admin boundary's start.
@@ -70,7 +74,7 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
       import("@scalius/core/modules/fulfilment"),
       import("../routes/admin/orders/fulfilments"),
     ]);
-    await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(await dashboardHandOver(c, json)));
+    await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(c, await dashboardHandOver(c, json)));
   },
   "dashboard.resources.fulfillments.create": async (c, db, { param, json, header }) => {
     const [{ prepareOrderFulfilment }, { fulfilmentInputOf }, { resourceHandOver }] = await Promise.all([
@@ -78,7 +82,7 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
       import("../routes/admin/orders/fulfilments"),
       import("../routes/admin/resources"),
     ]);
-    await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(await resourceHandOver(c, json, header["idempotency-key"])));
+    await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(c, await resourceHandOver(c, json, header["idempotency-key"])));
   },
   "dashboard.orders.bulk_fulfill": async (_c, db, { json }) => {
     const { prepareBulkFulfillOrders } = await import("@scalius/core/modules/fulfilment");
@@ -99,24 +103,67 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
     const { prepareApplyTemplate } = await import("../routes/admin/resources-theme");
     await prepareApplyTemplate(c, db, json);
   },
+  "dashboard.discounts.activate": async (_c, db, { param }) => {
+    const { prepareActivatePromotion } = await import("@scalius/core/modules/promotions");
+    await prepareActivatePromotion(db, param.id);
+  },
   "dashboard.discounts.create": async (_c, db, { json }) => {
     const [{ prepareCreatePromotion }, { serviceRule, withWireRefusals }] = await Promise.all([
-      import("@scalius/core/modules/promotions"),
-      import("../routes/admin/discount-wire"),
+      import("@scalius/core/modules/promotions"), import("../routes/admin/discount-wire"),
     ]);
     await withWireRefusals(() => prepareCreatePromotion(db, serviceRule(json)));
   },
   "dashboard.discounts.update": async (_c, db, { param, json }) => {
     const [{ prepareUpdatePromotion }, { serviceUpdate, withWireRefusals }] = await Promise.all([
-      import("@scalius/core/modules/promotions"),
-      import("../routes/admin/discount-wire"),
+      import("@scalius/core/modules/promotions"), import("../routes/admin/discount-wire"),
     ]);
     await withWireRefusals(() => prepareUpdatePromotion(db, param.id, serviceUpdate(json)));
   },
-  "dashboard.discounts.activate": async (_c, db, { param }) => {
-    const { prepareActivatePromotion } = await import("@scalius/core/modules/promotions");
-    await prepareActivatePromotion(db, param.id);
+  "dashboard.gift_cards.create": async (c, db, { json, header }) => {
+    const [{ prepareManualGiftCard }, { manualGiftCardOf }] = await Promise.all([
+      import("@scalius/core/modules/gift-cards"), import("../routes/admin/gift-cards"),
+    ]);
+    await prepareManualGiftCard(db, credentialKey(c), (await manualGiftCardOf(c, db, json, header["idempotency-key"])).input);
   },
+  "dashboard.gift_cards.update": async (_c, db, { param, json }) => {
+    const [{ prepareGiftCardUpdate }, { giftCardUpdateOf }] = await Promise.all([
+      import("@scalius/core/modules/gift-cards"), import("../routes/admin/gift-cards"),
+    ]);
+    await prepareGiftCardUpdate(db, giftCardUpdateOf(param.giftCardId, json));
+  },
+  "dashboard.gift_cards.resend": async (_c, db, { param }) => {
+    const { readSendableGiftCard } = await import("@scalius/core/modules/gift-cards");
+    await readSendableGiftCard(db, param.giftCardId);
+  },
+  "dashboard.gift_cards.settings_update": async (_c, db, { json }) => {
+    const { appDailyLimitOf } = await import("../routes/admin/gift-cards");
+    await appDailyLimitOf(db, json);
+  },
+  "dashboard.resources.gift_cards.create": async (c, db, { json, header }) => {
+    const [{ prepareManualGiftCard }, { appGiftCardOf }] = await Promise.all([
+      import("@scalius/core/modules/gift-cards"), import("../routes/admin/resources-gift-cards"),
+    ]);
+    await prepareManualGiftCard(db, credentialKey(c), (await appGiftCardOf(c, db, json, header["idempotency-key"])).input);
+  },
+  "dashboard.resources.gift_cards.update": async (c, db, { param, json }) => {
+    const [{ prepareGiftCardUpdate }, { appGiftCardUpdateOf }] = await Promise.all([
+      import("@scalius/core/modules/gift-cards"), import("../routes/admin/resources-gift-cards"),
+    ]);
+    await prepareGiftCardUpdate(db, appGiftCardUpdateOf(c, param.id, json));
+  },
+  "dashboard.resources.payments.charge": async (c, db, { param, json, header }) => {
+    const [{ prepareSavedMethodCharge }, { savedMethodChargeOf }] = await Promise.all([
+      import("@scalius/core/modules/payments"), import("../routes/admin/resources-payment-methods"),
+    ]);
+    await prepareSavedMethodCharge(db, await savedMethodChargeOf(c, param.id, json, header["idempotency-key"]));
+  },
+  "dashboard.orders.refund_reconcile": async (_c, db, { param }) => {
+    const { readRefundAttemptForOrder } = await import("@scalius/core/modules/payments");
+    if (!await readRefundAttemptForOrder(db, param.id, param.attemptId)) throw new NotFoundError("Refund attempt not found");
+  },
+  // Only an app sends or takes back a payout: an agent is told so before anyone is asked.
+  "dashboard.resources.payouts.create": async (c) => { (await import("../routes/admin/resources-payouts")).appIdOf(c); },
+  "dashboard.resources.payouts.reverse": async (c) => { (await import("../routes/admin/resources-payouts")).appIdOf(c); },
   "dashboard.resources.gift_cards.adjust": async (c, db, { param, json, header }) => {
     const [{ prepareGiftCardAdjustment }, { appGiftCardAdjustment }] = await Promise.all([
       import("@scalius/core/modules/gift-cards"),
@@ -126,11 +173,11 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
   },
   "dashboard.resources.payments.capture": async (_c, db, { param }) => {
     const { prepareAuthorizationCommand } = await import("@scalius/core/modules/payments");
-    await prepareAuthorizationCommand(db, "capture", param.id);
+    await prepareAuthorizationCommand(db, "capture", { paymentId: param.id, actor: { kind: "staff" } });
   },
   "dashboard.resources.payments.void": async (_c, db, { param }) => {
     const { prepareAuthorizationCommand } = await import("@scalius/core/modules/payments");
-    await prepareAuthorizationCommand(db, "void", param.id);
+    await prepareAuthorizationCommand(db, "void", { paymentId: param.id, actor: { kind: "staff" } });
   },
   "dashboard.products.update_section": async (_c, db, { param, json }) => {
     if (param.section !== "base" || json?.section !== "base") return;

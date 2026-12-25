@@ -33,9 +33,10 @@ import {
 import { PriceIncrementError, fromMinor, toIncrementMinor } from "@scalius/shared/money";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { readStoreCurrency } from "../markets";
+import { storeCurrencyCodeSql } from "../settings";
 import { variantOptionLabelSql } from "../products";
 import { marketCurrencyIncrementMinor } from "@scalius/shared/presentment";
-import { getDecimalPlaces } from "@scalius/shared/currency";
+import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -61,7 +62,7 @@ export interface PriceListRecord {
     endsAt: Date | null;
     priority: number;
     revision: number;
-    /** Price rows (quantity breaks included) and the SKUs they price. */
+    /** Price rows in the list's currency (quantity breaks included) and the live SKUs they price. */
     priceCount: number;
     variantCount: number;
     /** The market's currency: every price of the list is in it. */
@@ -98,6 +99,7 @@ export interface PriceListVariantPrices {
     sku: string;
     /** The SKU's own price (shop currency minor units). */
     basePriceMinor: number;
+    /** In the list's currency; empty when the SKU's saved prices are all in a currency the market no longer sells in. */
     prices: Array<{ currencyCode: string; amountMinor: number; compareAtMinor: number | null; minQuantity: number }>;
 }
 
@@ -105,7 +107,7 @@ export interface PriceListVariantPrices {
 export interface PriceTierInput {
     amount: number;
     compareAt?: number | null;
-    /** Default 1 (the list's price); larger values are quantity breaks. */
+    /** 1 is the list's price (the default for a SKU without breaks); larger values are quantity breaks. */
     minQuantity?: number;
 }
 
@@ -131,8 +133,17 @@ function stateOf(status: PriceListStatus, startsAt: Date | null, endsAt: Date | 
 // Reads
 // ─────────────────────────────────────────
 
-const priceCountSql = sql<number>`CAST((SELECT count(*) FROM price_list_prices AS counted_price WHERE counted_price.price_list_id = "price_lists"."id") AS INTEGER)`;
-const variantCountSql = sql<number>`CAST((SELECT count(DISTINCT counted_variant.variant_id) FROM price_list_prices AS counted_variant WHERE counted_variant.price_list_id = "price_lists"."id") AS INTEGER)`;
+/**
+ * The currency a list prices in: its market's own, else the store's. A price
+ * saved while the market sold in another currency stays stored but prices
+ * nothing (`applicablePriceListPrices`), so no read counts or shows it.
+ */
+const listCurrencySql = () => sql`coalesce(CASE WHEN ${markets.isBackup} = 0 THEN ${markets.currencyCode} END, ${storeCurrencyCodeSql()}, ${sql.raw(`'${DEFAULT_CURRENCY.code}'`)})`;
+const priceCountSql = () => sql<number>`CAST((SELECT count(*) FROM price_list_prices AS counted_price WHERE counted_price.price_list_id = "price_lists"."id" AND counted_price.currency_code = ${listCurrencySql()}) AS INTEGER)`;
+const variantCountSql = () => sql<number>`CAST((SELECT count(DISTINCT counted_variant.variant_id) FROM price_list_prices AS counted_variant
+    JOIN product_variants AS counted_sku ON counted_sku.id = counted_variant.variant_id AND counted_sku.deleted_at IS NULL
+    JOIN products AS counted_product ON counted_product.id = counted_sku.product_id AND counted_product.deleted_at IS NULL
+    WHERE counted_variant.price_list_id = "price_lists"."id" AND counted_variant.currency_code = ${listCurrencySql()}) AS INTEGER)`;
 
 async function loadRecords(db: Database, filter: { id?: string; marketId?: string } = {}): Promise<PriceListRecord[]> {
     const [rows, currency] = await Promise.all([
@@ -142,8 +153,8 @@ async function loadRecords(db: Database, filter: { id?: string; marketId?: strin
             marketIsBackup: markets.isBackup,
             marketCurrencyCode: markets.currencyCode,
             segmentName: customerSegments.name,
-            priceCount: priceCountSql,
-            variantCount: variantCountSql,
+            priceCount: priceCountSql(),
+            variantCount: variantCountSql(),
         })
             .from(priceLists)
             .innerJoin(markets, eq(markets.id, priceLists.marketId))
@@ -234,11 +245,12 @@ function priceListVariantRows(
     id: string,
     options: { limit: number; offset?: number; search?: string; after?: PriceListVariantPosition | null },
 ) {
-    const search = options.search?.trim().toLowerCase();
+    const search = options.search?.trim();
     const matches = search
         ? sql`AND (${containsText(products.name, search)} OR ${containsText(productVariants.sku, search)})`
         : sql``;
-    const variantsOfList = sql`${productVariants.id} IN (SELECT listed.variant_id FROM price_list_prices AS listed WHERE listed.price_list_id = ${id}) ${matches}`;
+    // A deleted SKU, or one of a trashed product, sells nothing and a save refuses it; restored, it is listed again.
+    const variantsOfList = sql`${productVariants.deletedAt} IS NULL AND ${products.deletedAt} IS NULL AND ${productVariants.id} IN (SELECT listed.variant_id FROM price_list_prices AS listed WHERE listed.price_list_id = ${id}) ${matches}`;
     const after = options.after
         ? sql` AND (${products.name} > ${options.after.productName} OR (${products.name} = ${options.after.productName} AND ${productVariants.id} > ${options.after.variantId}))`
         : sql``;
@@ -266,7 +278,7 @@ function priceListVariantRows(
 
 type PriceListVariantRow = Awaited<ReturnType<typeof priceListVariantRows>["rows"]>[number];
 
-async function withListPrices(db: Database, id: string, variantRows: PriceListVariantRow[]): Promise<PriceListVariantPrices[]> {
+async function withListPrices(db: Database, { id, currencyCode }: Pick<PriceListRecord, "id" | "currencyCode">, variantRows: PriceListVariantRow[]): Promise<PriceListVariantPrices[]> {
     const ids = variantRows.map((row) => row.variantId);
     const priceRows = ids.length === 0 ? [] : await db.select({
         variantId: priceListPrices.variantId,
@@ -278,9 +290,10 @@ async function withListPrices(db: Database, id: string, variantRows: PriceListVa
         .from(priceListPrices)
         .where(and(
             eq(priceListPrices.priceListId, id),
+            eq(priceListPrices.currencyCode, currencyCode),
             sql`${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))`,
         ))
-        .orderBy(asc(priceListPrices.currencyCode), asc(priceListPrices.minQuantity));
+        .orderBy(asc(priceListPrices.minQuantity));
     return variantRows.map((row) => ({
         variantId: row.variantId,
         productId: row.productId,
@@ -300,10 +313,10 @@ export async function listPriceListVariants(
 ): Promise<{ items: PriceListVariantPrices[]; total: number; page: number; limit: number }> {
     const limit = Math.min(Math.max(Math.floor(options.limit ?? 50), 1), 100);
     const page = Math.max(Math.floor(options.page ?? 1), 1);
-    await getPriceList(db, id);
+    const list = await getPriceList(db, id);
     const query = priceListVariantRows(db, id, { limit, offset: (page - 1) * limit, search: options.search });
     const [variantRows, totalRows] = await Promise.all([query.rows, query.total]);
-    return { items: await withListPrices(db, id, variantRows), total: Number(totalRows[0]?.n ?? 0), page, limit };
+    return { items: await withListPrices(db, list, variantRows), total: Number(totalRows[0]?.n ?? 0), page, limit };
 }
 
 /**
@@ -316,12 +329,12 @@ export async function listPriceListVariantsAfter(
     options: { limit: number; search?: string; after: PriceListVariantPosition | null },
 ): Promise<{ items: PriceListVariantPrices[]; next: PriceListVariantPosition | null }> {
     const limit = Math.min(Math.max(Math.floor(options.limit), 1), 100);
-    await getPriceList(db, id);
+    const list = await getPriceList(db, id);
     const variantRows = await priceListVariantRows(db, id, { limit: limit + 1, search: options.search, after: options.after }).rows;
     const page = variantRows.slice(0, limit);
     const last = page.at(-1);
     return {
-        items: await withListPrices(db, id, page),
+        items: await withListPrices(db, list, page),
         next: variantRows.length > limit && last ? { productName: last.productName, variantId: last.variantId } : null,
     };
 }
@@ -588,6 +601,20 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
             ));
         if (Number(kept?.n ?? 0) + tiers.length > MAX_PRICE_LIST_PRICES) {
             throw new ValidationError(`A price list holds at most ${MAX_PRICE_LIST_PRICES} prices.`);
+        }
+    }
+    // A price sent without its quantity is the price of one unit: never by silence where the SKU has quantity breaks.
+    const unsaid = set.filter((entry) => entry.prices.some((tier) => tier.minQuantity === undefined)).map((entry) => entry.variantId);
+    if (unsaid.length > 0) {
+        const broken = await db.select({ variantId: priceListPrices.variantId }).from(priceListPrices).where(and(
+            eq(priceListPrices.priceListId, id),
+            sql`${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(unsaid)}))`,
+            sql`${priceListPrices.minQuantity} > 1`,
+        )).limit(1).get();
+        if (broken) {
+            const index = set.findIndex((entry) => entry.variantId === broken.variantId);
+            const message = "This product has quantity breaks in the list: say which quantity each price is for (`minQuantity`, 1 for one unit).";
+            throw new ValidationError(message, { issues: [{ path: ["set", index, "prices", set[index]!.prices.findIndex((tier) => tier.minQuantity === undefined), "minQuantity"], message }] });
         }
     }
     const touchedJson = JSON.stringify(touched);

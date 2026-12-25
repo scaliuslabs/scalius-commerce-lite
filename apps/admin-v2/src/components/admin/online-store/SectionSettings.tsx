@@ -36,7 +36,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import { HeroFocalPointEditor } from "./HeroFocalPointEditor";
 import { settingErrors } from "./schema-form/errors";
-import { sectionLabelScope } from "./schema-form/labels";
+import { sectionLabelScope } from "./schema-form/label-keys";
 import { sectionSettingSpec } from "./schema-form/registry-forms";
 import {
   LinkField,
@@ -294,6 +294,14 @@ export function useSectionErrors(section: Section): ReadonlyMap<string, string> 
   return new Map([...errors].map(([path, error]) => [path, t(error.key, error.values)]));
 }
 
+/** A hero's phone height is the full-screen layout's; the wide layout keeps its words in its own panel. */
+function settingApplies(section: StorefrontPlatformSection, path: string): boolean {
+  if (section.type !== "hero") return true;
+  const { layout } = section.settings;
+  if (path === "phoneHeight") return layout === "full-screen";
+  return layout !== "wide-editorial" || !path.startsWith("look.") || path === "look.height";
+}
+
 /**
  * The generated settings form of one platform section: its own settings,
  * without its blocks (the editor's tree lists them; each opens on its own).
@@ -313,8 +321,7 @@ export function SectionSettingsForm({ section, media, onChange, errors }: {
       value={section.settings as Record<string, unknown>}
       onChange={(settings) => onChange(settings as StorefrontPlatformSection["settings"])}
       errors={errors}
-      // A hero's phone height applies to the full-screen layout only.
-      visible={(path, parent) => !blocks.has(path) && (section.type !== "hero" || path !== "phoneHeight" || parent.layout === "full-screen")}
+      visible={(path) => !blocks.has(path) && settingApplies(section, path)}
       media={media}
     />
   );

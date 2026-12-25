@@ -78,7 +78,7 @@ export function sampleProductCountSql(cap: number) {
         SELECT 1 FROM ${systemKv} JOIN ${products} ON ${products.id} = ${recordedProductId}
         WHERE ${inRecord} AND ${products.deletedAt} IS NULL AND ${unedited}
         LIMIT ${cap}
-    ) AS sample_rows)`;
+    ))`;
 }
 
 export interface SampleCatalog {

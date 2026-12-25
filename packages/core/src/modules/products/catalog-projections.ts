@@ -43,7 +43,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { OPTION_FACET_KEY_PREFIX } from "@scalius/shared/catalog-attributes";
 import { buildBuyerCatalogPricingProjection } from "./buyer-projection";
 import { publicProductHasBuyerResolvableSku } from "./public-eligibility";
-import { channelAvailableStockSql, productPublishedToChannelSql } from "./channel-publications";
+import { productPublishedToChannelSql } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
 import { storeDefaultLowStockThresholdSql } from "./low-stock-policy";
 import { canonicalAttributeNumberSql } from "../../utils/attribute-number-sql";
@@ -429,28 +429,23 @@ function driftedProductsStatement(db: Database, after: string | null, size: numb
     const live = selectLiveCatalogBuyerState(db, scope.on(sql`${products.id}`), scope.pricing);
     const liveFacets = selectLiveAttributeFacetRows(db, scope.on(sql`${productAttributeValues.productId}`))
         .union(selectLiveOptionFacetRows(db, scope.on(sql`${productVariants.productId}`)) as never);
-    // The live selects name their columns after their sources (two are
-    // `id`), so each CTE names them by position; each projection is read
-    // once (two copies of the live buyer state pass D1's 100 KB statement
-    // limit). `refreshed_at` is the live select's clock, never compared.
-    const buyerColumns = BUYER_STATE_COLUMNS.map(([, column]) => column).join(", ");
-    return sql`WITH drift_live_rows (product_id, ${sql.raw(buyerColumns)}, refreshed_at) AS (${live.getSQL()}),
-            drift_live_facets (${sql.raw(FACET_COLUMNS)}) AS (${liveFacets.getSQL()}),
-            drift_stored_rows AS (SELECT product_id, ${sql.raw(buyerColumns)} FROM product_buyer_state
-                WHERE ${scope.on(sql.raw("product_buyer_state.product_id"))}),
-            drift_stored_facets AS (SELECT ${sql.raw(FACET_COLUMNS)} FROM product_facet_values
-                WHERE ${scope.on(sql.raw("product_facet_values.product_id"))})
-        SELECT 'drift' AS kind, drifted.product_id AS product_id, 0 AS products FROM (
-            SELECT buyer_missing.product_id FROM (
-                SELECT product_id, ${sql.raw(buyerColumns)} FROM drift_live_rows
-                EXCEPT SELECT * FROM drift_stored_rows) AS buyer_missing
-            UNION SELECT buyer_stale.product_id FROM (
-                SELECT * FROM drift_stored_rows
-                EXCEPT SELECT product_id, ${sql.raw(buyerColumns)} FROM drift_live_rows) AS buyer_stale
-            UNION SELECT facet_missing.product_id FROM (
-                SELECT * FROM drift_live_facets EXCEPT SELECT * FROM drift_stored_facets) AS facet_missing
-            UNION SELECT facet_stale.product_id FROM (
-                SELECT * FROM drift_stored_facets EXCEPT SELECT * FROM drift_live_facets) AS facet_stale
+    // Each side is read once, with no CTE (a CTE's every reference expands it again): the
+    // rows of both under one GROUP BY, where a row only one side has is a difference. The
+    // stored side comes first because it names the columns (the live selects name theirs
+    // after their sources, two of them `id`). `refreshed_at` is a clock, never compared.
+    const buyerColumns = sql.raw(BUYER_STATE_COLUMNS.map(([, column]) => column).join(", "));
+    const facetColumns = sql.raw(FACET_COLUMNS);
+    return sql`SELECT 'drift' AS kind, drifted.product_id AS product_id, 0 AS products FROM (
+            SELECT buyer_rows.product_id FROM (
+                SELECT 0 AS side, stored_rows.* FROM (SELECT product_id, ${buyerColumns}, 0 AS refreshed_at FROM product_buyer_state
+                    WHERE ${scope.on(sql.raw("product_buyer_state.product_id"))}) AS stored_rows
+                UNION ALL SELECT 1 AS side, live_rows.* FROM (${live.getSQL()}) AS live_rows) AS buyer_rows
+            GROUP BY product_id, ${buyerColumns} HAVING min(side) = max(side)
+            UNION SELECT facet_rows.product_id FROM (
+                SELECT 0 AS side, stored_facets.* FROM (SELECT ${facetColumns} FROM product_facet_values
+                    WHERE ${scope.on(sql.raw("product_facet_values.product_id"))}) AS stored_facets
+                UNION ALL SELECT 1 AS side, live_facets.* FROM (${liveFacets.getSQL()}) AS live_facets) AS facet_rows
+            GROUP BY ${facetColumns} HAVING min(side) = max(side)
         ) AS drifted
         UNION ALL SELECT 'window', max(window_end.id), count(*) FROM ${window} AS window_end`;
 }
@@ -547,8 +542,10 @@ export async function refreshCatalogAvailabilityBands(
     const cardSku = alias(productVariants, "band_card_sku");
     // Qualified: an update renders its own columns bare, and the card SKU has a `product_id` too.
     // The card SKU's sellable units, as the projection reads them (`sellableUnitsSql`).
-    const cardUnits = sellableUnitsSql(sql`${cardSku.id}`, sql`(CASE WHEN ${cardSku.trackInventory} = 0 THEN -1
-        ELSE MAX(${channelAvailableStockSql({ id: sql`${cardSku.id}`, stock: sql`${cardSku.stock}`, reservedStock: sql`${cardSku.reservedStock}` })}, 0) END)`);
+    const cardUnits = sellableUnitsSql({
+        id: sql`${cardSku.id}`, stock: sql`${cardSku.stock}`, reservedStock: sql`${cardSku.reservedStock}`,
+        track: sql`${cardSku.trackInventory}`, fulfillmentKind: sql`${cardSku.fulfillmentKind}`,
+    });
     const band = sql`(SELECT ${cardAvailabilityBandSql(cardSku, cardUnits)}
         FROM (SELECT 1) AS band_probe
         LEFT JOIN "product_variants" AS "band_card_sku" ON ${cardSku.id} = "product_buyer_state"."sku_id"
@@ -612,13 +609,14 @@ export async function rebuildCatalogProjections(
             // Drifted counts change public facets: advance `store` once.
             advanceCacheDeps(db, ["store"], {
                 with: sql`expected AS MATERIALIZED (${counts.getSQL()})`,
-                when: sql`EXISTS (
+                // Each EXCEPT stands in a FROM: the Turso engine refuses one directly in EXISTS.
+                when: sql`EXISTS (SELECT 1 FROM (
                     SELECT * FROM expected EXCEPT
                     SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
-                ) OR EXISTS (
+                ) AS missing) OR EXISTS (SELECT 1 FROM (
                     SELECT facet_kind, facet_key, value_key, product_count FROM product_facet_public_counts WHERE product_count > 0
                     EXCEPT SELECT * FROM expected
-                )`,
+                ) AS extra)`,
             }),
             db.delete(productFacetPublicCounts),
             db.insert(productFacetPublicCounts).select(counts),
@@ -626,13 +624,13 @@ export async function rebuildCatalogProjections(
             advanceCacheDeps(db, ["store"], {
                 with: sql`expected_scope AS MATERIALIZED (${sql.raw(facetScopeCountsSelect)})`,
                 // The counts alone: a kept sample is any product of the scope with the value.
-                when: sql`EXISTS (
+                when: sql`EXISTS (SELECT 1 FROM (
                     SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope EXCEPT
                     SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
-                ) OR EXISTS (
+                ) AS missing) OR EXISTS (SELECT 1 FROM (
                     SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM product_facet_scope_counts WHERE product_count > 0
                     EXCEPT SELECT scope_kind, scope_id, facet_kind, facet_key, value_key, product_count FROM expected_scope
-                )`,
+                ) AS extra)`,
             }),
             db.delete(productFacetScopeCounts),
             db.insert(productFacetScopeCounts).select(sql.raw(facetScopeCountsSelect) as never),

@@ -22,6 +22,7 @@ import {
     scanSegmentMembers,
     SEGMENT_MEMBER_SCAN_ROWS,
     listStoreCustomerTags,
+    editedSegmentDefinition,
     parseSegmentDefinition,
     removeTagsFromCustomers,
     setCustomerTags,
@@ -47,6 +48,7 @@ import {
     MARKETING_CONSENT_SOURCES,
     MARKETING_CONSENT_STATES,
     MARKETING_CONSENT_STATUSES,
+    customerSegmentDefinitionEditSchema,
     customerSegmentDefinitionInputSchema,
     mapSegmentMoney,
     normalizeCustomerTag,
@@ -58,8 +60,6 @@ import { eq, inArray } from "drizzle-orm";
 import { ok, created, noContent } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
@@ -130,6 +130,7 @@ function segmentView(record: CustomerSegmentRecord, decimals: number) {
 
 /** A segment's rules (one contract component: lists, reads, writes and previews share it). */
 const segmentDefinitionSchema = namedSharedSchema(customerSegmentDefinitionInputSchema, "CustomerSegmentDefinition");
+const segmentDefinitionEditSchema = namedSharedSchema(customerSegmentDefinitionEditSchema, "CustomerSegmentDefinitionEdit");
 
 const segmentSchema = z.object({
     id: z.string(),
@@ -166,10 +167,7 @@ const listTagsRoute = createRoute({
             limit: z.coerce.number().int().min(1).max(200).default(50),
         }),
     },
-    responses: {
-        200: jsonResponse("Tags", successEnvelope(z.object({ tags: z.array(z.object({ tag: z.string(), customers: z.number().int() })) }))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Tags", successEnvelope(z.object({ tags: z.array(z.object({ tag: z.string(), customers: z.number().int() })) }))) },
 });
 
 app.openapi(listTagsRoute, async (c) => {
@@ -201,7 +199,6 @@ const bulkTagsRoute = createRoute({
             removed: z.array(z.string()),
             matching: matchingResultSchema.optional(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -235,7 +232,7 @@ const setTagsRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Replace one customer's tags",
     request: { params: customerIdParam, body: jsonBody(z.object({ tags: tagList }).strict()) },
-    responses: { 200: jsonResponse("The customer with its new tags", customerEnvelope), ...errorResponses },
+    responses: { 200: jsonResponse("The customer with its new tags", customerEnvelope) },
 });
 
 app.openapi(setTagsRoute, async (c) => {
@@ -294,7 +291,6 @@ const exportRoute = createRoute({
             description: "CSV file",
             content: { "text/csv": { schema: z.string() } },
         },
-        ...errorResponses,
     },
 });
 
@@ -331,7 +327,7 @@ const listSegmentsRoute = createRoute({
     path: "/segments",
     tags: ["Admin - Customers"],
     summary: "List saved customer segments",
-    responses: { 200: jsonResponse("Segments", successEnvelope(z.object({ segments: z.array(segmentSchema) }))), ...errorResponses },
+    responses: { 200: jsonResponse("Segments", successEnvelope(z.object({ segments: z.array(segmentSchema) }))) },
 });
 
 app.openapi(listSegmentsRoute, async (c) => {
@@ -358,7 +354,8 @@ const createSegmentRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Save a customer segment",
     request: { body: jsonBody(segmentBody) },
-    responses: { 201: jsonResponse("Segment saved", successEnvelope(segmentSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 201: jsonResponse("Segment saved", successEnvelope(segmentSchema)) },
+    errors: [409],
 });
 
 app.openapi(createSegmentRoute, async (c) => {
@@ -380,10 +377,7 @@ const previewSegmentRoute = createRoute({
     summary: "Count and sample a segment before saving it",
     description: "Live member count (capped) and the first customers of an unsaved definition. Changes nothing.",
     request: { body: jsonBody(z.object({ definition: segmentDefinitionSchema }).strict()) },
-    responses: {
-        200: jsonResponse("Preview", successEnvelope(countSchema.extend({ customers: z.array(customerSummarySchema) }))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Preview", successEnvelope(countSchema.extend({ customers: z.array(customerSummarySchema) }))) },
 });
 
 app.openapi(previewSegmentRoute, async (c) => {
@@ -403,7 +397,7 @@ const getSegmentRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Get a customer segment",
     request: { params: segmentIdParam },
-    responses: { 200: jsonResponse("Segment", successEnvelope(segmentSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Segment", successEnvelope(segmentSchema)) },
 });
 
 app.openapi(getSegmentRoute, async (c) => {
@@ -420,18 +414,25 @@ const updateSegmentRoute = createRoute({
     path: "/segments/{segmentId}",
     tags: ["Admin - Customers"],
     summary: "Change a customer segment",
-    request: { params: segmentIdParam, body: jsonBody(segmentBody.partial().extend({ expectedRevision: z.number().int().min(1) }).strict()) },
-    responses: { 200: jsonResponse("Segment saved", successEnvelope(segmentSchema)), ...errorResponses, 409: conflictResponse },
+    description: "Changes the fields sent. `definition` replaces the whole rules: an end of a range they have (`min`, `max`) is sent too, or null to take it off.",
+    request: { params: segmentIdParam, body: jsonBody(segmentBody.partial().extend({
+        definition: segmentDefinitionEditSchema.optional(),
+        expectedRevision: z.number().int().min(1),
+    }).strict()) },
+    responses: { 200: jsonResponse("Segment saved", successEnvelope(segmentSchema)) },
+    errors: [409],
 });
 
 app.openapi(updateSegmentRoute, async (c) => {
     const db = c.get("db");
     const body = c.req.valid("json");
-    const record = await updateCustomerSegment(db, c.req.valid("param").segmentId, {
+    const { segmentId } = c.req.valid("param");
+    const definition = body.definition && editedSegmentDefinition<CustomerSegmentDefinitionInput>((await getCustomerSegment(db, segmentId)).definition, body.definition);
+    const record = await updateCustomerSegment(db, segmentId, {
         expectedRevision: body.expectedRevision,
         name: body.name,
         description: body.description,
-        definition: body.definition ? await definitionFromInput(db, body.definition) : undefined,
+        definition: definition && await definitionFromInput(db, definition),
     });
     return ok(c, segmentView(record, await storeDecimals(db)));
 });
@@ -447,7 +448,8 @@ const deleteSegmentRoute = createRoute({
     summary: "Delete a customer segment",
     description: "Refused while a discount (not archived) is limited to it.",
     request: { params: segmentIdParam },
-    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(deleteSegmentRoute, async (c) => {
@@ -464,7 +466,7 @@ const countSegmentRoute = createRoute({
     tags: ["Admin - Customers"],
     summary: "Count a segment's members now",
     request: { params: segmentIdParam },
-    responses: { 200: jsonResponse("Live member count (capped)", successEnvelope(countSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Live member count (capped)", successEnvelope(countSchema)) },
 });
 
 app.openapi(countSegmentRoute, async (c) => {
@@ -491,7 +493,6 @@ const membersRoute = createRoute({
     },
     responses: {
         200: jsonResponse("A page of member ids; `next` is null only once every customer was examined", successEnvelope(z.object({ customerIds: z.array(z.string()), next: z.string().nullable() }))),
-        ...errorResponses,
     },
 });
 
@@ -578,7 +579,7 @@ const getMarketingRoute = createRoute({
     summary: "Get a customer's marketing consent and tags",
     description: "Consent per channel (what applies to the current address), the consent audit log and the tags.",
     request: { params: customerIdParam },
-    responses: { 200: jsonResponse("Consent, audit log and tags", successEnvelope(marketingPayloadSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Consent, audit log and tags", successEnvelope(marketingPayloadSchema)) },
 });
 
 app.openapi(getMarketingRoute, async (c) => {
@@ -603,7 +604,7 @@ const updateMarketingRoute = createRoute({
             note: z.string().max(500).nullable().optional(),
         }).strict()),
     },
-    responses: { 200: jsonResponse("Consent recorded", successEnvelope(marketingPayloadSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Consent recorded", successEnvelope(marketingPayloadSchema)) },
 });
 
 app.openapi(updateMarketingRoute, async (c) => {

@@ -6,7 +6,7 @@ import {
   linkVerifiedContactOrders,
 } from "@scalius/core/modules/customers";
 import { getCustomerOrders } from "@scalius/core/modules/orders";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { deliveryMethodKindSchema, orderLineBundleSchema } from "../../schemas/order-lines";
 import { nullableTimestampSchema } from "../../schemas/timestamps";
 import { buyerOrderShippingAddressShape, customerAddressSchema } from "../../schemas/entities";
@@ -116,7 +116,6 @@ const getCustomerOrdersRoute = createRoute({
         defaultAddress: customerAddressSchema.nullable().optional(),
       }),
     }))),
-    ...errorResponses,
   },
 });
 

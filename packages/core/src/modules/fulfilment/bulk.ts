@@ -23,11 +23,13 @@ import {
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
+  orderPaymentPlanStatusSql,
   SHIPMENT_CLAIM_CONFLICT_MESSAGE,
   SHIPMENT_CLAIM_LEASE_SECONDS,
   validateTransition,
 } from "../order-kernel";
 import { sql, eq, and } from "drizzle-orm";
+import { sendsUnpaid } from "@scalius/shared/order-admin-actions";
 import type { BatchItem } from "drizzle-orm/batch";
 import { safeBatch } from "@scalius/database/client";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -58,6 +60,8 @@ function shipUnitsLeftCondition(orderId: string) {
 }
 
 const NOTHING_TO_SHIP_MESSAGE = "Nothing on this order ships: a pickup, a service or a digital item needs no courier.";
+
+const SENDS_UNPAID_MESSAGE = "This order isn't paid, and the courier can't collect the money: it isn't a cash on delivery order. Get it paid first, or open the order to send it anyway.";
 
 function createShipmentClaimId(): string {
     return `shp_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -203,6 +207,10 @@ export async function bulkShipOrders(
                 version: orders.version,
                 shipmentClaimId: orders.shipmentClaimId,
                 shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt,
+                paymentMethod: orders.paymentMethod,
+                paymentTermsDays: orders.paymentTermsDays,
+                balanceDue: orders.balanceDueMinor,
+                paymentPlanStatus: orderPaymentPlanStatusSql(orderId),
                 shipsSomething: sql<number>`CASE WHEN ${shipUnitsLeftCondition(orderId)} THEN 1 ELSE 0 END`.mapWith(Number),
             }).from(orders).where(eq(orders.id, orderId)).get();
             if (!order) throw new NotFoundError(`Order ${orderId} not found`);
@@ -243,6 +251,10 @@ export async function bulkShipOrders(
             await assertOrderNotOnHold(db, orderId);
             if (!order.shipsSomething) {
                 results.push({ orderId, success: false, error: NOTHING_TO_SHIP_MESSAGE });
+                continue;
+            }
+            if (!validatedOptions.sendUnpaid && sendsUnpaid(order)) {
+                results.push({ orderId, success: false, error: SENDS_UNPAID_MESSAGE });
                 continue;
             }
 

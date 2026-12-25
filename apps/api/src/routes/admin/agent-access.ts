@@ -34,7 +34,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { AppError } from "@scalius/core/errors";
 import { created, ok } from "../../utils/api-response";
 import { logOpsEvent } from "../../utils/ops-log";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { deviceCompanionHmac, hmacAgentOpaqueValue, issueAgentCredential } from "../../agent-access/pat";
 import type { AgentPrincipal } from "../../agent-access/types";
 import { getOAuthCompletionUrl } from "../../agent-access/paths";
@@ -212,7 +212,7 @@ const listConnectionsRoute = createRoute({
     resource: resourceSchema.optional(),
     kind: z.enum(["oauth", "pat", "cli"]).optional(),
   }) },
-  responses: { 200: jsonResponse("Agent connections", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Agent connections", passthroughResponse) },
 });
 app.openapi(listConnectionsRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -232,7 +232,7 @@ const getConnectionRoute = createRoute({
   summary: "Get an agent connection",
   description: "Returns one safe agent grant projection without exposing bearer credentials.",
   request: { params: z.object({ grantId: z.string() }) },
-  responses: { 200: jsonResponse("Agent connection", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Agent connection", passthroughResponse) },
 });
 app.openapi(getConnectionRoute, async (c) => {
   const connection = await getAgentConnection(c.get("db"), c.req.valid("param").grantId);
@@ -249,7 +249,7 @@ const listEventsRoute = createRoute({
   summary: "List agent connection audit events",
   description: "Lists bounded, redacted audit events for one agent grant.",
   request: { params: z.object({ grantId: z.string() }), query: pageQuerySchema },
-  responses: { 200: jsonResponse("Safe agent audit events", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Safe agent audit events", passthroughResponse) },
 });
 app.openapi(listEventsRoute, async (c) => {
   const query = c.req.valid("query");
@@ -274,7 +274,7 @@ const ownApprovalsRoute = createRoute({
       state: z.enum(["pending", "approved", "declined", "expired"]).optional(),
     }).strict(),
   },
-  responses: { 200: jsonResponse("This connection's approvals", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("This connection's approvals", passthroughResponse) },
 });
 app.openapi(ownApprovalsRoute, async (c) => {
   const principal = c.get("agentPrincipal") as AgentPrincipal | undefined;
@@ -295,7 +295,7 @@ const createTokenRoute = createRoute({
   summary: "Create an agent personal access token",
   description: "Creates a scoped subordinate grant and returns its bearer token exactly once.",
   request: { body: jsonBody(tokenBodySchema) },
-  responses: { 201: jsonResponse("PAT created; token is shown once", passthroughResponse), ...errorResponses },
+  responses: { 201: jsonResponse("PAT created; token is shown once", passthroughResponse) },
 });
 app.openapi(createTokenRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -353,7 +353,7 @@ const rotateRoute = createRoute({
     params: z.object({ credentialId: z.string() }),
     body: jsonBody(z.object({ expiresInDays: z.number().int().min(1).max(365).optional() }).strict()),
   },
-  responses: { 200: jsonResponse("Credential rotated; token is shown once", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Credential rotated; token is shown once", passthroughResponse) },
 });
 app.openapi(rotateRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -410,7 +410,7 @@ const updateGrantRoute = createRoute({
       expiresAt: z.string().datetime().optional(),
     }).strict()),
   },
-  responses: { 200: jsonResponse("Connection narrowed", passthroughResponse), ...errorResponses, 409: { description: "Widening requires new approval" } },
+  responses: { 200: jsonResponse("Connection narrowed", passthroughResponse), 409: { description: "Widening requires new approval" } },
 });
 app.openapi(updateGrantRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -437,7 +437,7 @@ const revokeGrantRoute = createRoute({
   summary: "Revoke an agent grant",
   description: "Revokes one active agent grant and its effective credentials.",
   request: { params: z.object({ grantId: z.string() }), body: jsonBody(z.object({ reason: z.string().trim().max(240).optional() }).strict()) },
-  responses: { 200: jsonResponse("Connection revoked", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Connection revoked", passthroughResponse) },
 });
 app.openapi(revokeGrantRoute, async (c) => {
   const principal = c.get("agentPrincipal");
@@ -463,7 +463,7 @@ const revokeAllRoute = createRoute({
   summary: "Revoke all agent grants",
   description: "Emergency browser-only ceremony that revokes all matching agent grants.",
   request: { body: jsonBody(z.object({ resource: resourceSchema.optional(), reason: z.string().trim().max(240).optional() }).strict()) },
-  responses: { 200: jsonResponse("Connections revoked", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Connections revoked", passthroughResponse) },
 });
 app.openapi(revokeAllRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -485,10 +485,7 @@ const dismissSecurityRevocationRoute = createRoute({
   summary: "Dismiss a connection's security revocation notice",
   description: "Marks a connection the platform revoked for a reused refresh token as read: it leaves the agent access screen's attention list and becomes an ordinary revoked connection that the purge ceremony may delete.",
   request: { params: z.object({ grantId: z.string() }), body: jsonBody(z.object({}).strict()) },
-  responses: {
-    200: jsonResponse("Notice dismissed", successEnvelope(z.object({ status: z.literal("dismissed"), grantId: z.string() }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Notice dismissed", successEnvelope(z.object({ status: z.literal("dismissed"), grantId: z.string() }))) },
 });
 app.openapi(dismissSecurityRevocationRoute, async (c) => {
   assertSuperAdmin(c);
@@ -516,7 +513,6 @@ const purgeRevokedRoute = createRoute({
       credentials: z.number().int().nonnegative(),
       artifacts: z.number().int().nonnegative(),
     }))),
-    ...errorResponses,
   },
 });
 app.openapi(purgeRevokedRoute, async (c) => {
@@ -555,7 +551,7 @@ const getAuthorizationRoute = createRoute({
   summary: "Review an OAuth authorization request",
   description: "Returns the bounded safe details needed for a human OAuth consent decision.",
   request: { params: z.object({ requestId: z.string() }) },
-  responses: { 200: jsonResponse("Safe OAuth request", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Safe OAuth request", passthroughResponse) },
 });
 app.openapi(getAuthorizationRoute, async (c) => ok(c, { authorizationRequest: await getAuthorizationRequest(c.get("db"), c.req.valid("param").requestId) }));
 
@@ -573,7 +569,7 @@ const approveAuthorizationRoute = createRoute({
   summary: "Approve an OAuth authorization request",
   description: "Human-only consent ceremony that creates the selected grant and completes OAuth authorization.",
   request: { params: z.object({ requestId: z.string() }), body: jsonBody(selectionBodySchema) },
-  responses: { 200: jsonResponse("OAuth request approved", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("OAuth request approved", passthroughResponse) },
 });
 app.openapi(approveAuthorizationRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -601,7 +597,7 @@ const denyAuthorizationRoute = createRoute({
   summary: "Deny an OAuth authorization request",
   description: "Human-only consent ceremony that denies a pending OAuth authorization request.",
   request: { params: z.object({ requestId: z.string() }), body: jsonBody(z.object({ reason: z.string().max(240).optional() }).strict()) },
-  responses: { 200: jsonResponse("OAuth request denied", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("OAuth request denied", passthroughResponse) },
 });
 app.openapi(denyAuthorizationRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -625,7 +621,7 @@ const lookupDeviceRoute = createRoute({
   summary: "Look up a CLI device pairing",
   description: "Looks up a short-lived pairing request by the human-entered user code without exposing its device credential. `alsoStorefront` says that approving it also approves a separate storefront connection the tool asked for with it.",
   request: { body: jsonBody(z.object({ userCode: z.string().trim().min(8).max(12) }).strict()) },
-  responses: { 200: jsonResponse("Safe device authorization", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Safe device authorization", passthroughResponse) },
 });
 app.openapi(lookupDeviceRoute, async (c) => {
   assertSuperAdmin(c);
@@ -664,7 +660,7 @@ const approveDeviceRoute = createRoute({
   summary: "Approve a CLI device pairing",
   description: "Human-only ceremony that approves a scoped CLI grant and prepares one-time credential delivery. A dashboard pairing started with `alsoStorefront` approves its storefront companion in the same step, with the same access choices, as a second, separate connection (`companion` in the result).",
   request: { params: z.object({ deviceId: z.string() }), body: jsonBody(selectionBodySchema) },
-  responses: { 200: jsonResponse("Device approved", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Device approved", passthroughResponse) },
 });
 app.openapi(approveDeviceRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -710,7 +706,7 @@ const denyDeviceRoute = createRoute({
   summary: "Deny a CLI device pairing",
   description: "Human-only ceremony that denies a pending CLI pairing request.",
   request: { params: z.object({ deviceId: z.string() }), body: jsonBody(z.object({ reason: z.string().max(240).optional() }).strict()) },
-  responses: { 200: jsonResponse("Device denied", passthroughResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Device denied", passthroughResponse) },
 });
 app.openapi(denyDeviceRoute, async (c) => {
   const user = assertSuperAdmin(c);
@@ -767,7 +763,7 @@ const openBrowserHandoffRoute = createRoute({
   summary: "Open a secure agent browser handoff",
   description: "Browser-only page for a one-use continuation bound to the same 2FA-verified administrator.",
   request: { params: browserHandoffParams },
-  responses: { 200: { description: "Private browser handoff page", content: { "text/html": { schema: z.string() } } }, ...errorResponses },
+  responses: { 200: { description: "Private browser handoff page", content: { "text/html": { schema: z.string() } } } },
 });
 app.openapi(openBrowserHandoffRoute, async (c) => {
   assertBrowserHandoffSession(c);
@@ -799,7 +795,6 @@ const claimBrowserHandoffRoute = createRoute({
         fields: z.record(z.string(), z.string().max(512)),
       }),
     }))),
-    ...errorResponses,
   },
 });
 app.openapi(claimBrowserHandoffRoute, async (c) => {
@@ -857,7 +852,7 @@ const approvalSchema = z.object({
     text: z.string(),
     amount: z.string().optional(),
     currency: z.string().nullable().optional(),
-    /** A money row's stored amount it replaces, in the same units as `amount`, when read. */
+    /** The stored value it replaces, when read: a money row's in the units of `amount`, a setting row's text ("" for none). */
     before: z.string().optional(),
     /** Every value the field carries; a target row's ids; a secret's last characters only. */
     values: z.array(z.union([z.string(), z.number(), z.boolean()]).nullable()).optional(),
@@ -919,7 +914,7 @@ const listApprovalsRoute = createRoute({
   tags: ["Admin - Agent Access"],
   summary: "List the changes agents wait for you to approve",
   description: "Browser-only: the signed-in owner's pending agent changes, newest first, each with what it does and who asks; open one to approve or decline it.",
-  responses: { 200: jsonResponse("The pending changes", successEnvelope(pendingApprovalsSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("The pending changes", successEnvelope(pendingApprovalsSchema)) },
 });
 app.openapi(listApprovalsRoute, async (c) => {
   const ownerUserId = assertBrowserHandoffSession(c);
@@ -944,7 +939,7 @@ const getApprovalRoute = createRoute({
   summary: "Read a change an agent asks to make",
   description: "Browser-only: the summary of one gated agent change waiting for (or given) its owner's approval.",
   request: { params: approvalParams },
-  responses: { 200: jsonResponse("The change to approve", successEnvelope(approvalSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("The change to approve", successEnvelope(approvalSchema)) },
 });
 app.openapi(getApprovalRoute, async (c) => {
   const ownerUserId = assertBrowserHandoffSession(c);
@@ -977,10 +972,7 @@ const decideApprovalRoute = createRoute({
       recordsDigest: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     })),
   },
-  responses: {
-    200: jsonResponse("The answer was recorded", successEnvelope(z.object({ decision: z.enum(["approve", "decline"]) }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The answer was recorded", successEnvelope(z.object({ decision: z.enum(["approve", "decline"]) }))) },
 });
 app.openapi(decideApprovalRoute, async (c) => {
   const ownerUserId = assertBrowserHandoffSession(c);

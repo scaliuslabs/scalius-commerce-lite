@@ -1,4 +1,5 @@
 import type { ParsedAbandonedCheckoutDisplay } from "~/lib/abandoned-checkout-display";
+import { linePropertyInputOf } from "@scalius/shared/line-identity";
 import { foreignAddress, ORDER_PREFILL_STORAGE_KEY, type OrderPrefill } from "~/components/admin/order-form/order-prefill";
 
 function text(data: Record<string, unknown>, key: string): string {
@@ -48,7 +49,7 @@ export function buildOrderPrefill(
       quantity: item.quantity,
       name: item.variantLabel ? `${item.name} (${item.variantLabel})` : item.name,
       price: item.price,
-      ...(item.properties?.length ? { properties: item.properties } : {}),
+      ...(item.properties?.length ? { properties: item.properties.map(linePropertyInputOf) } : {}),
     })),
     ...(checkoutId?.trim() ? { abandonedCheckoutId: checkoutId.trim() } : {}),
   };

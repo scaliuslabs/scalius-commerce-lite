@@ -320,6 +320,7 @@ function createProgram(runtime: Runtime): Command {
     .option("--status <status>", "status: active or draft")
     .option("--channels <ids>", "publish: comma-separated sales channel ids")
     .option("--action <action>", "publish: publish or unpublish")
+    .option("--continue-run <id>", "finish this failed run (bulk_...) where it stopped; give the other flags as they were")
     .option("--input <json|@file|->", "the raw {\"body\": {...}} instead of the friendly flags")
     .option("--dry-run", "preview before and after; writes nothing (exit 11)", false)
     .option("--yes", "you reviewed this change (a change the store gates still needs a person: a terminal prompt or the --approval link)", false)

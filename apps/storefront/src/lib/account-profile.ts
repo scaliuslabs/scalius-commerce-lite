@@ -156,7 +156,7 @@ export function addressErrors(
   const address = draft.address.trim();
   if (!address) errors.address = words.enterDeliveryAddress;
   else if (address.length < MIN_SHIPPING_ADDRESS_LENGTH) errors.address = words.completeAddress(formatCount(MIN_SHIPPING_ADDRESS_LENGTH));
-  if (!draft.city || !locations.cities.some((city) => city.id === draft.city)) errors.city = words.chooseCity;
+  if (!draft.city || !locations.cities.some((city) => city.id === draft.city)) errors.city = getCheckoutLanguagePreset(pageLanguage()).cityZoneRequiredText;
   else if (!draft.zone || !locations.zones.some((zone) => zone.id === draft.zone)) errors.zone = getCheckoutLanguagePreset(pageLanguage()).zoneRequiredText;
   else if (draft.area && !locations.areas.some((area) => area.id === draft.area)) errors.area = words.chooseArea;
   return errors;

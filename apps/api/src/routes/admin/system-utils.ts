@@ -19,9 +19,8 @@ import { searchMatch } from "@scalius/core/search";
 import { projectAbandonedCheckoutAgentSummary } from "@scalius/core/modules/checkout";
 
 import { ok, noContent } from "../../utils/api-response";
-import { UnauthorizedError, ForbiddenError, NotFoundError } from "../../utils/api-error";
+import { ForbiddenError, NotFoundError } from "../../utils/api-error";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
@@ -131,7 +130,6 @@ const listAbandonedCheckoutsRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Abandoned checkout list", successEnvelope(z.object({ checkouts: z.array(abandonedCheckoutSchema), pagination: abandonedCheckoutPaginationSchema }))),
-        ...errorResponses,
     }
 });
 
@@ -168,6 +166,7 @@ const abandonedCheckoutAgentSummarySchema = z.object({
     stage: z.enum(["session_created", "cart_started", "info_captured", "archived_hosted_payment", "unreadable"]),
     itemCount: z.number().int().min(0).max(100),
     total: z.number().min(0),
+    currencyCode: z.string().nullable().openapi({ description: "What `total` is in; null: the store's currency (an older snapshot)." }),
     hasCustomerContact: z.boolean(),
     orderId: z.string().max(160).nullable(),
     paymentMethod: z.string().max(64).nullable(),
@@ -179,7 +178,7 @@ const abandonedCheckoutAgentSummarySchema = z.object({
 const listAbandonedCheckoutSummariesRoute = createRoute({
     operationId: "dashboard.abandoned_checkouts.summaries_list",
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when asked about abandoned or unfinished checkouts and carts: who left, what they held, how many; PII-free summaries for recovery work.",
+    when: "Use when asked about abandoned or unfinished checkouts: people who put things in the cart and never bought, what they held, how many; PII-free summaries for recovery work.",
     method: "get",
     path: "/abandoned-checkouts/summaries",
     tags: ["Admin - System Utils"],
@@ -197,7 +196,6 @@ const listAbandonedCheckoutSummariesRoute = createRoute({
             checkouts: z.array(abandonedCheckoutAgentSummarySchema).max(100),
             pagination: abandonedCheckoutPaginationSchema,
         }))),
-        ...errorResponses,
     },
 });
 
@@ -244,7 +242,7 @@ const getAbandonedCheckoutRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Get one abandoned checkout",
     request: { params: z.object({ id: z.string().min(1).max(160) }) },
-    responses: { 200: jsonResponse("Abandoned checkout", successEnvelope(z.object({ checkout: abandonedCheckoutSchema }))), ...errorResponses },
+    responses: { 200: jsonResponse("Abandoned checkout", successEnvelope(z.object({ checkout: abandonedCheckoutSchema }))) },
 });
 
 app.openapi(getAbandonedCheckoutRoute, async (c) => {
@@ -270,7 +268,8 @@ const deleteCheckoutsRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Delete abandoned checkouts by IDs",
     request: { body: jsonBody(bulkDeleteSchema) },
-    responses: { 204: noContentResponse }
+    responses: { 204: noContentResponse },
+    onlyErrors: [],
 });
 
 app.openapi(deleteCheckoutsRoute, async (c) => {
@@ -300,7 +299,7 @@ const registerFcmTokenRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Register an FCM push notification token",
     request: { body: jsonBody(fcmTokenSchema) },
-    responses: { 200: jsonResponse("Token registered", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("Token registered", messageResponse) }
 });
 
 app.openapi(registerFcmTokenRoute, async (c) => {
@@ -357,10 +356,7 @@ const cleanupFcmTokensRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Clean up invalid FCM tokens",
     request: { body: jsonBody(cleanupSchema) },
-    responses: {
-        200: jsonResponse("Cleanup result", successEnvelope(z.object({ message: z.string(), cleanedCount: z.number() }))),
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Cleanup result", successEnvelope(z.object({ message: z.string(), cleanedCount: z.number() }))) },
 });
 
 app.openapi(cleanupFcmTokensRoute, async (c) => {

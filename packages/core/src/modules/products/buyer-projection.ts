@@ -1,9 +1,10 @@
-import { products, productVariants } from "@scalius/database/schema";
+import { productBuyerState, products, productVariants } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { fromMinor } from "@scalius/shared/money";
 import { effectivePriceMinorSql } from "./money";
+import { deps } from "../../cache-deps";
 import { channelAvailableStockSql, skuStockRefs } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
 
@@ -107,12 +108,11 @@ export function buildBuyerCatalogPricingProjection(
 ) {
     const pricingProduct = alias(products, "buyer_pricing_product");
     const pricingSku = alias(productVariants, "buyer_pricing_sku");
-    const availableStock = channelAvailableStockSql(skuStockRefs("buyer_pricing_sku"), options.channelId);
-    // Sellable units: -1 untracked, else available (at least 0); a kit's from its items (`sellableUnitsSql`).
-    const units = sellableUnitsSql(sql`${pricingSku.id}`, sql`(CASE
-        WHEN ${pricingSku.trackInventory} = 0 THEN -1
-        ELSE MAX(${availableStock}, 0)
-    END)`, options.channelId);
+    const units = sellableUnitsSql({
+        ...skuStockRefs("buyer_pricing_sku"),
+        track: sql`${pricingSku.trackInventory}`,
+        fulfillmentKind: sql`${pricingSku.fulfillmentKind}`,
+    }, options.channelId);
     const effectivePrice = effectivePriceMinorSql({
         priceMinor: sql`${pricingSku.priceMinor}`,
         discountType: sql`${pricingSku.discountType}`,
@@ -328,10 +328,9 @@ export function marketListSkuInPriceRangeSql(
     // The lists decide what they can (an override, a failed sale or market
     // bound, both bounds met) as the outcome for each pair of base verdicts:
     // four characters, '1' where the SKU is in range, indexed by the base
-    // bounds tested beside the subquery rather than inside it. The base bound
-    // is the effective price, about 30 levels deep, and SQLite adds up the
-    // depth of each expression a subquery sits in (D1 refuses past 100);
-    // each base bound is written once, so the statement does not grow.
+    // bounds tested beside the subquery rather than inside it: SQLite adds up
+    // the depth of each expression a subquery sits in (D1 refuses past 100).
+    // Each base bound is written once, so the statement does not grow.
     const override = sql`MAX(CASE WHEN price_filter.kind = 'override' THEN CASE WHEN ${atLeast} = 1 AND ${atMost} = 1 THEN 1 ELSE 0 END END)`;
     const marketLeast = sql`MAX(CASE WHEN price_filter.kind = 'market' THEN ${atLeast} END)`;
     const marketMost = sql`MAX(CASE WHEN price_filter.kind = 'market' THEN ${atMost} END)`;
@@ -368,77 +367,71 @@ export function marketListSkuInPriceRangeSql(
  * incorrectly matches an 80–120 filter. In a market with live lists
  * (`market`), a SKU with a list price is tested by it, in the market's
  * currency; the others by the base bounds.
+ *
+ * Only what can be bought counts, unless the card says nothing of the product
+ * can: a SKU in stock whose price lies in the card's stored range, which is
+ * the range of what can be bought. So a cheap download with no file, or a
+ * bundle whose item ran out, never brings its product in below the card's
+ * price. One that lies between two prices on sale still counts: to tell, the
+ * filter would read its items' stock and files, which no cache key tracks.
+ *
+ * A condition of a statement that joins `product_buyer_state` to `products`.
  */
 export function buyerCatalogHasSkuInPriceRange(
     minPriceMinor?: number | SQL<number>,
     maxPriceMinor?: number | SQL<number>,
     market?: MarketListPriceFilter,
 ): SQL {
-    const buyerFilterAvailable = channelAvailableStockSql(skuStockRefs("buyer_filter_sku"));
-    const buyerAvailableSkuAvailable = channelAvailableStockSql(skuStockRefs("buyer_filter_available_sku"));
-    const available = sql`(
-        buyer_filter_sku.track_inventory = 0
-        OR ${buyerFilterAvailable} > 0
-    )`;
     const effectivePrice = effectivePriceMinorSql({
-        priceMinor: sql.raw("buyer_filter_sku.price_minor"),
-        discountType: sql.raw("buyer_filter_sku.discount_type"),
-        discountBps: sql.raw("buyer_filter_sku.discount_bps"),
-        discountAmountMinor: sql.raw("buyer_filter_sku.discount_amount_minor"),
+        priceMinor: sql.raw("buyer_filter_pool.price_minor"),
+        discountType: sql.raw("buyer_filter_pool.discount_type"),
+        discountBps: sql.raw("buyer_filter_pool.discount_bps"),
+        discountAmountMinor: sql.raw("buyer_filter_pool.discount_amount_minor"),
     }, {
         discountType: sql`${products.discountType}`,
         discountBps: sql`${products.discountBps}`,
         discountAmountMinor: sql`${products.discountAmountMinor}`,
     });
-    const baseAtLeast = minPriceMinor === undefined ? sql`1 = 1` : sql`${effectivePrice} >= ${minPriceMinor}`;
-    const baseAtMost = maxPriceMinor === undefined ? sql`1 = 1` : sql`${effectivePrice} <= ${maxPriceMinor}`;
+    const price = sql.raw("buyer_filter_sku.price");
+    const baseAtLeast = minPriceMinor === undefined ? sql`1 = 1` : sql`${price} >= ${minPriceMinor}`;
+    const baseAtMost = maxPriceMinor === undefined ? sql`1 = 1` : sql`${price} <= ${maxPriceMinor}`;
     const inRange = market
         ? sql`AND ${marketListSkuInPriceRangeSql(sql.raw("buyer_filter_sku.id"), market, baseAtLeast, baseAtMost)}`
         : sql`AND ${baseAtLeast} AND ${baseAtMost}`;
 
+    // What this reads and no key of the caller's covers; its product discounts are `lo:price`, which every listing declares.
+    deps.table("product_variants");
+    deps.table("product_buyer_state");
+    // Units moved to a location the store does not sell from leave the SKU's own stock as it was.
+    deps.table("inventory_levels");
+    if (market) deps.table("price_list_prices");
+    // The price is a column of the pool, not a part of the filter: SQLite adds up the depth of nested expressions
+    // (D1 refuses past 100).
     return sql`EXISTS (
         SELECT 1
-        FROM product_variants AS buyer_filter_sku
-        WHERE buyer_filter_sku.product_id = ${products.id}
-          AND buyer_filter_sku.deleted_at IS NULL
-          AND buyer_filter_sku.id <> 'default'
-          AND (
-              buyer_filter_sku.is_default = 0
-              OR NOT EXISTS (
-                  SELECT 1
-                  FROM product_variants AS buyer_filter_option_sku
-                  WHERE buyer_filter_option_sku.product_id = ${products.id}
-                    AND buyer_filter_option_sku.deleted_at IS NULL
-                    AND buyer_filter_option_sku.id <> 'default'
-                    AND buyer_filter_option_sku.is_default = 0
-                    AND trim(coalesce(buyer_filter_option_sku.option_combination_key, '')) <> ''
+        FROM (
+            SELECT buyer_filter_pool.id, ${effectivePrice} AS price,
+                CASE WHEN buyer_filter_pool.track_inventory = 0 OR ${channelAvailableStockSql(skuStockRefs("buyer_filter_pool"))} > 0 THEN 1 ELSE 0 END AS in_stock
+            FROM product_variants AS buyer_filter_pool
+            WHERE buyer_filter_pool.product_id = ${products.id}
+              AND buyer_filter_pool.deleted_at IS NULL
+              AND buyer_filter_pool.id <> 'default'
+              AND (
+                  buyer_filter_pool.is_default = 0
+                  OR NOT EXISTS (
+                      SELECT 1
+                      FROM product_variants AS buyer_filter_option_sku
+                      WHERE buyer_filter_option_sku.product_id = ${products.id}
+                        AND buyer_filter_option_sku.deleted_at IS NULL
+                        AND buyer_filter_option_sku.id <> 'default'
+                        AND buyer_filter_option_sku.is_default = 0
+                        AND trim(coalesce(buyer_filter_option_sku.option_combination_key, '')) <> ''
+                  )
               )
-          )
-          AND (
-              ${available}
-              OR NOT EXISTS (
-                  SELECT 1
-                  FROM product_variants AS buyer_filter_available_sku
-                  WHERE buyer_filter_available_sku.product_id = ${products.id}
-                    AND buyer_filter_available_sku.deleted_at IS NULL
-                    AND buyer_filter_available_sku.id <> 'default'
-                    AND (
-                        buyer_filter_available_sku.is_default = 0
-                        OR NOT EXISTS (
-                            SELECT 1
-                            FROM product_variants AS buyer_filter_available_option_sku
-                            WHERE buyer_filter_available_option_sku.product_id = ${products.id}
-                              AND buyer_filter_available_option_sku.deleted_at IS NULL
-                              AND buyer_filter_available_option_sku.id <> 'default'
-                              AND buyer_filter_available_option_sku.is_default = 0
-                              AND trim(coalesce(buyer_filter_available_option_sku.option_combination_key, '')) <> ''
-                        )
-                    )
-                    AND (
-                        buyer_filter_available_sku.track_inventory = 0
-                        OR ${buyerAvailableSkuAvailable} > 0
-                    )
-              )
+        ) AS buyer_filter_sku
+        WHERE (
+              ${productBuyerState.availableForSale} = 0
+              OR (buyer_filter_sku.in_stock = 1 AND buyer_filter_sku.price BETWEEN ${productBuyerState.fromMinor} AND ${productBuyerState.toMinor})
           )
           ${inRange}
     )`;

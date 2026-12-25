@@ -18,16 +18,15 @@ import { matchingResultSchema, requireOneSelection, type MatchingResult } from "
 import { readMatchingCursor } from "@scalius/core/utils/bulk-matching";
 import { storeLimits } from "@scalius/shared/capacity";
 import { orderMatchingFilter, orderMatchingSchema } from "./list";
-import { conflictResponse, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { requestCourierProviders } from "../../../plugins/providers/courier";
 
 import { sendOrderNotificationsForStatus } from "../../../utils/order-notifications";
 import {
-    adminWriteErrorResponses,
-    type AdminRouteContext,
-    type AdminRouteHandler,
-    bulkRequestKeySchema,
+  type AdminRouteContext,
+  type AdminRouteHandler,
+  bulkRequestKeySchema,
 } from "./shared";
 import { notificationSender } from "../../../background/notification-sender";
 import { requestStaffId } from "../request-actor";
@@ -104,9 +103,8 @@ const archiveOrdersRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Orders archived; with `matching`, where the next slice starts", successEnvelope(z.object({ matching: matchingResultSchema.optional() }))),
-        ...adminWriteErrorResponses,
-        409: conflictResponse,
-    }
+    },
+    onlyErrors: [400, 401, 403, 409],
 });
 
 app.openapi(archiveOrdersRoute, async (c) => {
@@ -167,7 +165,8 @@ const bulkShipRoute = createRoute({
     summary: "Bulk ship orders",
     description: "Books a courier for each listed order. One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`.",
     request: { body: jsonBody(bulkShipOrderSchema) },
-    responses: { 200: jsonResponse("Bulk ship results", bulkShipResponseSchema), ...adminWriteErrorResponses }
+    responses: { 200: jsonResponse("Bulk ship results", bulkShipResponseSchema) },
+    onlyErrors: [400, 401, 403],
 });
 
 app.openapi(bulkShipRoute, (async (c: AdminRouteContext<typeof bulkShipRoute>) => {
@@ -253,7 +252,8 @@ const bulkConfirmRoute = createRoute({
     summary: "Confirm several new orders",
     description: "Confirms each listed new order; each order's status, timeline line and customer message commit together, and a repeat with the same `requestKey` reports the orders it already confirmed as done. One request handles the store's number of orders; the rest come back in `remaining`.",
     request: { body: jsonBody(z.object({ orderIds: bulkOrderIdsSchema, requestKey: bulkRequestKeySchema })) },
-    responses: { 200: jsonResponse("Per-order results", bulkActionResponseSchema), ...adminWriteErrorResponses },
+    responses: { 200: jsonResponse("Per-order results", bulkActionResponseSchema) },
+    onlyErrors: [400, 401, 403],
 });
 
 app.openapi(bulkConfirmRoute, async (c) => {
@@ -300,7 +300,8 @@ const bulkFulfillRoute = createRoute({
             requestKey: bulkRequestKeySchema,
         })),
     },
-    responses: { 200: jsonResponse("Per-order results", bulkActionResponseSchema), ...adminWriteErrorResponses },
+    responses: { 200: jsonResponse("Per-order results", bulkActionResponseSchema) },
+    onlyErrors: [400, 401, 403],
 });
 
 app.openapi(bulkFulfillRoute, async (c) => {

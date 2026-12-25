@@ -1,3 +1,4 @@
+import { presencePath } from "@scalius/shared/markets";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // Public payment routes for every gateway, mounted at /payment:
 //   POST /{provider}/session    create (or replay) a buyer payment session
@@ -23,7 +24,7 @@ import {
 } from "@scalius/core/modules/payments";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
-import { successEnvelope, errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
 import { createPaymentSession, isPaymentSessionProcessingResult } from "./payment-session-create";
@@ -97,9 +98,8 @@ const createSessionRoute = createRoute({
       content: { "application/json": { schema: successEnvelope(z.union([cardSessionSchema, hostedSessionSchema])) } },
     },
     202: paymentSessionProcessingResponse,
-    ...errorResponses,
-    503: serviceUnavailableResponse,
   },
+  errors: [503],
 });
 
 app.openapi(createSessionRoute, async (c) => {
@@ -158,9 +158,8 @@ const reconcileRoute = createRoute({
       description: "Confirmed provider payment was scheduled for settlement",
       content: { "application/json": { schema: successEnvelope(reconcileResultSchema) } },
     },
-    ...errorResponses,
-    503: serviceUnavailableResponse,
   },
+  errors: [503],
 });
 
 app.openapi(reconcileRoute, async (c) => {
@@ -209,16 +208,18 @@ async function buildReturnRedirectUrl(
   result?: HostedPaymentReturnResult,
 ): Promise<string> {
   const storefront = trimTrailingCharacter((c.env?.STOREFRONT_URL || new URL(c.req.url).origin), "/");
-  if (orderId) {
-    const order = await c.get("db").select({ id: orders.id }).from(orders).where(eq(orders.id, orderId)).get();
-    if (!order) return `${storefront}/checkout?error=invalid_order`;
-  }
+  const order = orderId
+    ? await c.get("db").select({ presence: orders.presence }).from(orders).where(eq(orders.id, orderId)).get()
+    : null;
+  if (orderId && !order) return `${storefront}/checkout?error=invalid_order`;
+  // Back into the presence the order was placed on: a buyer who paid from /bn reads a Bangla receipt.
+  const page = (path: string) => new URL(presencePath(order?.presence, path), storefront);
   const { query } = request;
   const returnTo = query.return_to ?? query.returnTo;
   const paymentType = callbackPaymentType(query);
 
   if (returnTo === "account" && orderId) {
-    const url = new URL(`${storefront}/account/orders/${encodeURIComponent(orderId)}`);
+    const url = page(`/account/orders/${encodeURIComponent(orderId)}`);
     url.searchParams.set("payment", provider);
     if (result) url.searchParams.set("result", result);
     if (paymentType) url.searchParams.set("paymentType", paymentType);
@@ -230,7 +231,7 @@ async function buildReturnRedirectUrl(
     return new URL(`/checkout/continue/${encodeURIComponent(continuationId)}`, storefront).toString();
   }
 
-  const url = new URL(`${storefront}/order-success`);
+  const url = page("/order-success");
   url.searchParams.set("orderId", orderId);
   url.searchParams.set("payment", provider);
   if (result) url.searchParams.set("result", result);

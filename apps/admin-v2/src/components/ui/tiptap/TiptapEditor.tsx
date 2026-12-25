@@ -1,6 +1,5 @@
 import { useEffect, useId, useMemo, useState, useRef, type CSSProperties } from "react";
-import { useEditor, EditorContent } from "@tiptap/react";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import { cn } from "@scalius/shared/utils";
 import {
   hasRenderableHtmlContent,
@@ -13,6 +12,8 @@ import { TiptapToolbarSkeleton } from "./TiptapToolbarSkeleton";
 import { createTiptapExtensions } from "./tiptap-extensions";
 import { richTextOrEmpty } from "~/lib/rich-text-value";
 import { innerHtml } from "~/lib/safe-html";
+import { losesFormatting } from "./kept-formatting";
+import { Alert, AlertDescription } from "../alert";
 import { reconcileExternalTiptapContent } from "./tiptap-content-sync";
 import {
   isolateRichTextFullscreenBackground,
@@ -20,6 +21,17 @@ import {
 } from "./tiptap-fullscreen";
 import { useMessages } from "~/i18n";
 import { richTextMessages } from "~/i18n/rich-text";
+
+/**
+ * The text without the empty paragraphs at its end: the editor adds one after
+ * a table, a list or an open and close part on the first click, so there is a
+ * line to type on, and that is nobody's edit.
+ */
+function writtenHtml(editor: Editor): string {
+  let html = editor.getHTML();
+  while (html.endsWith("<p></p>")) html = html.slice(0, -"<p></p>".length);
+  return html;
+}
 
 interface TiptapEditorProps {
   content: string;
@@ -48,7 +60,10 @@ export function TiptapEditor({
   const contentWrapperRef = useRef<HTMLDivElement>(null);
   const lastExternalContentRef = useRef(content);
   const pendingLocalContentsRef = useRef<string[]>([]);
-  const loadedContentRef = useRef<{ doc: ProseMirrorNode; html: string } | null>(null);
+  /** The loaded text has formatting this editor would drop: it is shown as stored until the merchant says to edit it. */
+  const [locked, setLocked] = useState(false);
+  /** The author's own text, and how the editor wrote it on loading. */
+  const loadedContentRef = useRef<{ html: string; written: string } | null>(null);
   /** What the form last heard from this editor (or was given), so empty-to-empty is silent. */
   const lastEmittedRef = useRef(richTextOrEmpty(content));
   const editorViewportHeight = compact ? "200px" : "300px";
@@ -163,11 +178,8 @@ export function TiptapEditor({
       // Keep the author's representation when an edit returns to the loaded document.
       // Controlled keystroke echoes must not become a new baseline.
       const loadedContent = loadedContentRef.current;
-      const nextContent = richTextOrEmpty(
-        loadedContent && editor.state.doc.content.size === loadedContent.doc.content.size && editor.state.doc.eq(loadedContent.doc)
-          ? loadedContent.html
-          : editor.getHTML(),
-      );
+      const written = writtenHtml(editor);
+      const nextContent = richTextOrEmpty(written === loadedContent?.written ? loadedContent.html : written);
       if (nextContent === lastEmittedRef.current) return;
       lastEmittedRef.current = nextContent;
       const pendingLocalContents = pendingLocalContentsRef.current;
@@ -203,7 +215,10 @@ export function TiptapEditor({
       editorInstance.commands.setContent(sanitizeHtml(content), { emitUpdate: false });
     }
     if (!loadedContentRef.current || reconciliation.shouldApply) {
-      loadedContentRef.current = { doc: editorInstance.state.doc, html: content };
+      loadedContentRef.current = { html: content, written: writtenHtml(editorInstance) };
+      const loses = losesFormatting(sanitizeHtml(content), sanitizeHtml(editorInstance.getHTML()));
+      editorInstance.setEditable(!loses, false);
+      setLocked(loses);
     }
     lastExternalContentRef.current = content;
     lastEmittedRef.current = richTextOrEmpty(content);
@@ -256,8 +271,28 @@ export function TiptapEditor({
         </div>
       )}
 
-      {/* Toolbar */}
-      {editorInstance ? (
+      {/* Toolbar, or what editing would remove */}
+      {editorInstance && locked ? (
+        <div className="shrink-0 p-2" data-rich-text-locked>
+          <Alert variant="warning"><AlertDescription>
+            {t("lockedFormatting")}
+            <span className="mt-2 flex">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  editorInstance.setEditable(true, false);
+                  setLocked(false);
+                  requestAnimationFrame(() => editorInstance.commands.focus("start"));
+                }}
+              >
+                {t("lockedEdit")}
+              </Button>
+            </span>
+          </AlertDescription></Alert>
+        </div>
+      ) : editorInstance ? (
         <TiptapMenuBar
           editor={editorInstance}
           toggleModal={() => {
@@ -296,7 +331,7 @@ export function TiptapEditor({
           data-rich-text-surface
           className={cn("flex min-h-full flex-col", isFullscreen && "mx-auto w-full max-w-2xl")}
         >
-          {editorInstance ? (
+          {editorInstance && !locked ? (
             <EditorContent editor={editorInstance} className="flex min-h-full flex-1 flex-col" />
           ) : hasInitialContent ? (
             <div

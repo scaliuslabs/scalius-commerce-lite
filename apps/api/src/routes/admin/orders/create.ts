@@ -24,12 +24,9 @@ import {
 } from "@scalius/core/modules/orders";
 import { ok, created } from "../../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   idResponse,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 
@@ -51,11 +48,10 @@ import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";
 import { notificationSender } from "../../../background/notification-sender";
 import { sendOrderNotification } from "../../../utils/order-notifications";
 import { resolveCanonicalIdempotencyKey } from "../idempotency-key";
-import { adminOrderResourceMutationErrorResponses } from "./shared";
 import { createCheckoutAppFunctions } from "../../../plugins/checkout-functions";
 import { getOptionalExecutionContext } from "../../../utils/execution-context";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
-import { requestActorId, requestStaffId, requireActorId } from "../request-actor";
+import { requestActorId, requestStaffId, requireActorId, requireRecordPayment } from "../request-actor";
 import { handOverOrderLines } from "./fulfilments";
 import { ValidationError } from "../../../utils/api-error";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -147,11 +143,8 @@ const quoteManualOrderRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Preview authoritative money and tax for a manual order",
     request: { body: jsonBody(quoteManualOrderSchema) },
-    responses: {
-        200: jsonResponse("Authoritative manual-order quote", successEnvelope(manualOrderQuoteSchema)),
-        ...errorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 200: jsonResponse("Authoritative manual-order quote", successEnvelope(manualOrderQuoteSchema)) },
+    errors: [503],
 });
 
 app.openapi(quoteManualOrderRoute, async (c) => {
@@ -197,7 +190,6 @@ const appFieldsRoute = createRoute({
                 choices: z.array(z.object({ value: z.string(), label: z.string() })).openapi({ description: "Declared choices, or those the app computed now; empty for free text." }),
             })),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -236,17 +228,14 @@ const previewManualOrderAmendmentRoute = createRoute({
     operationId: "dashboard.orders.amendment_preview",
     permission: PERMISSIONS.ORDERS_EDIT,
     agent: { risk: "read", revision: "required" },
-    when: "Use when changing items or prices of an unshipped COD order: preview the new totals first.",
+    when: "Use when changing what is in a placed, unshipped COD order: swapping a size or item, a quantity or a price. Previews the new totals first.",
     method: "post",
     path: "/{id}/amendments/preview",
     tags: ["Admin - Orders"],
     summary: "Preview a guarded manual COD order amendment",
     request: { params: z.object({ id: z.string() }), body: jsonBody(previewManualOrderAmendmentSchema) },
-    responses: {
-        200: jsonResponse("Authoritative amended money and tax preview", successEnvelope(manualOrderAmendmentPreviewSchema)),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 200: jsonResponse("Authoritative amended money and tax preview", successEnvelope(manualOrderAmendmentPreviewSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(previewManualOrderAmendmentRoute, async (c) => {
@@ -275,11 +264,8 @@ const confirmManualOrderAmendmentRoute = createRoute({
             notifyCustomer: z.boolean().optional().openapi({ description: "Send the customer the updated order (order_updated). Default false." }),
         }).superRefine(refineDeliveryLine)),
     },
-    responses: {
-        200: jsonResponse("Amendment committed or exact idempotent replay", successEnvelope(manualOrderAmendmentResultSchema)),
-        ...adminOrderResourceMutationErrorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 200: jsonResponse("Amendment committed or exact idempotent replay", successEnvelope(manualOrderAmendmentResultSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(confirmManualOrderAmendmentRoute, async (c) => {
@@ -328,11 +314,9 @@ const createOrderRoute = createRoute({
     request: { headers: manualOrderIdempotencyHeadersSchema, body: jsonBody(createOrderRequestSchema) },
     responses: {
         201: jsonResponse("Order created", idResponse),
-        ...errorResponses,
         // Another request owns this creation, or the customer record changed while the order was placed.
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    }
+    },
+    errors: [409, 503],
 });
 
 app.openapi(createOrderRoute, async (c) => {
@@ -353,6 +337,7 @@ app.openapi(createOrderRoute, async (c) => {
  * `attributes` are checked against the apps' declared checkout fields.
  */
 export async function placeManualOrder(c: Context<{ Bindings: Env }>, data: CreateOrderInput) {
+    if (data.paid || data.pointOfSale) requireRecordPayment(c);
     const db = c.get("db");
     const actor = requireActorId(c, "Sign in again to place the order.");
     const ctx = getOptionalExecutionContext(c) as ExecutionContext | undefined;

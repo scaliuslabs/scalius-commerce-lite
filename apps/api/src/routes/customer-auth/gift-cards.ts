@@ -17,10 +17,8 @@ import { RateLimitError, UnauthorizedError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { isWithinRateLimit } from "../../utils/rate-limit";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { requireCustomerSession } from "./shared";
@@ -105,10 +103,7 @@ app.openapi(createRoute({
   path: "/gift-cards",
   tags: ["Customer Auth"],
   summary: "The signed-in buyer's gift cards",
-  responses: {
-    200: jsonResponse("Gift cards saved to the account, newest first", successEnvelope(z.object({ giftCards: z.array(buyerGiftCardSchema) }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Gift cards saved to the account, newest first", successEnvelope(z.object({ giftCards: z.array(buyerGiftCardSchema) }))) },
 }), async (c) => {
   const customerId = await signedInCustomerId(c);
   const cards = await listBuyerGiftCards(c.get("db"), customerId);
@@ -128,11 +123,8 @@ app.openapi(createRoute({
   summary: "Save a gift card to the signed-in account",
   description: "Links an unowned gift card to the account by its code (POST body only). The card's balance and code do not change.",
   request: { body: jsonBody(z.object({ code: z.string().trim().min(1).max(64) }).strict()) },
-  responses: {
-    200: jsonResponse("The saved card", successEnvelope(z.object({ giftCard: buyerGiftCardSchema }))),
-    ...errorResponses,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 200: jsonResponse("The saved card", successEnvelope(z.object({ giftCard: buyerGiftCardSchema }))) },
+  errors: [503],
 }), async (c) => {
   const customerId = await signedInCustomerId(c);
   await enforceLimit(c.env, "RL_STRICT", "gift-card-save", customerId);
@@ -157,11 +149,8 @@ app.openapi(createRoute({
   tags: ["Customer Auth"],
   summary: "Show the code of a gift card the signed-in buyer owns",
   request: { params: z.object({ giftCardId: z.string().min(4).max(80) }) },
-  responses: {
-    200: jsonResponse("The formatted code (XXXX-XXXX-XXXX-XXXX)", successEnvelope(z.object({ code: z.string() }))),
-    ...errorResponses,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 200: jsonResponse("The formatted code (XXXX-XXXX-XXXX-XXXX)", successEnvelope(z.object({ code: z.string() }))) },
+  errors: [503],
 }), async (c) => {
   const customerId = await signedInCustomerId(c);
   await enforceLimit(c.env, "RL_STANDARD", "gift-card-reveal", customerId);

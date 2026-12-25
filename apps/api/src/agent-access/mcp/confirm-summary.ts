@@ -21,15 +21,26 @@ import type { ConfirmStep } from "./confirm";
 import { countedNoun, isConfirmGated } from "./confirm";
 import { containsStepReference } from "./references";
 import { cleanSummaryText, summaryText, type SummaryNoteCode, type SummaryRow, type SummaryRowKind, type SummaryValueType } from "../summary-rows";
-import { APPROVAL_LEFT_OUT_MEANS_ALL, approvalFieldDisposition, approvalIdRole, approvalInputFields, isApprovalIdField, secretTail, type ApprovalIdRole, type ApprovalInputField } from "@scalius/shared/agent-approval";
+import { approvalFieldDisposition, approvalIdRole, approvalInputFields, isApprovalIdField, secretTail, type ApprovalIdRole, type ApprovalInputField } from "@scalius/shared/agent-approval";
 
-/** The currencies an approval needs that the input alone does not name. */
+/** What one step's own record says about its money. */
+export interface StepMoney {
+  /** The order's or market's currency the change is in. */
+  currency: string | null;
+  /** What the order it changes still has paid, less what was refunded, in minor units. */
+  paidMinor?: number;
+  /** What that order still owes, in minor units. */
+  balanceMinor?: number;
+}
+
+/**
+ * The currencies an approval needs that the input alone does not name. Kept
+ * per step: one request can change two price lists in two currencies with the
+ * same operation.
+ */
 export interface SummaryCurrencies {
   store?: string;
-  /** Keyed by operation id: the order's or market's currency the change is in. */
-  byOperation?: Readonly<Record<string, string>>;
-  /** Keyed by operation id: what the order it changes still has paid, less what was refunded, in minor units. */
-  paidMinor?: Readonly<Record<string, number>>;
+  byStep?: ReadonlyMap<ConfirmStep, StepMoney>;
 }
 
 /** The writes that give an order's money back: the page says whether it is all of it. */
@@ -96,10 +107,10 @@ function decimalsOf(code: string | null): number {
   }
 }
 
-function currencyOf(marker: MoneyFieldMarker, parent: Record<string, unknown> | null, operationId: string, currencies: SummaryCurrencies): string | null {
+function currencyOf(marker: MoneyFieldMarker, parent: Record<string, unknown> | null, step: ConfirmStep, currencies: SummaryCurrencies): string | null {
   if (marker.currency === "named") return namedCurrency(parent);
   if (marker.currency === "store") return currencies.store ?? null;
-  return currencies.byOperation?.[operationId] ?? null;
+  return currencies.byStep?.get(step)?.currency ?? null;
 }
 
 /** An amount in major units, formatted at its currency's decimals. */
@@ -155,7 +166,8 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
     case "refund_all": return "This is everything the customer has paid on the order and not been refunded";
     case "refund_part": return "This is part of what the customer has paid on the order";
     case "no_amount": return "The request names no amount of money, so this page cannot say how much it comes to";
-    case "left_out_all": return `${field}: not named, so this covers all of them`;
+    case "contact_opens": return "Whoever has the new phone or email may be able to sign in with a code and see this as their own";
+    case "whole_balance": return "This takes the whole balance the order owes when it runs";
     case "body_not_shown": return `The request carries a ${count}-byte body this page cannot show`;
   }
 }
@@ -164,6 +176,9 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
 export function noteRow(operationId: string, code: SummaryNoteCode, field: string | null = null, count?: number): SummaryRow {
   return { kind: "note", operationId, field, text: noteText(code, field, count), code, ...(count !== undefined ? { count } : {}) };
 }
+
+/** A customer's or an order's own phone or email: a buyer who proves it gets what is filed under it. */
+const CONTACT_POINTER = /\/(?:customer)?(?:phone|email)$/i;
 
 function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[] {
   const { operation, input } = step;
@@ -177,15 +192,44 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   const order = new Map(schemaFields.map((field, index) => [field.path, index]));
   const fieldOf = (path: string) => fields.get(path) ?? fields.get(`${path}.*`);
   const disposition = (path: string) => fieldOf(path)?.disposition ?? approvalFieldDisposition(path);
+  /** A word the field lists beside an amount or ids ("balance", "all"): neither an amount nor a record's id. */
+  const isListed = (path: string, value: unknown) => typeof value === "string" && (fieldOf(path)?.enumValues?.includes(value) ?? false);
   const all: Leaf[] = [];
   if (input.body !== undefined) leaves(input.body, "body", null, all);
   if (input.query) leaves(input.query, "query", null, all);
 
   const rows: SummaryRow[] = [row("change", null, operation.summary || operationId)];
+  const contacts = (step.changedMoneyFields ?? []).filter((pointer) => CONTACT_POINTER.test(pointer));
+  if (contacts.length > 0) rows.push(noteRow(operationId, "contact_opens"));
   for (const pointer of step.changedMoneyFields ?? []) {
+    if (contacts.includes(pointer)) continue;
     rows.push(noteRow(operationId, "money_field", pointer.replace(/^\/(?:body|query|path)\//, "").replace(/\//g, ".")));
   }
 
+  const moneyRows = (path: string, label: string, marker: MoneyFieldMarker, code: string | null, found: readonly Leaf[], alone: boolean) => {
+    const numbers = found.map((leaf) => leaf.value).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+    if (numbers.length !== found.length) {
+      // Not an amount: shown as such, and the change cannot be approved (no amount to read).
+      rows.push(row("money", label, `not a number: ${found.map((leaf) => scalarText(leaf.value)).join(", ")}`, { currency: code }));
+      return;
+    }
+    if (found.length <= LIST_SHOWN) {
+      // The stored amount it replaces, read by the money-field comparison: shown "from → to".
+      const stored = step.storedMoney?.[`/${path.replace(/\./g, "/")}`];
+      found.forEach((leaf, index) => rows.push(row("money", label, "", {
+        amount: majorText(numbers[index]!, marker.unit, code),
+        currency: code,
+        ...(alone && leaf.entry === undefined && typeof stored === "number" && Number.isFinite(stored)
+          ? { before: majorText(stored, marker.unit, code) }
+          : {}),
+        ...(leaf.entry !== undefined ? { entries: [leaf.entry] } : {}),
+      })));
+      return;
+    }
+    const total = numbers.reduce((sum, value) => sum + value, 0);
+    const text = `${numbers.length} amounts, lowest ${majorText(Math.min(...numbers), marker.unit, code)}, highest ${majorText(Math.max(...numbers), marker.unit, code)}`;
+    rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
+  };
   // Money first, every field the schema declares, whoever ordered the body.
   const shown = new Set<Leaf>();
   const seen = new Set<string>();
@@ -194,33 +238,26 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     // A field union variants share is one field.
     if (!marker || seen.has(field.path)) continue;
     seen.add(field.path);
-    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null);
+    // "balance" in an amount's place: said in words, with what the order owes now.
+    const balance = all.find((leaf) => leaf.path === field.path && leaf.value === "balance" && isListed(leaf.path, leaf.value));
+    if (balance) {
+      shown.add(balance);
+      const due = currencies.byStep?.get(step)?.balanceMinor;
+      const code = currencies.byStep?.get(step)?.currency ?? null;
+      rows.push({ ...noteRow(operationId, "whole_balance"), ...(due !== undefined && code ? { amount: majorText(due, "minor", code), currency: code } : {}) });
+      continue;
+    }
+    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null && !isListed(field.path, leaf.value));
     if (found.length === 0) continue;
     found.forEach((leaf) => shown.add(leaf));
     const label = fieldLabel(field.path);
-    const code = currencyOf(marker, found[0]!.parent, operationId, currencies);
-    const numbers = found.map((leaf) => leaf.value).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-    if (numbers.length !== found.length) {
-      // Not an amount: shown as such, and the change cannot be approved (no amount to read).
-      rows.push(row("money", label, `not a number: ${found.map((leaf) => scalarText(leaf.value)).join(", ")}`, { currency: code }));
-      continue;
+    // Amounts beside different currencies are never one total, nor all in the first one's.
+    const byCurrency = new Map<string | null, Leaf[]>();
+    for (const leaf of found) {
+      const code = currencyOf(marker, leaf.parent, step, currencies);
+      byCurrency.set(code, [...(byCurrency.get(code) ?? []), leaf]);
     }
-    if (found.length <= LIST_SHOWN) {
-      // The stored amount it replaces, read by the money-field comparison: shown "from → to".
-      const stored = step.storedMoney?.[`/${field.path.replace(/\./g, "/")}`];
-      found.forEach((leaf, index) => rows.push(row("money", label, "", {
-        amount: majorText(numbers[index]!, marker.unit, code),
-        currency: code,
-        ...(found.length === 1 && leaf.entry === undefined && typeof stored === "number" && Number.isFinite(stored)
-          ? { before: majorText(stored, marker.unit, code) }
-          : {}),
-        ...(leaf.entry !== undefined ? { entries: [leaf.entry] } : {}),
-      })));
-      continue;
-    }
-    const total = numbers.reduce((sum, value) => sum + value, 0);
-    const text = `${numbers.length} amounts, lowest ${majorText(Math.min(...numbers), marker.unit, code)}, highest ${majorText(Math.max(...numbers), marker.unit, code)}`;
-    rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
+    for (const [code, leavesIn] of byCurrency) moneyRows(field.path, label, marker, code, leavesIn, found.length === 1);
   }
 
   // A buyer checkout names its quote, not its amount: the total that quote comes to.
@@ -230,20 +267,14 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   }
 
   // A money change is never silent about money: its amounts above, or that it names none.
-  if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money")) rows.push(noteRow(operationId, "no_amount"));
+  if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money" || item.code === "whole_balance")) rows.push(noteRow(operationId, "no_amount"));
 
   // Whether a refund is part of what was paid or all of it: the amount alone does not say.
-  const paid = ORDER_REFUNDS.has(operationId) ? currencies.paidMinor?.[operationId] : undefined;
+  const paid = ORDER_REFUNDS.has(operationId) ? currencies.byStep?.get(step)?.paidMinor : undefined;
   const refund = all.find((leaf) => leaf.path === "body.amountMinor")?.value;
   if (paid !== undefined && typeof refund === "number") {
-    const code = currencies.byOperation?.[operationId] ?? null;
+    const code = currencies.byStep?.get(step)?.currency ?? null;
     rows.push({ ...noteRow(operationId, refund >= paid ? "refund_all" : "refund_part"), amount: majorText(paid, "minor", code), currency: code });
-  }
-  // What the request leaves out and so covers whole: nothing it carries would show it.
-  for (const group of APPROVAL_LEFT_OUT_MEANS_ALL[operationId] ?? []) {
-    const named = all.some((leaf) => group.some((field) => leaf.path === `body.${field}` || leaf.path.startsWith(`body.${field}.`)) &&
-      leaf.value !== null && leaf.value !== undefined && !(Array.isArray(leaf.value) && leaf.value.length === 0));
-    if (!named) rows.push(noteRow(operationId, "left_out_all", group[0]!));
   }
 
   // The records the change names: every id, the path's first, each with the kind of record it names.
@@ -267,6 +298,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   const paths = [...byPath.keys()].sort((a, b) =>
     (order.get(a) ?? order.get(`${a}.*`) ?? Number.MAX_SAFE_INTEGER) - (order.get(b) ?? order.get(`${b}.*`) ?? Number.MAX_SAFE_INTEGER) || a.localeCompare(b));
   const words: SummaryRow[] = [];
+  const ownMedia = new Set(all.filter((leaf) => /(?:^|\.)media\.\*\.id$/.test(leaf.path)).map((leaf) => leaf.value));
   for (const path of paths) {
     const found = byPath.get(path)!;
     const key = keyOf(path);
@@ -277,8 +309,15 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       continue;
     }
     const entries = entriesOf(found);
-    const role = isApprovalIdField(label) ? approvalIdRole(operation, label) : null;
+    const role = isApprovalIdField(label) && !values.every((value) => isListed(path, value)) ? approvalIdRole(operation, label) : null;
     // An empty list of ids (`segmentIds: []`) names no record: it is a setting worded "none", never an empty target.
+    // An image the request itself attaches (`media[].id`, a new id) is a part of the change, not a stored record.
+    const ownImages = role?.role === "record" && role.kind === "media" && values.length > 0 && values.every((value) => ownMedia.has(value));
+    if (ownImages) {
+      const ids = values.map((value) => cleanSummaryText(String(value), 64));
+      rows.push(row("target", label, ids.join(", "), { values: ids, type: "id", record: "part", ...entries }));
+      continue;
+    }
     if (role && role.role !== "value" && values.length > 0 && values.every((value) => typeof value === "string" || typeof value === "number")) {
       const ids = values.map((value) => cleanSummaryText(String(value), 64));
       rows.push(row("target", label, ids.length > LIST_SHOWN ? `${countedNoun(key, ids.length)}: ${ids.join(", ")}` : ids.join(", "), { values: ids, type: "id", ...recordOf(role), ...entries }));
@@ -291,7 +330,10 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       if (rest.length > 0) settings.push(row("setting", label, rest.map(scalarText).join(", "), { values: rest.map(rowValue), type: valueType(rest, field) }));
       continue;
     }
-    settings.push(row("setting", label, values.map(scalarText).join(", "), { values: values.map(rowValue), type: valueType(values, field), ...entries }));
+    // The stored value it replaces, read by the money-field comparison: shown "from → to".
+    const stored = step.storedMoney?.[`/${path.replace(/\./g, "/")}`];
+    const before = values.length === 1 && (typeof stored === "string" || stored === null) ? { before: cleanSummaryText(stored ?? "") } : {};
+    settings.push(row("setting", label, values.map(scalarText).join(", "), { values: values.map(rowValue), type: valueType(values, field), ...before, ...entries }));
   }
   if (containsStepReference(input)) rows.push(noteRow(operationId, "step_reference"));
   // Settings in the schema's order, then the agent's own words, last.

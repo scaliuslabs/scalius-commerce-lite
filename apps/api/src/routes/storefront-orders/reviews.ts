@@ -8,7 +8,7 @@ import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import type { ReviewBuyer } from "@scalius/core/modules/reviews";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import {
   buyerReviewsResponseSchema,
   editReviewBodySchema,
@@ -25,7 +25,6 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 const RECEIPT_TOKEN_HEADER = "X-Receipt-Token";
 const orderIdParam = z.object({ id: z.string().trim().min(1).max(128) });
 const receiptHeaders = z.object({ "x-receipt-token": z.string().optional() });
-const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
 const writeEnvelope = successEnvelope(reviewWriteResponseSchema);
 
 /** Validates the receipt proof for this order and returns the guest buyer. */
@@ -44,7 +43,6 @@ app.openapi(createRoute({
   request: { params: orderIdParam, headers: receiptHeaders },
   responses: {
     200: { description: "Reviews", content: { "application/json": { schema: successEnvelope(buyerReviewsResponseSchema) } } },
-    ...errorResponses,
   },
 }), async (c) => {
   return ok(c, await readBuyerReviewsResponse(c, await receiptBuyer(c, c.req.valid("param").id)));
@@ -64,8 +62,8 @@ app.openapi(createRoute({
   responses: {
     200: { description: "This line already had its review (idempotent retry)", content: { "application/json": { schema: writeEnvelope } } },
     201: { description: "Review submitted", content: { "application/json": { schema: writeEnvelope } } },
-    ...writeResponses,
   },
+  errors: [409, 503],
 }), async (c) => {
   const buyer = await receiptBuyer(c, c.req.valid("param").id);
   const result = await submitBuyerReview(c, buyer, c.req.valid("json"));
@@ -85,8 +83,8 @@ app.openapi(createRoute({
   },
   responses: {
     200: { description: "The review", content: { "application/json": { schema: writeEnvelope } } },
-    ...writeResponses,
   },
+  errors: [409, 503],
 }), async (c) => {
   const params = c.req.valid("param");
   const buyer = await receiptBuyer(c, params.id);

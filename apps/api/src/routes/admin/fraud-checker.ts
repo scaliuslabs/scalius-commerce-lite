@@ -21,10 +21,8 @@ import { NotFoundError } from "../../utils/api-error";
 
 import { ok, created } from "../../utils/api-response";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -125,7 +123,6 @@ const listRoute = createRoute({
                 hasMore: z.boolean(),
             }),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -164,7 +161,8 @@ const createProviderRoute = createRoute({
     tags: ["Admin - Fraud Checker"],
     summary: "Create a fraud checker provider",
     request: { body: jsonBody(createProviderSchema) },
-    responses: { 201: jsonResponse("Provider created", successEnvelope(fraudProviderSchema)), ...errorResponses, 503: serviceUnavailableResponse }
+    responses: { 201: jsonResponse("Provider created", successEnvelope(fraudProviderSchema)) },
+    errors: [503],
 });
 
 app.openapi(createProviderRoute, async (c) => {
@@ -178,7 +176,10 @@ app.openapi(createProviderRoute, async (c) => {
 
 // ── Update Provider ──
 
-const updateProviderSchema = createProviderSchema.extend({ id: z.string().min(1) }).strict();
+const updateProviderSchema = createProviderSchema.extend({
+    id: z.string().min(1),
+    isActive: z.boolean().optional().openapi({ description: "Whether lookups use it. Omit to keep it as it is." }),
+}).strict();
 
 const updateProviderRoute = createRoute({
     method: "put",
@@ -190,7 +191,8 @@ const updateProviderRoute = createRoute({
     tags: ["Admin - Fraud Checker"],
     summary: "Update a fraud checker provider",
     request: { body: jsonBody(updateProviderSchema) },
-    responses: { 200: jsonResponse("Provider updated", successEnvelope(fraudProviderSchema)), ...errorResponses, 503: serviceUnavailableResponse }
+    responses: { 200: jsonResponse("Provider updated", successEnvelope(fraudProviderSchema)) },
+    errors: [503],
 });
 
 app.openapi(updateProviderRoute, async (c) => {
@@ -212,7 +214,7 @@ const deleteProviderRoute = createRoute({
     tags: ["Admin - Fraud Checker"],
     summary: "Delete a fraud checker provider",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Provider deleted", successEnvelope(z.object({}))), ...errorResponses }
+    responses: { 200: jsonResponse("Provider deleted", successEnvelope(z.object({}))) }
 });
 
 app.openapi(deleteProviderRoute, async (c) => {
@@ -234,7 +236,7 @@ const testProviderRoute = createRoute({
     tags: ["Admin - Fraud Checker"],
     summary: "Test a fraud checker provider connection",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Test result", successEnvelope(z.object({ success: z.boolean(), message: z.string() }))), ...errorResponses }
+    responses: { 200: jsonResponse("Test result", successEnvelope(z.object({ success: z.boolean(), message: z.string() }))) }
 });
 
 app.openapi(testProviderRoute, async (c) => {
@@ -290,7 +292,8 @@ const lookupRoute = createRoute({
     tags: ["Admin - Fraud Checker"],
     summary: "Lookup fraud data for a phone number",
     request: { body: jsonBody(lookupSchema) },
-    responses: { 200: jsonResponse("Lookup result", successEnvelope(lookupResponseSchema)), ...errorResponses, 503: serviceUnavailableResponse }
+    responses: { 200: jsonResponse("Lookup result", successEnvelope(lookupResponseSchema)) },
+    errors: [503],
 });
 
 app.openapi(lookupRoute, async (c) => {

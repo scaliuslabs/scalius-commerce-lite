@@ -2,38 +2,6 @@ import type { AgentWorkflowIntentRoute } from "./types";
 
 export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
   {
-    id: "dashboard.thirty-day-booked-operations-brief",
-    surface: "dashboard",
-    kind: "read",
-    title: "30-day booked brief",
-    summary: "Read PII-free booked activity, current backlog totals, and gaps.",
-    examples: [
-      "Give me a concise last-30-days owner briefing with booked/paid revenue, actually collected or settled cash if known, order counts by status, top 10 SKUs by units and revenue, gross margin if supported, low-stock/stockout risk, abandoned checkouts, payment-recovery backlog, and traffic/conversion; exclude all customer PII and clearly mark unavailable/non-comparable metrics.",
-      "Give a PII-free 30-day owner brief with booked activity and current stock/checkout/recovery totals; where other metrics are unsupported, say unavailable.",
-    ],
-    tags: ["briefing", "30-day", "operations", "sku"],
-    workflowId: "operations.thirty-day-booked-brief.v1",
-    fixedCalendarDays: 30,
-    operationIds: [
-      "dashboard.home.activity",
-      "dashboard.settings.currency_get",
-      "dashboard.inventory.list",
-      "dashboard.abandoned_checkouts.summaries_list",
-      "dashboard.orders.payment_recovery_list",
-    ],
-    requiresFacts: false,
-    requiresConfirmation: false,
-    requiresVerification: false,
-    rules: [
-      "brief.daily.activity is exactly 30 store calendar days (the store time zone) including zero days; bookedRevenue is booked gross, not paid/settled/net/margin.",
-      "brief.currency is saved currency; missing fails the brief.",
-      "Stock, abandoned, and recovery totals are current snapshots, not period metrics or cohorts.",
-      "paymentRecovery.total is all recoverable hosted-payment work; paymentNeedsAttention.total is actionable failed/stale work. Snapshots can race; never subtract.",
-      "Any requested field absent from fixed selectors (status, cash/economics, SKU ranks, traffic/conversion) is unavailable; never infer, approximate, or claim coverage.",
-      "Projections only, never raw rows/PII. Any read/projection failure fails: no partial, zero, or unsupported label.",
-    ],
-  },
-  {
     id: "dashboard.daily-operations-snapshot",
     surface: "dashboard",
     kind: "read",
@@ -108,6 +76,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "Orders count by placement date; cancelled and incomplete orders are excluded (cancellations only in the cancellation rate); returns and refunds count against the order's own date.",
       "Read dashboard.reports.list first; a report with available=false is unavailable (customer_access or unit_cost): say so, never approximate it.",
       "Customer reports name people only with customers.view; never repeat customer phones beyond what the merchant asked for.",
+      "Visits, traffic and conversion are not measured: say so, never infer them from orders.",
     ],
   },
   {
@@ -761,7 +730,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "write",
     title: "Update Stripe checkout settings",
-    summary: "Read masked Stripe settings, merge supplied fields, save, and verify readiness.",
+    summary: "Read masked Stripe settings, merge supplied fields, save, and check the keys with Stripe.",
     examples: [
       "Configure Stripe with the merchant-supplied secret key.",
       "Replace the Stripe secret key credential.",
@@ -774,6 +743,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     operationIds: [
       "dashboard.payments.stripe_get",
       "dashboard.payments.stripe_update",
+      "dashboard.payments.stripe_test",
     ],
     requiresFacts: true,
     requiresConfirmation: true,
@@ -781,7 +751,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     rules: [
       "Read masked settings; dashboard.payments.stripe_update declares only enabled, publishableKey, secretKey, and webhookSecret. Ask/no write for any absent field.",
       "Never return, log, infer, or reuse secret and webhook credentials.",
-      "Confirm the security-sensitive save; enable only when complete, then reread readiness.",
+      "Confirm the security-sensitive save; enable only when complete, then check the keys with dashboard.payments.stripe_test: a save alone proves nothing.",
     ],
   },
   {
@@ -914,7 +884,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresVerification: true,
     rules: [
       "Every courier is an app's (<plugin id>:<provider id>); its keys live in the app's settings, never on the provider.",
-      "List the courier apps (kind courier) and use one whose readiness is usable.",
+      "List the courier apps (kind courier) and use one whose readiness is usable. An empty list means no courier app is installed: the owner installs one under Apps first.",
       "Confirm creation, then test the saved provider record.",
     ],
   },
@@ -1548,11 +1518,12 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "write",
     title: "Change many prices at once",
-    summary: "Raise, lower or set the prices of many SKUs (by ids, category, brand or collection): dry-run first, then apply; big runs finish in the background.",
+    summary: "Raise, lower or set the prices of many SKUs (a price list by SKU code, ids or a category): dry-run first, then apply; big runs finish in the background.",
     examples: [
       "Increase all Kurti prices by 10 percent but let me check the new prices first.",
       "Put every item in the Sale category down by ৳100.",
       "Set the price of these 40 SKUs to ৳999.",
+      "Set each SKU to its price in this price list.",
     ],
     tags: ["bulk", "prices", "pricing", "raise", "increase", "decrease", "percent", "category", "brand"],
     operationIds: ["dashboard.resources.variants.bulk_set_prices", "dashboard.resources.bulk_runs.get"],
@@ -1560,9 +1531,11 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresConfirmation: true,
     requiresVerification: true,
     rules: [
+      "A price list is change {mode: each} with variants [{sku, amountMinor}]; no ids to look up.",
       "Send dryRun: true first and show the before/after sample and totals; apply only after the merchant confirms.",
       "Amounts are minor units of the store currency; new prices round to the store's price increment.",
       "More than 250 SKUs starts a run: read dashboard.resources.bulk_runs.get with its `run.id` until it is done.",
+      "A failed run has changed `processed` of `total`: finish it with the same request and `continueRunId`, never by starting the change again.",
     ],
   },
   {

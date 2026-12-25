@@ -743,7 +743,8 @@ export async function cartLineKeyFor(
   });
 }
 
-function commitNonLineCartState(state: CartStore): CartStore {
+/** Writes a cart made from the store's own lines (a code, an undo): totals worked out, told to every surface. */
+export function commitNonLineCartState(state: CartStore): CartStore {
   const next = normalizeCartTotals(state);
   cartStore.set(next);
   emitCartUpdated();
@@ -1251,12 +1252,6 @@ export function removeDiscountCode(code: string): void {
   const next = current.discountCodes.filter((applied) => applied !== code);
   if (next.length === current.discountCodes.length) return;
   commitNonLineCartState({ ...current, discountCodes: next });
-}
-
-/** Puts back a cart the buyer just emptied or trimmed (undo). */
-export function restoreCart(snapshot: CartStore): void {
-  ensureCartHydrated();
-  commitNonLineCartState(normalizeStoredCart(snapshot));
 }
 
 /**

@@ -6,7 +6,7 @@
 // listed in `undescribed`, and the page does not offer Approve for it
 // (approval-census.test.ts holds every operation that can ask to the
 // vocabulary, in English and Bangla).
-import { approvalFieldKey, approvalFieldParentKey, approvalPercentOf } from "@scalius/shared/agent-approval";
+import { approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey } from "@scalius/shared/agent-approval";
 import { BUILT_IN_ROLE_NAMES } from "@scalius/shared/built-in-roles";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { dateLocale, formatDateTime as formatDateTimeIn, formatNumber as formatNumberIn, numberLocale } from "@scalius/shared/locale-format";
@@ -34,12 +34,12 @@ export interface ChangeRow {
   text: string;
   amount?: string;
   currency?: string | null;
-  /** A money row's stored amount it replaces (same units as `amount`), when the store read it. */
+  /** The stored value it replaces, when the store read it: a money row's (same units as `amount`), a setting row's text ("" for none). */
   before?: string;
   /** Every value the field carries: strings, numbers, booleans or null (the API's contract types them loosely). */
   values?: unknown[];
   type?: "enum" | "text" | "number" | "boolean" | "id" | "empty" | "masked";
-  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "left_out_all" | "no_amount";
+  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "whole_balance" | "no_amount" | "contact_opens";
   count?: number;
   /** A target row: the kind of record its ids name (named in `targets`), or `part` for a part of the record the change edits. */
   record?: string;
@@ -87,6 +87,8 @@ function displayName(locale: Locale, type: "currency" | "region" | "language", c
 /** The label of a field path, or null when the vocabulary has none. */
 export function approvalFieldLabel(field: string, locale: Locale): string | null {
   const labels = APPROVAL_FIELDS[locale];
+  const event = approvalChannelsEvent(field);
+  if (event) return hasMessage(notificationEventMessages, event) ? translate(notificationEventMessages, event as keyof typeof notificationEventMessages.en, undefined, locale) : null;
   const parent = approvalFieldParentKey(field);
   if (parent && hasOwn(labels, parent)) return labels[parent]!;
   const key = approvalFieldKey(field);
@@ -95,7 +97,7 @@ export function approvalFieldLabel(field: string, locale: Locale): string | null
 
 /** A listed value in words, or null when the vocabulary has none. */
 export function approvalValueLabel(field: string, value: string, locale: Locale): string | null {
-  const key = approvalFieldKey(field);
+  const key = approvalValueKey(field);
   switch (key) {
     case "event":
       return hasMessage(notificationEventMessages, value) ? translate(notificationEventMessages, value as keyof typeof notificationEventMessages.en, undefined, locale) : null;
@@ -257,7 +259,11 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         lines.push({ kind: "words", label: label(row.field), value: typeof values[0] === "string" ? values[0] : row.text });
         break;
       case "setting":
-        lines.push({ kind: "setting", label: label(row.field), value: settingValue(row, values) });
+        lines.push({
+          kind: "setting",
+          label: label(row.field),
+          value: row.before !== undefined ? `${oneValue(row.field ?? "", row.before, row.type)} → ${settingValue(row, values)}` : settingValue(row, values),
+        });
         break;
       case "note":
         lines.push({ kind: "note", label: t("changeRowNote"), value: noteValue(row) });
@@ -351,6 +357,10 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
     return list(values.map((value) => oneValue(field, value, row.type)));
   }
 
+  function savedMoney(amount: string, currencyCode: string): string {
+    return formatSavedMajorAmount(Number(amount), { currencyCode, decimalPlaces: safeDecimals(currencyCode) }, number);
+  }
+
   function noteValue(row: ChangeRow): string {
     switch (row.code) {
       case "money_field": return t("changeNoteMoneyField", { field: row.field ? label(row.field) : "" });
@@ -361,10 +371,14 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           return t("changeFieldUnknown");
         }
         return t(row.code === "refund_all" ? "changeNoteRefundAll" : "changeNoteRefundPart", {
-          paid: formatSavedMajorAmount(Number(row.amount), { currencyCode: row.currency, decimalPlaces: safeDecimals(row.currency) }, number),
+          paid: savedMoney(row.amount, row.currency),
         });
       case "no_amount": return t("changeNoteNoAmount");
-      case "left_out_all": return t("changeNoteLeftOutAll", { field: row.field ? label(row.field) : "" });
+      case "contact_opens": return t("changeNoteContactOpens");
+      case "whole_balance":
+        return row.amount && row.currency
+          ? t("changeNoteWholeBalanceNow", { balance: savedMoney(row.amount, row.currency) })
+          : t("changeNoteWholeBalance");
       case "step_reference":
         cannot("step", "changeWhyLater");
         return t("changeNoteStepReference");

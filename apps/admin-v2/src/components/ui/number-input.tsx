@@ -1,23 +1,28 @@
 import * as React from "react";
 import { cn } from "@scalius/shared/utils";
 import { Input, type InputProps } from "./input";
-import { toLatinDigits } from "@scalius/shared/phone-input";
+import { numberText, POINT_DECIMAL, readNumber, readNumberText } from "@scalius/shared/number-text";
+import { formatNumber } from "~/i18n";
+import { dashboardNumberStyle } from "~/lib/number-style";
 
 /**
- * Reads a typed number the way merchants type it: Bangla (০–৯) or Arabic digits,
- * grouping commas and spaces are accepted. Empty text is `null`; text that is
- * not a number is `NaN`, so the caller can say so instead of dropping it.
+ * Reads a typed number the way the store writes numbers (`dashboardNumberStyle`): in
+ * any digits, "12,50" is 12.5 in Germany and refused in Bangladesh. Empty text
+ * is `null`; text that is not one number is `NaN`, so the caller can say so
+ * instead of dropping it.
  */
 export function parseLocaleNumber(text: string): number | null {
-  const latin = toLatinDigits(text)
-    .replace(/[\s,]/g, "")
-    .replace(/[٫।]/g, ".");
-  if (latin === "") return null;
-  return /^-?(\d+\.?\d*|\.\d+)$/.test(latin) ? Number(latin) : Number.NaN;
+  return readNumber(text, dashboardNumberStyle());
 }
 
-function sameNumber(a: number | null, b: number | null): boolean {
-  return a === b || (a !== null && b !== null && Number.isNaN(a) && Number.isNaN(b));
+/** Plain number text with the decimal mark the dashboard prints, no grouping. */
+function typedText(plain: string): string {
+  return plain.replace(".", formatNumber(0.5, { numberingSystem: "latn" }).charAt(1));
+}
+
+/** A form's text ("12.50", "", "abc") as the field reports numbers: "12.5", "", "NaN". */
+function plainText(value: string): string {
+  return readNumberText(value, POINT_DECIMAL);
 }
 
 type NumberInputProps = Omit<InputProps, "value" | "onChange" | "type" | "defaultValue"> & {
@@ -43,29 +48,48 @@ type NumberInputProps = Omit<InputProps, "value" | "onChange" | "type" | "defaul
   display?: (value: number) => string;
 };
 
-function hasFraction(number: number | null): boolean {
-  return number !== null && Number.isFinite(number) && !Number.isInteger(number);
-}
-
-/** What the field reports for this text: a fraction in a whole-unit amount is `NaN`. */
-function understood(text: string, wholeUnitsMessage: string | undefined): number | null {
-  const number = parseLocaleNumber(text);
-  return wholeUnitsMessage && hasFraction(number) ? Number.NaN : number;
-}
+type NumberTextInputProps = Omit<NumberInputProps, "value" | "onValueChange"> & {
+  /** The form's own text: the number as programs write it ("12.5"), "" for none. */
+  value: string;
+  /** Called only when the number changes: the plain text, "" for empty, "NaN" for text that is no number. Never what was typed. */
+  onValueChange: (value: string) => void;
+};
 
 /**
- * A text field for money and quantities. Unlike `type="number"` it keeps
+ * A text field for money and quantities, for a form that keeps them as text. Unlike `type="number"` it keeps
  * Bangla digits and commas instead of silently discarding them, and it never
  * reports a change unless the number itself changed (focus and Tab alone do
- * nothing).
+ * nothing). Typing is never rewritten: a form that answers it with another
+ * value (empty as 0, 15 as the 10 there are) or refuses it shows what it holds
+ * once the field is left.
  */
-export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
-  ({ value, onValueChange, integer = false, wholeUnitsMessage, onRefusal, display, onBlur, onFocus, onMouseUp, className, ...props }, ref) => {
-    const settled = (number: number) => (display ? display(number) : String(number));
-    const shown = value === null || value === undefined || Number.isNaN(value) ? "" : settled(value);
+export const NumberTextInput = React.forwardRef<HTMLInputElement, NumberTextInputProps>(
+  ({ value: formValue, onValueChange, integer = false, wholeUnitsMessage, onRefusal, display, onBlur, onFocus, onMouseUp, className, ...props }, ref) => {
+    // Numbers are plain text here ("12.5", "" for none, "NaN" for no number), so every digit typed is kept.
+    const value = plainText(formValue);
+    const settled = (number: string) => (number === "" || number === "NaN" ? "" : display ? display(Number(number)) : typedText(number));
+    const shown = settled(value);
     const [text, setText] = React.useState(shown);
-    // Follow outside changes (discard, bulk edit) unless the text already means that number.
-    if (!sameNumber(understood(text, wholeUnitsMessage), value ?? null) && text !== shown) setText(shown);
+    // What the field itself wrote last: typed again it is that number, also where its marks could mean two ("1.125").
+    const [own, setOwn] = React.useState({ text: shown, number: value });
+    const write = (next: string, number: string) => {
+      setText(next);
+      setOwn({ text: next, number });
+    };
+    const read = (typed: string) => (typed !== "" && typed === own.text ? own.number : readNumberText(typed, dashboardNumberStyle()));
+    /** What the field reports for this text: a fraction in a whole-unit amount is `NaN`. */
+    const understood = (typed: string) => {
+      const number = read(typed);
+      return wholeUnitsMessage && number.includes(".") ? "NaN" : number;
+    };
+    // The value the text was last settled against; `typed` marks the render that carries the form's answer to a keystroke.
+    const [seen, setSeen] = React.useState({ value, typed: false });
+    const agrees = understood(text) === value;
+    if (seen.typed || seen.value !== value) {
+      setSeen({ value, typed: false });
+      // Follow outside changes (discard, bulk edit) unless the text already means that number.
+      if (!seen.typed && !agrees && text !== shown) write(shown, value);
+    }
     return (
       <Input
         ref={ref}
@@ -93,8 +117,9 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           // Never rewrite what was typed: dropping a decimal point turns
           // "1234.50" into 123450 as the merchant keeps typing.
           setText(next);
-          const number = understood(next, wholeUnitsMessage);
-          const fractional = Boolean(wholeUnitsMessage) && hasFraction(parseLocaleNumber(next));
+          setSeen({ value, typed: true });
+          const number = understood(next);
+          const fractional = Boolean(wholeUnitsMessage) && read(next).includes(".");
           if (fractional) {
             input.setCustomValidity(wholeUnitsMessage!);
             input.reportValidity();
@@ -103,21 +128,33 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           }
           // The reason first: a form that validates on this change already knows it.
           onRefusal?.(fractional ? wholeUnitsMessage! : null);
-          if (!sameNumber(number, value ?? null)) onValueChange(number);
+          if (number !== value) onValueChange(number);
         }}
         onBlur={(event) => {
           // Show the number as it was understood ("১,২০০" becomes "1200");
           // a fraction in a whole-unit amount stays as typed, still flagged.
-          const number = parseLocaleNumber(text);
-          const fractional = Boolean(wholeUnitsMessage) && hasFraction(number);
-          if (number !== null && !Number.isNaN(number) && !fractional) setText(settled(number));
-          if (!fractional) event.currentTarget.setCustomValidity("");
+          const number = read(text);
+          const fractional = Boolean(wholeUnitsMessage) && number.includes(".");
+          if (!agrees) write(shown, value);
+          else if (number !== "" && number !== "NaN" && !fractional) write(settled(number), number);
+          if (!fractional || !agrees) event.currentTarget.setCustomValidity("");
           onBlur?.(event);
         }}
       />
     );
   },
 );
+NumberTextInput.displayName = "NumberTextInput";
+
+/** The same field for a form that keeps numbers. */
+export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(({ value, onValueChange, ...props }, ref) => (
+  <NumberTextInput
+    ref={ref}
+    {...props}
+    value={value === null || value === undefined ? "" : numberText(value)}
+    onValueChange={(text) => onValueChange(text === "" ? null : Number(text))}
+  />
+));
 NumberInput.displayName = "NumberInput";
 
 /** A percentage: a number with "%" inside the field (F3), never "(%)" in the label. */

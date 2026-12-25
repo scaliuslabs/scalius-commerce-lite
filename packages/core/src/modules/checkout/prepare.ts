@@ -7,14 +7,11 @@ import type { Database } from "@scalius/database/client";
 import { assertOrderContact, resolveCheckoutContact, type CheckoutContactFieldSettings } from "./contact-fields";
 import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 import { defaultPriceIncrementMinor, type PricingCurrency } from "@scalius/shared/currency-policy";
-import { isDepositPaymentRequired } from "@scalius/shared/checkout-payment";
-import { fromMinor, toMinor } from "@scalius/shared/money";
+import { fromMinor } from "@scalius/shared/money";
 import {
-    convertStoreCurrencyMinor,
     isForeignPresentment,
     presentmentFx,
     type PresentmentMoney,
-    type StoreCurrencyRate,
 } from "@scalius/shared/presentment";
 import {
   buildStorefrontTaxAllocationLineId,
@@ -54,6 +51,7 @@ import { DELIVERY_HIERARCHY_COUNTRY, isMarketSubfolder } from "@scalius/shared/m
 import { resolveAddressWithLocation, type ResolvedAddress } from "../customers";
 import { checkoutDocument } from "../settings";
 import { assertTermsAccepted } from "./terms-acceptance";
+import { checkoutFlowInCurrency, orderDue } from "./order-payment";
 import { ValidationError } from "@scalius/core/errors";
 import {
   orderBillingAddressColumns,
@@ -595,15 +593,11 @@ export async function quoteStorefrontGiftCardTender(
     input: {
         handles: readonly string[];
         masterSecret: string | null;
-        taxQuote: Pick<TaxQuote, "currencyCode" | "totalMinor" | "lines">;
+        taxQuote: Pick<TaxQuote, "totalMinor" | "lines">;
         /** Tax allocation line ids of the gift-card lines. */
         giftCardLineIds: ReadonlySet<string>;
-        /**
-         * The order's currency and rate (MARKETS-DESIGN step 6): a card in the
-         * shop currency or the order's pays at the locked rate (Shopify's rule).
-         * Absent: only cards in the order's currency pay.
-         */
-        money?: PresentmentMoney;
+        /** The order's currency and rate: a card in any currency of the store pays at the store's rates (MARKETS-DESIGN step 6). */
+        money: PresentmentMoney;
     },
 ): Promise<StorefrontGiftCardTenderSummary> {
     const giftCardLineTotalMinor = input.taxQuote.lines
@@ -621,12 +615,10 @@ export async function quoteStorefrontGiftCardTender(
     };
     if (handles.length === 0) return none;
 
-    const rates = giftCardTenderRates(input.money);
     const quote = await quoteGiftCardTender(db, {
         handles,
         masterSecret: input.masterSecret,
-        currencyCode: input.taxQuote.currencyCode,
-        ...(rates ? { rates } : {}),
+        money: input.money,
         totalMinor: input.taxQuote.totalMinor,
         giftCardLineTotalMinor,
         // A deposit plan is never made for an order with gift cards: the
@@ -666,28 +658,14 @@ export async function quoteStorefrontGiftCardTender(
         giftCardLineTotalMinor,
         applied: quote.tender.applied.map((application) => {
             const card = cardById.get(application.id)!;
-            // A card in another currency is debited the application converted
-            // up at the locked rate, never above its balance (recorded as the
-            // tender's settlement).
-            const cardRate = card.cardCurrencyCode !== input.taxQuote.currencyCode
-                ? rates?.find((rate) => rate.code === card.cardCurrencyCode)
-                : undefined;
-            const orderRate = rates?.find((rate) => rate.code === input.taxQuote.currencyCode);
             return {
                 giftCardId: application.id,
                 handle: card.handle,
                 last4: card.last4,
                 appliedMinor: application.appliedMinor,
                 balanceMinor: card.balanceMinor,
-                ...(cardRate && orderRate ? {
-                    card: {
-                        currencyCode: card.cardCurrencyCode,
-                        debitMinor: Math.min(
-                            card.cardBalanceMinor,
-                            convertStoreCurrencyMinor(application.appliedMinor, orderRate, cardRate, "up"),
-                        ),
-                    },
-                } : {}),
+                // Recorded as the tender's settlement.
+                ...(card.debit ? { card: card.debit(application.appliedMinor) } : {}),
             };
         }),
         appliedTotalMinor: quote.tender.appliedTotalMinor,
@@ -695,19 +673,6 @@ export async function quoteStorefrontGiftCardTender(
         unusableHandles: quote.unusableHandles,
         issues,
     };
-}
-
-/**
- * The store currencies a gift card may be in for an order in `money`'s
- * currency: the order's own and the shop currency, with their rates (units
- * per shop unit). Null for a shop-currency order (only its own currency).
- */
-export function giftCardTenderRates(money: PresentmentMoney | undefined): StoreCurrencyRate[] | null {
-    if (!money || !isForeignPresentment(money)) return null;
-    return [
-        { code: money.currencyCode, decimalPlaces: money.decimalPlaces, rate: money.rate },
-        { code: money.shopCurrencyCode, decimalPlaces: money.shopDecimalPlaces, rate: "1" },
-    ];
 }
 
 /**
@@ -1023,9 +988,11 @@ export async function createStorefrontOrder(
     // ------------------------------------------------------------------
     // The advance (deposit) is an amount of the shop currency: an order in a
     // market's own currency is paid in full (MARKETS-DESIGN step 6).
-    const isPartialEnabled = (checkoutPolicySnapshot?.partialPaymentEnabled
-        ?? fallbackSettings?.partialPaymentEnabled
-        ?? false) && !(cartValidation.money && isForeignPresentment(cartValidation.money));
+    const flow = checkoutFlowInCurrency({
+        partialPaymentEnabled: checkoutPolicySnapshot?.partialPaymentEnabled ?? fallbackSettings?.partialPaymentEnabled ?? false,
+        partialPaymentAmount: checkoutPolicySnapshot?.partialPaymentAmount ?? fallbackSettings?.partialPaymentAmount ?? 0,
+    }, cartValidation.money?.currencyCode ?? taxQuote.currencyCode, cartValidation.money?.shopCurrencyCode ?? taxQuote.currencyCode);
+    const isPartialEnabled = flow.partialPaymentEnabled;
 
     // ------------------------------------------------------------------
     // GIFT CARDS AS A TENDER (§4.3): the debit at commit is the hold.
@@ -1060,7 +1027,7 @@ export async function createStorefrontOrder(
     }
     // The deposit plan's balance is cash on delivery: it applies only where
     // cash fits every line, so a download or a gift card is paid in full
-    // online and delivered at once (isDepositPaymentRequired).
+    // online and delivered at once (`orderDue`).
     const depositApplies = isPartialEnabled && !deferred && allowsCashOnDelivery;
     if (paymentMethod === PaymentMethod.COD) {
         // Cash on delivery collects cash amounts (whole taka in BDT): an
@@ -1075,10 +1042,15 @@ export async function createStorefrontOrder(
             ? "This store takes an advance payment online. Pay the rest online, or cover the whole order with gift cards."
             : "Advance deposit is required. COD cannot be selected for the full amount directly.");
     }
-    const requiresCashCollection = paymentMethod === PaymentMethod.COD || (!giftCardsApplied && isDepositPaymentRequired({
-        partialPaymentEnabled: depositApplies,
-        partialPaymentAmount: toMinor(checkoutPolicySnapshot?.partialPaymentAmount ?? fallbackSettings?.partialPaymentAmount ?? 0, taxQuote.decimalPlaces),
-    }, taxQuote.totalMinor, lineTypes));
+    const due = orderDue({
+        flow,
+        currencyCode: taxQuote.currencyCode,
+        totalMinor: taxQuote.totalMinor,
+        giftCardMinor: giftCardTender.appliedTotalMinor,
+        // The advance's rest is cash; a deferred method takes no advance.
+        cashFits: depositApplies,
+    });
+    const requiresCashCollection = paymentMethod === PaymentMethod.COD || due.type === "deposit";
     if (deliveryPreflight.rateToken && deliveryPreflight.rateCod !== requiresCashCollection) {
         throw new ValidationError("The payment choice changed the delivery requirements. Review delivery again.", {
             reason: DELIVERY_RATE_UNAVAILABLE_REASON,
@@ -1244,6 +1216,7 @@ export async function createStorefrontOrder(
         taxQuote,
         commitPayload,
         requiresShipping,
+        due,
         depositPlan: depositApplies && !giftCardsApplied,
         linePropertiesHashes: await storefrontLinePropertiesHashes(cartValidation),
         giftCardTender,

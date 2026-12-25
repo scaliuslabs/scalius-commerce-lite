@@ -5,7 +5,7 @@ import { resolveMerge, threeWayMerge } from "~/lib/three-way-merge";
 // compare-at price and its quantity breaks, as the merchant types them.
 // Schedule times are the store's wall time (as discounts show them).
 import { MAX_PRICE_LIST_QUANTITY_BREAKS, PRICE_LIST_MIN_QUANTITY_MAX, PRICE_LIST_PRIORITY_MAX } from "@scalius/shared/market-pricing";
-import { epochToStoreTime, latinDigits, storeTimeToEpoch } from "~/components/admin/discounts/discount-form";
+import { epochToStoreTime, storeTimeToEpoch } from "~/components/admin/discounts/discount-form";
 import { formatOrderTimestamp } from "~/components/admin/orderview/formatters";
 import type { PriceListMessageKey } from "~/i18n/price-lists";
 import type {
@@ -94,7 +94,7 @@ function instant(date: string, time: string): string | null | undefined {
 /** Compare what the PATCH means while keeping invalid dates distinct from cleared dates. */
 export function samePriceListForm(left: PriceListForm, right: PriceListForm): boolean {
   const comparable = (form: PriceListForm) => {
-    const rawPriority = latinDigits(form.priority.trim());
+    const rawPriority = form.priority.trim();
     const priority = rawPriority === "" ? "" : Number(rawPriority);
     return {
       name: form.name.trim(), description: form.description.trim(), status: form.status,
@@ -119,7 +119,7 @@ export type PriceListFormProblems = Partial<Record<"name" | "priority" | "start"
 export function priceListFormProblems(form: PriceListForm): PriceListFormProblems {
   const problems: PriceListFormProblems = {};
   if (!form.name.trim()) problems.name = "nameRequired";
-  const priority = Number(latinDigits(form.priority.trim()));
+  const priority = Number(form.priority.trim());
   if (!form.priority.trim() || !Number.isInteger(priority) || priority < 0 || priority > PRICE_LIST_PRIORITY_MAX) problems.priority = "priorityInvalid";
   const start = instant(form.startDate, form.startTime);
   const end = instant(form.endDate, form.endTime);
@@ -136,7 +136,7 @@ export function priceListUpdateBody(form: PriceListForm, expectedRevision: numbe
     name: form.name.trim(),
     description: form.description.trim() || null,
     status: form.status,
-    priority: Number(latinDigits(form.priority.trim())) || 0,
+    priority: Number(form.priority.trim()) || 0,
     startsAt: instant(form.startDate, form.startTime) ?? null,
     endsAt: instant(form.endDate, form.endTime) ?? null,
   };
@@ -185,15 +185,18 @@ export function gridRow(variant: PriceListVariant): GridRow {
   };
 }
 
-/** A SKU added from the picker: priced at its product price until the merchant types one. */
-export function newGridRow(variant: { id: string; productName: string | null; optionLabel: string | null; sku: string; price: number }): GridRow {
+/**
+ * A SKU added from the picker: priced at its product price until the merchant
+ * types one. A list in another currency starts empty: 1,200 taka is not 1,200 dollars.
+ */
+export function newGridRow(variant: { id: string; productName: string | null; optionLabel: string | null; sku: string; price: number }, inStoreCurrency: boolean): GridRow {
   return {
     variantId: variant.id,
     productName: variant.productName ?? "",
     variantLabel: variant.optionLabel,
     sku: variant.sku,
     basePrice: variant.price,
-    amount: variant.price,
+    amount: inStoreCurrency ? variant.price : null,
     compareAt: null,
     breaks: [],
   };

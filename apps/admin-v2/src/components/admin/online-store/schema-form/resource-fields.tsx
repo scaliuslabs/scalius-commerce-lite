@@ -34,6 +34,15 @@ export { mediaPreview, moveAt, removeAt, replaceAt, useMediaPreviews, type Media
  * or browsed, written in its canonical form when the field is left. Text
  * that is not a usable link stays as typed and is marked.
  */
+/** A collection's address holds its id, which says nothing: its name is said under the link. */
+function LinkedCollection({ link }: { link: string }) {
+  const t = useMessages(onlineStoreMessages);
+  const collectionId = /^\/collections\/([A-Za-z0-9_-]+)$/.exec(link)?.[1];
+  const { data } = useQuery({ ...collectionsByIdsQueryOptions(collectionId ? [collectionId] : []), enabled: collectionId !== undefined });
+  const name = data?.collections.find((collection) => collection.id === collectionId)?.name;
+  return name ? <p className="text-body text-muted-foreground">{t("linkOpens", { name })}</p> : null;
+}
+
 export function LinkField({ id, label, help, value, onChange, error, nullable = true, optional = false }: {
   id: string;
   label: ReactNode;
@@ -88,7 +97,7 @@ export function LinkField({ id, label, help, value, onChange, error, nullable = 
           types={["collection", "category", "product", "page"]}
           value=""
           trigger={
-            <Button type="button" variant="outline" aria-label={t("browseLinks")}>
+            <Button type="button" variant="outline" className="shrink-0" aria-label={t("browseLinks")}>
               <Search aria-hidden="true" />
               {t("browse")}
             </Button>
@@ -101,6 +110,7 @@ export function LinkField({ id, label, help, value, onChange, error, nullable = 
       ) : help ? (
         <p id={`${id}-note`} className="text-body text-muted-foreground">{help}</p>
       ) : null}
+      {shown ? null : <LinkedCollection link={text} />}
     </Field>
   );
 }
@@ -456,6 +466,52 @@ export function ProductPick({ id, value, clearable, invalid = false, onChange }:
         />
       </div>
     </div>
+  );
+}
+
+/** Hand-picked products, in the merchant's order. */
+export function ProductPicks({ id, label, ids, max, error, onChange }: {
+  id: string;
+  label: ReactNode;
+  ids: readonly string[];
+  max: number;
+  error?: string;
+  onChange: (ids: string[]) => void;
+}) {
+  const t = useMessages(onlineStoreMessages);
+  const lookup = useQuery({ ...productsByIdsQueryOptions(ids), enabled: ids.length > 0, placeholderData: keepPreviousData });
+  const [picked, setPicked] = useState<Readonly<Record<string, string>>>({});
+  const names = new Map((lookup.data?.products ?? []).map((product) => [product.id, product.name]));
+  const full = ids.length >= max;
+  return (
+    <PickList
+      label={label}
+      help={t("sectionProductsHelp", { count: max })}
+      items={ids.map((each) => ({
+        id: each,
+        name: picked[each] ?? names.get(each) ?? (lookup.isSuccess && !lookup.isPlaceholderData ? t("unavailableProduct") : t("loading")),
+      }))}
+      onChange={onChange}
+      error={error}
+    >
+      <SearchableSelect
+        id={id}
+        value=""
+        disabled={full}
+        load={loadProducts}
+        queryKey={["online-store", "products"]}
+        onValueChange={(next, option) => {
+          if (!next || ids.includes(next)) return;
+          if (option) setPicked((current) => ({ ...current, [next]: option.label }));
+          onChange([...ids, next]);
+        }}
+        placeholder={full ? t("productLimit", { count: max }) : t("addProduct")}
+        searchPlaceholder={t("searchProducts")}
+        emptyMessage={t("noProducts")}
+        ariaLabel={t("addProduct")}
+        triggerClassName="w-full"
+      />
+    </PickList>
   );
 }
 

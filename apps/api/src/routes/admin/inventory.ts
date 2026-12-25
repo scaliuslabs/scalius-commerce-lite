@@ -52,8 +52,6 @@ import { NotFoundError, ValidationError } from "../../utils/api-error";
 
 import { ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
@@ -65,7 +63,7 @@ import { readVariantRepresentation, variantRepresentationReads } from "../../eve
 import type { Database } from "@scalius/database/client";
 import { rebuildCatalogProjectionsAfterWrite } from "../../background/catalog";
 
-import { isoTimestampSchema, nullableTimestampSchema, timestampSchema } from "../../schemas/timestamps";
+import { isoTimestampSchema, nullableTimestampSchema } from "../../schemas/timestamps";
 import { parseStoreDateOnlyBoundary } from "./order-date-filter";
 import { presentSkuCost } from "./cost-access";
 import { commerceCalendarDateKey } from "@scalius/shared/commerce-time";
@@ -378,7 +376,8 @@ const listRoute = createRoute({
             locationId: z.string().trim().min(1).max(100).optional().openapi({ description: "Variants section: also return each SKU's on-hand at this location (locationOnHand)" }),
         })
     },
-    responses: { 200: jsonResponse("Inventory overview", successEnvelope(inventoryOverviewSchema)) }
+    responses: { 200: jsonResponse("Inventory overview", successEnvelope(inventoryOverviewSchema)) },
+    onlyErrors: [],
 });
 
 app.openapi(listRoute, async (c) => {
@@ -455,7 +454,6 @@ const movementsExportRoute = createRoute({
             description: "Bounded inventory movement CSV attachment",
             content: { "text/csv": { schema: z.string() } },
         },
-        ...errorResponses,
     },
 });
 
@@ -485,6 +483,7 @@ app.openapi(movementsExportRoute, async (c) => {
     c.header("X-Content-Type-Options", "nosniff");
     c.header("X-Export-Max-Rows", String(input.maxRows));
     c.header("X-Export-Row-Count", String(artifact.rowCount));
+    c.header("X-Export-Limited", artifact.limited ? "true" : "false");
     c.header("X-Artifact-Max-Bytes", String(INVENTORY_MOVEMENT_EXPORT_MAX_BYTES));
     return c.body(artifact.body);
 });
@@ -496,7 +495,7 @@ const alertsRoute = createRoute({
     path: "/alerts",
     operationId: "dashboard.inventory_alerts.list",
     permission: PERMISSIONS.PRODUCTS_VIEW,
-    when: "Use when asked which products are low on stock or out of stock and need restocking (alert list).",
+    when: "Use when asked which products are running out, low on stock or sold out and need restocking (alert list).",
     tags: ["Admin - Inventory"],
     summary: "Get low-stock and out-of-stock product inventory alerts",
     description: "Find low-stock, out-of-stock, and other inventory issues needing attention.",
@@ -513,7 +512,8 @@ const alertsRoute = createRoute({
                 skus: z.number().int().min(0).openapi({ description: "SKUs in this status (every alert, not only the first 50)." }),
             }),
         }))),
-    }
+    },
+    onlyErrors: [],
 });
 
 app.openapi(alertsRoute, (async (c: AdminRouteContext<typeof alertsRoute>) => {
@@ -545,7 +545,8 @@ const acknowledgeAlertRoute = createRoute({
             variantId: z.string().openapi({ description: "Variant ID" })
         }))
     },
-    responses: { 200: jsonResponse("Alert acknowledged", successEnvelope(z.object({}))), 404: errorResponses[404] }
+    responses: { 200: jsonResponse("Alert acknowledged", successEnvelope(z.object({}))) },
+    onlyErrors: [404],
 });
 
 app.openapi(acknowledgeAlertRoute, async (c) => {
@@ -582,6 +583,7 @@ const labelPreviewRoute = createRoute({
             missingVariantIds: z.array(z.string()),
         }))),
     },
+    onlyErrors: [],
 });
 
 app.openapi(labelPreviewRoute, async (c) => {
@@ -666,7 +668,6 @@ const labelArtifactRoute = createRoute({
                 "application/pdf": { schema: z.string().openapi({ format: "binary" }) },
             },
         },
-        ...errorResponses,
     },
 });
 
@@ -706,11 +707,8 @@ const adjustRoute = createRoute({
         headers: inventoryIdempotencyHeadersSchema,
         body: jsonBody(adjustInventoryRequestSchema)
     },
-    responses: {
-        200: jsonResponse("Inventory adjusted", successEnvelope(adjustResultSchema.extend({ variant: VariantResource }))),
-        404: errorResponses[404],
-        409: conflictResponse,
-    }
+    responses: { 200: jsonResponse("Inventory adjusted", successEnvelope(adjustResultSchema.extend({ variant: VariantResource }))) },
+    onlyErrors: [404, 409],
 });
 
 app.openapi(adjustRoute, async (c) => {
@@ -746,9 +744,8 @@ const alertLevelRoute = createRoute({
             variantId: z.string(),
             lowStockThreshold: z.number().int().nullable(),
         }))),
-        400: errorResponses[400],
-        404: errorResponses[404],
     },
+    onlyErrors: [400, 404],
 });
 
 app.openapi(alertLevelRoute, async (c) => {
@@ -772,10 +769,8 @@ const defaultAlertLevelRoute = createRoute({
     summary: "Set the store-wide low-stock alert level",
     description: "SKUs without their own alert level use this one: a whole number from 0 to 1,000,000, or null to turn it off. Stock is not changed.",
     request: { body: jsonBody(z.object({ defaultLowStockThreshold: lowStockThresholdSchema })) },
-    responses: {
-        200: jsonResponse("Store alert level saved", successEnvelope(z.object({ defaultLowStockThreshold: z.number().int().nullable() }))),
-        400: errorResponses[400],
-    },
+    responses: { 200: jsonResponse("Store alert level saved", successEnvelope(z.object({ defaultLowStockThreshold: z.number().int().nullable() }))) },
+    onlyErrors: [400],
 });
 
 app.openapi(defaultAlertLevelRoute, async (c) => {
@@ -805,7 +800,8 @@ const scannerLookupRoute = createRoute({
             locationId: z.string().trim().min(1).max(100).optional().openapi({ description: "Active location being counted: the variant also carries its on-hand there (locationOnHand)" }),
         }),
     },
-    responses: { 200: jsonResponse("Variant found with product details and image", successEnvelope(scannerLookupSchema)), 404: errorResponses[404] },
+    responses: { 200: jsonResponse("Variant found with product details and image", successEnvelope(scannerLookupSchema)) },
+    onlyErrors: [404],
 });
 
 app.openapi(scannerLookupRoute, async (c) => {
@@ -846,7 +842,8 @@ const stockAdjustRoute = createRoute({
             locationId: optionalLocationIdSchema,
         })),
     },
-    responses: { 200: jsonResponse("Stock adjusted", successEnvelope(stockAdjustResultSchema)), 404: errorResponses[404], 409: conflictResponse },
+    responses: { 200: jsonResponse("Stock adjusted", successEnvelope(stockAdjustResultSchema)) },
+    onlyErrors: [404, 409],
 });
 
 app.openapi(stockAdjustRoute, async (c) => {
@@ -882,21 +879,21 @@ const stockSetRoute = createRoute({
             reason: z.string().trim().max(500).optional().openapi({ description: "Reason for stocktake" }),
             locationId: optionalLocationIdSchema,
             expectedStockVersion: optionalStockVersionSchema,
+            expectedOnHand: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional().openapi({
+                description: "The on-hand at the location the count was made against. When it moved since (a sale, another count, a receipt) the count is refused with 409 and nothing is written; a reservation alone never moves it.",
+            }),
         })),
     },
-    responses: {
-        200: jsonResponse("Stock set", successEnvelope(stockAdjustResultSchema.extend({ variant: VariantResource }))),
-        404: errorResponses[404],
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Stock set", successEnvelope(stockAdjustResultSchema.extend({ variant: VariantResource }))) },
+    onlyErrors: [404, 409],
 });
 
 app.openapi(stockSetRoute, async (c) => {
     const db = c.get("db");
-    const { variantId, newStock, reason, locationId, expectedStockVersion } = c.req.valid("json");
+    const { variantId, newStock, reason, locationId, expectedStockVersion, expectedOnHand } = c.req.valid("json");
     const operationKey = await inventoryOperationKey(c, "dashboard.inventory.set_stock", c.req.valid("header")["idempotency-key"]);
     const after = variantResourceAfterWrite(db, variantId);
-    const result = await setStock(db, variantId, newStock, operationKey, reason, requestActorId(c) ?? undefined, locationId, { expectedStockVersion, readAfter: after.readAfter });
+    const result = await setStock(db, variantId, newStock, operationKey, reason, requestActorId(c) ?? undefined, locationId, { expectedStockVersion, expectedOnHand, readAfter: after.readAfter });
 
     return ok(c, { ...result, variant: await after.variant() });
 });
@@ -936,6 +933,7 @@ const valuationRoute = createRoute({
             inTransit: z.object({ units: z.number().int(), value: z.number(), unitsWithoutCost: z.number().int() }),
         }))),
     },
+    onlyErrors: [],
 });
 
 app.openapi(valuationRoute, async (c) => ok(c, await getInventoryValuation(c.get("db"))));
@@ -952,12 +950,8 @@ const setCostsRoute = createRoute({
     summary: "Set the unit cost of SKUs",
     description: "Cost per item in major units (null clears it), up to 100 live SKUs in one atomic write. With expectedCost, a SKU whose cost changed since it was read (a receipt average or another editor) refuses the whole change. Never shown to buyers.",
     request: { body: jsonBody(setSkuCostsSchema) },
-    responses: {
-        200: jsonResponse("Costs saved", successEnvelope(z.object({ items: z.array(z.object({ variantId: z.string(), cost: z.number().nullable() })) }))),
-        400: errorResponses[400],
-        404: errorResponses[404],
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Costs saved", successEnvelope(z.object({ items: z.array(z.object({ variantId: z.string(), cost: z.number().nullable() })) }))) },
+    onlyErrors: [400, 404, 409],
 });
 
 app.openapi(setCostsRoute, async (c) => ok(c, await setSkuCosts(c.get("db"), c.req.valid("json"))));
@@ -969,7 +963,7 @@ const productLevelsRoute = createRoute({
     path: "/levels",
     operationId: "dashboard.inventory.product_levels",
     permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW] },
-    when: "Use when asked how a product's SKUs are spread across locations.",
+    when: "Use when asked how many of a product are left in each shop or warehouse (location), by SKU.",
     tags: ["Admin - Inventory"],
     summary: "Get the on-hand stock of a product's SKUs at each location",
     description: "One bounded read for the product editor: every live SKU's units at each location holding some. A SKU's levels sum to its on-hand stock; locations without units are omitted.",
@@ -985,6 +979,7 @@ const productLevelsRoute = createRoute({
                 variantId: z.string(),
                 locationId: z.string(),
                 onHand: z.number().int(),
+                movable: z.number().int().openapi({ description: "Of those, the units a transfer can take: never ones open orders hold" }),
             })),
             incoming: z.array(z.object({
                 variantId: z.string(),
@@ -994,6 +989,7 @@ const productLevelsRoute = createRoute({
             })).openapi({ description: "Units coming to each location (not on hand); rows with nothing incoming are omitted" }),
         }))),
     },
+    onlyErrors: [],
 });
 
 app.openapi(productLevelsRoute, async (c) => {
@@ -1008,12 +1004,13 @@ const variantLevelsRoute = createRoute({
     path: "/{variantId}/levels",
     operationId: "dashboard.inventory.levels",
     permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW] },
-    when: "Use when asked how many units of one SKU sit at each location.",
+    when: "Use when asked how many units of one SKU are left at each shop or warehouse (location).",
     tags: ["Admin - Inventory"],
     summary: "Get a SKU's on-hand stock at each location",
     description: "On-hand at every active location (0 where it holds none). The levels sum to the SKU's on-hand stock.",
     request: { params: z.object({ variantId: z.string() }) },
-    responses: { 200: jsonResponse("Per-location on-hand", successEnvelope(variantInventoryLevelsSchema)), 404: errorResponses[404] },
+    responses: { 200: jsonResponse("Per-location on-hand", successEnvelope(variantInventoryLevelsSchema)) },
+    onlyErrors: [404],
 });
 
 app.openapi(variantLevelsRoute, async (c) => {
@@ -1046,6 +1043,7 @@ const listLocationsRoute = createRoute({
         }),
     },
     responses: { 200: jsonResponse("Inventory locations", successEnvelope(z.object({ locations: z.array(inventoryLocationSchema) }))) },
+    onlyErrors: [],
 });
 
 app.openapi(listLocationsRoute, async (c) => {
@@ -1067,7 +1065,8 @@ const createLocationRoute = createRoute({
     tags: ["Admin - Inventory"],
     summary: "Add an inventory location",
     request: { body: jsonBody(inventoryLocationInputSchema) },
-    responses: { 200: jsonResponse("Location added", locationEnvelope), 400: errorResponses[400], 409: conflictResponse },
+    responses: { 200: jsonResponse("Location added", locationEnvelope) },
+    onlyErrors: [400, 409],
 });
 
 app.openapi(createLocationRoute, async (c) => {
@@ -1085,7 +1084,8 @@ const updateLocationRoute = createRoute({
     summary: "Edit an inventory location",
     description: "Replaces the location's details; expectedVersion must be its current version.",
     request: { params: locationParamsSchema, body: jsonBody(updateInventoryLocationSchema) },
-    responses: { 200: jsonResponse("Location saved", locationEnvelope), 400: errorResponses[400], 404: errorResponses[404], 409: conflictResponse },
+    responses: { 200: jsonResponse("Location saved", locationEnvelope) },
+    onlyErrors: [400, 404, 409],
 });
 
 app.openapi(updateLocationRoute, async (c) => {
@@ -1104,7 +1104,8 @@ const archiveLocationRoute = createRoute({
     summary: "Archive an inventory location",
     description: "Refused for the default location, while it holds any units, or while an open order is set to ship from it.",
     request: { params: locationParamsSchema },
-    responses: { 200: jsonResponse("Location archived", locationEnvelope), 404: errorResponses[404], 409: conflictResponse },
+    responses: { 200: jsonResponse("Location archived", locationEnvelope) },
+    onlyErrors: [404, 409],
 });
 
 app.openapi(archiveLocationRoute, async (c) => {
@@ -1121,7 +1122,8 @@ const unarchiveLocationRoute = createRoute({
     tags: ["Admin - Inventory"],
     summary: "Make an archived inventory location active again",
     request: { params: locationParamsSchema },
-    responses: { 200: jsonResponse("Location active", locationEnvelope), 404: errorResponses[404] },
+    responses: { 200: jsonResponse("Location active", locationEnvelope) },
+    onlyErrors: [404],
 });
 
 app.openapi(unarchiveLocationRoute, async (c) => {
@@ -1139,7 +1141,8 @@ const defaultLocationRoute = createRoute({
     summary: "Make an active location the default",
     description: "Stock that moves without a named location (product editor edits, orders without their own location) moves at the default.",
     request: { params: locationParamsSchema },
-    responses: { 200: jsonResponse("Default location set", locationEnvelope), 400: errorResponses[400], 404: errorResponses[404] },
+    responses: { 200: jsonResponse("Default location set", locationEnvelope) },
+    onlyErrors: [400, 404],
 });
 
 app.openapi(defaultLocationRoute, async (c) => {

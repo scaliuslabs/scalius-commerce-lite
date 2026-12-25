@@ -11,7 +11,7 @@ import { createMarket, deleteMarket, getMarket, listMarkets, listOwnMarketCurren
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { created, ok } from "../../../utils/api-response";
 import { chargeableCurrencies, saveMarketEdit } from "./market-writes";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { createMarketSchema, marketPricingInput, marketRecordSchema, presentMarket, updateMarketSchema } from "../../../schemas/markets";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { MARKETS_EDIT, MARKETS_VIEW } from "@scalius/core/auth/rbac/route-permissions/shared";
@@ -21,8 +21,6 @@ const app = adminRouter();
 const TAG = "Admin - Markets";
 const marketParam = z.object({ id: z.string().min(1).max(64) });
 const marketEnvelope = successEnvelope(z.object({ market: marketRecordSchema }));
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 app.openapi(createRoute({
   operationId: "dashboard.markets.list",
   // Settings → Markets: countries, web presences and the backup market's price increment.
@@ -37,7 +35,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Markets: the backup market first, then by name",
   description: "Each market with its status, countries, currency and web presence. The backup market sells in the shop currency; another market sells in it or in its own currency.",
-  responses: { 200: jsonResponse("Markets", successEnvelope(z.object({ items: z.array(marketRecordSchema) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Markets", successEnvelope(z.object({ items: z.array(marketRecordSchema) }))) },
 }), async (c) => {
   return ok(c, { items: (await listMarkets(c.get("db"))).map(presentMarket) });
 });
@@ -57,7 +55,6 @@ app.openapi(createRoute({
       chargeable: z.union([z.literal("any"), z.array(z.string())]),
       marketCurrencies: z.array(z.string()),
     }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const db = c.get("db");
@@ -79,7 +76,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "One market",
   request: { params: marketParam },
-  responses: { 200: jsonResponse("The market", marketEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The market", marketEnvelope) },
 }), async (c) => {
   return ok(c, { market: presentMarket(await getMarket(c.get("db"), c.req.valid("param").id)) });
 });
@@ -88,14 +85,15 @@ app.openapi(createRoute({
   operationId: "dashboard.markets.create",
   permission: MARKETS_EDIT,
   agent: { impact: "money" },
-  when: "Use when selling to new countries as a market with its own currency, prices or web address (subfolder).",
+  when: "Use when selling to a new country too, as a market with its own currency, prices or web address (subfolder).",
   method: "post",
   path: "/",
   tags: [TAG],
   summary: "Create a market",
   description: "A market sells to its countries (each country belongs to one market) and can have a subfolder presence such as /en-in. Only active markets resolve for buyers.",
   request: { body: jsonBody(createMarketSchema) },
-  responses: { 201: jsonResponse("The new market", marketEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The new market", marketEnvelope) },
+  errors: [409],
 }), async (c) => {
   const market = await createMarket(c.get("db"), c.req.valid("json"));
   return created(c, { market: presentMarket(market) });
@@ -112,7 +110,8 @@ app.openapi(createRoute({
   summary: "Edit a market under the revision the editor loaded",
   description: "Fields left out keep their value. The backup market stays active at the root URL, sells in the shop currency and alone sets a price increment. Another market may sell in its own currency (one an active payment method charges) at its exchange rate, and may price by FX: product prices converted, adjusted by a percentage, rounded up to a step and ending in an amount (MARKETS-DESIGN D5, step 6). A currency change makes open checkouts price again in the new currency.",
   request: { params: marketParam, body: jsonBody(updateMarketSchema) },
-  responses: { 200: jsonResponse("The saved market", marketEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The saved market", marketEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { priceMode, fxRate, priceAdjustmentPercent, priceRounding, priceEnding, ...body } = c.req.valid("json");
   const id = c.req.valid("param").id;
@@ -142,7 +141,8 @@ app.openapi(createRoute({
   summary: "Delete a market that took no orders",
   description: "Its countries fall back to the backup market and its subfolder stops resolving. The backup market and markets with orders cannot be deleted.",
   request: { params: marketParam, query: z.object({ expectedRevision: z.coerce.number().int().positive() }) },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string() }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string() }))) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteMarket(c.get("db"), id, c.req.valid("query").expectedRevision);

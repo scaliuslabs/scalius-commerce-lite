@@ -22,6 +22,7 @@ const rewrite = (file, find, replace) => ({ file, find, replace });
 
 const TOKENS = "packages/shared/src/storefront-theme/private-tokens.ts";
 const PLAN = "apps/storefront/src/lib/private-pages/plan.ts";
+const BUYER_UI = "apps/storefront/src/lib/buyer-ui/index.ts";
 const ROW = "export function privateRowDeclarations(row: PrivateTokenRow, parent: PrivateTokenRow | null, also: ReadonlySet<string> = NONE): string {\n";
 /** A row of the table that writes only its paint: its words keep whatever colour reaches them. */
 const paintOnly = (test) => rewrite(TOKENS, ROW, `${ROW}  if (${test}) return row.paint ? \`background-color:\${row.paint}\` : "";\n`);
@@ -33,6 +34,7 @@ const B4 = "review 4, B4: tokens only, a dark details form in every state";
 const S8 = "review 4, S8: a 40px wide-tracked title clamped to two lines";
 const KINDS = "review 4: every node kind under a dark summary and a dark line, in every state";
 const COLUMNS = "review 3: two 480px columns on a phone";
+const ROW_EDGE = "weekly seed 229: a sentence that fills its row to the border";
 const HEADER = "the store's own header under dark tokens";
 const DEPTH = "review 6, B3: the cart unfolded, progress first, at its largest lines";
 const PROTECTED = "the customer's cart, protected";
@@ -239,6 +241,12 @@ export const MUTATIONS = {
     cases: [COLUMNS],
     expect: /outside the viewport/,
   },
+  "M13 letters over their row's border": {
+    why: "an app's sentence drawn 6px to the side, so the last letter of each line lies on its row's border",
+    rewrites: [rewrite(BUYER_UI, "      // A sentence's links are drawn inside it", "      paragraph.style.cssText = 'text-align:end;translate:6px';\n      // A sentence's links are drawn inside it")],
+    cases: [ROW_EDGE],
+    expect: /"Add Arcade Protection.* reads \d\.\d+:1 on what is behind it/,
+  },
   "P1 the page row ignores the theme's page paint": {
     why: "the table checks the page's words on its page colour while the body shows the theme's gradient",
     rewrites: [rewrite(TOKENS, "} else if (place.parent === null && palette.pagePaint) {", "} else if (false) {")],
@@ -265,7 +273,7 @@ export const MUTATIONS = {
   },
   "R5-S4 the page paint behind the default look": {
     why: "a cart whose look this build has not compiled serves the default look on the theme's page paint, which no table checked",
-    rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme)", "themePaint(storefrontTheme, resolvedTheme)")],
+    rewrites: [rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview)", "themePaint(storefrontTheme, resolvedTheme, isThemePreview)")],
     cases: ["review 5, S4: a page paint behind a look this build has not compiled"],
     expect: /shows a paint of its own/,
   },
@@ -308,7 +316,7 @@ export const MUTATIONS = {
     // With the layout's guard too (review 5, S4), which draws no paint on a cart not in token mode.
     rewrites: [
       rewrite("packages/shared/src/storefront-theme/private-layout.ts", "painted && privatePageHasOwnPage(page) && privatePageNamed({ pages, tokens: value.tokens }, page) ? {} : null", "null"),
-      rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme)", "themePaint(storefrontTheme, resolvedTheme)"),
+      rewrite("apps/storefront/src/layouts/Layout.astro", "themePaint(privateStyle !== undefined && !privateTokens ? { ...storefrontTheme, tokens: unpaintedTokens } : storefrontTheme, resolvedTheme, isThemePreview)", "themePaint(storefrontTheme, resolvedTheme, isThemePreview)"),
     ],
     cases: ["a dark page paint, no private tokens"],
     expect: /shows a paint of its own/,

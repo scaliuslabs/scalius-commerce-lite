@@ -82,7 +82,8 @@ type OrderListSort = "relevance" | "customerName" | "totalAmount" | "status" | "
 const ORDER_KEYSET_SORTS = {
     createdAt: { column: orders.createdAt, kind: "number" },
     updatedAt: { column: orders.updatedAt, kind: "number" },
-    totalAmount: { column: orders.totalAmountMinor, kind: "number" },
+    // The order's worth in the shop's currency, at the rate it was placed at: £100 comes before ৳200.
+    totalAmount: { column: orders.totalShopMinor, kind: "number" },
     customerName: { column: orders.customerName, kind: "text", referenced: true },
     status: { column: orders.status, kind: "text" },
 } as const satisfies Record<Exclude<OrderListSort, "relevance">, { column: SQLWrapper; kind: CursorValueKind; referenced?: boolean }>;
@@ -1068,14 +1069,15 @@ export async function loadOrderExportDetails(db: Database, orderIds: readonly st
         }
         for (const item of itemRows) {
             const currency = currencies.get(item.orderId);
-            const decimals = currency?.currencyDecimalPlaces ?? 2;
+            if (!currency) continue;
+            const decimals = currency.currencyDecimalPlaces;
             details.get(item.orderId)?.lines.push({
                 productName: item.productName,
                 variantLabel: item.variantLabel,
                 quantity: item.quantity,
                 unitPrice: fromMinor(item.unitPriceMinor, decimals),
                 lineTotal: fromMinor(item.lineSubtotalMinor, decimals),
-                properties: formatOrderCsvLineProperties(item.properties, currency?.currencyCode ?? "BDT", decimals),
+                properties: formatOrderCsvLineProperties(item.properties, currency.currencyCode, decimals),
             });
         }
     }

@@ -2,8 +2,6 @@
 
 import { apiFetch } from "./transport";
 import { runStorefrontContextStep } from "../checkout/context-session";
-import { getRuntimePresence } from "./runtime";
-import { isMarketSubfolder } from "@scalius/shared/markets";
 import { CUSTOMER_SESSION_ENDED_HEADER } from "@scalius/shared/customer-auth-policy";
 import type { BuyerUiBlock } from "@scalius/shared/plugins/buyer-ui";
 import { buyerUiLocaleHeaders } from "@/lib/buyer-ui/locale";
@@ -71,6 +69,8 @@ export type CartValidationIssue = {
   variantLabel: string | null;
   requestedQuantity: number;
   availableQuantity?: number;
+  /** On a stock issue: the cart's other lines hold units of this SKU. */
+  heldInCart?: boolean;
   submittedPrice?: number;
   currentPrice?: number;
   /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
@@ -168,6 +168,8 @@ export type CartValidationResult = {
   requiresShipping?: boolean;
   /** Payment methods this cart may use (no cash on delivery when nothing is handed over). */
   allowedPaymentMethods?: string[];
+  /** Why none of them can pay it (`readNoPaymentMethod`); null when one can. */
+  noPaymentMethod?: unknown;
   /** The cart's discounts, answered when the check sent `discountCodes` (read by `readCartCheckDiscount`). */
   discount?: unknown;
   delivery?: {
@@ -250,9 +252,7 @@ export async function createOrder(
     // order commits synchronously and a resubmit replays it by its key.
     const { response, setCookie } = await runStorefrontContextStep(
       "submit",
-      // The page's presence (the browser's, else the render's): the order's
-      // messages speak its language and link into it.
-      { ...payload, ...cartPresence(payload.presence) },
+      payload,
       {
         cookieHeader: options.cookieHeader,
         headers: options.customerSessionToken ? { "X-Customer-Session": options.customerSessionToken } : {},
@@ -308,12 +308,6 @@ export async function createOrder(
   }
 }
 
-/** The presence a cart check carries: the caller's, else (on the server) the render's. */
-function cartPresence(presence: string | null | undefined): { presence?: string } {
-  const value = presence ?? (import.meta.env.SSR ? getRuntimePresence() : null);
-  return value && isMarketSubfolder(value) ? { presence: value } : {};
-}
-
 /**
  * Checks the buyer's cart as checkout will charge it: the cart (with the
  * delivery selection and codes) goes into the buyer's storefront context,
@@ -329,8 +323,7 @@ export async function validateCartItems(
   try {
     const { response, setCookie } = await runStorefrontContextStep(
       "validate",
-      // A presence page's market prices the cart (server renders know their presence).
-      { items, ...options, ...cartPresence(options.presence) },
+      { items, ...options },
       {
         cookieHeader: buyerHeaders?.get("cookie"),
         headers: {

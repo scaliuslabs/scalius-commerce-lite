@@ -213,6 +213,8 @@ export function salesLinesCtes(options: SalesLineOptions = {}): SQL {
  * - net = gross − disc − returns; total = net + shipping + taxes
  */
 export function orderMetricsCtes(): SQL {
+  const given = sql.raw("((case when so.fx = 0 then so.refunded_order_minor else cast(round(so.refunded_order_minor * so.fxm, 0) as bigint) end) - (coalesce(lo.all_tax, 0) - coalesce(lo.line_tax, 0)))");
+  const charged = sql.raw("(so.shipping_amount_minor - (so.discount_amount_minor - coalesce(lo.all_disc, 0)) - case when so.incl = 1 then so.tax_amount_minor - coalesce(lo.all_tax, 0) else 0 end)");
   return sql`lo as (
     select lv.order_id,
       sum(case when lv.gc = 0 then lv.gross else 0 end) as gross,
@@ -227,14 +229,8 @@ export function orderMetricsCtes(): SQL {
   ),
   om0 as (
     select so.*, (
-      select sum(given.amount) from (
-        select p.amount_minor as amount from order_payments p
-        where p.order_id = so.id and p.payment_type = 'refund' and p.status = 'refunded'
-        union all
-        -- Money a bank withdrew in a dispute and kept: lost revenue, like a refund.
-        select d.counted_minor as amount from payment_disputes d
-        where d.order_id = so.id and d.funds = 'withdrawn'
-      ) as given
+      -- What went back: the total, less what the store holds and is still owed.
+      select o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor from orders o where o.id = so.id
     ) as refunded_order_minor
     from so
   ),
@@ -242,27 +238,22 @@ export function orderMetricsCtes(): SQL {
     select so.*,
       coalesce(lo.gross, 0) as gross,
       coalesce(lo.disc, 0) as disc,
-      -- A return refunded only in part counts the money refunded; money
-      -- refunded with no goods back counts, up to the merchandise.
+      -- Once money went back it decides: off the returned goods' tax, then the merchandise, then the delivery.
       case
-        when so.reversed = 1 or so.refunded_order_minor is null or so.refunded_order_minor <= 0 then coalesce(lo.returns, 0)
-        when (case when so.fx = 0 then so.refunded_order_minor else cast(round(so.refunded_order_minor * so.fxm, 0) as bigint) end) < coalesce(lo.returns, 0)
-          then (case when so.fx = 0 then so.refunded_order_minor else cast(round(so.refunded_order_minor * so.fxm, 0) as bigint) end)
-        when coalesce(lo.returns, 0) <> 0 then lo.returns
-        when (case when so.fx = 0 then so.refunded_order_minor else cast(round(so.refunded_order_minor * so.fxm, 0) as bigint) end)
-            > coalesce(lo.gross, 0) - coalesce(lo.disc, 0)
-          then coalesce(lo.gross, 0) - coalesce(lo.disc, 0)
-        else (case when so.fx = 0 then so.refunded_order_minor else cast(round(so.refunded_order_minor * so.fxm, 0) as bigint) end)
+        when so.reversed = 1 or coalesce(so.refunded_order_minor, 0) <= 0 then coalesce(lo.returns, 0)
+        else max(0, min(${given}, coalesce(lo.gross, 0) - coalesce(lo.disc, 0)))
       end as returns,
       coalesce(lo.net_units, 0) as net_units,
-      case when so.reversed = 1 then 0 else
-        so.shipping_amount_minor
-        - (so.discount_amount_minor - coalesce(lo.all_disc, 0))
-        - case when so.incl = 1 then so.tax_amount_minor - coalesce(lo.all_tax, 0) else 0 end
+      case when so.reversed = 1 then 0
+        when coalesce(so.refunded_order_minor, 0) <= 0 then ${charged}
+        else ${charged} - max(0, min(${charged}, ${given} - (coalesce(lo.gross, 0) - coalesce(lo.disc, 0))))
       end as shipping,
       case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end as shipping_tax,
       coalesce(lo.line_tax, 0)
-        + case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end as taxes
+        + case when so.reversed = 1 then 0 else so.tax_amount_minor - coalesce(lo.all_tax, 0) end
+        -- The money left over once goods and delivery are gone was their tax.
+        - case when so.reversed = 1 or coalesce(so.refunded_order_minor, 0) <= 0 then 0
+          else max(0, min(${given} - max(0, coalesce(lo.gross, 0) - coalesce(lo.disc, 0)) - max(0, ${charged}), coalesce(lo.line_tax, 0) + so.tax_amount_minor - coalesce(lo.all_tax, 0))) end as taxes
     from om0 so
     left join lo on lo.order_id = so.id
   )`;

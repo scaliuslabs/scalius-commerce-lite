@@ -7,6 +7,7 @@ export {
   buildNotificationOutboxInsert,
   buildNotificationOutboxInsertWhen,
   claimNotificationOutboxForProcessing,
+  holdNotificationOutbox,
   createNotificationOutboxInsertValues,
   listDueNotificationOutbox,
   notificationOutboxDueProbes,
@@ -29,13 +30,14 @@ export type {
   RecordNotificationResult,
 } from "./notification-outbox";
 export {
-  buildClearNotificationProviderBlocksStatement,
+  buildClearNotificationProviderBlocksStatements,
   clearNotificationProviderBlocks,
   getNotificationProviderBlock,
   isNotificationProviderBreakerFailure,
   markNotificationProviderBlocked,
   notificationProviderPause,
   resumeNotificationProvider,
+  takeNotificationProviderBlockNotice,
 } from "./notification-provider-health";
 export type {
   NotificationProviderBlock,
@@ -91,11 +93,11 @@ export {
   dispatchWithReceipt,
   emailResultToDeliveryResult,
   maskEmail,
-  recordProviderBlockedDeliveryIfNeeded,
+  pausedDelivery,
   recordSkippedDelivery,
   type OrderNotificationDispatchResult,
 } from "./notifications.service";
-export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, type BuyerMessageScope } from "./store-messages";
+export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, readStoreNameAndLanguage, withRunStoreIdentity, type BuyerMessageScope } from "./store-messages";
 export { describeNotificationProviderBlock } from "./notification-provider-health";
 export {
   getNotificationTemplates,
@@ -117,7 +119,8 @@ export type {
   ConversationNotificationResult,
 } from "./conversation-notifications";
 export { sendAdminPush, sendAdminPushNotice, resolveDashboardLink, type AdminPushSpec } from "./notifications.service";
-export { sendAgentRefreshTokenReusedNotice, sendWebhookDisabledNotice } from "./system-notices";
+export { HELD_NOTIFICATION_MAX_DAYS, heldNotificationVerdict, recordHeldNotificationNotSent, sweepHeldNotifications } from "./held-notifications";
+export { sendAgentRefreshTokenReusedNotice, sendChannelBlockedNotice, sendGoodsNotSentNotice, sendPaymentCallbacksRefusedNotice, sendWebhookDisabledNotice } from "./system-notices";
 export {
   NOTHING_TO_SEND,
   recordNothingToSend,

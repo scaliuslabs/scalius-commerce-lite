@@ -263,7 +263,7 @@ export async function enforceAgentConfirmation(
       binding,
       rows,
       operationIds: [operation.operationId],
-    });
+    }, executionContextOf(c));
   } catch (error) {
     if (error instanceof AgentDispatchError) throw new AppError(error.status, error.code, error.message);
     throw error;

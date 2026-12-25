@@ -15,7 +15,7 @@ import {
   AlertDialogTitle,
 } from "~/components/ui/alert-dialog";
 import { Textarea } from "~/components/ui/textarea";
-import { useCurrency } from "~/hooks/use-currency";
+import { useOrderMoney } from "~/hooks/use-order-currency";
 import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useMessages } from "~/i18n";
@@ -63,7 +63,7 @@ function OrderTimeline({ order }: { order: Order }) {
   const t = useMessages(orderTimelineMessages);
   const o = useMessages(orderMessages);
   const r = useMessages(resourceMessages);
-  const { fmt } = useCurrency();
+  const { fmt } = useOrderMoney(order);
   const hydrated = useHydrated();
   const permissions = useOrderActionPermissions();
   const canComment = permissions.canEditOrders;

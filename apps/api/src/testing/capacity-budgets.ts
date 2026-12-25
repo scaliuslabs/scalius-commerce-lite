@@ -126,6 +126,7 @@
  * 82 -> 83 rows read, the same calls and statements (each change alone stayed within 82).
  * A refund names its amount (2026-12-25), which is checked against the order's price step first: one more call and
  * statement in the full refund cases, as the part refunds always had.
+ * The sales facts keep the money given back beside the rest (0239): one more row written per refund.
  *
  * Recovery contacts (2026-11-23): a new buyer's email code also asks, in the round trip that
  * already asks whether the email is a closed account's, whether a sign-in reset named it
@@ -384,11 +385,31 @@
  * The idle payment pages end in the batch that reads the due cancel commands, not a call of their own:
  * drain-idle-pages 11 -> 10 calls small capacity, 75 -> 74 standard capacity (the same statements).
  *
+ * The hold sweep left the rotation (2026-12-25): a round takes 22 minutes at small capacity, not 23, and each minute has
+ * another job. The drain cases now name the sweep they run beside, so a change of the rotation's length no longer moves them.
+ * The recommendation rotation reads its queue by a key range, not by a scan of `system_kv` (cron-idle mean rows read
+ * 1.6 -> 1.37 small, 2.2 -> 1.67 standard capacity).
+ *
+ * The database's size (2026-12-25): on D1 the retention job's first run of a day asks the size (`SELECT 1`) in place
+ * of deleting, and the statement's one answer row counts as read: rows read 7,030 -> 7,031 cron-idle and 7,630 -> 7,631
+ * drain-idle-pages, standard capacity. Calls and statements stay: the size is saved with the job's position, and each
+ * run makes one of two passes of five statements (pruneOrderHistory).
+ *
+ * The delivery fee left the card query (2026-12-25): home, category and search read it once for all their cards, one row
+ * more, and the card query is five cursors shorter.
+ *
  * Disputes (2026-11-13): a refund reads the order's disputes beside its payment
  * ledger, in the batch that reads the ledger (no new call): the request's read
  * and the settlement's read, +2 statements; a refund of a gift-card purchase
  * also reads them in its clawback settlement, +3. Every payment insert stays
  * free of a scan: the disputes' payment key is indexed.
+ *
+ * Emails in the shop's colour (2026-12-25): the statement that reads the live theme's logo also returns its button
+ * colour, so it answers a row for a store without a logo too. This estimate counts returned rows: a run that sends one
+ * message reads 1 more (small capacity bulk-confirm 48 -> 49 and bulk-confirm-repair 62 -> 63, order-refund-gift-card
+ * 39 -> 40 at both); the theme row itself was read before. A run's later messages share the first one's store
+ * (`withRunStoreIdentity`), so standard capacity bulk-confirm fell (475 -> 418 statements,
+ * 302 -> 265 rows) with bulk-confirm-repair (315 -> 258, 196 -> 159), and an app is told the store without that statement.
  */
 import type { Capacity } from "@scalius/shared/capacity";
 
@@ -410,7 +431,7 @@ export interface Budget {
   meanRowsRead?: number;
 }
 
-export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>> = {
+export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
   small: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
     // whole cart (never one per line) and one run of its own pricing for the offers; no write.
@@ -430,11 +451,14 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "account-summary": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "account-summary-300": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "checkout-3-commit-signed-in": { d1Calls: 14, d1Statements: 64, externalFetches: 0, rowsWritten: 46, rowsRead: 51, fullScans: 13 },
-    "order-refund-signed-in": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
-    "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
+    "order-refund-signed-in": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
+    "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
     // The seeded store publishes its theme (a store's own saved theme): the theme row is read by the
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
-    "page-home-miss": { d1Calls: 11, d1Statements: 25, externalFetches: 0, rowsWritten: 0, rowsRead: 43, fullScans: 11 },
+    // The cards' delivery line, one row for the page, is a statement of its own in the cards' batch (1 more, and
+    // the row it returns, here, with named products, and on the category and search pages; no round trip): inside each card
+    // statement its subqueries took the homepage's over the CTE-expansion bound.
+    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 44, fullScans: 11 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -442,12 +466,12 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     // scans come from the card projection every list runs (EXPLAIN: store_currency, one row, and
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
-    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 29, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 13 },
+    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 13 },
     "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 50, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-category-miss": { d1Calls: 6, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 5 },
+    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-search-miss": { d1Calls: 6, d1Statements: 16, externalFetches: 0, rowsWritten: 0, rowsRead: 633, fullScans: 16 },
+    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 634, fullScans: 16 },
     "page-search-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "checkout-20-quote": { d1Calls: 14, d1Statements: 21, externalFetches: 0, rowsWritten: 2, rowsRead: 52, fullScans: 3 },
     "checkout-20-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 173, rowsRead: 150, fullScans: 13 },
@@ -457,7 +481,7 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 71, rowsRead: 65, fullScans: 13 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
-    "admin-setup-guide": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -466,14 +490,14 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 51, externalFetches: 0, rowsWritten: 974, rowsRead: 506, fullScans: 12 },
     "admin-product-save": { d1Calls: 15, d1Statements: 47, externalFetches: 0, rowsWritten: 30, rowsRead: 266, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 32, externalFetches: 0, rowsWritten: 8, rowsRead: 30, fullScans: 1 },
-    "bulk-confirm": { d1Calls: 9, d1Statements: 75, externalFetches: 0, rowsWritten: 83, rowsRead: 48, fullScans: 0 },
-    "bulk-confirm-repair": { d1Calls: 18, d1Statements: 95, externalFetches: 0, rowsWritten: 86, rowsRead: 62, fullScans: 3 },
-    "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 19, rowsRead: 25, fullScans: 3 },
-    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 20, rowsRead: 39, fullScans: 2 },
+    "bulk-confirm": { d1Calls: 9, d1Statements: 75, externalFetches: 0, rowsWritten: 83, rowsRead: 49, fullScans: 0 },
+    "bulk-confirm-repair": { d1Calls: 18, d1Statements: 95, externalFetches: 0, rowsWritten: 86, rowsRead: 63, fullScans: 3 },
+    "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
+    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
-    "cron-idle": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.6 },
-    "cron-nightly": { d1Calls: 23, d1Statements: 48, externalFetches: 0, rowsWritten: 194, rowsRead: 20422, fullScans: 41 },
-    "drain-busy": { d1Calls: 8, d1Statements: 18, externalFetches: 0, rowsWritten: 13, rowsRead: 629, fullScans: 14 },
+    "cron-idle": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.37 },
+    "cron-nightly": { d1Calls: 23, d1Statements: 48, externalFetches: 0, rowsWritten: 194, rowsRead: 20213, fullScans: 35 },
+    "drain-busy": { d1Calls: 8, d1Statements: 18, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
     "drain-idle-pages": { d1Calls: 10, d1Statements: 12, externalFetches: 0, rowsWritten: 3, rowsRead: 5, fullScans: 0 },
     "order-3-line-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "order-lifecycle": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
@@ -488,16 +512,16 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "order-3-line-commit-subscribers-3": { d1Calls: 27, d1Statements: 80, externalFetches: 2, rowsWritten: 72, rowsRead: 72, fullScans: 13 },
     "order-3-line-commit-subscribers-8": { d1Calls: 25, d1Statements: 79, externalFetches: 2, rowsWritten: 82, rowsRead: 92, fullScans: 13 },
     "order-status-change-subscribers-1": { d1Calls: 24, d1Statements: 44, externalFetches: 1, rowsWritten: 15, rowsRead: 40, fullScans: 1 },
-    "order-refund-subscribers-1": { d1Calls: 36, d1Statements: 63, externalFetches: 2, rowsWritten: 49, rowsRead: 52, fullScans: 3 },
+    "order-refund-subscribers-1": { d1Calls: 36, d1Statements: 63, externalFetches: 2, rowsWritten: 50, rowsRead: 52, fullScans: 3 },
     "order-status-change-subscribers-3": { d1Calls: 27, d1Statements: 49, externalFetches: 2, rowsWritten: 20, rowsRead: 47, fullScans: 1 },
-    "order-refund-subscribers-3": { d1Calls: 35, d1Statements: 62, externalFetches: 2, rowsWritten: 61, rowsRead: 77, fullScans: 3 },
+    "order-refund-subscribers-3": { d1Calls: 35, d1Statements: 62, externalFetches: 2, rowsWritten: 62, rowsRead: 77, fullScans: 3 },
     "order-3-line-commit-app-subscriber": { d1Calls: 24, d1Statements: 77, externalFetches: 0, rowsWritten: 61, rowsRead: 57, fullScans: 13 },
     "order-cancel-stock-subscribers-0": { d1Calls: 22, d1Statements: 53, externalFetches: 0, rowsWritten: 22, rowsRead: 48, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-0": { d1Calls: 26, d1Statements: 61, externalFetches: 0, rowsWritten: 30, rowsRead: 48, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-0": { d1Calls: 26, d1Statements: 61, externalFetches: 0, rowsWritten: 31, rowsRead: 48, fullScans: 5 },
     "order-cancel-stock-subscribers-1": { d1Calls: 34, d1Statements: 72, externalFetches: 2, rowsWritten: 36, rowsRead: 68, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-1": { d1Calls: 38, d1Statements: 80, externalFetches: 2, rowsWritten: 64, rowsRead: 83, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-1": { d1Calls: 38, d1Statements: 80, externalFetches: 2, rowsWritten: 65, rowsRead: 83, fullScans: 5 },
     "order-cancel-stock-subscribers-3": { d1Calls: 33, d1Statements: 70, externalFetches: 2, rowsWritten: 40, rowsRead: 72, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 37, d1Statements: 77, externalFetches: 2, rowsWritten: 78, rowsRead: 104, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 37, d1Statements: 77, externalFetches: 2, rowsWritten: 79, rowsRead: 104, fullScans: 5 },
   },
   standard: {
     // Cart check, 20 lines, one bundled app drawing under each line (2026-11-23): one run of the app for the
@@ -518,11 +542,11 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "account-summary": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "account-summary-300": { d1Calls: 12, d1Statements: 13, externalFetches: 0, rowsWritten: 0, rowsRead: 10, fullScans: 0 },
     "checkout-3-commit-signed-in": { d1Calls: 14, d1Statements: 64, externalFetches: 0, rowsWritten: 46, rowsRead: 51, fullScans: 13 },
-    "order-refund-signed-in": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
-    "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
+    "order-refund-signed-in": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
+    "order-refund-signed-in-300": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 21, rowsRead: 25, fullScans: 3 },
     // The seeded store publishes its theme (a store's own saved theme): the theme row is read by the
     // layout and the homepage, rowsRead 41 -> 43 here and 1 more on the product, category and search pages.
-    "page-home-miss": { d1Calls: 11, d1Statements: 25, externalFetches: 0, rowsWritten: 0, rowsRead: 43, fullScans: 11 },
+    "page-home-miss": { d1Calls: 11, d1Statements: 26, externalFetches: 0, rowsWritten: 0, rowsRead: 44, fullScans: 11 },
     "page-home-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     // The same homepage, its hero naming two products and one that does not exist: the hero's image
     // and the named products' cards, photos and facts (4 statements, no round trip). The ids are a
@@ -530,12 +554,12 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     // scans come from the card projection every list runs (EXPLAIN: store_currency, one row, and
     // inventory_locations, the channel gap by covering index, in the cards statement; attribute_values,
     // the swatches, in the facts statement).
-    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 29, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 13 },
+    "page-home-miss-hero-products": { d1Calls: 11, d1Statements: 30, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 13 },
     "page-product-miss": { d1Calls: 19, d1Statements: 36, externalFetches: 0, rowsWritten: 0, rowsRead: 50, fullScans: 10 },
     "page-product-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-category-miss": { d1Calls: 6, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 52, fullScans: 5 },
+    "page-category-miss": { d1Calls: 6, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 5 },
     "page-category-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
-    "page-search-miss": { d1Calls: 6, d1Statements: 16, externalFetches: 0, rowsWritten: 0, rowsRead: 633, fullScans: 16 },
+    "page-search-miss": { d1Calls: 6, d1Statements: 17, externalFetches: 0, rowsWritten: 0, rowsRead: 634, fullScans: 16 },
     "page-search-hit": { d1Calls: 1, d1Statements: 1, externalFetches: 0, rowsWritten: 0, rowsRead: 1, fullScans: 0 },
     "checkout-20-quote": { d1Calls: 14, d1Statements: 21, externalFetches: 0, rowsWritten: 2, rowsRead: 52, fullScans: 3 },
     "checkout-20-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 173, rowsRead: 150, fullScans: 13 },
@@ -545,7 +569,7 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 71, rowsRead: 65, fullScans: 13 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
-    "admin-setup-guide": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -554,15 +578,15 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 156, externalFetches: 0, rowsWritten: 2606, rowsRead: 810, fullScans: 12 },
     "admin-product-save": { d1Calls: 15, d1Statements: 68, externalFetches: 0, rowsWritten: 30, rowsRead: 294, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 32, externalFetches: 0, rowsWritten: 8, rowsRead: 30, fullScans: 1 },
-    "bulk-confirm": { d1Calls: 87, d1Statements: 475, externalFetches: 0, rowsWritten: 420, rowsRead: 302, fullScans: 0 },
-    "bulk-confirm-repair": { d1Calls: 94, d1Statements: 315, externalFetches: 0, rowsWritten: 183, rowsRead: 196, fullScans: 3 },
-    "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 19, rowsRead: 25, fullScans: 3 },
-    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 20, rowsRead: 39, fullScans: 2 },
+    "bulk-confirm": { d1Calls: 87, d1Statements: 418, externalFetches: 0, rowsWritten: 420, rowsRead: 265, fullScans: 0 },
+    "bulk-confirm-repair": { d1Calls: 94, d1Statements: 258, externalFetches: 0, rowsWritten: 183, rowsRead: 159, fullScans: 3 },
+    "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
+    "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
-    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7038, fullScans: 16, meanRowsWritten: 0, meanRowsRead: 2.2 },
-    "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 21096, fullScans: 41 },
+    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7031, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.67 },
+    "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 20887, fullScans: 35 },
     "drain-busy": { d1Calls: 9, d1Statements: 24, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
-    "drain-idle-pages": { d1Calls: 77, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7638, fullScans: 16 },
+    "drain-idle-pages": { d1Calls: 77, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7631, fullScans: 15 },
     "order-3-line-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "order-lifecycle": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 275, fullScans: 2 },
@@ -576,16 +600,16 @@ export const BUDGETS: Record<Exclude<Capacity, "large">, Record<string, Budget>>
     "order-3-line-commit-subscribers-3": { d1Calls: 41, d1Statements: 103, externalFetches: 6, rowsWritten: 84, rowsRead: 91, fullScans: 13 },
     "order-3-line-commit-subscribers-8": { d1Calls: 71, d1Statements: 153, externalFetches: 16, rowsWritten: 124, rowsRead: 151, fullScans: 13 },
     "order-status-change-subscribers-1": { d1Calls: 24, d1Statements: 44, externalFetches: 1, rowsWritten: 15, rowsRead: 40, fullScans: 1 },
-    "order-refund-subscribers-1": { d1Calls: 53, d1Statements: 92, externalFetches: 6, rowsWritten: 61, rowsRead: 81, fullScans: 3 },
+    "order-refund-subscribers-1": { d1Calls: 53, d1Statements: 92, externalFetches: 6, rowsWritten: 62, rowsRead: 81, fullScans: 3 },
     "order-status-change-subscribers-3": { d1Calls: 30, d1Statements: 54, externalFetches: 3, rowsWritten: 23, rowsRead: 50, fullScans: 1 },
-    "order-refund-subscribers-3": { d1Calls: 89, d1Statements: 152, externalFetches: 18, rowsWritten: 109, rowsRead: 153, fullScans: 3 },
+    "order-refund-subscribers-3": { d1Calls: 89, d1Statements: 152, externalFetches: 18, rowsWritten: 110, rowsRead: 153, fullScans: 3 },
     "order-3-line-commit-app-subscriber": { d1Calls: 24, d1Statements: 77, externalFetches: 0, rowsWritten: 61, rowsRead: 57, fullScans: 13 },
     "order-cancel-stock-subscribers-0": { d1Calls: 22, d1Statements: 53, externalFetches: 0, rowsWritten: 22, rowsRead: 48, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-0": { d1Calls: 26, d1Statements: 61, externalFetches: 0, rowsWritten: 30, rowsRead: 48, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-0": { d1Calls: 26, d1Statements: 61, externalFetches: 0, rowsWritten: 31, rowsRead: 48, fullScans: 5 },
     "order-cancel-stock-subscribers-1": { d1Calls: 34, d1Statements: 72, externalFetches: 2, rowsWritten: 36, rowsRead: 68, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-1": { d1Calls: 59, d1Statements: 116, externalFetches: 7, rowsWritten: 79, rowsRead: 115, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-1": { d1Calls: 59, d1Statements: 116, externalFetches: 7, rowsWritten: 80, rowsRead: 115, fullScans: 5 },
     "order-cancel-stock-subscribers-3": { d1Calls: 47, d1Statements: 93, externalFetches: 6, rowsWritten: 52, rowsRead: 94, fullScans: 6 },
-    "order-full-refund-cancel-subscribers-3": { d1Calls: 101, d1Statements: 186, externalFetches: 21, rowsWritten: 135, rowsRead: 199, fullScans: 5 },
+    "order-full-refund-cancel-subscribers-3": { d1Calls: 101, d1Statements: 186, externalFetches: 21, rowsWritten: 136, rowsRead: 199, fullScans: 5 },
   },
 };
 
@@ -612,10 +636,11 @@ export const BUYER_ORDER_READ_BUDGETS = {
  * The account order reads its lines' delivery messages (2026-11-24, wave 3 k2): one statement,
  * two when the order has one (its lines, for a split kit item's shared message).
  * Both orders read the buyer's reviews as two indexed statements of one batch (2026-12-25): +1 statement, no call.
+ * An app's runs are counted on the rate limiter, not in the database (2026-12-25): 2 calls less a run.
  */
 export const BUYER_ORDER_KIT_APP_READ_BUDGETS = {
-  receiptKitApp: { d1Calls: 27, d1Statements: 30 },
+  receiptKitApp: { d1Calls: 21, d1Statements: 24 },
   receiptKitAppPoll: { d1Calls: 21, d1Statements: 24 },
   receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 24 },
-  accountKitApp: { d1Calls: 21, d1Statements: 29 },
+  accountKitApp: { d1Calls: 17, d1Statements: 25 },
 } as const;

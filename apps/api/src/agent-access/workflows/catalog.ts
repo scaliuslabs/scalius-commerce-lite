@@ -22,6 +22,7 @@ import {
   type AgentWorkflowRequiredFact,
   type AgentWorkflowSurface,
 } from "./types";
+import { isRecord } from "@scalius/shared/record";
 
 const WORKFLOW_ID_PATTERN = /^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)+$/;
 const LOCAL_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
@@ -56,7 +57,6 @@ const MAX_INPUT_MATERIALIZATIONS = 8;
 const MAX_INPUT_MATERIALIZATION_KEYS = 16;
 const PROJECTED_READ_WORKFLOW_MAX_BYTES = new Map<string, number>([
   ["operations.daily-snapshot.v1", 12 * 1024],
-  ["operations.thirty-day-booked-brief.v1", 8 * 1024],
 ]);
 const RUNNABLE_EXPOSURES = new Set(["execute", "continuation"]);
 const WORKFLOW_SURFACES = new Set<AgentWorkflowSurface>([
@@ -112,10 +112,6 @@ function assertJsonPointer(value: string, label: string): void {
 
 function decodePointerSegment(value: string): string {
   return value.replace(/~1/g, "/").replace(/~0/g, "~");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function assertExactKeys(
@@ -1306,7 +1302,7 @@ export function validateAgentWorkflowControls(
     }
     assertExactKeys(
       control.trigger,
-      new Set(["allOf", "anyOf", "noneOf", "ignoreWhenNegated"]),
+      new Set(["allOf", "ignoreWhenNegated"]),
       `Workflow control ${control.id} trigger`,
     );
     if (control.trigger.allOf.length < 1 || control.trigger.allOf.length > 8) {
@@ -1317,44 +1313,6 @@ export function validateAgentWorkflowControls(
         max: 8,
         itemMax: 80,
       });
-    }
-    if (control.trigger.anyOf !== undefined) {
-      if (
-        !Array.isArray(control.trigger.anyOf) ||
-        control.trigger.anyOf.length < 1 ||
-        control.trigger.anyOf.length > 4
-      ) {
-        throw new Error(`Workflow control ${control.id} has invalid trigger anyOf branches.`);
-      }
-      for (const [branchIndex, rawBranch] of control.trigger.anyOf.entries()) {
-        const branchLabel = `Workflow control ${control.id} trigger anyOf[${branchIndex}]`;
-        if (!isRecord(rawBranch)) throw new Error(`${branchLabel} must be an object.`);
-        assertExactKeys(rawBranch, new Set(["allOf"]), branchLabel);
-        const branch = rawBranch as { allOf?: unknown };
-        if (
-          !Array.isArray(branch.allOf) ||
-          branch.allOf.length < 1 ||
-          branch.allOf.length > 4
-        ) {
-          throw new Error(`${branchLabel} has invalid allOf groups.`);
-        }
-        for (const [groupIndex, group] of branch.allOf.entries()) {
-          if (!Array.isArray(group)) {
-            throw new Error(`${branchLabel} allOf[${groupIndex}] must be an array.`);
-          }
-          assertCompactTextList(group as string[], `${branchLabel} allOf[${groupIndex}]`, {
-            max: 8,
-            itemMax: 80,
-          });
-        }
-      }
-    }
-    if (control.trigger.noneOf !== undefined) {
-      assertCompactTextList(
-        control.trigger.noneOf,
-        `Workflow control ${control.id} trigger noneOf`,
-        { max: 8, itemMax: 80 },
-      );
     }
     for (const [label, operationIds] of [
       ["safe", control.safeOperationIds],

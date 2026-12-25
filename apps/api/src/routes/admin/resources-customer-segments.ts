@@ -27,6 +27,7 @@ import {
   getCustomerSegmentsByIds,
   scanSegmentMembers,
   SEGMENT_MEMBER_SCAN_ROWS,
+  editedSegmentDefinition,
   parseSegmentDefinition,
   segmentForeignFieldIds,
   segmentNamesOnlyMerchantFieldsSql,
@@ -37,6 +38,7 @@ import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { keysetOrderBy, readListCursor } from "@scalius/core/utils/keyset";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import {
+  customerSegmentDefinitionAppEditSchema,
   customerSegmentDefinitionAppSchema,
   segmentDefinitionFromApp,
   segmentDefinitionToApp,
@@ -46,8 +48,6 @@ import { encodeListCursorOrNull, type ListCursorShape } from "@scalius/shared/pa
 import { created, ok } from "../../utils/api-response";
 import { AppError, NotFoundError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
@@ -65,6 +65,7 @@ const app = adminRouter();
 
 const CustomerResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.customer, "CustomerResource");
 const CustomerSegmentRules = namedSharedSchema(customerSegmentDefinitionAppSchema, "CustomerSegmentRules");
+const CustomerSegmentRulesEdit = namedSharedSchema(customerSegmentDefinitionAppEditSchema, "CustomerSegmentRulesEdit");
 
 const CustomerSegmentResource = z.object({
   id: z.string(),
@@ -82,9 +83,6 @@ type CustomerSegmentResourceData = z.infer<typeof CustomerSegmentResource>;
 
 const idParam = z.object({ id: z.string().min(1).max(64) });
 const segmentEnvelope = successEnvelope(z.object({ segment: CustomerSegmentResource }));
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 function segmentResource(record: CustomerSegmentRecord, currency: string): CustomerSegmentResourceData {
   return {
     id: record.id,
@@ -173,10 +171,7 @@ app.openapi(createRoute({
   summary: "List saved customer segments, least recently updated first",
   description: "The store's saved segments (at most 200) in (updatedAt, id) order, with their rules. Start a sync with updatedSince and follow nextCursor. An app never sees a segment whose rules name another app's customer field (its get, update and members read not_found).",
   request: { query: z.object(resourcePageQuery) },
-  responses: {
-    200: jsonResponse("A page of segments", successEnvelope(z.object({ segments: z.array(CustomerSegmentResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of segments", successEnvelope(z.object({ segments: z.array(CustomerSegmentResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -191,7 +186,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: customerSegments.id }).from(customerSegments).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(customerSegments).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: async (ids) => (await getCustomerSegmentsByIds(db, ids)).map((record) => segmentResource(record, currency)),
   });
   return ok(c, { segments: page.items, nextCursor: page.nextCursor });
@@ -207,7 +202,7 @@ app.openapi(createRoute({
   summary: "Get a saved customer segment",
   description: "The segment's rules, with the revision to change it at.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The segment", segmentEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The segment", segmentEnvelope) },
 }), async (c) => {
   const db = c.get("db");
   return ok(c, { segment: segmentResource(await visibleSegment(c, c.req.valid("param").id), await storeCurrency(db)) });
@@ -230,7 +225,8 @@ app.openapi(createRoute({
   summary: "Save a customer segment",
   description: "Saves a segment (a store keeps at most 200): a named filter over customers, evaluated live wherever it is used (discounts, price lists, campaigns). Spend is in minor units of the store currency. A name another segment has is refused with 409. An app's rules filter only by the store's own customer fields (`custom` namespace; 403 `forbidden` with reason `custom_field_not_visible` otherwise).",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(segmentBody) },
-  responses: { 201: jsonResponse("The segment", segmentEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The segment", segmentEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -251,25 +247,28 @@ app.openapi(createRoute({
   path: "/customer-segments/{id}",
   tags: ["App API - Customers"],
   summary: "Change a saved customer segment",
-  description: "Changes the fields sent (name, description, the whole rules) under the revision read; a segment changed since is refused with 409 and nothing changes. A segment a live discount or a price list uses changes only with write_discounts or write_products respectively (403 `forbidden` otherwise).",
+  description: "Changes the fields sent (name, description, the whole rules) under the revision read; an end of a range the rules have (`minMinor`, `max`...) is sent too, or null to take it off; a segment changed since is refused with 409 and nothing changes. A segment a live discount or a price list uses changes only with write_discounts or write_products respectively (403 `forbidden` otherwise).",
   request: {
     params: idParam,
     headers: idempotencyKeyHeaderSchema,
     body: jsonBody(segmentBody.partial().extend({
+      definition: CustomerSegmentRulesEdit.optional(),
       expectedRevision: z.number().int().min(1).openapi({ description: "The segment's `revision` you read." }),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The segment", segmentEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The segment", segmentEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
   const id = c.req.valid("param").id;
-  await assertAppMayRetarget(c, await visibleSegment(c, id));
+  const stored = await visibleSegment(c, id);
+  await assertAppMayRetarget(c, stored);
   const record = await updateCustomerSegment(db, id, {
     expectedRevision: body.expectedRevision,
     name: body.name,
     description: body.description,
-    definition: body.definition ? await storedDefinition(c, body.definition) : undefined,
+    definition: body.definition ? await storedDefinition(c, editedSegmentDefinition(segmentDefinitionToApp(stored.definition), body.definition)) : undefined,
   });
   return ok(c, { segment: segmentResource(record, await storeCurrency(db)) });
 });
@@ -298,10 +297,7 @@ app.openapi(createRoute({
         .openapi({ description: "At most this many customers; a page may hold fewer to stay within the response budget." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of members", successEnvelope(z.object({ customers: z.array(CustomerResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of members", successEnvelope(z.object({ customers: z.array(CustomerResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");

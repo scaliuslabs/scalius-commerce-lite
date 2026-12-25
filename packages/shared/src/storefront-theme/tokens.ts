@@ -16,6 +16,7 @@ import {
   storefrontThemeLuminance,
   storefrontThemeHoverSurface,
   storefrontThemeMix,
+  storefrontThemeReadableOn,
   type StorefrontThemeColorKey,
   type StorefrontThemeColors,
   type StorefrontThemeHeaderTone,
@@ -311,7 +312,7 @@ function palette(colors: Omit<Palette, "popover" | "popover-foreground"> & Parti
  * colour, taken toward the ink until it does.
  */
 export function storefrontThemeFocusRing(colors: Pick<StorefrontThemeColors, "primary" | "input" | "background" | "card" | "foreground">): string {
-  return readableOn(colors.primary, [colors.input, colors.background, colors.card], colors.foreground, STOREFRONT_THEME_MIN_FIELD_BORDER_CONTRAST);
+  return storefrontThemeReadableOn(colors.primary, [colors.input, colors.background, colors.card], colors.foreground, STOREFRONT_THEME_MIN_FIELD_BORDER_CONTRAST);
 }
 
 /**
@@ -415,18 +416,9 @@ export const STOREFRONT_THEME_PALETTES = {
 export type StorefrontThemePaletteKey = keyof typeof STOREFRONT_THEME_PALETTES;
 export const STOREFRONT_THEME_PALETTE_KEYS = Object.keys(STOREFRONT_THEME_PALETTES) as StorefrontThemePaletteKey[];
 
-/** `color` moved toward `toward` until it reads (AA, or `min`) on every surface; `toward` itself at worst. */
-function readableOn(color: string, surfaces: readonly string[], toward: string, min = STOREFRONT_THEME_MIN_CONTRAST): string {
-  for (let step = 0; step <= 20; step += 1) {
-    const candidate = storefrontThemeMix(color, toward, step / 20);
-    if (surfaces.every((surface) => storefrontThemeContrast(candidate, surface) >= min)) return candidate;
-  }
-  return toward;
-}
-
 /** A field border that shows (3:1) on every surface, from its tint toward the ink. */
 function fieldBorder(tint: string, surfaces: readonly string[], ink: string): string {
-  return readableOn(tint, surfaces, ink, STOREFRONT_THEME_MIN_FIELD_BORDER_CONTRAST);
+  return storefrontThemeReadableOn(tint, surfaces, ink, STOREFRONT_THEME_MIN_FIELD_BORDER_CONTRAST);
 }
 
 /** `color` moved toward black until its luminance is at most `luminance`. */
@@ -456,20 +448,20 @@ export function storefrontDarkPalette(colors: StorefrontThemeColors): Storefront
   const card = mix(background, paper, 0.05);
   const muted = mix(background, paper, 0.1);
   const neutralAction = storefrontThemeLuminance(colors.primary) < 0.1 && storefrontThemeChroma(colors.primary) <= STOREFRONT_THEME_MAX_MUTED_CHROMA;
-  const lift = (color: string) => readableOn(color, [background, card, muted], "#ffffff");
+  const lift = (color: string) => storefrontThemeReadableOn(color, [background, card, muted], "#ffffff");
   const coloured = neutralAction ? null : lift(colors.primary);
   const accent = mix(background, coloured ?? paper, coloured ? 0.2 : 0.14);
-  const foreground = readableOn(mix(paper, background, 0.06), [background, card, muted, accent], "#ffffff");
+  const foreground = storefrontThemeReadableOn(mix(paper, background, 0.06), [background, card, muted, accent], "#ffffff");
   const primary = coloured ?? foreground;
-  let mutedForeground = readableOn(mix(foreground, background, 0.38), [background, card, muted], foreground);
-  if (storefrontThemeChroma(mutedForeground) > STOREFRONT_THEME_MAX_MUTED_CHROMA) mutedForeground = readableOn("#9c9c9c", [background, card, muted], "#ffffff");
+  let mutedForeground = storefrontThemeReadableOn(mix(foreground, background, 0.38), [background, card, muted], foreground);
+  if (storefrontThemeChroma(mutedForeground) > STOREFRONT_THEME_MAX_MUTED_CHROMA) mutedForeground = storefrontThemeReadableOn("#9c9c9c", [background, card, muted], "#ffffff");
   // An alert draws the error colour on its own 10% tint (`bg-destructive/10`, over a card or a muted panel): it reads there too.
   const panels = [background, card, muted, mix(card, muted, 0.4)];
   const liftError = (color: string) => {
     // The tint is of the colour chosen, so lift until it reads on its own tint.
     let lifted = lift(color);
     for (let round = 0; round < 4; round += 1) {
-      const next = readableOn(color, [...panels, ...panels.map((panel) => mix(panel, lifted, 0.1))], "#ffffff");
+      const next = storefrontThemeReadableOn(color, [...panels, ...panels.map((panel) => mix(panel, lifted, 0.1))], "#ffffff");
       if (next === lifted) break;
       lifted = next;
     }
@@ -695,7 +687,7 @@ export function buildStorefrontColorCss(colors: StorefrontThemeColors, headerTon
     "primary-hover": storefrontThemeHoverSurface([colors.primary], [colors["primary-foreground"]]),
     "primary-soft-hover": storefrontThemeHoverSurface([colors.background, colors.card], [colors.primary]),
     // A link's hover: the action colour toward the page, so it shows, then back toward the ink until it reads 4.5:1.
-    "primary-link-hover": readableOn(storefrontThemeMix(colors.primary, colors.background, 0.25), [colors.background, colors.card], colors.foreground),
+    "primary-link-hover": storefrontThemeReadableOn(storefrontThemeMix(colors.primary, colors.background, 0.25), [colors.background, colors.card], colors.foreground),
   };
 }
 

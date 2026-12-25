@@ -15,13 +15,8 @@ import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { apiData } from "~/lib/api";
 import type { DeliveryProviderRecord } from "~/lib/api-query-options/delivery";
 import type { DeliveryProviderReadiness } from "../delivery-providers/provider-readiness";
-import {
-  appProvidersQuery,
-  areaCountsQuery,
-  couriersQuery,
-  platformQuery,
-  type AppProvider,
-} from "~/lib/api-query-options/settings-screens";
+import { appProvidersQuery, type AppProvider } from "~/lib/api-query-options/app-providers";
+import { areaCountsQuery, couriersQuery, platformQuery } from "~/lib/api-query-options/settings-screens";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { getStoreRegion, useStoreDefaultsVersion } from "~/lib/store-time-zone";
@@ -34,6 +29,7 @@ import { useSaveBar } from "../shared/SaveBar";
 import { AppProviderStatus } from "./AppProviderStatus";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsRow, SettingsCardLoading } from "./SettingsPage";
+import { SwitchedOffServices } from "./SwitchedOffServices";
 import { SettingsCheckbox } from "./SettingsCheckbox";
 import { FieldRow } from "~/components/ui/field";
 import { sameFormValue } from "~/lib/form-values";
@@ -87,9 +83,8 @@ type ShippingCopy = ReturnType<typeof useMessages<keyof typeof shippingMessages.
 function appCourierBlockedReason(t: ShippingCopy, app: AppProvider): string {
   const vars = { app: app.appName };
   if (app.readiness.credentialErrors.length > 0) return t("appCourierUnreadable", vars);
-  if (app.readiness.missingFields.length > 0) {
-    return t("appCourierMissing", { ...vars, fields: app.readiness.missingFields.join(", ") });
-  }
+  // What is missing is listed by its label under the courier's own setup.
+  if (app.readiness.missingFields.length > 0) return t("appCourierMissing", vars);
   return t("appCourierInactive", vars);
 }
 
@@ -190,10 +185,12 @@ function CourierForm({ courier }: { courier: DeliveryProviderRecord | null }) {
           />
         </SettingsField>
       </FieldRow>
+      {courier ? null : <SwitchedOffServices kind="courier" onTurnedOn={(type) => setDraft((current) => ({ ...current, type }))} />}
       <SettingsCheckbox
         id="courier-active"
         label={t("courierOn")}
-        help={blocked ? (app ? appCourierBlockedReason(t, app) : t("appCourierInactive", { app: courierLabel })) : undefined}
+        // With no courier chosen there is nothing to name; the ones to turn on are listed above.
+        help={blocked && draft.type ? (app ? appCourierBlockedReason(t, app) : t("appCourierInactive", { app: courierLabel })) : undefined}
         checked={draft.isActive}
         disabled={!draft.isActive && blocked}
         onCheckedChange={(isActive) => setDraft({ ...draft, isActive })}

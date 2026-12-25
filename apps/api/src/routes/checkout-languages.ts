@@ -29,8 +29,6 @@ import { NotFoundError, ConflictError } from "../utils/api-error";
 
 import { ok, created, noContent } from "../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   noContentResponse,
@@ -44,30 +42,6 @@ const CHECKOUT_LANGUAGE_REVISION_GUARD = "CHECKOUT_LANGUAGE_REVISION_GUARD";
 
 const publicApp = new OpenAPIHono<{ Bindings: Env }>();
 const adminApp = adminRouter();
-
-const checkoutLanguageCreateErrorResponses = {
-  400: errorResponses[400],
-  401: errorResponses[401],
-  403: errorResponses[403],
-  409: conflictResponse,
-  500: errorResponses[500],
-} as const;
-
-const checkoutLanguageUpdateErrorResponses = {
-  400: errorResponses[400],
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-  409: conflictResponse,
-  500: errorResponses[500],
-} as const;
-
-const checkoutLanguageSideEffectErrorResponses = {
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-  500: errorResponses[500],
-} as const;
 
 const checkoutLanguageKeySet = new Set<string>(CHECKOUT_LANGUAGE_KEYS);
 const checkoutLanguageDataSchema = z
@@ -222,10 +196,7 @@ const publicGetActiveRoute = createRoute({
   when: "Use when reading the checkout page's wording.",
   tags: ["Checkout Languages"],
   summary: "Get active checkout language",
-  responses: {
-    200: jsonResponse("Active checkout language", successEnvelope(z.object({ language: publicCheckoutLanguageSchema }))),
-    ...errorResponses,
-  }
+  responses: { 200: jsonResponse("Active checkout language", successEnvelope(z.object({ language: publicCheckoutLanguageSchema }))) },
 });
 
 const adminGetActiveRoute = createRoute({
@@ -348,7 +319,6 @@ const listRoute = createRoute({
   },
   responses: {
     200: jsonResponse("Checkout language list with pagination", successEnvelope(z.object({ languages: z.array(checkoutLanguageSchema).max(10), pagination: z.object({ page: z.number(), limit: z.number(), total: z.number(), totalPages: z.number(), hasNextPage: z.boolean(), hasPrevPage: z.boolean() }) }))),
-    ...errorResponses,
   }
 });
 
@@ -428,10 +398,8 @@ const createRoute2 = createRoute({
   tags: ["Checkout Languages"],
   summary: "Create a new checkout language",
   request: { body: jsonBody(createCheckoutLanguageSchema) },
-  responses: {
-    201: jsonResponse("Created checkout language", successEnvelope(z.object({ language: checkoutLanguageSchema.optional() }))),
-    ...checkoutLanguageCreateErrorResponses,
-  }
+  responses: { 201: jsonResponse("Created checkout language", successEnvelope(z.object({ language: checkoutLanguageSchema.optional() }))) },
+  onlyErrors: [400, 401, 403, 409, 500],
 });
 
 adminApp.openapi(createRoute2, async (c) => {
@@ -514,7 +482,7 @@ const getByIdRoute = createRoute({
       id: z.string().max(64),
     }),
   },
-  responses: { 200: jsonResponse("Checkout language details", successEnvelope(checkoutLanguageSchema)), ...errorResponses }
+  responses: { 200: jsonResponse("Checkout language details", successEnvelope(checkoutLanguageSchema)) }
 });
 
 adminApp.openapi(getByIdRoute, async (c) => {
@@ -548,10 +516,8 @@ const updateRoute = createRoute({
     }),
     body: jsonBody(updateCheckoutLanguageSchema)
   },
-  responses: {
-    200: jsonResponse("Updated checkout language", successEnvelope(z.object({ language: checkoutLanguageSchema.optional() }))),
-    ...checkoutLanguageUpdateErrorResponses,
-  }
+  responses: { 200: jsonResponse("Updated checkout language", successEnvelope(z.object({ language: checkoutLanguageSchema.optional() }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 
 adminApp.openapi(updateRoute, async (c) => {
@@ -664,7 +630,8 @@ const softDeleteRoute = createRoute({
       id: z.string().max(64),
     }),
   },
-  responses: { 200: jsonResponse("Success", successEnvelope(z.object({}))), ...checkoutLanguageSideEffectErrorResponses }
+  responses: { 200: jsonResponse("Success", successEnvelope(z.object({}))) },
+  onlyErrors: [401, 403, 404, 500],
 });
 
 adminApp.openapi(softDeleteRoute, async (c) => {
@@ -694,7 +661,8 @@ const hardDeleteRoute = createRoute({
       id: z.string().max(64),
     }),
   },
-  responses: { 204: noContentResponse, ...checkoutLanguageSideEffectErrorResponses }
+  responses: { 204: noContentResponse },
+  onlyErrors: [401, 403, 404, 500],
 });
 
 adminApp.openapi(hardDeleteRoute, async (c) => {
@@ -723,7 +691,8 @@ const restoreRoute = createRoute({
       id: z.string().max(64),
     }),
   },
-  responses: { 200: jsonResponse("Success", successEnvelope(z.object({}))), ...checkoutLanguageSideEffectErrorResponses }
+  responses: { 200: jsonResponse("Success", successEnvelope(z.object({}))) },
+  onlyErrors: [401, 403, 404, 500],
 });
 
 adminApp.openapi(restoreRoute, async (c) => {

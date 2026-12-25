@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { announceSave, presenceKey } from "~/lib/realtime/store";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
 import { toast } from "~/lib/toast";
 import {
@@ -28,15 +28,16 @@ import type {
   NavigationMenuItemRow,
   NavigationResourceType,
 } from "~/lib/api-query-options/navigation";
-import type { NavigationMenuRecord } from "~/lib/api-query-options/online-store";
+import { navigationMenuQueryOptions, themeWorkspaceQueryOptions, type NavigationMenuRecord } from "~/lib/api-query-options/online-store";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
-import { NavigationResourcePicker } from "./NavigationResourcePicker";
-import { actionErrorText, Field, isWebAddress, normalizeWebAddress, rebaseDraft } from "./shared";
-import { sameFormValue } from "~/lib/form-values";
+import { LANDING_PAGE_OPTION, LandingPageLinks, NavigationResourcePicker } from "./NavigationResourcePicker";
+import { actionErrorText, Field, isWebAddress, normalizeWebAddress } from "./shared";
+import { SaveConflict } from "~/components/admin/shared/SaveBar";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 
 type SystemKey = Extract<NavigationItemDraft["target"], { type: "system" }>["key"];
 const SYSTEM_PAGES: SystemKey[] = ["home", "catalog", "search", "account", "cart", "checkout", "order_lookup"];
@@ -99,17 +100,31 @@ export interface MenuItemTarget {
   parentId?: string;
 }
 
+/** The item as the menu held it at `revision`: a menu's items share its version. */
+interface MenuItemRecord {
+  item: NavigationMenuItemRow | null;
+  revision: number;
+}
+
+const menuItemQuery = (menuId: string, itemId: string, revision: number) => queryOptions({
+  queryKey: [...queryKeys.navigation.menu(menuId), "item", itemId, revision],
+  queryFn: async (): Promise<MenuItemRecord> => ({
+    item: (await apiData(getApiV1AdminNavigationMenusByMenuIdItemsByItemId({ path: { menuId, itemId } }))).item,
+    revision,
+  }),
+});
+
 function ItemForm({
-  menu,
+  menuId,
   target: { itemId, parentId },
-  initial,
+  record,
   onClose,
   onSaved,
   onStateChange,
 }: {
-  menu: NavigationMenuRecord;
+  menuId: string;
   target: MenuItemTarget;
-  initial: NavigationItemDraft;
+  record: MenuItemRecord;
   onClose: () => void;
   onSaved: () => void;
   /** Tells the dialog whether closing would lose edits. */
@@ -117,17 +132,30 @@ function ItemForm({
 }) {
   const t = useMessages(onlineStoreMessages);
   const editing = itemId !== "new";
-  // A refetched item (another tab, a move) is merged under the edits instead of wiping them.
-  const [state, setState] = useState({ saved: initial, draft: initial });
-  let draft = state.draft;
-  if (state.saved !== initial) {
-    draft = rebaseDraft(state.draft, state.saved, initial);
-    setState({ saved: initial, draft });
-  }
-  const setDraft = (update: (current: NavigationItemDraft) => NavigationItemDraft) =>
-    setState((value) => ({ ...value, draft: update(value.draft) }));
-  const dirty = !sameFormValue(draft, initial);
-  const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
+  const { draft, setDraft, entry } = useRecordDraft(record, {
+    toDraft: (from) => from?.item ? draftFromRow(from.item) : EMPTY_DRAFT,
+    revisionOf: (from) => from.revision,
+    latest: async () => {
+      const { revision } = await queryClient.fetchQuery({ ...navigationMenuQueryOptions(menuId), staleTime: 0 });
+      return editing ? queryClient.fetchQuery({ ...menuItemQuery(menuId, itemId, revision), staleTime: 0 }) : { item: null, revision };
+    },
+    send: async ({ target, ...item }, from) => {
+      const body = {
+        ...item,
+        target: target.type === "external_url" ? { ...target, url: normalizeWebAddress(target.url) } : target,
+        expectedRevision: from!.revision,
+      };
+      const saved = await apiData(editing
+        ? patchApiV1AdminNavigationMenusByMenuIdItemsByItemId({ path: { menuId, itemId }, body })
+        : postApiV1AdminNavigationMenusByMenuIdItems({ path: { menuId }, body: { ...body, parentId: parentId ?? null } }));
+      announceSave(presenceKey("menu", menuId), saved.revision);
+    },
+    // A link's kind and its address are one choice.
+    coupled: { target: ["target"] },
+    fields: (path) => ({ label: "menu-item-label", target: "menu-item-link-type" } as Record<string, string>)[path],
+  });
+  const { dirty, saving: busy } = entry;
   useEffect(() => onStateChange({ dirty, busy }), [dirty, busy, onStateChange]);
   const [error, setError] = useState<string>();
   const target = draft.target;
@@ -135,31 +163,23 @@ function ItemForm({
   const [urlLeft, setUrlLeft] = useState(false);
   const urlValid = target.type !== "external_url" || isWebAddress(target.url);
   const valid = Boolean(draft.label.trim()) && urlValid && (target.type !== "resource" || Boolean(target.resourceId));
+  // The live theme's landing pages: a menu is live at once, so a page still in the draft would open nothing.
+  const { data: theme } = useQuery({ ...themeWorkspaceQueryOptions(), enabled: linkType === "page" });
+  const landingPages = useMemo(
+    () => Object.entries(theme?.published.theme.pages.landing ?? {}).map(([slug, page]) => ({ slug, title: page.title })),
+    [theme],
+  );
   const setTarget = (next: NavigationItemDraft["target"]) => setDraft((current) => ({ ...current, target: next }));
 
   const save = async () => {
-    setBusy(true);
     setError(undefined);
-    const body = target.type === "external_url"
-      ? { ...draft, target: { ...target, url: normalizeWebAddress(target.url) } }
-      : draft;
     try {
-      const saved = await apiData(editing
-        ? patchApiV1AdminNavigationMenusByMenuIdItemsByItemId({
-            path: { menuId: menu.id, itemId },
-            body: { ...body, expectedRevision: menu.revision },
-          })
-        : postApiV1AdminNavigationMenusByMenuIdItems({
-            path: { menuId: menu.id },
-            body: { ...body, expectedRevision: menu.revision, parentId: parentId ?? null },
-          }));
-      announceSave(presenceKey("menu", menu.id), saved.revision);
+      await entry.save();
       toast.success(t(editing ? "itemSaved" : "itemAdded"));
       onSaved();
     } catch (failure) {
       // Errors that block the edit stay in the dialog, above the fields.
-      setError(actionErrorText(failure));
-      setBusy(false);
+      setError(failure instanceof SaveConflict ? failure.message : actionErrorText(failure));
     }
   };
 
@@ -196,18 +216,25 @@ function ItemForm({
         />
       </Field>
       {target.type === "resource" ? (
+        <LandingPageLinks.Provider value={landingPages}>
         <NavigationResourcePicker
           key={target.resourceType}
           id="menu-item-resource"
           type={target.resourceType}
           value={target.resourceId}
           fallbackLabel={editing ? draft.label : undefined}
-          onValueChange={({ id: resourceId, name }) => setDraft((current) => ({
-            ...current,
-            ...(current.label.trim() ? {} : { label: name, labelMode: "resource" as const }),
-            target: { ...target, resourceId },
-          }))}
+          onValueChange={({ id: resourceId, name, url }) => setDraft((current) => {
+            // A landing page lives in the theme, not among the store's records: its address is the target.
+            const landing = resourceId.startsWith(LANDING_PAGE_OPTION);
+            return {
+              ...current,
+              ...(current.label.trim() ? {} : { label: name, labelMode: "resource" as const }),
+              ...(landing ? { labelMode: "custom" as const } : {}),
+              target: landing ? { type: "internal_path" as const, path: url } : { ...target, resourceId },
+            };
+          })}
         />
+        </LandingPageLinks.Provider>
       ) : null}
       {target.type === "system" ? (
         <SearchableSelect
@@ -306,12 +333,12 @@ export function MenuItemDialog({
   const itemId = shown?.itemId ?? "new";
   const editing = itemId !== "new";
   const itemQuery = useQuery({
-    queryKey: [...queryKeys.navigation.menu(menu.id), "item", itemId],
-    queryFn: () => apiData(getApiV1AdminNavigationMenusByMenuIdItemsByItemId({ path: { menuId: menu.id, itemId } })),
+    ...menuItemQuery(menu.id, itemId, menu.revision),
     enabled: editing && target !== null,
+    // The menu moved on under the open form: it stays while the item is read again.
+    placeholderData: (previous) => previous?.item?.id === itemId ? previous : undefined,
   });
-  const loaded = itemQuery.data;
-  const initial = useMemo(() => (editing ? (loaded ? draftFromRow(loaded.item) : null) : EMPTY_DRAFT), [editing, loaded]);
+  const record = editing ? itemQuery.data : { item: null, revision: menu.revision };
 
   return (
     <>
@@ -321,12 +348,12 @@ export function MenuItemDialog({
             <DialogTitle>{t(editing ? "editMenuItem" : "addMenuItem")}</DialogTitle>
             <DialogDescription>{t("menuItemHelp")}</DialogDescription>
           </DialogHeader>
-          {shown && initial ? (
+          {shown && record ? (
             <ItemForm
               key={opened}
-              menu={menu}
+              menuId={menu.id}
               target={shown}
-              initial={initial}
+              record={record}
               onClose={requestClose}
               onSaved={onSaved}
               onStateChange={setForm}

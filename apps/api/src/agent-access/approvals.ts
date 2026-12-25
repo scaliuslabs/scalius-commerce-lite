@@ -16,7 +16,7 @@
 // asks at once, meet on one row and get the live request's link instead of a
 // second one, and the owner never approves the same change twice.
 import { sha256Hex } from "@scalius/shared/hash";
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { agentBrowserHandoffs } from "@scalius/database/schema";
@@ -45,6 +45,9 @@ import {
   type SummaryValueType,
 } from "./summary-rows";
 import type { AgentPrincipal } from "./types";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { afterResponse, type BackgroundCaller } from "../background/after-response";
+import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 import { logOpsEvent } from "../utils/ops-log";
 
 /** The REST lane's retry header: `Scalius-Approval: abh_...`. */
@@ -115,6 +118,7 @@ function storedRows(value: unknown): SummaryRow[] {
       text: values && text === values.map(String).join(", ") ? "" : text,
       ...(typeof row.amount === "string" && /^-?\d+(?:\.\d+)?$/.test(row.amount) ? { amount: row.amount } : {}),
       ...(row.kind === "money" && typeof row.before === "string" && /^-?\d+(?:\.\d+)?$/.test(row.before) ? { before: row.before } : {}),
+      ...(row.kind === "setting" && typeof row.before === "string" ? { before: cleanSummaryText(row.before) } : {}),
       ...(row.kind === "money" || (row.kind === "note" && row.amount !== undefined) ? { currency: typeof row.currency === "string" && /^[A-Z]{3}$/.test(row.currency) ? row.currency : null } : {}),
       ...(values ? { values } : {}),
       ...(SUMMARY_VALUE_TYPES.includes(row.type as SummaryValueType) ? { type: row.type } : {}),
@@ -224,12 +228,40 @@ async function approvalIdFor(principal: AgentPrincipal, binding: string): Promis
   return `abh_${digest.slice(0, 20)}`;
 }
 
-/** Asks the grant's owner to approve these gated operations; returns the link for them. */
+/**
+ * Tells the owner's own devices that a change waits, so it does not depend on
+ * an open dashboard or on the agent passing its link on. One push while
+ * anything waits: an agent that asks ten times rings once. It names what the
+ * agent wants in the store's own words, never the agent's, and no record.
+ */
+async function pushToOwner(db: Database, env: Env, principal: AgentPrincipal, approvalId: string, operationIds: readonly string[]): Promise<void> {
+  const waiting = await db.select({ id: agentBrowserHandoffs.id }).from(agentBrowserHandoffs).where(and(
+    eq(agentBrowserHandoffs.ownerUserId, principal.ownerUserId),
+    eq(agentBrowserHandoffs.status, "active"),
+    gt(agentBrowserHandoffs.expiresAt, new Date()),
+    isApproval,
+    ne(agentBrowserHandoffs.id, approvalId),
+  )).limit(1).get();
+  if (waiting) return;
+  const { sendWebPushNotification, webPushSender } = await import("@scalius/core/modules/notifications");
+  const sender = await webPushSender(env);
+  if (!sender) return;
+  const wants = APPROVAL_VOCABULARY_EN.actions[operationIds[0] ?? ""];
+  await sendWebPushNotification(db, sender, { audience: "staff", userIds: [principal.ownerUserId], requiredPermission: PERMISSIONS.AGENT_ACCESS_VIEW }, {
+    title: "An AI assistant is waiting for you",
+    body: `${wants ? `It wants to ${wants}.` : "It wants to make a change."} Open to approve or decline.`,
+    url: approvalUrlFor(env, approvalId),
+    tag: "agent-approval",
+  });
+}
+
+/** Asks the grant's owner to approve these gated operations; returns the link for them. `caller` carries the request's background work. */
 export async function requestAgentApproval(
   db: Database,
   env: Env,
   principal: AgentPrincipal,
   input: { binding: string; rows: readonly SummaryRow[]; operationIds: readonly string[] },
+  caller?: BackgroundCaller,
 ): Promise<AgentApprovalLink & { summary: string; reused?: true }> {
   const approvalId = await approvalIdFor(principal, input.binding);
   const reused = async (live: LiveApproval) => {
@@ -253,6 +285,8 @@ export async function requestAgentApproval(
     requestedAt: now,
   };
   const encryptedAction = await sealPayload(payload, env, approvalId);
+  // Asked only for what the owner can approve: the reasons their page would refuse it for are the agent's to fix.
+  const summary = await reviewableSummary(db, payload.rows);
   const request = {
     grantId: principal.grantId,
     credentialId: principal.credentialId,
@@ -291,11 +325,12 @@ export async function requestAgentApproval(
     throw new AgentDispatchError("approval_conflict", "Nothing ran: this change's approval request changed at the same moment. Repeat the same call.", 409);
   }
   logOpsEvent("info", "agent_access.approval_requested", { approval: approvalTag(approvalId), operations: payload.operationIds.length });
+  await afterResponse(caller, "agent approval push", () => pushToOwner(db, env, principal, approvalId, payload.operationIds));
   return {
     approvalId,
     approvalUrl: approvalUrlFor(env, approvalId),
     expiresAt: request.expiresAt.toISOString(),
-    summary: await approvalSummary(db, payload.rows),
+    summary,
   };
 }
 
@@ -444,6 +479,27 @@ export async function approvalSummary(db: Database, rows: readonly SummaryRow[])
   return summaryText(kept, largestList(kept) > APPROVAL_MAX_RECORDS ? [] : await readTargets(db, kept));
 }
 
+/** The summary of a change about to be asked for, or the refusal of one the owner could never approve. */
+async function reviewableSummary(db: Database, rows: readonly SummaryRow[]): Promise<string> {
+  const targets = await readTargets(db, rows);
+  const reasons = [...incompleteSummaryReasons(rows), ...unnamedRecordReasons(rows, targets)];
+  if (reasons.length > 0) throw new AgentApprovalUnaskableError(reasons, unnamedIds(rows, targets));
+  return summaryText(rows, targets);
+}
+
+/** What a dry run says of the approval its change needs: the summary, and what would stop the request, if anything. */
+export async function approvalPreview(db: Database, rows: readonly SummaryRow[]): Promise<{ summary: string; blocked?: { code: string; message: string } }> {
+  const kept = storedRows(rows);
+  const largest = largestList(kept);
+  try {
+    if (largest > APPROVAL_MAX_RECORDS) throw new AgentApprovalTooLargeError(APPROVAL_MAX_RECORDS);
+    return { summary: await reviewableSummary(db, kept) };
+  } catch (error) {
+    if (!(error instanceof AgentDispatchError)) throw error;
+    return { summary: await approvalSummary(db, rows), blocked: { code: error.code, message: error.message } };
+  }
+}
+
 /** The records as shown, canonically: every field the page reads of each, in order. */
 async function recordsDigest(targets: readonly AgentApprovalTarget[]): Promise<string> {
   return sha256Hex(JSON.stringify(targets.map((target) => [
@@ -476,6 +532,15 @@ export function unnamedRecordReasons(rows: readonly SummaryRow[], targets: reado
     }
   }
   return [...reasons];
+}
+
+/** The inputs whose ids name no record of their kind: `variants.*.imageId pmed_x`, a few of them. */
+function unnamedIds(rows: readonly SummaryRow[], targets: readonly AgentApprovalTarget[]): string[] {
+  return rows.flatMap((row) => row.kind === "target" && row.record !== "part"
+    ? (row.values ?? [])
+      .filter((value) => unnamedRecordReasons([{ ...row, values: [value] }], targets).length > 0)
+      .map((value) => `${row.field} ${String(value)}`)
+    : []).slice(0, 5);
 }
 
 /**
@@ -701,6 +766,19 @@ export async function decideAgentApproval(
 export class AgentApprovalNotReviewableError extends AgentDispatchError {
   constructor(readonly reasons: readonly string[]) {
     super("approval_not_reviewable", "This change cannot be shown in full, so it cannot be approved. Decline it.", 409);
+  }
+}
+
+/** The same change, refused when the agent asks: it is told what to send instead, and the owner is not asked. */
+export class AgentApprovalUnaskableError extends AgentDispatchError {
+  constructor(readonly reasons: readonly string[], unnamed: readonly string[]) {
+    super(
+      "approval_not_reviewable",
+      unnamed.length > 0
+        ? `Nothing ran and nobody was asked: the owner must see each record by name, and these ids name none in this store: ${unnamed.join("; ")}. Read the current ids with the list or get operation, then send the change again.`
+        : `Nothing ran and nobody was asked: the owner could not read this change in full (${reasons.join(", ")}). Send it as the operation's own JSON body, with every amount as a number.`,
+      422,
+    );
   }
 }
 

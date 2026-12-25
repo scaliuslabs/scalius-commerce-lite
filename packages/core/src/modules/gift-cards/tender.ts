@@ -6,7 +6,7 @@
 // Every failure a buyer can cause reads the same ("This gift card can't be
 // used."): unknown, disabled, expired, empty and wrong-currency cards are
 // indistinguishable to an enumerator.
-import { eq, inArray } from "drizzle-orm";
+import { eq, getTableColumns, inArray } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { giftCards } from "@scalius/database/schema";
 import { normalizeGiftCardCode } from "@scalius/shared/gift-card-code";
@@ -16,7 +16,11 @@ import {
     type GiftCardTender,
 } from "@scalius/shared/gift-card-tender";
 import { AppError } from "../../errors";
-import { convertStoreCurrencyMinor, type StoreCurrencyRate } from "@scalius/shared/presentment";
+import { convertStoreCurrencyMinor, type PresentmentMoney, type StoreCurrencyRate } from "@scalius/shared/presentment";
+import { currencyExponent } from "@scalius/shared/currency-policy";
+import { SAME_CURRENCY_FX_RATE } from "@scalius/shared/money-chain";
+import { marketRateOfCurrencySql, storeRateOf } from "../markets";
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { deriveGiftCardKeys, hashGiftCardCode, type GiftCardKeys } from "./crypto";
 import { openGiftCardApplyHandle, sealGiftCardApplyHandle } from "./apply-handle";
 
@@ -49,7 +53,9 @@ export class GiftCardChangedError extends AppError {
     }
 }
 
-type GiftCardRow = typeof giftCards.$inferSelect;
+/** A card with the rate of the market that sells in its currency (`storeRateOf`), read in the card's own statement. */
+type GiftCardRow = typeof giftCards.$inferSelect & { marketRate: string | null };
+const cardWithRate = () => ({ ...getTableColumns(giftCards), marketRate: marketRateOfCurrencySql(qualifiedColumn(giftCards.currencyCode)) });
 
 type GiftCardUsability = "usable" | "disabled" | "expired" | "empty" | "wrong_currency";
 
@@ -57,22 +63,28 @@ export function isGiftCardExpired(card: Pick<GiftCardRow, "expiresAt">, nowSecon
     return card.expiresAt !== null && card.expiresAt <= nowSeconds;
 }
 
+/** The card's currency in the store's rates: the shop's own, else its market's; null when the store has no rate for it. */
+function cardRateOf(card: Pick<GiftCardRow, "currencyCode" | "marketRate">, shopCurrencyCode: string, nowSeconds: number): StoreCurrencyRate | null {
+    return card.currencyCode === shopCurrencyCode
+        ? { code: shopCurrencyCode, decimalPlaces: currencyExponent(shopCurrencyCode), rate: SAME_CURRENCY_FX_RATE }
+        : storeRateOf(card.currencyCode, card.marketRate, nowSeconds);
+}
+
 /**
  * Whether a card can pay right now (mirrors the redeem trigger guard, plus
- * currency and balance). `currencyCode` is the currency, or the currencies,
- * the card may pay in: a store sells in its shop currency and its markets'
- * own currencies, and a card of any of them pays in another at the locked
- * rate (Shopify's rule, MARKETS-DESIGN step 6).
+ * currency and balance): the one rule of the apply step, the quote and the
+ * order. A card pays an order in any currency of the store, converted through
+ * the shop currency (Shopify's rule, MARKETS-DESIGN step 6), so it needs a
+ * rate for its own currency; a card in the order's currency needs none.
  */
-export function giftCardUsability(
-    card: Pick<GiftCardRow, "status" | "expiresAt" | "balanceMinor" | "currencyCode">,
-    currencyCode: string | readonly string[],
+function giftCardUsability(
+    card: GiftCardRow,
+    currency: { shopCurrencyCode: string; orderCurrencyCode?: string },
     nowSeconds = Math.floor(Date.now() / 1000),
 ): GiftCardUsability {
     if (card.status !== "active") return "disabled";
     if (isGiftCardExpired(card, nowSeconds)) return "expired";
-    const accepted = typeof currencyCode === "string" ? [currencyCode] : currencyCode;
-    if (!accepted.includes(card.currencyCode)) return "wrong_currency";
+    if (card.currencyCode !== currency.orderCurrencyCode && !cardRateOf(card, currency.shopCurrencyCode, nowSeconds)) return "wrong_currency";
     if (card.balanceMinor <= 0) return "empty";
     return "usable";
 }
@@ -82,7 +94,7 @@ export async function findGiftCardByCode(db: Database, keys: GiftCardKeys, rawCo
     const code = normalizeGiftCardCode(rawCode);
     if (!code) return null;
     const codeHash = await hashGiftCardCode(keys, code);
-    return await db.select().from(giftCards).where(eq(giftCards.codeHash, codeHash)).get() ?? null;
+    return await db.select(cardWithRate()).from(giftCards).where(eq(giftCards.codeHash, codeHash)).get() ?? null;
 }
 
 export interface AppliedGiftCard {
@@ -102,11 +114,11 @@ export interface AppliedGiftCard {
  */
 export async function applyGiftCardCode(
     db: Database,
-    input: { code: unknown; currencyCode: string | readonly string[]; credentialEncryptionKey: string | null | undefined; masterSecret: string },
+    input: { code: unknown; shopCurrencyCode: string; credentialEncryptionKey: string | null | undefined; masterSecret: string },
 ): Promise<AppliedGiftCard> {
     const keys = await deriveGiftCardKeys(input.credentialEncryptionKey);
     const card = await findGiftCardByCode(db, keys, input.code);
-    if (!card || giftCardUsability(card, input.currencyCode) !== "usable") throw new GiftCardUnusableError();
+    if (!card || giftCardUsability(card, input) !== "usable") throw new GiftCardUnusableError();
     const { handle, expiresAt } = await sealGiftCardApplyHandle(input.masterSecret, card.id);
     return {
         handle,
@@ -147,12 +159,11 @@ export interface ResolvedTenderCard {
     handle: string;
     giftCardId: string;
     last4: string;
-    /** What the card can pay, in the order's currency (its balance converted down at the locked rate). */
+    /** What the card can pay, in the order's currency (another currency's balance converted down to the order's price increment). */
     balanceMinor: number;
     expiresAt: number | null;
-    /** The card's own currency and balance (the ledger's). */
-    cardCurrencyCode: string;
-    cardBalanceMinor: number;
+    /** A card in another currency than the order's: what paying `appliedMinor` of the order debits from it, in its own (converted up, never above its balance). */
+    debit: ((appliedMinor: number) => { currencyCode: string; debitMinor: number }) | null;
 }
 
 export interface GiftCardTenderResolution {
@@ -171,13 +182,8 @@ export async function resolveGiftCardTenderCards(
     input: {
         handles: readonly string[];
         masterSecret: string | null;
-        /** The order's currency. */
-        currencyCode: string;
-        /**
-         * The store currencies a card may be in, with their rates, the order's
-         * among them (MARKETS-DESIGN step 6). Absent: only the order's currency.
-         */
-        rates?: readonly StoreCurrencyRate[];
+        /** The order's currency and its rate. */
+        money: PresentmentMoney;
     },
 ): Promise<GiftCardTenderResolution> {
     if (input.handles.length === 0) return { cards: [], unusableHandles: [] };
@@ -191,26 +197,26 @@ export async function resolveGiftCardTenderCards(
     })));
     const ids = [...new Set(opened.map((entry) => entry.giftCardId).filter((id): id is string => id !== null))];
     const rows = ids.length > 0
-        ? await db.select().from(giftCards).where(inArray(giftCards.id, ids)).all()
+        ? await db.select(cardWithRate()).from(giftCards).where(inArray(giftCards.id, ids)).all()
         : [];
     const byId = new Map(rows.map((row) => [row.id, row]));
     const now = Math.floor(Date.now() / 1000);
-    const orderRate = input.rates?.find((rate) => rate.code === input.currencyCode);
-    const accepted = orderRate ? input.rates!.map((rate) => rate.code) : [input.currencyCode];
+    const { money } = input;
+    const orderRate: StoreCurrencyRate = { code: money.currencyCode, decimalPlaces: money.decimalPlaces, rate: money.rate };
     const cards: ResolvedTenderCard[] = [];
     const unusableHandles: string[] = [];
     const seen = new Set<string>();
     for (const entry of opened) {
         const card = entry.giftCardId ? byId.get(entry.giftCardId) : undefined;
-        if (!card || giftCardUsability(card, accepted, now) !== "usable") {
+        if (!card || giftCardUsability(card, { shopCurrencyCode: money.shopCurrencyCode, orderCurrencyCode: money.currencyCode }, now) !== "usable") {
             unusableHandles.push(entry.handle);
             continue;
         }
-        const cardRate = orderRate ? input.rates!.find((rate) => rate.code === card.currencyCode) : undefined;
-        // Converted down: a card never pays more than its balance is worth.
-        const balanceMinor = cardRate && orderRate && card.currencyCode !== input.currencyCode
-            ? convertStoreCurrencyMinor(card.balanceMinor, cardRate, orderRate, "down")
-            : card.balanceMinor;
+        const cardRate = card.currencyCode === money.currencyCode ? null : cardRateOf(card, money.shopCurrencyCode, now);
+        // Converted down: a card never pays more than its balance is worth, nor
+        // leaves an amount the order's currency is not priced in (cash is whole taka).
+        const worthMinor = cardRate ? convertStoreCurrencyMinor(card.balanceMinor, cardRate, orderRate, "down") : card.balanceMinor;
+        const balanceMinor = cardRate ? worthMinor - worthMinor % money.incrementMinor : worthMinor;
         if (balanceMinor <= 0) {
             unusableHandles.push(entry.handle);
             continue;
@@ -223,8 +229,10 @@ export async function resolveGiftCardTenderCards(
             last4: card.codeLast4,
             balanceMinor,
             expiresAt: card.expiresAt,
-            cardCurrencyCode: card.currencyCode,
-            cardBalanceMinor: card.balanceMinor,
+            debit: cardRate ? (appliedMinor) => ({
+                currencyCode: card.currencyCode,
+                debitMinor: Math.min(card.balanceMinor, convertStoreCurrencyMinor(appliedMinor, orderRate, cardRate, "up")),
+            }) : null,
         });
     }
     return { cards, unusableHandles };
@@ -245,9 +253,7 @@ export async function quoteGiftCardTender(
     input: {
         handles: readonly string[];
         masterSecret: string | null;
-        currencyCode: string;
-        /** The store currencies a card may be in (`resolveGiftCardTenderCards`). */
-        rates?: readonly StoreCurrencyRate[];
+        money: PresentmentMoney;
         totalMinor: number;
         giftCardLineTotalMinor: number;
         depositPlan: boolean;

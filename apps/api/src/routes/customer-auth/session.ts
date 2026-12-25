@@ -14,11 +14,9 @@ import {
 } from "@scalius/core/modules/customers";
 import { CUSTOMER_AUTH_OTP_CHANNELS } from "@scalius/shared/customer-auth-policy";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
@@ -57,9 +55,8 @@ const sendOtpRoute = createRoute({
       message: z.string(),
       resendAfterSeconds: z.number().int(),
     }))),
-    ...errorResponses,
-    503: serviceUnavailableResponse,
   },
+  errors: [503],
 });
 
 app.openapi(sendOtpRoute, async (c) => {
@@ -127,9 +124,8 @@ const verifyOtpRoute = createRoute({
         description: "With needs_account_details: what the latest order placed with the proven contact says, to pre-fill.",
       }),
     }))),
-    ...errorResponses,
-    503: serviceUnavailableResponse,
   },
+  errors: [503],
 });
 
 app.openapi(verifyOtpRoute, async (c) => {
@@ -181,7 +177,6 @@ const getMeRoute = createRoute({
       authenticated: z.boolean(),
       customer: customerAuthProfileSchema.optional(),
     }))),
-    ...errorResponses,
   },
 });
 
@@ -222,7 +217,7 @@ const logoutRoute = createRoute({
   path: "/logout",
   tags: ["Customer Auth"],
   summary: "Logout and clear session",
-  responses: { 200: jsonResponse("Logged out successfully", messageResponse), ...errorResponses },
+  responses: { 200: jsonResponse("Logged out successfully", messageResponse) },
 });
 
 app.openapi(logoutRoute, async (c) => {

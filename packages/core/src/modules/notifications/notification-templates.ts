@@ -4,12 +4,13 @@
 // database), so the dashboard bundle can import it.
 
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
-import { formatDiscountLineLabel } from "@scalius/shared/checkout-language-format";
+import { orderSummaryRows, type OrderDeliveryMode, type OrderSummaryRow, type OrderSummaryRowWords } from "@scalius/shared/order-summary-rows";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { resolveTranslatedField, translationChain, type TranslationRow } from "@scalius/shared/translations";
 import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
 import { formatMoney } from "@scalius/shared/currency";
 import type { CashCollectionPoint } from "@scalius/shared/order-payment-methods";
+import { storefrontThemeContrast, storefrontThemeReadableOn } from "@scalius/shared/storefront-theme/contrast";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
 // The default copy (English and Bangla), which the API Worker ships as a Text module.
 import { NOTIFICATION_DEFAULT_COPY } from "#notification-default-copy";
@@ -302,13 +303,15 @@ export interface EmailStore {
   name: string | null;
   /** The header logo, only when it is an absolute http(s) URL. */
   logoUrl: string | null;
+  /** The live theme's button colour (`#rrggbb`); null without one: the neutral look. */
+  accent: string | null;
 }
 
 export type EmailPayment =
   | { state: "refunded" | "partially_refunded" | "nothing_due" | "paid" | "partially_paid" | "not_completed" }
   | { state: "cod"; due: string | null; partiallyPaid: boolean; at: CashCollectionPoint }
   /** An invoice (net terms): what is left to pay and by when (the date in the store's language). */
-  | { state: "invoice"; due: string | null; dueDate: string; days: number; partiallyPaid: boolean };
+  | { state: "invoice"; due: string | null; dueDate: string; partiallyPaid: boolean };
 
 /** One order's facts for an email, money already formatted in its saved currency. */
 export interface OrderEmailFacts {
@@ -342,17 +345,21 @@ export interface OrderEmailFacts {
      * lines (plain text, bounded). Absent or empty: none.
      */
     addOns?: ReadonlyArray<{ title: string; amount: string; details: readonly string[] }>;
-    /** Each applied discount; `name` null is a discount without a saved promotion. */
-    /** `appId`: a store app's discount (it keeps its own title); the store's own code discounts show their code. */
-    discounts: Array<{ name: string | null; code: string | null; appId?: string | null; amount: string }>;
-    /** What the buyer pays for delivery (null: free) and, when it was waived or discounted, the fee before that. */
-    delivery: { amount: string | null; original: string | null };
+    /**
+     * Delivery, discounts and gift cards, worded: the receipt's rows
+     * (`orderSummaryRows`). `delivery` is null when nothing is delivered.
+     */
+    delivery: (OrderSummaryRow & { details?: readonly string[] }) | null;
+    discounts: readonly OrderSummaryRow[];
     tax: { label: string | null; amount: string; included: boolean } | null;
     total: string;
+    giftCards: readonly OrderSummaryRow[];
+    /** What is left after the gift cards; null when nothing is, or when no card paid. */
+    due: string | null;
   } | null;
   payment: EmailPayment;
-  address: string[];
-  method: string[];
+  /** Who the order is for and where they get it, under its own heading (never a delivery one when nothing is delivered). */
+  recipient: { mode: OrderDeliveryMode; lines: readonly string[] };
   /** Absolute storefront origin, or null when the store address isn't set. */
   origin: string | null;
   /** The buyer's way back to this order: their account, or the public order page for guests. */
@@ -362,12 +369,35 @@ export interface OrderEmailFacts {
 
 const SECTION = "margin:24px 0 8px;font-size:18px;line-height:1.3;";
 const MUTED = "color:#5f6368;";
-const LINK = "color:#174ea6;";
 const RULE = "border-bottom:1px solid #dadce0;";
-const BUTTON = "display:inline-block;padding:12px 20px;background:#202124;color:#ffffff;text-decoration:none;border-radius:4px;";
+const INK = "#202124";
+const PAPER = "#ffffff";
+
+/**
+ * An email's button and link colours: the shop's own button colour, moved
+ * toward black only as far as it must to show on the white page (a button
+ * 3:1, a link 4.5:1), so a pale or white one never disappears. The words on
+ * the button are whichever of white and black reads better.
+ */
+export function emailColors(accent: string | null): { button: string; onButton: string; link: string } {
+  if (!accent || !/^#[0-9a-f]{6}$/i.test(accent)) return { button: INK, onButton: PAPER, link: "#174ea6" };
+  const color = accent.toLowerCase();
+  const button = storefrontThemeReadableOn(color, [PAPER], INK, 3);
+  return {
+    button,
+    onButton: storefrontThemeContrast(PAPER, button) >= storefrontThemeContrast("#000000", button) ? PAPER : "#000000",
+    link: storefrontThemeReadableOn(color, [PAPER], INK),
+  };
+}
+
+/** The one button of every email. */
+export function emailButtonHtml(store: Pick<EmailStore, "accent">, action: { label: string; href: string }): string {
+  const { button, onButton } = emailColors(store.accent);
+  return `<a href="${escapeHtml(action.href)}" style="display:inline-block;padding:12px 20px;background:${button};color:${onButton};text-decoration:none;border-radius:4px;">${escapeHtml(action.label)}</a>`;
+}
 
 /** The branded top of every buyer email: the logo, else the store name. */
-export function storeHeaderHtml(store: EmailStore): string {
+export function storeHeaderHtml(store: Pick<EmailStore, "name" | "logoUrl">): string {
   if (store.logoUrl) {
     return `<p style="margin:0 0 24px;"><img src="${escapeHtml(store.logoUrl)}" alt="${escapeHtml(store.name ?? "")}" height="48" style="display:block;height:48px;width:auto;max-width:200px;border:0;"></p>`;
   }
@@ -375,22 +405,28 @@ export function storeHeaderHtml(store: EmailStore): string {
 }
 
 /** Plain-text web addresses in the message (a courier tracking link) become links. */
-function linkify(escaped: string): string {
-  return escaped.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]]/g, (url) => `<a href="${url}" style="color:#174ea6;">${url}</a>`);
+function linkify(escaped: string, color: string): string {
+  return escaped.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]]/g, (url) => `<a href="${url}" style="color:${color};">${url}</a>`);
 }
 
-function bodyHtml(body: string): string {
+function bodyHtml(body: string, linkColor: string): string {
   return body
     .split(/\n{2,}/)
-    .map((paragraph) => `<p style="margin:0 0 16px;">${linkify(escapeHtml(paragraph)).replace(/\n/g, "<br>")}</p>`)
+    .map((paragraph) => `<p style="margin:0 0 16px;">${linkify(escapeHtml(paragraph), linkColor).replace(/\n/g, "<br>")}</p>`)
     .join("");
+}
+
+/** The receipt's row words in the message's language (`orderSummaryRows`). */
+export function orderSummaryRowWords(language: MessageLanguage): OrderSummaryRowWords {
+  const { discount, delivery, pickup, free, giftCard } = MESSAGE_COPY[language];
+  return { discount, delivery, deliveryWith: (method) => `${delivery} · ${method}`, pickup, free, giftCard };
 }
 
 function paymentLine(language: MessageLanguage, payment: EmailPayment): string {
   const copy = MESSAGE_COPY[language];
   switch (payment.state) {
     case "cod": return copy.cod(payment.due, payment.partiallyPaid, payment.at);
-    case "invoice": return copy.invoice(payment.due, payment.dueDate, payment.days, payment.partiallyPaid);
+    case "invoice": return copy.invoice(payment.due, payment.dueDate, payment.partiallyPaid);
     case "refunded": return copy.refunded;
     case "partially_refunded": return copy.partiallyRefunded;
     case "nothing_due": return copy.nothingDue;
@@ -418,28 +454,29 @@ export function renderOrderEmail(input: {
   const copy = MESSAGE_COPY[language];
   const subject = input.subject.replace(/[\r\n]+/g, " ").trim();
   const { amounts, support } = facts;
+  const { link } = emailColors(facts.store.accent);
 
-  // Each discount by name and code; free or discounted delivery is the delivery
-  // line itself, with the fee it replaced struck through.
-  const summary: Array<{ label: string; value: string; was?: string | null; details?: readonly string[] }> = [];
+  // The receipt's rows in the receipt's order.
+  const summary: Array<{ label: string; value: string; struck?: string | null; codes?: string; details?: readonly string[]; strong?: boolean }> = [];
   if (amounts) {
     summary.push({ label: copy.subtotal, value: amounts.subtotal });
     for (const addOn of amounts.addOns ?? []) {
       summary.push({ label: addOn.title, value: addOn.amount, details: addOn.details.map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean) });
     }
-    for (const discount of amounts.discounts) {
-      summary.push({ label: formatDiscountLineLabel(copy.discount, { title: discount.name, code: discount.code, appId: discount.appId }), value: `−${discount.amount}` });
-    }
-    summary.push({ label: copy.shipping, value: amounts.delivery.amount ?? copy.free, was: amounts.delivery.original });
+    if (amounts.delivery) summary.push(amounts.delivery);
+    summary.push(...amounts.discounts);
     if (amounts.tax) {
       summary.push({
         label: `${amounts.tax.label || copy.tax}${amounts.tax.included ? ` (${copy.taxIncluded})` : ""}`,
         value: amounts.tax.amount,
       });
     }
-    summary.push({ label: copy.total, value: amounts.total });
+    summary.push({ label: copy.total, value: amounts.total, strong: true }, ...amounts.giftCards);
+    if (amounts.due) summary.push({ label: copy.amountDue, value: amounts.due });
   }
   const payment = paymentLine(language, facts.payment);
+  const { mode, lines: recipientLines } = facts.recipient;
+  const recipientHeading = mode === "ship" ? copy.deliveryAddress : mode === "pickup" ? copy.pickup : copy.contact;
   const lines = facts.items.map((item) => ({
     name: item.name || copy.itemUnavailable,
     variant: item.variant,
@@ -460,11 +497,10 @@ export function renderOrderEmail(input: {
     cta ? `${cta.label}: ${cta.href}` : "",
     lines.length || summary.length ? copy.orderSummary : "",
     ...lines.map((item) => `${item.name}${item.variant ? ` (${item.variant})` : ""}${item.properties.map((line) => `\n${line}`).join("")}\n${item.quantity}${item.subtotal ? ` — ${item.subtotal}` : ""}`),
-    summary.map(({ label, value, was, details }) => `${label}: ${value}${was ? ` ${copy.was(was)}` : ""}${(details ?? []).map((line) => `\n  ${line}`).join("")}`).join("\n"),
+    summary.map(({ label, value, struck, codes, details }) => `${label}: ${value}${struck ? ` ${copy.was(struck)}` : ""}${codes ? ` (${codes})` : ""}${(details ?? []).map((line) => `\n  ${line}`).join("")}`).join("\n"),
     amounts ? "" : copy.amountsUnavailable,
     `${copy.payment}: ${payment}`,
-    facts.address.length ? `${copy.deliveryAddress}\n${facts.address.join("\n")}` : "",
-    facts.method.length ? `${copy.deliveryMethod}\n${facts.method.join("\n")}` : "",
+    recipientLines.length ? `${recipientHeading}\n${recipientLines.join("\n")}` : "",
     ...(facts.appAnswers ?? []).map((group) => `${group.appName}\n${group.lines.join("\n")}`),
     origin ? `${copy.visitStore}: ${origin}/` : "",
     support.length ? `${copy.needHelp}\n${support.map((contact) => contact.label).join("\n")}` : "",
@@ -475,21 +511,21 @@ export function renderOrderEmail(input: {
 <div role="main" style="max-width:560px;margin:0 auto;padding:24px 20px;overflow-wrap:anywhere;background:#ffffff;color:#202124;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;">
 ${storeHeaderHtml(facts.store)}
 <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;">${escapeHtml(subject)}</h1>
-<div style="margin:0 0 8px;">${bodyHtml(body)}</div>
-${cta ? `<p style="margin:0 0 12px;"><a href="${escapeHtml(cta.href)}" style="${BUTTON}">${escapeHtml(cta.label)}</a></p>` : ""}${origin ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(`${origin}/`)}" style="${LINK}">${escapeHtml(copy.visitStore)}</a></p>` : ""}
+<div style="margin:0 0 8px;">${bodyHtml(body, link)}</div>
+${cta ? `<p style="margin:0 0 12px;">${emailButtonHtml(facts.store, cta)}</p>` : ""}${origin ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(`${origin}/`)}" style="color:${link};">${escapeHtml(copy.visitStore)}</a></p>` : ""}
 <h2 style="${SECTION}">${escapeHtml(copy.orderSummary)}</h2>
 ${lines.length ? `<table style="width:100%;border-collapse:collapse;table-layout:fixed;"><thead><tr><th scope="col" style="text-align:left;padding:0 8px 8px 0;${RULE}">${escapeHtml(copy.items)}</th><th scope="col" style="width:34%;text-align:right;padding:0 0 8px;${RULE}">${amounts ? escapeHtml(copy.subtotal) : ""}</th></tr></thead><tbody>${lines.map((item) => `<tr><td style="padding:12px 8px 12px 0;vertical-align:top;${RULE}"><strong>${escapeHtml(item.name)}</strong>${item.variant ? `<div style="${MUTED}">${escapeHtml(item.variant)}</div>` : ""}${item.properties.map((line) => `<div style="font-size:14px;${MUTED}">${escapeHtml(line)}</div>`).join("")}<div style="font-size:14px;${MUTED}">${escapeHtml(item.quantity)}</div></td><td style="padding:12px 0;vertical-align:top;text-align:right;${RULE}">${escapeHtml(item.subtotal)}</td></tr>`).join("")}</tbody></table>` : ""}
-${summary.length ? `<table aria-label="${escapeHtml(copy.orderSummary)}" style="width:100%;border-collapse:collapse;margin:16px 0;">${summary.map(({ label, value, was, details }, index) => {
-    const weight = index === summary.length - 1 ? "700" : "400";
-    const before = was ? `<s style="${MUTED}">${escapeHtml(was)}</s> ` : "";
+${summary.length ? `<table aria-label="${escapeHtml(copy.orderSummary)}" style="width:100%;border-collapse:collapse;margin:16px 0;">${summary.map(({ label, value, struck, codes, details, strong }) => {
+    const weight = strong ? "700" : "400";
+    const before = struck ? `<s style="${MUTED}">${escapeHtml(struck)}</s> ` : "";
+    const after = codes ? ` <span style="${MUTED}">(${escapeHtml(codes)})</span>` : "";
     const detailLines = (details ?? []).map((line) => `<div style="font-size:14px;font-weight:400;${MUTED}">${escapeHtml(line)}</div>`).join("");
-    return `<tr><th scope="row" style="padding:4px 12px 4px 0;text-align:left;vertical-align:top;font-weight:${weight};">${escapeHtml(label)}${detailLines}</th><td style="padding:4px 0;text-align:right;vertical-align:top;font-weight:${weight};">${before}${escapeHtml(value)}</td></tr>`;
+    return `<tr><th scope="row" style="padding:4px 12px 4px 0;text-align:left;vertical-align:top;font-weight:${weight};">${escapeHtml(label)}${detailLines}</th><td style="padding:4px 0;text-align:right;vertical-align:top;font-weight:${weight};">${before}${escapeHtml(value)}${after}</td></tr>`;
   }).join("")}</table>` : `<p style="${MUTED}">${escapeHtml(copy.amountsUnavailable)}</p>`}
 <p style="margin:16px 0 0;"><strong>${escapeHtml(copy.payment)}:</strong> ${escapeHtml(payment)}</p>
-${facts.address.length ? `<h2 style="${SECTION}">${escapeHtml(copy.deliveryAddress)}</h2><p style="margin:0;">${facts.address.map((line) => escapeHtml(line)).join("<br>")}</p>` : ""}
-${facts.method.length ? `<h2 style="${SECTION}">${escapeHtml(copy.deliveryMethod)}</h2><p style="margin:0;">${escapeHtml(facts.method[0]!)}${facts.method[1] ? `<br><span style="${MUTED}">${escapeHtml(facts.method[1])}</span>` : ""}</p>` : ""}
+${recipientLines.length ? `<h2 style="${SECTION}">${escapeHtml(recipientHeading)}</h2><p style="margin:0;">${recipientLines.map((line) => escapeHtml(line)).join("<br>")}</p>` : ""}
 ${(facts.appAnswers ?? []).map((group) => `<h2 style="${SECTION}">${escapeHtml(group.appName)}</h2><p style="margin:0;">${group.lines.map((line) => escapeHtml(line)).join("<br>")}</p>`).join("")}
-${support.length ? `<div style="margin-top:24px;border-top:1px solid #dadce0;padding-top:16px;"><p style="margin:0 0 8px;">${escapeHtml(copy.needHelp)}</p>${support.map((contact) => `<p style="margin:4px 0;"><a href="${escapeHtml(contact.href)}" style="${LINK}">${escapeHtml(contact.label)}</a></p>`).join("")}</div>` : ""}
+${support.length ? `<div style="margin-top:24px;border-top:1px solid #dadce0;padding-top:16px;"><p style="margin:0 0 8px;">${escapeHtml(copy.needHelp)}</p>${support.map((contact) => `<p style="margin:4px 0;"><a href="${escapeHtml(contact.href)}" style="color:${link};">${escapeHtml(contact.label)}</a></p>`).join("")}</div>` : ""}
 </div></body></html>`;
   return { subject, html, text };
 }
@@ -521,8 +557,8 @@ export function renderMessageEmail(input: {
 <div role="main" style="max-width:560px;margin:0 auto;padding:24px 20px;overflow-wrap:anywhere;background:#ffffff;color:#202124;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;">
 ${storeHeaderHtml(input.store)}
 <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3;">${escapeHtml(subject)}</h1>
-<div style="margin:0 0 8px;">${bodyHtml(input.body)}</div>
-${action ? `<p style="margin:0 0 12px;"><a href="${escapeHtml(action.href)}" style="${BUTTON}">${escapeHtml(action.label)}</a></p>` : ""}
+<div style="margin:0 0 8px;">${bodyHtml(input.body, emailColors(input.store.accent).link)}</div>
+${action ? `<p style="margin:0 0 12px;">${emailButtonHtml(input.store, action)}</p>` : ""}
 </div></body></html>`;
   return { subject, html, text };
 }
@@ -595,14 +631,16 @@ export function sampleOrderEmail(options: {
       items: [{ name: "Cotton panjabi", variant: "L", quantity: 1, unitPrice: money(1350), subtotal: money(1350) }],
       amounts: {
         subtotal: money(1350),
-        discounts: [{ name: "Eid sale", code: "EID10", amount: money(100) }],
-        delivery: { amount: null, original: money(60) },
+        ...orderSummaryRows({
+          mode: "ship", methodName: "Inside Dhaka", shippingMinor: 0, methodFeeMinor: 60, discountMinor: 100,
+          discounts: [{ title: "Eid sale", code: "EID10", amountMinor: 100, shippingAmountMinor: 0 }], giftCards: [],
+        }, orderSummaryRowWords(options.language), money),
         tax: null,
         total: money(1250),
+        due: null,
       },
       payment: { state: "cod", due: money(1250), partiallyPaid: false, at: "delivery" },
-      address: ["Rahim Uddin", "01712-345678", "House 12, Road 5", "Dhanmondi, Dhaka"],
-      method: ["Inside Dhaka"],
+      recipient: { mode: "ship", lines: ["Rahim Uddin", "01712-345678", "House 12, Road 5", "Dhanmondi, Dhaka"] },
       origin,
       orderLink: origin ? { kind: "track", href: `${origin}/track-order?order=1001` } : null,
       support: [],

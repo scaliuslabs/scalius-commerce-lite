@@ -3,6 +3,9 @@ import { defaultPriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { percentOfMinor } from "@scalius/shared/money";
 import { allocateCappedMinor } from "@scalius/shared/money-allocation";
 import { minorMoney } from "@scalius/shared/money-field";
+import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
+
+export { PROMOTION_BUY_LIMIT_FIELDS, PROMOTION_LIMIT_FIELDS } from "@scalius/shared/promotion-limits";
 
 export const PROMOTION_EVALUATOR_VERSION = 3;
 
@@ -45,7 +48,7 @@ const cartLineSchema = z.object({
     productId: z.string().trim().min(1).max(160),
     variantId: z.string().trim().min(1).max(160),
     unitPriceMinor: minorAmountSchema,
-    quantity: z.number().int().min(1).max(10_000),
+    quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
     /** Active collections containing the product, resolved by the caller. */
     collectionIds: scopeIdsSchema.default([]),
     /**

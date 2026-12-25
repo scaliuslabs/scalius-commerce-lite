@@ -6,6 +6,7 @@
 import { heroImageCandidate, type StorefrontHeroLayout } from "@/lib/homepage-hero";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
+import type { StorefrontBannerLook } from "@scalius/shared/storefront-theme";
 import HeroCopy from "./HeroCopy.astro";
 import {
   HERO_SLIDE_DEFAULT_FOCAL_POINT,
@@ -35,6 +36,8 @@ interface Props {
   rounded?: boolean;
   /** The words sit on a band over the photo, or (wide editorial) on a panel beside it. */
   overlay?: "band" | "editorial";
+  /** Where the words stand and their colours. */
+  look?: StorefrontBannerLook | undefined;
 }
 
 const {
@@ -48,6 +51,7 @@ const {
   frameHeight,
   rounded = true,
   overlay = "band",
+  look,
 } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
@@ -90,7 +94,7 @@ if (images.length === 0) return;
           // as the LCP preload in pages/index.astro, so the browser picks one
           // candidate for both. The <source> media keeps the other viewport's
           // banner (display:none) from downloading at all.
-          const candidate = heroImageCandidate(image.url, type, layout);
+          const candidate = heroImageCandidate(image, type, layout, look);
           const source = candidate.srcset ?? candidate.src;
           return (
             <div
@@ -128,7 +132,7 @@ if (images.length === 0) return;
                     decoding={index === 0 && priority ? "sync" : "async"}
                   />
                 </picture>
-                <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={image.price} tone={overlay} />
+                <HeroCopy heading={headline} text={supportingText} buttonLabel={buttonLabel} price={image.price} tone={overlay} look={look} pager={images.length > 1} />
               </SlideFrame>
             </div>
           );
@@ -211,6 +215,8 @@ if (images.length === 0) return;
 </div>
 
 <script>
+  import { createSwipe } from "@/lib/swipe";
+
   // Encapsulate script in an IIFE to avoid polluting the global scope
   (() => {
     class CarouselController {
@@ -231,8 +237,7 @@ if (images.length === 0) return;
       hasFocus: boolean = false;
       isPaused: boolean = false;
       pauseButton: HTMLButtonElement | null = null;
-      touchStartX: number = 0;
-      touchEndX: number = 0;
+      swipe = createSwipe();
       isSwiping: boolean = false;
       isTransitioning: boolean = false; // Flag to prevent rapid transitions
       transitionDuration: number = 500; // Match this with CSS transition duration
@@ -336,7 +341,7 @@ if (images.length === 0) return;
           (e) => {
             if (this.isTransitioning) return;
 
-            this.touchStartX = e.changedTouches[0].screenX;
+            this.swipe.start(e.changedTouches[0].screenX);
             this.isSwiping = true;
 
             // Pause auto-rotation during swipe
@@ -349,7 +354,7 @@ if (images.length === 0) return;
           "touchmove",
           (e) => {
             if (!this.isSwiping) return;
-            this.touchEndX = e.changedTouches[0].screenX;
+            this.swipe.move(e.changedTouches[0].screenX);
           },
           { passive: true },
         );
@@ -359,16 +364,10 @@ if (images.length === 0) return;
           () => {
             if (!this.isSwiping || this.isTransitioning) return;
 
-            const swipeDistance = this.touchEndX - this.touchStartX;
-            const threshold = 50; // Minimum swipe distance
-
-            if (Math.abs(swipeDistance) > threshold) this.stopForGood();
-            if (swipeDistance > threshold) {
-              // Swipe right - go to previous slide
-              void this.goToPrevSlide();
-            } else if (swipeDistance < -threshold) {
-              // Swipe left - go to next slide
-              void this.goToNextSlide();
+            const turn = this.swipe.turn();
+            if (turn !== 0) {
+              this.stopForGood();
+              void (turn < 0 ? this.goToPrevSlide() : this.goToNextSlide());
             }
 
             this.isSwiping = false;

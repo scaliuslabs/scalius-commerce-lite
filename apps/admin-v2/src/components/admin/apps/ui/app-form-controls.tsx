@@ -10,8 +10,6 @@ import { cn } from "@scalius/shared/utils";
 import type { PluginUiInput, PluginUiPickerResource } from "@scalius/shared/plugins/ui";
 import type { PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { formatNumber } from "@scalius/shared/locale-format";
-import { moneyLocale } from "@scalius/shared/money-format";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
@@ -19,7 +17,7 @@ import { Input } from "~/components/ui/input";
 import { NumberInput, parseLocaleNumber } from "~/components/ui/number-input";
 import { SEARCH_MIN_OPTIONS, SearchableSelect, type SearchableSelectOption } from "~/components/ui/searchable-select";
 import { usePermissions } from "~/contexts/PermissionContext";
-import { useLocale, useMessages } from "~/i18n";
+import { formatNumber, useMessages } from "~/i18n";
 import { appUiMessages } from "~/i18n/app-ui";
 import { categoryOptions, PICKER_LOADERS, PICKER_PERMISSION, pickerNames } from "./app-resource-search";
 import { amountFromMinor, minorFromAmount, useAppMoney } from "./app-money";
@@ -130,8 +128,8 @@ function decimalsOf(amount: number): number {
 
 /**
  * Money in minor units, typed as the currency's amount: its symbol inside
- * the field, written as app blocks write money (app-money.ts), and read back
- * exactly. What staff typed is never rewritten: an amount with more decimals
+ * the field, written with the store's separators as every money field, so it
+ * reads back exactly. What staff typed is never rewritten: an amount with more decimals
  * than the currency has, or a fraction where amounts are whole, stays as
  * typed and says how many decimals it takes (`report`); the form sends
  * nothing until it is fixed. (`MoneyInput` rounds a settled amount to the
@@ -140,7 +138,6 @@ function decimalsOf(amount: number): number {
 export function MoneyFieldControl({ node, value, set, field, report }: ControlProps<"money-field"> & { report: (message: string | null) => void }) {
   const t = useMessages(appUiMessages);
   const money = useAppMoney();
-  const locale = useLocale();
   const ref = useRef<HTMLInputElement>(null);
   const currency = (node.currency ?? money.storeCurrency).toUpperCase();
   const digits = getDecimalPlaces(currency);
@@ -165,7 +162,7 @@ export function MoneyFieldControl({ node, value, set, field, report }: ControlPr
       value={typed}
       prefix={money.symbol(currency)}
       wholeUnitsMessage={whole ? wholeMessage : undefined}
-      display={(amount) => formatNumber(amount, moneyLocale(currency, locale), { minimumFractionDigits: places, maximumFractionDigits: Math.max(places, decimalsOf(amount)) })}
+      display={(amount) => formatNumber(amount, { minimumFractionDigits: places, maximumFractionDigits: Math.max(places, decimalsOf(amount)) })}
       onRefusal={(reason) => report(reason ?? decimalsMessage())}
       onValueChange={(next) => {
         setTyped(next);

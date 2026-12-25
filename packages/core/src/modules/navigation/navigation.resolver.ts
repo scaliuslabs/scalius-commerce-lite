@@ -1,6 +1,6 @@
 import { categories, collections, pages, products } from "@scalius/database/schema";
 import { chunkForD1, type Database, safeBatch } from "@scalius/database/client";
-import { inArray } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import {
     getNavigationItemLabel,
     parseNavigationQuery,
@@ -11,9 +11,9 @@ import {
     type ResolvedNavigationItem,
 } from "@scalius/shared/navigation-target";
 import { parseNavigationHref } from "@scalius/shared/navigation-href";
-import { normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
-import { contentEntryPath } from "../pages";
+import { contentEntryPath, normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
 import { deps } from "../../cache-deps";
+import { publicProductHasBuyerResolvableSku } from "../products";
 import { translateRows, translationColumns, type TranslationScope } from "../translations";
 
 export const NAVIGATION_RESOURCE_READ_CHUNK_SIZE = 90;
@@ -186,6 +186,8 @@ function productReader(db: Database, ids: string[], translation: TranslationScop
         slug: products.slug,
         canonicalPath: products.canonicalPath,
         isActive: products.isActive,
+        // Active is not public: without a SKU a buyer can choose its page answers 404.
+        hasPage: sql<number>`${publicProductHasBuyerResolvableSku()}`,
         deletedAt: products.deletedAt,
         ...translationColumns(translation, "product", products.id),
     }).from(products).where(inArray(products.id, ids));
@@ -199,7 +201,7 @@ function productReader(db: Database, ids: string[], translation: TranslationScop
                 ?? `/products/${row.slug}`,
             readiness: row.deletedAt
                 ? "resource_trashed"
-                : row.isActive
+                : row.isActive && row.hasPage
                     ? "ready"
                     : "resource_draft_or_internal",
         })),

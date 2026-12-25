@@ -20,6 +20,8 @@ export interface BuyerInputDraft {
   help: string;
   /** Character limit for text inputs; null uses the most the type allows. */
   maxLength: number | null;
+  /** A one-line text that takes numbers and nothing else (a player ID). */
+  digits: boolean;
   /** Surcharge for a filled text input or a ticked box (major units); null is none. */
   price: number | null;
   /** Choices of a select, each with its own surcharge. */
@@ -41,6 +43,7 @@ export interface CustomizationSchemaView {
     required: boolean;
     help: string | null;
     maxLength: number | null;
+    digits?: boolean;
     price: number;
     priceMinor?: number;
     options: Array<{ value: string; label: string; price: number; priceMinor?: number }>;
@@ -62,6 +65,7 @@ export function draftsFromView(view: CustomizationSchemaView | null | undefined)
     required: field.required,
     help: field.help ?? "",
     maxLength: field.type === "text" || field.type === "textarea" ? field.maxLength : null,
+    digits: field.type === "text" && field.digits === true,
     price: field.type === "select" || !field.price ? null : field.price,
     options: field.options.map((option) => ({ value: option.value, label: option.label, price: option.price || null })),
   }));
@@ -78,6 +82,7 @@ export function viewFromDrafts(drafts: readonly BuyerInputDraft[]): Customizatio
       required: draft.required,
       help: draft.help.trim() || null,
       maxLength: draft.type === "text" || draft.type === "textarea" ? draft.maxLength ?? maxLengthLimit(draft.type) : null,
+      ...(draft.type === "text" && draft.digits ? { digits: true } : {}),
       price: draft.type === "select" ? 0 : draft.price ?? 0,
       options: draft.type === "select" ? draft.options.map((option) => ({ value: option.value, label: option.label, price: option.price ?? 0 })) : [],
     })),
@@ -99,7 +104,7 @@ export function customizationInput(drafts: readonly BuyerInputDraft[]): Customiz
         return { ...base, options: draft.options.map((option) => ({ value: option.value, label: option.label.trim(), price: option.price ?? 0 })) };
       }
       if (draft.type === "checkbox") return { ...base, price: draft.price ?? 0 };
-      return { ...base, maxLength: draft.maxLength ?? maxLengthLimit(draft.type), price: draft.price ?? 0 };
+      return { ...base, maxLength: draft.maxLength ?? maxLengthLimit(draft.type), ...(draft.type === "text" ? { digits: draft.digits } : {}), price: draft.price ?? 0 };
     }),
   };
 }
@@ -116,7 +121,7 @@ export function schemaFromDrafts(drafts: readonly BuyerInputDraft[], minorFactor
         return { ...base, type: "select", options: draft.options.map((option) => ({ value: option.value, label: option.label, priceMinor: minor(option.price) })) };
       }
       if (draft.type === "checkbox") return { ...base, type: "checkbox", priceMinor: minor(draft.price) };
-      return { ...base, type: draft.type, maxLength: draft.maxLength ?? maxLengthLimit(draft.type), priceMinor: minor(draft.price) };
+      return { ...base, type: draft.type, maxLength: draft.maxLength ?? maxLengthLimit(draft.type), ...(draft.type === "text" && draft.digits ? { digits: true as const } : {}), priceMinor: minor(draft.price) };
     }),
   };
 }
@@ -170,5 +175,5 @@ export function moveBuyerInput<T>(list: readonly T[], index: number, direction: 
 
 /** A new input's starting values. */
 export function emptyBuyerInput(): BuyerInputDraft {
-  return { key: "", label: "", type: "text", required: false, help: "", maxLength: null, price: null, options: [] };
+  return { key: "", label: "", type: "text", required: false, help: "", maxLength: null, digits: false, price: null, options: [] };
 }

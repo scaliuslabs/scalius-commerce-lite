@@ -7,7 +7,7 @@ import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { discountedPriceMinor, fromMinor, toMinor } from "@scalius/shared/money";
 import { addOnFoldLabel, addOnTotals, lineAddOnsOf, type AddOnFolding } from "@scalius/shared/add-on-folding";
 import type { AddOnTotals } from "@scalius/shared/add-on-totals";
-import { isLineAmountInRange } from "@scalius/shared/order-limits";
+import { isLineAmountInRange, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { lineAdjustmentProperty, mapCustomizationPrices, NO_PROPERTIES_HASH } from "@scalius/shared/line-properties";
 import { isForeignPresentment, shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
@@ -16,7 +16,6 @@ import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import {
     isFulfillmentKind,
     allowsCashOnDelivery,
-    paymentMethodFits,
     resolveLineFulfillmentType,
     type FulfillmentKind,
     type FulfillmentType,
@@ -29,6 +28,7 @@ import {
     appLineInputApplies,
     parseAppLineInputFlags,
     type AppLineInputs,
+    type BundleParent,
     type CanonicalLineProperty,
     type ResolvedLineProperty,
 } from "@scalius/shared/line-properties";
@@ -42,6 +42,7 @@ import {
   kitComponentsSql,
   kitPrice,
   parseKitComponents,
+  digitalDeliverableSql,
   type KitItem,
   type ProductMediaProjection,
   resolveSkuImageRepresentation,
@@ -49,9 +50,7 @@ import {
   variantOptionLabelSql,
 } from "../products";
 import { hasFulfiller } from "../fulfilment";
-import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
 import { giftCardLineRecipientIssue } from "../gift-cards";
-import { digitalDeliverableSql } from "../digital";
 import { licenceKeyStockSql } from "../inventory";
 import { appFlagsSql } from "../../utils/app-flags";
 import { shippingWeightGrams, type ShippingLine } from "../delivery/browser";
@@ -168,15 +167,15 @@ export interface CartLineBundle {
     canonicalProperties?: CanonicalLineProperty[];
     /** The app line inputs that apply to the bundle SKU (`lineInputs` of the buyer's line). */
     lineInputs?: string[];
+    /** The SKU and product the buyer chose, sold as its components; absent on merged lines. */
+    parent?: BundleParent;
     /**
-     * A kit's (products/kits.ts): the kit SKU, its product, its price for one
-     * kit in the cart's currency and how many components it has. Each of its
-     * lines is charged its exact share of that price (`kitPrice`); quantity
-     * tiers never count its lines.
+     * A kit's (products/kits.ts): its price for one kit in the cart's
+     * currency and how many components it has. Each of its lines is charged
+     * its exact share of that price (`kitPrice`); quantity tiers never count
+     * its lines.
      */
     kit?: {
-        variantId: string;
-        productId: string;
         unitPriceMinor: number;
         components: number;
         /** What priced the kit SKU, and its price in the store's currency: an app reads the kit as one line. */
@@ -201,7 +200,10 @@ export interface StorefrontCartItemIssue {
     productName: string | null;
     variantLabel: string | null;
     requestedQuantity: number;
+    /** On a stock issue: the units left for this line, after the lines before it. */
     availableQuantity?: number;
+    /** On a stock issue: other lines of this cart hold units of the SKU, so it is not simply sold out. */
+    heldInCart?: boolean;
     submittedPrice?: number;
     currentPrice?: number;
     /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
@@ -523,6 +525,46 @@ function availableForVariant(variant: StorefrontCartVariantRow, pool: InventoryP
     return Math.max(0, onHand - variant.reservedStock);
 }
 
+interface LineStock {
+    /** Units left for the line once the lines before it have theirs. */
+    left: number;
+    /** Fewer than the line (its whole bundle) asks for. */
+    short: boolean;
+    /** Lines before it hold units of the same SKU. */
+    heldInCart: boolean;
+}
+
+/**
+ * Stock is per SKU, not per line: the same SKU with different buyer inputs, or
+ * inside a kit beside itself, is several lines drawing on one availability
+ * (P5). It is given out in cart order, a bundle's lines together, so only the
+ * line that goes over is refused and it takes nothing from the ones after it.
+ */
+function shareStock(items: readonly StorefrontCartValidationItem[], availableOf: (variantId: string) => number): LineStock[] {
+    const taken = new Map<string, number>();
+    const byBuyerLine = new Map<number, number[]>();
+    items.forEach((item, index) => {
+        const line = item.sourceIndex ?? index;
+        byBuyerLine.set(line, [...(byBuyerLine.get(line) ?? []), index]);
+    });
+    const shares: LineStock[] = [];
+    for (const positions of byBuyerLine.values()) {
+        const wanted = new Map<string, number>();
+        for (const position of positions) {
+            const { variantId, quantity } = items[position]!;
+            wanted.set(variantId, (wanted.get(variantId) ?? 0) + quantity);
+        }
+        for (const position of positions) {
+            const { variantId } = items[position]!;
+            const left = Math.max(0, availableOf(variantId) - (taken.get(variantId) ?? 0));
+            shares[position] = { left, short: left < wanted.get(variantId)!, heldInCart: taken.has(variantId) };
+        }
+        if (positions.some((position) => shares[position]!.short)) continue;
+        for (const [variantId, quantity] of wanted) taken.set(variantId, (taken.get(variantId) ?? 0) + quantity);
+    }
+    return shares;
+}
+
 function addIssue(
     issues: StorefrontCartItemIssue[],
     item: StorefrontCartValidationItem,
@@ -715,6 +757,8 @@ export function resolveStorefrontCartValidationFromRows(
          * here (one that could not be expanded) is refused, never sold as itself.
          */
         refuseKitLines?: boolean;
+        /** Kits (bundle ids) whose lines, laid out at their prices, would take the cart past the line limit: refused. */
+        kitsPastLimit?: ReadonlySet<string>;
     },
     productRows: readonly StorefrontCartProductRow[],
     variantRows: readonly StorefrontCartVariantRow[],
@@ -808,12 +852,16 @@ export function resolveStorefrontCartValidationFromRows(
         variantLabel: string | null;
     }> = [];
     let hasFreeDeliveryProduct = false;
-    // Stock is per SKU, not per line: the same SKU with different buyer
-    // inputs is several lines drawing on one availability (P5).
+    // A quantity price counts the SKU's units over the whole cart.
     const requestedByVariant = new Map<string, number>();
     for (const item of items) {
         requestedByVariant.set(item.variantId, (requestedByVariant.get(item.variantId) ?? 0) + item.quantity);
     }
+    const stock = shareStock(items, (variantId) => {
+        const variant = variantMap.get(variantId);
+        // A kit holds no stock of its own: its components' lines are checked.
+        return variant && !parseKitComponents(variant.kitComponents) ? availableForVariant(variant, pool) : Number.POSITIVE_INFINITY;
+    });
     // Gift-card units requested by the lines before this one (the per-order cap).
     let giftCardUnitsBefore = 0;
 
@@ -922,6 +970,16 @@ export function resolveStorefrontCartValidationFromRows(
             });
             return;
         }
+        if (item.bundle?.kit && options.kitsPastLimit?.has(item.bundle.id)) {
+            addIssue(issues, item, index, {
+                code: "product_unavailable",
+                action: "remove",
+                message: `${item.bundle.title} is sold as its items, and they can't be added here: place it in an order of fewer items (${MAX_ORDER_LINES} at most).`,
+                productName: product.name,
+                variantLabel: requestedVariantLabel,
+            });
+            return;
+        }
         const fulfillmentKind: FulfillmentKind = isFulfillmentKind(variant.fulfillmentKind)
             ? variant.fulfillmentKind
             : "physical";
@@ -978,20 +1036,20 @@ export function resolveStorefrontCartValidationFromRows(
             }
         }
 
-        // A kit holds no stock of its own: its components' lines are checked.
         const availableQuantity = kit ? Number.POSITIVE_INFINITY : availableForVariant(variant, pool);
         const requestedForVariant = requestedByVariant.get(variant.id) ?? item.quantity;
-        if (availableQuantity < requestedForVariant) {
-            const inSeveralLines = requestedForVariant > item.quantity;
+        const { left, short, heldInCart } = stock[index]!;
+        if (short) {
             addIssue(issues, item, index, {
                 code: "quantity_unavailable",
-                action: availableQuantity > 0 ? "reduce_quantity" : "remove",
-                message: availableQuantity > 0
-                    ? `Only ${availableQuantity} left for ${displayName}${inSeveralLines ? " across your cart" : ""}.`
-                    : `${displayName} is out of stock.`,
+                action: left > 0 ? "reduce_quantity" : "remove",
+                message: left > 0
+                    ? `Only ${left} ${heldInCart ? "more " : ""}left for ${displayName}${heldInCart ? " beside the rest of your cart" : ""}.`
+                    : heldInCart ? `The rest of your cart already holds the last of ${displayName}.` : `${displayName} is out of stock.`,
                 productName: product.name,
                 variantLabel: requestedVariantLabel,
-                availableQuantity: Number.isFinite(availableQuantity) ? availableQuantity : undefined,
+                availableQuantity: left,
+                ...(heldInCart ? { heldInCart } : {}),
             });
             return;
         }
@@ -1592,13 +1650,19 @@ export async function resolveStorefrontCartLines(
     let lines = items;
     let from: number[] | null = null;
     const laidOut = (pass: Partial<Parameters<typeof resolveStorefrontCartValidationFromRows>[1]>) => {
-        for (let round = 0; ; round += 1) {
+        for (let round = 0; ;) {
             let splits: KitLineSplit[] = [];
             const result = resolve(lines, { ...pass, onKitSplits: (found) => { splits = found; } });
             if (splits.length === 0) return result;
             // Never priced by a fallback: a kit whose lines would not settle in two layouts is refused.
             if (round >= 2) throw new ValidationError("A kit in your cart couldn't be priced right now. Remove it and add it again.", { reason: KIT_SPLIT_UNSETTLED_REASON });
             const next = splitKitLines(lines, splits);
+            // An item laid out as two lines counts as two: the last kit that no longer fits is refused.
+            if (next.items.length > MAX_ORDER_LINES) {
+                pass = { ...pass, kitsPastLimit: new Set([...(pass.kitsPastLimit ?? []), splits.at(-1)!.bundleId]) };
+                continue;
+            }
+            round += 1;
             pass = relaidPass(pass, next.from, next.items);
             from = from === null ? next.from : next.from.map((position) => from![position]!);
             lines = next.items;
@@ -1771,8 +1835,6 @@ export function summarizeStorefrontCartFulfilment(
     };
 }
 
-const NO_DEFERRED_METHODS: ReadonlySet<string> = new Set();
-
 function presentStorefrontCartFulfilmentSummary(summary: StorefrontCartFulfilmentSummary) {
     return {
         requiresDeliveryMethod: summary.requiresDeliveryMethod,
@@ -1808,37 +1870,6 @@ export function paymentCountryIsStore(
     summary: Pick<StorefrontCartFulfilmentSummary, "requiresDeliveryMethod" | "deliveryMethodKind">,
 ): boolean {
     return summary.deliveryMethodKind === "pickup" || !summary.requiresDeliveryMethod;
-}
-
-/**
- * The payment methods a cart may use: the store's enabled methods, without
- * cash on delivery unless every line is handed over in person
- * (`allowsCashOnDelivery`), and without a method that doesn't serve the
- * order's payment country (`paymentCountryOf`: cash on delivery serves
- * Bangladesh; MARKETS-DESIGN step 3b). A deferred method (net terms, an
- * app's invoice) is offered only when `deferredOffered` names it: the
- * signed-in buyer's eligibility (payment-terms.ts); never to a guest.
- */
-export function resolveCartPaymentMethods(
-    enabledMethods: readonly string[],
-    summary: Pick<StorefrontCartFulfilmentSummary, "allowsCashOnDelivery">,
-    /** `paymentCountryOf()`; null: not known yet, no country filter. */
-    paymentCountryCode: string | null = null,
-    providers: Pick<PaymentProviders, "countryIssue" | "currencyIssue" | "isDeferred" | "paymentKind"> = BUILT_IN_PAYMENT_PROVIDERS,
-    /**
-     * The order's currency (its market's, MARKETS-DESIGN step 6): a gateway
-     * that cannot charge it is not offered (`chargeCurrencies`). Absent: no
-     * currency filter (the shop currency, which settings already checked).
-     */
-    currencyCode: string | null = null,
-    /** The deferred methods this buyer may be offered (eligible or app-gated); absent: none. */
-    deferredOffered: ReadonlySet<string> = NO_DEFERRED_METHODS,
-): string[] {
-    return enabledMethods.filter((method) =>
-        (!providers.isDeferred(method) || deferredOffered.has(method))
-        && paymentMethodFits(providers.paymentKind(method), summary.allowsCashOnDelivery)
-        && providers.countryIssue(method, paymentCountryCode) === null
-        && (currencyCode === null || providers.currencyIssue(method, currencyCode) === null));
 }
 
 /** A cart line as delivery pricing reads it (a validated item, or a narrower test or agent cart's line). */

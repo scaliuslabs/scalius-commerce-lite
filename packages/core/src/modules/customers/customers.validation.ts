@@ -47,7 +47,7 @@ export const customerAddressInputSchema = addressInputSchema.extend({
  * service orders go without a phone (Settings → Customer accounts).
  */
 export const createCustomerSchema = z.object({
-    name: z.string().min(3).max(100),
+    name: z.string().trim().min(1).max(100),
     email: z.email().nullable(),
     phone: phoneNumberSchema.nullable(),
     /** The first address, which becomes the default. */

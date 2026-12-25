@@ -24,7 +24,7 @@ export function useAppPaymentMethodNames(needed: boolean): ReadonlyMap<string, s
     ...appPaymentProvidersQuery,
     enabled: needed && canRead,
     staleTime: APP_NAMES_STALE_MS,
-    select: appPaymentMethodNames,
+    select: (answer) => appPaymentMethodNames(answer.providers),
   }).data;
 }
 

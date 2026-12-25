@@ -76,10 +76,11 @@ export interface StockCommandLine {
   quantity: number;
   notes: string;
   /**
-   * Received at this unit cost and the SKU's cost becomes the weighted
-   * average of its on-hand units and these (receipts only).
+   * Received at this unit cost, plus the line's share of the purchase's
+   * shipping and other costs, and the SKU's cost becomes the weighted average
+   * of its on-hand units and these (receipts only).
    */
-  averageCostAtMinor?: number;
+  averageCostAt?: { unitCostMinor: number; chargesMinor: number };
   /** Units already on the road may still arrive for a SKU retired meanwhile. */
   allowRetired?: boolean;
   /**
@@ -205,26 +206,28 @@ export async function movementIdFor(operationKey: string, variantId: string): Pr
 
 /**
  * The weighted moving average a receipt leaves: the SKU's on-hand units at
- * the cost it had plus the received units at their unit cost, rounded half up
- * to a whole minor unit. Without a known cost, or with nothing on hand, the
- * receipt's unit cost is the new cost. Exact integer arithmetic.
+ * the cost it had plus the received units at their unit cost and the charges
+ * they bring (an amount for all of them), rounded once, half up, to a whole
+ * minor unit. Without a known cost, or with nothing on hand, the receipt alone
+ * sets the new cost. Exact integer arithmetic.
  */
 export function weightedAverageCostMinor(input: {
   onHand: number;
   currentCostMinor: number | null;
   receivedQuantity: number;
   unitCostMinor: number;
+  chargesMinor?: number;
 }): number {
-  const { onHand, currentCostMinor, receivedQuantity, unitCostMinor } = input;
+  const { onHand, currentCostMinor, receivedQuantity, unitCostMinor, chargesMinor = 0 } = input;
   if (!Number.isSafeInteger(receivedQuantity) || receivedQuantity < 1) {
     throw new ValidationError("A receipt moves at least one unit");
   }
-  if (!Number.isSafeInteger(unitCostMinor) || unitCostMinor < 0) {
+  if (![unitCostMinor, chargesMinor].every((amount) => Number.isSafeInteger(amount) && amount >= 0)) {
     throw new ValidationError("A unit cost is a whole, non-negative number of minor units");
   }
-  if (currentCostMinor === null || onHand <= 0) return unitCostMinor;
-  const units = BigInt(onHand) + BigInt(receivedQuantity);
-  const total = BigInt(onHand) * BigInt(currentCostMinor) + BigInt(receivedQuantity) * BigInt(unitCostMinor);
+  const kept = currentCostMinor === null || onHand <= 0 ? { units: 0n, total: 0n } : { units: BigInt(onHand), total: BigInt(onHand) * BigInt(currentCostMinor) };
+  const units = kept.units + BigInt(receivedQuantity);
+  const total = kept.total + BigInt(receivedQuantity) * BigInt(unitCostMinor) + BigInt(chargesMinor);
   const average = (total * 2n + units) / (units * 2n);
   if (average > BigInt(Number.MAX_SAFE_INTEGER)) throw new ValidationError("The average cost is out of range");
   return Number(average);
@@ -319,7 +322,7 @@ function casGuards(db: Database, edges: readonly StockCommandEdge[]): BatchItem<
 function counterUpdate(db: Database, edge: StockCommandEdge): BatchItem<"sqlite"> {
   const { before, line } = edge;
   const removal = edge.stockAfter < before.stock;
-  const costChanges = line.averageCostAtMinor !== undefined;
+  const costChanges = line.averageCostAt !== undefined;
   return db.update(productVariants)
     .set({
       stock: edge.stockAfter,
@@ -395,13 +398,13 @@ async function planEdges(
   return Promise.all(lines.map(async (line) => {
     const before = skus.get(line.variantId)!;
     const delta = lineDelta(line);
-    const costAfterMinor = line.averageCostAtMinor === undefined
+    const costAfterMinor = line.averageCostAt === undefined
       ? before.costMinor
       : weightedAverageCostMinor({
         onHand: before.stock,
         currentCostMinor: before.costMinor,
         receivedQuantity: line.quantity,
-        unitCostMinor: line.averageCostAtMinor,
+        ...line.averageCostAt,
       });
     return {
       line,

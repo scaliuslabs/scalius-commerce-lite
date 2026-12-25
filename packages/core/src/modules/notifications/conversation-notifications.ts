@@ -45,7 +45,7 @@ import { messagingSendSchema, providerErrorOf, type MessagingChannel } from "@sc
 import { notificationsDocument } from "./documents";
 import { getAdminNotificationChannels, getNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
-import { renderEmailTemplate, renderMessageEmail, renderSmsTemplate, storeHeaderHtml, type EmailStore, type NotificationVariableValues } from "./notification-templates";
+import { emailButtonHtml, renderEmailTemplate, renderMessageEmail, renderSmsTemplate, storeHeaderHtml, type EmailStore, type NotificationVariableValues } from "./notification-templates";
 import { getNotificationTemplates } from "./notification-templates.service";
 import {
   NOTIFICATION_TURNED_OFF,
@@ -55,7 +55,9 @@ import {
   emailResultToDeliveryResult,
   maskEmail,
   maskPhone,
-  recordProviderBlockedDeliveryIfNeeded,
+  notReadyDelivery,
+  smsNotReadyReason,
+  pausedDelivery,
   recordSkippedDelivery,
   sendAdminPush,
   type DeliveryReceiptSubject,
@@ -262,8 +264,6 @@ function buyerThreadLink(storefrontUrl: unknown, thread: ThreadFacts, party: Thr
   return buyerStorefrontLink(url, party.presence, `/track-order?order=${encodeURIComponent(String(party.orderNumberRaw ?? thread.orderId ?? ""))}`);
 }
 
-const BUTTON = "display:inline-block;padding:12px 20px;background:#202124;color:#ffffff;text-decoration:none;border-radius:4px;";
-
 /** The short branded staff email about a buyer's message (never its text). Every value is escaped. */
 export function renderConversationEmail(input: {
   language: MessageLanguage;
@@ -275,7 +275,7 @@ export function renderConversationEmail(input: {
 }): { subject: string; html: string; text: string } {
   const subject = input.subject.replace(/[\r\n]+/g, " ").trim();
   const action = input.action
-    ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(input.action.href)}" style="${BUTTON}">${escapeHtml(input.action.label)}</a></p>`
+    ? `<p style="margin:0 0 24px;">${emailButtonHtml(input.store, input.action)}</p>`
     : "";
   const footer = input.footer ? `<p style="margin:0;color:#5f6368;font-size:14px;">${escapeHtml(input.footer)}</p>` : "";
   const html = `<!doctype html><html lang="${input.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
@@ -344,7 +344,7 @@ export async function sendConversationNotification(
     return { kind: "dispatched", result: await sendReplyToBuyer(db, claim, thread, options) };
   }
   if (!buyerLine) return { kind: "nothing_to_send", reason: "not_a_buyer_message" };
-  return { kind: "dispatched", result: await sendMessageToStaff(db, claim, thread, options) };
+  return { kind: "dispatched", result: await sendMessageToStaff(db, { ...claim, notificationType: "conversation_message" }, thread, options) };
 }
 
 async function sendReplyToBuyer(
@@ -404,7 +404,7 @@ async function sendReplyToBuyer(
       }));
     } else {
       const target = { ...base, channel: "email" as const, provider: "email", recipient: email, recipientMasked: maskEmail(email), receiptKey: await replyReceiptKey(db, claim.outboxId, thread, "email", email, CONVERSATION_EMAIL_COALESCE_SECONDS) };
-      const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+      const blocked = await pausedDelivery(target);
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => {
@@ -528,18 +528,18 @@ async function sendReplySms(
     const readiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
     const providerName = readiness.activeProvider ?? "sms";
     if (!isReady(readiness)) {
-      return recordSkippedDelivery({
+      return notReadyDelivery({
         ...base,
         channel: "sms",
         provider: providerName,
         recipient: `sms-setup:${thread.id}`,
         recipientMasked: "sms-setup",
-        reason: readiness.issues[0]?.message ?? "SMS provider is not configured",
+        reason: smsNotReadyReason(readiness),
       });
     }
     const provider = await getActiveSmsProvider(db, options.encryptionKey, options.appProviders);
     const target = { ...base, channel: "sms" as const, provider: provider?.id ?? providerName, recipient: phone, recipientMasked: maskPhone(phone), receiptKey: await replyReceiptKey(db, base.outboxId, thread, "sms", phone, CONVERSATION_SMS_COALESCE_SECONDS) };
-    const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+    const blocked = await pausedDelivery(target);
     if (blocked) return blocked;
     return await dispatchWithReceipt({
       ...target,
@@ -578,7 +578,7 @@ async function sendReplySms(
 
 async function sendMessageToStaff(
   db: Database,
-  claim: ConversationNotificationClaim,
+  claim: ConversationNotificationClaim & { notificationType: "conversation_message" },
   thread: ThreadFacts,
   options: ConversationNotificationOptions,
 ): Promise<OrderNotificationDispatchResult> {
@@ -627,9 +627,10 @@ async function sendMessageToStaff(
         channel: "email" as const,
         provider: "email",
         recipient: `staff:${recipient}`,
+        forStaff: true,
         recipientMasked: `staff ${maskEmail(recipient)}`,
       };
-      const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+      const blocked = await pausedDelivery(target);
       outcomes.push(blocked ?? await dispatchWithReceipt({
         ...target,
         send: async (delivery) => emailResultToDeliveryResult(await sendEmail({

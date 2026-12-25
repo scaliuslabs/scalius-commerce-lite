@@ -37,16 +37,16 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `account-summary` | 12 | 13 | 0 | 10 | 0 | - |
 | `account-summary-300` | 12 | 13 | 0 | 10 | 0 | - |
 | `checkout-3-commit-signed-in` | 14 | 64 | 46 | 51 | 13 | - |
-| `order-refund-signed-in` | 24 | 44 | 20 | 25 | 3 | - |
-| `order-refund-signed-in-300` | 24 | 44 | 20 | 25 | 3 | - |
-| `page-home-miss` | 11 | 25 | 0 | 43 | 11 | - |
+| `order-refund-signed-in` | 24 | 44 | 21 | 25 | 3 | - |
+| `order-refund-signed-in-300` | 24 | 44 | 21 | 25 | 3 | - |
+| `page-home-miss` | 11 | 26 | 0 | 44 | 11 | - |
 | `page-home-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-home-miss-hero-products` | 11 | 29 | 0 | 52 | 13 | - |
+| `page-home-miss-hero-products` | 11 | 30 | 0 | 53 | 13 | - |
 | `page-product-miss` | 19 | 36 | 0 | 50 | 10 | - |
 | `page-product-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-category-miss` | 6 | 19 | 0 | 52 | 5 | - |
+| `page-category-miss` | 6 | 20 | 0 | 53 | 5 | - |
 | `page-category-hit` | 1 | 1 | 0 | 1 | 0 | - |
-| `page-search-miss` | 6 | 16 | 0 | 633 | 16 | - |
+| `page-search-miss` | 6 | 17 | 0 | 634 | 16 | - |
 | `page-search-hit` | 1 | 1 | 0 | 1 | 0 | - |
 | `checkout-20-quote` | 14 | 21 | 2 | 52 | 3 | - |
 | `checkout-20-commit` | 14 | 62 | 173 | 150 | 13 | - |
@@ -54,7 +54,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `checkout-99-commit` | 14 | 63 | 726 | 626 | 15 | - |
 | `checkout-kit-commit` | 14 | 62 | 71 | 65 | 13 | - |
 | `admin-order-list` | 3 | 7 | 0 | 54 | 0 | - |
-| `admin-setup-guide` | 16 | 20 | 0 | 2,123 | 7 | - |
+| `admin-setup-guide` | 15 | 19 | 0 | 2,123 | 7 | - |
 | `admin-order-list-deep` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
@@ -62,14 +62,14 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `admin-bulk-edit-20` | 16 | 51 | 974 | 506 | 12 | - |
 | `admin-product-save` | 15 | 47 | 30 | 266 | 4 | - |
 | `order-status-change` | 16 | 32 | 8 | 30 | 1 | - |
-| `bulk-confirm` | 9 | 75 | 83 | 48 | 0 | - |
-| `bulk-confirm-repair` | 18 | 95 | 86 | 62 | 3 | - |
-| `order-refund` | 24 | 44 | 19 | 25 | 3 | - |
-| `order-refund-gift-card` | 23 | 57 | 20 | 39 | 2 | - |
+| `bulk-confirm` | 9 | 75 | 83 | 49 | 0 | - |
+| `bulk-confirm-repair` | 18 | 95 | 86 | 63 | 3 | - |
+| `order-refund` | 24 | 44 | 20 | 25 | 3 | - |
+| `order-refund-gift-card` | 23 | 57 | 21 | 40 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
-| `cron-idle` | 10 | 14 | 92 | 7,020 | 7 | 0 / 1.6 |
-| `cron-nightly` | 23 | 48 | 194 | 20,422 | 41 | - |
-| `drain-busy` | 8 | 18 | 13 | 629 | 14 | - |
+| `cron-idle` | 10 | 14 | 92 | 7,020 | 7 | 0 / 1.37 |
+| `cron-nightly` | 23 | 48 | 194 | 20,213 | 35 | - |
+| `drain-busy` | 8 | 18 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 3 | 5 | 0 | - |
 | `order-3-line-commit` | 14 | 62 | 54 | 48 | 13 | - |
 | `order-lifecycle` | 14 | 62 | 54 | 48 | 13 | - |
@@ -84,16 +84,16 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-3-line-commit-subscribers-3` | 27 | 80 | 72 | 72 | 13 | - |
 | `order-3-line-commit-subscribers-8` | 25 | 79 | 82 | 92 | 13 | - |
 | `order-status-change-subscribers-1` | 24 | 44 | 15 | 40 | 1 | - |
-| `order-refund-subscribers-1` | 36 | 63 | 49 | 52 | 3 | - |
+| `order-refund-subscribers-1` | 36 | 63 | 50 | 52 | 3 | - |
 | `order-status-change-subscribers-3` | 27 | 49 | 20 | 47 | 1 | - |
-| `order-refund-subscribers-3` | 35 | 62 | 61 | 77 | 3 | - |
+| `order-refund-subscribers-3` | 35 | 62 | 62 | 77 | 3 | - |
 | `order-3-line-commit-app-subscriber` | 24 | 77 | 61 | 57 | 13 | - |
 | `order-cancel-stock-subscribers-0` | 22 | 53 | 22 | 48 | 6 | - |
-| `order-full-refund-cancel-subscribers-0` | 25 | 60 | 30 | 48 | 5 | - |
+| `order-full-refund-cancel-subscribers-0` | 26 | 61 | 31 | 48 | 5 | - |
 | `order-cancel-stock-subscribers-1` | 34 | 72 | 36 | 68 | 6 | - |
-| `order-full-refund-cancel-subscribers-1` | 37 | 79 | 64 | 83 | 5 | - |
+| `order-full-refund-cancel-subscribers-1` | 38 | 80 | 65 | 83 | 5 | - |
 | `order-cancel-stock-subscribers-3` | 33 | 70 | 40 | 72 | 6 | - |
-| `order-full-refund-cancel-subscribers-3` | 36 | 76 | 78 | 104 | 5 | - |
+| `order-full-refund-cancel-subscribers-3` | 37 | 77 | 79 | 104 | 5 | - |
 
 <!-- capacity-budgets:end -->
 

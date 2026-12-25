@@ -70,7 +70,10 @@ export interface UpdateTaxClassInput extends CreateTaxClassInput {
 }
 
 export interface CreateTaxRateInput {
-    taxClassId: string;
+    /** The rate's tax class, or the one it starts (`newTaxClassName`): exactly one of the two. */
+    taxClassId?: string;
+    /** Names a tax class made in the same batch, the store's default when it has none. */
+    newTaxClassName?: string;
     taxRegionId: string;
     name: string;
     rateBps: number;
@@ -98,7 +101,7 @@ export interface UpdateTaxRegionInput {
     providerId: string | null;
 }
 
-export interface UpdateTaxRateInput extends Partial<CreateTaxRateInput> {
+export interface UpdateTaxRateInput extends Partial<Omit<CreateTaxRateInput, "newTaxClassName">> {
     expectedVersion: number;
 }
 
@@ -468,14 +471,20 @@ export async function updateTaxSettings(db: Database, input: UpdateTaxSettingsIn
     return updated[0];
 }
 
-export async function createTaxClass(db: Database, input: CreateTaxClassInput) {
-    const name = normalizeName(input.name, "Tax class name");
+async function assertTaxClassNameFree(db: Database, name: string): Promise<void> {
     const existing = await db.select({ id: taxClasses.id }).from(taxClasses)
         .where(and(
             sql`lower(${taxClasses.name}) = lower(${name})`,
             isNull(taxClasses.deletedAt),
         )).get();
-    if (existing) throw new ConflictError("A tax class with this name already exists.");
+    if (existing) throw new ConflictError(TAX_CLASS_NAME_TAKEN);
+}
+
+const TAX_CLASS_NAME_TAKEN = "A tax class with this name already exists.";
+
+export async function createTaxClass(db: Database, input: CreateTaxClassInput) {
+    const name = normalizeName(input.name, "Tax class name");
+    await assertTaxClassNameFree(db, name);
     try {
         const rows = await db.insert(taxClasses).values({
             id: `taxc_${nanoid()}`,
@@ -487,9 +496,7 @@ export async function createTaxClass(db: Database, input: CreateTaxClassInput) {
         }).returning();
         return rows[0]!;
     } catch (error) {
-        if (isTaxClassNameConstraint(error)) {
-            throw new ConflictError("A tax class with this name already exists.");
-        }
+        if (isTaxClassNameConstraint(error)) throw new ConflictError(TAX_CLASS_NAME_TAKEN);
         throw error;
     }
 }
@@ -569,11 +576,17 @@ async function requireTaxRegion(db: Database, id: string) {
 }
 
 export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
-    await assertActiveTaxClass(db, input.taxClassId, "Tax class");
+    if ((input.taxClassId === undefined) === (input.newTaxClassName === undefined)) {
+        throw new ValidationError("Choose a tax class, or name a new one.");
+    }
+    const newClassName = input.newTaxClassName === undefined ? null : normalizeName(input.newTaxClassName, "Tax class name");
+    const taxClassId = input.taxClassId ?? `taxc_${nanoid()}`;
+    if (newClassName === null) await assertActiveTaxClass(db, taxClassId, "Tax class");
+    else await assertTaxClassNameFree(db, newClassName);
     await requireTaxRegion(db, input.taxRegionId);
-    const rows = await db.insert(taxRates).values({
+    const insertRate = db.insert(taxRates).values({
         id: `taxr_${nanoid()}`,
-        taxClassId: input.taxClassId,
+        taxClassId,
         taxRegionId: input.taxRegionId,
         name: normalizeName(input.name, "Rate name"),
         rateBps: input.rateBps,
@@ -584,7 +597,23 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
     }).returning();
-    return rows[0]!;
+    if (newClassName === null) return (await insertRate)[0]!;
+    try {
+        // The class, its rate and the store's default stand or fall together.
+        const results = await safeBatch(db, [
+            db.insert(taxClasses).values({ id: taxClassId, name: newClassName, createdAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` }),
+            insertRate,
+            db.insert(taxSettings).values({ id: "default", defaultTaxClassId: taxClassId }).onConflictDoUpdate({
+                target: taxSettings.id,
+                set: { defaultTaxClassId: taxClassId, version: sql`${taxSettings.version} + 1`, updatedAt: sql`unixepoch()` },
+                setWhere: isNull(taxSettings.defaultTaxClassId),
+            }),
+        ]) as unknown as [unknown, Awaited<typeof insertRate>, unknown];
+        return results[1][0]!;
+    } catch (error) {
+        if (isTaxClassNameConstraint(error)) throw new ConflictError(TAX_CLASS_NAME_TAKEN);
+        throw error;
+    }
 }
 
 export async function updateTaxRate(db: Database, id: string, input: UpdateTaxRateInput) {

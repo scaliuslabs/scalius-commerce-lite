@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 
 import type { SqliteTriggerDefinition } from "../src/migration-artifacts";
 import type { DatabaseProvider } from "../src/provider";
-import { compiledMigrationSql, migratedImage, restoreMigratedImage } from "../src/testing/migrated-image";
+import { migratedImage, restoreMigratedImage } from "../src/testing/migrated-image";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 export const canonicalMigrationDirectory = resolve(
@@ -28,7 +28,8 @@ export async function loadSqliteSqlFile(
   databasePath: string,
   inputPath: string,
 ): Promise<SqliteSqlLoadReceipt> {
-  const child = spawn(sqliteBinary, ["-bail", databasePath], {
+  // An export holds no transaction, so each of its rows would wait for the disk; a load that is cut short is deleted.
+  const child = spawn(sqliteBinary, ["-bail", "-cmd", "PRAGMA synchronous=OFF", databasePath], {
     stdio: ["pipe", "ignore", "pipe"],
   });
   const hash = createHash("sha256");
@@ -76,37 +77,35 @@ export async function loadSqliteSqlFile(
   return { bytes, sha256: hash.digest("hex") };
 }
 
-/**
- * A database holding the schema the provider's migrations build (before
- * `beforeMigration`, for sidecar parity tests), at `location`: memory, or a
- * new file. Tests restore a copy of a cached image of the chain, replayed once
- * per digest of its compiled script (`src/testing/migrated-image.ts`, shared
- * with the test harness). A production tool replays the chain instead
- * (`replay`, the default outside tests), so the timestamps the migrations seed
- * (`applied_at`, `created_at`) are real, not the cached image's build time.
- */
 export interface ProviderSchemaOptions {
-  /** Replay the migration chain rather than restore the cached image. Default: replay unless running under Vitest. */
+  /** Replay the migration chain rather than restore the tests' cached image. Default: replay unless running under Vitest. */
   replay?: boolean;
 }
 
+/**
+ * A database holding the schema the provider's migrations build (before
+ * `beforeMigration`, for sidecar parity tests), at `location`: memory, or a
+ * new file. Tests restore a copy of an image cached on disk, replayed once
+ * per digest of its compiled script (`src/testing/migrated-image.ts`, shared
+ * with the test harness). A production tool replays the chain itself, once a
+ * run, so the timestamps the migrations seed (`applied_at`, `created_at`) are
+ * real, not the cached image's build time.
+ */
 export async function createProviderSchemaDatabase(
   provider: DatabaseProvider,
   location = ":memory:",
   beforeMigration?: string,
   options: ProviderSchemaOptions = {},
 ): Promise<DatabaseSync> {
-  const replay = options.replay ?? !process.env.VITEST;
-  const image = replay ? undefined : migratedImage(provider, beforeMigration);
-  if (image && location !== ":memory:") {
-    // "wx": the file must be new, as replaying the chain onto it required.
+  const image = migratedImage(provider, beforeMigration, { shared: !(options.replay ?? !process.env.VITEST) });
+  if (location !== ":memory:") {
+    // "wx": the file must be new.
     await writeFile(location, image, { flag: "wx" });
     return new DatabaseSync(location);
   }
   const database = new DatabaseSync(location);
   try {
-    if (image) restoreMigratedImage(database, image);
-    else database.exec(compiledMigrationSql(provider, beforeMigration));
+    restoreMigratedImage(database, image);
     return database;
   } catch (error) {
     database.close();
@@ -188,9 +187,8 @@ export function dropTriggers(
   database: DatabaseSync,
   triggers: readonly SqliteTriggerDefinition[],
 ): void {
-  for (const trigger of triggers) {
-    database.exec(`DROP TRIGGER IF EXISTS ${quoteIdentifier(trigger.name)};`);
-  }
+  // One transaction: on a file each would otherwise wait for the disk, and there are about nine hundred.
+  database.exec(`BEGIN;\n${triggers.map(({ name }) => `DROP TRIGGER IF EXISTS ${quoteIdentifier(name)};`).join("\n")}\nCOMMIT;`);
 }
 
 export function restoreTriggers(

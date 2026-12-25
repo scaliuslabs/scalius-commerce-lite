@@ -17,7 +17,24 @@ const classRule = (pattern, message) => [
   { selector: `${CLASS_SITES} TemplateElement[value.raw=/${pattern}/]`, message },
 ];
 
+// One reader for every typed number (F4): only it knows that "12,50" is 12.5 in Germany and 1250 nowhere.
+const numberReaderRules = [
+  {
+    // A comma in the pattern, not one of a count such as {1,8}.
+    selector: "CallExpression[callee.property.name=/^replace(All)?$/][arguments.1.value='']:matches([arguments.0.value=','], [arguments.0.regex.pattern=/^(?!.*[{][0-9]*,).*,/])",
+    message: "Removing commas reads 12,50 as 1250: use NumberInput, MoneyInput or NumberTextInput, or parseLocaleNumber for text (DESIGN.md F4).",
+  },
+];
+const numberFieldRules = [
+  {
+    selector: ":matches(JSXAttribute[name.name='type'] > Literal[value='number'], JSXAttribute[name.name='inputMode'] > Literal[value='decimal'])",
+    message: "A typed number has one reader: use NumberInput, NumberTextInput, MoneyInput or PercentInput (DESIGN.md F4).",
+  },
+];
+
 const designRules = [
+  ...numberReaderRules,
+  ...numberFieldRules,
   ...classRule(`(^|\\s)container(\\s|$)`, "Use explicit w-full max-w-* sizing instead of container; dashboard widths have one authority."),
   {
     selector: ":matches(Identifier, JSXIdentifier)[name='NativeSelect']",
@@ -105,11 +122,8 @@ const TABLE_OWNERS = [
   "src/components/admin/attributes-manager/components/AttributeValueEditor.tsx",
   "src/components/admin/price-lists/PriceListPrices.tsx",
   "src/components/admin/product-list/ProductBulkEditor.tsx",
-  "src/components/admin/purchasing/PurchaseOrderDetail.tsx",
-  "src/components/admin/purchasing/PurchaseOrderEditor.tsx",
   "src/components/admin/purchasing/ReceiveLines.tsx",
-  "src/components/admin/purchasing/TransferDetail.tsx",
-  "src/components/admin/purchasing/TransferEditor.tsx",
+  "src/components/admin/purchasing/stock-document.tsx",
   "src/components/admin/settings/languages/LanguagesSettings.tsx",
   "src/components/admin/settings/markets/MarketsList.tsx",
   "src/components/admin/settings/webhooks/WebhookDeliveriesSheet.tsx",
@@ -120,6 +134,15 @@ const rawTable = {
   message: "Lists of records use the index-table kit (components/admin/data-table, DESIGN.md Tables, T1).",
 };
 const sonnerToast = { name: "sonner", importNames: ["toast"], message: "Import toast from ~/lib/toast: sonner loads after a page's first render." };
+
+// An order or a checkout keeps its own currency: its screens format with the currency that came
+// with the amount (`fmtIn(amount, currencyCode)`, `useOrderMoney(order)`), never with the store's.
+const ORDER_SCREENS = ["src/components/admin/orderview/**/*.{ts,tsx}", "src/components/admin/order-list/**/*.{ts,tsx}"];
+const storeMoney = {
+  group: ["**/hooks/use-currency"],
+  importNames: ["useCurrency"],
+  message: "An order's amounts are in its own currency: use ~/hooks/use-order-currency.",
+};
 
 const designSystem = (level) => ({
   "shadcn/no-restyle": [
@@ -186,6 +209,11 @@ export default [
     },
   },
   {
+    files: ["src/**/*.ts"],
+    ignores: ["src/**/*.test.ts"],
+    rules: { "no-restricted-syntax": ["error", ...numberReaderRules] },
+  },
+  {
     files: ["src/**/*.{ts,tsx}"],
     rules: restrictedImports(),
   },
@@ -198,5 +226,10 @@ export default [
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}", "src/lib/toast.ts", ...TABLE_OWNERS],
     rules: restrictedImports([sonnerToast], [rawTable]),
+  },
+  {
+    files: ORDER_SCREENS,
+    ignores: ["src/**/*.test.{ts,tsx}"],
+    rules: restrictedImports([sonnerToast], [rawTable, storeMoney]),
   },
 ];

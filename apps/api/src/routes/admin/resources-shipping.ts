@@ -71,7 +71,7 @@ import type { ListCursorShape } from "@scalius/shared/pagination";
 import { adminRouter } from "./admin-router";
 import { created, ok } from "../../utils/api-response";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
 import { isoTimestampSchema } from "../../schemas/timestamps";
@@ -81,8 +81,6 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
 const idParam = z.object({ id: z.string().min(1).max(128) });
 const deletedEnvelope = successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }));
 
@@ -107,9 +105,10 @@ function asInputError(error: unknown, names: Readonly<Record<string, string>>, c
   if (!(error instanceof ValidationError)) return error;
   const details = error.details as { issues?: Issue[] } | undefined;
   if (!Array.isArray(details?.issues)) return error;
-  return new ValidationError(error.message, {
+  const words = (message: string) => message.replace(/`(\w+)`/g, (quoted, name: string) => (names[name] ? `\`${names[name]}\`` : quoted));
+  return new ValidationError(words(error.message), {
     ...details,
-    issues: details.issues.map((issue) => ({ ...issue, path: issue.path.map((key) => (typeof key === "string" ? names[key] ?? key : key)) })),
+    issues: details.issues.map((issue) => ({ message: words(issue.message), path: issue.path.map((key) => (typeof key === "string" ? names[key] ?? key : key)) })),
   });
 }
 
@@ -152,44 +151,26 @@ const ShippingRateInput = z.object({
 }).strict();
 
 type RateInput = z.infer<typeof ShippingRateInput>;
-type ZoneRate = ShippingZone["rates"][number];
 
 const ratesInput = z.array(ShippingRateInput).max(MAX_ZONE_RATES).openapi({
   description: "The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged).",
 });
 const regionsInput = z.array(ShippingZoneRegionInput).max(MAX_ZONE_REGIONS).openapi({
-  description: "Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.",
+  description: "Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are.",
 });
 const placeIdsInput = z.array(z.string().trim().min(1).max(128)).max(MAX_ZONE_LOCATIONS).openapi({
   description: "Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone.",
 });
 
 /**
- * The rates as the core command takes them: each entry over the rate it keeps
- * (fields left out keep their value), amounts in the store's major units.
+ * The rates as the core command takes them, amounts in the store's major
+ * units. A kept rate's fields left out stay as stored (the core keeps them).
  */
 function zoneRateInputs(inputs: readonly RateInput[] | undefined, zone: ShippingZone | null, kind: "delivery" | "pickup", decimalPlaces: number): DeliveryRateInput[] {
-  const major = (minor: number) => fromMinor(minor, decimalPlaces);
-  const majorOrNull = (minor: number | null) => (minor === null ? null : major(minor));
-  if (inputs === undefined) {
-    return (zone?.rates ?? []).map((rate: ZoneRate) => ({
-      id: rate.id,
-      kind,
-      name: rate.name,
-      fee: major(rate.feeMinor),
-      freeOver: majorOrNull(rate.freeOverMinor),
-      rateSource: rate.rateSource,
-      rateService: rate.rateService,
-      fallbackFee: majorOrNull(rate.fallbackFeeMinor),
-      description: rate.description,
-      pickupAddress: rate.pickupAddress,
-      pickupHours: rate.pickupHours,
-      isActive: rate.isActive,
-    }));
-  }
+  const majorOf = (minor: number | null | undefined) => (minor == null ? minor : fromMinor(minor, decimalPlaces));
   const issues: Issue[] = [];
   const kept = new Set<string>();
-  const rates = inputs.map((input, index): DeliveryRateInput => {
+  const rates = (inputs ?? (zone?.rates ?? []).map(({ id }): RateInput => ({ id }))).map((input, index): DeliveryRateInput => {
     const path = (field: string) => ["rates", index, field];
     const current = input.id === undefined ? undefined : zone?.rates.find((rate) => rate.id === input.id);
     if (input.id !== undefined && !current) {
@@ -205,22 +186,18 @@ function zoneRateInputs(inputs: readonly RateInput[] | undefined, zone: Shipping
         if (input[field] != null) issues.push({ path: path(field), message: "Only local pickup (zone `pickup`) has a pickup address and hours." });
       }
     }
-    const rateSource = input.rateSource ?? current?.rateSource ?? "flat";
-    // A flat rate has no courier service or fallback: switching to flat clears what was not sent.
-    const rateService = input.rateService !== undefined ? input.rateService : rateSource === "flat" ? null : current?.rateService ?? null;
-    const fallbackFeeMinor = input.fallbackFeeMinor !== undefined ? input.fallbackFeeMinor : rateSource === "flat" ? null : current?.fallbackFeeMinor ?? null;
     return {
       id: current?.id ?? null,
       kind,
       name: input.name ?? current?.name ?? "",
-      fee: major(input.feeMinor ?? current?.feeMinor ?? 0),
-      freeOver: majorOrNull(input.freeOverMinor !== undefined ? input.freeOverMinor : current?.freeOverMinor ?? null),
-      rateSource,
-      rateService,
-      fallbackFee: majorOrNull(fallbackFeeMinor),
-      description: input.description !== undefined ? input.description : current?.description ?? null,
-      pickupAddress: kind === "pickup" ? (input.pickupAddress !== undefined ? input.pickupAddress : current?.pickupAddress ?? null) : null,
-      pickupHours: kind === "pickup" ? (input.pickupHours !== undefined ? input.pickupHours : current?.pickupHours ?? null) : null,
+      fee: fromMinor(input.feeMinor ?? current?.feeMinor ?? 0, decimalPlaces),
+      freeOver: majorOf(input.freeOverMinor),
+      rateSource: input.rateSource,
+      rateService: input.rateService,
+      fallbackFee: majorOf(input.fallbackFeeMinor),
+      description: input.description,
+      pickupAddress: input.pickupAddress,
+      pickupHours: input.pickupHours,
       isActive: input.isActive ?? current?.isActive ?? true,
     };
   });
@@ -228,8 +205,9 @@ function zoneRateInputs(inputs: readonly RateInput[] | undefined, zone: Shipping
   return rates;
 }
 
-const regionInputs = (regions: ReadonlyArray<{ countryCode: string; adminArea?: string | null; postalPrefix?: string | null }>) =>
-  regions.map((region) => ({ countryCode: region.countryCode, adminArea: region.adminArea ?? null, postalPrefix: region.postalPrefix ?? null }));
+/** The regions as the core takes them; `scope: "country"` says the whole country in a word. */
+const regionInputs = (regions: ReadonlyArray<z.infer<typeof ShippingZoneRegionInput>>) =>
+  regions.map(({ scope, countryCode, adminArea, postalPrefix }) => ({ countryCode, adminArea: adminArea ?? (scope === "country" ? null : adminArea), postalPrefix }));
 
 async function readZone(db: Database, id: string): Promise<ShippingZone> {
   const zone = (await readShippingZones(db)).find((candidate) => candidate.id === id);
@@ -262,7 +240,8 @@ app.openapi(createRoute({
       rates: ratesInput.optional(),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The zone", zoneEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The zone", zoneEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -298,7 +277,8 @@ app.openapi(createRoute({
       rates: ratesInput.optional(),
     }).strict().refine((body) => Object.keys(body).length > 1, "Send at least one field to change.")),
   },
-  responses: { 200: jsonResponse("The zone", zoneEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The zone", zoneEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -315,8 +295,8 @@ app.openapi(createRoute({
     const rates = zoneRateInputs(body.rates, zone, "delivery", currency.decimalPlaces);
     await attempt(() => updateDeliveryZone(db, id, {
       name: body.name ?? zone.name,
-      regions: regionInputs(body.regions ?? zone.regions),
-      locationIds: body.placeIds ?? zone.places.map((place) => place.id),
+      ...(body.regions ? { regions: regionInputs(body.regions) } : {}),
+      ...(body.placeIds ? { locationIds: body.placeIds } : {}),
       rates,
     }, body.expectedRevision, currency), ZONE_INPUT_NAMES, ZONE_CONFLICT);
   }
@@ -334,7 +314,8 @@ app.openapi(createRoute({
   summary: "Delete a delivery zone",
   description: "Its rates stop being offered (orders keep what they were charged; the profile rates behind them go too) and its addresses fall to the next matching zone, or get no delivery. Local pickup is never deleted (409 `conflict`): update it with `rates: []` to offer none. A zone changed since `expectedRevision` is refused with 409 `shipping_zone_revision_conflict`.",
   request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().positive().openapi({ description: "The zone's `revision` you read." }) }) },
-  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   if (id === PICKUP_ZONE_ID) throw new ConflictError("Local pickup can't be deleted: update it with no rates to offer none.");
@@ -432,19 +413,19 @@ const ShippingProfileRateInput = z.object({
 }).strict();
 
 const profileRatesInput = z.array(ShippingProfileRateInput).max(MAX_PROFILE_RATES).openapi({
-  description: "The profile's whole rate list; several rates on one option make bands (by weight or subtotal).",
+  description: "The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off.",
 });
 
 function profileRateInputs(rates: ReadonlyArray<z.infer<typeof ShippingProfileRateInput>>, decimalPlaces: number): ShippingProfileRateInput[] {
-  const majorOrNull = (minor: number | null | undefined) => (minor == null ? null : fromMinor(minor, decimalPlaces));
+  const majorOf = (minor: number | null | undefined) => (minor == null ? minor : fromMinor(minor, decimalPlaces));
   return rates.map((rate) => ({
     methodId: rate.shippingRateId,
     fee: fromMinor(rate.feeMinor, decimalPlaces),
-    minWeightGrams: rate.minWeightGrams ?? null,
-    maxWeightGrams: rate.maxWeightGrams ?? null,
-    minSubtotal: majorOrNull(rate.minSubtotalMinor),
-    maxSubtotal: majorOrNull(rate.maxSubtotalMinor),
-    freeOver: majorOrNull(rate.freeOverMinor),
+    minWeightGrams: rate.minWeightGrams,
+    maxWeightGrams: rate.maxWeightGrams,
+    minSubtotal: majorOf(rate.minSubtotalMinor),
+    maxSubtotal: majorOf(rate.maxSubtotalMinor),
+    freeOver: majorOf(rate.freeOverMinor),
   }));
 }
 
@@ -458,10 +439,7 @@ app.openapi(createRoute({
   summary: "List shipping profiles, the default first",
   description: `Each profile (a store has at most ${MAX_SHIPPING_PROFILES}) with its product counts and its own rates behind delivery options, in minor units of the store currency. The default profile first, then by name.`,
   request: { query: z.object(boundedPageQuery(MAX_SHIPPING_PROFILES)) },
-  responses: {
-    200: jsonResponse("Shipping profiles", successEnvelope(z.object({ shippingProfiles: z.array(ShippingProfileResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Shipping profiles", successEnvelope(z.object({ shippingProfiles: z.array(ShippingProfileResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const page = boundedPage(await readShippingProfiles(c.get("db")), {
@@ -483,7 +461,7 @@ app.openapi(createRoute({
   tags: ["App API - Shipping"],
   summary: "Get one shipping profile",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The profile", profileEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The profile", profileEnvelope) },
 }), async (c) => ok(c, { shippingProfile: await readProfile(c.get("db"), c.req.valid("param").id) }));
 
 app.openapi(createRoute({
@@ -505,7 +483,8 @@ app.openapi(createRoute({
       rates: profileRatesInput.optional(),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The profile", profileEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The profile", profileEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -539,7 +518,8 @@ app.openapi(createRoute({
       rates: profileRatesInput.optional(),
     }).strict().refine((body) => Object.keys(body).length > 1, "Send at least one field to change.")),
   },
-  responses: { 200: jsonResponse("The profile", profileEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The profile", profileEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -564,7 +544,8 @@ app.openapi(createRoute({
   summary: "Delete a shipping profile",
   description: "Its products move to the default profile and pay each delivery option's own charge; its rates go with it. The default profile is never deleted (409 `conflict`). A profile changed since `expectedRevision` is refused with 409 `shipping_profile_revision_conflict`.",
   request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().positive().openapi({ description: "The profile's `revision` you read." }) }) },
-  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await attempt(() => deleteShippingProfile(c.get("db"), id, c.req.valid("query").expectedRevision), PROFILE_INPUT_NAMES, PROFILE_CONFLICT);
@@ -619,7 +600,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: jsonResponse("A page of products' shipping profiles", successEnvelope(z.object({ productShippingProfiles: z.array(ProductShippingProfileResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
   },
 }), async (c) => {
   const db = c.get("db");
@@ -645,7 +625,8 @@ app.openapi(createRoute({
       updatedAt: products.updatedAt,
     }).from(products).where(condition).orderBy(...keysetOrderBy(PRODUCT_ORDER)).limit(limit).all(),
     load: (rows) => rows.map((row) => productShippingProfile({ ...row, shippingProfileId: row.shippingProfileId ?? DEFAULT_SHIPPING_PROFILE_ID })),
-    position: (item) => ({ values: [updatedSeconds(item.updatedAt)], id: item.productId }),
+    position: (row) => ({ values: [updatedSeconds(row.updatedAt)], id: row.productId }),
+    key: { row: (row) => row.productId, item: (item) => item.productId },
   });
   return ok(c, { productShippingProfiles: page.items, nextCursor: page.nextCursor });
 });
@@ -679,8 +660,8 @@ app.openapi(createRoute({
         error: z.object({ code: z.string().max(64), message: z.string().max(500) }).nullable(),
       })).max(MAX_PRODUCT_SHIPPING_PROFILE_TARGETS),
     }))),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const results = await setProductShippingProfiles(c.get("db"), c.req.valid("json").items);
   return ok(c, {
@@ -729,10 +710,7 @@ app.openapi(createRoute({
       search: z.string().trim().min(1).max(120).optional().openapi({ description: "Only places whose name contains this text (any case)." }),
     }),
   },
-  responses: {
-    200: jsonResponse("Places", successEnvelope(z.object({ deliveryLocations: z.array(DeliveryLocationResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Places", successEnvelope(z.object({ deliveryLocations: z.array(DeliveryLocationResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");
@@ -766,7 +744,8 @@ app.openapi(createRoute({
       externalIds: Object.fromEntries(Object.entries(parseJsonObject(row.externalIds))
         .filter((entry): entry is [string, string | number] => typeof entry[1] === "string" || typeof entry[1] === "number")),
     })),
-    position: (place) => ({ values: [place.name], id: place.id }),
+    position: (row) => ({ values: [row.name], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { deliveryLocations: page.items, nextCursor: page.nextCursor });
 });

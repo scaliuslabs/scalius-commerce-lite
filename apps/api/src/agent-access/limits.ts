@@ -100,13 +100,6 @@ export async function bufferBoundedAgentRequest(
  * works, and each step of a batch counts, so a person's 60 stops it mid-task.
  */
 export const AGENT_GRANT_CALLS_PER_MINUTE = 300;
-/**
- * Calls a minute one address makes to MCP with a credential, before it is
- * checked: several connections may share an office's or an agent platform's
- * address, and each connection's own budget still paces it. A request without
- * a credential, and the OAuth endpoints, keep the standard 60.
- */
-export const AGENT_ADDRESS_CALLS_PER_MINUTE = 1_200;
 
 export async function checkAgentRateLimit(
   env: Env,

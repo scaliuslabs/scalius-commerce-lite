@@ -19,7 +19,6 @@ import { localizedHandleFields } from "../schemas/translations";
 import { appliedFacetFilterSchema, appliedFacetFilters, productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
 import {
-  errorResponses,
   jsonResponse,
   LISTING_SORT_DESCRIPTION,
   listingCursorQuerySchema,
@@ -59,7 +58,7 @@ const minRatingQuerySchema = z.coerce.number().int().min(1).max(4).optional().op
 
 const brandProductFilterSchema = z.object({
   presence: marketPresenceQueryField,
-  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper" }),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the products `total` counts exactly: use `cursor` to go deeper" }),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20).openapi({ description: "Items per page" }),
   ...listingCursorQuerySchema,
   sort: listingSortSchema.optional().openapi({ description: LISTING_SORT_DESCRIPTION }),
@@ -170,8 +169,8 @@ const listBrandsRoute = createRoute({
       brands: z.array(brandSummarySchema).max(PUBLIC_BRAND_PAGE_LIMIT),
       pagination: paginationSchema,
     }))),
-    500: errorResponses[500],
   },
+  onlyErrors: [500],
 });
 
 app.openapi(listBrandsRoute, async (c) => {
@@ -201,9 +200,8 @@ const brandSitemapRoute = createRoute({
       })).max(BRAND_SITEMAP_LIMIT),
       pagination: paginationSchema,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(brandSitemapRoute, async (c) => {
@@ -221,11 +219,8 @@ const getBrandRoute = createRoute({
   tags: ["Brands"],
   summary: "Get a published brand by slug",
   request: { params: slugParams },
-  responses: {
-    200: jsonResponse("Brand", successEnvelope(z.object({ brand: brandDetailSchema }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Brand", successEnvelope(z.object({ brand: brandDetailSchema }))) },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getBrandRoute, async (c) => {
@@ -259,10 +254,8 @@ const getBrandProductsRoute = createRoute({
       appliedFilters: appliedFiltersSchema,
       ...listingReadSortField,
     }))),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(getBrandProductsRoute, async (c) => {

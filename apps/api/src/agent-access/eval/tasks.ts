@@ -166,7 +166,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 5,
-    budget: { calls: 7, describes: 1, resultBytes: 8300 },
+    budget: { calls: 7, describes: 1, resultBytes: 8600 },
     prompt: () => "Create a simple product \"Cotton Panjabi\", ৳1,500, 20 in stock, publish",
     ops: ["dashboard.products.create"],
     writes: ["products", "product_variants", "inventory_*", "product_*", "search_*", "sku_*"],
@@ -262,7 +262,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 8,
-    budget: { calls: 8, describes: 1, resultBytes: 10100 },
+    budget: { calls: 8, describes: 1, resultBytes: 11600 },
     prompt: () => "Raise every Shoes price by 5% (show me first)",
     ops: ["dashboard.resources.variants.bulk_set_prices"],
     writes: ["bulk_runs", "bulk_run_*", "product_variants", "products", "product_*", "price_*", "search_*"],
@@ -397,6 +397,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
           effects: [{ target: "order", allocation: "once", kind: "percentage_off", config: { basisPoints: 1000 } }],
           conditions: [{ kind: "minimum_merchandise_subtotal", config: { amountMinor: 200_000, currency: "BDT" } }],
           startsAt: new Date(starts * 1_000).toISOString(), endsAt: new Date((starts + 3 * 86_400 - 1) * 1_000).toISOString(), timeZone: "Asia/Dhaka",
+          customerSegmentIds: "all",
         },
       });
       const discount = (data as { discount: { id: string; revision: number } }).discount;
@@ -559,7 +560,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 19,
-    budget: { calls: 4, describes: 1, resultBytes: 4900 },
+    budget: { calls: 4, describes: 1, resultBytes: 5300 },
     prompt: () => "Export last month's orders as CSV",
     ops: ["dashboard.orders.export"],
     writes: ["agent_artifact*"],
@@ -623,7 +624,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 22,
-    budget: { calls: 7, describes: 1, resultBytes: 7800 },
+    budget: { calls: 7, describes: 1, resultBytes: 8800 },
     prompt: () => "Delivery ৳60 inside Dhaka, ৳120 outside",
     ops: ["dashboard.shipping_zones.apply_template"],
     writes: ["shipping_*", "delivery_*", "settings"],

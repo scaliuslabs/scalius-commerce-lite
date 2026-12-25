@@ -2,8 +2,6 @@ export type NavigationHrefParseResult =
   | { ok: true; href?: string; kind: "label" | "internal" | "external" }
   | { ok: false; reason: string };
 
-const LEGACY_PAGE_PATH = /^\/pages\/([a-z0-9]+(?:-[a-z0-9]+)*)\/?([?#].*)?$/;
-
 function containsControlOrWhitespace(value: string): boolean {
   for (const character of value) {
     const code = character.charCodeAt(0);
@@ -35,16 +33,7 @@ export function parseNavigationHref(value: unknown): NavigationHrefParseResult {
     return { ok: false, reason: "Protocol-relative navigation URLs are not allowed." };
   }
 
-  if (href.startsWith("/")) {
-    const legacyPage = LEGACY_PAGE_PATH.exec(href);
-    return {
-      ok: true,
-      kind: "internal",
-      href: legacyPage
-        ? `/${legacyPage[1]}${legacyPage[2] ?? ""}`
-        : href,
-    };
-  }
+  if (href.startsWith("/")) return { ok: true, kind: "internal", href };
   if (href.startsWith("?") || href.startsWith("#")) {
     return { ok: true, kind: "internal", href };
   }

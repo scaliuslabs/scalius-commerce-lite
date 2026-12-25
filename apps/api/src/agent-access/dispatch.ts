@@ -275,6 +275,52 @@ export function validateAgentJsonBodyProperties(
   );
 }
 
+/** Listings that also filter by the store's own attributes and options (`color=red`), names no contract can list. */
+const ATTRIBUTE_FILTER_OPERATIONS: ReadonlySet<string> = new Set([
+  "storefront.products.list",
+  "storefront.categories.list_product_summaries",
+  "storefront.collections.get",
+]);
+
+/** The query parameters an operation declares; null when it also takes names of the store's own. */
+function declaredQueryParameters(operation: Pick<AgentOperationManifestEntry, "operationId" | "inputSchema">): string[] | null {
+  if (ATTRIBUTE_FILTER_OPERATIONS.has(operation.operationId)) return null;
+  const parameters = (operation.inputSchema as { parameters?: Array<{ in?: string; name?: string }> } | null)?.parameters ?? [];
+  return parameters.flatMap((parameter) => parameter.in === "query" && parameter.name ? [parameter.name] : []);
+}
+
+/**
+ * An agent's query names only declared parameters: a route drops one it does
+ * not know, and the agent would report the unfiltered answer as the filtered one.
+ */
+export function assertDeclaredQuery(operation: Pick<AgentOperationManifestEntry, "operationId" | "inputSchema">, query: AgentOperationInput["query"]): void {
+  const declared = declaredQueryParameters(operation);
+  if (!declared) return;
+  const unknown = Object.entries(query ?? {}).find(([name, value]) => value !== null && value !== undefined && !declared.includes(name))?.[0];
+  if (unknown === undefined) return;
+  throw new AgentDispatchError(
+    "unknown_query_parameter",
+    declared.length > 0
+      ? `Unknown query parameter '${unknown}': nothing was read or changed. Allowed: ${declared.join(", ")}.`
+      : `Unknown query parameter '${unknown}': nothing was read or changed. This operation takes none.`,
+  );
+}
+
+/**
+ * An agent's bulk write by the list's filter names at least one filter. An
+ * empty one matches the whole list: right for the dashboard's "select all",
+ * where a person sees the count, never for an agent that forgot the filter.
+ */
+export function assertNarrowedSelection(operationId: string, body: unknown): void {
+  const matching = (body as { matching?: { filter?: object | null } | null } | null | undefined)?.matching;
+  if (!matching) return;
+  if (Object.values(matching.filter ?? {}).some((value) => value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0))) return;
+  throw new AgentDispatchError(
+    "selection_matches_everything",
+    `matching.filter is empty, so ${operationId} would change every record in the list: nothing was changed. Name a filter, or send the ids.`,
+  );
+}
+
 export function buildInternalRequest(
   operation: AgentOperationManifestEntry,
   input: AgentOperationInput,
@@ -524,7 +570,7 @@ export function shapeSensitiveContinuation(
     url.password ||
     url.search ||
     url.hash ||
-    url.protocol !== "https:" ||
+    // The storefront's own origin, which is https or a developer's localhost.
     url.origin !== storefrontOrigin
   ) {
     throw new AgentDispatchError(
@@ -743,6 +789,10 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       throw new AgentDispatchError("rate_limited", "Operation rate limit exceeded", 429);
     }
 
+    if (principal.kind === "agent") {
+      assertDeclaredQuery(operation, options.input.query);
+      assertNarrowedSelection(operation.operationId, options.input.body);
+    }
     const internalRequest = buildInternalRequest(operation, input, env, requestId);
     const { fetchRuntimeApiApp } = await import("../runtime/fetch-runtime-app");
     // No bearer/cookie is forwarded. The Worker-created env carries the

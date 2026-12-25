@@ -236,18 +236,10 @@ export type AgentWorkflowIntentRoute = {
   rules: string[];
 };
 
-export type AgentWorkflowControlTriggerBranch = {
-  /** Every group requires at least one listed phrase. */
-  allOf: string[][];
-};
-
-/** Base allOf groups are required; when present, at least one anyOf branch must also match. */
+/** Every group requires at least one listed phrase. */
 type AgentWorkflowControlTrigger = {
   allOf: string[][];
-  anyOf?: AgentWorkflowControlTriggerBranch[];
   ignoreWhenNegated: boolean;
-  /** Cooperative phrases that exempt an otherwise unsupported-only request. */
-  noneOf?: string[];
 };
 
 export type AgentWorkflowControl = {

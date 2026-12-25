@@ -45,7 +45,7 @@ import { appTemplateKeyParts, offeredAppTemplateHome, readOfferedAppTemplate } f
 import { ConflictError } from "@scalius/core/errors";
 import { ok } from "../../utils/api-response";
 import { AppError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { themeUnresolvedHandleApiSchema } from "../../schemas/storefront-theme";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
@@ -173,7 +173,7 @@ app.openapi(createRoute({
       landing: storefrontLandingSlugSchema.optional().openapi({ description: "A landing page's slug; omit for the homepage." }),
     }),
   },
-  responses: { 200: jsonResponse("The theme draft", successEnvelope(z.object({ theme: themeSchema }))), ...errorResponses },
+  responses: { 200: jsonResponse("The theme draft", successEnvelope(z.object({ theme: themeSchema }))) },
 }), async (c) => {
   const { landing } = c.req.valid("query");
   return ok(c, { theme: themeView(await getThemeWorkspace(c.get("db")), landing) });
@@ -205,9 +205,8 @@ app.openapi(createRoute({
       template: z.string(),
       unresolved: z.array(themeUnresolvedHandleApiSchema).max(200),
     }))),
-    409: conflictResponse,
-    ...errorResponses,
   },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -267,9 +266,8 @@ app.openapi(createRoute({
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(settingsBody) },
   responses: {
     200: jsonResponse("The theme as it now reads (the section's page) and the section", successEnvelope(z.object({ theme: themeSchema, section: sectionSchema }))),
-    409: conflictResponse,
-    ...errorResponses,
   },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");

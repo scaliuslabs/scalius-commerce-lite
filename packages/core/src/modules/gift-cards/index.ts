@@ -5,7 +5,7 @@
 // domain. Outbox rows are built by callers; settings are passed in.
 export * from "./browser";
 export type { LineExtrasInput } from "../../utils/line-extras";
-export { countBuyerGiftCards, listLineIssuedCards, listOrderGiftCardTenders } from "./extras";
+export { countBuyerGiftCards, listLineIssuedCards, listOrderGiftCardTenders, orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "./extras";
 export {
     GIFT_CARDS_UNAVAILABLE_MESSAGE,
     GiftCardsUnavailableError,
@@ -51,6 +51,7 @@ export {
     buildStoreCreditGiftCardStatements,
     giftCardExpiryFromMonths,
     issueManualGiftCard,
+    prepareManualGiftCard,
     normalizeGiftCardMessage,
     normalizeGiftCardRecipient,
     parseGiftCardRecipientStrict,
@@ -72,7 +73,6 @@ export {
     applyGiftCardCode,
     checkGiftCardBalance,
     findGiftCardByCode,
-    giftCardUsability,
     isGiftCardExpired,
     quoteGiftCardTender,
     resolveGiftCardTenderCards,
@@ -86,6 +86,9 @@ export {
     GIFT_CARD_LIST_FILTERS,
     adjustGiftCardBalance,
     prepareGiftCardAdjustment,
+    prepareGiftCardUpdate,
+    readSendableGiftCard,
+    type GiftCardUpdateInput,
     type GiftCardAdjustmentInput,
     getGiftCardForStaff,
     getStaffGiftCardSummary,
