@@ -32,6 +32,8 @@ export interface HeroSideBanner {
 
 interface Props {
   hero: ResolvedHomepageHero;
+  /** The screens the section leaves out: their pictures are not drawn, so they never load. */
+  hideOn?: "phone" | "computer" | undefined;
   /** The banner leads the page (the LCP): its first slide gets high priority. */
   priority?: boolean;
   /** Phones can show category tiles before this banner. */
@@ -46,7 +48,8 @@ interface Props {
 }
 
 const {
-  hero,
+  hero: slides,
+  hideOn,
   priority = true,
   phonePriority = priority,
   layout = "contained-banners",
@@ -54,6 +57,11 @@ const {
   sideBanners = [],
   look,
 } = Astro.props;
+const hero: ResolvedHomepageHero = {
+  ...slides,
+  desktop: hideOn === "computer" ? [] : slides.desktop,
+  mobile: hideOn === "phone" ? [] : slides.mobile,
+};
 const hasBanners = hero.desktop.length > 0 || hero.mobile.length > 0;
 const sides = layout === "contained-banners" ? sideBanners.slice(0, 2) : [];
 

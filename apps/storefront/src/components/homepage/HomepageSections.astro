@@ -138,8 +138,8 @@ const entries: Entry[] = [
   (sectionIndex.get(left.kind === "unit" ? unitIds(left.unit)[0]! : left.section.id) ?? 0)
   - (sectionIndex.get(right.kind === "unit" ? unitIds(right.unit)[0]! : right.section.id) ?? 0));
 const marks = previewMarks || Boolean(only);
-// A row of grouped banners takes its first banner's style that has one. The editor's canvas holds every style's CSS in its head.
-const unitStyle = (unit: (typeof units)[number]) => unit.kind === "banners" ? unit.sections.find((section) => section.style)?.style : unit.section.style;
+// Banners share a row only while they have one style (homepageRenderUnits). The editor's canvas holds every style's CSS in its head.
+const unitStyle = (unit: (typeof units)[number]) => (unit.kind === "banners" ? unit.sections[0]! : unit.section).style;
 const styles = shown.flatMap((unit) => unitStyle(unit) ?? []);
 const frameCss = !marks && styles.length > 0 ? sectionFrameCss(theme.tokens, styles.flatMap((style) => storefrontSectionStyleScheme(style) ?? [])) : null;
 // The store's section styles (lib/surface-sheets.ts), before the sections, when the store draws one: any unit but
@@ -208,6 +208,7 @@ const root = only
               layout={section.settings.layout}
               phoneHeight={section.settings.phoneHeight ?? "screen"}
               look={section.settings.look}
+              hideOn={section.style?.hideOn}
               sideBanners={(section.settings.sideBanners ?? []).flatMap((banner) => {
                 const asset = homepageMedia(content, banner.mediaId);
                 return asset ? [{ asset, alt: banner.alt, href: banner.href }] : [];
