@@ -128,8 +128,9 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
   };
   // Banner words with no shade (HeroCopy's data-words-bare) against the photo
   // under them: the contrast nine tenths of it reach, per section, worst
-  // banner first. The photo is read on this origin (/media), where a canvas
-  // may; one from elsewhere is not judged.
+  // banner first. The photo is read from this origin (/media, whatever host the
+  // page took it from), where a canvas may; one from elsewhere is not judged.
+  const PHOTO = /\\/media\\/[^/]+(?:\\/\\d+\\.webp)?$/;
   const photos = new Map();
   const judged = new WeakMap();
   let told = "{}";
@@ -149,9 +150,9 @@ export const THEME_PREVIEW_BRIDGE_SCRIPT = `(() => {
       const section = owner(copy);
       const id = section && !section.closest("[hidden]") && valid(section.getAttribute(MARK));
       const image = copy.parentElement.querySelector("img");
-      const path = image && new URL(image.currentSrc || image.src, location.href).pathname;
+      const path = image && (PHOTO.exec(new URL(image.currentSrc || image.src, location.href).pathname) || [])[0];
       const lines = Array.from(copy.querySelectorAll(".hero-copy-heading, .hero-copy-text"), (line) => line.getBoundingClientRect()).filter((rect) => rect.width && rect.height);
-      if (!id || !path || !path.startsWith("/media/") || !lines.length) continue;
+      if (!id || !path || !lines.length) continue;
       const frame = image.getBoundingClientRect();
       const { color } = getComputedStyle(copy);
       const { objectPosition } = getComputedStyle(image);

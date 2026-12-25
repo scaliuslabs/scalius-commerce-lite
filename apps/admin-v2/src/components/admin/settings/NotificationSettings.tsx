@@ -188,11 +188,13 @@ export function WebPushAddressNotice() {
   );
 }
 
-/** Offered once, when SMS starts to work: buyers hear by SMS that their order is sent and delivered. Either answer saves the rules. */
-function SmsOffer() {
+/** Offered once, where the merchant is when SMS starts to work: buyers hear by SMS that their order is sent and delivered. Either answer saves the rules. */
+export function SmsOffer() {
   const t = useMessages(notificationsMessages);
   const common = useMessages(settingsMessages);
   const queryClient = useQueryClient();
+  const canEdit = useCanEditNotifications();
+  const offered = useQuery(customerRulesQuery).data?.smsOffer === true;
   const answer = useCommand({
     mutationFn: async (on: boolean) => {
       // The saved rules, never an unsaved draft of them.
@@ -207,6 +209,7 @@ function SmsOffer() {
     onError: (error) => toast.error(error instanceof Error ? error.message : common("saveFailed")),
     onSettled: () => queryClient.invalidateQueries({ queryKey: customerRulesQuery.queryKey }),
   });
+  if (!canEdit || !offered) return null;
   return (
     <Alert variant="info" data-sms-offer>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -249,7 +252,6 @@ export function CustomerNotificationsCard() {
   const unready = columns.filter((column) => !column.ready).map((column) => column.key);
   return (
     <SettingsCard id="customerNotifications" title={t("customerTitle")} description={t("customerDescription")}>
-      {canEdit && values.smsOffer ? <SmsOffer /> : null}
       <RulesTable
         groups={CUSTOMER_EVENT_GROUPS}
         columns={columns}

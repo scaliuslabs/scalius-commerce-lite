@@ -24,9 +24,10 @@ export function bannerCopyStyles(look: StorefrontBannerLook | undefined, tokens:
   const body: string[] = [];
   const paint = `rgb(${channels(shade)} / ${percent / 100})`;
   if (look?.words || look?.shade) box.push(`color:${ink}`, `--copy-shade:${paint}`);
-  // The theme's button would vanish into the shade: it takes the words' colour instead.
+  // The theme's button would vanish into the shade: it takes the words' colour instead. On a bare
+  // photo nobody knows what is under it: it reads where the words do.
   const under = storefrontThemeMix("#808080", shade, percent / 100);
-  if ([tokens.colors, tokens.darkColors].some((colors) => colors && storefrontThemeContrast(colors.primary, under) < MIN_BUTTON_CONTRAST)) {
+  if (percent === 0 || [tokens.colors, tokens.darkColors].some((colors) => colors && storefrontThemeContrast(colors.primary, under) < MIN_BUTTON_CONTRAST)) {
     box.push(`--primary:${ink}`, `--primary-foreground:${shade}`, `--primary-hover:${storefrontThemeMix(ink, shade, 0.12)}`);
   }
   // Without a shade the words have no box of their own either.
