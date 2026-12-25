@@ -22,6 +22,7 @@ export function attachPhoneCountry(input: HTMLInputElement): void {
   const choices = phoneCountryChoices();
   if (choices.length === 0 || input.dataset.phoneCountryChoice === "on") return;
   input.dataset.phoneCountryChoice = "on";
+  input.dataset.countryMissing = phoneCountryWords(pageLanguage()).missing;
   let country = choices.length === 1 ? choices[0]!.country : "";
   const bare = () => Boolean(country && input.value.trim()) && !compactPhone(input.value).startsWith("+");
   const settle = () => {

@@ -202,7 +202,7 @@ export default function AuthModal() {
     setLimit("");
     setFieldErrors({});
     setOrderAddress(null);
-    const phone = prefill.phone ? fieldPhone(prefill.phone) : "";
+    const phone = prefill.phone ? fieldPhone(prefill.phone, pagePhoneCountry()) : "";
     setContact(methodRef.current === "email" ? prefill.email ?? "" : phone);
     setDetails({ name: prefill.name ?? "", phone, email: prefill.email ?? "" });
   }, []);
@@ -387,7 +387,7 @@ export default function AuthModal() {
       if (suggestion) {
         setDetails((value) => ({
           name: value.name.trim() ? value.name : suggestion.name ?? "",
-          phone: value.phone.trim() ? value.phone : suggestion.phone ? fieldPhone(suggestion.phone) : "",
+          phone: value.phone.trim() ? value.phone : suggestion.phone ? fieldPhone(suggestion.phone, pagePhoneCountry()) : "",
           email: value.email.trim() ? value.email : suggestion.email ?? "",
         }));
       }
@@ -506,7 +506,7 @@ export default function AuthModal() {
                           setFieldErrors({});
                           setError("");
                           const prefill = prefillRef.current;
-                          setContact(option.method === "email" ? prefill.email ?? "" : prefill.phone ? fieldPhone(prefill.phone) : "");
+                          setContact(option.method === "email" ? prefill.email ?? "" : prefill.phone ? fieldPhone(prefill.phone, pagePhoneCountry()) : "");
                         }}
                         className={`min-h-11 flex-1 rounded-md px-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${channel === option.channel ? "inline-flex items-center justify-center gap-1.5 bg-background font-semibold text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                       >
@@ -543,7 +543,7 @@ export default function AuthModal() {
                       if (!contact.trim()) return;
                       const checked = checkContact(ui.requestMethod, contact, phoneReading, copy.check, phoneExample);
                       if (!checked.ok) whenPressEnds(() => setFieldErrors({ contact: checked.message }));
-                      else if (!isEmail) setContact(fieldPhone(checked.value));
+                      else if (!isEmail) setContact(fieldPhone(checked.value, pagePhoneCountry()));
                     }}
                     className={inputClass}
                   />

@@ -1,4 +1,4 @@
-// The consent banner's two inline scripts (audit spec §3.10, lead decision D6).
+// The consent banner's inline scripts (audit spec §3.10, lead decision D6).
 //
 // CONSENT BOOT (head, before every tag and the Partytown bootstrap): reads the
 // buyer's stored choice (`scalius_consent`) and Global Privacy Control, falls
@@ -7,18 +7,20 @@
 // the banner must show, so it paints with the page (no flash, no shift).
 //
 // CONSENT RUNTIME (after the banner): the buttons, the stored choice, Consent
-// Mode updates, and the tags that wait. Pixels and custom code are rendered
-// inside `<template data-scalius-consent="<category>">`
-// (lib/analytics-script-delivery.ts) and reach the page only once their
-// category is granted, in the page's order: an inline script that uses the file
-// before it (`<script src="w.js"></script><script>Widget.init()</script>`)
-// waits for that file, as it does on a page. Revoking stops the pixels this page started
+// Mode updates. Revoking stops the pixels this page started
 // (`fbq('consent','revoke')`, `ttq.revokeConsent()`); a page that never
 // started them calls nothing, and the next page never loads what was refused.
 // The cookies a refused category left (`_fbp`, `_ga`) are deleted at once, and
 // on any later page that still finds them.
 //
-// Both are cached per market: the HTML never depends on the cookie.
+// HELD CODE (before the runtime, only on a page that has some): pixels and
+// custom code are rendered inside `<template data-scalius-consent="<category>">`
+// (lib/analytics-script-delivery.ts) and reach the page only once their
+// category is granted, in the page's order: an inline script that uses the file
+// before it (`<script src="w.js"></script><script>Widget.init()</script>`)
+// waits for that file, as it does on a page.
+//
+// All are cached per market: the HTML never depends on the cookie.
 import {
   CLICK_ID_COOKIE_MAX_AGE_SECONDS,
   CONSENT_CATEGORY_COOKIES,
@@ -51,18 +53,18 @@ export function consentBootScript(regime: ConsentRegime, options: { google: bool
   );
 }
 
-/** The runtime script: buttons, cookie, Consent Mode updates and the tags that wait for a category. */
-export const CONSENT_RUNTIME_SCRIPT =
+/**
+ * Runs the code a page holds (pixels, custom code) once a category is granted.
+ * Rendered before the runtime, only on a page that holds some.
+ */
+export const CONSENT_HELD_CODE_SCRIPT =
   "!function(w,d){" +
-  `var B=d.getElementById(${serializeJsonForInlineScript(CONSENT_BANNER_ID)});if(!B)return;` +
-  'var P=d.getElementById("scalius-consent-choices"),M=d.querySelector("[data-consent-manage]"),' +
-  'secure=location.protocol==="https:"?"; Secure":"",' +
-  "C=function(){return w.__scaliusConsent||{analytics:false,marketing:false,saleOfData:false}};" +
+  "var C=function(){return w.__scaliusConsent||{}};" +
   // Held code runs as the page would have run it: one piece after the other. A script this one
   // puts on the page never blocks by itself, so what follows an external file waits here until
   // that has loaded or failed; one marked async is waited for by nobody, a deferred one and a
   // module run after the rest of their code.
-  "var jobs=[],busy=false,next=function(){busy=false;var j=jobs.shift();if(j){busy=true;j(next)}}," +
+  "var started={},jobs=[],busy=false,next=function(){busy=false;var j=jobs.shift();if(j){busy=true;j(next)}}," +
   "add=function(j){jobs.push(j);if(!busy)next()}," +
   "place=function(t,k,done){if(!t.isConnected)return done();if(!C()[k]){started[k]=false;return done()}" +
   "var f=d.importNode(t.content,true),now=[],late=[];" +
@@ -71,13 +73,24 @@ export const CONSENT_RUNTIME_SCRIPT =
   's.replaceWith(m);(!free&&(s.type==="module"||x.wait&&s.hasAttribute("defer"))?late:now).push(x)});' +
   "t.replaceWith(f);var all=now.concat(late),go=function(){var x=all.shift();if(!x||!C()[k])return done();" +
   'if(x.wait){x.s.async=true;x.s.addEventListener("load",go);x.s.addEventListener("error",go)}' +
-  "x.m.replaceWith(x.s);x.wait||go()};go()}," +
-  // The categories' tags, once, in the page's order; Partytown looks for its own after them.
-  "started={},start=function(ks){ks=ks.filter(function(k){return C()[k]&&!started[k]});if(!ks.length)return;" +
-  "ks.forEach(function(k){started[k]=true});" +
+  "x.m.replaceWith(x.s);x.wait||go()};go()};" +
+  // The categories' tags in the page's order; Partytown looks for its own after them.
+  "w.__scaliusHeldCode=function(ks,s){started=s;" +
   'd.querySelectorAll("template[data-scalius-consent]").forEach(function(t){var k=t.getAttribute("data-scalius-consent");' +
   "if(ks.indexOf(k)>=0)add(function(done){place(t,k,done)})});" +
-  'add(function(done){w.dispatchEvent(new CustomEvent("ptupdate"));done()});' +
+  'add(function(done){w.dispatchEvent(new CustomEvent("ptupdate"));done()})}' +
+  "}(window,document);";
+
+/** The runtime script: buttons, cookie, Consent Mode updates and the start of what waits for a category. */
+export const CONSENT_RUNTIME_SCRIPT =
+  "!function(w,d){" +
+  `var B=d.getElementById(${serializeJsonForInlineScript(CONSENT_BANNER_ID)});if(!B)return;` +
+  'var P=d.getElementById("scalius-consent-choices"),M=d.querySelector("[data-consent-manage]"),' +
+  'secure=location.protocol==="https:"?"; Secure":"",' +
+  "C=function(){return w.__scaliusConsent||{analytics:false,marketing:false,saleOfData:false}};" +
+  // The categories' own once: held code (CONSENT_HELD_CODE_SCRIPT, on a page that has any), then the click ids.
+  "var started={},start=function(ks){ks=ks.filter(function(k){return C()[k]&&!started[k]});if(!ks.length)return;" +
+  "ks.forEach(function(k){started[k]=true});w.__scaliusHeldCode&&w.__scaliusHeldCode(ks,started);" +
   // Click ids kept from the landing URL become first-party cookies only with marketing.
   `if(ks.indexOf("marketing")<0)return;var ids=w.__scaliusClickIds||{};for(var name in ids){d.cookie=name+"="+encodeURIComponent(ids[name])+"; path=/; max-age=${CLICK_ID_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax"+secure}w.__scaliusClickIds={}};` +
   // A cookie is deleted only under the domain it was set for, which nobody can read: Meta sets the

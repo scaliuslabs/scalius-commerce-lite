@@ -16,30 +16,15 @@
  *
  * SSR code reads these through the getters below, never from build-time env
  * (see integrations/build-env-isolation.mjs). Client-side imports get a no-op
- * store, so every getter returns undefined in the browser.
+ * store, so every getter returns undefined in the browser. Every buyer page
+ * downloads this module (its scripts share store-time-zone.ts with the
+ * server), so what fills the store, and all it needs, is ./runtime-seed.ts.
  */
-import {
-  mediaHostFromUrl,
-  normalizeDashboardUrl,
-  normalizeMediaBaseUrl,
-  normalizePlatformOriginUrl,
-  publicRequestOrigin,
-} from "@scalius/shared/platform-config";
-import { isValidTimeZone } from "@scalius/shared/commerce-time";
-import { presenceCountry } from "@scalius/shared/markets";
-import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { baseLanguage } from "@scalius/shared/locale-format";
-import {
-  deriveRuntimeSecret,
-  readMasterSecret,
-  RUNTIME_SECRET_PURPOSES,
-  type MasterSecretEnvironment,
-} from "@scalius/shared/runtime-secrets";
+import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 import type { LayoutData } from "./storefront";
 import type { PendingReadBatch } from "./transport";
-import { currentPageDependencies, type PageDependencies } from "../page-dependencies";
-import { layoutPageLanguage } from "../page-language";
-import { presenceOfRenderRequest } from "../render-presence";
+import type { PageDependencies } from "../page-dependencies";
 
 /** Bindings and secrets the middleware hands to the request runtime. */
 export interface RequestRuntimeEnv extends MasterSecretEnvironment {
@@ -287,51 +272,6 @@ export function getRuntimeInflightReads():
   return getRuntime()?.inflightReads;
 }
 
-function optional(value: string | null | undefined): string | undefined {
-  return value || undefined;
-}
-
-/**
- * Seeds the current request's platform origins and merchant CSP sources from
- * its layout payload. Malformed values are dropped rather than trusted, and an
- * empty storefront setting keeps the request origin.
- */
-export function applyPlatformOrigins(
-  layout: Pick<LayoutData, "platform" | "cspAllowedDomains" | "cspImageSources" | "timeZone" | "markets" | "storefrontCopy"> | null | undefined,
-): void {
-  const store = getRuntime();
-  if (!store) return;
-  // The normalizers accept unknown input, so a malformed payload is dropped.
-  const platform: NonNullable<LayoutData["platform"]> = layout?.platform ?? {};
-  const apiUrl = optional(normalizePlatformOriginUrl(platform.apiUrl));
-  const mediaUrl = optional(normalizeMediaBaseUrl(platform.mediaUrl));
-  store.STOREFRONT_URL =
-    optional(normalizePlatformOriginUrl(platform.storefrontUrl)) ??
-    store.STOREFRONT_URL;
-  store.PUBLIC_API_BASE_URL = apiUrl;
-  store.PUBLIC_API_URL = apiUrl ? `${apiUrl}/api/v1` : undefined;
-  // The dashboard may live below a path prefix on a shared host; keep it.
-  store.DASHBOARD_URL = optional(normalizeDashboardUrl(platform.dashboardUrl));
-  store.MEDIA_URL = mediaUrl;
-  store.SAME_ORIGIN_MEDIA = platform.sameOriginMedia === true;
-  store.CDN_DOMAIN_URL = mediaUrl ? optional(mediaHostFromUrl(mediaUrl)) : undefined;
-  const cspAllowedDomains = layout?.cspAllowedDomains;
-  store.CSP_ALLOWED_DOMAINS =
-    typeof cspAllowedDomains === "string" ? cspAllowedDomains : "";
-  store.CSP_IMAGE_SOURCES = typeof layout?.cspImageSources === "string" ? layout.cspImageSources : "";
-  const timeZone = layout?.timeZone;
-  store.STORE_TIME_ZONE = isValidTimeZone(timeZone) ? timeZone : undefined;
-  const presence = store.MARKET_PRESENCE;
-  // A market's subfolder names its country; the root and a language subfolder are the backup's.
-  const country = presenceCountry(presence)
-    ?? layout?.markets?.markets.find((market) => market.isBackup)?.countries[0];
-  store.STORE_REGION = country && /^[A-Z]{2}$/.test(country) ? country : undefined;
-  store.STORE_PHONE_COUNTRIES = layout?.markets?.markets.length ? presenceMarketCountries(layout.markets, presence) : undefined;
-  store.STORE_LANGUAGE = layout?.storefrontCopy?.languageCode || layout?.markets
-    ? baseLanguage(layoutPageLanguage(layout, presence ?? null))
-    : undefined;
-}
-
 /**
  * A same-origin endpoint that renders markup for a page's script (a
  * conversation's new rows) writes it in that page's language, which the
@@ -374,54 +314,4 @@ export function getRuntimeCspImageSources(): string {
 /** Merchant CSP sources seeded from this request's layout payload. */
 export function getRuntimeCspAllowedDomains(): string {
   return getRuntime()?.CSP_ALLOWED_DOMAINS ?? "";
-}
-
-/**
- * Derives the tokens this deployment uses from the single installed master
- * secret. Returns an empty object when the secret is missing or too short, so
- * every caller fails closed instead of guessing a credential.
- */
-async function deriveRuntimeTokens(
-  env: RequestRuntimeEnv | null | undefined,
-): Promise<Pick<StorefrontRuntime, "API_TOKEN">> {
-  const master = readMasterSecret(env);
-  if (!master) return {};
-  return {
-    API_TOKEN: await deriveRuntimeSecret(master, RUNTIME_SECRET_PURPOSES.API_TOKEN),
-  };
-}
-
-/**
- * Builds the runtime for one request: derived secrets, with the request
- * origin as the storefront origin until `applyPlatformOrigins` runs.
- */
-export async function createRequestRuntime(
-  request: Request,
-  env: RequestRuntimeEnv | null | undefined,
-): Promise<StorefrontRuntime> {
-  return {
-    BACKEND_API: env?.BACKEND_API,
-    STOREFRONT_URL: optional(publicRequestOrigin(request.url)),
-    MARKET_PRESENCE: presenceOfRenderRequest(request) ?? undefined,
-    CLIENT_ADDRESS: optional(request.headers.get("cf-connecting-ip")?.trim()),
-    REQUEST_SIGNAL: request.signal,
-    ...(await deriveRuntimeTokens(env)),
-    inflightReads: new Map<string, Promise<unknown>>(),
-    pageDependencies: currentPageDependencies(),
-    apiJwt: { token: null, expiresAt: null, refresh: null },
-  };
-}
-
-/**
- * Seeds the request runtime and runs the rest of the request inside it.
- * Nothing is read from Wrangler vars or build-time env, and nothing is
- * retained across requests.
- */
-export async function runWithRequestRuntime<R>(
-  request: Request,
-  env: RequestRuntimeEnv | null | undefined,
-  fn: () => R,
-): Promise<Awaited<R>> {
-  const store = await createRequestRuntime(request, env);
-  return await requestRuntime.run(store, fn);
 }

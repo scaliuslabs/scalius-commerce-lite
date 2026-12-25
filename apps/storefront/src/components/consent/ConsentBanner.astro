@@ -13,15 +13,17 @@
  */
 import type { ConsentRegime } from "@scalius/shared/tracking-consent";
 import { consentCopy } from "./consent-copy";
-import { CONSENT_BANNER_ID, CONSENT_RUNTIME_SCRIPT } from "./consent-scripts";
+import { CONSENT_BANNER_ID, CONSENT_HELD_CODE_SCRIPT, CONSENT_RUNTIME_SCRIPT } from "./consent-scripts";
 import type { StorefrontLanguage } from "@/lib/storefront-language";
 
 interface Props {
   regime: ConsentRegime;
   language: StorefrontLanguage;
+  /** The page holds pixels or custom code until their category is granted. */
+  holdsCode: boolean;
 }
 
-const { regime, language } = Astro.props;
+const { regime, language, holdsCode } = Astro.props;
 const copy = consentCopy(language);
 const optIn = regime === "opt_in";
 ---
@@ -62,6 +64,7 @@ const optIn = regime === "opt_in";
   </fieldset>
 </div>
 <p class="consent-open"><button type="button" class="consent-link" data-consent-action="open" hidden>{copy.privacyChoices}</button></p>
+{holdsCode && <script is:inline set:html={CONSENT_HELD_CODE_SCRIPT} />}
 <script is:inline set:html={CONSENT_RUNTIME_SCRIPT} />
 
 <style is:inline>

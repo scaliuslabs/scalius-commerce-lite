@@ -11,9 +11,14 @@ export function isGoogleTagScript(script: Pick<AnalyticsConfig, "type" | "config
     || (type === "custom" && /googletagmanager\.com|\bgtag\s*\(/i.test(script.config));
 }
 
+/** Whether a script is held until its category is granted (`gateScriptByConsent`). */
+export function waitsForConsent(script: Pick<AnalyticsConfig, "type" | "config" | "consentType">): boolean {
+  return analyticsScriptConsentCategory(script) !== null;
+}
+
 /** Whether a script makes the page need the consent banner. */
 export function scriptNeedsConsent(script: Pick<AnalyticsConfig, "type" | "config" | "consentType">): boolean {
-  return analyticsScriptConsentCategory(script) !== null || isGoogleTagScript(script);
+  return waitsForConsent(script) || isGoogleTagScript(script);
 }
 
 /**

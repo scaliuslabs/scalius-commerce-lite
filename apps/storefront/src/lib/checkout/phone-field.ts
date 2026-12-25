@@ -26,6 +26,7 @@ import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
 import { whenPressEnds } from "../press-end";
 import type { PhoneCountryMeta } from "@scalius/shared/phone-example";
 import { compactPhone } from "@scalius/shared/phone-input";
+import type { SeveralCountries } from "./phone-several-countries";
 import { phoneHints, type PhoneHintCopy } from "./phone-hint";
 import { loadLazyScript } from "@/scripts/lazy-script";
 import {
@@ -33,7 +34,6 @@ import {
   syncCheckoutTransferSession,
   writeCheckoutFormDraft,
 } from "./session-state";
-import { phoneCountryChoices, visitorCountry } from "@/lib/phone-countries";
 import { onTextEdit } from "@/lib/text-edits";
 
 export interface CheckoutPhoneResult {
@@ -45,8 +45,6 @@ export interface CheckoutPhoneResult {
   /** Only the lazily loaded international validator can decide. */
   pending?: boolean;
 }
-
-type PhoneIntl = typeof import("./phone-intl");
 
 // 01XXXXXXXXX, +8801XXXXXXXXX, 8801XXXXXXXXX, or 1XXXXXXXXX after separators are removed.
 const BD_MOBILE = /^(?:\+?880|0)?(1[3-9]\d{8})$/;
@@ -104,28 +102,32 @@ function displayPhone(e164: string, country: string): string {
   return country === "BD" && e164.startsWith("+880") ? `0${e164.slice(4)}` : e164;
 }
 
-let intlModule: PhoneIntl | null = null;
-let intlLoad: Promise<PhoneIntl | null> | null = null;
-let intlFailed = false;
-
-function loadIntl(): Promise<PhoneIntl | null> {
-  // On checkout the draft keeps the typed details across the reload a newer build needs.
-  intlLoad ??= loadLazyScript(() => import("./phone-intl"), { draftRestores: true })
-    .then((module) => {
-      intlModule = module;
-      intlFailed = false;
-      return module;
-    })
-    .catch(() => {
-      // Fail closed for this attempt; a later blur or submit retries.
-      intlFailed = true;
-      intlLoad = null;
-      return null;
-    });
-  return intlLoad;
+/** A part of the field that loads when it is needed. */
+function lazyPart<Part>(load: () => Promise<Part>) {
+  const part = {
+    module: null as Part | null,
+    failed: false,
+    loading: null as Promise<Part | null> | null,
+    // On checkout the draft keeps the typed details across the reload a newer build needs.
+    load: () => part.loading ??= loadLazyScript(load, { draftRestores: true })
+      .then((module) => {
+        part.failed = false;
+        return part.module = module;
+      })
+      .catch(() => {
+        // Fail closed for this attempt; a later blur or submit retries.
+        part.failed = true;
+        return part.loading = null;
+      }),
+  };
+  return part;
 }
+const intl = lazyPart(() => import("./phone-intl"));
+/** Only a page whose market sells to several countries loads it. */
+const severalCountries = lazyPart(() => import("./phone-several-countries"));
 
 let activeResult: (() => CheckoutPhoneResult) | null = null;
+let activeSeveral: (() => Promise<unknown>) | undefined;
 
 /** The current validation result of the checkout phone field. */
 export function checkoutPhoneResult(): CheckoutPhoneResult {
@@ -134,7 +136,7 @@ export function checkoutPhoneResult(): CheckoutPhoneResult {
 
 /** Loads the international validator so `checkoutPhoneResult` can decide. */
 export async function loadCheckoutPhoneValidator(): Promise<void> {
-  await loadIntl();
+  await Promise.all([activeSeveral?.(), intl.load()]);
 }
 
 export interface CheckoutPhoneFieldOptions {
@@ -179,24 +181,26 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     country: data.countryMessage ?? "",
   };
   const soldCountries = readSoldCountries(data.phoneCountries);
-  let country = data.defaultCountry || "BD";
+  const several = data.askCountry !== undefined;
+  // With several countries nobody knows the number's until their own rules arrive (./phone-several-countries.ts).
+  let country = several ? "" : data.defaultCountry || "BD";
+  let severalRules: SeveralCountries | undefined;
   let buyerHasEdited = false;
   // Set when the buyer opens the country picker: their choice then sticks.
   let pickedCountry = false;
-  // The page's market sells to several countries: none of them is the buyer's by itself.
-  const several = data.askCountry !== undefined;
-  // Nothing yet says which one: only an address's country may stand in.
-  let guessed = several;
   let addressCountryChosen = false;
 
-  const result = (): CheckoutPhoneResult => {
-    const quick = quickValidatePhone(input.value, policy, country);
+  /** What the typed digits are in a country, once the rules that can say are loaded. */
+  const readIn = (from: string): CheckoutPhoneResult => {
+    const quick = quickValidatePhone(input.value, policy, from);
     if (quick) return quick;
-    if (intlModule) return intlModule.validateInternationalPhone(input.value, policy, country);
-    return intlFailed
+    const undecided = several && !severalRules && !compactPhone(input.value).startsWith("+") ? severalCountries : intl;
+    if (undecided === intl && intl.module) return intl.module.validateInternationalPhone(input.value, policy, from);
+    return undecided.failed
       ? { ok: false, value: "", message: "invalid" }
       : { ok: false, value: "", pending: true };
   };
+  const result = () => readIn(country);
 
   const setError = (message: string) => {
     if (errorEl) {
@@ -243,8 +247,9 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
   };
 
   /** Shows and reads in `next`; "" while the number's country is not known ("+": it names its own). */
-  const showCountry = (next: string, meta: PhoneCountryMeta | null) => {
+  const showCountry = (next: string) => {
     country = next;
+    const meta = next === "BD" ? null : soldCountries[next] ?? null;
     const code = root.querySelector("[data-phone-code]");
     // Bangladesh is typed locally (01…), so it shows the country, not +880.
     if (code) code.textContent = next === "BD" ? "BD" : meta?.code ?? "+";
@@ -253,67 +258,21 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
     if (input.value.trim()) persist(current.ok ? current.value : "");
   };
 
-  /** What the typed digits are in another country, once the rules that can say are loaded. */
-  const readIn = (next: string): CheckoutPhoneResult =>
-    quickValidatePhone(input.value, policy, next)
-      ?? intlModule?.validateInternationalPhone(input.value, policy, next)
-      ?? { ok: false, value: "", pending: !intlFailed };
-
   // Follows the address form's country select. A buyer's own picker choice and a
   // number that is valid as typed keep the field where it is; where the shown
   // country was one of several, only while the next has no such number.
   const followShippingCountry = (next: string) => {
     if (pickedCountry || next === country || !phoneCountryAllowed(next, policy)) return;
-    const meta = next === "BD" ? null : soldCountries[next];
-    if (next !== "BD" && !meta) return;
+    if (next !== "BD" && !soldCountries[next]) return;
     const typed = result();
-    if (input.value.trim() && (typed.ok || typed.pending)) {
-      if (!several || compactPhone(input.value).startsWith("+")) return;
-      const there = readIn(next);
-      if (typed.pending || there.pending) {
-        void loadIntl().then((intl) => {
-          if (intl && !signal?.aborted) followShippingCountry(next);
-        });
-        return;
-      }
-      if (!there.ok) return;
-    }
-    showCountry(next, meta ?? null);
+    if (input.value.trim() && (typed.ok || typed.pending) && !severalRules?.isNumberIn(next, typed)) return;
+    showCountry(next);
   };
-
-  /** Pickup and services have no address whose country a number could be of. */
-  const hasAddress = () => {
-    const page = root.closest<HTMLElement>("[data-delivery-need]")?.dataset;
-    return page?.deliveryNeed !== "none" && page?.deliveryMode !== "pickup";
-  };
-  if (guessed) {
-    void visitorCountry().then((own) => {
-      if (!own || pickedCountry || signal?.aborted || !phoneCountryChoices().some((choice) => choice.country === own)) return;
-      if (input.value.trim() || addressCountryChosen) return;
-      guessed = false;
-      followShippingCountry(own);
-    });
-    // Decided as the order changes, never when the field is used: a browser fills a phone without focusing it.
-    const settleGuess = () => {
-      if (!guessed || pickedCountry) return;
-      const address = hasAddress() ? document.querySelector<HTMLSelectElement>("select[data-shipping-country]")?.value : undefined;
-      if (address === undefined) {
-        if (country) showCountry("", null);
-      } else if (!country) followShippingCountry(address);
-    };
-    settleGuess();
-    const page = root.closest<HTMLElement>("[data-delivery-need]");
-    if (page) {
-      const order = new MutationObserver(settleGuess);
-      order.observe(page, { attributes: true, attributeFilter: ["data-delivery-need", "data-delivery-mode"] });
-      signal?.addEventListener("abort", () => order.disconnect());
-    }
-  }
 
   // Resolves numbers the fast path cannot decide once the validator arrives.
   const syncWhenIntlLoads = (onReady?: () => void) => {
     if (!result().pending) return;
-    void loadIntl().then(() => {
+    void loadCheckoutPhoneValidator().then(() => {
       if (signal?.aborted) return;
       syncCanonical();
       onReady?.();
@@ -427,15 +386,33 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
   );
   // A browser may restore the country select before this script runs.
   const shippingSelect = document.querySelector<HTMLSelectElement>("select[data-shipping-country]");
-  if (shippingSelect && (!guessed || hasAddress())) followShippingCountry(shippingSelect.value);
+  if (several) {
+    const load = async () => {
+      const part = await severalCountries.load();
+      if (!part || severalRules || signal?.aborted) return;
+      severalRules = part.severalCountries({
+        root, input, signal, readIn,
+        first: data.defaultCountry || "BD",
+        country: () => country,
+        // The buyer's own choice stands: of the number's country, or (for the first guess) of the address's.
+        chosen: () => pickedCountry ? "phone" : addressCountryChosen ? "address" : null,
+        show: showCountry,
+        follow: followShippingCountry,
+        loadRules: intl.load,
+      });
+      severalRules.begin();
+    };
+    activeSeveral = load;
+    void load();
+  } else if (shippingSelect) followShippingCountry(shippingSelect.value);
 
   const button = root.querySelector<HTMLButtonElement>("[data-phone-country]");
   button?.addEventListener(
     "click",
     () => void (async () => {
-      const intl = await loadIntl();
-      if (!intl || signal?.aborted || root.querySelector("[data-phone-country-select]")) return;
-      const select = intl.createCountrySelect({
+      const rules = await intl.load();
+      if (!rules || signal?.aborted || root.querySelector("[data-phone-country-select]")) return;
+      const select = rules.createCountrySelect({
         policy,
         selected: country,
         label: data.countryLabel ?? "",
@@ -446,11 +423,10 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
         () => {
           country = select.value;
           pickedCountry = true;
-          guessed = false;
           const code = button.querySelector("[data-phone-code]");
           // Bangladesh is typed locally (01…), so it shows the country, not +880.
-          if (code) code.textContent = country === "BD" ? "BD" : intl.callingCode(country);
-          showCountryWords(country, country === "BD" ? null : soldCountries[country] ?? intl.phoneCountryMeta(country));
+          if (code) code.textContent = country === "BD" ? "BD" : rules.callingCode(country);
+          showCountryWords(country, country === "BD" ? null : soldCountries[country] ?? rules.phoneCountryMeta(country));
           buyerHasEdited = true;
           const current = syncCanonical();
           persist(current.ok ? current.value : "");
@@ -473,6 +449,8 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
 
   activeResult = result;
   signal?.addEventListener("abort", () => {
-    if (activeResult === result) activeResult = null;
+    if (activeResult !== result) return;
+    activeResult = null;
+    activeSeveral = undefined;
   });
 }

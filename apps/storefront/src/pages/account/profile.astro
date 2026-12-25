@@ -256,7 +256,7 @@ const detailsFailed = posted?.intent === "details";
 const nameValue = detailsFailed ? posted!.name : customer?.name ?? "";
 // WhatsApp is asked only when the store collects one apart from the phone (Settings → Customer accounts).
 const collectsWhatsapp = checkoutConfig.customerIdentity?.whatsapp === "separate";
-const savedWhatsapp = customer?.whatsapp ? fieldPhone(customer.whatsapp) : "";
+const savedWhatsapp = customer?.whatsapp ? fieldPhone(customer.whatsapp, pagePhoneCountry()) : "";
 const whatsappValue = detailsFailed && posted!.whatsapp !== null ? posted!.whatsapp : savedWhatsapp;
 const phoneWords = accountCopy().phone;
 const errorId = (key: string) => (fieldErrors[key as keyof typeof fieldErrors] ? `${key}Error` : undefined);

@@ -11,8 +11,8 @@ import {
   getRuntimePresence,
   getRuntimeStorefrontUrl,
   getWorkerEnv,
-  runWithRequestRuntime,
 } from "@/lib/api/runtime";
+import { runWithRequestRuntime } from "@/lib/api/runtime-seed";
 import { activePresences, gonePresenceTarget, marketOfPresence, presenceOfRedirect } from "@scalius/shared/markets";
 import { getUrlRedirect } from "@/lib/api/navigation";
 import { getLayoutData } from "@/lib/api/storefront";
