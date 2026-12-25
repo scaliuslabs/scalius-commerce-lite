@@ -12391,7 +12391,7 @@ export type GetApiV1AnalyticsConfigurationsResponse = GetApiV1AnalyticsConfigura
 export type PostApiV1MetaEventsData = {
     body: {
         eventId?: string;
-        eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Purchase' | 'Lead' | 'CompleteRegistration';
+        eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Lead' | 'CompleteRegistration';
         eventSourceUrl: string;
         actionSource?: 'website' | 'app' | 'offline' | 'chat' | 'physical_store' | 'system_generated' | 'business_messaging' | 'other';
         userData: {
