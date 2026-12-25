@@ -13,8 +13,9 @@ import { formatCount } from "@/lib/store-time-zone";
 import { BUYER_REFUSAL_WORDS } from "./buyer-refusal-words";
 import { storefrontLanguage } from "./storefront-language";
 import { pageLanguage } from "./store-time-zone";
+import { isRecord } from "@/lib/is-record";
 
-export const WARRANTY_COPY_KEYS = [
+const WARRANTY_COPY_KEYS = [
   "warrantyBrandText",
   "warrantyStoreText",
   "warrantyReplacementText",
@@ -105,7 +106,7 @@ const UNITS: readonly string[] = ["days", "months", "years", "lifetime"];
 const CLAIM_STATUSES: readonly string[] = ["open", "in_progress", "resolved", "rejected"];
 
 /** "1 year", "18 months", "7 days", "Lifetime". */
-export function warrantyDurationText(value: number | null, unit: WarrantyDurationUnit, copy: WarrantyCopy): string {
+function warrantyDurationText(value: number | null, unit: WarrantyDurationUnit, copy: WarrantyCopy): string {
   if (unit === "lifetime" || value === null) return copy.warrantyLifetimeText;
   const [one, many] = unit === "years"
     ? [copy.warrantyYearText, copy.warrantyYearsText]
@@ -285,10 +286,6 @@ export interface BuyerWarranty extends WarrantyTerms {
   claim: WarrantyClaimRef | null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function text(value: unknown, max: number): string | null {
   return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
 }
@@ -416,7 +413,7 @@ export function warrantyClaimAction(warrantyId: string, access: WarrantyAccess):
 // The claim form's outcome (a plain post comes back with ids and a flag only)
 // ---------------------------------------------------------------------------
 
-export const WARRANTY_CLAIM_FLAGS = [
+const WARRANTY_CLAIM_FLAGS = [
   "invalid",
   "photo",
   // 409 `attachments_pending`: photos added to an earlier claim and never sent.
@@ -430,8 +427,8 @@ export const WARRANTY_CLAIM_FLAGS = [
 ] as const;
 export type WarrantyClaimFlag = (typeof WARRANTY_CLAIM_FLAGS)[number];
 
-export const WARRANTY_CLAIM_PARAM = "claim";
-export const WARRANTY_CLAIM_STATUS_PARAM = "claimStatus";
+const WARRANTY_CLAIM_PARAM = "claim";
+const WARRANTY_CLAIM_STATUS_PARAM = "claimStatus";
 
 /** A claim post's outcome in words; a rate limit says the wait the store named (`retryAfterSeconds`). */
 export function warrantyClaimFlagText(flag: WarrantyClaimFlag, copy: WarrantyCopy, retryAfterSeconds?: number): string {
@@ -492,10 +489,10 @@ export function lineWarrantyMarkup(
   const claim = record.claim;
   const action = claim
     ? `<span class="text-muted-foreground">${escapeHtml(warrantyClaimStatusText(claim.status, copy))}</span>
-        <a href="${escapeHtml(warrantyClaimThreadHref(claim, access))}" data-astro-prefetch="false" class="${LINK}">${escapeHtml(copy.warrantyViewClaimText)}</a>`
+        <a href="${escapeHtml(warrantyClaimThreadHref(claim, access))}" class="${LINK}">${escapeHtml(copy.warrantyViewClaimText)}</a>`
     : "";
   const make = options.claimHref && canClaimWarranty(record, now)
-    ? `<a href="${escapeHtml(options.claimHref)}" data-astro-prefetch="false" class="${LINK}">${escapeHtml(copy.warrantyMakeClaimText)}</a>`
+    ? `<a href="${escapeHtml(options.claimHref)}" class="${LINK}">${escapeHtml(copy.warrantyMakeClaimText)}</a>`
     : "";
   const actions = action || make
     ? `<p class="flex flex-wrap items-center gap-x-3">${action}${make}</p>`

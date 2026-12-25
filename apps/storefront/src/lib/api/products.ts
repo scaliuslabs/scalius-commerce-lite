@@ -5,7 +5,6 @@ import type {
   Category,
   CategoryProductsResponse,
   Product,
-  ProductVariant,
   PaginatedResponse,
   BuyerPriceRange,
   ProductFacet,
@@ -20,7 +19,6 @@ import {
   getApiV1ProductsBySlug,
   getApiV1Products,
   getApiV1CategoriesBySlugProducts,
-  getApiV1ProductsSearch,
   getApiV1ProductsSitemap,
   getApiV1ProductsRecommendations,
 } from "@scalius/api-client/sdk";
@@ -147,51 +145,6 @@ export async function getProductBySlug(
 ): Promise<ProductPageData | null> {
   const result = await getProductBySlugResult(slug, _requiresAuth);
   return result.state === "found" ? result.data : null;
-}
-
-/**
- * Fetches all variants for a given product ID.
- * Coalesced per request; the API caches it, validated by its dependencies.
- * @param productId The unique identifier of the product.
- * @returns A promise that resolves to an array of product variants or null on failure.
- */
-export async function getProductVariants(
-  productId: string,
-): Promise<ProductVariant[] | null> {
-  if (!productId) {
-    console.error("getProductVariants: productId is required.");
-    return null;
-  }
-
-  return coalesceRead(
-    `product_variants_${productId}`,
-    async () => {
-      try {
-        // There is no dedicated SDK function for /products/{id}/variants,
-        // so we use the product-by-slug endpoint data which includes variants.
-        // For a direct variant fetch, call the transport directly.
-        const { apiFetch } = await import("./transport");
-        const response = await apiFetch(
-          `/products/${productId}/variants`,
-          {},
-          { retries: 3, timeout: 8000, auth: false },
-        );
-
-        if (!response.ok) {
-          throw new Error(`API error: ${response.status}`);
-        }
-
-        const json: { success: boolean; data: { variants: ProductVariant[] } } = await response.json();
-        return json.data.variants;
-      } catch (error: unknown) {
-        console.error(
-          `Error fetching variants for product ID "${productId}":`,
-          error,
-        );
-        return null;
-      }
-    },
-  );
 }
 
 /**
@@ -602,51 +555,4 @@ export async function getSitemapProductsOutline(limit: number): Promise<SitemapP
       }
     },
   );
-}
-
-/**
- * Searches for products based on a query, with pagination.
- * Intended for use in order forms or quick product lookups.
- *
- * @param search The search term.
- * @param page The page number for pagination.
- * @param limit The number of results per page.
- * @returns A promise resolving to a paginated list of products.
- */
-export async function searchProductsForForm(
-  search: string,
-  page: number = 1,
-  limit: number = 10,
-): Promise<PaginatedResponse<
-  Product & { variants?: ProductVariant[] }
-> | null> {
-  const normalizedSearch = normalizeSearchQuery(search);
-  if (!normalizedSearch) {
-    return {
-      data: [],
-      pagination: { page, limit, total: 0, totalPages: 0 },
-    };
-  }
-
-  try {
-    const { data } = await getApiV1ProductsSearch({
-      client: getConfiguredSdkClient(),
-      query: { search: normalizedSearch, page, limit },
-    });
-
-    const d = unwrapEnvelope<PaginatedResponse<Product & { variants?: ProductVariant[] }>>(data);
-    if (d) {
-      return {
-        data: d.data ?? [],
-        pagination: d.pagination,
-      };
-    }
-    return null;
-  } catch (error: unknown) {
-    console.error(
-      `Error searching for products with query "${normalizedSearch}":`,
-      error,
-    );
-    return null;
-  }
 }

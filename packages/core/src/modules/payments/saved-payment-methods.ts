@@ -6,7 +6,7 @@
 //   confirmed or authorized payment that kept it (process-payment.ts), for
 //   the order's account customer only, and only once that payment landed.
 //   One row per provider method: a repeat refreshes its facts and never
-//   moves it to another customer or app.
+//   moves it to another customer, nor to another app while it is kept.
 // - Owning (0175, security audit N3): a method belongs to the app whose
 //   purchase option the buyer kept it for. An app sees, charges and removes
 //   only its own; staff see and act on every method; the buyer sees and
@@ -15,7 +15,7 @@
 // - Removing: the provider detaches it first (`deleteSavedMethod`, when the
 //   gateway has it), then the row is marked `removed`. A retry is safe: the
 //   provider answers `not_found` for a method it already let go.
-import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { customerPaymentMethods, orderItems, type CustomerPaymentMethodStatus } from "@scalius/database/schema";
@@ -135,15 +135,14 @@ export async function readSavedPaymentMethodOwner(db: Database, orderId: string)
 
 /**
  * The upsert of a kept method, for the batch that applies its payment:
- * written for the order's account customer when `landed` holds (the payment
- * row is in its new state). A guest order writes nothing. A known method
- * refreshes its facts only for its own customer. An active one keeps the app
- * it was kept for; a removed one becomes active again under the new order's
- * agreement, never under the one the buyer ended.
+ * written for the order's account customer. A guest order writes nothing. A
+ * known method refreshes its facts only for its own customer. An active one
+ * keeps the app it was kept for; a removed one becomes active again under the
+ * new order's agreement, never under the one the buyer ended.
  */
 export function buildSavedPaymentMethodUpsert(
   db: Database,
-  input: { orderId: string; providerId: string; method: SavedPaymentMethod; owner: SavedPaymentMethodOwner; landed: SQL },
+  input: { orderId: string; providerId: string; method: SavedPaymentMethod; owner: SavedPaymentMethodOwner },
 ): SQLiteBatchItem {
   const method = input.method;
   const agreed = (column: "source_order_id" | "owner_plugin_id" | "purchase_option_id" | "purchase_option_title", kept: SQLiteColumn) =>
@@ -157,7 +156,6 @@ export function buildSavedPaymentMethodUpsert(
     FROM orders AS owner_order
     WHERE owner_order.id = ${input.orderId}
       AND owner_order.account_owner_customer_id IS NOT NULL
-      AND ${input.landed}
   `).onConflictDoUpdate({
     target: [customerPaymentMethods.providerId, customerPaymentMethods.providerMethodRef],
     set: {

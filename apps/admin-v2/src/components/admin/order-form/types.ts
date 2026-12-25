@@ -71,12 +71,6 @@ export interface OrderItem {
 }
 
 /**
- * create: new confirmed COD order.
- * amend: quote-backed change of an unshipped, unpaid order (preview, then confirm).
- */
-export type OrderFormMode = "create" | "amend";
-
-/**
  * A new order is in the store's currency; an amended order keeps its own
  * (possibly a market's), so amending names it: every amount the form sends
  * is converted in it.

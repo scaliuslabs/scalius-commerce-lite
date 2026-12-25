@@ -45,7 +45,7 @@ const TranslationEditor = lazy(() => import("./TranslationEditor").then((module)
 const text = (value: unknown, max: number) => typeof value === "string" && value && value.length <= max ? value : undefined;
 
 /** The URL's search, checked: anything unknown or malformed is left out. */
-export function parseTranslationsSearch(search: Record<string, unknown>): TranslationsSearch {
+function parseTranslationsSearch(search: Record<string, unknown>): TranslationsSearch {
   const page = Number(search.page);
   return {
     ...(isTranslationEditorType(search.type) ? { type: search.type } : {}),

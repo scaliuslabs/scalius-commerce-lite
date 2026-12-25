@@ -2,6 +2,7 @@ import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
 import type { CartRuleError, CartValidationIssue } from "../api/orders";
 import { parseQuotedShippingRate, withoutLaterShippingRates, type QuotedShippingRate } from "./quote-facts";
 import { parseCartRuleErrors } from "../cart/rule-errors";
+import { isRecord } from "@/lib/is-record";
 
 // Every code and action the API answers with (a Record, so a new one fails to
 // compile here): an issue this list does not know would read as an outage.
@@ -26,10 +27,6 @@ const ISSUE_ACTIONS = new Set(Object.keys({
   refresh_item: true,
   edit_properties: true,
 } satisfies Record<CartValidationIssue["action"], true>));
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function boundedString(value: unknown, maxLength: number): string | null {
   if (typeof value !== "string") return null;
@@ -180,7 +177,7 @@ export function refusedDeliveryRates(payload: unknown): QuotedShippingRate[] | n
 
 /** Mirrors the API's checkout-function refusal reasons. */
 export const CART_RULES_REASON = "cart_rules";
-export const PAYMENT_METHOD_UNAVAILABLE_REASON = "payment_method_unavailable";
+const PAYMENT_METHOD_UNAVAILABLE_REASON = "payment_method_unavailable";
 
 /**
  * The rules a refusal names (`details.reason = "cart_rules"`), or null for any
@@ -203,7 +200,7 @@ export function cartRuleRefusalBuyerUi(payload: unknown): unknown[] {
 }
 
 /** The order refused the chosen payment method (a store app hid it for this order). */
-export function isPaymentMethodUnavailable(payload: unknown): boolean {
+function isPaymentMethodUnavailable(payload: unknown): boolean {
   return issueDetails(payload)?.reason === PAYMENT_METHOD_UNAVAILABLE_REASON;
 }
 

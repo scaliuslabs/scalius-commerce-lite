@@ -27,7 +27,7 @@ import {
   type PublicMarketPresence,
 } from "@scalius/shared/markets";
 
-export interface UcpContextMessage {
+interface UcpContextMessage {
   type: "warning" | "info";
   code: string;
   content: string;

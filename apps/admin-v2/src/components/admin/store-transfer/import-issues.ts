@@ -7,7 +7,7 @@ import type { InventoryImportItem } from "@scalius/shared/store-transfer/invento
 import type { ImportPlan } from "./import-plan";
 import { issueLine } from "./import-plan";
 
-export interface ServerIssue {
+interface ServerIssue {
   code: string;
   message: string;
   variantIndex?: number;

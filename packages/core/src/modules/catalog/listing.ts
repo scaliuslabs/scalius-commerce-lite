@@ -8,7 +8,7 @@ import { products, categories } from "@scalius/database/schema";
 import { and, sql, desc, eq, type SQL, type SQLWrapper } from "drizzle-orm";
 import { suggestSearchCorrection } from "./search-correction";
 import { marketPriceOrder } from "./market-price-order";
-import { productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
+import { productIdsBySku, productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
 import { unixToDate } from "@scalius/shared/utils";
 import { fromMinor } from "@scalius/shared/money";
 import { planLimits } from "@scalius/shared/plan-limits";
@@ -78,6 +78,7 @@ import { qualifiedColumn } from "../../utils/qualified-column";
 import { listingPageOf, NARROWED_RANGE_DRIVEN_PRODUCTS, narrowedShopAllPlan } from "./listing-plan";
 import { allOf } from "../../utils/all-of";
 import { popularBoundaryOf, popularPageIds, publicProductCount, scopeProductCount, type PopularBoundary } from "./popular-plan";
+import { namedRows } from "../../utils/named-rows";
 
 type StorefrontProductSort = NonNullable<StorefrontProductFilterInput["sort"]>;
 
@@ -254,8 +255,8 @@ async function withListingSort(
 }
 
 /**
- * Reads one catalog page. A search that matches nothing is retried once with
- * the closest catalog words ("kettel" → "kettle", "ব্যাগ" → "bag"); the
+ * Reads one catalog page. A search whose words match nothing is looked up as
+ * a SKU ("EW-1842"), then retried once with the closest catalog words ("kettel" → "kettle", "ব্যাগ" → "bag"); the
  * response then carries `correctedQuery` so the storefront can say so.
  */
 async function readStorefrontCatalogPage(
@@ -268,6 +269,16 @@ async function readStorefrontCatalogPage(
     const { sort } = params;
     const result = await readStorefrontCatalogResults(db, params, scope, pricing);
     if (!params.search || result.pagination.total > 0) return { ...result, sort, correctedQuery: null };
+    const productIds = params.ids ? [] : await productIdsBySku(db, params.search);
+    if (productIds.length > 0) {
+        const bySku = await readStorefrontCatalogResults(db, {
+            ...params,
+            search: undefined,
+            ids: productIds.join(","),
+            sort: sort === "relevance" ? DEFAULT_LISTING_SORT : sort,
+        }, scope, pricing);
+        if (bySku.pagination.total > 0) return { ...bySku, sort, correctedQuery: null };
+    }
     const correctedQuery = await suggestSearchCorrection(db, params.search);
     if (!correctedQuery) return { ...result, sort, correctedQuery: null };
     const corrected = await readStorefrontCatalogResults(db, { ...params, search: correctedQuery }, scope, pricing);
@@ -339,14 +350,10 @@ type NarrowedSummary = {
     publicCatalogueSize: number;
 };
 
-/** The one summary row of a narrowed page (D1 and Turso return objects, the PostgreSQL proxy value arrays). */
+/** The one summary row of a narrowed page. */
 async function readNarrowedSummary(db: Database, query: SQL): Promise<NarrowedSummary | undefined> {
     const columns = ["count", "min", "max", "storeCurrencyCode", "cardFieldsTheme", "publicCatalogueSize"] as const;
-    const [row] = await db.all<NarrowedSummary | unknown[]>(query);
-    if (!row) return undefined;
-    return Array.isArray(row)
-        ? Object.fromEntries(columns.map((column, index) => [column, row[index]])) as NarrowedSummary
-        : row;
+    return (await namedRows<NarrowedSummary>(db.all(query), columns))[0];
 }
 
 /** The category's subtree's published category ids (itself included), as a subquery: the subtree listing's own set. */

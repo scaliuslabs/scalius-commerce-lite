@@ -116,9 +116,10 @@ function parseLineInputs(serialized: string | null): Array<{ key: string; value:
 }
 
 /** The staff discount spread over the lines, exactly as the tax quote spreads it. */
-function manualDiscountAllocation(lines: readonly ManualOrderAppLine[], discountMinor: number): TaxDiscountAllocationInput {
+function manualDiscountAllocation(lines: readonly ManualOrderAppLine[], discountMinor: number, priceIncrementMinor: number): TaxDiscountAllocationInput {
     return buildStorefrontDiscountAllocation({
         discountMinor,
+        priceIncrementMinor,
         lines: lines
             .filter((line) => !line.isGiftCard)
             .map((line) => ({ lineId: line.lineId, unitPriceMinor: line.unitPriceMinor, quantity: line.quantity })),
@@ -243,7 +244,7 @@ export async function applyManualOrderAppFunctions(
     };
     if (!wantsAppCart(apps, PRICING_POINTS) || input.lines.length === 0) return none;
 
-    const manual = manualDiscountAllocation(input.lines, input.manualDiscountMinor);
+    const manual = manualDiscountAllocation(input.lines, input.manualDiscountMinor, input.currency.priceIncrementMinor);
     const platformLine = new Map(manual.lines.map((line) => [line.lineId, line.amountMinor]));
     const chosenMethod = input.deliveryMethod;
     const wantsRates = apps.points.has("checkout.shipping_rates") && chosenMethod !== null;

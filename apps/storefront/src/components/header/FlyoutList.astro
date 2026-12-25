@@ -8,7 +8,6 @@
 // Works without JavaScript (native details); nav-menus.ts adds hover intent,
 // arrow keys, Escape and flipping at the viewport's end.
 import type { NavigationItem } from "@/lib/api";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import {
@@ -36,7 +35,6 @@ const items = mode === "cascade" && parent?.href ? allItems.slice(0, MAX_CASCADE
 const link = (item: NavigationItem) => ({
   href: item.href,
   "aria-current": ariaCurrent(navigationCurrent(item, Astro.url)),
-  "data-astro-prefetch": getStorefrontPrefetchAttribute(item.href, Astro.url),
   ...navigationLinkAttributes(item),
 });
 ---

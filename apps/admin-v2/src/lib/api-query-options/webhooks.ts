@@ -31,19 +31,11 @@ export type WebhookInput = NonNullable<PostApiV1AdminWebhooksData["body"]>;
 export type WebhookUpdate = NonNullable<PatchApiV1AdminWebhooksByIdData["body"]>;
 
 export type WebhookDeliveryStatus = WebhookDelivery["status"];
-export const WEBHOOK_DELIVERY_STATUSES = [
-  "pending",
-  "processing",
-  "succeeded",
-  "failed",
-  "exhausted",
-  "cancelled",
-] as const satisfies readonly WebhookDeliveryStatus[];
 
 /** A delivery that ended without success can be sent again. */
 export const RETRYABLE_DELIVERY_STATUSES: ReadonlySet<string> = new Set<WebhookDeliveryStatus>(["failed", "exhausted", "cancelled"]);
 
-export const WEBHOOK_DELIVERIES_PAGE_SIZE = 25;
+const WEBHOOK_DELIVERIES_PAGE_SIZE = 25;
 
 export const webhooksQueryOptions = () =>
   queryOptions({

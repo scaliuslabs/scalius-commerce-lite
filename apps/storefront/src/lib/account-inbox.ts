@@ -32,7 +32,6 @@ type InboxPage = GetApiV1CustomerAuthConversationsResponses[200]["data"];
 export type BuyerConversationSummary = InboxPage["items"][number];
 export type BuyerConversationThread = GetApiV1CustomerAuthConversationsByIdResponses[200]["data"]["conversation"];
 export type BuyerConversationMessage = BuyerConversationThread["messages"][number];
-export type BuyerConversationAttachment = BuyerConversationMessage["attachments"][number];
 export type BuyerConversationTopic = InboxPage["topics"][number];
 export interface BuyerInboxPage {
   items: BuyerConversationSummary[];
@@ -260,9 +259,9 @@ const fill = (template: string, values: Record<string, string>) =>
 // ---------------------------------------------------------------------------
 
 /** The query parameter that carries a post's outcome back to the page. */
-export const CONVERSATION_STATUS_PARAM = "conversation";
+const CONVERSATION_STATUS_PARAM = "conversation";
 
-export const STATUS_FLAGS = [
+const STATUS_FLAGS = [
   "sent",
   "started",
   // The buyer closed their conversation.
@@ -604,7 +603,7 @@ export function renderInboxItems(items: readonly BuyerConversationSummary[]): st
     const day = (value: number) => formatStoreDateTime(value, language, { dateStyle: "short" });
     const compactTime = item.lastMessageAt ? formatStoreDateTime(item.lastMessageAt * 1000, language, day(item.lastMessageAt * 1000) === day(Date.now()) ? { timeStyle: "short" } : { month: "short", day: "numeric" }) : "";
     return `<li>
-  <a href="${escapeHtml(href)}" data-astro-prefetch="false" data-part="card" class="flex items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+  <a href="${escapeHtml(href)}" data-part="card" class="flex items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
     <span aria-hidden="true" class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${unread ? "bg-primary" : "bg-transparent"}"></span>
     <span class="min-w-0 flex-1">
       <span class="block break-words text-sm ${unread ? "font-semibold" : "font-medium"} text-foreground">${escapeHtml(conversationTitle(item))}</span>
@@ -616,14 +615,8 @@ export function renderInboxItems(items: readonly BuyerConversationSummary[]): st
   }).join("");
 }
 
-export function unreadLabel(count: number): string {
+function unreadLabel(count: number): string {
   if (count <= 0) return "";
   const shown = count > 99 ? `${formatCount(99)}+` : formatCount(count);
   return fill(conversationCopy().unreadNew, { count: shown });
-}
-
-/** Badge text for the Inbox link: "", "3", "99+" (in the page's digits). */
-export function inboxBadgeText(unread: number): string {
-  if (!Number.isFinite(unread) || unread <= 0) return "";
-  return unread > 99 ? `${formatCount(99)}+` : formatCount(Math.floor(unread));
 }

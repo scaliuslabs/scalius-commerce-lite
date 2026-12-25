@@ -37,13 +37,14 @@ import { reviewsEnabledSql, storeCurrencyCodeSql } from "../settings";
 import { REVIEW_RATING_FACET_STARS } from "@scalius/shared/reviews";
 import { planLimits } from "@scalius/shared/plan-limits";
 import { allOf } from "../../utils/all-of";
+import { namedRows } from "../../utils/named-rows";
 
 /** URL/facet key prefix for merchant option axes, e.g. `option.size`. */
 export const OPTION_FACET_PREFIX = OPTION_FACET_KEY_PREFIX;
 /** The query key and facet id of the brand entity facet. */
 export const BRAND_FACET_KEY = "brand";
 /** The facet kind and id of the "N★ & up" rating rows (`minRating`). */
-export const RATING_FACET_KEY = "rating";
+const RATING_FACET_KEY = "rating";
 /** Attribute facets per listing. */
 export const FACET_ATTRIBUTE_LIMIT = 50;
 /** Values per facet: the most common ones, plus every selected value. */
@@ -118,19 +119,6 @@ function parseBooleanFacetValue(value: string): "0" | "1" | null {
 
 function boundedLimit(value: number | undefined, max: number): number {
     return Math.min(Math.max(Math.trunc(value ?? max), 1), max);
-}
-
-/**
- * Rows of a raw `db.all` read as objects. D1 and Turso return objects; the
- * PostgreSQL proxy returns value arrays in select-list order.
- */
-async function namedRows<T extends Record<string, unknown>>(
-    rows: Promise<unknown[]>,
-    columns: ReadonlyArray<keyof T & string>,
-): Promise<T[]> {
-    return (await rows).map((row) => Array.isArray(row)
-        ? Object.fromEntries(columns.map((column, index) => [column, row[index]])) as T
-        : row as T);
 }
 
 function uniqueStrings(values: Iterable<string>): string[] {
@@ -580,7 +568,7 @@ export interface CatalogFacetCountInput {
 }
 
 /** A category subtree (its published category ids) or a brand, in `product_facet_scope_counts`. */
-export type CatalogFacetScopeCounts = { kind: "category"; categoryIds: SQL } | { kind: "brand"; brandId: string };
+type CatalogFacetScopeCounts = { kind: "category"; categoryIds: SQL } | { kind: "brand"; brandId: string };
 
 export type CatalogFacetCountRow = {
     facetKind: PublicProductFacetKind | typeof RATING_FACET_KEY;

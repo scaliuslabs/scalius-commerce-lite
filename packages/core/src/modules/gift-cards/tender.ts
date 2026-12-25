@@ -23,7 +23,7 @@ import { openGiftCardApplyHandle, sealGiftCardApplyHandle } from "./apply-handle
 export const GIFT_CARD_UNUSABLE_CODE = "gift_card_unusable";
 export const GIFT_CARD_UNUSABLE_MESSAGE = "This gift card can't be used.";
 export const GIFT_CARD_NOT_FOUND_CODE = "gift_card_not_found";
-export const GIFT_CARD_NOT_FOUND_MESSAGE = "We couldn't find a gift card with that code. Check it and try again.";
+const GIFT_CARD_NOT_FOUND_MESSAGE = "We couldn't find a gift card with that code. Check it and try again.";
 /** Cart issue / error code when a card changed between the quote and the order (§4.3). */
 export const GIFT_CARD_CHANGED_CODE = "gift_card_changed";
 export const GIFT_CARD_CHANGED_MESSAGE = "Your gift card balance changed; review and place the order again.";
@@ -51,7 +51,7 @@ export class GiftCardChangedError extends AppError {
 
 type GiftCardRow = typeof giftCards.$inferSelect;
 
-export type GiftCardUsability = "usable" | "disabled" | "expired" | "empty" | "wrong_currency";
+type GiftCardUsability = "usable" | "disabled" | "expired" | "empty" | "wrong_currency";
 
 export function isGiftCardExpired(card: Pick<GiftCardRow, "expiresAt">, nowSeconds = Math.floor(Date.now() / 1000)): boolean {
     return card.expiresAt !== null && card.expiresAt <= nowSeconds;

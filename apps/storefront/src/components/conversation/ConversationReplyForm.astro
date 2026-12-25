@@ -83,7 +83,7 @@ const accept = "image/jpeg,image/png,image/webp";
 {readAction && <div class={dock ? "flex flex-wrap items-center gap-2 empty:hidden" : "mt-3 flex flex-wrap items-center gap-3"} data-conversation-live-controls>
   <p class="text-xs text-muted-foreground empty:hidden" role="status" data-conversation-live-status></p>
   <button type="button" hidden data-conversation-new class="min-h-11 rounded-lg border border-border px-4 text-sm font-medium text-primary">{copy.newMessages}</button>
-  <a href={returnTo} hidden data-conversation-reload data-astro-prefetch="false" class="min-h-11 items-center text-sm font-medium text-primary underline">{copy.reloadConversation}</a>
+  <a href={returnTo} hidden data-conversation-reload class="min-h-11 items-center text-sm font-medium text-primary underline">{copy.reloadConversation}</a>
 </div>}
 
 {readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}

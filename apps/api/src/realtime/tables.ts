@@ -31,8 +31,6 @@ export const REALTIME_TABLE_TOPICS: Readonly<Record<string, RealtimeTopic>> = {
   payment_session_attempts: "payments",
 };
 
-export const REALTIME_TABLES: ReadonlySet<string> = new Set(Object.keys(REALTIME_TABLE_TOPICS));
-
 /**
  * Tables whose writes change what a staff member may do: a write to one
  * closes every dashboard socket (`REALTIME_CLOSE_ACCESS`), so open tabs read

@@ -292,7 +292,7 @@ export function ManualSheet({
             </button>
             <button
               type="button"
-              onClick={handleSubmit}
+              onClick={() => void handleSubmit()}
               disabled={!canSubmit}
               className="flex h-14 flex-1 items-center justify-center gap-2 rounded-lg bg-primary text-body font-semibold text-primary-foreground active:opacity-80 disabled:opacity-40"
             >

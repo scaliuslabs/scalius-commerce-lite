@@ -365,7 +365,7 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 
 ## Admin UI
 
-Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app HTML or JavaScript runs in the dashboard.
+Admin pages, cards, actions and widgets are drawn by the dashboard from a declarative UI tree your admin route answers. No app code runs in the dashboard's own page: no HTML, style or JavaScript of yours.
 
 - **Pages** (10) appear under a navigation group (`apps`, `orders`, `products`, `customers`, `marketing`, `content`, `analytics`, `settings`), optionally with 2 to 8 tabs, each its own route.
 - **Cards** (20) and **actions** (20) appear on a resource's detail page: `product`, `variant`, `order`, `customer`, `category`, `collection`, `brand`, `page` or `return`. An action may be `bulk` (up to 250 ids) or `destructive`.

@@ -5,7 +5,7 @@
 // public footer's (FooterLocalization), without a stylesheet of their own, so
 // the `localization` target's tokens give them their look.
 import { MARKET_SELECTION_PATH } from "@scalius/shared/markets";
-import { languageOptions, marketCountryOptions, marketSelectorCopy, selectedMarketCountry } from "@/lib/market-selector";
+import { LANGUAGE_FORM_FONT, languageOptions, marketCountryOptions, marketSelectorCopy, selectedMarketCountry } from "@/lib/market-selector";
 import type { FooterLocalizationModel } from "./footer-localization";
 
 interface Props {
@@ -37,7 +37,7 @@ const language = localization?.language
     {localization.language && (
       <form method="post" action={MARKET_SELECTION_PATH}>
         <label for="private-market-language">{copy.languageLabel}</label>
-        <select id="private-market-language" name="locale_code">
+        <select id="private-market-language" name="locale_code" style={`font-family:${LANGUAGE_FORM_FONT}`}>
           {languages.map((option) => <option value={option.locale} lang={option.locale} selected={option.locale === language}>{option.name}</option>)}
         </select>
         <input type="hidden" name="country_code" value={localization.language.country} />

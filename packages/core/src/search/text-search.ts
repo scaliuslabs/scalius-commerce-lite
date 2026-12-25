@@ -17,6 +17,7 @@ import {
   type SearchSource,
 } from "@scalius/database/search-index";
 import { sql, type SQL } from "drizzle-orm";
+import { startsWithText } from "../utils/text-match";
 import { searchQueryTokens } from "@scalius/shared/search-query";
 
 export type { SearchSource };
@@ -104,15 +105,8 @@ function indexQuery(input: string): IndexQuery | null {
   return query;
 }
 
-/** The smallest string after every string `prefix` starts (code point order: SQLite BINARY, PostgreSQL "C"). */
-function prefixEnd(prefix: string): string {
-  const points = Array.from(prefix);
-  const last = points.pop()!.codePointAt(0)!;
-  return points.join("") + String.fromCodePoint(last === 0xd7ff ? 0xe000 : last + 1);
-}
-
 function termCondition({ term, prefix }: IndexTerm): SQL {
-  return prefix ? sql`term >= ${term} AND term < ${prefixEnd(term)}` : sql`term = ${term}`;
+  return prefix ? startsWithText(sql`term`, term) : sql`term = ${term}`;
 }
 
 const INDEX = sql.raw(SEARCH_INDEX_TABLE);

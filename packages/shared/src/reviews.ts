@@ -94,10 +94,6 @@ export function isReviewRejectionReason(value: unknown): value is ReviewRejectio
   return typeof value === "string" && (REVIEW_REJECTION_REASONS as readonly string[]).includes(value);
 }
 
-export function isReviewableFulfillmentType(type: FulfillmentType): boolean {
-  return (REVIEWABLE_FULFILLMENT_TYPES as readonly FulfillmentType[]).includes(type);
-}
-
 // ---------------------------------------------------------------------------
 // Text
 
@@ -323,52 +319,5 @@ export function reviewStatusAfterCheck(mode: ReviewModerationMode, check: Review
   return mode === "auto" && !check.hold ? "published" : "pending";
 }
 
-// ---------------------------------------------------------------------------
-// Aggregates (the `product_review_stats` trigger projection computes the same)
-
-/** Bayesian prior: every product starts as if it had 5 reviews averaging 3★. */
-export const REVIEW_RANK_PRIOR_COUNT = 5;
-export const REVIEW_RANK_PRIOR_RATING = 3;
-
-function assertCount(sum: number, count: number): void {
-  if (!Number.isSafeInteger(sum) || !Number.isSafeInteger(count) || sum < 0 || count < 0) {
-    throw new RangeError("Review aggregates are non-negative integers.");
-  }
-}
-
-/**
- * `rating_rank_milli`, exactly as the stats trigger writes it:
- * `(rating_sum + 15) * 1000 / (review_count + 5)` in integer arithmetic,
- * truncated (SQLite and Postgres integer division), and `null` at zero
- * published reviews, so a product whose reviews were all withdrawn or rejected
- * sorts with never-reviewed products under `rating_rank_milli DESC NULLS LAST`.
- * One 5★ review (3333) never outranks 300 reviews at 4.8★ (4770).
- */
-export function reviewRankMilli(ratingSum: number, reviewCount: number): number | null {
-  assertCount(ratingSum, reviewCount);
-  if (reviewCount === 0) return null;
-  return Math.floor(
-    ((ratingSum + REVIEW_RANK_PRIOR_RATING * REVIEW_RANK_PRIOR_COUNT) * 1000) / (reviewCount + REVIEW_RANK_PRIOR_COUNT),
-  );
-}
-
-/**
- * `rating_avg_centi`: the average × 100, truncated (`rating_sum * 100 /
- * NULLIF(review_count, 0)`), so 14 / 3 = 4.666… → 466. `null` with no
- * published review. The "N★ & up" facet is `rating_avg_centi >= N * 100`
- * (`ratingFacetMinCenti`), so 3.99 is not "4★ & up".
- */
-export function ratingAverageCenti(ratingSum: number, reviewCount: number): number | null {
-  assertCount(ratingSum, reviewCount);
-  if (reviewCount === 0) return null;
-  return Math.floor((ratingSum * 100) / reviewCount);
-}
-
 /** The "N★ & up" facet values offered (§2.4), highest first. */
 export const REVIEW_RATING_FACET_STARS = [4, 3, 2] as const;
-export type ReviewRatingFacetStars = (typeof REVIEW_RATING_FACET_STARS)[number];
-
-/** The `rating_avg_centi` lower bound for an "N★ & up" filter (`minRating=4` → 400). */
-export function ratingFacetMinCenti(stars: ReviewRatingFacetStars): number {
-  return stars * 100;
-}

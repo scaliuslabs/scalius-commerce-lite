@@ -8,6 +8,7 @@
 // Attributes a file names that do not exist yet are created as text specs.
 // A dry run only reports what would be created.
 
+import { identityKey } from "@scalius/shared/identity-key";
 import type { Database } from "@scalius/database/client";
 import { brands, categories, productAttributes } from "@scalius/database/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
@@ -15,8 +16,6 @@ import { AppError } from "@scalius/core/errors";
 import { createBrand, createBrandSchema } from "../brands";
 import { createCategory, createCategorySchema } from "../categories";
 import { createAttribute } from "../attributes";
-
-const key = (value: string) => value.normalize("NFC").trim().toLocaleLowerCase("en-US");
 
 export interface ReferencePlan {
   brandsToCreate: string[];
@@ -52,7 +51,7 @@ export class ImportReferenceResolver {
   /** The live brand with this name, created (published) when missing. Null in a dry run when it would be created. */
   async brand(name: string | null): Promise<string | null> {
     if (!name) return null;
-    const cacheKey = key(name);
+    const cacheKey = identityKey(name);
     if (this.brandIds.has(cacheKey)) return this.brandIds.get(cacheKey)!;
     const existing = await this.db.select({ id: brands.id }).from(brands)
       .where(and(sql`lower(trim(${brands.name})) = ${cacheKey}`, isNull(brands.deletedAt)))
@@ -77,7 +76,7 @@ export class ImportReferenceResolver {
     let wouldCreate = false;
     for (let depth = 0; depth < path.length; depth += 1) {
       const name = path[depth]!.trim();
-      const cacheKey = path.slice(0, depth + 1).map(key).join("\u0000");
+      const cacheKey = path.slice(0, depth + 1).map(identityKey).join("\u0000");
       if (this.categoryIds.has(cacheKey)) {
         parentId = this.categoryIds.get(cacheKey)!;
         wouldCreate = parentId === null;
@@ -87,7 +86,7 @@ export class ImportReferenceResolver {
       if (!wouldCreate) {
         const existing = await this.db.select({ id: categories.id }).from(categories)
           .where(and(
-            sql`lower(trim(${categories.name})) = ${key(name)}`,
+            sql`lower(trim(${categories.name})) = ${identityKey(name)}`,
             parentId ? eq(categories.parentId, parentId) : isNull(categories.parentId),
             isNull(categories.deletedAt),
           ))
@@ -120,7 +119,7 @@ export class ImportReferenceResolver {
 
   /** Attribute ids by name; missing ones are created as text attributes. */
   async attribute(name: string): Promise<string | null> {
-    const cacheKey = key(name);
+    const cacheKey = identityKey(name);
     if (this.attributeIds.has(cacheKey)) return this.attributeIds.get(cacheKey)!;
     const existing = await this.db.select({ id: productAttributes.id }).from(productAttributes)
       .where(and(sql`lower(trim(${productAttributes.name})) = ${cacheKey}`, isNull(productAttributes.deletedAt)))

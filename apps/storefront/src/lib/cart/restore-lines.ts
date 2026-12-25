@@ -74,7 +74,7 @@ const lineName = (name: string, variantLabel: string | null | undefined) => vari
  * anchor's inputs and options, and its price then (its items' prices over its units).
  * Lines of a kit whose units no longer read whole (staff changed a quantity) stay as they are.
  */
-export function storedKitLines(stored: readonly StoredCartLine[]): StoredCartLine[] {
+function storedKitLines(stored: readonly StoredCartLine[]): StoredCartLine[] {
   const kits = new Map<string, StoredCartLine[]>();
   for (const line of stored) {
     const bundle = line.bundle;

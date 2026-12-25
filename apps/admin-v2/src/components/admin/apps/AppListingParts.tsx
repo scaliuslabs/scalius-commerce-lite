@@ -23,7 +23,7 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
   );
 }
 
-export function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
+function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 min-w-6 items-center text-link hover:underline sm:pointer-fine:min-h-6">
       {children}

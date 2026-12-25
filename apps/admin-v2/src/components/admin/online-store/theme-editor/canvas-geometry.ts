@@ -13,9 +13,9 @@ export type PreviewDevice = "desktop" | "phone";
 export const DESKTOP_WIDTHS = ["fill", 1280, 1440, 1920] as const;
 /** `fill`: the canvas width at 100%. */
 export type DesktopWidth = (typeof DESKTOP_WIDTHS)[number];
-export const PHONE_WIDTH = 390;
+const PHONE_WIDTH = 390;
 /** Space around the frame inside the canvas, each side. */
-export const CANVAS_GUTTER = 16;
+const CANVAS_GUTTER = 16;
 
 export type PreviewZoom = "fit" | "actual";
 

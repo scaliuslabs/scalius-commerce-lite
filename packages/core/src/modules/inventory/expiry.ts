@@ -14,8 +14,8 @@ import { INVENTORY_MOVEMENT_ID_UNIQUE } from "./stock-movement-claims";
 import { buildInventoryLedgerV2Edge, ledgerVersionKeyRead, type InventoryLedgerPool } from "./ledger-v2";
 import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-availability";
 
-export const DEFAULT_EXPIRY_SWEEP_LIMIT = 50;
-export const MAX_EXPIRY_SWEEP_LIMIT = 200;
+const DEFAULT_EXPIRY_SWEEP_LIMIT = 50;
+const MAX_EXPIRY_SWEEP_LIMIT = 200;
 /**
  * An orphan appears within minutes of its checkout, so the routine sweep reads
  * only reservations this much older than the expiry cutoff: its cost follows
@@ -23,11 +23,11 @@ export const MAX_EXPIRY_SWEEP_LIMIT = 200;
  * older reservations a bounded span at a time (`sweepExpiredReservationHistory`),
  * e.g. holds left while the sweep was down.
  */
-export const EXPIRY_SWEEP_WINDOW_SECONDS = 7 * 24 * 60 * 60;
+const EXPIRY_SWEEP_WINDOW_SECONDS = 7 * 24 * 60 * 60;
 /** The history the nightly pass reads in one night, at most. */
-export const EXPIRY_HISTORY_SPAN_SECONDS = 30 * 24 * 60 * 60;
+const EXPIRY_HISTORY_SPAN_SECONDS = 30 * 24 * 60 * 60;
 /** The reservations of each type the nightly pass reads in one night, at most (a busy store's span ends sooner). */
-export const EXPIRY_HISTORY_ROWS_PER_NIGHT = 1_000;
+const EXPIRY_HISTORY_ROWS_PER_NIGHT = 1_000;
 
 /**
  * Result of an expiry sweep, for observability.

@@ -75,31 +75,6 @@ import { manifest as affiliatesManifest } from "./apps/affiliates/src/index";
 import { manifest as posManifest } from "../../../../../packages/plugin-sdk/examples/pos/src/index";
 import type { BundledPluginEntry } from "../loaders/bundled";
 
-/** Directories of the fixture apps, for `packPlugin` (sandbox tests). */
-export const FIXTURE_APP_SOURCES = {
-  "acme.hello": "./apps/api/src/plugins/testing/apps/hello",
-  "acme.wishlist": "./apps/api/src/plugins/testing/apps/wishlist",
-  "acme.loyalty": "./apps/api/src/plugins/testing/apps/loyalty",
-  "acme.bulk-discount": "./apps/api/src/plugins/testing/apps/bulk-discount",
-  "acme.order-tagger": "./apps/api/src/plugins/testing/apps/order-tagger",
-  "acme.notes": "./apps/api/src/plugins/testing/apps/notes",
-  "acme.wholesale": "./apps/api/src/plugins/testing/apps/wholesale",
-  "acme.risk-guard": "./apps/api/src/plugins/testing/apps/risk-guard",
-  "acme.members": "./apps/api/src/plugins/testing/apps/members",
-  "acme.builder": "./apps/api/src/plugins/testing/apps/builder",
-  "acme.marketplace": "./packages/plugin-sdk/examples/marketplace",
-  "acme.subscriptions": "./apps/api/src/plugins/testing/apps/subscriptions",
-  "acme.delivery-slots": "./packages/plugin-sdk/examples/delivery-slots",
-  "acme.fraud-screen": "./apps/api/src/plugins/testing/apps/fraud-screen",
-  "acme.personalise": "./apps/api/src/plugins/testing/apps/personalise",
-  "acme.chat": "./packages/plugin-sdk/examples/chat",
-  "acme.qa": "./apps/api/src/plugins/testing/apps/qa",
-  "acme.cart-recovery": "./packages/plugin-sdk/examples/cart-recovery",
-  "acme.reviews": "./packages/plugin-sdk/examples/reviews",
-  "acme.affiliates": "./apps/api/src/plugins/testing/apps/affiliates",
-  "acme.pos": "./packages/plugin-sdk/examples/pos",
-} as const;
-
 export const HELLO_BUNDLED: BundledPluginEntry = {
   version: helloManifest.version,
   sha256: "5a1e".repeat(16),

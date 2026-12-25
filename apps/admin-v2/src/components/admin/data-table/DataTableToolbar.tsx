@@ -8,7 +8,7 @@ import { useColumnMenu } from "./DataTableColumnMenu";
 import { matchesShortcut, typingIn } from "../layout/shortcuts";
 
 /** The list search waits this long after the last key before it asks the server (X2). */
-export const SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_DEBOUNCE_MS = 300;
 
 interface DataTableToolbarProps {
   searchValue: string;

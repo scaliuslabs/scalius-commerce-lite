@@ -90,7 +90,7 @@ export const NOT_FOUND_RETENTION_SECONDS = 5 * 60;
 export const NOT_FOUND_ENTRIES_PER_MINUTE = 120;
 
 /** Whether one more "not found" may be stored now; false without a limiter or a version (nothing then grows unbounded). */
-export function notFoundAdmission(env: WorkerVersionMetadataEnv): () => Promise<boolean> {
+function notFoundAdmission(env: WorkerVersionMetadataEnv): () => Promise<boolean> {
   const limiter = (env as { RL_STANDARD?: Pick<RateLimit, "limit"> }).RL_STANDARD;
   const version = readWorkerVersion(env);
   if (!limiter || !version) return async () => false;
@@ -264,7 +264,7 @@ export async function validateDvcEntries(
 }
 
 /** The storefront's view of an entry: hashed keys only (names never leave the API). */
-export function batchPartCache(meta: DvcEntryMeta, status: StorefrontBatchPartCache["status"], apiVersion: string): StorefrontBatchPartCache {
+function batchPartCache(meta: DvcEntryMeta, status: StorefrontBatchPartCache["status"], apiVersion: string): StorefrontBatchPartCache {
   return {
     status,
     apiVersion,
@@ -293,7 +293,7 @@ function isRealAnswer(status: number): boolean {
 
 /** Sampled rates (code constants). */
 export const DVC_AUDIT_RATE = 1 / 1000;
-export const DVC_SUMMARY_LOG_RATE = 1 / 100;
+const DVC_SUMMARY_LOG_RATE = 1 / 100;
 
 export interface PublicPartReaderDeps {
   /** The invocation's env; its Worker version is part of every key. */

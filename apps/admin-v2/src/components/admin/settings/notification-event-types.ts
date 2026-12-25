@@ -1,23 +1,11 @@
 // The notification events each rules table lists, from the shared vocabulary.
-import {
-  ORDER_NOTIFICATION_TYPES,
-  RESOLVED_NOTIFICATION_TYPES,
-  STAFF_ALERT_NOTIFICATION_TYPES,
-  adminChannelsForType,
-  customerChannelsForType,
-  isTemplatedNotificationType,
-  type NotificationType,
-  type OrderNotificationType,
-  type TemplatedNotificationType,
-} from "@scalius/core/modules/notifications/browser";
+import { ORDER_NOTIFICATION_TYPES, RESOLVED_NOTIFICATION_TYPES, STAFF_ALERT_NOTIFICATION_TYPES, adminChannelsForType, customerChannelsForType, type NotificationType, type OrderNotificationType } from "@scalius/core/modules/notifications/browser";
 
 export {
   adminChannelsForType,
   customerChannelsForType,
-  isTemplatedNotificationType,
   type NotificationType,
   type OrderNotificationType,
-  type TemplatedNotificationType,
 };
 
 /**

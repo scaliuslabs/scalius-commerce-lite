@@ -9,17 +9,17 @@ export type Variant = ProductVariant & {
 export type VariantOptionAvailability = "available" | "incompatible" | "sold_out";
 export type VariantSelection = Record<string, string>;
 
-export function isVariantPurchasable(variant: Pick<Variant, "trackInventory" | "stock" | "reservedStock" | "availabilityBand">): boolean {
+function isVariantPurchasable(variant: Pick<Variant, "trackInventory" | "stock" | "reservedStock" | "availabilityBand">): boolean {
   return isVariantAvailable(variant);
 }
 
-export function selectedValueMap(variant: Pick<Variant, "selectedOptions">): VariantSelection {
+function selectedValueMap(variant: Pick<Variant, "selectedOptions">): VariantSelection {
   return Object.fromEntries(
     variant.selectedOptions.map((option) => [option.optionDefinitionId, option.optionValueId]),
   );
 }
 
-export function variantMatchesSelection(
+function variantMatchesSelection(
   variant: Pick<Variant, "selectedOptions">,
   selection: VariantSelection,
 ): boolean {

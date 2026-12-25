@@ -83,7 +83,7 @@ const shellState = reviews.ok ? "ok" : reviews.reason === "signed_out" ? "signed
           ) : (
             <div class={`${ui.empty} py-8`}>
               <p class={ui.emptyBody}>{copy.reviewsNothingToReviewText}</p>
-              <a href="/account" data-astro-prefetch="false" class={`${ui.secondaryButton} mt-4`}>{accountCopy().shell.goToOrders}</a>
+              <a href="/account" class={`${ui.secondaryButton} mt-4`}>{accountCopy().shell.goToOrders}</a>
             </div>
           )}
         </section>

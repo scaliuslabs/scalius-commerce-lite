@@ -144,7 +144,7 @@ export default function CategoryPickerList({
                 type="button"
                 variant="ghost"
                 className="w-full justify-start"
-                onClick={handleCreate}
+                onClick={() => void handleCreate()}
                 disabled={isCreating}
                 aria-describedby={createError ? "create-category-error" : undefined}
               >

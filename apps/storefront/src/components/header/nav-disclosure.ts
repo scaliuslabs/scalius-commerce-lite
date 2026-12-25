@@ -39,11 +39,11 @@ function panelFor(button: Element): HTMLElement | null {
   return id ? button.ownerDocument.getElementById(id) : null;
 }
 
-export function isDisclosureOpen(button: Element): boolean {
+function isDisclosureOpen(button: Element): boolean {
   return button.getAttribute("aria-expanded") === "true";
 }
 
-export function setDisclosureOpen(button: HTMLElement, open: boolean): void {
+function setDisclosureOpen(button: HTMLElement, open: boolean): void {
   const panel = panelFor(button);
   if (!panel) return;
   button.setAttribute("aria-expanded", String(open));
@@ -200,7 +200,7 @@ function panelLinks(panel: HTMLElement): HTMLElement[] {
 }
 
 /** Arrow keys along a menu row (`[data-nav-overflow]`) and inside its open popups. */
-export function handleDisclosureKey(event: KeyboardEvent): void {
+function handleDisclosureKey(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null;
   const list = target?.closest<HTMLElement>("[data-nav-overflow]");
   // <details> menus have their own keys (nav-menus.ts).
@@ -268,7 +268,7 @@ function fitAll(doc: Document): void {
 }
 
 /** Scrolls each pill row so its current pill is in view (no page scroll). */
-export function revealCurrentPill(doc: Document): void {
+function revealCurrentPill(doc: Document): void {
   doc.querySelectorAll<HTMLElement>("[data-pill-scroller]").forEach((scroller) => {
     const current = scroller.querySelector<HTMLElement>("[aria-current]");
     if (!current || scroller.scrollWidth <= scroller.clientWidth) return;

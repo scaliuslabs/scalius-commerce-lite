@@ -9,7 +9,7 @@
 // with nothing in the URL, and the API is not called.
 
 import type { APIRoute } from "astro";
-import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
+import { isCrossOriginSubmission } from "@scalius/shared/request-origin-guard";
 import { applyGiftCard } from "@/lib/api/gift-cards";
 import { readBoundedJson } from "@/lib/bounded-body";
 
@@ -31,17 +31,6 @@ function json(body: Record<string, unknown>, status: number, extra?: Record<stri
   });
 }
 
-function isCrossOrigin(request: Request): boolean {
-  if (shouldRejectCrossOriginCookieRequest(request)) return true;
-  const origin = request.headers.get("Origin");
-  if (!origin) return false;
-  try {
-    return new URL(origin).origin !== new URL(request.url).origin;
-  } catch {
-    return true;
-  }
-}
-
 /** The `code` of a small JSON body; null for anything larger or malformed. */
 async function readCode(request: Request): Promise<unknown> {
   const read = await readBoundedJson(request, MAX_BODY_BYTES);
@@ -58,7 +47,7 @@ const FAILURES = {
 } as const;
 
 export const POST: APIRoute = async ({ request }) => {
-  if (isCrossOrigin(request)) {
+  if (isCrossOriginSubmission(request)) {
     return json({ success: false, errorCode: "forbidden" }, 403);
   }
   const contentType = request.headers.get("Content-Type")?.toLowerCase() ?? "";

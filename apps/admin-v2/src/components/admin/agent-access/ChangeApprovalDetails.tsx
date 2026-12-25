@@ -29,7 +29,7 @@ export interface ChangeTarget {
 }
 
 /** Records shown per kind before "Show all": a longer list is opened before Approve is offered. */
-export const AFFECTS_SHOWN = 10;
+const AFFECTS_SHOWN = 10;
 
 /**
  * What the change does, in the dashboard's language: the sentence (who asks

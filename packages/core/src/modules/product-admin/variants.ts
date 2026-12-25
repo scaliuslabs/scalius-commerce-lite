@@ -18,6 +18,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { AppError, NotFoundError, ConflictError, ValidationError } from "@scalius/core/errors";
 import { buildStockMovementClaim, checkAndAlertLowStock } from "../inventory";
+import { identityKey } from "@scalius/shared/identity-key";
 import { fromMinor, percentToBps } from "@scalius/shared/money";
 import { skuCodeFromText } from "@scalius/shared/handle";
 import {
@@ -89,7 +90,7 @@ export async function assertSkusFree(
     submitted: Array<{ sku: string; field: string }>,
     ownProductId?: string,
 ): Promise<void> {
-    const byKey = new Map(submitted.map((entry) => [entry.sku.trim().toLowerCase(), entry]));
+    const byKey = new Map(submitted.map((entry) => [identityKey(entry.sku), entry]));
     if (byKey.size === 0) return;
     const taken = await db
         .select({ sku: productVariants.sku, productId: products.id, productName: products.name })
@@ -102,7 +103,7 @@ export async function assertSkusFree(
         .limit(1)
         .get();
     if (!taken) return;
-    const entry = byKey.get(taken.sku.trim().toLowerCase());
+    const entry = byKey.get(identityKey(taken.sku));
     throw new SkuTakenError({
         field: entry?.field ?? "sku",
         sku: entry?.sku.trim() ?? taken.sku,
@@ -135,12 +136,12 @@ export async function readableDefaultSku(db: Database, productName: string): Pro
     const rows = await db
         .select({ sku: productVariants.sku })
         .from(productVariants)
-        .where(handleOrNumberedCopy(sql`lower(trim(${productVariants.sku}))`, stem.toLowerCase()));
-    const used = new Set(rows.map((row) => row.sku.trim().toLowerCase()));
-    if (!used.has(stem.toLowerCase())) return stem;
+        .where(handleOrNumberedCopy(sql`lower(trim(${productVariants.sku}))`, identityKey(stem)));
+    const used = new Set(rows.map((row) => identityKey(row.sku)));
+    if (!used.has(identityKey(stem))) return stem;
     for (let suffix = 2; ; suffix += 1) {
         const candidate = `${stem}-${suffix}`;
-        if (!used.has(candidate.toLowerCase())) return candidate;
+        if (!used.has(identityKey(candidate))) return candidate;
     }
 }
 
@@ -209,10 +210,6 @@ export function assertSimpleSkuTransitionStockAllocation(
 
 function normalizeSku(value: string): string {
     return value.trim();
-}
-
-function normalizedSkuKey(value: string): string {
-    return normalizeSku(value).toLocaleLowerCase("en-US");
 }
 
 async function assertSelectableVariantImage(
@@ -510,7 +507,7 @@ export async function createVariant(
         data.selectedOptionValueIds,
     );
     const sku = normalizeSku(data.sku);
-    const skuKey = normalizedSkuKey(sku);
+    const skuKey = identityKey(sku);
     const variantId = `var_${nanoid()}`;
     const barcodeIdentity = resolveNewVariantBarcode(variantId, data.barcode, data.barcodeType);
     const currentVariants = await db
@@ -750,7 +747,7 @@ export async function planVariantUpdate(
     );
 
     const sku = normalizeSku(data.sku);
-    const skuKey = normalizedSkuKey(sku);
+    const skuKey = identityKey(sku);
     await assertSkuKeyFree(db, sku, skuKey, variantId, `${fieldPrefix}sku`);
     await assertSingleSkuWarrantyAllowed(db, productId, data, { isDefault: existingIsSimpleSku, field: `${fieldPrefix}warrantyMode` });
     await assertLiveSkuWarrantyPolicies(db, [{

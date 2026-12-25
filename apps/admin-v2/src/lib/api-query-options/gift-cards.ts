@@ -8,14 +8,12 @@ import {
 
 import { apiData, type ApiQuery, type ApiResult } from "../api";
 
-export type GiftCardListPayload = ApiResult<typeof getApiV1AdminGiftCards>;
+type GiftCardListPayload = ApiResult<typeof getApiV1AdminGiftCards>;
 export type GiftCardSummary = GiftCardListPayload["items"][number];
-export type GiftCardDetailPayload = ApiResult<typeof getApiV1AdminGiftCardsByGiftCardId>;
+type GiftCardDetailPayload = ApiResult<typeof getApiV1AdminGiftCardsByGiftCardId>;
 export type GiftCardDetail = GiftCardDetailPayload["giftCard"];
 export type GiftCardTransaction = GiftCardDetailPayload["transactions"][number];
-export type GiftCardOutstanding = ApiResult<typeof getApiV1AdminGiftCardsSummary>["outstanding"][number];
 export type GiftCardListQuery = ApiQuery<typeof getApiV1AdminGiftCards>;
-export type GiftCardListFilter = NonNullable<GiftCardListQuery["status"]>;
 
 /**
  * Gift-card query keys. They hold last 4, balances and masked contacts only:
@@ -46,8 +44,6 @@ export const giftCardSummaryQueryOptions = () =>
     queryFn: () => apiData(getApiV1AdminGiftCardsSummary()),
     staleTime: 30_000,
   });
-
-export type GiftCardSettings = ApiResult<typeof getApiV1AdminGiftCardsSettings>;
 
 /** What one app may add to gift cards a day (the store currency). */
 export const giftCardSettingsQueryOptions = () =>

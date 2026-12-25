@@ -33,7 +33,7 @@ import {
     type PaymentProvidersSource,
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
-import { REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, refundAttemptMove, refundRecordMove } from "../order-kernel";
+import { REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, refundAttemptMove, refundRecordMove } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { applyInventoryForStatusChangeWithImpact, isOrderInventoryConflictError, prepareInventoryForStatusChange } from "../inventory";
@@ -821,8 +821,12 @@ function stableStringify(value: unknown): string {
     return `{${entries.join(",")}}`;
 }
 
-/** A partial refund is a payment fact only; the order keeps its lifecycle status. */
-function getOrderStatusAfterRefund(currentStatus: string, isFullRefund: boolean): string | undefined {
+/**
+ * A partial refund is a payment fact only; the order keeps its lifecycle
+ * status. So is a full one of an open order something already left with: only
+ * an order nothing left is cancelled.
+ */
+function getOrderStatusAfterRefund(currentStatus: string, isFullRefund: boolean, nothingHandedOver: boolean): string | undefined {
     if (!isFullRefund) return undefined;
 
     if (canTransitionTo("order", currentStatus, OrderStatus.REFUNDED)) {
@@ -830,6 +834,7 @@ function getOrderStatusAfterRefund(currentStatus: string, isFullRefund: boolean)
     }
 
     if (
+        nothingHandedOver &&
         PRE_FULFILLMENT_REFUND_STATUSES.has(currentStatus) &&
         canTransitionTo("order", currentStatus, OrderStatus.CANCELLED)
     ) {
@@ -882,9 +887,11 @@ export async function refundNotificationOutboxId(dedupeKey: string): Promise<str
  * settles a refund (the request, the reconciliation sweep, staff's check, an
  * import from the provider) runs it, so each gets the line, the notice and
  * the settlement exactly once. A batch that loses its guard re-reads and
- * tries again (an attempt finished meanwhile is left as it is). Stock of a
- * fully refunded, cancelled order is released in that batch, behind its
- * guard on the order's version. Stock the location refuses to take back
+ * tries again (an attempt finished meanwhile is left as it is). A full refund
+ * cancels an order still being prepared and releases its stock in that batch,
+ * whose guard proves nothing was handed over; an order something left stays
+ * open with its stock as it is (the units not sent stay held until staff send
+ * them, or take the rest back and cancel). Stock the location refuses to take back
  * (when the release is prepared or in its batch) never stops the money: the
  * batch records the money and the cancel without it, with a `stock_held`
  * timeline line naming the refusal (its reason code and SKUs), and the stock
@@ -937,8 +944,9 @@ export async function finalizeAcceptedRefundAttemptIds(
                 deferred: order.paymentTermsDays !== null,
                 ledger: paymentLedgerTotals(paymentRows, disputeRows),
             });
-            const nextOrderStatus = getOrderStatusAfterRefund(order.status, paymentState.isFullRefund);
+            const nextOrderStatus = getOrderStatusAfterRefund(order.status, paymentState.isFullRefund, Boolean(order.nothingHandedOver));
             const shouldReleaseInventory = paymentState.isFullRefund
+                && Boolean(order.nothingHandedOver)
                 && (nextOrderStatus === OrderStatus.CANCELLED || order.status === OrderStatus.CANCELLED);
 
             // The attempts this finalization announces (none an earlier one announced).
@@ -991,6 +999,8 @@ export async function finalizeAcceptedRefundAttemptIds(
                 // The rows as read: the money written below is their state once these refunds settle.
                 ledgerTotalsCondition(orderId, read.readTotals),
                 attemptsStillAsRead(orderAttempts),
+                // A unit that left since the read keeps the order open and its stock off sale.
+                ...(shouldReleaseInventory ? [nothingHandedOverCondition(orderId)] : []),
                 ...settlements.map((settlement) => settlement.guard),
             ], sql` AND `);
 
@@ -1120,6 +1130,7 @@ interface FinalizeOrderRead {
         currencyCode: string;
         currencyDecimalPlaces: number;
         hasPurchasedGiftCards: number;
+        nothingHandedOver: number;
     };
     currency: OrderCurrencySnapshot;
     /** The ledger as it reads once these attempts' refund payments are refunded. */
@@ -1141,6 +1152,7 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
             currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             hasPurchasedGiftCards: orderHasPurchasedGiftCardsSql(orderId),
+            nothingHandedOver: sql<number>`${nothingHandedOverCondition(orderId)}`,
         })
         .from(orders)
         .where(eq(orders.id, orderId))
@@ -2192,7 +2204,6 @@ export async function prepareRefund(
         paymentId: allocation.sourcePayment.id,
         refund: "by_hand",
         data: { amount: fromMinor(allocation.amountMinor, currency.decimalPlaces), decidedBy: params.actorUserId ?? null },
-        when: sql`1 = 1`,
     })))).map((decision) => decision.statement);
     const hasManualCodAllocation = allocations.some(
         (allocation) => allocationSettlementMode(allocation) === "manual_external",

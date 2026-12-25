@@ -9,6 +9,7 @@ import {
 } from "@scalius/shared/catalog-feed-row";
 import { normalizeCatalogDiscoveryBaseUrl } from "@scalius/shared/catalog-discovery-media";
 import { resolveMediaUrl } from "@scalius/shared/media-url";
+import { base64UrlToText, bytesToBase64Url, textToBase64Url } from "@scalius/shared/base64url";
 import type { SeoDiscoverySettings } from "@scalius/shared/seo-discovery";
 import { ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import type { StorefrontFeedProduct } from "../products";
@@ -168,7 +169,6 @@ const DEFAULT_SOURCE_READERS: ProductFeedRowPreviewSourceReaders = {
 };
 
 const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
 function utf8Bytes(value: unknown): number {
   return textEncoder.encode(JSON.stringify(value)).byteLength;
@@ -407,45 +407,23 @@ function orderedProjectionEntries(
   });
 }
 
-function toBase64Url(value: Uint8Array): string {
-  let binary = "";
-  for (const byte of value) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/u, "");
-}
-
-function fromBase64Url(value: string): Uint8Array {
-  const padded = value
-    .replace(/-/g, "+")
-    .replace(/_/g, "/")
-    .padEnd(Math.ceil(value.length / 4) * 4, "=");
-  const binary = atob(padded);
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
-}
-
 async function projectionState(value: unknown): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     textEncoder.encode(JSON.stringify(value)),
   );
-  return toBase64Url(new Uint8Array(digest).slice(0, 16));
+  return bytesToBase64Url(new Uint8Array(digest).slice(0, 16));
 }
 
 function encodeCursor(payload: PreviewCursorPayload): string {
-  return `feed-preview-v1.${toBase64Url(
-    textEncoder.encode(JSON.stringify(payload)),
-  )}`;
+  return `feed-preview-v1.${textToBase64Url(JSON.stringify(payload))}`;
 }
 
 function decodeCursor(value: string): PreviewCursorPayload {
   const match = /^feed-preview-v1\.([A-Za-z0-9_-]+)$/u.exec(value);
   if (!match?.[1]) throw new ValidationError("Invalid feed preview cursor.");
   try {
-    const parsed = JSON.parse(
-      textDecoder.decode(fromBase64Url(match[1])),
-    ) as Partial<PreviewCursorPayload>;
+    const parsed = JSON.parse(base64UrlToText(match[1])) as Partial<PreviewCursorPayload>;
     if (
       parsed.v !== 1 ||
       typeof parsed.productId !== "string" ||

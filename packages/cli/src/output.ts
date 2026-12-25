@@ -39,7 +39,7 @@ export function writeDiagnostic(runtime: Runtime, message: string): void {
   runtime.stderr.write(`${message}\n`);
 }
 
-export function errorEnvelope(error: CliError): Record<string, unknown> {
+function errorEnvelope(error: CliError): Record<string, unknown> {
   const { status, retryable, retry, hint, current, field, requestId, retryAfterMs } = error.envelope;
   return {
     ok: false,

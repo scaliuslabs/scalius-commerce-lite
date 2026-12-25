@@ -65,7 +65,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** The plugin's input as the dispatcher takes it, or a message saying what is wrong. */
-export function normalizePluginApiInput(input: unknown): AgentOperationInput | string {
+function normalizePluginApiInput(input: unknown): AgentOperationInput | string {
   if (input === undefined || input === null) return {};
   if (!isRecord(input)) return "The input is an object with path, query, body and idempotencyKey.";
   const allowed = new Set(["path", "query", "body", "idempotencyKey"]);
@@ -105,7 +105,7 @@ export function normalizePluginApiInput(input: unknown): AgentOperationInput | s
   return normalized;
 }
 
-export function createPluginDispatchAuthority(db: Database): OperationDispatchAuthority<PluginPrincipal> {
+function createPluginDispatchAuthority(db: Database): OperationDispatchAuthority<PluginPrincipal> {
   return {
     refresh: async (principal) => {
       const fresh = await resolvePluginPrincipal(db, principal.pluginId, principal.operator);

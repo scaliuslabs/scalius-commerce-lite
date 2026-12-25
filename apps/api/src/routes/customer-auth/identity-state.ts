@@ -9,9 +9,9 @@ import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-s
 
 export const IDENTITY_STATE_COOKIE = "scalius_idp";
 /** The cookie never leaves the identity routes. */
-export const IDENTITY_STATE_COOKIE_PATH = "/api/v1/customer-auth/identity";
+const IDENTITY_STATE_COOKIE_PATH = "/api/v1/customer-auth/identity";
 export const IDENTITY_STATE_TTL_SECONDS = 10 * 60;
-export const IDENTITY_DEFAULT_RETURN_TO = "/account";
+const IDENTITY_DEFAULT_RETURN_TO = "/account";
 
 const STATE_KEY_PURPOSE = "customer-identity-state";
 const RETURN_TO_MAX = 512;
@@ -31,7 +31,7 @@ export interface IdentityFlowState {
 
 const encoder = new TextEncoder();
 
-export function base64UrlEncode(bytes: Uint8Array): string {
+function base64UrlEncode(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");

@@ -15,6 +15,7 @@ import {
   type OrderCodeFailure,
 } from "@/lib/order-lookup";
 import { FORM_REQUEST_MAX_BYTES, readBoundedForm, readBoundedJson } from "@/lib/bounded-body";
+import { isRecord } from "@/lib/is-record";
 
 const ORDER_CODE_TIMEOUT_MS = 8_000;
 
@@ -25,10 +26,6 @@ export interface VerifiedOrderReceipt {
   orderId: string;
   receiptToken: string;
   redirectUrl: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function trimmedString(value: unknown): string {
@@ -254,7 +251,7 @@ export async function verifyPaymentRecoveryCode(input: { orderId: string; code: 
 }
 
 /** The receipt, reopened on the payment the buyer was finishing. */
-export function paymentRecoveryReceiptUrl(orderId: string, redirect: Record<string, unknown>): string {
+function paymentRecoveryReceiptUrl(orderId: string, redirect: Record<string, unknown>): string {
   const params = new URLSearchParams({ orderId });
   for (const key of ["payment", "result", "paymentType"] as const) {
     const value = trimmedString(redirect[key]);

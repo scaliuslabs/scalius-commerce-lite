@@ -25,6 +25,7 @@ import { isAppScopedKey } from "@scalius/shared/plugins/ids";
 import { emitBuyerEvent } from "@/lib/buyer-events/bus";
 import { dropCheckoutFormDraft } from "@/lib/checkout/draft-lifetime";
 import { cartLine } from "@/lib/buyer-events/lines";
+import { isRecord } from "@/lib/is-record";
 
 export type { CartItemOption } from "@/lib/cart/item-options";
 export type { CartLinePurchaseOption } from "@/lib/cart/purchase-option";
@@ -376,10 +377,6 @@ if (typeof window !== "undefined") {
   window.addEventListener?.("pageshow", (event) => {
     if (event.persisted && hasHydratedFromStorage) readCartFromStorage(true);
   });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function toNumber(value: unknown, fallback = 0): number {

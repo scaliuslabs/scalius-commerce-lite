@@ -6,7 +6,6 @@
 // two across. Each tile is the merchant's photo and its link.
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -44,7 +43,6 @@ function phoneShape(index: number): string {
         return (
           <Frame
             href={tile.href ?? undefined}
-            data-astro-prefetch={tile.href ? getStorefrontPrefetchAttribute(tile.href, Astro.url) : undefined}
             target={external ? "_blank" : undefined}
             rel={external ? "noopener noreferrer" : undefined}
             aria-label={tile.href && !tile.alt.trim() ? copy.promotion(index + 1) : undefined}

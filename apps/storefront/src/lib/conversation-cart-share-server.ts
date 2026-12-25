@@ -1,6 +1,7 @@
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
-import { buyerCredentialHeaders, callApi, conversationApiPaths, isReceiptTarget, type ConversationTarget } from "./account-inbox-server";
+import { buyerCredentialHeaders, conversationApiPaths, isReceiptTarget, type ConversationTarget } from "./account-inbox-server";
 import { readBoundedText } from "./bounded-body";
+import { WRITE_TIMEOUT_MS, callBuyerApi } from "./buyer-api";
 import { parseConversationCartShare, validSharedCartLines } from "./conversation-cart-share";
 import { apiAnswerWaitSeconds, rateLimitedResponse } from "@/lib/rate-limited";
 
@@ -32,7 +33,7 @@ export async function proxyConversationCartShare(request: Request, target: Conve
     } : {}) });
     proof.set("Content-Type", "application/json");
   }
-  const upstream = await callApi(`${conversationApiPaths(target).read}/cart-share`, { method: request.method, headers: proof, body }, 10_000);
+  const upstream = await callBuyerApi("conversations", `${conversationApiPaths(target).read}/cart-share`, { method: request.method, headers: proof, body }, WRITE_TIMEOUT_MS);
   if (upstream?.status === 429) {
     const refusal = await upstream.json().catch(() => null) as { error?: { message?: unknown } } | null;
     const message = typeof refusal?.error?.message === "string" ? refusal.error.message : "";

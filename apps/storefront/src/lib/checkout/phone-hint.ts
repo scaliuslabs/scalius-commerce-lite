@@ -7,7 +7,7 @@
 import { checkoutText, pageDigits } from "@/lib/checkout-text";
 import type { PhoneCountryMeta } from "@scalius/shared/phone-example";
 
-export type PhoneHintMode = "delivery" | "pickup" | "none";
+type PhoneHintMode = "delivery" | "pickup" | "none";
 
 export interface PhoneHintCopy {
   /** Bangladesh: what the delivery, pickup and no-delivery hints say. */
