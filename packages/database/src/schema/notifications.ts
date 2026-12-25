@@ -100,11 +100,6 @@ export const notificationDeliveryReceipts = sqliteTable("notification_delivery_r
     index("notification_delivery_receipts_order_id_created_at_idx")
         .on(table.orderId, table.createdAt)
         .where(sql`${table.orderId} IS NOT NULL`),
-    // A provider's latest failures (provider health, before every send): a
-    // delivered message writes no entry. Readers repeat this WHERE verbatim.
-    index("notification_delivery_receipts_provider_failure_idx")
-        .on(table.channel, table.provider, table.updatedAt)
-        .where(sql`${table.status} IN ('skipped', 'failed')`),
     check("notification_delivery_receipts_subject_type_check", sql`${table.subjectType} IN ('order', 'conversation', 'gift_card', 'digital', 'customer', 'marketing_run')`),
     check("notification_delivery_receipts_order_shape", sql`${table.subjectType} <> 'order' OR ${table.orderId} IS ${table.subjectId}`),
 ]);
