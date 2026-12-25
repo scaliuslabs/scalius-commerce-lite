@@ -5,7 +5,8 @@ import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { formatOrderNumber } from "~/lib/order-number";
 import { OrderView } from "~/components/admin/OrderView";
 import type { DeliveryProviderRecord } from "~/lib/api-query-options/delivery";
-import type { Order, OrderShipment, OrderTimestamp } from "~/components/admin/orderview/types";
+import { toOrderShipment } from "~/components/admin/orderview/order-shipment";
+import type { Order } from "~/components/admin/orderview/types";
 import {
   orderQueryOptions,
   orderShipmentsQueryOptions,
@@ -24,41 +25,6 @@ import {
   type OrderOperationalReadState,
 } from "~/lib/order-operational-read-state";
 import { titleHead } from "~/i18n/page-titles";
-
-function toOrderShipment(shipment: OrderShipmentDto, fallbackTimestamp: OrderTimestamp): OrderShipment {
-  const raw = shipment as Record<string, unknown>;
-  const createdAt = typeof raw.createdAt === "string" || typeof raw.createdAt === "number"
-    ? raw.createdAt
-    : fallbackTimestamp;
-  const updatedAt = typeof raw.updatedAt === "string" || typeof raw.updatedAt === "number"
-    ? raw.updatedAt
-    : createdAt;
-  const metadata = raw.metadata;
-  return {
-    id: shipment.id,
-    orderId: shipment.orderId,
-    providerId: shipment.providerId,
-    providerType: shipment.providerType,
-    providerName: shipment.providerName,
-    externalId: shipment.externalId,
-    trackingId: shipment.trackingId,
-    trackingUrl: typeof raw.trackingUrl === "string" ? raw.trackingUrl : null,
-    courierName: typeof raw.courierName === "string" ? raw.courierName : null,
-    status: shipment.status,
-    rawStatus: shipment.rawStatus,
-    note: typeof raw.note === "string" ? raw.note : null,
-    metadata: typeof metadata === "string" || (metadata && typeof metadata === "object" && !Array.isArray(metadata))
-      ? metadata as OrderShipment["metadata"]
-      : null,
-    shipmentAmount: typeof raw.shipmentAmount === "number" ? raw.shipmentAmount : null,
-    isFinalShipment: typeof raw.isFinalShipment === "boolean" ? raw.isFinalShipment : null,
-    pickedUpAt: shipment.pickedUpAt,
-    returningAt: shipment.returningAt,
-    createdAt,
-    updatedAt,
-    lastChecked: shipment.lastChecked ?? updatedAt,
-  };
-}
 
 function toOrderViewModel(
   order: OrderDetailDto,

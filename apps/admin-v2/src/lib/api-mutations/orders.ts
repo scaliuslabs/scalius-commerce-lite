@@ -447,8 +447,9 @@ export const useParcelBack = () => useOrderCommand({
   subject: ({ shipmentId }) => shipmentId, failure: "banner", explainConflict: true, stock: true,
   mutationFn: ({ orderId, shipmentId, lines, sendAgain }: OrderShipmentRef & Pick<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdBack>, "lines" | "sendAgain">) =>
     apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdBack({ path: { id: orderId, shipmentId }, body: { ...(lines ? { lines } : {}), ...(sendAgain ? { sendAgain } : {}) } })),
-  onSuccess: ({ outcome, ended, restockedQuantity }, { sendAgain }) => {
+  onSuccess: ({ outcome, ended, restockedQuantity }, { sendAgain, lines }) => {
     if (outcome === "taken" && sendAgain) toast.success(msg("toast.parcelAgain"));
+    else if (outcome === "taken" && lines?.every((line) => line.quantity === 0)) toast.success(msg("toast.parcelNothingBack"));
     else if (outcome === "taken") toast.success(msg("toast.parcelBack", { count: restockedQuantity }));
     // Two people at once: both read the end that won.
     else if (ended) toast.info(msg(ended.by ? `toast.parcelEnded.${ended.as}` : `toast.parcelEnded.${ended.as}.nobody`, { name: ended.by ?? "", time: formatDateTime(new Date(ended.at), { dateStyle: "medium", timeStyle: "short" }) }));

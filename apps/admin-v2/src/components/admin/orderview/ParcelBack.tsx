@@ -14,9 +14,14 @@ import type { Order, OrderShipment } from "./types";
 const ConfirmDialog = lazy(() => import("~/components/admin/shared/ConfirmDialog").then((module) => ({ default: module.ConfirmDialog })));
 const ParcelActionsMenu = lazy(() => import("./ParcelActionsMenu").then((module) => ({ default: module.ParcelActionsMenu })));
 
-/** Whether staff can say that a parcel is in the shop: nobody said yet where it ended, or its rest is on its way back. */
-export function canBeBack(order: Pick<Order, "status">, shipment: Pick<OrderShipment, "status" | "providerType" | "returningAt">): boolean {
+/**
+ * Whether staff can say that a parcel is in the shop: nobody said yet where it
+ * ended, or its rest is on its way back. `holdsItems`: a booking its courier
+ * refused never had any, and is no parcel.
+ */
+export function canBeBack(order: Pick<Order, "status">, shipment: Pick<OrderShipment, "status" | "providerType" | "returningAt">, holdsItems: boolean): boolean {
   if (shipment.returningAt) return true;
+  if (shipment.status === "failed" && !holdsItems) return false;
   // Your own rider's parcel of an order still being sent has "Came back": its items wait to be sent again.
   if (shipment.providerType === "manual" && order.status.toLowerCase() !== "shipped") return false;
   return shipment.status === "failed" || !(isSettledShipment(shipment.status) || shipment.status === "creating" || shipment.status === "reconcile_required");
@@ -86,6 +91,8 @@ function usePress({ orderId, shipmentId, courier }: { orderId: string; shipmentI
     ) : null,
   };
 }
+/** What staff typed for a line; null: nothing yet. */
+type Count = { quantity: number | null; good: number | null };
 type PressLines = Array<{ orderItemId: string; quantity: number; good: number }>;
 
 /** Both ends of the press for a parcel that is simply on its way: in its menu, each asked about first. */
@@ -127,14 +134,16 @@ export function ParcelBack({ orderId, shipment, again, courier, lines }: {
   const partial = shipment.status === "partial_delivered";
   const [counting, setCounting] = useState(partial);
   // A whole parcel is back as it left; of one the buyer kept in part nobody knows yet.
-  const [back, setBack] = useState<Record<string, { quantity: number; good: number }>>({});
-  const of = (line: { id: string; quantity: number }) => back[line.id] ?? (partial ? { quantity: 0, good: 0 } : { quantity: line.quantity, good: line.quantity });
-  const tooMany = (line: { id: string; quantity: number }) => of(line).quantity > line.quantity ? line.quantity : of(line).good > of(line).quantity ? of(line).quantity : null;
-  const count = (value: number | null) => Math.max(0, Math.trunc(value ?? 0));
+  const [back, setBack] = useState<Record<string, Count>>({});
+  const of = (line: { id: string; quantity: number }): Count => back[line.id] ?? (partial ? { quantity: null, good: null } : { quantity: line.quantity, good: line.quantity });
+  const tooMany = (line: { id: string; quantity: number }) => (of(line).quantity ?? 0) > line.quantity ? line.quantity : (of(line).good ?? 0) > (of(line).quantity ?? 0) ? of(line).quantity : null;
+  // No number is no answer: the press waits for one on every line.
+  const said = (value: number | null) => value !== null && Number.isInteger(value) && value >= 0;
+  const answered = lines.every((line) => said(of(line).quantity) && said(of(line).good) && tooMany(line) === null);
   const comingBack = Boolean(shipment.returningAt);
   // Nobody said anything of it: that is why it is asked. The menu's question then says what each button does.
   const silent = shipment.returningAt || shipment.status === "failed" || counting ? null : silentDays(shipment);
-  const ask = (way: "back" | "again") => (comingBack || partial ? press : askFirst)(way, way === "back" && counting ? lines.map((line) => ({ orderItemId: line.id, ...of(line) })) : undefined);
+  const ask = (way: "back" | "again") => (comingBack || partial ? press : askFirst)(way, way === "back" && counting ? lines.map((line) => ({ orderItemId: line.id, quantity: of(line).quantity ?? 0, good: of(line).good ?? 0 })) : undefined);
   // Nobody said that it was picked up before it turned back: booked by mistake is as likely as refused.
   const neverLeft = !shipment.pickedUpAt || (shipment.returningAt != null && shipment.pickedUpAt >= shipment.returningAt);
 
@@ -162,7 +171,7 @@ export function ParcelBack({ orderId, shipment, again, courier, lines }: {
                         aria-invalid={limit !== null || undefined}
                         value={of(line).quantity}
                         disabled={pending}
-                        onValueChange={(value) => setBack((all) => ({ ...all, [line.id]: { quantity: count(value), good: count(value) } }))}
+                        onValueChange={(value) => setBack((all) => ({ ...all, [line.id]: { quantity: value, good: value } }))}
                       />
                     </label>
                   ) : null}
@@ -170,11 +179,11 @@ export function ParcelBack({ orderId, shipment, again, courier, lines }: {
                     <span className="text-muted-foreground">{t("parcelBack.good")}</span>
                     <NumberInput
                       integer
-                      aria-label={t("parcelBack.goodOf", { name: line.name, count: of(line).quantity })}
+                      aria-label={t("parcelBack.goodOf", { name: line.name, count: said(of(line).quantity) ? of(line).quantity! : line.quantity })}
                       aria-invalid={limit !== null || undefined}
                       value={of(line).good}
                       disabled={pending}
-                      onValueChange={(value) => setBack((all) => ({ ...all, [line.id]: { ...of(line), good: count(value) } }))}
+                      onValueChange={(value) => setBack((all) => ({ ...all, [line.id]: { ...of(line), good: value } }))}
                     />
                   </label>
                 </div>
@@ -187,11 +196,14 @@ export function ParcelBack({ orderId, shipment, again, courier, lines }: {
       <div className="flex flex-wrap gap-2">
         <Button
           type="button" size="sm" variant={partial || (comingBack && !(again && neverLeft)) ? "default" : "outline"} loading={pending}
-          disabled={counting && lines.some((line) => tooMany(line) !== null)}
+          disabled={counting && !answered}
           onClick={() => ask("back")}
         >
           {t("parcelBack")}
         </Button>
+        {partial ? (
+          <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={() => press("back", lines.map((line) => ({ orderItemId: line.id, quantity: 0, good: 0 })))}>{t("parcelBack.nothing")}</Button>
+        ) : null}
         {again && !counting ? (
           <Button type="button" size="sm" variant={neverLeft || comingBack ? "outline" : "ghost"} disabled={pending} onClick={() => ask("again")}>{t("parcelBack.again")}</Button>
         ) : null}

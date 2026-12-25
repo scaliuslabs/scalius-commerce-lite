@@ -582,7 +582,7 @@ export function ShipmentCard({ order }: { order: Order }) {
                   statusLabel={shipment.id === openShipmentId ? openLabel : undefined}
                   failureNote={shipment.id === openShipmentId ? failure?.failureNote : null}
                   cancel={courier ? { courier, cash: order.paymentMethod === "cod" && Number(order.balanceDue ?? 0) > 0 ? money(Number(order.balanceDue)) : null } : null}
-                  back={canManage && !refreshBlockedReason && canBeBack(order, shipment) ? { again: canSendAgain(order, shipment) } : null}
+                  back={canManage && !refreshBlockedReason && canBeBack(order, shipment, shipmentLines(shipment.id, order.fulfillments ?? [], order.items).length > 0) ? { again: canSendAgain(order, shipment) } : null}
                   money={money}
                   onUpdated={refresh}
                 />
