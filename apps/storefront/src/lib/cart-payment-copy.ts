@@ -3,7 +3,7 @@
 // The buyer is on the cart already: the words say what to change here, never
 // "return to your cart" (the checkout's own wording, for the payment step).
 // `storeCantTakePaymentText` is said on both: nothing the buyer changes helps.
-import type { NoMethodFacts } from "./checkout/what-can-pay";
+import type { NoMethodFacts } from "./checkout/no-payment-method";
 import { formatMoney } from "./currency";
 import { isPayLaterMethod, openPaymentMethods } from "@scalius/shared/open-payment";
 import { storefrontLanguage } from "./storefront-language";

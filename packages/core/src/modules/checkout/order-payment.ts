@@ -64,6 +64,8 @@ export interface OrderPaymentFacts {
     cashFits: boolean;
     /** Where the order is handed over (`paymentCountryOf`); null: not known yet, no country filter. */
     paymentCountryCode: string | null;
+    /** A pickup, or nothing to deliver: that country is the store's own, and a refusal says so. */
+    handedOverAtStore?: boolean;
     /** The deferred methods this buyer may be offered (eligible or app-gated); absent: none. */
     deferredOffered?: ReadonlySet<string>;
     /** Null while the total is not known (the cart, before delivery): amounts are not judged. */
@@ -98,7 +100,7 @@ export function methodRefusal(
     if (!paymentMethodFits(providers.paymentKind(method), facts.cashFits)) {
         return { reason: "lines", message: "Cash on delivery isn't available for this order. Choose an online payment method." };
     }
-    const countryIssue = providers.countryIssue(method, facts.paymentCountryCode);
+    const countryIssue = providers.countryIssue(method, facts.paymentCountryCode, facts.handedOverAtStore ? "store" : "delivery");
     if (countryIssue) return { reason: "country", message: countryIssue };
     if (deferred) {
         return facts.deferredOffered?.has(method) ? null : { reason: "buyer", message: `${label()} isn't open to this buyer.` };

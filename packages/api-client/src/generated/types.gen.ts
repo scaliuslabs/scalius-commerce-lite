@@ -1699,6 +1699,14 @@ export type StorefrontCartValidation = {
      * Payment methods this cart may use. Cash on delivery is offered only when something is shipped, collected or performed.
      */
     allowedPaymentMethods: Array<string>;
+    /**
+     * Why no payment method can take this order; null when one can. `amount`: outside what the methods charge (`atLeast`, `atMost`, in this answer's currency, when known); `currency`: none charges it; `country`: none serves the delivery country; `lines`: only cash is left and an item is sent once paid; `buyer`: only for buyers the store approved; `store`: the store takes no payment.
+     */
+    noPaymentMethod: {
+        reason: 'amount' | 'currency' | 'country' | 'lines' | 'buyer' | 'store';
+        atLeast: number | null;
+        atMost: number | null;
+    } | null;
     giftCardIssues: Array<{
         handle: string | null;
         code: 'gift_card_unusable' | 'gift_card_duplicate' | 'gift_card_not_needed' | 'gift_card_not_eligible';
@@ -2085,6 +2093,24 @@ export type StorefrontCheckoutQuote = {
      * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
      */
     allowedPaymentMethods: Array<string>;
+    /**
+     * What an online payment started now charges, in the quote's currency: the whole order (`full`), the store's advance (`deposit`, the rest `onDelivery` in cash) or what gift cards left (`balance`). The order and its payment ask exactly this.
+     */
+    due: {
+        type: 'full' | 'deposit' | 'balance';
+        nowMinor: number;
+        now: number;
+        onDeliveryMinor: number;
+        onDelivery: number;
+    };
+    /**
+     * Why no payment method can take this order; null when one can. `amount`: outside what the methods charge (`atLeast`, `atMost`, in this answer's currency, when known); `currency`: none charges it; `country`: none serves the delivery country; `lines`: only cash is left and an item is sent once paid; `buyer`: only for buyers the store approved; `store`: the store takes no payment.
+     */
+    noPaymentMethod: {
+        reason: 'amount' | 'currency' | 'country' | 'lines' | 'buyer' | 'store';
+        atLeast: number | null;
+        atMost: number | null;
+    } | null;
     /**
      * One line per applied discount (automatic and code), with its own amount.
      */
@@ -16344,6 +16370,9 @@ export type GetApiV1CheckoutConfigResponses = {
     200: {
         success: true;
         data: {
+            /**
+             * The methods that pay in this page's currency.
+             */
             gateways: Array<{
                 id: string;
                 name: string;
@@ -16359,6 +16388,19 @@ export type GetApiV1CheckoutConfigResponses = {
                     min: number;
                     max: number;
                 };
+            }>;
+            /**
+             * Every method the store takes, in any currency. An order is in its delivery country's currency, whatever page the buyer came from: its quote's `allowedPaymentMethods` names the ones that pay it.
+             */
+            storeGateways: Array<{
+                id: string;
+                name: string;
+                flow: 'card' | 'hosted' | 'cod' | 'deferred';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                dueInDays?: number;
+                countries?: Array<string>;
+                testMode?: boolean;
+                publishableKey?: string;
             }>;
             activeDefaultMethod?: string;
             guestCheckoutEnabled: boolean;

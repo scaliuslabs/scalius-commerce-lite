@@ -2,7 +2,8 @@
 // Loaded with the first answer that needs it (client.ts), never with the page.
 import { cartPaymentCopy, noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
 import { shippingCountryName } from "@/lib/checkout/shipping-country";
-import { whatCanPayText, type NoMethodFacts, type PayableGateway } from "@/lib/checkout/what-can-pay";
+import type { NoMethodFacts } from "@/lib/checkout/no-payment-method";
+import { whatCanPayText, type PayableGateway } from "@/lib/checkout/what-can-pay";
 import { storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
