@@ -5,10 +5,10 @@ import {
   clearCheckoutSession,
   clearHostedPaymentRecoverySession,
   fingerprintCheckoutCart,
-  hashCheckoutCartFingerprint,
   readCheckoutId,
   readHostedPaymentRecoverySession,
 } from "./session-state";
+import { hashCheckoutCartFingerprint } from "./cart-fingerprint";
 
 export type CheckoutReceiptState =
   | "order_placed"
