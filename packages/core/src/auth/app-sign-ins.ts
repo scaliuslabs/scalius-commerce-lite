@@ -348,4 +348,3 @@ export function endStaffSignIns(db: Database, userId: string, options: { keep?: 
 export function endStaffAppSignIns(db: Database, userId: string, when?: SQL) {
   return db.delete(appSignIns).where(and(eq(appSignIns.userId, userId), when)).returning({ id: appSignIns.id });
 }
-

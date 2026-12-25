@@ -1520,4 +1520,3 @@ export async function readCustomerProfile(
     const authProfile = buildCustomerAuthProfile(row.customer, row.address);
     return { session: { ...session, ...authProfile }, customer: authProfile };
 }
-
