@@ -70,7 +70,6 @@ function EditProductPage() {
   const { data: categoryData } = useSuspenseQuery(categoryFormOptionsQueryOptions());
   return (
     <ProductEditor
-      key={productId}
       productId={productId}
       initialProduct={product as ProductDetail}
       categories={categoryData.categories as Category[]}
