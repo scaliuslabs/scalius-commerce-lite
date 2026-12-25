@@ -48,7 +48,7 @@ import {
   filterSelectionOf,
   filterSelectionRefusal,
   consumeConfirmToken,
-  isConfirmGated,
+  isStepGated,
   mintConfirmToken,
   readAgentConfirmPolicy,
   confirmPolicyWaives,
@@ -58,6 +58,7 @@ import { confirmSummaryRows } from "./confirm-summary";
 import { summaryCurrencies } from "../summary-currencies";
 import { loadStoreContext, storeContextLine } from "./context";
 import { changedMoneyFields } from "../money-change";
+import { outsideReach, type OutsideReach } from "../outside";
 import { describeForAgent, describeOperationBrief, dryRunSupportOf, filledRepeatKey } from "./describe";
 import {
   agentErrorResult,
@@ -503,11 +504,13 @@ interface PreparedStep {
   /** For a `money_fields` write: the money fields this request changes. */
   changedMoneyFields?: string[];
   storedMoney?: Record<string, unknown>;
+  /** Addresses and contacts outside the shop that no owner allowed. */
+  outside?: OutsideReach | null;
 }
 
-/** Whether this step needs a person's approval (the operation's class, or a money field it changes). */
-function stepGated(step: Pick<PreparedStep, "operation" | "changedMoneyFields">): boolean {
-  return isConfirmGated(step.operation, step.changedMoneyFields);
+/** Whether this step needs a person's approval (the operation's class, a money field it changes, or what it reaches outside the shop). */
+function stepGated(step: Pick<PreparedStep, "operation" | "changedMoneyFields" | "outside">): boolean {
+  return isStepGated(step);
 }
 
 async function prepareSteps(
@@ -772,7 +775,7 @@ async function auditConfirmationRequired(
   steps: readonly ConfirmStep[],
 ): Promise<void> {
   const backend = await loadAgentAccessBackend();
-  for (const { operation } of steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields))) {
+  for (const { operation } of steps.filter(isStepGated)) {
     try {
       await backend.writeAudit({
         grantId: principal.grantId,
@@ -887,7 +890,7 @@ async function resolveConfirmation(
   const link = await tracePhase("approval.request", () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
     binding,
     rows,
-    operationIds: steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
+    operationIds: steps.filter(isStepGated).map((step) => step.operation.operationId),
   }, deps.ctx));
   return {
     kind: "respond",
@@ -1173,6 +1176,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       step.changedMoneyFields = await tracePhase("write.money_fields", () => changedMoneyFields(step.operation, step.input, principal, deps.env, deps.ctx, stored), { step: step.id, operationId: step.operation.operationId });
       if (Object.keys(stored).length > 0) step.storedMoney = stored;
     }
+    step.outside = await tracePhase("write.outside", () => outsideReach(step.operation, step.input, principal, deps.env, deps.ctx), { step: step.id, operationId: step.operation.operationId });
   }
   const gated = prepared.some(stepGated);
   // A grant's policy may waive an approval, never a security one.
@@ -1195,11 +1199,12 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       return agentErrorResult(errorFromUnknown(filterSelectionRefusal(filtered.operation.operationId, filterSelectionOf(filtered.input)!), filtered.operation.operationId));
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney }) => ({
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, outside }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
     ...(storedMoney ? { storedMoney } : {}),
+    ...(outside ? { outside } : {}),
   }));
 
   if (args.dryRun) {
@@ -1224,7 +1229,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
         const link = await tracePhase("approval.request", async () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
           binding: await confirmBinding(confirmSteps),
           rows,
-          operationIds: confirmSteps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
+          operationIds: confirmSteps.filter(isStepGated).map((step) => step.operation.operationId),
         }, deps.ctx));
         confirmation = { ...link, approvalRequired: true, ...approvalReason(principal, confirmSteps) };
       } else {

@@ -93437,6 +93437,111 @@ export type PostApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNoticeRe
 
 export type PostApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNoticeResponse = PostApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNoticeResponses[keyof PostApiV1AdminAgentAccessConnectionsByGrantIdDismissSecurityNoticeResponses];
 
+export type GetApiV1AdminAgentAccessAllowedHostsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/agent-access/allowed-hosts';
+};
+
+export type GetApiV1AdminAgentAccessAllowedHostsErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminAgentAccessAllowedHostsError = GetApiV1AdminAgentAccessAllowedHostsErrors[keyof GetApiV1AdminAgentAccessAllowedHostsErrors];
+
+export type GetApiV1AdminAgentAccessAllowedHostsResponses = {
+    /**
+     * The allowed hosts
+     */
+    200: {
+        success: true;
+        data: {
+            hosts: Array<{
+                host: string;
+                allowedAt: string;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminAgentAccessAllowedHostsResponse = GetApiV1AdminAgentAccessAllowedHostsResponses[keyof GetApiV1AdminAgentAccessAllowedHostsResponses];
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsByHostData = {
+    body?: never;
+    path: {
+        host: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/agent-access/allowed-hosts/{host}';
+};
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsByHostErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsByHostError = DeleteApiV1AdminAgentAccessAllowedHostsByHostErrors[keyof DeleteApiV1AdminAgentAccessAllowedHostsByHostErrors];
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsByHostResponses = {
+    /**
+     * Taken back
+     */
+    200: {
+        success: true;
+        data: {
+            host: string;
+        };
+    };
+};
+
+export type DeleteApiV1AdminAgentAccessAllowedHostsByHostResponse = DeleteApiV1AdminAgentAccessAllowedHostsByHostResponses[keyof DeleteApiV1AdminAgentAccessAllowedHostsByHostResponses];
+
 export type DeleteApiV1AdminAgentAccessConnectionsRevokedData = {
     body?: never;
     path?: never;
@@ -94026,7 +94131,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
             approvals: Array<{
                 approvalId: string;
                 rows: Array<{
-                    kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                    kind: 'change' | 'address' | 'money' | 'target' | 'setting' | 'words' | 'note';
                     operationId: string;
                     field: string | null;
                     text: string;
@@ -94103,7 +94208,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             status: 'pending' | 'approved';
             summary: string;
             rows: Array<{
-                kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                kind: 'change' | 'address' | 'money' | 'target' | 'setting' | 'words' | 'note';
                 operationId: string;
                 field: string | null;
                 text: string;

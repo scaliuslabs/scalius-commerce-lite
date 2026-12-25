@@ -66,6 +66,8 @@ export function ChangeApprovalSummary({
                   <>
                     <q>{line.value}</q> <span>({t("changeWordsHint")})</span>
                   </>
+                ) : line.kind === "address" ? (
+                  <span className="font-mono break-all text-foreground">{line.value}</span>
                 ) : (
                   <span className={line.kind === "money" ? "text-foreground" : undefined}>{line.value}</span>
                 )}
@@ -74,9 +76,13 @@ export function ChangeApprovalSummary({
           ))}
         </dl>
       ) : null}
+      {description.hosts.length > 0 ? <p className="text-body">{t("changeOutsideRemember", { hosts: formatList(description.hosts, locale) })}</p> : null}
     </div>
   );
 }
+
+/** Records whose name a customer wrote: marked, since anyone can sign up as anything. */
+const NAMED_BY_CUSTOMERS: ReadonlySet<ApprovalRecordKind> = new Set(["customer", "shopping_session", "dispute"]);
 
 /** "Claude Code via Scalius CLI", or "CI (Access key)" for a key without a client. */
 export function changeRequesterText(t: Messages, requester: ChangeRequester | null | undefined): string | null {
@@ -128,6 +134,7 @@ export function ChangeApprovalTargets({
                     {/* The id beside the name: two records alike (a rename, two namesakes) stay apart. */}
                     {targetRecordName(target.kind, record, locale) ?? t("changeNameMissing")}
                     {" "}<span className="font-mono">({record.id})</span>
+                    {record.name !== null && NAMED_BY_CUSTOMERS.has(target.kind) ? <span> ({t("changeNamedByCustomer")})</span> : null}
                     {target.kind === "role" && record.permissions ? (
                       <span className="block">{rolePermissionsText(record.permissions, locale)}</span>
                     ) : null}

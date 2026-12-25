@@ -28,7 +28,7 @@ import type { ChangeTarget } from "./ChangeApprovalDetails";
 
 /** One row of what the change does, as the platform wrote it from the operation's schema. */
 export interface ChangeRow {
-  kind: "change" | "money" | "target" | "setting" | "words" | "note";
+  kind: "change" | "address" | "money" | "target" | "setting" | "words" | "note";
   operationId: string;
   field: string | null;
   text: string;
@@ -49,7 +49,7 @@ export interface ChangeRow {
 
 /** One fact the page shows: its label and its value, in words. */
 interface ApprovalLine {
-  kind: "money" | "setting" | "words" | "target" | "note" | "entry";
+  kind: "address" | "money" | "setting" | "words" | "target" | "note" | "entry";
   label: string;
   value: string;
 }
@@ -58,6 +58,8 @@ export interface ApprovalDescription {
   /** What the assistant wants to do, one phrase per operation ("refund money on an order"). */
   actions: string[];
   lines: ApprovalLine[];
+  /** The hosts outside the shop that approving allows from now on. */
+  hosts: string[];
   /** What could not be put in words or shown in full (fields, values, operations, rows): the change cannot be approved. */
   undescribed: string[];
   /** Why, in words, once per reason. */
@@ -200,16 +202,23 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
     describeRow(row, values);
     for (let index = before; index < lines.length; index += 1) madeFrom[index] = row;
   }
-  return { actions, lines: withEntryLines(rows, lines), undescribed, reasons: [...reasons] };
+  return { actions, lines: withEntryLines(rows, lines), hosts: [...new Set(rows.filter((row) => row.kind === "address").map((row) => row.text))], undescribed, reasons: [...reasons] };
 
   function describeRow(row: ChangeRow, values: readonly unknown[]): void {
     switch (row.kind) {
       case "change": {
         const action = APPROVAL_ACTIONS[locale][row.operationId];
         if (action) actions.push(action);
+        // A change that asks only for an address: the addresses below are what it asks for.
+        else if (rows.some((each) => each.kind === "address" && each.operationId === row.operationId)) actions.push(t("changeOutsideAction"));
         else cannot(`operation ${row.operationId}`, "changeWhyNoWords");
         break;
       }
+      case "address":
+        // Each address whole and as it is: what it carries out of the shop is in it.
+        for (const address of values) lines.push({ kind: "address", label: t("changeOutsideAddress", { host: row.text }), value: String(address) });
+        if (values.length === 0) cannot("address", "changeWhyNoWords");
+        break;
       case "money": {
         const amount = Number(row.amount);
         const code = row.currency ?? null;

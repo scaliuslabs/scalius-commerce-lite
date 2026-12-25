@@ -18,9 +18,9 @@ import { moneyFieldsOf } from "../../openapi/operation-registry/money-fields";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { moneyMarkerOf, type MoneyFieldMarker } from "@scalius/shared/money-field";
 import type { ConfirmStep } from "./confirm";
-import { countedNoun, isConfirmGated } from "./confirm";
+import { approvalClassOf, countedNoun, isStepGated } from "./confirm";
 import { containsStepReference } from "./references";
-import { cleanSummaryText, summaryText, type SummaryNoteCode, type SummaryRow, type SummaryRowKind, type SummaryValueType } from "../summary-rows";
+import { SUMMARY_WHOLE_MAX, cleanSummaryText, summaryText, type SummaryNoteCode, type SummaryRow, type SummaryRowKind, type SummaryValueType } from "../summary-rows";
 import { approvalFieldDisposition, approvalIdRole, approvalInputFields, isApprovalIdField, secretTail, type ApprovalIdRole, type ApprovalInputField } from "@scalius/shared/agent-approval";
 
 /** What one step's own record says about its money. */
@@ -180,6 +180,20 @@ export function noteRow(operationId: string, code: SummaryNoteCode, field: strin
 /** A customer's or an order's own phone or email: a buyer who proves it gets what is filed under it. */
 const CONTACT_POINTER = /\/(?:customer)?(?:phone|email)$/i;
 
+function changeRow({ operation }: ConfirmStep): SummaryRow {
+  return { kind: "change", operationId: operation.operationId, field: null, text: cleanSummaryText(operation.summary || operation.operationId) };
+}
+
+/** Every address outside the shop, whole, under its host: what an owner allows by approving. */
+function outsideRows({ operation, outside }: ConfirmStep): SummaryRow[] {
+  const byHost = new Map<string, Set<string>>();
+  for (const { host, address } of outside?.addresses ?? []) byHost.set(host, (byHost.get(host) ?? new Set()).add(cleanSummaryText(address, SUMMARY_WHOLE_MAX)));
+  const rows: SummaryRow[] = [...byHost].map(([host, addresses]) => ({ kind: "address", operationId: operation.operationId, field: null, text: host, values: [...addresses], type: "text" }));
+  // One too long to show whole is never approved unread.
+  if (outside?.addresses.some(({ address }) => address.length > SUMMARY_WHOLE_MAX)) rows.push(noteRow(operation.operationId, "body_not_shown", null, SUMMARY_WHOLE_MAX));
+  return rows;
+}
+
 function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[] {
   const { operation, input } = step;
   const operationId = operation.operationId;
@@ -198,7 +212,9 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   if (input.body !== undefined) leaves(input.body, "body", null, all);
   if (input.query) leaves(input.query, "query", null, all);
 
-  const rows: SummaryRow[] = [row("change", null, operation.summary || operationId)];
+  // What a person will receive is read whole.
+  const wordsMax = step.outside?.recipients.length ? SUMMARY_WHOLE_MAX : undefined;
+  const rows: SummaryRow[] = [changeRow(step), ...outsideRows(step)];
   const contacts = (step.changedMoneyFields ?? []).filter((pointer) => CONTACT_POINTER.test(pointer));
   if (contacts.length > 0) rows.push(noteRow(operationId, "contact_opens"));
   for (const pointer of step.changedMoneyFields ?? []) {
@@ -318,7 +334,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     }
     const field = fieldOf(path);
     if (!field?.enumValues && values.some(isWords)) {
-      for (const text of values.filter(isWords)) words.push(row("words", label, text, { values: [cleanSummaryText(text)], type: "text" }));
+      for (const text of values.filter(isWords)) words.push({ ...row("words", label, ""), text: cleanSummaryText(text, wordsMax), values: [cleanSummaryText(text, wordsMax)], type: "text" });
       const rest = values.filter((value) => !isWords(value));
       if (rest.length > 0) settings.push(row("setting", label, rest.map(scalarText).join(", "), { values: rest.map(rowValue), type: valueType(rest, field) }));
       continue;
@@ -341,8 +357,11 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
  */
 export function confirmSummaryRows(steps: readonly ConfirmStep[], currencies: SummaryCurrencies = {}): SummaryRow[] {
   return steps
-    .filter((step) => isConfirmGated(step.operation, step.changedMoneyFields))
-    .flatMap((step) => stepRows(step, currencies));
+    .filter(isStepGated)
+    // One that asks only for an address outside the shop shows that address: the rest of it needs no approval.
+    .flatMap((step) => approvalClassOf(step.operation, step.changedMoneyFields) === null && step.outside?.recipients.length === 0
+      ? [changeRow(step), ...outsideRows(step)]
+      : stepRows(step, currencies));
 }
 
 /** The summary text of the gated steps (rows rendered as lines). */

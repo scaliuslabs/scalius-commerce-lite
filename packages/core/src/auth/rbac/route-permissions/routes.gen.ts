@@ -27,6 +27,8 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/abandoned-checkouts": { DELETE: "orders.delete", GET: "orders.view" },
   "/api/v1/admin/abandoned-checkouts/*": { GET: "orders.view" },
   "/api/v1/admin/abandoned-checkouts/summaries": { GET: "orders.view" },
+  "/api/v1/admin/agent-access/allowed-hosts": { GET: "agent_access.view" },
+  "/api/v1/admin/agent-access/allowed-hosts/*": { DELETE: "agent_access.manage" },
   "/api/v1/admin/agent-access/approvals": { GET: "agent_access.manage" },
   "/api/v1/admin/agent-access/approvals/*": { GET: "agent_access.manage", POST: "agent_access.manage" },
   "/api/v1/admin/agent-access/authorization-requests/*": { GET: "agent_access.view" },

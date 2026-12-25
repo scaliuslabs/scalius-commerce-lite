@@ -36,6 +36,7 @@ import {
   SUMMARY_NOTE_CODES,
   SUMMARY_ROW_KINDS,
   SUMMARY_VALUE_TYPES,
+  SUMMARY_WHOLE_MAX,
   cleanSummaryText,
   incompleteSummaryReasons,
   summaryText,
@@ -104,12 +105,13 @@ function storedRows(value: unknown): SummaryRow[] {
   for (const item of value) {
     const row = item as Partial<SummaryRow> | null;
     if (!row || !SUMMARY_ROW_KINDS.includes(row.kind as SummaryRowKind) || typeof row.text !== "string" || typeof row.operationId !== "string") continue;
+    const whole = row.kind === "address" || row.kind === "words" ? SUMMARY_WHOLE_MAX : undefined;
     const values = Array.isArray(row.values)
       ? row.values.map((value) => value === null || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
         ? value
-        : cleanSummaryText(String(value)))
+        : cleanSummaryText(String(value), whole))
       : undefined;
-    const text = cleanSummaryText(row.text);
+    const text = cleanSummaryText(row.text, whole);
     rows.push({
       kind: row.kind!,
       operationId: row.operationId.slice(0, 240),
@@ -793,7 +795,14 @@ export async function approveAgentChange(db: Database, env: Env, approvalId: str
   // The owner approves the records as they read them: a role whose permissions, a payment whose
   // amount or a record whose name changed since is read again first.
   if (approval && approval.recordsDigest !== shownDigest) throw new AgentApprovalChangedError();
-  return decideAgentApproval(db, approvalId, ownerUserId, "approve");
+  const approved = await decideAgentApproval(db, approvalId, ownerUserId, "approve");
+  // The hosts they read and approved are allowed from now on; Settings lists them, to take back.
+  const hosts = (approval?.rows ?? []).filter((row) => row.kind === "address").map((row) => row.text);
+  if (approved && hosts.length > 0) {
+    const { allowAgentHosts } = await import("@scalius/core/modules/agent-access");
+    await allowAgentHosts(db, hosts, ownerUserId);
+  }
+  return approved;
 }
 
 /** A record the approval names changed since the owner opened it. */

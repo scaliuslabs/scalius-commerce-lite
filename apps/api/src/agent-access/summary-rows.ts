@@ -7,7 +7,7 @@
 import { APPROVAL_RECORD_KINDS, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
-export const SUMMARY_ROW_KINDS = ["change", "money", "target", "setting", "words", "note"] as const;
+export const SUMMARY_ROW_KINDS = ["change", "address", "money", "target", "setting", "words", "note"] as const;
 export type SummaryRowKind = (typeof SUMMARY_ROW_KINDS)[number];
 
 /** What a setting's value is, so the page words it (an enum by its label, a boolean as a statement). */
@@ -72,6 +72,8 @@ export function incompleteSummaryReasons(rows: readonly SummaryRow[]): string[] 
 export const CONFIRM_TARGET_KINDS = APPROVAL_RECORD_KINDS;
 
 const SUMMARY_TEXT_MAX = 240;
+/** An address, and the words of a message to a person: shown whole, or the change is not asked for. */
+export const SUMMARY_WHOLE_MAX = 12_000;
 /** Control characters, line and paragraph separators, and Unicode format characters (direction overrides, zero-width). */
 const UNSAFE_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 
@@ -137,6 +139,8 @@ export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<
         const ids = (row.values ?? []).map(String);
         return `${fieldWords(row.field)}: ${ids.length > 0 ? ids.map(named).join(", ") : row.text || "none"}`;
       }
+      case "address":
+        return (row.values ?? []).map((address) => `Address outside your shop (${row.text}): ${String(address)}`).join("\n");
       case "words":
         return `${fieldWords(row.field)} (the agent's own words, not checked by Scalius): ${JSON.stringify(typeof row.values?.[0] === "string" ? row.values[0] : row.text)}`;
       case "setting": {
