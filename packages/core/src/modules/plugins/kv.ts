@@ -9,6 +9,7 @@ import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database
 import { pluginKv } from "@scalius/database/schema";
 import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { kvStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
+import { startsWithText } from "../../utils/text-match";
 import { PluginError } from "./errors";
 
 const PRUNE_PER_WRITE = 20;
@@ -124,7 +125,7 @@ export async function listPluginKv(db: Database, pluginId: string, prefix = ""):
     .where(and(
       eq(pluginKv.pluginId, pluginId),
       live(),
-      prefix ? sql`substr(${pluginKv.key}, 1, ${sql.raw(String([...prefix].length))}) = ${prefix}` : undefined,
+      prefix ? startsWithText(pluginKv.key, prefix) : undefined,
     ))
     .orderBy(asc(pluginKv.key))
     .limit(PLUGIN_KV_LIST_LIMIT)
