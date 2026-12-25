@@ -42,8 +42,7 @@ import {
   updateCheckoutButtonState,
   updateTotals,
 } from "./client";
-import { BILLING_ADDRESS_FIELDS, checkoutBillingFields } from "../checkout/billing-address";
-import { enhanceBillingAddress } from "../checkout/billing-address-rules";
+import { BILLING_ADDRESS_FIELDS, checkoutBillingFields, formBillingAsked } from "../checkout/billing-address";
 import { enhanceShippingMethods, fetchDeliveryRates } from "../checkout/shipping-methods";
 import {
   applyCheckoutDeliveryMode,
@@ -53,14 +52,15 @@ import {
 } from "../checkout/delivery-mode";
 import * as accountAddress from "../checkout/account-address";
 import * as addressAutocomplete from "../checkout/address-autocomplete";
-import * as locationSelect from "../checkout/location-select";
+import * as abroadPart from "../checkout/abroad";
+import { abroad, giveAbroad } from "../checkout/abroad-part";
+import { enhanceLocationSelects, fetchLocationOptions } from "../checkout/location-select";
 import * as whatsappCountry from "../checkout/whatsapp-country";
 import {
   checkoutPhoneResult,
   initCheckoutPhoneField,
   loadCheckoutPhoneValidator,
 } from "../checkout/phone-field";
-import { phoneHintCopy } from "../checkout/phone-hint";
 import {
   applyCheckoutContactNeeds,
   checkoutContactNeeds,
@@ -81,9 +81,8 @@ import { rememberSubmittedCart } from "../checkout/submitted-cart";
 import { readStoredGiftCards } from "../checkout/gift-card-storage";
 import { codPaymentStep } from "../checkout/payment-step";
 import { findNamedCheckoutControl } from "../checkout/form-controls";
-import { LOCATION_COUNTRY } from "../checkout/shipping-country";
 import { ADDRESS_FIELDS, checkoutAddressForm } from "../checkout/address-form";
-import { ADDRESS_RULES_EVENT, enhanceShippingCountry, missingAddressRules } from "../checkout/country-address";
+import { ADDRESS_RULES_EVENT } from "../checkout/address-checks";
 import {
   checkoutInformationFields,
   enhanceCheckoutFields,
@@ -92,7 +91,6 @@ import {
 } from "../checkout/field-validation";
 import { createSubmit, onHistoryRestore, submitBusy, SubmitStepTimeout, withinStepLimit } from "../checkout/submit-machine";
 import { loadLazyScript } from "@/scripts/lazy-script";
-import { countryName } from "@/lib/country-name";
 import { formatCount } from "@/lib/store-time-zone";
 
 /** The real export behind every value the page script imports. */
@@ -126,10 +124,11 @@ const realImports: Record<string, unknown> = {
   clearCheckoutFormDraft,
   discardCheckoutFormDraftOfOtherOwner,
   enhanceCheckoutFields,
-  enhanceBillingAddress,
+  abroad,
+  enhanceLocationSelects,
+  fetchLocationOptions,
+  formBillingAsked,
   ADDRESS_RULES_EVENT,
-  enhanceShippingCountry,
-  missingAddressRules,
   enhanceShippingMethods,
   fetchDeliveryRates,
   findNamedCheckoutControl,
@@ -148,7 +147,6 @@ const realImports: Record<string, unknown> = {
   loadCheckoutPhoneValidator,
   pageLocale,
   pagePath,
-  phoneHintCopy,
   readBuyerAttributes,
   checkTermsAgreement,
   readCheckoutDeliveryMode,
@@ -165,8 +163,6 @@ const realImports: Record<string, unknown> = {
   typedWhatsapp,
   ADDRESS_FIELDS,
   checkoutAddressForm,
-  LOCATION_COUNTRY,
-  countryName,
   syncCheckoutTransferSession,
   updateCheckoutButtonState,
   updateTotals,
@@ -176,9 +172,9 @@ const realImports: Record<string, unknown> = {
 
 /** The parts the page script loads later, by the path it names: here already, and a test's overrides are in them too. */
 const laterParts: Record<string, Record<string, unknown>> = {
+  "@/lib/checkout/abroad": abroadPart,
   "@/lib/checkout/account-address": accountAddress,
   "@/lib/checkout/address-autocomplete": addressAutocomplete,
-  "@/lib/checkout/location-select": locationSelect,
   "@/lib/checkout/whatsapp-country": whatsappCountry,
 };
 const loadLater = (overrides: Record<string, unknown>) => async (path: string) => {
@@ -239,6 +235,9 @@ export function cartPageDependencies(overrides: Record<string, unknown> = {}): R
   }
   return dependencies;
 }
+
+// What CheckoutAbroad.astro does where the store sells beyond Bangladesh. `giveAbroad(null)`: a store that does not.
+giveAbroad(abroadPart);
 
 /** Run the page script (up to `stopBefore`) with these dependencies; returns what `returning` names. */
 export function runCartPageScript(

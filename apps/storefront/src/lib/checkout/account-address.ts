@@ -28,6 +28,8 @@ const holdsAnother = (form: CheckoutAddressForm, values: AddressValues) => (Obje
   // A saved place may have a name alone; the names follow the ids.
   if (form.isLocationField(field) && (!values[field] || field.endsWith("Name"))) return false;
   const held = form.holds(field);
+  // A thana still to be chosen says nothing against the saved one: its list empties with every city.
+  if (form.isLocationField(field) && !held) return false;
   return held !== undefined && held !== values[field];
 });
 

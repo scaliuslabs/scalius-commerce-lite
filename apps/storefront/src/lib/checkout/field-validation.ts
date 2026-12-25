@@ -21,7 +21,7 @@ import {
 import { FOREIGN_FIELD_RULE, isLocationCountry, shippingCountryOf } from "./shipping-country";
 import type { AddressFieldProblem } from "./address-problems";
 import { BILLING_FIELD_RULE, formBillingAsked } from "./billing-address";
-import { knownAddressCheck, type AddressCheck } from "./country-address";
+import { knownAddressCheck, type AddressCheck } from "./address-checks";
 import { contactPhoneResult, type CheckoutPhoneResult } from "./phone-field";
 import { onTextEdit } from "@/lib/text-edits";
 

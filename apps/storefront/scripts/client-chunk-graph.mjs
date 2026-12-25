@@ -147,6 +147,8 @@ export const BUYER_PAGE_SCRIPTS = {
   // The checkout form (the cart page) and the payment step: their own script draws the lines, so
   // every file it loads statically is on the way to the buyer seeing their order.
   cart: ["src/layouts/Layout.astro", ["src/pages/cart.astro", 0]],
+  // The same page where the store sells beyond Bangladesh: its part for that downloads beside the page's script.
+  cartAbroad: ["src/layouts/Layout.astro", ["src/pages/cart.astro", 0], "src/components/checkout/CheckoutAbroad.astro"],
   checkout: ["src/layouts/Layout.astro", ["src/pages/checkout.astro", 0]],
 };
 
