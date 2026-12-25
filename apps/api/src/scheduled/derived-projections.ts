@@ -66,8 +66,9 @@ export async function maintainDerivedProjections(
   }
   const recommendationDrift = await drift(db, recommendationPairsDriftSql(orderIds));
   if ((repair || options.rebuild) && recommendationDrift > 0) await repairRecommendationPairs(db, orderIds);
-  const counters = async (driftSql: string, rebuild: readonly string[]) => {
-    const found = await drift(db, driftSql);
+  // Both counter tables in one statement.
+  const [counters] = await db.all<{ inbox: number; uses: number }>(sql.raw(`SELECT (${conversationInboxCountsDriftSql}) AS inbox, (${promotionUsageDriftSql}) AS uses`));
+  const repairCounter = async (found: number, rebuild: readonly string[]) => {
     const repaired = (repair || Boolean(options.rebuild)) && found > 0;
     if (repaired) await safeBatch(db, rebuild.map((text) => statement(db, text)));
     return { drift: found, repaired };
@@ -76,8 +77,8 @@ export async function maintainDerivedProjections(
     sealedDays,
     analytics,
     recommendations: { drift: recommendationDrift, repaired: (repair || Boolean(options.rebuild)) && recommendationDrift > 0 },
-    inbox: await counters(conversationInboxCountsDriftSql, conversationInboxCountsRebuild),
-    discountUses: await counters(promotionUsageDriftSql, promotionUsageRebuild),
+    inbox: await repairCounter(Number(counters?.inbox ?? 0), conversationInboxCountsRebuild),
+    discountUses: await repairCounter(Number(counters?.uses ?? 0), promotionUsageRebuild),
     ...cursor,
   };
 }
