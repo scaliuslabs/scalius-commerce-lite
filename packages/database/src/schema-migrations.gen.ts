@@ -233,4 +233,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 280, name: "0280_opt_outs_by_contact", sourceSha256: "7c5fe0bbcff9501e577a58c86937b96a8aaeaddd464fd6092eeb60861e789cb6" },
   { version: 281, name: "0281_unconfirmed_phone_numbers", sourceSha256: "30bdf6fdb1d86a270d6f416617f109e189af6684c5aeed308580da7098868eb3" },
   { version: 282, name: "0282_market_language_order", sourceSha256: "c299cdb892596cc4985f6fb31e1637bbddc9dbc56b656cf544f3cdcbea4cc491" },
+  { version: 283, name: "0283_feed_walks_one_index", sourceSha256: "454612f24057748d3f2c741f74855fedb206361d410488cca68ffb314a8fc567" },
 ] as const;

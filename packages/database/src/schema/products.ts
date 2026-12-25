@@ -118,7 +118,8 @@ export const products = sqliteTable(
         index("products_search_text_pending_idx").on(table.id).where(sql`${table.descriptionSearchText} IS NULL AND ${table.description} IS NOT NULL AND ${table.descriptionSearchRev} >= 0`),
         index("products_category_id_idx").on(table.categoryId),
         index("products_active_idx").on(table.isActive, table.deletedAt),
-        index("products_public_newest_idx").on(table.isActive, table.deletedAt, sql`${table.createdAt} DESC`),
+        // The whole order of the newest products, `id` included: Turso sorts every match for a tie an index does not settle.
+        index("products_public_newest_idx").on(table.isActive, table.deletedAt, sql`${table.createdAt} DESC`, sql`${table.id} DESC`),
         index("products_public_category_newest_idx").on(
             table.categoryId,
             table.isActive,
