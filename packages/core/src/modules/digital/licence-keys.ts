@@ -155,7 +155,7 @@ export async function importLicenceKeys(
     })));
     const companions: BatchItem<"sqlite">[] = [
         // One import per request key: a racing import under the key that committed first stops this one.
-        buildBatchGuard(db, sql`NOT EXISTS (SELECT 1 FROM ${digitalLicenceKeys} WHERE ${digitalLicenceKeys.importId} = ${importId})`, "licence_import_raced"),
+        buildBatchGuard(db, sql`NOT EXISTS (SELECT 1 FROM ${digitalLicenceKeys} WHERE ${digitalLicenceKeys.assetId} = ${input.assetId} AND ${digitalLicenceKeys.importId} = ${importId})`, "licence_import_raced"),
         ...chunkRowsForD1(rows, KEY_INSERT_PARAMS).map((chunk) => db.insert(digitalLicenceKeys).values(chunk) as BatchItem<"sqlite">),
     ];
 
