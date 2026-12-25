@@ -173,8 +173,9 @@ export async function setTaxClassifications(db: Database, targets: readonly TaxC
         selectClassifiedVariants(db, variantIds),
     ]);
     const activeClasses = new Set(classRows.map((row) => row.id));
-    // `readRevision`: the revision before this call, which every target's expectedRevision names.
-    const productById = new Map(productRows.map((row) => [row.id, { ...row, readRevision: row.revision }]));
+    // The revisions before this call, which every target's expectedRevision names.
+    const readRevisions = new Map(productRows.map((row) => [row.id, row.revision]));
+    const productById = new Map(productRows.map((row) => [row.id, { ...row }]));
     const variantById = new Map(variantRows.map((row) => [row.id, { ...row }]));
 
     const settled: Array<{ kind: TaxClassificationKind; row: ClassifiedRow; outcome: "updated" | "unchanged" } | { error: { code: string; message: string } }> = [];
@@ -190,7 +191,7 @@ export async function setTaxClassifications(db: Database, targets: readonly TaxC
             fail("not_found", target.variantId ? "SKU not found on this product." : "Product not found.");
             continue;
         }
-        if (target.expectedRevision !== undefined && target.expectedRevision !== product.readRevision) {
+        if (target.expectedRevision !== undefined && target.expectedRevision !== readRevisions.get(product.id)) {
             fail("product_revision_conflict", "The product changed since its revision was read. Read it again, then retry.");
             continue;
         }
@@ -208,7 +209,7 @@ export async function setTaxClassifications(db: Database, targets: readonly TaxC
                 taxClassId: target.taxClassId,
                 expectedVersion: row.version,
             }, product.revision);
-            // A later target of the same product builds on this write (its expectedRevision still names readRevision).
+            // A later target of the same product builds on this write (its expectedRevision still names the one read).
             product.revision = written.aggregateRevision;
             row.version = written.version;
             row.taxClassId = written.taxClassId;

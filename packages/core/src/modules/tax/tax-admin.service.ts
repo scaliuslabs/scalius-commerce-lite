@@ -293,9 +293,13 @@ function toTaxRateRecord({ rateBpsHundredths, ...row }: typeof taxRates.$inferSe
 /** A rate with the class it applies to, as every answer shows it. */
 export type TaxRateWithClass = TaxRateRecord & { taxClass: ActiveTaxClass };
 
-/** Rates with their classes, in the order they apply. */
+/** Rates with their classes, in the order they apply. A batch reads its rows by column name, so the class's have their own. */
 function selectTaxRates(db: Database, where?: SQL) {
-    return db.select({ rate: taxRates, taxClass: { id: taxClasses.id, name: taxClasses.name, isExempt: taxClasses.isExempt } })
+    return db.select({ rate: taxRates, taxClass: {
+        id: sql<string>`${taxClasses.id}`.as("class_id"),
+        name: sql<string>`${taxClasses.name}`.as("class_name"),
+        isExempt: sql<boolean>`${taxClasses.isExempt}`.mapWith(taxClasses.isExempt).as("class_is_exempt"),
+    } })
         .from(taxRates).innerJoin(taxClasses, eq(taxClasses.id, taxRates.taxClassId))
         .where(where).orderBy(asc(taxRates.priority), asc(taxRates.id));
 }
