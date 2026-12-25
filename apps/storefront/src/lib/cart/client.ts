@@ -58,7 +58,7 @@ import type { AddOnRowsShown } from "@/lib/add-on-row";
 
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
-import { cartPaymentCopy, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
+import { cartPaymentCopy, noMethodText, readNoPaymentMethod, storeCantTakePaymentText, type NoMethodFacts } from "@/lib/cart-payment-copy";
 import { cartLineCopy } from "@/lib/cart-line-copy";
 import { cartLineStockText } from "@/lib/cart-line-stock-copy";
 import { longAnswerWords } from "@/lib/long-answer";
@@ -245,6 +245,8 @@ let estimateWaitsForCheck = false;
  * something is shipped, collected or performed); null until it has answered.
  */
 let latestAllowedPaymentMethods: string[] | null = null;
+/** Why none of them can pay it, with what a payment would charge (known once quoted); null while one can. */
+let latestNoPaymentMethod: (NoMethodFacts & { currency: string; amount?: number }) | null = null;
 /** The apps' line inputs each line takes, from the last cart check (drawn by line-input-controls.ts). */
 let latestLineInputs: CartLineInputFacts = NO_LINE_INPUTS;
 /** The apps' blocks from the last cart check: its per-line blocks are drawn again whenever the lines are. */
@@ -348,6 +350,7 @@ function resetCartRuntimeListeners(): AbortSignal {
   estimateAwaitingCheck = null;
   retryFailedCartDiscount = false;
   latestAllowedPaymentMethods = null;
+  latestNoPaymentMethod = null;
   // A page opened anew has revealed nothing yet and holds no quote.
   revealedRepairs = "";
   quotedLineDiscounts = new Map();
@@ -848,6 +851,7 @@ function renderAuthoritativeCartQuote(
   elements.taxRow?.classList.toggle("hidden", quote.taxMinor === 0);
   renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.currencyCode, true);
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
+  latestNoPaymentMethod = quote.noPaymentMethod && { ...quote.noPaymentMethod, currency: quote.currencyCode, amount: quote.due.now };
   latestQuotedTotal = { amountMinor: quote.totalMinor, currency: quote.currencyCode };
   // The cart page drops the payment step when these leave cash alone (lib/checkout/payment-step.ts).
   window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: quote.allowedPaymentMethods }));
@@ -1152,6 +1156,8 @@ function paymentMessage(): string {
   const language = pageCheckoutLanguage().code;
   const closed = pageGiftCardsLive() ? null : storeCantTakePaymentText(pageGateways(), pageBuyerSignedIn(), language);
   if (closed) return closed;
+  const refused = latestNoPaymentMethod && noMethodText(latestNoPaymentMethod, latestNoPaymentMethod, language);
+  if (refused) return refused;
   if (names.length === 0) {
     // The buyer is on the cart: say what to change here (the delivery country cash on delivery doesn't serve).
     const words = cartPaymentCopy(language);
@@ -1414,7 +1420,7 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
 
     // What the lines and the summary show: a check that changes none of it re-renders (and
     // re-prices) nothing, so choosing a delivery option quotes once; new add-on rows draw at once.
-    const shown = () => JSON.stringify([cartStore.get().items, cartValidationIssues, cartRuleErrors(), cartValidationGlobalError, cartQuantityLimits, latestAllowedPaymentMethods, latestAddOnRows]);
+    const shown = () => JSON.stringify([cartStore.get().items, cartValidationIssues, cartRuleErrors(), cartValidationGlobalError, cartQuantityLimits, latestAllowedPaymentMethods, latestNoPaymentMethod, latestAddOnRows]);
     const shownBefore = shown();
     const pricedBefore = pricedLines();
     const rawIssues = json?.data?.issues ?? json?.details?.itemIssues ?? [];
@@ -1451,6 +1457,8 @@ async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { att
       // A quote on its way or here decides who can pay: it knows the delivery chosen since this check was sent.
       if (Array.isArray(json.data.allowedPaymentMethods) && !quoteStands) {
         latestAllowedPaymentMethods = json.data.allowedPaymentMethods;
+        const none = readNoPaymentMethod(json.data.noPaymentMethod);
+        latestNoPaymentMethod = none && { ...none, currency: json.data.currencyCode ?? cartCurrencyCode() };
       }
       latestCashUnpayableNames = cashUnpayableNames(json.data.items, pageGateways());
       latestLineInputs = cartLineInputFacts(json.data, issues);

@@ -65,7 +65,7 @@ import { MIN_SHIPPING_ADDRESS_LENGTH } from "@/lib/checkout/shipping-address";
 import { termsAgreement } from "@/lib/checkout/terms-text";
 import CheckoutTermsAgreement from "@/components/checkout/CheckoutTermsAgreement.astro";
 import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
-import { giftCardMayPay } from "@/lib/checkout/what-can-pay";
+import { giftCardMayPay, storeMethods } from "@/lib/checkout/what-can-pay";
 import { hashCheckoutCartFingerprint } from "@/lib/checkout/session-state";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import type { CartRuleError, CartValidationIssue } from "@/lib/api/orders";
@@ -129,9 +129,7 @@ const physicalDelivery = shippingMethodsResponse === null || !checkoutTakesOrder
 const pickupOnly = hasPickupRates && !hasDeliveryRates;
 // This cacheable shell has no cart. The API owns global readiness; each
 // physical cart proves its destination and delivery option when quoted.
-const checkoutUnavailable =
-  checkoutConfig.unavailable === true ||
-  checkoutConfig.gateways.length === 0;
+const checkoutUnavailable = checkoutConfig.unavailable === true || storeMethods(checkoutConfig).length === 0;
 const checkoutUnavailableMessage =
   checkoutConfig.unavailableMessage ||
   checkoutLanguageResponse?.languageData.checkoutUnavailableMessage ||
@@ -234,7 +232,7 @@ if (Astro.request.method === "POST" && codPlaceable) {
           Astro.request.headers.get("cookie"),
         ),
         requireFullBillingAddress: checkoutConfig.requireFullBillingAddress === true,
-        payment: { gateways: checkoutConfig.gateways, giftCardsLive: checkoutConfig.giftCardsLive === true },
+        payment: { gateways: storeMethods(checkoutConfig), giftCardsLive: checkoutConfig.giftCardsLive === true },
         buyerHeaders: Astro.request.headers,
       });
       // The storefront context this order ran on, when the request started it.
@@ -422,7 +420,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     data-cod-placeable={codPlaceable && !codOnly ? "true" : undefined}
     data-checkout-unavailable={checkoutUnavailable ? "true" : "false"}
     data-checkout-unavailable-message={checkoutUnavailableMessage}
-    data-gateways={JSON.stringify(checkoutConfig.gateways)}
+    data-gateways={JSON.stringify(storeMethods(checkoutConfig))}
     data-gift-cards-live={checkoutConfig.giftCardsLive === true ? "true" : undefined}
     data-guest-checkout-enabled={checkoutConfig.guestCheckoutEnabled !== false
       ? "true"
@@ -1109,7 +1107,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 // further than this page; a gift card is used on the payment
                 // step (script only: without it the field there cannot apply a
                 // card anyway). lib/cart/client.ts shows it.
-                !checkoutUnavailable && giftCardMayPay(checkoutConfig.gateways, checkoutConfig.giftCardsLive === true) && (
+                !checkoutUnavailable && giftCardMayPay(storeMethods(checkoutConfig), checkoutConfig.giftCardsLive === true) && (
                   <button
                     type="button"
                     id="giftCardCheckoutStep"
