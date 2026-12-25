@@ -306,7 +306,7 @@ export async function refreshProductSalesStats(db: Database): Promise<{ products
     // The window's kept lines (`units`: net of accepted returns) with `columns`.
     const windowLines = (columns: SQL, join: SQL = sql``, where: SQL = sql``) => sql`
                 SELECT ${columns}, sales_line.quantity - COALESCE((
-                    SELECT SUM(returned_line.approved_quantity)
+                    SELECT CAST(SUM(returned_line.approved_quantity) AS BIGINT)
                     FROM ${orderReturnLines} AS returned_line
                     INNER JOIN ${orderReturns} AS returned_case ON returned_case.id = returned_line.return_id
                     WHERE returned_line.order_id = sales_order.id
