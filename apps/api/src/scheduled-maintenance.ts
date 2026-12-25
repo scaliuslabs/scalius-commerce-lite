@@ -1173,10 +1173,10 @@ async function runNightlyPass({ db, runContext, timed }: Pick<SweepContext, "db"
   await timed("plugin_storage_measure", () => measurePluginStorage(db));
   // A sampled drift check of the derived projections, repaired in place.
   const projections = await timed("derived_projection_check", () => maintainDerivedProjections(db, { now: tickDate(runContext) }));
-  if (projections.analytics.drift || projections.recommendations.drift || projections.inbox.drift) {
+  if (projections.analytics.drift || projections.recommendations.drift || projections.inbox.drift || projections.discountUses.drift) {
     console.log(
       `[scheduled] Derived projections repaired: analytics=${projections.analytics.drift}, ` +
-        `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}`,
+        `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}, discountUses=${projections.discountUses.drift}`,
     );
   }
 }

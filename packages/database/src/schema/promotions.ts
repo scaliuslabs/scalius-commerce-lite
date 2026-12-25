@@ -9,6 +9,7 @@ import {
     check,
     index,
     integer,
+    primaryKey,
     sqliteTable,
     text,
     uniqueIndex,
@@ -377,6 +378,26 @@ export const promotionRedemptions = sqliteTable("promotion_redemptions", {
             AND ${table.currencyCode} NOT GLOB '*[^A-Z]*'`,
     ),
     check("promotion_redemptions_discount_positive", sql`${table.discountAmountMinor} > 0`),
+]);
+
+/**
+ * How often each code discount was used, and what it gave, per currency:
+ * the count and sum of `promotion_redemptions`, moved by its insert trigger
+ * (redemptions are never changed or deleted). Checkout and the limit guards
+ * read these rows, whatever the number of past uses. Application code never
+ * writes it; the nightly check of `derived-projections.ts` compares it with
+ * the redemptions and rebuilds it.
+ */
+export const promotionUsage = sqliteTable("promotion_usage", {
+    promotionId: text("promotion_id")
+        .notNull()
+        .references(() => promotions.id, { onDelete: "cascade" }),
+    currencyCode: text("currency_code").notNull(),
+    uses: integer("uses").notNull(),
+    discountMinor: integer("discount_minor").notNull(),
+}, (table) => [
+    primaryKey({ columns: [table.promotionId, table.currencyCode] }),
+    check("promotion_usage_nonnegative", sql`${table.uses} >= 0 AND ${table.discountMinor} >= 0`),
 ]);
 
 export type Promotion = InferSelectModel<typeof promotions>;
