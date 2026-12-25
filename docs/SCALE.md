@@ -54,7 +54,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `checkout-99-commit` | 13 | 60 | 726 | 640 | 30 | - |
 | `checkout-kit-commit` | 13 | 59 | 71 | 70 | 20 | - |
 | `admin-order-list` | 3 | 7 | 0 | 54 | 0 | - |
-| `admin-setup-guide` | 15 | 19 | 0 | 2,124 | 7 | - |
+| `admin-setup-guide` | 15 | 19 | 0 | 2,124 | 8 | - |
 | `admin-order-list-deep` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-order-list-gift-cards` | 3 | 7 | 0 | 53 | 0 | - |
 | `admin-sku-picker` | 4 | 4 | 0 | 23 | 0 | - |
