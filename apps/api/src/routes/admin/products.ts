@@ -559,7 +559,7 @@ const listAgentSummariesRoute = createRoute({
     path: "/summaries",
     operationId: "dashboard.products.list_summaries",
     permission: PERMISSIONS.PRODUCTS_VIEW,
-    when: "Use when finding products by name, SKU, status, category or brand.",
+    when: "Use when finding products by name, SKU, category or in the trash (by status: dashboard.resources.products.list).",
     tags: ["Admin - Products"],
     summary: "List bounded product summaries",
     request: {
@@ -740,7 +740,7 @@ const bulkEditSaveRoute = createRoute({
         },
       },
     },
-    when: "Use when saving status, price, shipping profile, SKU weight or counted stock of several products read with dashboard.products.bulk_edit_read, in one request with a result per product.",
+    when: "Use when saving a different price, status, shipping profile, SKU weight or counted stock for each of up to 50 products (a price list by SKU), read first with dashboard.products.bulk_edit_read.",
     tags: ["Admin - Products"],
     summary: "Save the bulk editor's changed products in one request",
     description: `The changed rows of dashboard.products.bulk_edit_read (at most ${PRODUCT_BULK_EDIT_MAX}): status, price and discount, shipping profile, SKU weight and counted on hand at the default location. Every row commits in one batch, each under its own expectedAggregateRevision, so a row that fails (a stale revision, a refused value, a write that landed since the read) is reported in \`results\`, left whole, and the others stay saved. Counted quantities go through the stock ledger. The Idempotency-Key is required: a retry with the same key and body answers the first response, another body under it is refused. Each count names the stockVersion it was made against; a sale since fails that row (stock_version_conflict). Rows past what one request may spend on this plan (only counted SKUs cost: their low-stock refresh) come back in \`remaining\`, unsaved: send them again.`,
@@ -806,7 +806,7 @@ const createProductRoute = createRoute({
     when: "Use when creating a new product or item to sell: a simple product with a price and units in stock, or a shirt or t-shirt in sizes and colours (variants), each with price and stock; publish it or keep a draft.",
     tags: ["Admin - Products"],
     summary: "Create a product",
-    description: "Create the complete product atomically. Discover categoryId with dashboard.categories.form_options and attributeId with dashboard.attributes.list_summaries. Each media[] item names its file by exactly one of mediaId (a media library file: the id an upload or dashboard.media.import_url returns) or sourceUrl (a public HTTPS image address: after the request's other checks pass, the create downloads it a few at a time within one deadline and reuses a URL imported before; a source's refusal answers 400 and a source that cannot serve now 503, with no product created; sourceUrl states the per-create limit). Its attachment id (pmed_*) is optional and only needed when a variant's imageId names that image (variant imageId is the pmed_* id, never the media file's id); without isPrimary the first item is featured. collectionIds adds the product to manual collections in the same write. Option/value/variant draft IDs only correlate this request. Each variant selectedOptionValueIds must follow option order. Send an Idempotency-Key: a retry of the same request answers the product the first one created (Idempotent-Replayed: true), even after a lost answer; another body under the key is refused for 24 hours and never answered with another body's product.",
+    description: "Create the complete product atomically. Discover categoryId with dashboard.categories.form_options and attributeId with dashboard.attributes.list_summaries. Each media[] item names its file by exactly one of mediaId (a media library file: the id an upload or dashboard.media.import_url returns) or sourceUrl (a public HTTPS image address, downloaded after the other checks pass; one that fails creates no product: 400 when it is refused, 503 when it cannot serve now). Its attachment id (pmed_*) is optional and only needed when a variant's imageId names that image (variant imageId is the pmed_* id, never the media file's id); without isPrimary the first item is featured. collectionIds adds the product to manual collections in the same write. Option/value/variant draft IDs only correlate this request. Each variant selectedOptionValueIds must follow option order. Send an Idempotency-Key: a retry of the same request answers the product the first one created (Idempotent-Replayed: true), even after a lost answer; another body under the key is refused for 24 hours and never answered with another body's product.",
     request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createProductRequestSchema) },
     responses: {
         201: jsonResponse("Product created", successEnvelope(z.object({
@@ -1059,7 +1059,7 @@ const bulkUpdateRoute = createRoute({
     operationId: "dashboard.products.bulk_update",
     permission: PERMISSIONS.PRODUCTS_BULK_OPERATIONS,
     agent: { revision: "required", moneyFields: { fields: {}, buyable: [{ input: "/body/isActive", equals: [true] }] } },
-    when: "Use when setting status (active/draft) or category on up to 90 products by id from the product list.",
+    when: "Use when putting products in a category, or setting status (active/draft), for up to 90 products by id from the product list.",
     tags: ["Admin - Products"],
     summary: "Set status and/or category on several products",
     description: "Changes every listed product together, except that activating skips (and lists in `skipped`) products where the product or one of its live SKUs has no price above 0.",
@@ -1168,7 +1168,7 @@ const duplicateProductRoute = createRoute({
     path: "/{id}/duplicate",
     operationId: "dashboard.products.duplicate",
     permission: PERMISSIONS.PRODUCTS_CREATE,
-    when: "Use when copying a product as a new draft.",
+    when: "Use when making a copy of a product, as a new draft to change.",
     tags: ["Admin - Products"],
     summary: "Copy a product as a new draft",
     description: "Copies text, pricing, media, attributes, sections, content blocks, quantity bundles, the page template, EMI and tax class, custom fields (namespace custom), options and variants with their cost per item and selling settings. The copy is a draft with no stock, new SKUs (…-COPY) and generated barcodes.",
@@ -1269,7 +1269,7 @@ const updateProductSectionRoute = createRoute({
       revision: "required",
       limits: { request: 16_384, response: 16_384 },
     },
-    when: "Use when editing one part of a product: SEO title and description, name, description, pricing, media or organisation.",
+    when: "Use when editing one part of a product: its name, price, category, photos, description, SEO title; or to stop selling it for now (isActive false hides it, nothing is deleted).",
     tags: ["Admin - Products"],
     summary: "Update one semantic section with product revision control",
     request: {

@@ -88,14 +88,36 @@ export interface SendCapiEventResult {
   success: boolean;
   response?: Record<string, unknown>;
   error?: string;
+  /** The same event may go through later: Meta is down, or limits the calls. */
   retryable?: boolean;
+  /** The store's own settings are in the way (off, unreadable, or refused by Meta): no event goes until they are saved. */
+  setup?: boolean;
+  /** Meta events are off, so nothing was owed. */
   skipped?: boolean;
 }
 
-type CapiSendError = Error & {
+type CapiSendError = Error & Pick<SendCapiEventResult, "retryable" | "setup"> & {
   responsePayload?: Record<string, unknown>;
-  retryable?: boolean;
 };
+
+/** Graph API codes for an outage, a call limit or a temporary block; most come with HTTP 400. */
+const isTransientCode = (code: number) => [1, 2, 4, 17, 32, 341, 368, 613].includes(code) || (code >= 80000 && code <= 80014);
+/** Graph API codes about the token, its permissions or the dataset it may write to, never about one event. */
+const isSetupCode = (code: number, subcode: unknown) =>
+  [3, 10, 102, 190].includes(code) || (code >= 200 && code <= 299) || (code === 100 && subcode === 33);
+
+/**
+ * What a refusal is about, by Meta's own code
+ * (developers.facebook.com/docs/graph-api/guides/error-handling). Anything
+ * else, code 100 above all, is about that one event: a visitor chooses what a
+ * browser event holds, so it must never count against the store's settings.
+ */
+function metaRefusal(status: number, error: Record<string, unknown> | undefined): Pick<SendCapiEventResult, "retryable" | "setup"> {
+  const code = typeof error?.code === "number" ? error.code : undefined;
+  if (status === 429 || status >= 500 || error?.is_transient === true || (code !== undefined && isTransientCode(code))) return { retryable: true };
+  const setup = code === undefined ? status === 401 || status === 403 : isSetupCode(code, error?.error_subcode);
+  return { retryable: false, ...(setup ? { setup } : {}) };
+}
 
 function sanitizeEventSourceUrl(url: string): string {
   try {
@@ -202,9 +224,17 @@ export async function sendCapiEvent(
   event: Omit<ServerEvent, "user_data"> & { user_data: Record<string, unknown> },
   options: SendCapiEventOptions = {},
 ): Promise<SendCapiEventResult> {
-  const settings = await getCapiSettings(db, options.encryptionKey);
-  if (!settings || !settings.isEnabled || !settings.pixelId || !settings.accessToken) {
-    return { success: false, error: "CAPI not configured", retryable: false, skipped: true };
+  let settings: Awaited<ReturnType<typeof getCapiSettings>>;
+  try {
+    settings = await getCapiSettings(db, options.encryptionKey);
+  } catch {
+    return { success: false, error: "The Meta settings could not be read.", retryable: true };
+  }
+  if (!settings?.isEnabled) {
+    return { success: false, error: "CAPI not configured", retryable: false, setup: true, skipped: true };
+  }
+  if (!settings.pixelId || !settings.accessToken) {
+    return { success: false, error: "The saved Meta pixel ID or access token is missing or cannot be read.", retryable: false, setup: true };
   }
 
   const retentionHours = settings.logRetentionDays * 24;
@@ -234,13 +264,13 @@ export async function sendCapiEvent(
       },
       body: JSON.stringify(payload),
     }, { timeoutMs: CAPI_TIMEOUT_MS });
-    const responseData = await response.json() as Record<string, unknown>;
+    const responseData = await response.json().catch(() => ({})) as Record<string, unknown>;
     if (!response.ok) {
       const errorObj = responseData.error as Record<string, unknown> | undefined;
       const errorMessage = String(errorObj?.message || `HTTP Error: ${response.status}`);
       const error = new Error(errorMessage) as CapiSendError;
       error.responsePayload = responseData;
-      error.retryable = response.status === 429 || response.status >= 500;
+      Object.assign(error, metaRefusal(response.status, errorObj));
       throw error;
     }
     await logCapiEvent(db, {
@@ -256,7 +286,7 @@ export async function sendCapiEvent(
     if (retryable) {
       console.warn("Retryable Meta CAPI delivery failure");
     } else {
-      console.warn("Meta CAPI delivery disabled until settings are fixed");
+      console.warn(capiError.setup ? "Meta CAPI refused the store's settings" : "Meta CAPI refused one event");
     }
     await logCapiEvent(db, {
       ...logPayload,
@@ -270,6 +300,7 @@ export async function sendCapiEvent(
       success: false,
       error: message,
       retryable,
+      ...(capiError.setup ? { setup: true } : {}),
     };
   }
 }

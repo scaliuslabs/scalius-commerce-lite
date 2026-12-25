@@ -4,7 +4,7 @@
 // connection's principal; operation schemas are only served when the grant
 // could run the operation.
 
-import { ResourceTemplate, type McpServer } from "@modelcontextprotocol/server";
+import { ResourceNotFoundError, ResourceTemplate, type McpServer } from "@modelcontextprotocol/server";
 import { AGENT_WORKFLOW_CATALOG } from "../../generated/agent-operations.gen";
 import type { AgentPrincipal, AgentResource } from "../types";
 import { loadStoreContext } from "./context";
@@ -104,9 +104,9 @@ export function registerAgentResources(server: McpServer, deps: ResourceDependen
     const operationId = String(Array.isArray(variables.operationId) ? variables.operationId[0] : variables.operationId);
     const principal = await deps.principal();
     const operation = await getAuthorizedOperation(operationId, deps.surface, principal);
-    if (!operation) throw new Error("Operation is unavailable or not authorized");
+    if (!operation) throw new ResourceNotFoundError(uri.href);
     const described = describeForAgent(operation, "compact");
-    return json(uri, { ...describeOperation(operation, true), brief: described.value });
+    return json(uri, { ...describeOperation(operation), brief: described.value });
   });
 
   // Shared shapes only (the same names every full description and the public OpenAPI contract use):
@@ -120,7 +120,7 @@ export function registerAgentResources(server: McpServer, deps: ResourceDependen
     await deps.principal();
     const name = String(Array.isArray(variables.name) ? variables.name[0] : variables.name);
     const described = describeComponentSchema(name);
-    if (!described) throw new Error("Schema is unknown");
+    if (!described) throw new ResourceNotFoundError(uri.href);
     return json(uri, described);
   });
 
@@ -133,7 +133,7 @@ export function registerAgentResources(server: McpServer, deps: ResourceDependen
     await deps.principal();
     const id = String(Array.isArray(variables.id) ? variables.id[0] : variables.id);
     const entry = catalogEntries(deps.surface).find((candidate) => candidate.id === id);
-    if (!entry) throw new Error("Workflow is unavailable");
+    if (!entry) throw new ResourceNotFoundError(uri.href);
     return json(uri, entry);
   });
 

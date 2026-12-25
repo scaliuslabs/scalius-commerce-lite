@@ -55,8 +55,8 @@ export function FraudCheckIndicator({ phone, countryCode, trigger }: { phone: st
         <div className="flex items-center justify-between gap-2">
           <p className="text-body font-medium">{t("deliveryHistory")}</p>
           {!notConnected && !unsupported && !unavailable ? (
-            <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}>
-              {isFetching ? <LoaderCircle className="h-4 w-4 animate-spin" /> : tl("refresh")}
+            <Button variant="ghost" size="sm" onClick={() => void refetch()} loading={isFetching}>
+              {tl("refresh")}
             </Button>
           ) : null}
         </div>

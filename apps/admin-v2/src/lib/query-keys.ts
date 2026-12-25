@@ -327,6 +327,8 @@ export const queryKeys = {
         : (["apps", "deliveries", id] as const),
     /** Every active app's pages, cards, actions and widgets (the dashboard's app surfaces). */
     surfaces: () => ["apps", "surfaces"] as const,
+    /** What stopping every app would turn off; outside `all`, so a finished stop does not ask again. */
+    stopAllPreview: () => ["stop-all-apps-preview"] as const,
     /** Apps whose storefront parts the store recently drew without. */
     storefrontProblems: () => ["apps", "storefront-problems"] as const,
     /** Data left by apps that are no longer installed, by app. */

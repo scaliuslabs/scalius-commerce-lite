@@ -271,6 +271,14 @@ async function fieldChanges(
     return stored.found && (condition.any ? stored.value !== null : (condition.equals ?? []).some((wanted) => same(stored.value, wanted)));
   });
   if (buyableRead.length > 0) return buyableRead.map((condition) => condition.read!);
+  // The value each field replaces, for the approval's "from → to": one value, read in the
+  // input's own unit (the same field name on both sides: `price` and `price`).
+  for (const pointer of stored ? present : []) {
+    const readPointer = declared.fields[pointer];
+    if (!readPointer || pointer.includes("*") || lastSegment(pointer) !== lastSegment(readPointer)) continue;
+    const { found, value } = readValueAt(data, readPointer, input.path ?? {});
+    if (found && (value === null || typeof value === "number" || typeof value === "string") && !same(inputValueAt(input, pointer), value)) stored![pointer] = value;
+  }
   // The write lands only on the revision the comparison read (the route checks
   // it in the write itself); any other revision, or none, may have moved them.
   for (const precondition of declared.preconditions ?? []) {
@@ -285,17 +293,10 @@ async function fieldChanges(
     const readPointer = declared.fields[pointer];
     if (readPointer === null || readPointer === undefined) return true;
     // Each row its own comparison: one changed row makes the field changed.
-    const changed = inputMatches(input, pointer).some((match) => {
+    return inputMatches(input, pointer).some((match) => {
       const value = readValueAt(data, readPointer, input.path ?? {}, match.rows);
       return !value.found || !same(match.value, value.value);
     });
-    // The value it replaces, for the approval's "from → to": one value, read in the
-    // input's own unit (the same field name on both sides: `price` and `price`).
-    if (changed && stored && !pointer.includes("*") && lastSegment(pointer) === lastSegment(readPointer)) {
-      const value = readValueAt(data, readPointer, input.path ?? {});
-      if (value.found && (typeof value.value === "number" || value.value === null)) stored[pointer] = value.value;
-    }
-    return changed;
   });
 }
 

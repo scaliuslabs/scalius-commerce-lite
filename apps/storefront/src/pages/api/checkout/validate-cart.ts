@@ -72,6 +72,9 @@ function normalizeOptions(payload: unknown): CartValidationOptions {
   // The page's presence (`en-in`): its market prices the cart before an address.
   const presenceValue = optionalString(payload, "presence");
   const presence = isMarketSubfolder(presenceValue) ? { presence: presenceValue } : {};
+  // A cart that ships nothing is priced in its billing country's market.
+  const billingCountry = optionalString(payload, "billingCountryCode")?.toUpperCase() ?? "";
+  if (/^[A-Z]{2}$/.test(billingCountry)) return { billingCountryCode: billingCountry, ...presence };
   // Another country's delivery: its rate is checked against its region and postal code, never a Bangladesh City/Thana.
   const country = optionalString(payload, "shippingCountryCode")?.toUpperCase() ?? null;
   if (country && country !== "BD" && /^[A-Z]{2}$/.test(country)) {

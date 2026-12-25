@@ -61,64 +61,59 @@ export function HomeAnalytics() {
           <Link to="/admin/analytics">{t("viewAnalytics")}</Link>
         </Button>
       </div>
-      {!data ? (
-        overview.isError ? (
-          <Card>
-            <CardContent className="pt-4">
-<InlineError title={t("loadFailed")} error={overview.error} onRetry={() => void overview.refetch()} />
-</CardContent>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {["a", "b", "c", "d"].map((key) => <Skeleton key={key} className="h-28" />)}
-          </div>
-        )
+      {overview.isError && !data ? (
+        <Card>
+          <CardContent className="pt-4">
+            <InlineError title={t("loadFailed")} error={overview.error} onRetry={() => void overview.refetch()} />
+          </CardContent>
+        </Card>
       ) : (
-        <div className={cn("space-y-3", overview.isFetching && "opacity-70")} aria-busy={overview.isFetching}>
+        // Drawn from the same parts while it loads, so the answer moves nothing below it.
+        <div className={cn("space-y-3", data && overview.isFetching && "opacity-70")} aria-busy={overview.isFetching}>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <MetricTile
               label={t("kpi.totalSales")}
-              value={fmt(data.current.totals.totalSales)}
+              value={data && fmt(data.current.totals.totalSales)}
               help={t("help.totalSales")}
-              current={data.current.totals.totalSales}
-              previous={data.previous?.totals.totalSales ?? null}
+              current={data?.current.totals.totalSales}
+              previous={data?.previous?.totals.totalSales}
               comparedTo={compared}
             />
             <MetricTile
               label={t("kpi.orders")}
-              value={formatNumber(data.current.totals.orders)}
+              value={data && formatNumber(data.current.totals.orders)}
               help={t("help.orders")}
-              current={data.current.totals.orders}
-              previous={data.previous?.totals.orders ?? null}
+              current={data?.current.totals.orders}
+              previous={data?.previous?.totals.orders}
               comparedTo={compared}
             />
             <MetricTile
               label={t("kpi.averageOrderValue")}
-              value={fmt(data.current.totals.averageOrderValue)}
+              value={data && fmt(data.current.totals.averageOrderValue)}
               help={t("help.averageOrderValue")}
-              current={data.current.totals.averageOrderValue}
-              previous={data.previous?.totals.averageOrderValue ?? null}
+              current={data?.current.totals.averageOrderValue}
+              previous={data?.previous?.totals.averageOrderValue}
               comparedTo={compared}
             />
             <MetricTile
               label={t("kpi.rtsRate")}
-              value={formatPercent(data.current.payments.rtsRate)}
+              value={data && formatPercent(data.current.payments.rtsRate)}
               help={t("help.rtsRate")}
-              current={data.current.payments.rtsRate}
-              previous={data.previous?.payments.rtsRate ?? null}
+              current={data?.current.payments.rtsRate}
+              previous={data?.previous?.payments.rtsRate}
               comparedTo={compared}
               change="points"
               upIsGood={false}
             />
           </div>
-          {data.series.length > 1 ? (
+          {!data || data.series.length > 1 ? (
             <Card>
               <CardHeader className="space-y-1">
                 <CardTitle>{t("salesOverTime")}</CardTitle>
                 <p className="text-body text-muted-foreground">{t("help.totalSales")}</p>
               </CardHeader>
               <CardContent>
-                {data.series.some((point) => point.current.orders > 0) ? (
+                {!data ? <Skeleton className="h-64" /> : data.series.some((point) => point.current.orders > 0) ? (
                   <SalesTrendChart
                     points={data.series.map((point) => ({
                       key: point.key,

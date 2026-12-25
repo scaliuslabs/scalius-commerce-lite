@@ -6,7 +6,7 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import type { NoPaymentMethod, NoPaymentMethodReason, OrderDue } from "@scalius/shared/checkout-payment";
 import { toMinor } from "@scalius/shared/money";
 import { paymentMethodFits } from "@scalius/shared/fulfilment";
-import { BUILT_IN_PAYMENT_PROVIDERS, gatewayAmountLimits, type PaymentProviders } from "../payments";
+import { BUILT_IN_PAYMENT_PROVIDERS, COD_PAYMENT_METHOD, gatewayAmountLimits, type PaymentProviders } from "../payments";
 import { isCheckoutGatewayUsableForFlow } from "./flow";
 
 /** The store's checkout settings that decide how an order is paid. */
@@ -18,16 +18,22 @@ export interface CheckoutPaymentFlow {
 }
 
 /**
- * The settings for an order in `currencyCode`: the advance is an amount of the
- * shop currency, so an order in another one takes none and is paid in full
- * (MARKETS-DESIGN step 6).
+ * The settings for one order. An advance is an amount of the shop currency
+ * whose rest is cash at the door, so an order in another currency, or handed
+ * over where nobody collects cash, takes none and is paid in full.
  */
-export function checkoutFlowInCurrency<T extends Pick<CheckoutPaymentFlow, "partialPaymentEnabled">>(
+export function orderPaymentFlow<T extends Pick<CheckoutPaymentFlow, "partialPaymentEnabled">>(
     settings: T,
-    currencyCode: string,
-    shopCurrencyCode: string,
+    order: {
+        currencyCode: string;
+        shopCurrencyCode: string;
+        /** Where it is handed over (`paymentCountryOf`); null: not known yet. */
+        paymentCountryCode: string | null;
+    },
 ): T {
-    return settings.partialPaymentEnabled && currencyCode !== shopCurrencyCode ? { ...settings, partialPaymentEnabled: false } : settings;
+    const takesAdvance = order.currencyCode === order.shopCurrencyCode
+        && BUILT_IN_PAYMENT_PROVIDERS.countryIssue(COD_PAYMENT_METHOD, order.paymentCountryCode) === null;
+    return settings.partialPaymentEnabled && !takesAdvance ? { ...settings, partialPaymentEnabled: false } : settings;
 }
 
 /**
@@ -38,7 +44,7 @@ export function checkoutFlowInCurrency<T extends Pick<CheckoutPaymentFlow, "part
  * and an order at or below the advance is paid in full.
  */
 export function orderDue(input: {
-    /** In the order's currency (`checkoutFlowInCurrency`). */
+    /** The order's own (`orderPaymentFlow`). */
     flow: Pick<CheckoutPaymentFlow, "partialPaymentEnabled" | "partialPaymentAmount">;
     currencyCode: string;
     totalMinor: number;
@@ -57,7 +63,7 @@ export function orderDue(input: {
 }
 
 export interface OrderPaymentFacts {
-    /** In the order's currency (`checkoutFlowInCurrency`). */
+    /** The order's own (`orderPaymentFlow`). */
     flow: CheckoutPaymentFlow;
     currencyCode: string;
     /** Cash fits every line (`allowsCashOnDelivery`). */

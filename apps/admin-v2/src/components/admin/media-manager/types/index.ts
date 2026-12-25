@@ -96,6 +96,8 @@ export type UploadError = "notImage" | "notVideo" | "notMedia" | "imageTooLarge"
 export interface UploadQueueItem {
   id: string;
   file: File;
+  /** The folder that was open when the file was added. */
+  folderId: string | null;
   /** null when the file was rejected before upload. */
   kind: MediaKind | null;
   status: UploadItemStatus;

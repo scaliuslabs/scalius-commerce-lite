@@ -4,12 +4,6 @@ export type ProductCondition = (typeof PRODUCT_CONDITION_VALUES)[number];
 
 export const DEFAULT_PRODUCT_CONDITION: ProductCondition = "new";
 
-export const PRODUCT_CONDITION_LABELS = {
-  new: "New",
-  refurbished: "Refurbished",
-  used: "Used",
-} as const satisfies Record<ProductCondition, string>;
-
 export const PRODUCT_CONDITION_SCHEMA_URLS = {
   new: "https://schema.org/NewCondition",
   refurbished: "https://schema.org/RefurbishedCondition",

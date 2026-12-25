@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { FormField } from "../ui/form";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
+import { StoreInstantInput } from "../ui/date-time-input";
 import { Textarea } from "../ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Checkbox } from "../ui/checkbox";
@@ -30,7 +31,8 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { formatDateTime, getLocale, useMessages } from "~/i18n";
 import { formatList } from "@scalius/shared/locale-words";
 import { pageFormMessages } from "~/i18n/page-form";
-import { defaultPageScheduleDate, toDateTimeLocalValue, type PagePublicationMode } from "@/lib/page-publication";
+import { adminCalendarDateKey } from "@/lib/admin-time";
+import { defaultPageScheduleDate, type PagePublicationMode } from "@/lib/page-publication";
 import { pageIsShadowedByStoreRoute } from "./pages/page-list-state";
 import { toCreatePageInput, toUpdatePageInput } from "@/lib/page-form-input";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
@@ -270,10 +272,7 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
                   saved={saved.publishedAt ? formatDateTime(saved.publishedAt, { dateStyle: "medium", timeStyle: "short" }) : null}
                 >
                   {(field) => (
-                    <Input
-                      type="datetime-local" value={toDateTimeLocalValue(field.value)} min={toDateTimeLocalValue(new Date())}
-                      onChange={(event) => field.onChange(event.target.value ? new Date(event.target.value) : null)}
-                    />
+                    <StoreInstantInput label={t("publishAt")} value={field.value ?? null} onValueChange={field.onChange} min={adminCalendarDateKey()} />
                   )}
                 </RecordField>
               ) : null}

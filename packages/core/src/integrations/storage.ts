@@ -704,28 +704,3 @@ export async function deleteFile(
     throw new ServiceUnavailableError("Media storage is temporarily unavailable.");
   }
 }
-
-/**
- * Extract the R2 object key from a full public URL.
- */
-export function extractKeyFromUrl(url: string): string | null {
-  const raw = url.trim();
-  if (!raw) return null;
-
-  const fromPathname = (pathname: string): string | null => {
-    const mediaRouteMarker = "/api/v1/media/";
-    const mediaRouteIndex = pathname.indexOf(mediaRouteMarker);
-    if (mediaRouteIndex >= 0) {
-      const key = pathname.slice(mediaRouteIndex + mediaRouteMarker.length);
-      return key || null;
-    }
-
-    return pathname.replace(/^\/+/, "") || null;
-  };
-
-  try {
-    return fromPathname(new URL(raw).pathname);
-  } catch {
-    return raw.replace(/^\/+/, "") || null;
-  }
-}

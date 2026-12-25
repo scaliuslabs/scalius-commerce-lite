@@ -19,6 +19,8 @@ import {
   type AsyncRemoteCallback,
 } from "drizzle-orm/sqlite-proxy";
 import * as schema from "./schema";
+// Replaces how Drizzle writes a statement's text, for every statement of the store.
+import "./drizzle-sql-text";
 
 /**
  * Drizzle's error prints every bound value (names, phones, emails, tokens),

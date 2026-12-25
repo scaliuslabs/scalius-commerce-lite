@@ -30,6 +30,7 @@ import {
     type ProductContentBlockValue,
 } from "@scalius/shared/product-content-blocks";
 import { filterEquals } from "../../utils/in-json-array";
+import { textChunk, textChunkColumns } from "../../utils/text-chunk";
 import { deps } from "../../cache-deps";
 import { storedMediaUrl } from "../../integrations/storage";
 
@@ -198,8 +199,7 @@ export async function readProductContentBlockChunk(
         type: productContentBlocks.type,
         version: productContentBlocks.version,
         legacy: legacyTabSql,
-        value: sql<string>`substr(${productContentBlocks.settings}, ${offset + 1}, ${PRODUCT_CONTENT_BLOCK_TEXT_CHUNK_MAX})`,
-        totalCharacters: sql<number>`length(${productContentBlocks.settings})`,
+        ...textChunkColumns(productContentBlocks.settings, offset, PRODUCT_CONTENT_BLOCK_TEXT_CHUNK_MAX),
     }).from(products)
         .innerJoin(productContentBlocks, eq(productContentBlocks.productId, products.id))
         .where(and(eq(products.id, productId), eq(productContentBlocks.id, blockId))).get();
@@ -208,8 +208,7 @@ export async function readProductContentBlockChunk(
         if (!product) return null;
         throw new ValidationError("Content block not found.", { field: "itemId" });
     }
-    const totalCharacters = Number(row.totalCharacters);
-    const value = row.value ?? "";
+    const { isNull: _isNull, ...chunk } = textChunk(row, offset);
     return {
         section: "content_block" as const,
         aggregateRevision: row.aggregateRevision,
@@ -219,10 +218,7 @@ export async function readProductContentBlockChunk(
         type: row.type,
         version: row.version,
         legacy: Number(row.legacy) === 1,
-        value,
-        totalCharacters,
-        offset,
-        nextOffset: offset + value.length < totalCharacters ? offset + value.length : null,
+        ...chunk,
     };
 }
 

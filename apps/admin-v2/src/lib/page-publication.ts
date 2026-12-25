@@ -34,13 +34,6 @@ export function defaultPageScheduleDate(now = new Date()): Date {
   return result;
 }
 
-export function toDateTimeLocalValue(value: Date | string | number | null | undefined): string {
-  const date = unixToDate(value);
-  if (!date) return "";
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-}
-
 export function publicationFieldsForInput(input: {
   mode: PagePublicationMode;
   publishedAt?: Date | null;

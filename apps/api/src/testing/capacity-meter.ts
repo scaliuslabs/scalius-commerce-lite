@@ -20,7 +20,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
 export interface CapacityCounters {
-  /** CPU of the invocation without the embedded database engine, milliseconds. */
+  /**
+   * CPU of the invocation without the embedded database engine, milliseconds. It includes the test database's check of
+   * each statement against Drizzle's own writer (testing/statement-writers.ts), which a Worker does not have.
+   */
   cpuMs: number;
   /** Wall time, milliseconds (includes awaited work). */
   wallMs: number;

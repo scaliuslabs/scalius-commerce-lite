@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { announceSave, presenceKey } from "~/lib/realtime/store";
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
@@ -28,13 +28,13 @@ import type {
   NavigationMenuItemRow,
   NavigationResourceType,
 } from "~/lib/api-query-options/navigation";
-import { navigationMenuQueryOptions, type NavigationMenuRecord } from "~/lib/api-query-options/online-store";
+import { navigationMenuQueryOptions, themeWorkspaceQueryOptions, type NavigationMenuRecord } from "~/lib/api-query-options/online-store";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
-import { NavigationResourcePicker } from "./NavigationResourcePicker";
+import { LANDING_PAGE_OPTION, LandingPageLinks, NavigationResourcePicker } from "./NavigationResourcePicker";
 import { actionErrorText, Field, isWebAddress, normalizeWebAddress } from "./shared";
 import { SaveConflict } from "~/components/admin/shared/SaveBar";
 import { useRecordDraft } from "~/hooks/use-record-draft";
@@ -163,6 +163,12 @@ function ItemForm({
   const [urlLeft, setUrlLeft] = useState(false);
   const urlValid = target.type !== "external_url" || isWebAddress(target.url);
   const valid = Boolean(draft.label.trim()) && urlValid && (target.type !== "resource" || Boolean(target.resourceId));
+  // The live theme's landing pages: a menu is live at once, so a page still in the draft would open nothing.
+  const { data: theme } = useQuery({ ...themeWorkspaceQueryOptions(), enabled: linkType === "page" });
+  const landingPages = useMemo(
+    () => Object.entries(theme?.published.theme.pages.landing ?? {}).map(([slug, page]) => ({ slug, title: page.title })),
+    [theme],
+  );
   const setTarget = (next: NavigationItemDraft["target"]) => setDraft((current) => ({ ...current, target: next }));
 
   const save = async () => {
@@ -210,18 +216,25 @@ function ItemForm({
         />
       </Field>
       {target.type === "resource" ? (
+        <LandingPageLinks.Provider value={landingPages}>
         <NavigationResourcePicker
           key={target.resourceType}
           id="menu-item-resource"
           type={target.resourceType}
           value={target.resourceId}
           fallbackLabel={editing ? draft.label : undefined}
-          onValueChange={({ id: resourceId, name }) => setDraft((current) => ({
-            ...current,
-            ...(current.label.trim() ? {} : { label: name, labelMode: "resource" as const }),
-            target: { ...target, resourceId },
-          }))}
+          onValueChange={({ id: resourceId, name, url }) => setDraft((current) => {
+            // A landing page lives in the theme, not among the store's records: its address is the target.
+            const landing = resourceId.startsWith(LANDING_PAGE_OPTION);
+            return {
+              ...current,
+              ...(current.label.trim() ? {} : { label: name, labelMode: "resource" as const }),
+              ...(landing ? { labelMode: "custom" as const } : {}),
+              target: landing ? { type: "internal_path" as const, path: url } : { ...target, resourceId },
+            };
+          })}
         />
+        </LandingPageLinks.Provider>
       ) : null}
       {target.type === "system" ? (
         <SearchableSelect

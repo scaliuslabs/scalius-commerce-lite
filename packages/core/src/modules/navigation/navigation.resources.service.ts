@@ -7,6 +7,7 @@ import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
 import { ValidationError } from "@scalius/core/errors";
 import { searchMatch } from "../../search";
 import { publicCategoryConditions } from "../categories";
+import { publicProductHasBuyerResolvableSku } from "../products";
 
 const DEFAULT_RESOURCE_PAGE_SIZE = 20;
 const MAX_RESOURCE_PAGE_SIZE = 100;
@@ -157,6 +158,7 @@ async function listReadyResources(
       .where(and(
         isNull(products.deletedAt),
         eq(products.isActive, true),
+        publicProductHasBuyerResolvableSku(),
         afterResourceCursor(products.name, products.id, input.cursor),
         query ? searchMatch(db, "products", query) : undefined,
       ))
@@ -250,6 +252,7 @@ async function getNavigationResourceById(
       slug: products.slug,
       canonicalPath: products.canonicalPath,
       isActive: products.isActive,
+      hasPage: sql<number>`${publicProductHasBuyerResolvableSku()}`,
       deletedAt: products.deletedAt,
     }).from(products).where(eq(products.id, id)).limit(1);
     return row ? {
@@ -258,7 +261,7 @@ async function getNavigationResourceById(
       type,
       url: normalizeResourceCanonicalPath("product", row.canonicalPath)
         ?? `/products/${row.slug}`,
-      available: !row.deletedAt && row.isActive,
+      available: !row.deletedAt && row.isActive && Boolean(row.hasPage),
     } : null;
   }
 
