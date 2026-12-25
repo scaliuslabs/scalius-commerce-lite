@@ -6,12 +6,13 @@ import { HSTS_VALUE, frameOptionsOf } from "@scalius/shared/http-security";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorResponseFromError, logApiError } from "../utils/api-response";
+import { countingWrites, requestWrote } from "../utils/request-writes";
 import { MethodNotAllowedError, NotFoundError, RateLimitError } from "../utils/api-error";
 import { requestValidationErrorMiddleware } from "../utils/request-validation-error";
 import { withTrackedPlatformEnv } from "./runtime-env";
 import { API_NOT_FOUND_MESSAGE } from "./not-found";
 import { withStoreTimeZone } from "@scalius/core/utils/store-time-zone";
-import { eventDispatchMiddleware } from "../middleware/event-dispatch";
+import { eventDispatchMiddleware, READ_METHODS } from "../middleware/event-dispatch";
 import { recommendationQueueMiddleware } from "../middleware/recommendation-queue";
 import {
   getRequestCorrelation,
@@ -58,14 +59,16 @@ export function routedMethods(app: Hono<{ Bindings: Env }>, path: string): strin
 function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   app.onError((error, c) => {
     const correlation = getRequestCorrelation(c);
+    const wrote = requestWrote(c);
     logApiError(error, {
       method: c.req.method,
+      wrote,
       path: new URL(c.req.url).pathname,
       requestId: correlation.requestId,
       cfRay: correlation.cfRay,
     });
 
-    const { body, status } = errorResponseFromError(error, c.req.method);
+    const { body, status } = errorResponseFromError(error, c.req.method, wrote);
     if (error instanceof RateLimitError) c.header("Retry-After", String(error.retryAfterSeconds));
     if (error instanceof MethodNotAllowedError) c.header("Allow", error.allow.join(", "));
     return c.json(body, status);
@@ -159,6 +162,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   // Innermost: a route's raw request-schema refusal becomes the ErrorResponse
   // (validation_error, the field and what it expects) before the headers above.
   app.use("*", requestValidationErrorMiddleware);
+  app.use("*", (c, next) => READ_METHODS.has(c.req.method) ? next() : countingWrites(c, next).run());
 }
 
 /**

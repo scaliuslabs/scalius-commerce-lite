@@ -1,12 +1,11 @@
 import type { MiddlewareHandler } from "hono";
 import type { Database } from "@scalius/database/client";
-import { runWithReadObserver, type ReadObserver } from "@scalius/database/read-observer";
+import { runWithReadObserver, WRITE_STATEMENT, type ReadObserver } from "@scalius/database/read-observer";
 import type { RealtimeTopic } from "@scalius/shared/realtime";
 import { EVENT_SOURCE_TABLES } from "../events/source-tables";
 import { REALTIME_ACCESS_TABLES, REALTIME_TABLE_TOPICS } from "../realtime/tables";
 
-const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-export const WRITE_STATEMENT = /^\s*(?:WITH\b[\s\S]*?\b)?(?:INSERT|UPDATE(?:\s+OR\s+\w+)?|DELETE|REPLACE)\b/i;
+export const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** The tables a statement writes, not those a guard or a subquery of it reads. */
 const WRITE_TARGET = /\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+["`]?(\w+)/gi;
 const OBSERVED_TABLES: ReadonlySet<string> = new Set([...EVENT_SOURCE_TABLES, ...Object.keys(REALTIME_TABLE_TOPICS), ...REALTIME_ACCESS_TABLES]);
