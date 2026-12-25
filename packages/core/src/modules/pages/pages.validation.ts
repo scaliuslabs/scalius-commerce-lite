@@ -5,6 +5,7 @@
 import { z } from "zod";
 import {
   isValidCanonicalPath,
+  contentEntryPath,
   isValidResourceCanonicalPath,
   normalizeCanonicalPathInput,
 } from "@scalius/shared/seo-canonical";
@@ -21,13 +22,6 @@ const contentSlugSchema = z
   .min(3)
   .max(100)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-
-export function contentEntryPath(
-  contentType: ContentEntryType,
-  slug: string,
-): string {
-  return contentType === "article" ? `/blog/${slug}` : `/${slug}`;
-}
 
 export function isValidContentEntryPath(
   contentType: ContentEntryType,
