@@ -189,4 +189,5 @@ export const SCHEMA_MIGRATIONS = [
   { version: 236, name: "0236_unused_order_indexes", sourceSha256: "ddcc9561d335cc1449e991d738e9671d1b7ee755a6da1a65cab82732adfe0144" },
   { version: 237, name: "0237_promotion_budget_currency", sourceSha256: "0e2d6544bdc416c0a0852727522812962de02abe4ab8c7fb335c1f3a29630f17" },
   { version: 238, name: "0238_analytics_given_back", sourceSha256: "169f3ef14702ca210289cd035fa074e74d3748840f37d7c4a0e500a59b5aa784" },
+  { version: 239, name: "0239_returns_owe_refund", sourceSha256: "6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204" },
 ] as const;

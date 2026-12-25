@@ -46,7 +46,8 @@ import {
   canTransitionTo,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noActiveRefundAttemptForOrderIdCondition,
-  owedReturnRefund,
+  markReturnDebt,
+  returnOwedMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   REFUND_IN_PROGRESS_MESSAGE,
   RefundAttemptClaimLostError,
@@ -138,11 +139,15 @@ export interface RefundRequest {
      * its claim batch and carried by its `refund.*` events, so an app can
      * tell which lines (a seller's, a subscription's) the money was for.
      * Quantities only: `amount` stays the money. Each line at most its
-     * quantity less what refunds that did not fail already named. A refund
-     * naming none of exactly what is owed for returned goods is for those
-     * goods, and is recorded with their lines.
+     * quantity less what refunds that did not fail already named.
      */
     lines?: readonly RefundLineInput[];
+    /**
+     * Money for no item, said so: a later return still owes its goods in
+     * full. Without it, a refund that names no lines settles what the order
+     * owes for returned goods, now or later. Never together with `lines`.
+     */
+    goodwill?: boolean;
     /** A person typed the amount: unless it is owed or names lines, it is on the store's price increment. */
     typedAmount?: boolean;
 }
@@ -410,9 +415,12 @@ async function findRefundRequestReplay(
         throw keyReused("This refund request key was already used for a different refund. Use a new key.");
     }
     const orderRefundId = rows[0]!.refundGroupId;
-    const recordedLines = await db.select({ orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
-        .from(orderRefundLines).where(eq(orderRefundLines.refundId, orderRefundId)).all();
-    // A request that named none may have been recorded with the returned lines it was for.
+    const recorded = await db.select({ goodwill: orderRefunds.goodwill, orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
+        .from(orderRefunds).leftJoin(orderRefundLines, eq(orderRefundLines.refundId, orderRefunds.id)).where(eq(orderRefunds.id, orderRefundId)).all();
+    if ((params.goodwill === true) !== recorded.some((row) => row.goodwill)) {
+        throw keyReused("This refund request key was already used for a different refund. Use a new key.");
+    }
+    const recordedLines = recorded.flatMap((row) => row.orderItemId && row.quantity ? [{ orderItemId: row.orderItemId, quantity: row.quantity }] : []);
     if (params.lines?.length && !sameRefundLines(normalizeRefundLines(params.lines), normalizeRefundLines(recordedLines))) {
         throw keyReused("This refund request key was already used for different order lines. Use a new key.");
     }
@@ -800,6 +808,7 @@ async function buildRefundRequestHash(params: {
         settlement: params.request.settlement === "store_credit" ? "store_credit" : undefined,
         // Omitted without lines, for the same reason.
         lines: params.request.lines?.length ? normalizeRefundLines(params.request.lines) : undefined,
+        goodwill: params.request.goodwill === true ? true : undefined,
         currency: params.currency,
         allocations: params.allocations.map((allocation) => ({
             sourcePaymentId: allocation.sourcePayment.id,
@@ -1035,6 +1044,7 @@ export async function finalizeAcceptedRefundAttemptIds(
                     ...settlements.flatMap((settlement) => settlement.statements),
                     ...(inventory?.statements ?? []),
                     ...(stockHeldLine ? [stockHeldLine] : []),
+                    markReturnDebt(db, orderId),
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
                 ] as any);
             } catch (error: unknown) {
@@ -2006,7 +2016,10 @@ export async function prepareRefund(
         throw new ValidationError(`Unsupported refund settlement: ${String(settlement)}`);
     }
     const currency = resolveOrderCurrencySnapshot(order);
-    let refundLines = normalizeRefundLines(params.lines);
+    const refundLines = normalizeRefundLines(params.lines);
+    if (params.goodwill && refundLines.length > 0) {
+        throw new ValidationError("A goodwill refund is for no item: name the order lines it is for, or mark it as goodwill, not both.");
+    }
     const requestKey = params.requestKey?.trim();
     if (requestKey) {
         const replay = await findRefundRequestReplay(db, { ...params, requestKey }, order, currency);
@@ -2106,10 +2119,9 @@ export async function prepareRefund(
             { maxRefundMinor: paidAmount, ...(order.disputedMinor > 0 ? { reason: PAYMENT_LOST_TO_DISPUTE_REASON } : {}) },
         );
     }
-    if (refundLines.length === 0 && params.amountMinor !== undefined && !params.sourcePaymentId) {
-        const owed = await owedReturnRefund(db, params.orderId);
-        if (owed.amountMinor === refundAmount) refundLines = normalizeRefundLines(owed.lines);
-        else if (params.typedAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
+    if (params.typedAmount && refundLines.length === 0) {
+        const debt = await db.select({ owedMinor: returnOwedMinorSql() }).from(orders).where(eq(orders.id, params.orderId)).get();
+        if (debt?.owedMinor !== refundAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
     }
     await assertRefundableLines(db, params.orderId, refundLines);
 
@@ -2318,6 +2330,7 @@ export async function processRefund(
                 currency: currency.code,
                 amountMinor: refundAmount,
                 settlement,
+                goodwill: params.goodwill === true,
                 createdAt: sql`unixepoch()`,
                 updatedAt: sql`unixepoch()`,
             }),

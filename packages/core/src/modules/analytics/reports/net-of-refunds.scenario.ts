@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { orders } from "@scalius/database/schema";
-import { owedReturnRefund, returnOwedMinor, returnOwedValueSql, returnSettledSql } from "../../order-kernel";
+import { returnOwedMinorSql } from "../../order-kernel";
 import { getDailyActivityData } from "../dashboard.service";
 import { createAnalyticsContext } from "./context";
 import { getAnalyticsOverview } from "./overview";
@@ -27,8 +27,8 @@ interface RefundCase {
   paid?: false;
   /** ৳50 of tax on top of the price (৳25 a Kurta). */
   taxed?: true;
-  /** Money given back, minor units; `units`: the Kurtas the refund names; `external`: made at the provider, outside Scalius. */
-  refunds?: Array<{ minor: number; units?: number; external?: true }>;
+  /** Money given back, minor units; `units`: the Kurtas the refund names; `external`: made at the provider, outside Scalius; `goodwill`: marked as for no item. */
+  refunds?: Array<{ minor: number; units?: number; external?: true; goodwill?: true }>;
   /** Kurtas accepted and received back. */
   returned?: number;
   /** Money staff chose to keep on the return; `keptGoodwill`, of a goodwill refund that failed. */
@@ -48,19 +48,19 @@ const CASES: readonly RefundCase[] = [
     returns: 85_000, shipping: 6_000, total: 21_000, owed: 0 },
   { id: "over_goods", why: "৳1,030 back: all the goods, then ৳30 of the delivery: 1060 − 1030", refunds: [{ minor: 103_000 }],
     returns: 100_000, shipping: 3_000, total: 3_000, owed: 0 },
-  { id: "return_and_goodwill", why: "one Kurta back and refunded, ৳100 goodwill too: 1060 − 500 − 100", returned: 1, refunds: [{ minor: 10_000 }, { minor: 50_000, units: 1 }],
+  { id: "return_and_goodwill", why: "one Kurta back and refunded, ৳100 goodwill too: 1060 − 500 − 100", returned: 1, refunds: [{ minor: 10_000, goodwill: true }, { minor: 50_000, units: 1 }],
     returns: 60_000, shipping: 6_000, total: 46_000, owed: 0 },
-  { id: "goodwill_then_return", why: "৳100 goodwill, then a Kurta back not refunded yet: the ৳500 is owed in full, and leaves sales when it is paid", returned: 1, refunds: [{ minor: 10_000 }],
+  { id: "goodwill_then_return", why: "৳100 goodwill, then a Kurta back not refunded yet: the ৳500 is owed in full, and leaves sales when it is paid", returned: 1, refunds: [{ minor: 10_000, goodwill: true }],
     returns: 10_000, shipping: 6_000, total: 96_000, owed: 50_000 },
-  { id: "restocking_fee", why: "one Kurta back, ৳450 refunded for it, a ৳50 fee kept: 1060 − 450, and nothing more owed", returned: 1, refunds: [{ minor: 45_000, units: 1 }],
-    returns: 45_000, shipping: 6_000, total: 61_000, owed: 0 },
+  { id: "restocking_fee", why: "one Kurta back, ৳450 refunded for it, a ৳50 fee held back: 1060 − 450, and the fee is owed until staff keep it", returned: 1, refunds: [{ minor: 45_000, units: 1 }],
+    returns: 45_000, shipping: 6_000, total: 61_000, owed: 5_000 },
   { id: "not_refunded_yet", why: "one Kurta back, nothing refunded: the goods count until the money moves", returned: 1,
     returns: 50_000, shipping: 6_000, total: 56_000, owed: 50_000 },
   { id: "with_delivery", why: "one Kurta back, refunded with its ৳30 of delivery: 1060 − 530", returned: 1, refunds: [{ minor: 53_000, units: 1 }],
     returns: 53_000, shipping: 6_000, total: 53_000, owed: 0 },
   { id: "half_owed", why: "both Kurtas back, one refunded: 1060 − 500, the other still owed", returned: 2, refunds: [{ minor: 50_000, units: 1 }],
     returns: 50_000, shipping: 6_000, total: 56_000, owed: 50_000 },
-  { id: "taxed", why: "one of two taxed Kurtas back (৳525), ৳100 goodwill: 1110 − 625", taxed: true, returned: 1, refunds: [{ minor: 10_000 }, { minor: 52_500, units: 1 }],
+  { id: "taxed", why: "one of two taxed Kurtas back (৳525), ৳100 goodwill: 1110 − 625", taxed: true, returned: 1, refunds: [{ minor: 10_000, goodwill: true }, { minor: 52_500, units: 1 }],
     returns: 60_000, shipping: 6_000, taxes: 2_500, total: 48_500, owed: 0 },
   { id: "taxed_owed", why: "one of two taxed Kurtas back, nothing refunded: ৳525 is owed, tax included", taxed: true, returned: 1,
     returns: 50_000, shipping: 6_000, taxes: 2_500, total: 58_500, owed: 52_500 },
@@ -68,7 +68,7 @@ const CASES: readonly RefundCase[] = [
     returns: 50_000, shipping: 6_000, total: 56_000, owed: 0 },
   { id: "at_provider", why: "one Kurta back, ৳500 refunded in the provider's own dashboard: never owed twice", returned: 1, refunds: [{ minor: 50_000, external: true }],
     returns: 50_000, shipping: 6_000, total: 56_000, owed: 0 },
-  { id: "kept", why: "one Kurta back, ৳100 goodwill, staff kept the rest", returned: 1, refunds: [{ minor: 10_000 }], kept: 50_000,
+  { id: "kept", why: "one Kurta back, ৳100 goodwill, staff kept the rest", returned: 1, refunds: [{ minor: 10_000, goodwill: true }], kept: 50_000,
     returns: 10_000, shipping: 6_000, total: 96_000, owed: 0 },
   { id: "kept_goodwill", why: "a ৳300 goodwill refund failed and was kept, then a Kurta came back: its ৳500 is owed in full", returned: 1, keptGoodwill: 30_000,
     returns: 50_000, shipping: 6_000, total: 56_000, owed: 50_000 },
@@ -103,7 +103,7 @@ function orderStatements(row: Pick<RefundCase, "id" | "status" | "paid" | "taxed
   for (const [index, refund] of refunds.entries()) {
     const refundId = `${id}_refund_${index}`;
     if (!refund.external) {
-      statements.push(`INSERT INTO order_refunds (id, order_id, status, currency, amount_minor) VALUES ('${refundId}', '${id}', 'refunded', 'BDT', ${refund.minor})`);
+      statements.push(`INSERT INTO order_refunds (id, order_id, status, currency, amount_minor, goodwill) VALUES ('${refundId}', '${id}', 'refunded', 'BDT', ${refund.minor}, ${refund.goodwill ? 1 : 0})`);
       if (refund.units) statements.push(`INSERT INTO order_refund_lines (id, refund_id, order_id, order_item_id, quantity) VALUES ('${refundId}_line', '${refundId}', '${id}', '${id}_line', ${refund.units})`);
     }
     statements.push(`INSERT INTO order_payments (id, order_id, amount_minor, currency, payment_method, payment_type, status, metadata, created_at, updated_at)
@@ -184,20 +184,10 @@ export async function assertNetOfRefunds(db: Database): Promise<void> {
   assertOverview(await read());
 }
 
-/** What the order page says is owed for returned goods, and the refund it suggests. */
+/** What the store owes for returned goods, beside what the reports say. */
 export async function assertReturnsOwed(db: Database): Promise<void> {
   for (const row of CASES) {
-    const facts = await db.select({
-      returnOwedValueMinor: returnOwedValueSql(),
-      returnSettledMinor: returnSettledSql(),
-      paidAmountMinor: orders.paidAmountMinor,
-      disputedMinor: orders.disputedMinor,
-    }).from(orders).where(eq(orders.id, row.id)).get();
-    expect(returnOwedMinor(facts!), row.why).toBe(row.owed);
-    const named = (row.refunds ?? []).reduce((total, refund) => total + (refund.units ?? 0), 0);
-    expect(await owedReturnRefund(db, row.id), row.why).toEqual({
-      amountMinor: row.owed,
-      lines: row.owed > 0 ? [{ orderItemId: `${row.id}_line`, quantity: row.returned! - named }] : [],
-    });
+    const facts = await db.select({ owedMinor: returnOwedMinorSql() }).from(orders).where(eq(orders.id, row.id)).get();
+    expect(facts?.owedMinor, row.why).toBe(row.owed);
   }
 }

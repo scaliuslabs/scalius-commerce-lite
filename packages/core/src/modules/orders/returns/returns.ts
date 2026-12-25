@@ -31,6 +31,7 @@ import {
 import { commandRefusal, commandSources } from "@scalius/shared/record-commands";
 import { RETURN_LIFECYCLE, returnActions, type ReturnActions, type ReturnCommand } from "@scalius/shared/record-lifecycles";
 import { applyClaimedInventoryEntryBatchWithImpact } from "../../inventory";
+import { markReturnDebt } from "../../order-kernel";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import type {
@@ -664,6 +665,7 @@ export async function createOrderReturn(
       activeCommandHash: sql<string | null>`NULL`.as("active_command_hash"),
       activeCommandType: sql<string | null>`NULL`.as("active_command_type"),
       activeCommandStartedAt: sql<number | null>`NULL`.as("active_command_started_at"),
+      owesRefund: sql<boolean>`0`.as("owes_refund"),
       requestedAt: sql<Date>`unixepoch()`.as("requested_at"),
       approvedAt: sql<Date | null>`NULL`.as("approved_at"),
       receivingStartedAt: sql<Date | null>`NULL`.as("receiving_started_at"),
@@ -1242,6 +1244,7 @@ export async function receiveOrderReturn(
           }).where(orderStillReturnable),
         ]
       : []),
+    markReturnDebt(db, orderId),
   ];
   let finalizeResults: { id: string }[][];
   try {

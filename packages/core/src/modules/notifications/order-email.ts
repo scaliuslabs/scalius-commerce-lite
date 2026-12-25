@@ -3,7 +3,7 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderDiscountAllocations, orderReturnLines, orders, orderItems } from "@scalius/database/schema";
-import { foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, type OrderAppFactRow, resolveOrderAppFacts, selectOrderAppFactRows } from "../order-kernel";
+import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, refundedMinorSql, returnOwedMinorSql, type ParcelItem, readParcelItems, type OrderAppFactRow, resolveOrderAppFacts, selectOrderAppFactRows } from "../order-kernel";
 import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
@@ -353,6 +353,17 @@ function returnItemsStatement(db: Database, type: OrderNotificationType, orderId
   }).from(orderReturnLines).innerJoin(orderItems, eq(orderItems.id, orderReturnLines.orderItemId)).where(and(eq(orderReturnLines.orderId, orderId), eq(orderReturnLines.returnId, returnId)));
 }
 
+/** A message that goods came back may promise their refund. */
+const tellsOfReturn = (type: OrderNotificationType) => type === "return_received" || type === "order_returned";
+
+/** What the buyer still gets back: what the returned goods are owed, or for a parcel that came back unopened all the store holds. */
+function refundOwedStatement(db: Database, orderId: string) {
+  return db.select({
+    owedMinor: sql<number>`CASE WHEN ${cameBackSql()} THEN ${returnOwedMinorSql()} WHEN ${orders.status} = 'returned' THEN ${orders.paidAmountMinor} - ${orders.disputedMinor} ELSE 0 END`.mapWith(Number),
+    refundedMinor: refundedMinorSql(),
+  }).from(orders).where(eq(orders.id, orderId));
+}
+
 /** Items a message names before it counts the rest. */
 const NAMED_ITEMS = 4;
 
@@ -407,6 +418,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     selectSettingsDocuments(db, MESSAGE_DOCUMENTS),
     ...(returnItems ? [returnItems] : []),
     ...(input.type === "order_shipped" ? [shipmentStatement(db, input.orderId)] : []),
+    ...(tellsOfReturn(input.type) ? [refundOwedStatement(db, input.orderId)] : []),
   ]);
   const facts = resolveOrderFacts(results.slice(0, factStatements.length) as unknown as OrderFactRows);
   if (!facts) return null;
@@ -416,6 +428,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const shipmentRows = input.type === "order_shipped" ? results[documentsAt + 1] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
   const shipment = shipmentRows ? resolveShipment(shipmentRows, String(input.data?.shipmentId ?? ""), queuedTrackingId) : null;
   const { order, items, lines } = facts;
+  const returned = tellsOfReturn(input.type) ? (results.at(-1) as unknown as Awaited<ReturnType<typeof refundOwedStatement>>)[0] : undefined;
+  const refundOwed = returned && returned.owedMinor > 0 ? returned : null;
   // What the message is about when that is not the whole order: one parcel of several, or a return's items.
   const partItems = returnItems ? results[documentsAt + 1] as unknown as ParcelItem[] : shipment?.items ?? [];
   // The apps' answers, worded from the installations read with the order (no statement more).
@@ -494,7 +508,8 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         pickup_hours: order.pickupHours?.trim() ?? "",
         pending_downloads: pendingDownloadNames(items),
         items: partItemsText(partItems, lang),
-        paid_amount: money && order.paidAmountMinor > 0 ? money(order.paidAmountMinor) : "",
+        // What the buyer paid, said only with a refund still to come.
+        paid_amount: money && refundOwed ? money(order.paidAmountMinor + refundOwed.refundedMinor) : "",
       },
       facts: {
         store: { name: store.name, logoUrl: store.logoUrl },

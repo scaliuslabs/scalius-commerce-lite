@@ -8449,7 +8449,7 @@ export type AdminOrderLine = {
     taxAmountMinor: number;
     refundedQuantity?: number;
     /**
-     * Returned units `refundDue` is for.
+     * Returned units no refund names yet: the lines a refund of `refundDue` suggests.
      */
     returnOwedQuantity?: number;
     extras?: OrderLineExtras;
@@ -34922,12 +34922,16 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         amountMinor: number;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
             quantity: number;
         }>;
+        /**
+         * True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.
+         */
+        goodwill?: boolean;
         /**
          * Why, for the order timeline (staff read it).
          */
@@ -76212,12 +76216,16 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         requestKey?: string;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. A unit named counts as refunded, whatever the amount, so name the returned items a refund is for: a refund naming none is goodwill and leaves them owed.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
             quantity: number;
         }>;
+        /**
+         * True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.
+         */
+        goodwill?: boolean;
     };
     headers?: {
         /**
@@ -78115,7 +78123,7 @@ export type GetApiV1AdminOrdersResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Owed for the units received back that no refund names, less what staff kept.
+                 * Owed for returned goods: the value of every unit received back, less the money that settled it (refunds not marked goodwill, what a bank took back, what staff kept).
                  */
                 refundDue: number;
                 refundedAmount: number;
@@ -78666,7 +78674,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Owed for the units received back that no refund names, less what staff kept.
+                 * Owed for returned goods: the value of every unit received back, less the money that settled it (refunds not marked goodwill, what a bank took back, what staff kept).
                  */
                 refundDue: number;
                 refundedAmount: number;
@@ -80298,7 +80306,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 deliveryAttempts: number;
             } | null;
             /**
-             * Owed for the units received back that no refund names, less what staff kept.
+             * Owed for returned goods: the value of every unit received back, less the money that settled it (refunds not marked goodwill, what a bank took back, what staff kept).
              */
             refundDue: number;
             refundedAmount: number;
@@ -80653,7 +80661,7 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             taxAmountMinor: number;
             refundedQuantity?: number;
             /**
-             * Returned units `refundDue` is for.
+             * Returned units no refund names yet: the lines a refund of `refundDue` suggests.
              */
             returnOwedQuantity?: number;
         }>;

@@ -420,9 +420,7 @@ export function useReleaseOrderHold() {
 export function useRefundOrder() {
   const queryClient = useQueryClient();
   return useOrderCommand({
-    // `lines` names the order lines the refund is for (the amount stays the money);
-    // the intersection keeps this compiling before and after the SDK carries the field.
-    mutationFn: ({ orderId, ...body }: { orderId: string; lines?: Array<{ orderItemId: string; quantity: number }> } &
+    mutationFn: ({ orderId, ...body }: { orderId: string } &
       Omit<ApiBody<typeof postApiV1AdminOrdersByIdRefund>, "requestKey">, requestKey: string) =>
       apiData(postApiV1AdminOrdersByIdRefund({ path: { id: orderId }, body: { ...body, requestKey } })),
     onSuccess: (result) => {

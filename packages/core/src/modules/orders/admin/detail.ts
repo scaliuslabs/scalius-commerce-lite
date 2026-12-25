@@ -16,7 +16,7 @@ import {
     orderEvents,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedMinor, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason } from "../../order-kernel";
+import { type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -326,15 +326,14 @@ async function getOrderDetailsOnce(
         : null;
     const nowSeconds = Math.floor(Date.now() / 1000);
     // What the returned items still owed for paid for delivery: suggested with their refund.
-    const returnDeliveryShareMinor = returnOwedMinor(order) > 0
+    const returnDeliveryShareMinor = order.returnOwedMinor > 0
         ? await returnedDeliveryShareMinor(db, order, items)
         : 0;
     const {
         paymentRecoveryApplicable: _paymentRecoveryApplicable,
         codStatus: _codStatus,
         codDeliveryAttempts: _codDeliveryAttempts,
-        returnOwedValueMinor: _returnOwedValueMinor,
-        returnSettledMinor: _returnSettledMinor,
+        returnOwedMinor: _returnOwedMinor,
         refundedMinor: _refundedMinor,
         paymentTermsDays: _paymentTermsDays,
         paymentDueAt: _paymentDueAt,

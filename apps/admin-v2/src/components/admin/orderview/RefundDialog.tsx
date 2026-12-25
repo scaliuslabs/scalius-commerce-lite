@@ -189,6 +189,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
       amountMinor: typedMinor(value, orderCurrencyCode(order)),
       reason,
       lines: refundLinesBody(order.items, lineQuantities),
+      ...(asksPurpose ? { goodwill: true } : {}),
       manualSettlementConfirmed: manual ? true : undefined,
       ...(byHand && canReturnByHand ? { returnLatePaymentByHand: true } : {}),
       ...refundSettlementBody(settlement),

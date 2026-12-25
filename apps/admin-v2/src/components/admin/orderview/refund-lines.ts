@@ -73,10 +73,13 @@ export function suggestedRefundAmount(
 
 /**
  * A part refund that names no item must say it is goodwill while an item can
- * still come back (or did): named later, the same money would be asked for
- * twice. Refunding everything leaves nothing to ask for.
+ * still come back: the server counts any other refund toward returned goods.
+ * Refunding everything leaves nothing to ask for, and money still owed for
+ * items earlier refunds named (a fee held back) has its answer.
  */
-export function asksWhatRefundIsFor(order: Pick<Order, "status" | "items" | "paidAmount">, amount: number | null): boolean {
+export function asksWhatRefundIsFor(order: Pick<Order, "status" | "items" | "paidAmount" | "refundDue">, amount: number | null): boolean {
+  const restOwed = Object.keys(owedLineQuantities(order.items)).length === 0 ? Number(order.refundDue ?? 0) : 0;
+  if (amount !== null && amount <= restOwed) return false;
   return order.status.trim().toLowerCase() !== "cancelled"
     && !(amount !== null && amount >= Number(order.paidAmount ?? 0))
     && refundableLines(order.items).some((item) => (item.fulfillmentType === "ship" || item.fulfillmentType === "pickup") && unitsLeftToRefund(item) > 0);

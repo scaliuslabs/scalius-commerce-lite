@@ -44,7 +44,7 @@ import type {
     OrderShipmentRecoverySummary,
     OrderShipmentSummary,
 } from "../types";
-import { hasActiveShipmentClaim, isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveRefundAttemptForOrderColumnCondition, refundedMinorSql, returnOwedMinor, returnOwedValueSql, returnSettledSql } from "../../order-kernel";
+import { hasActiveShipmentClaim, isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveRefundAttemptForOrderColumnCondition, refundedMinorSql, returnOwedMinorSql } from "../../order-kernel";
 import { COURIER_REPORT_HELD, PROVIDER_OUTCOME_UNKNOWN } from "../../delivery";
 
 // ─────────────────────────────────────────
@@ -510,9 +510,8 @@ export interface OrderListFactsRow {
     onHold: number | boolean;
     codStatus: string | null;
     codDeliveryAttempts: number | null;
-    /** Value of the returned units no refund names yet, and the money that settles it otherwise (order-kernel/return-owed.ts). */
-    returnOwedValueMinor: number;
-    returnSettledMinor: number;
+    /** What the order owes for returned goods (order-kernel/return-owed.ts). */
+    returnOwedMinor: number;
     refundedMinor: number;
     /** Money banks withdrew in disputes and kept (`orders.disputed_minor`). */
     disputedMinor: number;
@@ -561,9 +560,8 @@ export function orderListFactsSelection() {
         )`,
         codStatus: codTracking.codStatus,
         codDeliveryAttempts: codTracking.deliveryAttempts,
-        returnOwedValueMinor: returnOwedValueSql(),
+        returnOwedMinor: returnOwedMinorSql(),
         refundedMinor: refundedMinorSql(),
-        returnSettledMinor: returnSettledSql(),
     };
 }
 
@@ -585,7 +583,7 @@ export function presentOrderListFacts(order: OrderListFactsRow & {
         cod: order.paymentMethod === PaymentMethod.COD && order.codStatus
             ? { status: order.codStatus, deliveryAttempts: order.codDeliveryAttempts ?? 0 }
             : null,
-        refundDue: fromMinor(returnOwedMinor(order), order.currencyDecimalPlaces),
+        refundDue: fromMinor(Number(order.returnOwedMinor) || 0, order.currencyDecimalPlaces),
         refundedAmount: fromMinor(refundedMinor, order.currencyDecimalPlaces),
         // The store's loss to disputes, never owed by the buyer.
         disputedAmount: fromMinor(Number(order.disputedMinor) || 0, order.currencyDecimalPlaces),

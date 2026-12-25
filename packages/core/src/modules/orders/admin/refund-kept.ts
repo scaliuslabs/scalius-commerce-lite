@@ -3,18 +3,20 @@
 // data.amountMinor, and in data.returnedMinor how much of it was owed for
 // returned goods) that the order's refund-owed facts subtract, so the
 // decision and its amount stay on the record. Two kinds of owed money: a
-// return the store does not refund (a refund that names the returned lines
-// settles them itself, whatever its amount), and refunds that ended without
-// all their money going back (`failedRefundOwedSql`).
+// return the store does not refund (all of it, or a restocking fee), and
+// refunds that ended without all their money going back (`failedRefundOwedSql`).
 import { orderEventData } from "../../../utils/agent-attribution";
-import { eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { orderEvents, orderRefunds, orders, refundAttempts } from "@scalius/database/schema";
-import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
-import { NotFoundError, ValidationError } from "@scalius/core/errors";
-import { refundedMinorSql, returnOwedMinor, returnOwedValueSql, returnSettledSql } from "../../order-kernel";
+import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { markReturnDebt, returnOwedMinorSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
+
+const REFUND_KEPT_CONFLICT = "REFUND_KEPT_CONFLICT";
+const KEEP_ROUNDS = 3;
 
 export interface KeepOwedRefundResult {
     keptMinor: number;
@@ -58,41 +60,56 @@ export function failedRefundOwedSql(orderIdColumn: SQL): SQL<number> {
     ), 0)`.mapWith(Number);
 }
 
-/** Keeps the whole refund owed on an order now; refused when nothing is owed. */
+/**
+ * Keeps the whole refund owed on an order now; refused when nothing is owed.
+ * The amount holds only on the order it was read from: money that moves
+ * meanwhile (a colleague's refund, a dispute) decides it again.
+ */
 export async function keepOwedRefund(db: Database, orderId: string, actorId: string | null): Promise<KeepOwedRefundResult> {
-    const order = await db.select({
-        returnOwedValueMinor: returnOwedValueSql(),
-        returnSettledMinor: returnSettledSql(),
-        refundedMinor: refundedMinorSql(),
-        paidAmountMinor: orders.paidAmountMinor,
-        disputedMinor: orders.disputedMinor,
-        currencyDecimalPlaces: orders.currencyDecimalPlaces,
-        deletedAt: orders.deletedAt,
-        failedRefundOwedMinor: failedRefundOwedSql(sql`${orders.id}`),
-        keptBefore: sql<number>`(SELECT COUNT(*) FROM ${orderEvents} AS kept WHERE kept.order_id = ${qualifiedColumn(orders.id)} AND kept.kind = 'refund_kept')`.mapWith(Number),
-    }).from(orders)
-        .where(eq(orders.id, orderId))
-        .get();
-    if (!order || order.deletedAt) throw new NotFoundError("Order not found");
-    // A refund that failed is owed only while the store still holds that money.
-    const failedOwedMinor = Math.min(Math.max(0, Number(order.failedRefundOwedMinor) || 0), Math.max(0, order.paidAmountMinor - order.disputedMinor));
-    const returnedMinor = returnOwedMinor(order);
-    const owedMinor = Math.max(returnedMinor, failedOwedMinor);
-    // The same state (refunded and kept so far) names the same entry: a retry keeps nothing twice.
-    const key = `refund-kept:${Number(order.refundedMinor) || 0}:${Number(order.returnSettledMinor) || 0}:${order.keptBefore}`;
-    const id = await orderEventIdForRequest(orderId, "refund_kept", key);
-    if (owedMinor <= 0) {
-        const existing = await db.select({ data: orderEvents.data }).from(orderEvents).where(eq(orderEvents.id, id)).get();
-        if (existing) return { keptMinor: 0, replayed: true };
-        throw new ValidationError("This order has no refund owed.");
+    let lostTo: string | null = null;
+    for (let round = 0; round < KEEP_ROUNDS; round += 1) {
+        const order = await db.select({
+            version: orders.version,
+            returnedMinor: returnOwedMinorSql(),
+            paidAmountMinor: orders.paidAmountMinor,
+            disputedMinor: orders.disputedMinor,
+            currencyDecimalPlaces: orders.currencyDecimalPlaces,
+            deletedAt: orders.deletedAt,
+            failedRefundOwedMinor: failedRefundOwedSql(qualifiedColumn(orders.id)),
+        }).from(orders)
+            .where(eq(orders.id, orderId))
+            .get();
+        if (!order || order.deletedAt) throw new NotFoundError("Order not found");
+        // A refund that failed is owed only while the store still holds that money.
+        const failedMinor = Math.min(order.failedRefundOwedMinor, Math.max(0, order.paidAmountMinor - order.disputedMinor));
+        const owedMinor = Math.max(order.returnedMinor, failedMinor);
+        if (owedMinor <= 0) {
+            // The other half of a double click kept it.
+            const kept = lostTo && await db.select({ id: orderEvents.id }).from(orderEvents).where(eq(orderEvents.id, lostTo)).get();
+            if (kept) return { keptMinor: 0, replayed: true };
+            throw new ValidationError("This order has no refund owed.");
+        }
+        const asRead = and(eq(orders.id, orderId), eq(orders.version, order.version));
+        const id = await orderEventIdForRequest(orderId, "refund_kept", `refund-kept:${order.version}`);
+        try {
+            await safeBatch(db, [
+                buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${asRead})`, REFUND_KEPT_CONFLICT),
+                db.update(orders).set({ version: order.version + 1, updatedAt: sql`unixepoch()` }).where(asRead),
+                db.insert(orderEvents).values({
+                    id,
+                    orderId,
+                    kind: "refund_kept",
+                    data: orderEventData({ amount: fromMinor(owedMinor, order.currencyDecimalPlaces), amountMinor: owedMinor, returnedMinor: order.returnedMinor }),
+                    actorId: knownStaffId(actorId),
+                    createdAt: sql`unixepoch()`,
+                }),
+                markReturnDebt(db, orderId),
+            ] as never);
+            return { keptMinor: owedMinor, replayed: false };
+        } catch (error) {
+            if (!isBatchGuardError(error, REFUND_KEPT_CONFLICT)) throw error;
+            lostTo = id;
+        }
     }
-    await db.insert(orderEvents).values({
-        id,
-        orderId,
-        kind: "refund_kept",
-        data: orderEventData({ amount: fromMinor(owedMinor, order.currencyDecimalPlaces), amountMinor: owedMinor, returnedMinor }),
-        actorId: knownStaffId(actorId),
-        createdAt: sql`unixepoch()`,
-    }).onConflictDoNothing({ target: orderEvents.id });
-    return { keptMinor: owedMinor, replayed: false };
+    throw new ConflictError("The order's money changed while this was being saved. Reload and review it.");
 }

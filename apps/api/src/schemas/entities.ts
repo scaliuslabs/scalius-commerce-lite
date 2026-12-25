@@ -376,7 +376,7 @@ const orderListFactsShape = {
   openRequestType: z.enum(["cancel_pre_shipment", "return", "refund"]).nullable(),
   onHold: z.boolean().openapi({ description: "An app's hold for staff review is open: the order is not shipped or moved on until staff release it." }),
   cod: z.object({ status: z.string(), deliveryAttempts: z.number().int() }).nullable(),
-  refundDue: z.number().openapi({ description: "Owed for the units received back that no refund names, less what staff kept." }),
+  refundDue: z.number().openapi({ description: "Owed for returned goods: their value less the money that settled it." }),
   refundedAmount: z.number(),
   disputedAmount: z.number().openapi({ description: "Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes." }),
   disputeOpen: z.boolean().openapi({ description: "A dispute on the order is still open: the bank has not decided, so nothing is lost yet." }),
@@ -520,7 +520,7 @@ export const orderItemSchema = z.object({
   taxAmountMinor: z.number().int(),
   /** Units that refunds which did not fail already name. */
   refundedQuantity: z.number().int().optional(),
-  returnOwedQuantity: z.number().int().optional().openapi({ description: "Returned units `refundDue` is for." }),
+  returnOwedQuantity: z.number().int().optional().openapi({ description: "Returned units no refund names yet." }),
 });
 
 export const orderRefundAttemptSchema = z.object({
