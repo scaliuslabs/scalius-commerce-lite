@@ -94,6 +94,8 @@ export interface StoreSetupStatus {
     countryConfigured: boolean;
     /** Products or delivery methods exist: their prices are in the current currency, which then cannot change. */
     currencyLocked: boolean;
+    /** The storefront's saved web address; empty: none yet. */
+    storefrontUrl: string;
 }
 
 export interface StoreSetupInput {
@@ -170,6 +172,7 @@ export async function getStoreSetupStatus(db: Database): Promise<StoreSetupStatu
             ...storeDefaultsOf(platform.value),
         },
         currencyLocked: Boolean(Number(state?.currencyLocked ?? 0)),
+        storefrontUrl: platform.value.storefrontUrl.trim(),
     };
 }
 

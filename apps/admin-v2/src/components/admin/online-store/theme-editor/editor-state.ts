@@ -6,24 +6,20 @@
  */
 import { PLUGIN_HOME_SECTIONS_MAX } from "@scalius/shared/plugins/storefront";
 import {
-  STOREFRONT_DEFAULT_FOCAL_POINT,
   STOREFRONT_MAX_SECTIONS,
   storefrontNextSectionId,
-  storefrontBlockSample,
-  storefrontSectionSample,
   storefrontSettingAt,
   storefrontSettingWith,
   type StorefrontAppSection,
   type StorefrontSection,
-  type StorefrontSampleRecords,
   type StorefrontSectionStyle,
   type StorefrontSectionType,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
-import type { ThemeApp, ThemeAppSection } from "~/lib/api-query-options/online-store";
 import { appValuesInvalid, type AppSettingValues } from "../schema-form/app-settings";
 import { reindexSettingBindings } from "../schema-form/dynamic-sources";
-import { settingDefault, type ListSpec, type SettingSpec } from "../schema-form/introspect";
+import type { ListSpec, SettingSpec } from "../schema-form/introspect";
+import type { AppSectionEntry } from "./section-names";
 import { sectionSettingSpec } from "../schema-form/registry-forms";
 
 type Theme = StorefrontThemeDocument;
@@ -209,11 +205,6 @@ export function addBlockedReason(sections: readonly Section[], type: Section["ty
   return null;
 }
 
-/** A platform section of a type with its sample content, with a free id. */
-export function newSection(type: StorefrontSectionType, sections: readonly Section[], samples: StorefrontSampleRecords): Section {
-  return storefrontSectionSample(type, storefrontNextSectionId(type, sections), samples) as Section;
-}
-
 /** An app's section (`<plugin id>/<type>`) with the app's default values, with a free id. */
 export function newAppSection(app: string, values: AppSettingValues, sections: readonly Section[]): StorefrontAppSection {
   return { id: storefrontNextSectionId("app", sections), type: "app", version: 1, settings: { app, values: { ...values } } };
@@ -253,17 +244,6 @@ export function mapSection(items: readonly PageItem[], id: string, update: (sect
 export function withSectionStyle(section: Section, style: StorefrontSectionStyle): Section {
   const { style: _before, ...rest } = section;
   return (Object.keys(style).length > 0 ? { ...rest, style } : rest) as Section;
-}
-
-/** An app's homepage section as the workspace offers it, with its app. */
-export interface AppSectionEntry {
-  app: ThemeApp;
-  section: ThemeAppSection;
-}
-
-/** The active apps' sections by key (`<plugin id>/<type>`). */
-export function appSectionsByKey(apps: readonly ThemeApp[]): ReadonlyMap<string, AppSectionEntry> {
-  return new Map(apps.flatMap((app) => app.sections.map((section) => [section.key, { app, section }] as const)));
 }
 
 /**
@@ -312,33 +292,15 @@ export function blockList(section: Section, path: string): unknown[] {
   return Array.isArray(list) ? list : [];
 }
 
-function withBlockList(section: Section, path: string, list: unknown[]): Section {
+/** The section with this block list. */
+export function withBlockList(section: Section, path: string, list: unknown[]): Section {
   return { ...section, settings: storefrontSettingWith(section.settings, path, list) } as Section;
-}
-
-/** A new block with its sample content (else its defaults, a slide's focal points centred), or null when the list is full or absent. */
-function newBlock(section: Section, path: string, samples: StorefrontSampleRecords): unknown {
-  if (section.type === "app") return null;
-  const spec = blockListSpec(section.type, path, section.settings);
-  if (!spec || !canAddBlock(section, path)) return null;
-  const sample = storefrontBlockSample(section.type, path, blockList(section, path).length, samples);
-  if (sample) return sample;
-  const value = settingDefault({ ...spec.item, nullable: false });
-  if (path === "slides" && value && typeof value === "object") {
-    return { ...value, focalPoint: { ...STOREFRONT_DEFAULT_FOCAL_POINT } };
-  }
-  return value;
 }
 
 /** Whether a block list takes one more. */
 export function canAddBlock(section: Section, path: string): boolean {
   const spec = section.type === "app" ? null : blockListSpec(section.type, path, section.settings);
   return spec !== null && (spec.max === null || blockList(section, path).length < spec.max);
-}
-
-export function addBlock(section: Section, path: string, samples: StorefrontSampleRecords): Section | null {
-  const block = newBlock(section, path, samples);
-  return block === null ? null : withBlockList(section, path, [...blockList(section, path), block]);
 }
 
 export function duplicateBlock(section: Section, path: string, index: number): Section | null {
