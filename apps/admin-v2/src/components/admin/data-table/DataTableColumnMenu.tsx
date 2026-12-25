@@ -28,7 +28,7 @@ export const ColumnLayoutContext = createContext<Pick<ColumnLayout<TableRowData>
 
 /** The columns the list can sort by (shown ones). */
 export function sortableColumns<TData extends TableRowData>(table: Table<TData>): Column<TData, unknown>[] {
-  return table.getAllLeafColumns().filter((column) => column.getCanSort() && column.getIsVisible());
+  return table.getAllLeafColumns().filter((column) => column.getCanSort());
 }
 
 // The menu's controls (and drag and drop) load when it first opens, or on

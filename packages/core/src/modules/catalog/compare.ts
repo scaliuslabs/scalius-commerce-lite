@@ -238,9 +238,9 @@ export async function getStorefrontProductComparison(
         loadProductMediaProjections(db, ids),
     ]);
     const cards = translateRows(translation, "product", readCards, PRODUCT_CARD_FIELDS);
-    const decimalPlaces = storeDecimalPlacesFromCode(cards[0]?.storeCurrencyCode);
     // The cards in the page's market (a neutral market leaves them as read).
     const priced = await priceProductCards(db, await marketPriceContextOf(pricing), cards);
+    const decimalPlaces = storeDecimalPlacesFromCode(priced[0]?.storeCurrencyCode);
     const byId = new Map(priced.map((card) => [card.id, card]));
     const shown = ids.filter((id) => byId.has(id));
     // Every requested id (a hidden one shows once public), the cards' images

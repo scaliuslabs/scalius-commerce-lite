@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { providerLabel, providerSetupReason } from "~/i18n/provider-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Banknote, FileText, Wallet } from "lucide-react";
+import { ArrowDown, ArrowUp, Banknote, FileText, TriangleAlert, Wallet } from "lucide-react";
 import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminSettingsStripe,
@@ -63,7 +63,7 @@ import {
 } from "./payment-method-outcome";
 import { COD_METHOD, NET_TERMS_METHOD, paymentMethodRows, type PaymentMethodRow } from "./payment-method-rows";
 import { NetTermsPanel } from "./NetTermsPanel";
-import { DEFAULT_NET_TERMS_SETTINGS, netTermsNamesAnyone, type NetTermsSettings } from "@scalius/shared/payment-terms";
+import { DEFAULT_NET_TERMS_SETTINGS, netTermsNamesAnyone, type NetTermsSettings } from "@scalius/shared/net-terms";
 import { OfficialProviderMark, PROVIDER_MARKS, type ProviderMarkId } from "./provider-marks";
 import { AppIcon } from "~/components/admin/apps/AppIcon";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
@@ -73,6 +73,10 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { MoneyInput, useWholeUnitPrices } from "../shared/MoneyInput";
 import { AppProviderConnectionNote, ProvidedByChip } from "./AppProviderStatus";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsCardLoading, useCloseSettingsDialog } from "./SettingsPage";
+import { SwitchedOffServices } from "./SwitchedOffServices";
+import { openPaymentMethods } from "@scalius/shared/open-payment";
+import { getStoreRegion } from "~/lib/store-time-zone";
+import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { useCommand } from "~/lib/use-command";
 
 /** An app provider whose last test is unknown: only a test run here has anything to say. */
@@ -101,6 +105,11 @@ function useKeyList() {
 
 function useCanEditPayments() {
   return useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
+}
+
+/** Whose account card payments go to: a permission of its own, off for Managers. */
+function useCanEditPaymentKeys() {
+  return useHasPermission(ADMIN_PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT);
 }
 
 /** The checkout flow (guest checkout, gateways, advance payment, when downloads are sent). */
@@ -273,7 +282,7 @@ function GatewayFields({
     invalidateQueryKeys: [paymentMethodsQuery.queryKey, checkoutFlowQuery.queryKey, queryKeys.settings.checkoutReadiness()],
     defaultValues: {},
     errorMessage: common("saveFailed"),
-    canEdit: useCanEditPayments(),
+    canEdit: useCanEditPaymentKeys(),
     isValid: (draft) => !turnOn || missingKeys(draft).length === 0,
     fields: GATEWAY_KEYS[gateway],
   });
@@ -392,6 +401,7 @@ export function PaymentMethodsCard() {
   const common = useMessages(settingsMessages);
   const keyList = useKeyList();
   const canEdit = useCanEditPayments();
+  const canEditKeys = useCanEditPaymentKeys();
   const queryClient = useQueryClient();
   // Flipping on a gateway that still needs keys opens its setup to finish it.
   const [turningOn, setTurningOn] = useState<MethodKey | null>(null);
@@ -469,6 +479,11 @@ export function PaymentMethodsCard() {
   // Currency badges only once a market sells in its own currency: a one-currency store sees none.
   const multiCurrency = (marketCurrencies.data?.marketCurrencies.length ?? 0) > 0;
   const eligibleDefaults = defaults(values);
+  // Checkout as an ordinary buyer meets it: an invoice reaches only the customers it names.
+  const closedToBuyers = eligibleDefaults.length > 0 && openPaymentMethods(eligibleDefaults.map((id) => {
+    const gateway = values.gateways?.find((candidate) => candidate.id === id);
+    return { id, flow: gateway?.flow, countries: gateway?.countries ?? values.gatewayStatus?.[id]?.countries };
+  }), getStoreRegion()).length === 0;
   const methodRows = rowsFor(values);
   // Built-in methods read in the dashboard language; an app's provider by its own name.
   const nameOf = (row: PaymentMethodRow) =>
@@ -542,7 +557,7 @@ export function PaymentMethodsCard() {
     const reorderable = selected && values.enabledMethods.length > 1;
     // Flipping on a built-in gateway that still needs keys opens its setup;
     // the invoice turns on and opens its settings below the row.
-    const turnsOnThroughSetup = (keyForm !== null || invoiceRow) && outcome.state === "needs_setup";
+    const turnsOnThroughSetup = ((keyForm !== null && canEditKeys) || invoiceRow) && outcome.state === "needs_setup";
     const testResult = testResults[method];
     const testing = connectionTest.isPending && connectionTest.variables === method;
     const appActions = row.kind === "app" ? (
@@ -591,6 +606,9 @@ export function PaymentMethodsCard() {
             <p className="text-body text-muted-foreground">{t("fromApp", { app: providerLabel(row.appName) })}</p>
           ) : null}
           <p className="text-body text-muted-foreground">{detail}</p>
+          {keyForm !== null && canEdit && !canEditKeys ? (
+            <p className="text-body text-muted-foreground">{t("keysAskOwner")}</p>
+          ) : null}
           {row.kind === "app" ? (
             // The answer of a test run here, else the stored one: a failed test says why after a reload too.
             <AppProviderConnectionNote
@@ -626,7 +644,7 @@ export function PaymentMethodsCard() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={!canEdit}
+                    disabled={!canEditKeys}
                     onClick={() => {
                       setTurningOn(pendingTurnOn.current);
                       pendingTurnOn.current = null;
@@ -686,8 +704,18 @@ export function PaymentMethodsCard() {
       description={t("methodsDescription")}
       rows={
         <>
+          {closedToBuyers ? (
+            <div className="border-b border-border p-4">
+              <Alert variant="warning">
+                <TriangleAlert aria-hidden="true" />
+                <AlertTitle>{t("closedToBuyers")}</AlertTitle>
+                <AlertDescription>{t("closedToBuyersHelp")}</AlertDescription>
+              </Alert>
+            </div>
+          ) : null}
           <ul className="divide-y divide-border">{rows}</ul>
-          <div className="border-t border-border px-4 py-4">
+          <div className="space-y-4 border-t border-border px-4 py-4">
+            <SwitchedOffServices kind="payment" />
             {eligibleDefaults.length > 0 ? (
               <SettingsField
                 id="default-payment-method"

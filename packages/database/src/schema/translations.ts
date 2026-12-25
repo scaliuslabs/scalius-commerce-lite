@@ -65,6 +65,8 @@ export const translations = sqliteTable("translations", {
     marketId: text("market_id").references(() => markets.id, { onDelete: "cascade" }),
     /** `{ "<field>": "<text>" }`: only the fields that are translated. */
     fields: text("fields").notNull(),
+    /** The translated name of a product, category or page as search reads it (packages/core/src/search/translated-names.ts), empty without one; NULL until computed, and for every other resource. */
+    searchName: text("search_name"),
     /** `{ "<field>": "<digest>" }` of the source text each field was translated from. */
     sourceDigest: text("source_digest").notNull().default("{}"),
     updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().default(UNIX_NOW),
@@ -77,6 +79,7 @@ export const translations = sqliteTable("translations", {
     ),
     index("translations_locale_idx").on(table.locale),
     index("translations_market_idx").on(table.marketId),
+    index("translations_search_name_pending_idx").on(table.id).where(sql`${table.searchName} IS NULL AND ${table.resourceType} IN ('product', 'category', 'page')`),
     check("translations_id_shape", sql`substr(${table.id}, 1, 3) = 'tr_' AND length(${table.id}) BETWEEN 6 AND 40`),
     check("translations_resource_type_check", sql`${table.resourceType} IN (${quoted(TRANSLATION_RESOURCE_TYPES)})`),
     check("translations_resource_id_length", sql`length(${table.resourceId}) BETWEEN 1 AND 64`),

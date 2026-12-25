@@ -48,6 +48,8 @@ export interface OrderPaymentRecoveryLink {
 
 export interface OrderPaymentRecoveryPreview {
     orderId: string;
+    /** The storefront presence the order was placed on: the buyer's link opens there. */
+    presence: string | null;
     gateway: BuyerRecoveryPaymentMethod;
     paymentType: RecoveryLinkPaymentType | null;
     depositAmount: number | null;
@@ -74,6 +76,7 @@ async function resolveOrderPaymentRecoveryPreview(
     const order = await db
         .select({
             id: orders.id,
+            presence: orders.presence,
             status: orders.status,
             paymentStatus: orders.paymentStatus,
             paymentMethod: orders.paymentMethod,
@@ -190,6 +193,7 @@ async function resolveOrderPaymentRecoveryPreview(
 
     return {
         orderId,
+        presence: order.presence,
         gateway: order.paymentMethod,
         paymentType,
         depositAmount,

@@ -215,6 +215,8 @@ export function formatOrderCsvLineProperties(
 
 /** One order in the export: the list row plus its address, lines and delivery facts. */
 export interface OrderCsvRow {
+  /** The currency of every amount in the row: an order keeps its market's. */
+  currencyCode: string;
   currencyDecimalPlaces: number;
   id: string;
   orderNumber: number | null;
@@ -401,12 +403,12 @@ export function createOrdersCsvArtifactBuilder(
 /**
  * Region, postal code and country, then the billing address (Shopify's
  * export: the billing name, street, city, region, postal code and country;
- * the shipping address's when it bills): appended last, so the earlier
- * columns keep their places.
+ * the shipping address's when it bills) and the currency of the row's
+ * amounts: appended last, so the earlier columns keep their places.
  */
 const ADDRESS_TAIL_HEADERS = [
   "Region", "Postal code", "Country",
-  "Billing name", "Billing address", "Billing city", "Billing region", "Billing postal code", "Billing country",
+  "Billing name", "Billing address", "Billing city", "Billing region", "Billing postal code", "Billing country", "Currency",
 ];
 
 function addressTail(order: OrderCsvRow): unknown[] {
@@ -415,7 +417,7 @@ function addressTail(order: OrderCsvRow): unknown[] {
     ? [order.shippingAdminArea ?? "", order.shippingPostalCode ?? "", order.shippingCountryCode ?? "BD"]
     : ["", "", ""];
   const billing = order.billing ? orderBillingDisplayAddress({ ...order, ...order.billing }) : null;
-  if (!billing) return [...shipping, "", "", "", "", "", ""];
+  if (!billing) return [...shipping, "", "", "", "", "", "", order.currencyCode];
   const sameAsShipping = order.billing?.billingSameAsShipping === true;
   return [
     ...shipping,
@@ -425,6 +427,7 @@ function addressTail(order: OrderCsvRow): unknown[] {
     billing.adminArea ?? "",
     billing.postalCode ?? "",
     billing.countryCode ?? "",
+    order.currencyCode,
   ];
 }
 

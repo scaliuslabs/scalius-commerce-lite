@@ -73,7 +73,10 @@ const ORDER_SALES_COLUMNS: readonly AnalyticsColumn[] = [
   { key: "average_order_value", type: "money" },
 ];
 
-/** Line-level sales measures (an order with two products counts for both). */
+/**
+ * Line-level sales measures (an order with two products counts for both). Shipping
+ * and its tax belong to an order, not a product, so there is no total sales here.
+ */
 const LINE_SALES_COLUMNS: readonly AnalyticsColumn[] = [
   { key: "orders", type: "count" },
   count("net_items_sold"),
@@ -81,8 +84,6 @@ const LINE_SALES_COLUMNS: readonly AnalyticsColumn[] = [
   money("discounts"),
   money("returns"),
   money("net_sales"),
-  money("taxes"),
-  money("total_sales"),
 ];
 
 const byNetSales = { key: "net_sales", direction: "desc" } as const;
@@ -144,11 +145,12 @@ export const ANALYTICS_REPORTS = [
       text("discount"),
       text("code"),
       { key: "method", type: "enum", enum: "discountMethod" },
-      count("orders"),
+      // An order with two discounts is in both rows: its sales don't add up down the column.
+      { key: "orders", type: "count" },
       money("discount_amount"),
-      money("gross_sales"),
-      money("net_sales"),
-      money("total_sales"),
+      { key: "gross_sales", type: "money" },
+      { key: "net_sales", type: "money" },
+      { key: "total_sales", type: "money" },
     ],
     defaultSort: { key: "discount_amount", direction: "desc" },
   },
@@ -405,7 +407,7 @@ export const ANALYTICS_ENUM_VALUES: Record<AnalyticsEnumVocabulary, readonly str
   paymentMethod: [...BUILT_IN_ORDER_PAYMENT_METHODS, "other"],
   paymentKind: ["payment", "refund"],
   paymentStatus: ["pending", "confirmed", "succeeded", "failed", "refunded", "cancelled", "other"],
-  codState: ["collected", "delivered_unpaid", "with_courier", "not_shipped", "returned_to_sender", "refunded"],
+  codState: ["collected", "delivered_unpaid", "with_courier", "not_shipped", "returned_to_sender"],
   giftCardMeasure: [
     "outstanding_balance",
     "unusable_balance",
