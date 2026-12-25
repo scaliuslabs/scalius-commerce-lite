@@ -1548,7 +1548,6 @@ export type AgentContextCart = {
         variantLabel: string | null;
         requestedQuantity: number;
         availableQuantity?: number;
-        heldInCart?: boolean;
         submittedPrice?: number;
         currentPrice?: number;
     }>;
@@ -1599,10 +1598,6 @@ export type StorefrontCartValidation = {
             help?: string;
             type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
             maxLength?: number;
-            /**
-             * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
-             */
-            digits?: boolean;
             options?: Array<{
                 value: string;
                 label: string;
@@ -1744,7 +1739,6 @@ export type StorefrontCartIssue = {
     variantLabel: string | null;
     requestedQuantity: number;
     availableQuantity?: number;
-    heldInCart?: boolean;
     submittedPrice?: number;
     currentPrice?: number;
     propertyKey?: string | null;
@@ -8337,10 +8331,6 @@ export type StoreLanguage = {
      */
     presences: Array<string>;
     /**
-     * Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished.
-     */
-    livePaths: Array<string>;
-    /**
      * Resources with a translation in this language (any market).
      */
     translatedResources: number;
@@ -12861,7 +12851,6 @@ export type GetApiV1StorefrontLayoutResponses = {
                 customizationRequiredChoiceText: string;
                 customizationRequiredCheckText: string;
                 customizationTooLongText: string;
-                customizationDigitsText: string;
                 customizationCounterText: string;
                 customizationSurchargeText: string;
                 customizationOptionalText: string;
@@ -12984,10 +12973,6 @@ export type GetApiV1StorefrontLayoutResponses = {
                     help?: string;
                     type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
                     maxLength?: number;
-                    /**
-                     * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
-                     */
-                    digits?: boolean;
                     options?: Array<{
                         value: string;
                         label: string;
@@ -16387,7 +16372,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 };
             };
             /**
-             * The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.
+             * The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Where no method but cash is listed, a key, a download or a gift card can be bought only with one: without any, the storefront stops it early. Read only when every enabled method is cash on delivery; false on any other store.
              */
             giftCardsLive: boolean;
         };
@@ -18348,7 +18333,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -18613,10 +18598,6 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
             timeline: Array<{
                 id: string;
                 type: 'order' | 'payment' | 'refund' | 'request';
-                /**
-                 * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
-                 */
-                requestType?: string;
                 status: string;
                 label: string;
                 happenedAt: NullableTimestamp;
@@ -22803,20 +22784,12 @@ export type PostApiV1AbandonedCheckoutsRecoverResponses = {
         success: true;
         data: {
             presence: string | null;
-            discountCodes: Array<string>;
             lines: Array<{
                 productId: string;
                 variantId: string | null;
                 quantity: number;
                 title: string;
                 slug: string | null;
-                properties: Array<{
-                    key: string;
-                    value: string;
-                    label: string;
-                    revision?: string;
-                }>;
-                purchaseOptions: Array<string>;
             }>;
         };
     };
@@ -24993,10 +24966,6 @@ export type GetApiV1ProductsBySlugResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
-                        /**
-                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
-                         */
-                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -26581,7 +26550,7 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 shippingMethodKind: string | null;
                 shippingMethodName: string | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotal: number;
                 shipping: number;
                 discount: number;
@@ -26612,10 +26581,6 @@ export type PostApiV1OrdersLookupStatusResponses = {
                     timeline: Array<{
                         id: string;
                         type: 'order' | 'payment' | 'refund' | 'request';
-                        /**
-                         * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
-                         */
-                        requestType?: string;
                         status: string;
                         label: string;
                         happenedAt: NullableTimestamp;
@@ -27789,7 +27754,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -27840,10 +27805,6 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     timeline: Array<{
                         id: string;
                         type: 'order' | 'payment' | 'refund' | 'request';
-                        /**
-                         * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
-                         */
-                        requestType?: string;
                         status: string;
                         label: string;
                         happenedAt: NullableTimestamp;
@@ -31456,6 +31417,10 @@ export type PostApiV1AdminResourcesOrdersByIdShipmentsData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     headers?: {
@@ -48557,7 +48522,6 @@ export type GetApiV1AdminCustomersByIdHistoryResponses = {
                 orderNumber: number | null;
                 customerName: string;
                 totalAmount: number;
-                currencyCode: string;
                 status: string;
                 createdAt: string | number;
             }>;
@@ -57451,10 +57415,6 @@ export type GetApiV1AdminInventoryLevelsResponses = {
                 variantId: string;
                 locationId: string;
                 onHand: number;
-                /**
-                 * Of those, the units a transfer can take: never ones open orders hold
-                 */
-                movable: number;
             }>;
             /**
              * Units coming to each location (not on hand); rows with nothing incoming are omitted
@@ -63195,6 +63155,12 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                     revenue: number | null;
                     orderGrowth: number | null;
                     revenueGrowth: number | null;
+                    orderStatus: {
+                        delivered: number;
+                        processing: number;
+                        shipping: number;
+                        cancelled: number;
+                    } | null;
                 };
                 lastMonth: {
                     orders: number | null;
@@ -63206,7 +63172,6 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                 orderNumber: number | null;
                 customerName: string;
                 totalAmount: number;
-                currencyCode: string;
                 status: string;
                 createdAt: string | number;
             }>;
@@ -63239,7 +63204,7 @@ export type GetApiV1AdminDashboardActivityResponses = {
                 date: string;
                 orders: number | null;
                 revenue: number | null;
-                newCustomers: number | null;
+                newCustomers: number;
             }>;
         };
     };
@@ -75242,18 +75207,6 @@ export type GetApiV1AdminSettingsProvidersResponses = {
                 environment: 'test' | 'live' | 'unknown';
                 connection: AppProviderConnection;
             }>;
-            /**
-             * The port's services in installed apps whose feature is off (turned on with dashboard.apps.feature_enable).
-             */
-            switchedOff: Array<{
-                id: string;
-                pluginId: string;
-                appName: string;
-                featureId: string;
-                appActive: boolean;
-                name: string;
-                icon: string | null;
-            }>;
         };
     };
 };
@@ -75695,6 +75648,10 @@ export type PostApiV1AdminOrdersByIdShipmentsData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     path: {
@@ -76477,7 +76434,7 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -76722,7 +76679,7 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number;
+                currencyDecimalPlaces: number | null;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -77748,11 +77705,11 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
+                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs are on sale and others are not.
+                 * Some SKUs carry their own discount.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -77782,10 +77739,6 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
-                        /**
-                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
-                         */
-                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -77998,7 +77951,7 @@ export type GetApiV1AdminOrdersResponses = {
                 customerEmail: string | null;
                 customerId: string | null;
                 totalAmount: number;
-                currencyCode: string;
+                currencyCode?: string;
                 shippingCharge: number;
                 discountAmount: number;
                 status: string;
@@ -78545,7 +78498,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 customerEmail: string | null;
                 customerId: string | null;
                 totalAmount: number;
-                currencyCode: string;
+                currencyCode?: string;
                 shippingCharge: number;
                 discountAmount: number;
                 status: string;
@@ -79520,6 +79473,10 @@ export type PostApiV1AdminOrdersBulkShipData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     path?: never;
@@ -80067,8 +80024,8 @@ export type GetApiV1AdminOrdersByIdResponses = {
             totalAmount: number;
             shippingCharge: number;
             discountAmount: number;
-            currencyCode: string;
-            currencyDecimalPlaces: number;
+            currencyCode: string | null;
+            currencyDecimalPlaces: number | null;
             paymentTerms: {
                 kind: 'net';
                 days: number;
@@ -80648,10 +80605,6 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             discountAmountMinor: number | null;
             taxableAmountMinor: number | null;
             taxAmountMinor: number;
-            /**
-             * The order's currency: the line's amounts are in it.
-             */
-            currencyCode: string;
         }>;
     };
 };
@@ -81048,10 +81001,6 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
-                        /**
-                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
-                         */
-                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -84272,11 +84221,11 @@ export type GetApiV1AdminProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
+                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs are on sale and others are not.
+                 * Some SKUs carry their own discount.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -84415,10 +84364,6 @@ export type PostApiV1AdminProductsData = {
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
-                /**
-                 * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
-                 */
-                digits?: boolean;
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */
@@ -86313,10 +86258,6 @@ export type GetApiV1AdminProductsByIdResponses = {
                     required: boolean;
                     help: string | null;
                     maxLength: number | null;
-                    /**
-                     * text only: numbers and nothing else; Bangla digits are saved as 0-9.
-                     */
-                    digits?: true;
                     price: number;
                     priceMinor: number;
                     options: Array<{
@@ -86509,10 +86450,6 @@ export type PutApiV1AdminProductsByIdData = {
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
-                /**
-                 * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
-                 */
-                digits?: boolean;
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */
@@ -90444,6 +90381,7 @@ export type PostApiV1AdminAttributesBulkDeleteResponse = PostApiV1AdminAttribute
 export type PostApiV1AdminAttributesBulkRestoreData = {
     body: {
         ids: Array<string>;
+        permanent?: boolean;
     };
     path?: never;
     query?: never;
@@ -91585,14 +91523,7 @@ export type GetApiV1AdminTaxesRatesResponse = GetApiV1AdminTaxesRatesResponses[k
 
 export type PostApiV1AdminTaxesRatesData = {
     body: {
-        /**
-         * The rate's tax class. Send it or `newTaxClassName`, one of the two.
-         */
-        taxClassId?: string;
-        /**
-         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
-         */
-        newTaxClassName?: string;
+        taxClassId: string;
         taxRegionId: string;
         name: string;
         rateBps: number;
@@ -101698,10 +101629,6 @@ export type GetApiV1AdminAbandonedCheckoutsSummariesResponses = {
                 stage: 'session_created' | 'cart_started' | 'info_captured' | 'archived_hosted_payment' | 'unreadable';
                 itemCount: number;
                 total: number;
-                /**
-                 * What `total` is in; null: the store's currency (an older snapshot).
-                 */
-                currencyCode: string | null;
                 hasCustomerContact: boolean;
                 orderId: string | null;
                 paymentMethod: string | null;

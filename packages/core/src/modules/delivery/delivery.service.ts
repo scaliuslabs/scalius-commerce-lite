@@ -5,6 +5,7 @@
 import { deliveryProviders, deliveryShipments, orders, orderItems, products, ShipmentStatus, type Order } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
+import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
 import { declaredCourierBookingOptions, providerServesCountry } from "@scalius/shared/plugins/providers";
 import {
   providerErrorOf,
@@ -32,6 +33,7 @@ import {
   assertNoActiveShipmentClaim,
   foldBuyerOrderLines,
   isShipmentClaimLeaseLive,
+  orderPaymentPlanStatusSql,
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
@@ -523,7 +525,7 @@ export async function createShipment(
 ): Promise<ShipmentResult> {
   // Get order
   const [order] = await db
-    .select()
+    .select({ ...getTableColumns(orders), paymentPlanStatus: orderPaymentPlanStatusSql(orderId) })
     .from(orders)
     .where(eq(orders.id, orderId));
 
@@ -576,9 +578,9 @@ export async function createShipment(
     idempotencyKey: shipmentId,
     orderId: order.id,
     recipient,
-    // The rider collects what is due, except on an invoice: it is paid by
-    // its due date, never in cash at the door.
-    codAmountMinor: order.paymentTermsDays ? 0 : Math.max(0, order.balanceDueMinor),
+    // The rider collects what is due only where the store can record it as cash:
+    // never on an invoice, nor on an order paid online (its buyer may hold a payment link).
+    codAmountMinor: !order.paymentTermsDays && takesCashAtDoor(order) ? Math.max(0, order.balanceDueMinor) : 0,
     currency: order.currencyCode,
     decimalPlaces: order.currencyDecimalPlaces,
     note: options?.note || order.notes || null,
