@@ -6,6 +6,7 @@
 // two across. Each tile is the merchant's photo and its link.
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+import { coverSizes } from "@scalius/shared/responsive-sizes";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
@@ -56,7 +57,9 @@ function phoneShape(index: number): string {
             <img
               src={mediaImageUrl(tile.photo.url, large ? 960 : 640)}
               srcset={mediaImageSrcSet(tile.photo.url)}
-              sizes={large ? "(max-width: 1023px) calc(100vw - 2rem), 600px" : "(max-width: 1023px) 50vw, 300px"}
+              sizes={large
+                ? coverSizes(`(max-width: 1023px) calc(100vw - 2rem), ${tiles.length > 1 ? 600 : 1216}px`, [4 / 3, tiles.length > 1 ? 1 : 18 / 5], tile.photo)
+                : coverSizes("(max-width: 1023px) 50vw, 300px", 1, tile.photo)}
               alt={tile.alt}
               width={tile.photo.width ?? 800}
               height={tile.photo.height ?? 800}

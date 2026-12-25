@@ -55,6 +55,7 @@ import { aggregateLineAddOns, lineAddOnsOf } from "@scalius/shared/add-on-foldin
 import { and, inArray, isNull, sql } from "drizzle-orm";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { strictestFulfillmentType, type FulfillmentType } from "@scalius/shared/fulfilment";
+import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { buildStorefrontTaxAllocationLineId } from "../tax";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { bundleAnchors } from "./app-line-prices";
@@ -75,8 +76,6 @@ import type {
     StorefrontCartValidationResult,
 } from "./cart-validation";
 
-/** The most lines a transformed cart may have (an order's line limit). */
-export const CART_TRANSFORM_MAX_LINES = 99;
 
 /** The buyer's lines as the apps rewrote them. */
 export interface TransformedCart {
@@ -260,7 +259,7 @@ export function applyCartTransform(
         if (!kit) continue;
         // A priced buyer input has no component to charge it; a cart past the line limit stays as it is:
         // either way the kit line is refused by the final pass, never sold as itself.
-        if ((parent.propertiesPriceMinor ?? 0) > 0 || lineCount - 1 + kit.components.length > CART_TRANSFORM_MAX_LINES) {
+        if ((parent.propertiesPriceMinor ?? 0) > 0 || lineCount - 1 + kit.components.length > MAX_ORDER_LINES) {
             used.add(parent.index);
             continue;
         }
@@ -326,8 +325,8 @@ export function applyCartTransform(
                 skip(result.pluginId, `Expand names SKU ${unknown}, which does not exist.`);
                 continue;
             }
-            if (lineCount - 1 + quantities.size > CART_TRANSFORM_MAX_LINES) {
-                skip(result.pluginId, `Expanding line ${operation.lineId} would take the cart over ${CART_TRANSFORM_MAX_LINES} lines.`);
+            if (lineCount - 1 + quantities.size > MAX_ORDER_LINES) {
+                skip(result.pluginId, `Expanding line ${operation.lineId} would take the cart over ${MAX_ORDER_LINES} lines.`);
                 continue;
             }
             lineCount += quantities.size - 1;

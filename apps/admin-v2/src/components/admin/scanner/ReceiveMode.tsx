@@ -250,7 +250,12 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
   /** One scanned unit: counted on its line, or why not. */
   const scan = useCallback((code: string) => {
     const current = receivingRef.current;
-    if (!current || submittingRef.current) return;
+    if (!current || submittingRef.current) {
+      feedback.flash({ type: "error", barcode: code, title: tr(current ? "saving" : "receiveChoose") });
+      feedback.beep("error");
+      feedback.haptic("error");
+      return;
+    }
     const { tally: next, outcome } = tallyScan(current.lines, tallyRef.current, code);
     if (outcome.kind === "counted") {
       setTally(next);
@@ -428,7 +433,7 @@ export function ReceiveMode({ session, showDestination }: {
       </div>
 
       <div className="relative h-40 shrink-0">
-        <BarcodeScanner onScan={(code) => session.scan(code)} isActive showTorchButton />
+        <BarcodeScanner onScan={session.scan} isActive showTorchButton />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

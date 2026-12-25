@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -8,7 +8,6 @@ import { useMessages } from "~/i18n";
 import { storeTransferMessages } from "~/i18n/store-transfer";
 import { SettingsCard } from "../settings/SettingsPage";
 import { ExportCustomersDialog } from "../customers/ExportCustomersDialog";
-import { ImportDialog } from "./ImportDialog";
 import { downloadPagedExport, type PagedExport } from "./export-download";
 import type { ImportKind } from "./import-plan";
 
@@ -23,6 +22,9 @@ function HubRow({ title, description, action }: { title: string; description: st
     </div>
   );
 }
+
+// Reading and mapping a file is its own code (WooCommerce, the checks): it loads when an import opens.
+const ImportDialog = lazy(() => import("./ImportDialog").then((module) => ({ default: module.ImportDialog })));
 
 /** Settings → Import and export: every import and export in one place. */
 export function ImportExportHub() {
@@ -99,7 +101,11 @@ export function ImportExportHub() {
         )}
       />
       {/* One dialog per kind, so a session never carries another kind's file or mode. */}
-      <ImportDialog key={importing ?? "closed"} kind={importing ?? "products"} open={importing !== null} onOpenChange={(open) => { if (!open) setImporting(null); }} />
+      {importing ? (
+        <Suspense fallback={null}>
+          <ImportDialog key={importing} kind={importing} open onOpenChange={(open) => { if (!open) setImporting(null); }} />
+        </Suspense>
+      ) : null}
       <ExportCustomersDialog open={customersOpen} onOpenChange={setCustomersOpen} filters={{}} selectedIds={[]} total={null} searchActive={false} />
     </>
   );

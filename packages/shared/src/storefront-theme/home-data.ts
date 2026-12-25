@@ -11,6 +11,7 @@ import type { PluginSettingValue } from "../plugins/settings-schema";
 import { PLUGIN_HOME_SECTIONS_MAX, parsePluginSurfaceKey } from "../plugins/storefront";
 import type { StorefrontHomeMode } from "./document";
 import type { StorefrontProductAppBlock } from "./apps";
+import { storefrontSectionMedia } from "./section-media";
 import { STOREFRONT_PAGE_SLIDE_PRODUCTS_LIMIT, storefrontVisibleSection, type StorefrontProductSource, type StorefrontSection } from "./sections";
 
 /** Most products one source feeds (a 6x6 grid). */
@@ -40,13 +41,10 @@ export const HOME_MAX_PICKED_PRODUCTS = STOREFRONT_PAGE_SLIDE_PRODUCTS_LIMIT;
 /** The key of the one list that holds the products sections name by id. */
 export const HOME_PICKED_PRODUCTS_KEY = "picked";
 
-/** Where a home list's products come from: a section's source, or the products sections name by id. */
-export type HomeProductSource = StorefrontProductSource | { kind: "products"; productIds: string[] };
-
 export interface HomeProductListRequest {
   /** `storefrontProductSourceKey(source)`, or `HOME_PICKED_PRODUCTS_KEY`. */
   key: string;
-  source: HomeProductSource;
+  source: StorefrontProductSource;
   limit: number;
 }
 
@@ -102,14 +100,15 @@ export function productComponentRequests(blocks: readonly StorefrontProductAppBl
   });
 }
 
-/** One key per source: `newest`, `on-sale`, `popular`, `collection:<id>`, `category:<id>`. */
+/** One key per source: `newest`, `on-sale`, `popular`, `collection:<id>`, `category:<id>`, `products:<id>,<id>` (hand-picked). */
 export function storefrontProductSourceKey(source: StorefrontProductSource): string {
   if (source.kind === "collection") return `collection:${source.collectionId}`;
   if (source.kind === "category") return `category:${source.categoryId}`;
+  if (source.kind === "products") return `products:${source.productIds.join(",")}`;
   return source.kind;
 }
 
-/** The source a `storefrontProductSourceKey` names (an app's `products` setting value); null for anything else. */
+/** The source an app's `products` setting value names, in the key's form; null for anything else (hand-picked products too: an app's setting has no picker for them). */
 export function parseStorefrontProductSourceKey(key: string): StorefrontProductSource | null {
   if (key === "newest" || key === "on-sale" || key === "popular") return { kind: key };
   const match = /^(collection|category):([A-Za-z0-9_-]{1,64})$/.exec(key);
@@ -146,30 +145,10 @@ export function homeSectionProductIds(section: StorefrontSection): string[] {
   return section.type === "hero" ? section.settings.slides.flatMap((slide) => slide.product ? [slide.product] : []) : [];
 }
 
-/** The images a section shows, by media id. */
+/** The files a section shows, by media id (side banners only beside the hero that draws them). */
 export function homeSectionMediaIds(section: StorefrontSection): string[] {
-  switch (section.type) {
-    case "hero":
-      return [
-        ...section.settings.slides.flatMap((slide) => slide.phoneImage ? [slide.image, slide.phoneImage] : [slide.image]),
-        ...(section.settings.layout === "contained-banners"
-          ? (section.settings.sideBanners ?? []).map((banner) => banner.mediaId)
-          : []),
-      ];
-    case "banner":
-    case "lookbook":
-    case "deal_block":
-    case "newsletter":
-      return section.settings.mediaId ? [section.settings.mediaId] : [];
-    case "editorial":
-      return section.settings.layout === "image-with-text" && section.settings.mediaId ? [section.settings.mediaId] : [];
-    case "shop_by":
-      return section.settings.cards.map((card) => card.mediaId);
-    case "banner_mosaic":
-      return section.settings.tiles.map((tile) => tile.mediaId);
-    default:
-      return [];
-  }
+  const unseen = section.type === "hero" && section.settings.layout !== "contained-banners" ? "settings.sideBanners." : null;
+  return storefrontSectionMedia(section).flatMap(({ path, mediaId }) => unseen && path.startsWith(unseen) ? [] : [mediaId]);
 }
 
 /**
@@ -210,9 +189,9 @@ export function homeSectionRequests(
       if (key && apps.length < PLUGIN_HOME_SECTIONS_MAX) {
         apps.push({ sectionId: section.id, pluginId: key.pluginId, type: key.type, values: section.settings.values, bindings: section.bindings });
       }
-      continue;
     }
     for (const list of homeSectionProductLists(section)) {
+      if (list.source.kind === "products" && list.source.productIds.length === 0) continue;
       const key = storefrontProductSourceKey(list.source);
       const limit = Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT);
       const existing = lists.get(key);

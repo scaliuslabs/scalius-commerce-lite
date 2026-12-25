@@ -20,6 +20,7 @@ import {
   SearchListingPreview,
 } from "~/components/admin/search-listing/SearchListingCard";
 import { useStorefrontUrl } from "~/hooks/use-storefront-url";
+import { useStoreIdentity } from "~/components/admin/layout/store-identity";
 import { apiData } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
 import { queryKeys } from "~/lib/query-keys";
@@ -258,6 +259,7 @@ function PreferencesCards() {
   const queryClient = useQueryClient();
   const { data } = useSuspenseQuery(seoSettingsQueryOptions());
   const { storefrontUrl } = useStorefrontUrl();
+  const { name: storeName } = useStoreIdentity();
   const origin = trimTrailingCharacter((storefrontUrl ?? ""), "/");
   const { draft, setDraft, entry } = useRecordDraft(data, {
     toDraft: (from): Preferences => ({
@@ -287,15 +289,17 @@ function PreferencesCards() {
     } as Record<string, string>)[path],
   });
   useSaveBar({ ...entry, label: t("preferencesTitle") });
+  // Without a title of its own the homepage is listed under the store's name, as the storefront titles it.
+  const shownTitle = draft.homepageTitle.trim() || storeName;
   const set = (updates: Partial<Preferences>) => setDraft((current) => ({ ...current, ...updates }));
 
   return (
     <>
       <SectionCard title={t("homepageListing")} description={t("homepageListingHelp")}>
-        {draft.homepageTitle ? (
+        {shownTitle ? (
           <SearchListingPreview
             url={origin || "/"}
-            title={draft.homepageTitle}
+            title={shownTitle}
             description={draft.homepageMetaDescription}
           />
         ) : null}
