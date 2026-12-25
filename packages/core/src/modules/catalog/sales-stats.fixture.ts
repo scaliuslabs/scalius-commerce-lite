@@ -3,7 +3,7 @@
 // Plain lines with accepted, rejected and cancelled returns; void orders; and
 // a store kit, sold as its items' lines with the kit on its anchor's `_bundle`
 // entry: one order of 3 kits whose anchor item is split over two lines, one
-// of 2 kits with one kit returned.
+// of 2 kits (two teas each) with one tea and one cup returned.
 
 /** A kit line's frozen `_bundle` entry, as checkout serialises it (`lineBundleProperty`). */
 function kitEntry(bundleId: string, anchor: boolean, units: number, perUnit: number): string {
@@ -42,13 +42,13 @@ export function salesStatsSeed(now: number): string {
             ('ret_done', 'ord_kept', 'completed', 'Too small', 'admin'),
             ('ret_refused', 'ord_kept', 'rejected', 'Changed mind', 'admin'),
             ('ret_withdrawn', 'ord_kept', 'cancelled', 'Kept it after all', 'admin'),
-            ('ret_kit', 'ord_kit_back', 'approved', 'One set broke', 'admin');
+            ('ret_kit', 'ord_kit_back', 'approved', 'A tea and a cup broke', 'admin');
         INSERT INTO order_return_lines (id, return_id, order_id, order_item_id, inventory_tracked, requested_quantity, approved_quantity) VALUES
             ('rl_kept', 'ret_done', 'ord_kept', 'line_kept', 0, 1, 1),
             ('rl_back', 'ret_done', 'ord_kept', 'line_back', 0, 2, 2),
             ('rl_refused', 'ret_refused', 'ord_kept', 'line_kept', 0, 2, 2),
             ('rl_withdrawn', 'ret_withdrawn', 'ord_kept', 'line_kept', 0, 1, 1),
-            ('rl_kit_tea', 'ret_kit', 'ord_kit_back', 'line_tea_back', 0, 2, 2),
+            ('rl_kit_tea', 'ret_kit', 'ord_kit_back', 'line_tea_back', 0, 1, 1),
             ('rl_kit_cup', 'ret_kit', 'ord_kit_back', 'line_cup_back', 0, 1, 1);
     `;
 }
@@ -57,12 +57,12 @@ export function salesStatsSeed(now: number): string {
  * What the refresh stores. prod_kept: 4 sold, 1 accepted back (the rejected
  * and the withdrawn return count as sold). prod_back: returned in full. The
  * void orders: nothing. prod_kit: 3 kits (the split anchor counts them once)
- * plus 2 kits less the 1 returned. Its items keep their own units: tea 6 + 4
- * less 2 returned, cups 3 + 2 less 1.
+ * plus the 1 whole kit left of 2: three teas are one kit and a half, and a half
+ * is no kit. Its items keep their own units: tea 6 + 4 less 1 returned, cups 3 + 2 less 1.
  */
 export const SALES_STATS_EXPECTED = [
     { product_id: "prod_cup", sold_30d: 4 },
     { product_id: "prod_kept", sold_30d: 3 },
     { product_id: "prod_kit", sold_30d: 4 },
-    { product_id: "prod_tea", sold_30d: 8 },
+    { product_id: "prod_tea", sold_30d: 9 },
 ];

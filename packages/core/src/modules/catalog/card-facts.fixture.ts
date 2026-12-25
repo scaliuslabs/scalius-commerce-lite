@@ -40,8 +40,8 @@ export function seedCardFactsCatalogue(s: DatabaseSync, seed: number, size: numb
     }
     // The fixture's option products: shade is a colour axis by name, or by its standard mapping; some values carry their own swatch.
     s.exec(`
-        UPDATE product_option_definitions SET standard_mapping = CASE WHEN substr(product_id, -1) IN ('0', '3') THEN 'color' ELSE standard_mapping END WHERE normalized_name = 'shade';
-        UPDATE product_option_definitions SET normalized_name = 'colour', name = 'Colour' WHERE normalized_name = 'shade' AND substr(product_id, -1) IN ('1', '4', '7');
-        UPDATE product_option_values SET swatch_color = '#00aa11' WHERE normalized_value = 'chalk' AND substr(option_definition_id, -1) IN ('2', '5');
+        UPDATE product_option_definitions SET standard_mapping = CASE WHEN (product_id LIKE '%0' OR product_id LIKE '%3') THEN 'color' ELSE standard_mapping END WHERE normalized_name = 'shade';
+        UPDATE product_option_definitions SET normalized_name = 'colour', name = 'Colour' WHERE normalized_name = 'shade' AND (product_id LIKE '%1' OR product_id LIKE '%4' OR product_id LIKE '%7');
+        UPDATE product_option_values SET swatch_color = '#00aa11' WHERE normalized_value = 'chalk' AND (option_definition_id LIKE '%2' OR option_definition_id LIKE '%5');
     `);
 }

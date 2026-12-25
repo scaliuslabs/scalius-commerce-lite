@@ -102,11 +102,12 @@ export function voucherCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCo
     const shop = await shopWithVoucher();
     const buyer = await shop.browse(RINA, CODE);
     await shop.run("UPDATE promotions SET revision = revision + 1");
-    // Priced again under the rules it has now, the order goes; a use of the rules before is refused by the database
-    // (PostgreSQL asks this guard after the one of the amounts).
+    // Priced again under the rules it has now, the order goes; once they change again, a use priced under them is
+    // refused by the database, though it is right in all else.
     expect(await buyer.pay("cod")).toMatchObject({ status: 201 });
-    await expect((async () => shop.run(`INSERT INTO promotion_redemptions (id, promotion_id, order_id, customer_id, promotion_revision, promotion_code, currency_code, discount_amount_minor)
-      SELECT 'red_1', id, 'no_order', 'no_customer', revision - 1, '${CODE}', 'BDT', 1 FROM promotions`))()).rejects.toThrow(/PROMOTION_REDEMPTION_(NOT_ELIGIBLE|ALLOCATION_MISMATCH)/);
+    await shop.run("UPDATE promotions SET revision = revision + 1");
+    const used = "promotion_id, order_id, customer_id, promotion_revision, promotion_code, currency_code, discount_amount_minor";
+    await expect((async () => shop.run(`INSERT INTO promotion_redemptions (id, ${used}) SELECT 'red_1', ${used} FROM promotion_redemptions`))()).rejects.toThrow(/PROMOTION_REDEMPTION_NOT_ELIGIBLE/);
     const columns = "order_id, order_item_id, promotion_id, effect_id, evaluator_version, method, promotion_name, promotion_code, effect_kind, target, currency_code, base_amount_minor, quantity";
     await expect((async () => shop.run(`INSERT INTO order_discount_allocations (id, promotion_revision, discount_amount_minor, ${columns})
       SELECT 'alloc_1', promotion_revision - 1, 1, ${columns} FROM order_discount_allocations`))()).rejects.toThrow(/ORDER_DISCOUNT_ALLOCATION_REFERENCE_MISMATCH/);
