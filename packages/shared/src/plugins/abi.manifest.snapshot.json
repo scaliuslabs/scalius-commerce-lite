@@ -12860,6 +12860,19 @@
         "buyerPages": {
          "type": "boolean",
          "const": true
+        },
+        "draws": {
+         "maxItems": 4,
+         "type": "array",
+         "items": {
+          "type": "string",
+          "enum": [
+           "heading",
+           "eyebrow",
+           "text",
+           "cta"
+          ]
+         }
         }
        },
        "required": [

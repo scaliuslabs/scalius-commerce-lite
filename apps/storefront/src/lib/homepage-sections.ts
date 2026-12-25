@@ -8,7 +8,7 @@
  * read, and nothing when the app drew nothing.
  */
 import { productCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import { HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, storefrontCategoryTilesMinimum, storefrontProductSourceKey, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, storefrontCategoryTilesMinimum, storefrontProductSourceKey, storefrontSectionHeaded, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { storefrontCanonicalJson } from "@scalius/shared/storefront-theme/fingerprint";
 import type { CollectionWithProducts, Product } from "@/lib/api";
 import type {
@@ -369,7 +369,8 @@ export function homepageMosaicTiles(section: StorefrontSectionOf<"banner_mosaic"
 }
 
 /** Whether a section has anything to show on this store (sections without data render nothing). */
-export function homepageSectionRenders(section: StorefrontSection, content: HomepageContent): boolean {
+export function homepageSectionRenders(saved: StorefrontSection, content: HomepageContent): boolean {
+  const section = storefrontSectionHeaded(saved);
   if (section.hidden) return false;
   // An app section has no platform renderer: it shows what its app drew.
   if (section.type === "app") return homepageAppSurface(section, content) !== null;

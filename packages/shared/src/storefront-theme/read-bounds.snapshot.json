@@ -795,6 +795,30 @@
   "kind": "max",
   "value": 160
  },
+ "section|banner_mosaic.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|banner_mosaic.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|banner_mosaic.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|banner_mosaic.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
+ "section|banner_mosaic.settings.heading max_length": {
+  "kind": "max",
+  "value": 120
+ },
+ "section|banner_mosaic.settings.text max_length": {
+  "kind": "max",
+  "value": 400
+ },
  "section|banner_mosaic.settings.tiles max_length": {
   "kind": "max",
   "value": 5
@@ -875,6 +899,10 @@
   "kind": "min",
   "value": 1
  },
+ "section|banner.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|banner.settings.heading max_length": {
   "kind": "max",
   "value": 120
@@ -889,7 +917,7 @@
  },
  "section|banner.settings.text max_length": {
   "kind": "max",
-  "value": 300
+  "value": 400
  },
  "section|banner.skin.bindings{key} max_length": {
   "kind": "max",
@@ -934,6 +962,26 @@
  "section|brand_wall.bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "section|brand_wall.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|brand_wall.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|brand_wall.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|brand_wall.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
+ "section|brand_wall.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|brand_wall.settings.title max_length": {
   "kind": "max",
@@ -994,6 +1042,26 @@
  "section|category_tiles.settings.categoryIds[] min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|category_tiles.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|category_tiles.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|category_tiles.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|category_tiles.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
+ "section|category_tiles.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|category_tiles.settings.title max_length": {
   "kind": "max",
@@ -1103,6 +1171,22 @@
   "kind": "max",
   "value": 160
  },
+ "section|deal_block.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|deal_block.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|deal_block.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|deal_block.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|deal_block.settings.mediaId max_length": {
   "kind": "max",
   "value": 64
@@ -1146,6 +1230,10 @@
  "section|deal_block.settings.source|products.productIds[] min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|deal_block.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|deal_block.settings.title max_length": {
   "kind": "max",
@@ -1199,6 +1287,22 @@
   "kind": "max",
   "value": 2000
  },
+ "section|editorial.settings|image-with-text.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|editorial.settings|image-with-text.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|editorial.settings|image-with-text.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|editorial.settings|image-with-text.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|editorial.settings|image-with-text.heading max_length": {
   "kind": "max",
   "value": 120
@@ -1227,6 +1331,22 @@
   "kind": "max",
   "value": 80
  },
+ "section|editorial.settings|multicolumn.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|editorial.settings|multicolumn.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|editorial.settings|multicolumn.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|editorial.settings|multicolumn.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|editorial.settings|multicolumn.heading max_length": {
   "kind": "max",
   "value": 120
@@ -1234,6 +1354,22 @@
  "section|editorial.settings|rich-text.body max_length": {
   "kind": "max",
   "value": 2000
+ },
+ "section|editorial.settings|rich-text.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|editorial.settings|rich-text.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|editorial.settings|rich-text.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|editorial.settings|rich-text.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
  },
  "section|editorial.settings|rich-text.heading max_length": {
   "kind": "max",
@@ -1351,6 +1487,22 @@
   "kind": "max",
   "value": 160
  },
+ "section|faq.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|faq.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|faq.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|faq.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|faq.settings.heading max_length": {
   "kind": "max",
   "value": 120
@@ -1378,6 +1530,10 @@
  "section|faq.settings.items[].question min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|faq.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|faq.skin.bindings{key} max_length": {
   "kind": "max",
@@ -1463,6 +1619,10 @@
   "kind": "max",
   "value": 40
  },
+ "section|hero.settings.slides[].eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|hero.settings.slides[].focalPoint.x greater_than": {
   "kind": "min",
   "value": 0
@@ -1529,7 +1689,7 @@
  },
  "section|hero.settings.slides[].text max_length": {
   "kind": "max",
-  "value": 160
+  "value": 240
  },
  "section|hero.skin.bindings{key} max_length": {
   "kind": "max",
@@ -1575,6 +1735,22 @@
   "kind": "max",
   "value": 160
  },
+ "section|lookbook.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|lookbook.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|lookbook.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|lookbook.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|lookbook.settings.mediaId max_length": {
   "kind": "max",
   "value": 64
@@ -1610,6 +1786,10 @@
  "section|lookbook.settings.source|products.productIds[] min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|lookbook.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|lookbook.settings.title max_length": {
   "kind": "max",
@@ -1663,6 +1843,10 @@
   "kind": "max",
   "value": 40
  },
+ "section|newsletter.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|newsletter.settings.heading max_length": {
   "kind": "max",
   "value": 120
@@ -1677,7 +1861,7 @@
  },
  "section|newsletter.settings.text max_length": {
   "kind": "max",
-  "value": 300
+  "value": 400
  },
  "section|newsletter.skin.bindings{key} max_length": {
   "kind": "max",
@@ -1723,6 +1907,22 @@
   "kind": "max",
   "value": 160
  },
+ "section|objects.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|objects.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|objects.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|objects.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|objects.settings.heading max_length": {
   "kind": "max",
   "value": 120
@@ -1734,6 +1934,10 @@
  "section|objects.settings.limit less_than": {
   "kind": "max",
   "value": 24
+ },
+ "section|objects.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|objects.settings.typeId max_length": {
   "kind": "max",
@@ -1791,6 +1995,22 @@
   "kind": "max",
   "value": 6
  },
+ "section|product_grid.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|product_grid.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|product_grid.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|product_grid.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|product_grid.settings.rows greater_than": {
   "kind": "min",
   "value": 1
@@ -1826,6 +2046,10 @@
  "section|product_grid.settings.source|products.productIds[] min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|product_grid.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|product_grid.settings.title max_length": {
   "kind": "max",
@@ -1875,6 +2099,22 @@
   "kind": "max",
   "value": 160
  },
+ "section|product_rail.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|product_rail.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|product_rail.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|product_rail.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|product_rail.settings.limit greater_than": {
   "kind": "min",
   "value": 4
@@ -1910,6 +2150,10 @@
  "section|product_rail.settings.source|products.productIds[] min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|product_rail.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|product_rail.settings.title max_length": {
   "kind": "max",
@@ -1958,6 +2202,22 @@
  "section|product_tabs.bindings{key} max_length": {
   "kind": "max",
   "value": 160
+ },
+ "section|product_tabs.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|product_tabs.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|product_tabs.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|product_tabs.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
  },
  "section|product_tabs.settings.limit greater_than": {
   "kind": "min",
@@ -2010,6 +2270,10 @@
  "section|product_tabs.settings.tabs[].source|products.productIds[] min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|product_tabs.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|product_tabs.settings.title max_length": {
   "kind": "max",
@@ -2111,6 +2375,22 @@
   "kind": "max",
   "value": 8000
  },
+ "section|seo_text.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|seo_text.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|seo_text.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|seo_text.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|seo_text.settings.heading max_length": {
   "kind": "max",
   "value": 120
@@ -2191,6 +2471,26 @@
   "kind": "min",
   "value": 1
  },
+ "section|shop_by.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|shop_by.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|shop_by.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|shop_by.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
+ "section|shop_by.settings.text max_length": {
+  "kind": "max",
+  "value": 400
+ },
  "section|shop_by.settings.title max_length": {
   "kind": "max",
   "value": 80
@@ -2239,6 +2539,10 @@
   "kind": "max",
   "value": 160
  },
+ "section|specifications.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|specifications.settings.heading max_length": {
   "kind": "max",
   "value": 120
@@ -2262,6 +2566,10 @@
  "section|specifications.settings.rows[].value max_length": {
   "kind": "max",
   "value": 1000
+ },
+ "section|specifications.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|specifications.skin.bindings{key} max_length": {
   "kind": "max",
@@ -2307,6 +2615,14 @@
   "kind": "max",
   "value": 160
  },
+ "section|usp_strip.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
+ "section|usp_strip.settings.heading max_length": {
+  "kind": "max",
+  "value": 120
+ },
  "section|usp_strip.settings.source|custom.items max_length": {
   "kind": "max",
   "value": 4
@@ -2330,6 +2646,10 @@
  "section|usp_strip.settings.source|custom.items[].title min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|usp_strip.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|usp_strip.skin.bindings{key} max_length": {
   "kind": "max",
@@ -2399,6 +2719,18 @@
   "kind": "min",
   "value": 1
  },
+ "section|utility_cards.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
+ "section|utility_cards.settings.heading max_length": {
+  "kind": "max",
+  "value": 120
+ },
+ "section|utility_cards.settings.text max_length": {
+  "kind": "max",
+  "value": 400
+ },
  "section|utility_cards.skin.bindings{key} max_length": {
   "kind": "max",
   "value": 160
@@ -2443,6 +2775,22 @@
   "kind": "max",
   "value": 160
  },
+ "section|video.settings.cta.href max_length": {
+  "kind": "max",
+  "value": 300
+ },
+ "section|video.settings.cta.label max_length": {
+  "kind": "max",
+  "value": 40
+ },
+ "section|video.settings.cta.label min_length": {
+  "kind": "min",
+  "value": 1
+ },
+ "section|video.settings.eyebrow max_length": {
+  "kind": "max",
+  "value": 60
+ },
  "section|video.settings.mediaId max_length": {
   "kind": "max",
   "value": 64
@@ -2450,6 +2798,10 @@
  "section|video.settings.mediaId min_length": {
   "kind": "min",
   "value": 1
+ },
+ "section|video.settings.text max_length": {
+  "kind": "max",
+  "value": 400
  },
  "section|video.settings.title max_length": {
   "kind": "max",

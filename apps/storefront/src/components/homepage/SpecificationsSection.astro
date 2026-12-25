@@ -1,6 +1,7 @@
 ---
 import type { StorefrontSectionSkinData, StorefrontSpecificationsSkinSettings } from "@scalius/shared/plugins/storefront-protocol";
 import Container from "@/components/ui/Container.astro";
+import SectionWords from "./SectionWords.astro";
 import ObjectFieldValue from "./ObjectFieldValue.astro";
 
 interface Props {
@@ -16,7 +17,7 @@ const headingId = `home-${sectionId}-title`;
 
 {(fields.length > 0 || rows.length > 0) && <section class="home-section w-full" aria-labelledby={heading ? headingId : undefined}>
   <Container width="text">
-    {heading && <h2 id={headingId} class="section-heading mb-3 text-foreground md:mb-5">{heading}</h2>}
+    <SectionWords settings={data.settings}>{heading && <h2 id={headingId} class="section-heading mb-3 text-foreground md:mb-5">{heading}</h2>}</SectionWords>
     <dl class="divide-y divide-border rounded-xl border border-border bg-card px-4 md:px-5">
       {fields.length > 0 ? fields.map((view) => <div class="grid grid-cols-2 gap-4 py-3 text-sm [overflow-wrap:anywhere]">
         <dt class="font-medium text-foreground">{view.name}</dt>

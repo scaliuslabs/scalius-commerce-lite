@@ -29,7 +29,7 @@ const rail = section.settings.style === "rail";
 
 <section class="home-section w-full" aria-labelledby={headingId} data-brand-wall>
   <Container>
-    <SectionHeader id={headingId} title={title} />
+    <SectionHeader id={headingId} title={title} words={section.settings} />
     <ul
       data-h-rail={rail ? "" : undefined}
       class:list={[

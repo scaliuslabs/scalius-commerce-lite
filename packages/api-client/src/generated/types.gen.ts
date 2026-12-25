@@ -933,7 +933,7 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         layout: 'full-bleed' | 'contained-banners' | 'split' | 'full-screen' | 'wide-editorial';
@@ -949,6 +949,10 @@ export type StorefrontSectionList = Array<{
                 y: number;
             };
             alt: string;
+            /**
+             * A few small words above the heading; alone they are the heading.
+             */
+            eyebrow?: string;
             heading?: string;
             text?: string;
             buttonLabel?: string;
@@ -986,9 +990,12 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
+        heading?: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
         style: 'icons' | 'ticker';
         source: {
             kind: 'delivery-facts';
@@ -1010,11 +1017,14 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         style: 'photo' | 'photo-grid' | 'round' | 'round-small' | 'round-row' | 'icons' | 'quad' | 'square';
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         categoryIds: Array<string>;
     };
     bindings?: StorefrontSettingBindings;
@@ -1025,7 +1035,7 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         carousel: 'large' | 'compact';
@@ -1040,10 +1050,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         source: StorefrontProductSource;
         limit: number;
     };
@@ -1055,10 +1068,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         source: StorefrontProductSource;
         columns: number;
         rows: number;
@@ -1071,10 +1087,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         source: StorefrontProductSource;
         promotionId?: string | null;
         mediaId?: string | null;
@@ -1087,10 +1106,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         tabs: Array<{
             label: string;
             source: StorefrontProductSource;
@@ -1107,10 +1129,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         cards: Array<{
             mediaId: string;
             title: string;
@@ -1128,9 +1153,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
+        heading?: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         tiles: Array<{
             mediaId: string;
             alt: string;
@@ -1147,10 +1176,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         mediaId: string | null;
         source: StorefrontProductSource;
         photo: 'tall' | 'square';
@@ -1163,17 +1195,15 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         layout: 'full' | 'two-up' | 'four-up';
+        eyebrow?: StorefrontSectionEyebrow;
         heading: string;
-        text: string;
+        text: StorefrontSectionText;
         mediaId: string | null;
-        cta: {
-            label: string;
-            href: string;
-        } | null;
+        cta: StorefrontSectionCta;
         look?: {
             placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
             words?: 'dark';
@@ -1190,10 +1220,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         style: 'grid' | 'rail';
     };
     bindings?: StorefrontSettingBindings;
@@ -1204,21 +1237,27 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         layout: 'rich-text';
         heading: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        cta?: StorefrontSectionCta;
         body: string;
     } | {
         layout: 'image-with-text';
         heading: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        cta?: StorefrontSectionCta;
         body: string;
         mediaId: string | null;
         imageSide: 'start' | 'end';
     } | {
         layout: 'multicolumn';
         heading: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        cta?: StorefrontSectionCta;
         columns: Array<{
             title: string;
             text: string;
@@ -1242,10 +1281,12 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         heading: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
         objectField?: string;
         rows: Array<{
             label: string;
@@ -1262,10 +1303,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         heading: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         items: Array<{
             question: string;
             answer: string;
@@ -1281,9 +1325,12 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
+        heading?: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
         cards: Array<{
             title: string;
             text: string;
@@ -1300,7 +1347,7 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
@@ -1314,10 +1361,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         video: string;
         mediaId: string | null;
     };
@@ -1329,10 +1379,12 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         heading: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        cta?: StorefrontSectionCta;
         body: string;
     };
     bindings?: StorefrontSettingBindings;
@@ -1343,7 +1395,7 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         title: string;
@@ -1356,10 +1408,13 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         heading: string;
+        eyebrow?: StorefrontSectionEyebrow;
+        text?: StorefrontSectionText;
+        cta?: StorefrontSectionCta;
         typeId: string;
         layout: 'list' | 'grid' | 'accordion';
         limit: number;
@@ -1372,11 +1427,12 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
+        eyebrow?: StorefrontSectionEyebrow;
         heading: string;
-        text: string;
+        text: StorefrontSectionText;
         mediaId?: string | null;
         email?: 'optional' | 'required' | 'hidden';
         whatsapp?: boolean;
@@ -1390,7 +1446,7 @@ export type StorefrontSectionList = Array<{
     version: 1;
     hidden?: boolean;
     aiDraft?: true;
-    keptFrom?: string | string;
+    keptFrom?: StorefrontSectionKeptFrom;
     style?: StorefrontSectionStyle;
     settings: {
         app: string;
@@ -1398,6 +1454,8 @@ export type StorefrontSectionList = Array<{
     };
     bindings?: StorefrontSettingBindings;
 }>;
+
+export type StorefrontSectionKeptFrom = string | string;
 
 export type StorefrontSectionStyle = {
     scheme?: 'soft' | 'accent' | 'brand' | 'dark';
@@ -1408,6 +1466,24 @@ export type StorefrontSectionStyle = {
     spaceBelow?: 'none' | 'small' | 'medium' | 'large' | 'extra';
     hideOn?: 'phone' | 'computer';
 };
+
+/**
+ * A few small words above the heading; alone they are the heading.
+ */
+export type StorefrontSectionEyebrow = string;
+
+/**
+ * One or two sentences under the heading.
+ */
+export type StorefrontSectionText = string;
+
+/**
+ * The section's one link: absent, the store's own if it has one (Shop all); null, none.
+ */
+export type StorefrontSectionCta = {
+    label: string;
+    href: string;
+} | null;
 
 export type StorefrontProductSource = {
     kind: 'newest';
@@ -8395,6 +8471,7 @@ export type ThemeAppSurfaces = {
         name: string;
         description: string | null;
         settings: Array<AppSettingField>;
+        draws: Array<'heading' | 'eyebrow' | 'text' | 'cta'>;
     }>;
     templates: Array<{
         key: string;
@@ -13568,7 +13645,6 @@ export type GetApiV1StorefrontLayoutResponses = {
                 onlinePaymentRequiredText: string;
                 giftCardPaysText: string;
                 deliveryUnavailableText: string;
-                deliveryCountryUnavailableText: string;
                 customizationNeededText: string;
                 customizationInvalidText: string;
                 updateCartItemText: string;
@@ -68807,18 +68883,6 @@ export type GetApiV1AdminSettingsCheckoutReadinessResponses = {
             hasActiveDeliveryHierarchy: boolean;
             customerSignInRequired: boolean;
             hasUsableCustomerSignIn: boolean;
-            /**
-             * Countries the markets sell to that no delivery charge serves; a draft market's too, to set before it goes live.
-             */
-            undeliveredCountries: Array<{
-                countryCode: string;
-                marketId: string;
-                market: string;
-                /**
-                 * The market is active: buyers there cannot order what is delivered.
-                 */
-                live: boolean;
-            }>;
         };
     };
 };
@@ -71850,10 +71914,6 @@ export type GetApiV1AdminSettingsDeliveryProvidersData = {
     query?: {
         page?: number;
         limit?: number;
-        /**
-         * Add `statusWords`
-         */
-        words?: 'true';
     };
     url: '/api/v1/admin/settings/delivery-providers';
 };
@@ -71903,9 +71963,6 @@ export type GetApiV1AdminSettingsDeliveryProvidersResponses = {
                 canFindShipment: boolean;
                 canCancelShipment: boolean;
                 isActive: boolean;
-                statusWords?: {
-                    [key: string]: string;
-                };
                 countries: 'any' | Array<string>;
                 readiness?: {
                     status: 'ready' | 'incomplete' | 'error';
@@ -72014,9 +72071,6 @@ export type PostApiV1AdminSettingsDeliveryProvidersResponses = {
             canFindShipment: boolean;
             canCancelShipment: boolean;
             isActive: boolean;
-            statusWords?: {
-                [key: string]: string;
-            };
             countries: 'any' | Array<string>;
             readiness?: {
                 status: 'ready' | 'incomplete' | 'error';
@@ -72120,9 +72174,6 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             canFindShipment: boolean;
             canCancelShipment: boolean;
             isActive: boolean;
-            statusWords?: {
-                [key: string]: string;
-            };
             countries: 'any' | Array<string>;
             readiness?: {
                 status: 'ready' | 'incomplete' | 'error';
@@ -72162,9 +72213,6 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             canFindShipment: boolean;
             canCancelShipment: boolean;
             isActive: boolean;
-            statusWords?: {
-                [key: string]: string;
-            };
             countries: 'any' | Array<string>;
             readiness?: {
                 status: 'ready' | 'incomplete' | 'error';
@@ -72299,9 +72347,6 @@ export type GetApiV1AdminSettingsDeliveryProvidersByIdResponses = {
             canFindShipment: boolean;
             canCancelShipment: boolean;
             isActive: boolean;
-            statusWords?: {
-                [key: string]: string;
-            };
             countries: 'any' | Array<string>;
             readiness?: {
                 status: 'ready' | 'incomplete' | 'error';
@@ -78182,7 +78227,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 refundDue: number;
                 /**
-                 * All to give back; in lists, on view=money_to_return only.
+                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
                  */
                 moneyToReturn?: number;
                 refundedAmount: number;
@@ -78741,7 +78786,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 refundDue: number;
                 /**
-                 * All to give back; in lists, on view=money_to_return only.
+                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
                  */
                 moneyToReturn?: number;
                 refundedAmount: number;
@@ -79737,10 +79782,6 @@ export type PostApiV1AdminOrdersBulkShipResponses = {
                     status: string;
                     [key: string]: unknown;
                 };
-                /**
-                 * Why the order was refused; `error` says it in English.
-                 */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
                 [key: string]: unknown;
             }>;
@@ -79864,10 +79905,6 @@ export type PostApiV1AdminOrdersBulkConfirmResponses = {
                  */
                 orderNumber?: number | null;
                 success: boolean;
-                /**
-                 * Why the order was refused; `error` says it in English.
-                 */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
             }>;
             /**
@@ -79992,10 +80029,6 @@ export type PostApiV1AdminOrdersBulkFulfillResponses = {
                  */
                 orderNumber?: number | null;
                 success: boolean;
-                /**
-                 * Why the order was refused; `error` says it in English.
-                 */
-                code?: 'refund_in_progress' | 'courier_check' | 'payment_in_progress' | 'on_hold' | 'order_changed' | 'order_gone' | 'order_closed' | 'not_new' | 'not_confirmed' | 'already_sent' | 'nothing_to_ship' | 'money_due' | 'stock_short' | 'courier_not_ready' | 'courier_options' | 'courier_country' | 'courier_places' | 'courier_refused' | 'courier_busy' | 'courier_no_answer' | 'booking_to_finish' | 'failed';
                 error?: string;
             }>;
             /**
@@ -80555,7 +80588,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             refundDue: number;
             /**
-             * All to give back; in lists, on view=money_to_return only.
+             * What is to go back to the buyer, for whatever reason (view=money_to_return only).
              */
             moneyToReturn?: number;
             refundedAmount: number;
@@ -80582,15 +80615,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             returnDeliveryShare?: number;
             /**
-             * Of `moneyToReturn`: paid beyond the total.
+             * To give back beside `refundDue`: held beyond the total.
              */
             overpaid?: number;
             /**
-             * Of it, a failed refund.
-             */
-            failedRefund?: number;
-            /**
-             * Worth of items back unpaid for.
+             * Worth of items back unpaid for: `balanceDue` is that much less.
              */
             returnedNotCharged?: number;
             editReadiness: {

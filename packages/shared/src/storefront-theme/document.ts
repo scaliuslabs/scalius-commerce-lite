@@ -30,7 +30,7 @@ import {
 import { storefrontAppValuesSchema, storefrontSkinRefSchemaOf, storefrontThemeAppsSchemaOf } from "./apps";
 import { storefrontThemeBrandSchema } from "./brand";
 import { storefrontSectionStyleSchema } from "./section-style";
-import { storefrontProductSourceSchema, storefrontSectionListSchemaOf } from "./sections";
+import { storefrontProductSourceSchema, storefrontSectionCtaSchema, storefrontSectionEyebrowSchema, storefrontSectionKeptFromSchema, storefrontSectionListSchemaOf, storefrontSectionTextSchema } from "./sections";
 import { storefrontSettingBindingsSchema } from "./bindings";
 import { storefrontLandingPageSchemaOf, storefrontLandingPagesSchemaOf, storefrontPageTemplateSchemaOf, storefrontPageTemplatesSchemaOf } from "./pages";
 import {
@@ -160,7 +160,11 @@ export function buildStorefrontThemeDocumentSchemas(name: StorefrontSchemaNamer 
   const appValues = name("StorefrontAppSettingValues", storefrontAppValuesSchema);
   const skin = name("StorefrontSkinRef", storefrontSkinRefSchemaOf(appValues, bindings));
   const style = name("StorefrontSectionStyle", storefrontSectionStyleSchema);
-  const sections = name("StorefrontSectionList", storefrontSectionListSchemaOf({ skin, bindings, productSource, appValues, style }));
+  const eyebrow = name("StorefrontSectionEyebrow", storefrontSectionEyebrowSchema);
+  const text = name("StorefrontSectionText", storefrontSectionTextSchema);
+  const cta = name("StorefrontSectionCta", storefrontSectionCtaSchema);
+  const keptFrom = name("StorefrontSectionKeptFrom", storefrontSectionKeptFromSchema);
+  const sections = name("StorefrontSectionList", storefrontSectionListSchemaOf({ skin, bindings, productSource, appValues, keptFrom, eyebrow, text, cta, style }));
   const landingPage = name("StorefrontLandingPage", storefrontLandingPageSchemaOf(sections));
   const pageTemplate = name("StorefrontPageTemplate", storefrontPageTemplateSchemaOf(sections));
   const tokens = storefrontThemeTokensSchemaOf(name("StorefrontThemeColors", storefrontThemeColorsSchema));

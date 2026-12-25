@@ -10,6 +10,7 @@ export { storefrontReleasePartNotes } from "@scalius/shared/plugins/release-part
 export { storefrontTemplateCardFieldNotes } from "@scalius/shared/plugins/storefront-template-fields";
 // The store's own template check (install, library, apply): each template applied and run through the save checker.
 export { storefrontAppThemeProblems } from "@scalius/shared/storefront-theme/app-templates";
+export { STOREFRONT_SECTION_WORDS } from "@scalius/shared/storefront-theme/sections";
 export { storefrontTemplateReleaseNotes } from "@scalius/shared/storefront-theme/template-update";
 export { storefrontTemplateIconFileProblems } from "@scalius/shared/plugins/storefront-files";
 export { buyerChromeSheetBytesProblem, checkedBuyerChromeSheet } from "@scalius/shared/plugins/buyer-chrome-css";
