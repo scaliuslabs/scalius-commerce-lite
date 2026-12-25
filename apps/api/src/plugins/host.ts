@@ -44,6 +44,7 @@ import {
 } from "@scalius/shared/plugins";
 import {
   ProviderError,
+  SEND_ANSWER_RULE,
   declaredProviderOperations,
   providerOperationSchemas,
   type ProviderErrorCategory,
