@@ -7,7 +7,8 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 // `provider` is a built-in gateway id or an app provider's
 // `<plugin id>:<provider id>`; both go through the same port.
 
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
@@ -80,6 +81,13 @@ const hostedSessionSchema = z.object({
 });
 
 const createSessionRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    risk: "financial",
+    openWorld: true,
+    sensitive: true,
+    reason: "Requires raw receipt proof and returns a card client secret or hosted gateway session; use the secure storefront payment continuation.",
+  },
   method: "post",
   path: "/{provider}/session",
   tags: ["Payments"],
@@ -131,6 +139,13 @@ const reconcileResultSchema = z.object({
 });
 
 const reconcileRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    risk: "financial",
+    openWorld: true,
+    idempotency: "supported",
+    reason: "Provider reconciliation requires raw receipt proof; storefront.payment.status owns context-authorized safe reconciliation.",
+  },
   method: "post",
   path: "/{provider}/reconcile",
   tags: ["Payments"],

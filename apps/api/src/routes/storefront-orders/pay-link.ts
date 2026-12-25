@@ -7,7 +7,8 @@
 // only what they need: first name, items, amounts, and the address and phone
 // masked. Storefront server only; the token travels in the body, never in a
 // URL, and is never logged.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { eq } from "drizzle-orm";
 import { media, orderItems, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
@@ -55,6 +56,12 @@ const payOrderSchema = z.object({
 
 app.use("/payment-view", authMiddleware);
 app.openapi(createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    reason: "Service-authenticated storefront proxy for the payment page; it takes a raw payment-link or receipt token.",
+  },
   method: "post",
   path: "/payment-view",
   tags: ["Orders"],

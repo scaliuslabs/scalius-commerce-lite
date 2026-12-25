@@ -35,7 +35,6 @@ export const agentPrincipalMiddleware: MiddlewareHandler = async (c, next) => {
       throw new ForbiddenError("A browser storefront context cannot be combined with agent credentials");
     }
     if (browserToken) c.set("storefrontContextToken", browserToken);
-    c.header("Cache-Control", "private, no-store");
     await next();
     return;
   }
@@ -107,7 +106,6 @@ export const agentPrincipalMiddleware: MiddlewareHandler = async (c, next) => {
   }
 
   c.set("agentPrincipal", principal);
-  c.header("Cache-Control", "private, no-store");
   if (dispatchPrincipal) {
     await next();
   } else {

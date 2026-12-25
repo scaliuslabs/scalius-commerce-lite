@@ -1,11 +1,11 @@
 // Admin OpenAPI routes for Analytics: the overview, the report catalog, one
 // report page, and a report's export (CSV, or a printable HTML document).
 //
-// The whole family needs `dashboard.analytics` (route-permissions/dashboard.ts).
 // Reports that name customers also need `customers.view`, checked here at the
 // boundary. Money leaves as decimal major units of the store currency,
 // converted once from the integer minor units the service computes in.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import {
@@ -35,7 +35,7 @@ import {
 } from "@scalius/shared/analytics-reports";
 import { fromMinor } from "@scalius/shared/money";
 import { ok } from "../../utils/api-response";
-import { errorResponses, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { REPORT_CSV_MAX_BYTES } from "@scalius/core/modules/analytics";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
@@ -314,6 +314,9 @@ function definitionView(report: AnalyticsReportDefinition) {
 
 const overviewRoute = createRoute({
   operationId: "dashboard.reports.overview",
+  permission: PERMISSIONS.DASHBOARD_ANALYTICS,
+  agent: { limits: { request: 16_384 } },
+  when: "Use when asked how sales went over a period vs another: net sales, orders, AOV, returns, COD share.",
   method: "get",
   path: "/overview",
   tags: ["Admin - Analytics"],
@@ -327,10 +330,7 @@ const overviewRoute = createRoute({
       }),
     }),
   },
-  responses: {
-    200: { description: "Analytics overview", content: { "application/json": { schema: successEnvelope(overviewSchema) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Analytics overview", successEnvelope(overviewSchema)), ...errorResponses },
 });
 
 app.openapi(overviewRoute, async (c) => {
@@ -359,15 +359,19 @@ app.openapi(overviewRoute, async (c) => {
 
 const catalogRoute = createRoute({
   operationId: "dashboard.reports.list",
+  // =============================================
+  // Analytics overview and reports (sales numbers). Reports naming customers
+  // also need customers.view, checked by the route.
+  // =============================================
+  permission: PERMISSIONS.DASHBOARD_ANALYTICS,
+  agent: { limits: { request: 16_384 } },
+  when: "Use when asked which analytics reports exist and which this caller can run.",
   method: "get",
   path: "/",
   tags: ["Admin - Analytics"],
   summary: "List analytics reports",
   description: "Every report with its columns, default sort and whether this caller can run it now (customer reports need the View customers permission; profit reports need the View product costs permission and unit costs recorded on order lines).",
-  responses: {
-    200: { description: "Report catalog", content: { "application/json": { schema: successEnvelope(catalogSchema) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Report catalog", successEnvelope(catalogSchema)), ...errorResponses },
 });
 
 app.openapi(catalogRoute, async (c) => {
@@ -398,16 +402,16 @@ const reportQuery = z.object({
 
 const reportRoute = createRoute({
   operationId: "dashboard.reports.get",
+  permission: PERMISSIONS.DASHBOARD_ANALYTICS,
+  agent: { limits: { request: 16_384 } },
+  when: "Use when running an analytics report: sales by product, variant, category, channel, city; customers; inventory; finance; taxes.",
   method: "get",
   path: "/{reportId}",
   tags: ["Admin - Analytics"],
   summary: "Run an analytics report",
   description: `One sorted page (at most ${ANALYTICS_REPORT_MAX_PAGE_SIZE} rows, ${ANALYTICS_REPORT_MAX_ROWS} rows deep) of a catalogued report for a store-calendar date range, with totals over all rows. Money is decimal store currency; percent values are 0–100.`,
   request: { params: reportPathParams, query: reportQuery },
-  responses: {
-    200: { description: "Report page", content: { "application/json": { schema: successEnvelope(reportPageSchema) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Report page", successEnvelope(reportPageSchema)), ...errorResponses },
 });
 
 app.openapi(reportRoute, async (c) => {
@@ -440,6 +444,22 @@ app.openapi(reportRoute, async (c) => {
 
 const exportRoute = createRoute({
   operationId: "dashboard.reports.export",
+  permission: PERMISSIONS.DASHBOARD_ANALYTICS,
+  // CSV or printable HTML. An agent may ask for a small one inline (read arg
+  // `inline: true`); a report that names customers comes back labelled untrusted.
+  agent: {
+    batch: "forbidden",
+    artifact: {
+      mediaTypes: ["text/csv", "text/html"],
+      disposition: "attachment",
+      filenamePolicy: "content-disposition",
+      maxArtifactBytes: 16_777_216,
+      delivery: "authenticated-handle",
+      inlineMaxBytes: 65_536,
+      inlineOnRequest: true,
+    },
+  },
+  when: "Use when exporting an analytics report (sales by product, customers, inventory...) as CSV, or format html for a printable report.",
   method: "get",
   path: "/{reportId}/export",
   tags: ["Admin - Analytics"],

@@ -1,12 +1,15 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { created, noContent, ok } from "../../utils/api-response";
 import {
-    conflictResponse,
-    errorResponses,
-    noContentResponse,
-    serviceUnavailableResponse,
-    successEnvelope,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  noContentResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
 } from "../../schemas/responses";
 import { mediaFolderSchema, mediaSchema } from "../../schemas/entities";
 import { timestampSchema } from "../../schemas/timestamps";
@@ -48,6 +51,7 @@ import { ValidationError } from "@scalius/core/errors";
 
 import { readExactMediaPart, readMediaVariantsForm } from "./media-upload-body";
 import { importMediaFromUrl } from "./media-url-import";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const mediaErrorResponses = { ...errorResponses, 409: conflictResponse };
@@ -106,6 +110,11 @@ const listRoute = createRoute({
     tags: ["Admin - Media"],
     summary: "List media with stable cursor pagination",
     operationId: "dashboard.media.list",
+    // =============================================
+    // Media API
+    // =============================================
+    permission: PERMISSIONS.MEDIA_VIEW,
+    when: "Use when listing or searching media library images and videos.",
     request: { query: z.object({
         cursor: z.string().max(2_000).optional(),
         limit: z.coerce.number().int().min(1).max(100).default(24),
@@ -121,7 +130,7 @@ const listRoute = createRoute({
         }),
     }) },
     responses: {
-        200: { description: "Media page", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Media page", successEnvelope(z.object({
             files: z.array(mediaSchema.extend({
                 usageCount: z.number().int().nonnegative().openapi({
                     description: "Distinct places that show the file: products, categories, collections, pages, banners, theme, navigation, invoice, social image, video covers and staff photos.",
@@ -129,7 +138,7 @@ const listRoute = createRoute({
                 keptForOrders: z.boolean().openapi({ description: "Past orders show this picture, so it can never be deleted permanently." }),
             })),
             nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
-        })) } } },
+        }))),
         ...mediaErrorResponses,
     },
 });
@@ -146,15 +155,20 @@ const pendingRenditionsRoute = createRoute({
     summary: "List images still waiting for pre-generated renditions",
     description: "Oldest first, for the dashboard's background renderer. Files carry no usage counts; the Files list (`variants=missing`) has them.",
     operationId: "dashboard.media.pending_renditions",
+    permission: PERMISSIONS.MEDIA_VIEW,
+    agent: {
+      exposure: "excluded",
+      reason: "The dashboard's background WebP renderer's own queue, paired with the binary original read; agents list pending images with dashboard.media.list (variants=missing).",
+    },
     request: { query: z.object({
         cursor: z.string().max(2_000).optional(),
         limit: z.coerce.number().int().min(1).max(100).default(20),
     }) },
     responses: {
-        200: { description: "Pending images", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Pending images", successEnvelope(z.object({
             files: z.array(mediaSchema),
             nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }),
-        })) } } },
+        }))),
         ...mediaErrorResponses,
     },
 });
@@ -170,9 +184,12 @@ const initiateRoute = createRoute({
     summary: "Initiate a durable image or video upload",
     description: "Start one resumable upload. Supported images: JPEG, PNG, GIF, WebP, and AVIF up to 20 MiB. Supported video: MP4 and WebM up to 100 MiB. File extension, declared MIME type, and signature must agree. Upload exactly session.expectedParts chunks of at most session.partSize bytes with dashboard.media.upload_part, then call dashboard.media.upload_complete. Resume with dashboard.media.upload_get or clean up with dashboard.media.upload_abort.",
     operationId: "dashboard.media.upload_initiate",
-    request: { body: { content: { "application/json": { schema: initiateMediaUploadSchema } } } },
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    agent: { limits: { response: 16_384 } },
+    when: "Use when uploading local photos or videos (product gallery images): starts a resumable upload.",
+    request: { body: jsonBody(initiateMediaUploadSchema) },
     responses: {
-        201: { description: "Upload initiated", content: { "application/json": { schema: successEnvelope(z.object({ session: uploadSessionSchema })) } } },
+        201: jsonResponse("Upload initiated", successEnvelope(z.object({ session: uploadSessionSchema }))),
         ...mediaErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -186,13 +203,19 @@ const importUrlRoute = createRoute({
     summary: "Import supported media from a public HTTPS URL",
     description: "Fetch one credential-free public HTTPS asset into the same durable, signature-checked media authority used by direct uploads. Redirects are revalidated, Content-Type and Content-Length must be exact, and the source is never persisted as authority.",
     operationId: "dashboard.media.import_url",
-    request: { body: { content: { "application/json": { schema: z.object({
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    // One download per call, as every other call that waits on a remote host: each may take the whole
+    // in-request deadline (30 s, media-url-import.ts), so steps[] of them would outlast a client's call.
+    // Many images at once: products.create media[].sourceUrl, under one shared deadline.
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when importing an image or video from a public HTTPS URL into the media library.",
+    request: { body: jsonBody(z.object({
         sourceUrl: z.string().url().max(2_048),
         filename: z.string().trim().min(1).max(255).optional(),
         folderId: z.string().min(8).max(160).nullable().optional(),
-    }) } } } },
+    })) },
     responses: {
-        201: { description: "Remote media committed", content: { "application/json": { schema: successEnvelope(z.object({ file: mediaSchema })) } } },
+        201: jsonResponse("Remote media committed", successEnvelope(z.object({ file: mediaSchema }))),
         ...mediaErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -215,11 +238,11 @@ const getUploadRoute = createRoute({
     tags: ["Admin - Media"],
     summary: "Read resumable upload status",
     operationId: "dashboard.media.upload_get",
+    permission: PERMISSIONS.MEDIA_VIEW,
+    agent: { limits: { response: 16_384 } },
+    when: "Use when resuming a media upload: which parts arrived.",
     request: { params: idParam },
-    responses: {
-        200: { description: "Upload status", content: { "application/json": { schema: successEnvelope(z.object({ session: uploadSessionSchema })) } } },
-        ...mediaErrorResponses,
-    },
+    responses: { 200: jsonResponse("Upload status", successEnvelope(z.object({ session: uploadSessionSchema }))), ...mediaErrorResponses },
 });
 app.openapi(getUploadRoute, async (c) => ok(c, { session: await getMediaUploadSession(c.get("db"), c.req.valid("param").id) }));
 
@@ -230,6 +253,9 @@ const uploadPartRoute = createRoute({
     summary: "Stream one bounded media upload part",
     description: "Upload one exact raw application/octet-stream chunk for an initiated media session. Use the session ID and 1-based part number returned by dashboard.media.upload_initiate. Send an exact Content-Length; every non-final chunk must equal session.partSize and the final chunk carries the remainder.",
     operationId: "dashboard.media.upload_part",
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    agent: { batch: "forbidden", transport: "octet-stream", limits: { request: 5_242_880, response: 16_384 }, clientAction: "direct-upload" },
+    when: "Use when sending one chunk of a started media upload (raw bytes).",
     request: { params: z.object({
         id: z.string().min(8).max(160),
         partNumber: z.coerce.number().int().min(1).max(20),
@@ -245,10 +271,10 @@ const uploadPartRoute = createRoute({
         },
     } },
     responses: {
-        200: { description: "Part stored", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Part stored", successEnvelope(z.object({
             partNumber: z.number().int().positive(),
             size: z.number().int().positive(),
-        })) } } },
+        }))),
         ...mediaErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -287,9 +313,11 @@ const completeRoute = createRoute({
     summary: "Complete and reconcile a media upload",
     description: "Commit an upload only after every expected part is present. The returned file.id is the media asset ID used by product media associations. The original is committed alone: an image without renditions keeps serving its original until renditions are saved with dashboard.media.variants_save (the dashboard does this in the background). If completion fails, inspect dashboard.media.upload_get and resume missing parts instead of initiating a duplicate session.",
     operationId: "dashboard.media.upload_complete",
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    when: "Use when every part of a media upload is sent: finishes it and returns the media id for product galleries.",
     request: { params: idParam },
     responses: {
-        200: { description: "Media committed", content: { "application/json": { schema: successEnvelope(z.object({ file: mediaSchema })) } } },
+        200: jsonResponse("Media committed", successEnvelope(z.object({ file: mediaSchema }))),
         ...mediaErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -305,6 +333,9 @@ const abortRoute = createRoute({
     tags: ["Admin - Media"],
     summary: "Abort a media upload",
     operationId: "dashboard.media.upload_abort",
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    agent: { limits: { response: 16_384 } },
+    when: "Use when abandoning a media upload that will not finish.",
     request: { params: idParam },
     responses: { 204: noContentResponse, ...mediaErrorResponses, 503: serviceUnavailableResponse },
 });
@@ -319,11 +350,13 @@ const reconcileRoute = createRoute({
     tags: ["Admin - Media"],
     summary: "Reconcile a bounded page of expired uploads",
     operationId: "dashboard.media.upload_reconcile",
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    agent: { exposure: "excluded", reason: "Internal expired-upload maintenance is not a merchant capability." },
     request: { query: z.object({ limit: z.coerce.number().int().min(1).max(50).default(25) }) },
     responses: {
-        200: { description: "Reconciliation result", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Reconciliation result", successEnvelope(z.object({
             scanned: z.number().int(), expired: z.number().int(), retrySessionIds: z.array(z.string()), hasMore: z.boolean(),
-        })) } } },
+        }))),
         ...mediaErrorResponses,
     },
 });
@@ -335,11 +368,10 @@ const getMediaRoute = createRoute({
     tags: ["Admin - Media"],
     summary: "Read current media metadata",
     operationId: "dashboard.media.get",
+    permission: PERMISSIONS.MEDIA_VIEW,
+    when: "Use when reading one media file's details (alt text, size, URL).",
     request: { params: idParam },
-    responses: {
-        200: { description: "Current file", content: { "application/json": { schema: successEnvelope(z.object({ file: mediaSchema })) } } },
-        ...mediaErrorResponses,
-    },
+    responses: { 200: jsonResponse("Current file", successEnvelope(z.object({ file: mediaSchema }))), ...mediaErrorResponses },
 });
 
 
@@ -349,8 +381,11 @@ const patchMediaRoute = createRoute({
     tags: ["Admin - Media"],
     summary: "Update ready media metadata with CAS",
     operationId: "dashboard.media.update",
-    request: { params: idParam, body: { content: { "application/json": { schema: updateMediaBody } } } },
-    responses: { 200: { description: "Media updated", content: { "application/json": { schema: successEnvelope(z.object({ file: mediaSchema })) } } }, ...mediaErrorResponses },
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    agent: { revision: "required" },
+    when: "Use when changing a media file's alt text, title or folder.",
+    request: { params: idParam, body: jsonBody(updateMediaBody) },
+    responses: { 200: jsonResponse("Media updated", successEnvelope(z.object({ file: mediaSchema }))), ...mediaErrorResponses },
 });
 app.openapi(patchMediaRoute, async (c) => {
     const db = c.get("db");
@@ -361,9 +396,17 @@ app.openapi(patchMediaRoute, async (c) => {
     return ok(c, { file: fileWire(file) });
 });
 
-for (const [path, summary, operationId, action] of [
-    ["/{id}/trash", "Move media to trash", "dashboard.media.trash", trashMediaFile],
-    ["/{id}/restore", "Restore trashed media", "dashboard.media.restore", restoreMediaFile],
+for (const [path, summary, operationId, policy, action] of [
+    ["/{id}/trash", "Move media to trash", "dashboard.media.trash", {
+        permission: PERMISSIONS.MEDIA_DELETE,
+        agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
+        when: "Use when moving a media file to trash.",
+    }, trashMediaFile],
+    ["/{id}/restore", "Restore trashed media", "dashboard.media.restore", {
+        permission: PERMISSIONS.MEDIA_UPLOAD,
+        agent: { revision: "required" },
+        when: "Use when bringing a trashed media file back.",
+    }, restoreMediaFile],
 ] as const) {
     const route = createRoute({
         method: "post",
@@ -371,8 +414,9 @@ for (const [path, summary, operationId, action] of [
         tags: ["Admin - Media"],
         summary,
         operationId,
-        request: { params: idParam, body: { content: { "application/json": { schema: mediaRevisionBody } } } },
-        responses: { 200: { description: summary, content: { "application/json": { schema: successEnvelope(z.object({ file: mediaSchema })) } } }, ...mediaErrorResponses },
+        ...policy,
+        request: { params: idParam, body: jsonBody(mediaRevisionBody) },
+        responses: { 200: jsonResponse(summary, successEnvelope(z.object({ file: mediaSchema }))), ...mediaErrorResponses },
     });
     app.openapi(route, async (c) => {
         const db = c.get("db");
@@ -390,12 +434,18 @@ const saveVariantsRoute = createRoute({
     summary: "Store pre-generated WebP renditions",
     description: "Multipart form with the original's intrinsic `width` and `height` plus one `image/webp` file per rendition width, named `w<width>` (for example w144, w172 … and the master). The widths must be exactly those the dashboard pipeline derives from `width` (@scalius/shared mediaVariantWidths). Replaces earlier renditions and switches the published media URL to the largest one.",
     operationId: "dashboard.media.variants_save",
+    permission: PERMISSIONS.MEDIA_UPLOAD,
+    // The CLI encodes the ladder locally (sharp) and sends it here after the
+    // upload completes. Agents without a local encoder (MCP, URL import) skip
+    // this: their images stay pending until a dashboard tab renders them.
+    agent: { batch: "forbidden", transport: "multipart", limits: { request: 16_777_216, response: 16_384 } },
+    when: "Use when storing pre-generated WebP renditions of an image.",
     request: { params: idParam, body: { required: true, content: { "multipart/form-data": { schema: z.object({
         width: z.string(),
         height: z.string(),
     }).catchall(z.any().openapi({ type: "string", format: "binary" })) } } } },
     responses: {
-        200: { description: "Renditions stored", content: { "application/json": { schema: successEnvelope(z.object({ file: mediaSchema })) } } },
+        200: jsonResponse("Renditions stored", successEnvelope(z.object({ file: mediaSchema }))),
         ...mediaErrorResponses,
         503: serviceUnavailableResponse,
     },
@@ -415,6 +465,8 @@ const originalRoute = createRoute({
     summary: "Read the original upload bytes",
     description: "Same-origin read of the stored original so the dashboard can generate renditions for media uploaded before them.",
     operationId: "dashboard.media.original",
+    permission: PERMISSIONS.MEDIA_VIEW,
+    agent: { exposure: "excluded", reason: "Binary original read for the dashboard's browser rendition pipeline; agents use the public media URL." },
     request: { params: idParam },
     responses: {
         200: { description: "Original media bytes", content: { "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) } } },
@@ -439,9 +491,11 @@ const usageRoute = createRoute({
     summary: "List where a file is used",
     description: "Distinct places that show the file (up to 50, products first) and how many past order lines keep it. A file in use can be moved to trash (it keeps showing) but not deleted permanently.",
     operationId: "dashboard.media.usage",
+    permission: PERMISSIONS.MEDIA_VIEW,
+    when: "Use when asked where an image or video is used before deleting it.",
     request: { params: idParam },
     responses: {
-        200: { description: "Where the file is used", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Where the file is used", successEnvelope(z.object({
             count: z.number().int().nonnegative(),
             references: z.array(z.object({
                 kind: z.enum(MEDIA_USAGE_KINDS),
@@ -450,7 +504,7 @@ const usageRoute = createRoute({
                 trashed: z.boolean(),
             })),
             orderCount: z.number().int().nonnegative(),
-        })) } } },
+        }))),
         ...mediaErrorResponses,
     },
 });
@@ -463,6 +517,9 @@ const permanentDeleteRoute = createRoute({
     summary: "Permanently delete unreferenced trashed media",
     description: "Refused with 409 media_dependency_conflict while the file is used anywhere (see dashboard.media.usage) or kept by past orders.",
     operationId: "dashboard.media.permanently_delete",
+    permission: PERMISSIONS.MEDIA_DELETE,
+    agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
+    when: "Use when a trashed, unused media file must be deleted for good.",
     request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().min(1) }) },
     responses: { 204: noContentResponse, ...mediaErrorResponses, 503: serviceUnavailableResponse },
 });
@@ -477,8 +534,11 @@ const moveRoute = createRoute({
     tags: ["Admin - Media"],
     summary: "Move ready media with per-item CAS",
     operationId: "dashboard.media.move",
-    request: { body: { content: { "application/json": { schema: moveMediaBody } } } },
-    responses: { 200: { description: "Media moved", content: { "application/json": { schema: successEnvelope(z.object({ movedCount: z.number().int() })) } } }, ...mediaErrorResponses },
+    permission: PERMISSIONS.MEDIA_MANAGE_FOLDERS,
+    agent: { revision: "required" },
+    when: "Use when moving media files into another folder.",
+    request: { body: jsonBody(moveMediaBody) },
+    responses: { 200: jsonResponse("Media moved", successEnvelope(z.object({ movedCount: z.number().int() }))), ...mediaErrorResponses },
 });
 app.openapi(moveRoute, async (c) => {
     const body = c.req.valid("json");
@@ -491,29 +551,36 @@ const listFoldersRoute = createRoute({
     tags: ["Admin - Media"],
     summary: "List flat media folders with cursors",
     operationId: "dashboard.media_folders.list",
+    permission: PERMISSIONS.MEDIA_VIEW,
+    when: "Use when listing media library folders.",
     request: { query: z.object({
         cursor: z.string().max(2_000).optional(),
         limit: z.coerce.number().int().min(1).max(100).default(50),
     }) },
-    responses: { 200: { description: "Folder page", content: { "application/json": { schema: successEnvelope(z.object({
+    responses: { 200: jsonResponse("Folder page", successEnvelope(z.object({
         folders: z.array(mediaFolderSchema), pagination: cursorPaginationSchema,
-    })) } } }, ...mediaErrorResponses },
+    }))), ...mediaErrorResponses },
 });
 app.openapi(listFoldersRoute, async (c) => ok(c, await listMediaFolders(c.get("db"), c.req.valid("query"))));
 
 const createFolderRoute = createRoute({
     method: "post", path: "/folders", tags: ["Admin - Media"], summary: "Create a flat media folder",
     operationId: "dashboard.media_folders.create",
-    request: { body: { content: { "application/json": { schema: createFolderSchema } } } },
-    responses: { 201: { description: "Folder created", content: { "application/json": { schema: successEnvelope(z.object({ folder: mediaFolderSchema })) } } }, ...mediaErrorResponses },
+    permission: PERMISSIONS.MEDIA_MANAGE_FOLDERS,
+    when: "Use when creating a media library folder.",
+    request: { body: jsonBody(createFolderSchema) },
+    responses: { 201: jsonResponse("Folder created", successEnvelope(z.object({ folder: mediaFolderSchema }))), ...mediaErrorResponses },
 });
 app.openapi(createFolderRoute, async (c) => created(c, { folder: await createMediaFolder(c.get("db"), c.req.valid("json").name) }));
 
 const updateFolderRoute = createRoute({
     method: "put", path: "/folders/{id}", tags: ["Admin - Media"], summary: "Rename a media folder with CAS",
     operationId: "dashboard.media_folders.update",
-    request: { params: idParam, body: { content: { "application/json": { schema: updateFolderSchema } } } },
-    responses: { 200: { description: "Folder renamed", content: { "application/json": { schema: successEnvelope(z.object({ folder: mediaFolderSchema })) } } }, ...mediaErrorResponses },
+    permission: PERMISSIONS.MEDIA_MANAGE_FOLDERS,
+    agent: { revision: "required" },
+    when: "Use when renaming a media library folder.",
+    request: { params: idParam, body: jsonBody(updateFolderSchema) },
+    responses: { 200: jsonResponse("Folder renamed", successEnvelope(z.object({ folder: mediaFolderSchema }))), ...mediaErrorResponses },
 });
 app.openapi(updateFolderRoute, async (c) => {
     const body = c.req.valid("json");
@@ -523,6 +590,9 @@ app.openapi(updateFolderRoute, async (c) => {
 const deleteFolderRoute = createRoute({
     method: "delete", path: "/folders/{id}", tags: ["Admin - Media"], summary: "Delete a media folder with CAS",
     operationId: "dashboard.media_folders.delete",
+    permission: PERMISSIONS.MEDIA_MANAGE_FOLDERS,
+    agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
+    when: "Use when deleting a media library folder.",
     request: { params: idParam, query: z.object({ expectedVersion: z.coerce.number().int().min(1) }) },
     responses: { 204: noContentResponse, ...mediaErrorResponses },
 });

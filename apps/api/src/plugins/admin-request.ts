@@ -7,7 +7,7 @@
 // (cron, events, jobs) it acts as its approving Super Admin.
 
 import type { Context } from "hono";
-import { requireRoutePermission, routeRuleAllows } from "../openapi/operation-registry/route-permissions";
+import { requireRoutePermission, routeRuleAllows } from "@scalius/core/auth/rbac/route-permissions";
 import { resolveDirectAgentOperation } from "../agent-access/direct-operation";
 import { isAgentRiskAllowed, type PluginPrincipal } from "../agent-access/types";
 import { ForbiddenError, UnauthorizedError } from "../utils/api-error";

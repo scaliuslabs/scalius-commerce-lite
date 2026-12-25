@@ -1,7 +1,8 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps } from "@scalius/core/modules/order-kernel";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { orders, orderItems, media } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "@scalius/core/modules/promotions";
 import { orderDiscountLineSchema, presentOrderDiscountLines } from "../../schemas/storefront-discounts";
@@ -274,6 +275,12 @@ async function enforceOrderLookupRateLimit(env: Env, reference: string): Promise
 }
 
 const orderLookupStatusRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    reason: "Service-authenticated storefront proxy for the Track-your-order status view; it needs the order number plus the last 4 phone digits or the email, behind per-IP and per-order limits.",
+  },
   method: "post",
   path: "/lookup/status",
   tags: ["Orders"],
@@ -301,7 +308,6 @@ const orderLookupStatusRoute = createRoute({
 app.use("/lookup/status", authMiddleware);
 app.openapi(orderLookupStatusRoute, async (c) => {
   const db = c.get("db");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
   const { reference, contact } = c.req.valid("json");
   await enforceOrderLookupRateLimit(c.env, reference);
 
@@ -398,6 +404,12 @@ app.openapi(orderLookupStatusRoute, async (c) => {
 });
 
 const sendOrderLookupOtpRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    openWorld: true,
+    reason: "Public Track-your-order verification sends a code to the contact saved on an order; buyers complete it in the storefront page, not through agents.",
+  },
   method: "post",
   path: "/lookup/send-otp",
   tags: ["Orders"],
@@ -440,7 +452,6 @@ app.openapi(sendOrderLookupOtpRoute, async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
   const env = c.env as unknown as Record<string, unknown>;
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
 
   const result = await sendOrderLookupOtp(db, {
     reference: body.reference,
@@ -462,6 +473,13 @@ app.openapi(sendOrderLookupOtpRoute, async (c) => {
 });
 
 const verifyOrderLookupOtpRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    sensitive: true,
+    reason: "Service-authenticated storefront proxy accepts a raw OTP and returns a private receipt bearer for Track your order.",
+  },
   method: "post",
   path: "/lookup/verify-otp",
   tags: ["Orders"],
@@ -496,7 +514,6 @@ const verifyOrderLookupOtpRoute = createRoute({
 app.use("/lookup/verify-otp", authMiddleware);
 app.openapi(verifyOrderLookupOtpRoute, async (c) => {
   const body = c.req.valid("json");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
   const result = await verifyOrderLookupOtp(c.get("db"), {
     reference: body.reference,
     code: body.code,
@@ -506,6 +523,11 @@ app.openapi(verifyOrderLookupOtpRoute, async (c) => {
 });
 
 const getOrderReceiptRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    sensitive: true,
+    reason: "Private receipt projection requires raw receipt-bearer authority; use storefront.receipt.get through the context-to-receipt grant.",
+  },
   method: "get",
   path: "/receipt/{id}",
   tags: ["Orders"],
@@ -546,9 +568,6 @@ app.openapi(getOrderReceiptRoute, async (c) => {
   const id = c.req.valid("param").id;
   const token = getReceiptTokenFromHeader(c);
 
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   await validateReceiptToken(db, id, token);
   // Proven above: the payment session route accepts the same proof.
@@ -794,6 +813,13 @@ app.openapi(getOrderReceiptRoute, async (c) => {
 });
 
 const createOwnerReceiptProofRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    sensitive: true,
+    reason: "Service-authenticated storefront proxy trades a signed-in buyer's session for a private receipt bearer on their own order.",
+  },
   method: "post",
   path: "/receipt/{id}/owner-proof",
   tags: ["Orders"],
@@ -824,7 +850,6 @@ const createOwnerReceiptProofRoute = createRoute({
 app.use("/receipt/:id/owner-proof", authMiddleware);
 app.openapi(createOwnerReceiptProofRoute, async (c) => {
   const db = c.get("db");
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
   const sessionToken = getCustomerSessionTokenFromRequest(c);
   const session = sessionToken
     ? await getCustomerBySession(db, sessionToken, getCustomerSessionHashKey(c.env as unknown as Record<string, unknown>))

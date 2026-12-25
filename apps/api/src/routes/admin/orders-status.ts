@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import {
@@ -33,7 +34,14 @@ import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { NotFoundError, ForbiddenError, ValidationError } from "../../utils/api-error";
 import { ok, created } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { successEnvelope, errorResponses, conflictResponse, serviceUnavailableResponse } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { optionalOrderRevisionSchema, orderResourceSchema, readOrderResource } from "./order-resource";
 import { deliveryShipmentSchema } from "../../schemas/entities";
 import { nullableTimestampSchema } from "../../schemas/timestamps";
@@ -197,37 +205,28 @@ const statusSetHere = z.preprocess((value, ctx) => {
 
 const updateStatusRoute = createRoute({
     operationId: "dashboard.orders.update_status",
+    permission: PERMISSIONS.ORDERS_CHANGE_STATUS,
+    agent: { revision: "optional", openWorld: true, batch: "forbidden" },
+    when: "Use when confirming, cancelling (puts reserved stock back) or completing a delivered order. Shipping, returns and refunds have their own operations.",
     method: "put",
     path: "/{id}/status",
     tags: ["Admin - Orders"],
     summary: "Update order status",
     request: {
         params: z.object({ id: z.string() }),
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        status: statusSetHere.openapi({
-                            description: "The statuses this editor sets. Shipped, delivered, returned and refunded are recorded by the operations that move the goods and money; asking for one here is refused with those operations in `details.operations` (agents) and `details.appOperations` (apps).",
-                        }),
-                        /** Why an order is cancelled; recorded on the timeline. */
-                        reason: z.enum(["customer_changed_mind", "unreachable", "fake_order", "out_of_stock", "other"]).optional(),
-                        notifyCustomer: z.boolean().optional().openapi({
-                            description: "False sends the customer no message about this change (a test or duplicate order). Default true.",
-                        }),
-                        expectedRevision: optionalOrderRevisionSchema,
-                    }),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            status: statusSetHere.openapi({
+                description: "The statuses this editor sets. Shipped, delivered, returned and refunded are recorded by the operations that move the goods and money; asking for one here is refused with those operations in `details.operations` (agents) and `details.appOperations` (apps).",
+            }),
+            /** Why an order is cancelled; recorded on the timeline. */
+            reason: z.enum(["customer_changed_mind", "unreachable", "fake_order", "out_of_stock", "other"]).optional(),
+            notifyCustomer: z.boolean().optional().openapi({
+                description: "False sends the customer no message about this change (a test or duplicate order). Default true.",
+            }),
+            expectedRevision: optionalOrderRevisionSchema,
+        })),
     },
-    responses: {
-        200: {
-            description: "The order after the change",
-            content: { "application/json": { schema: successEnvelope(orderResourceSchema) } },
-        },
-        ...adminMutationErrorResponses,
-    }
+    responses: { 200: jsonResponse("The order after the change", successEnvelope(orderResourceSchema)), ...adminMutationErrorResponses }
 });
 
 function actorIdOf(c: Parameters<typeof requestStaffId>[0]): string | null {
@@ -260,20 +259,17 @@ app.openapi(updateStatusRoute, async (c) => {
 
 const keepOwedRefundRoute = createRoute({
     operationId: "dashboard.orders.refund_owed_keep",
+    permission: PERMISSIONS.ORDERS_REFUND,
+    agent: { impact: "money", batch: "forbidden" },
+    when: "Use when the merchant keeps the rest of a partly refunded return (a restocking fee) so no refund stays owed.",
     method: "post",
     path: "/{id}/refund-kept",
     tags: ["Admin - Orders"],
     summary: "Keep the refund owed on an order (a restocking fee)",
     description: "A return refunded only in part: the rest of the received items' value is kept, recorded on the timeline (`refund_kept`), and the order stops showing a refund owed. Refused when nothing is owed.",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { required: true, content: { "application/json": { schema: z.object({}).strict() } } },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(z.object({}).strict()) },
     responses: {
-        200: {
-            description: "What was kept",
-            content: { "application/json": { schema: successEnvelope(z.object({ keptMinor: z.number().int().min(0), replayed: z.boolean() })) } },
-        },
+        200: jsonResponse("What was kept", successEnvelope(z.object({ keptMinor: z.number().int().min(0), replayed: z.boolean() }))),
         ...adminMutationErrorResponses,
     },
 });
@@ -287,6 +283,9 @@ app.openapi(keepOwedRefundRoute, async (c) => {
 
 const markDeliveredRoute = createRoute({
     operationId: "dashboard.orders.mark_delivered",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { revision: "optional", openWorld: true, batch: "forbidden" },
+    when: "Use when an order your own rider delivered in full should be marked delivered (its cash on delivery is recorded later with dashboard.orders.cod_update).",
     method: "post",
     path: "/{id}/mark-delivered",
     tags: ["Admin - Orders"],
@@ -294,24 +293,11 @@ const markDeliveredRoute = createRoute({
     description: "Refused while anything is unsent. A paid order, an invoice, or a cash on delivery order whose cash is remitted later: the order stays unpaid until the cash is recorded (POST /{id}/cod, `collected`), which is also allowed on a delivered order.",
     request: {
         params: z.object({ id: z.string() }),
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        expectedRevision: optionalOrderRevisionSchema,
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            expectedRevision: optionalOrderRevisionSchema,
+        }).strict()),
     },
-    responses: {
-        200: {
-            description: "The delivered order",
-            content: { "application/json": { schema: successEnvelope(orderResourceSchema) } },
-        },
-        ...adminMutationErrorResponses,
-    },
+    responses: { 200: jsonResponse("The delivered order", successEnvelope(orderResourceSchema)), ...adminMutationErrorResponses },
 });
 
 app.openapi(markDeliveredRoute, async (c) => {
@@ -330,19 +316,14 @@ app.openapi(markDeliveredRoute, async (c) => {
 
 const getCodRoute = createRoute({
     operationId: "dashboard.orders.cod_get",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when checking a cash-on-delivery order's collection status.",
     method: "get",
     path: "/{id}/cod",
     tags: ["Admin - Orders"],
     summary: "Get COD tracking for an order",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: {
-            description: "COD tracking info",
-            content: { "application/json": { schema: successEnvelope(z.object({ tracking: codTrackingSchema })) } },
-        },
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("COD tracking info", successEnvelope(z.object({ tracking: codTrackingSchema }))) }
 });
 
 app.openapi(getCodRoute, async (c) => {
@@ -381,21 +362,16 @@ const codActionSchema = z.discriminatedUnion("action", [
 
 const postCodRoute = createRoute({
     operationId: "dashboard.orders.cod_update",
+    // Collecting the cash also needs the right to record payments; the handler asks by action.
+    permission: { anyOf: [PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT] },
+    agent: { risk: "financial", openWorld: true, batch: "forbidden" },
+    when: "Use when the rider or courier brought back the cash for a cash on delivery order (collect cash, action collected), or the COD delivery failed or came back; refunds need the cash recorded first.",
     method: "post",
     path: "/{id}/cod",
     tags: ["Admin - Orders"],
     summary: "Collect cash on delivery, or record a failed or returned COD delivery",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: codActionSchema } } }
-    },
-    responses: {
-        200: {
-            description: "COD action processed",
-            content: { "application/json": { schema: codActionResponseSchema } },
-        },
-        ...adminMutationErrorResponses,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(codActionSchema) },
+    responses: { 200: jsonResponse("COD action processed", codActionResponseSchema), ...adminMutationErrorResponses }
 });
 
 app.openapi(postCodRoute, async (c) => {
@@ -428,19 +404,14 @@ app.openapi(postCodRoute, async (c) => {
 
 const getShipmentsRoute = createRoute({
     operationId: "dashboard.orders.shipments",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when listing an order's courier shipments and tracking.",
     method: "get",
     path: "/{id}/shipments",
     tags: ["Admin - Orders"],
     summary: "Get order shipments",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: {
-            description: "Order shipments",
-            content: { "application/json": { schema: successEnvelope(z.array(enhancedShipmentSchema)) } },
-        },
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Order shipments", successEnvelope(z.array(enhancedShipmentSchema))) }
 });
 
 app.openapi(getShipmentsRoute, async (c) => {
@@ -466,21 +437,15 @@ export const createShipmentBodySchema = z.object({
 
 const createShipmentRoute = createRoute({
     operationId: "dashboard.orders.create_shipment",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when booking a courier (Pathao, Steadfast, RedX...) for an order: creates the shipment and fulfils it.",
     method: "post",
     path: "/{id}/shipments",
     tags: ["Admin - Orders"],
     summary: "Create a shipment for an order",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: createShipmentBodySchema } } }
-    },
-    responses: {
-        201: {
-            description: "Shipment created",
-            content: { "application/json": { schema: successEnvelope(enhancedShipmentSchema) } },
-        },
-        ...adminShipmentCreateErrorResponses,
-    }
+    request: { params: z.object({ id: z.string() }), body: jsonBody(createShipmentBodySchema) },
+    responses: { 201: jsonResponse("Shipment created", successEnvelope(enhancedShipmentSchema)), ...adminShipmentCreateErrorResponses }
 });
 
 app.openapi(createShipmentRoute, async (c) => {
@@ -560,20 +525,14 @@ export async function bookOrderShipment(
 
 const getShipmentRoute = createRoute({
     operationId: "dashboard.orders.shipment_get",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when reading one courier shipment.",
     method: "get",
     path: "/{id}/shipments/{shipmentId}",
     tags: ["Admin - Orders"],
     summary: "Get a specific shipment",
-    request: {
-        params: z.object({ id: z.string(), shipmentId: z.string() }),
-    },
-    responses: {
-        200: {
-            description: "Shipment details",
-            content: { "application/json": { schema: successEnvelope(deliveryShipmentSchema) } },
-        },
-        404: errorResponses[404],
-    }
+    request: { params: z.object({ id: z.string(), shipmentId: z.string() }) },
+    responses: { 200: jsonResponse("Shipment details", successEnvelope(deliveryShipmentSchema)), 404: errorResponses[404] }
 });
 
 app.openapi(getShipmentRoute, async (c) => {
@@ -591,20 +550,15 @@ app.openapi(getShipmentRoute, async (c) => {
 
 const deleteShipmentRoute = createRoute({
     operationId: "dashboard.orders.shipment_delete",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { risk: "destructive", openWorld: true, batch: "forbidden" },
+    when: "Use when deleting a mistaken courier shipment.",
     method: "delete",
     path: "/{id}/shipments/{shipmentId}",
     tags: ["Admin - Orders"],
     summary: "Delete a shipment",
-    request: {
-        params: z.object({ id: z.string(), shipmentId: z.string() }),
-    },
-    responses: {
-        200: {
-            description: "Shipment deleted",
-            content: { "application/json": { schema: successEnvelope(z.object({})) } },
-        },
-        ...adminMutationErrorResponses,
-    }
+    request: { params: z.object({ id: z.string(), shipmentId: z.string() }) },
+    responses: { 200: jsonResponse("Shipment deleted", successEnvelope(z.object({}))), ...adminMutationErrorResponses }
 });
 
 app.openapi(deleteShipmentRoute, async (c) => {
@@ -624,20 +578,15 @@ app.openapi(deleteShipmentRoute, async (c) => {
 
 const refreshShipmentRoute = createRoute({
     operationId: "dashboard.orders.shipment_refresh",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when updating an order's courier status and tracking now.",
     method: "post",
     path: "/{id}/shipments/{shipmentId}/refresh",
     tags: ["Admin - Orders"],
     summary: "Refresh shipment status and update order",
-    request: {
-        params: z.object({ id: z.string(), shipmentId: z.string() }),
-    },
-    responses: {
-        200: {
-            description: "Shipment refreshed",
-            content: { "application/json": { schema: successEnvelope(refreshedShipmentSchema) } },
-        },
-        ...adminProviderMutationErrorResponses,
-    }
+    request: { params: z.object({ id: z.string(), shipmentId: z.string() }) },
+    responses: { 200: jsonResponse("Shipment refreshed", successEnvelope(refreshedShipmentSchema)), ...adminProviderMutationErrorResponses }
 });
 
 app.openapi(refreshShipmentRoute, async (c) => {
@@ -665,6 +614,9 @@ app.openapi(refreshShipmentRoute, async (c) => {
 
 const reconcileShipmentRoute = createRoute({
     operationId: "dashboard.orders.shipment_reconcile",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when a shipment's sync lock is stuck.",
     method: "post",
     path: "/{id}/shipments/{shipmentId}/reconcile",
     tags: ["Admin - Orders"],
@@ -684,13 +636,7 @@ const reconcileShipmentRoute = createRoute({
             },
         },
     },
-    responses: {
-        200: {
-            description: "Shipment reconciliation repaired",
-            content: { "application/json": { schema: reconcileShipmentResponseSchema } },
-        },
-        ...adminProviderMutationErrorResponses,
-    },
+    responses: { 200: jsonResponse("Shipment reconciliation repaired", reconcileShipmentResponseSchema), ...adminProviderMutationErrorResponses },
 });
 
 app.openapi(reconcileShipmentRoute, async (c) => {
@@ -722,28 +668,22 @@ app.openapi(reconcileShipmentRoute, async (c) => {
 
 const unknownShipmentLookupRoute = createRoute({
     operationId: "dashboard.orders.shipment_unknown_lookup",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { openWorld: true, idempotency: "required", revision: "required", batch: "forbidden" },
+    when: "Use when a shipment's status is unknown: ask the courier.",
     method: "post",
     path: "/{id}/shipments/{shipmentId}/resolve-unknown/lookup",
     tags: ["Admin - Orders"],
     summary: "Resolve an unknown shipment through a positive provider lookup",
     request: {
         params: z.object({ id: z.string(), shipmentId: z.string() }),
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        expectedOrderVersion: z.number().int().min(1),
-                        operationKey: z.string().uuid(),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            expectedOrderVersion: z.number().int().min(1),
+            operationKey: z.string().uuid(),
+        }).strict()),
     },
     responses: {
-        200: {
-            description: "Unknown shipment resolved from provider confirmation",
-            content: { "application/json": { schema: unknownShipmentResolutionResponseSchema } },
-        },
+        200: jsonResponse("Unknown shipment resolved from provider confirmation", unknownShipmentResolutionResponseSchema),
         ...adminProviderMutationErrorResponses,
     },
 });
@@ -782,19 +722,16 @@ app.openapi(unknownShipmentLookupRoute, async (c) => {
 
 const resolveUnknownShipmentRoute = createRoute({
     operationId: "dashboard.orders.shipment_unknown_resolve",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { openWorld: true, idempotency: "required", revision: "required", batch: "forbidden" },
+    when: "Use when the courier confirmed what happened to an unknown shipment.",
     method: "post",
     path: "/{id}/shipments/{shipmentId}/resolve-unknown",
     tags: ["Admin - Orders"],
     summary: "Resolve an unknown shipment from accountable courier confirmation",
-    request: {
-        params: z.object({ id: z.string(), shipmentId: z.string() }),
-        body: { content: { "application/json": { schema: unknownShipmentResolutionSchema } } },
-    },
+    request: { params: z.object({ id: z.string(), shipmentId: z.string() }), body: jsonBody(unknownShipmentResolutionSchema) },
     responses: {
-        200: {
-            description: "Unknown shipment resolution recorded",
-            content: { "application/json": { schema: unknownShipmentResolutionResponseSchema } },
-        },
+        200: jsonResponse("Unknown shipment resolution recorded", unknownShipmentResolutionResponseSchema),
         ...adminProviderMutationErrorResponses,
     },
 });

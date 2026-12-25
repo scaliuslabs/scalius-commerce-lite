@@ -126,16 +126,13 @@ export async function cleanupStaleAbandonedCheckouts(
         result.deletedExpired = deleted.length;
     }
 
+    // A full page of expired rows leaves no empty ones to look at, and still marks who left below.
     const remainingLimit = Math.max(0, limit - expiredIds.length);
-    if (remainingLimit === 0) {
-        return result;
-    }
-
     const staleWithoutPhone = and(
         isNull(abandonedCheckouts.customerPhone),
         lte(abandonedCheckouts.updatedAt, new Date(emptyCutoff * 1000)),
     );
-    const oldCandidates = await db
+    const oldCandidates = remainingLimit === 0 ? [] : await db
         .select({
             id: abandonedCheckouts.id,
             checkoutData: abandonedCheckouts.checkoutData,

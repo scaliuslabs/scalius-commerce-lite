@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
     MAX_DELIVERY_AMOUNT,
@@ -27,8 +28,16 @@ import { DELIVERY_ZONE_TEMPLATES, type DeliveryZoneTemplate } from "@scalius/sha
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 
 import { ok, created, noContent } from "../../../utils/api-response";
-import { successEnvelope, noContentResponse, errorResponses, conflictResponse } from "../../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  noContentResponse,
+  successEnvelope,
+} from "../../../schemas/responses";
 import { majorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 // Shipping zones (Shopify's model, MARKETS-DESIGN step 3b): the countries,
 // admin areas, postal-code prefixes and Bangladesh delivery areas each zone
@@ -137,12 +146,12 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.shipping_methods.list",
+    // Admin Settings
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+    when: "Use when reading delivery zones and each zone's rates with their fees (zones[].rates[].fee), and local pickup.",
     tags: TAGS,
     summary: "List shipping zones (their regions, delivery areas and rates) and local pickup",
-    responses: {
-        200: { description: "Delivery zones", content: { "application/json": { schema: successEnvelope(zonesSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Delivery zones", successEnvelope(zonesSchema)), ...errorResponses },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -154,14 +163,13 @@ const createZoneRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.shipping_zones.create",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    agent: { impact: "money" },
+    when: "Use when adding a shipping zone with its regions and delivery rates.",
     tags: TAGS,
     summary: "Create a shipping zone with its regions, delivery areas and rates",
-    request: { body: { required: true, content: { "application/json": { schema: zoneInputSchema } } } },
-    responses: {
-        201: { description: "Zone created", content: { "application/json": { schema: successEnvelope(revisionSchema) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { body: jsonBody(zoneInputSchema) },
+    responses: { 201: jsonResponse("Zone created", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(createZoneRoute, async (c) => {
@@ -175,19 +183,13 @@ const pickupRoute = createRoute({
     method: "put",
     path: "/pickup",
     operationId: "dashboard.shipping_zones.pickup_update",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    agent: { impact: "money", revision: "required" },
+    when: "Use when changing local pickup options.",
     tags: TAGS,
     summary: "Replace the local pickup rates (offered to every buyer)",
-    request: {
-        body: {
-            required: true,
-            content: { "application/json": { schema: z.object({ rates: ratesSchema, expectedRevision: z.number().int().min(0) }) } },
-        },
-    },
-    responses: {
-        200: { description: "Rates saved", content: { "application/json": { schema: successEnvelope(revisionSchema) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { body: jsonBody(z.object({ rates: ratesSchema, expectedRevision: z.number().int().min(0) })) },
+    responses: { 200: jsonResponse("Rates saved", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(pickupRoute, async (c) => {
@@ -202,31 +204,24 @@ const templateRoute = createRoute({
     method: "put",
     path: "/template",
     operationId: "dashboard.shipping_zones.apply_template",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    // Only for a store without zones: the batch refuses a second start.
+    agent: { impact: "money", batch: "forbidden" },
+    when: "Use when setting delivery charges inside and outside Dhaka (two or three zones) on a store without zones yet.",
     tags: TAGS,
     summary: "Start from Dhaka-centric zones (inside/outside, or inside/near/outside Dhaka), only without zones; charges default to the template's",
     request: {
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        template: z.enum(DELIVERY_ZONE_TEMPLATES as [DeliveryZoneTemplate, ...DeliveryZoneTemplate[]]),
-                        language: z.enum(["en", "bn"]).optional().openapi({ description: "The language of the zone names and delivery promises; default the store's default language (English when it is neither)." }),
-                        fees: z.object({
-                            inside: amount("Enter a charge up to 1,00,000.").optional(),
-                            near: amount("Enter a charge up to 1,00,000.").optional(),
-                            outside: amount("Enter a charge up to 1,00,000.").optional(),
-                        }).optional().openapi({ description: "Charges in major units (taka) instead of the template's: inside Dhaka 70, near Dhaka 110, outside Dhaka 130." }),
-                    }),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            template: z.enum(DELIVERY_ZONE_TEMPLATES as [DeliveryZoneTemplate, ...DeliveryZoneTemplate[]]),
+            language: z.enum(["en", "bn"]).optional().openapi({ description: "The language of the zone names and delivery promises; default the store's default language (English when it is neither)." }),
+            fees: z.object({
+                inside: amount("Enter a charge up to 1,00,000.").optional(),
+                near: amount("Enter a charge up to 1,00,000.").optional(),
+                outside: amount("Enter a charge up to 1,00,000.").optional(),
+            }).optional().openapi({ description: "Charges in major units (taka) instead of the template's: inside Dhaka 70, near Dhaka 110, outside Dhaka 130." }),
+        })),
     },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(templateRoute, async (c) => {
@@ -249,20 +244,13 @@ const updateZoneRoute = createRoute({
     method: "put",
     path: "/{id}",
     operationId: "dashboard.shipping_zones.update",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    agent: { impact: "money", revision: "required" },
+    when: "Use when replacing a shipping zone's regions, areas and whole rate list.",
     tags: TAGS,
     summary: "Replace a shipping zone's name, regions, delivery areas and rates",
-    request: {
-        params: zoneParams,
-        body: {
-            required: true,
-            content: { "application/json": { schema: zoneInputSchema.extend({ expectedRevision: z.number().int().min(1) }) } },
-        },
-    },
-    responses: {
-        200: { description: "Zone saved", content: { "application/json": { schema: successEnvelope(revisionSchema) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { params: zoneParams, body: jsonBody(zoneInputSchema.extend({ expectedRevision: z.number().int().min(1) })) },
+    responses: { 200: jsonResponse("Zone saved", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(updateZoneRoute, async (c) => {
@@ -280,34 +268,26 @@ const updateRateRoute = createRoute({
     method: "patch",
     path: "/{id}/rates/{rateId}",
     operationId: "dashboard.shipping_zones.rate_update",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    agent: { impact: "money", revision: "required", limits: { request: 16_384, response: 8192 } },
+    when: "Use when setting one zone's delivery charge or free-delivery threshold, such as ৳60 inside Dhaka.",
     tags: TAGS,
     summary: "Set one delivery rate's fee, free-delivery threshold or availability in a zone",
     description: "A narrow change to one rate: the zone id, its revision and the rate id come from dashboard.shipping_methods.list (zones[].id, zones[].revision, zones[].rates[].id). Amounts are decimal major units in the store currency, as that read returns them (60 is ৳60 in a BDT store); freeOver null removes the threshold. Everything else in the zone stays as it is.",
     request: {
         params: rateParams,
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        expectedRevision: z.number().int().min(1).openapi({ description: "The zone's revision from the read." }),
-                        fee: amount("Enter a charge up to 1,00,000.").optional().openapi({ description: "The delivery charge, in major units." }),
-                        freeOver: amount("Enter an amount up to 1,00,000.").nullable().optional().openapi({
-                            description: "Free delivery from this order subtotal, in major units; null removes it.",
-                        }),
-                        isActive: z.boolean().optional(),
-                    }).refine((body) => body.fee !== undefined || body.freeOver !== undefined || body.isActive !== undefined, {
-                        message: "Change the fee, the free-delivery threshold or whether the rate is active.",
-                    }),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            expectedRevision: z.number().int().min(1).openapi({ description: "The zone's revision from the read." }),
+            fee: amount("Enter a charge up to 1,00,000.").optional().openapi({ description: "The delivery charge, in major units." }),
+            freeOver: amount("Enter an amount up to 1,00,000.").nullable().optional().openapi({
+                description: "Free delivery from this order subtotal, in major units; null removes it.",
+            }),
+            isActive: z.boolean().optional(),
+        }).refine((body) => body.fee !== undefined || body.freeOver !== undefined || body.isActive !== undefined, {
+            message: "Change the fee, the free-delivery threshold or whether the rate is active.",
+        })),
     },
-    responses: {
-        200: { description: "Rate saved", content: { "application/json": { schema: successEnvelope(revisionSchema) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Rate saved", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(updateRateRoute, async (c) => {
@@ -323,14 +303,13 @@ const deleteZoneRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.shipping_zones.delete",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    agent: { risk: "destructive", revision: "optional" },
+    when: "Use when deleting a shipping zone.",
     tags: TAGS,
     summary: "Delete a shipping zone; its addresses fall to the next matching zone, or get no delivery rate",
     request: { params: zoneParams, query: deleteQuery("The zone's revision you read: a zone changed since is refused with 409.") },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(deleteZoneRoute, async (c) => {
@@ -394,12 +373,12 @@ app.openapi(createRoute({
     method: "get",
     path: "/profiles",
     operationId: "dashboard.shipping_profiles.list",
+    // Shipping profiles: who ships free and each profile's own rates.
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW,
+    when: "Use when reading shipping profiles: which products ship free, and each profile's own rates (weight and order-value bands) behind each delivery option.",
     tags: PROFILE_TAGS,
     summary: "List shipping profiles with their product counts and their own rates behind each delivery option",
-    responses: {
-        200: { description: "Shipping profiles", content: { "application/json": { schema: successEnvelope(z.object({ profiles: z.array(profileSchema) })) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Shipping profiles", successEnvelope(z.object({ profiles: z.array(profileSchema) }))), ...errorResponses },
 }), async (c) => {
     const db = c.get("db");
     return ok(c, { profiles: await listShippingProfiles(db, await storeDecimalPlaces(db)) });
@@ -409,24 +388,17 @@ app.openapi(createRoute({
     method: "post",
     path: "/profiles",
     operationId: "dashboard.shipping_profiles.create",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    agent: { impact: "money" },
+    when: "Use when grouping products that ship differently, such as bulky items or free-delivery products.",
     tags: PROFILE_TAGS,
     summary: "Create a shipping profile; a free delivery profile ships its products free on every delivery option",
     request: {
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: profileInputSchema.extend({
-                        freeDelivery: z.boolean().optional().openapi({ description: "Products in this profile ship free on every delivery option. Fixed once the profile exists." }),
-                    }),
-                },
-            },
-        },
+        body: jsonBody(profileInputSchema.extend({
+            freeDelivery: z.boolean().optional().openapi({ description: "Products in this profile ship free on every delivery option. Fixed once the profile exists." }),
+        })),
     },
-    responses: {
-        201: { description: "Profile created", content: { "application/json": { schema: successEnvelope(revisionSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 201: jsonResponse("Profile created", successEnvelope(revisionSchema)), ...errorResponses },
 }), async (c) => {
     const db = c.get("db");
     return created(c, await createShippingProfile(db, c.req.valid("json"), await readStoreCurrency(db)));
@@ -436,17 +408,13 @@ app.openapi(createRoute({
     method: "put",
     path: "/profiles/{id}",
     operationId: "dashboard.shipping_profiles.update",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    agent: { impact: "money", revision: "required" },
+    when: "Use when changing a shipping profile's name, default weight or its rates behind each delivery option.",
     tags: PROFILE_TAGS,
     summary: "Replace a shipping profile's name, default weight and rates",
-    request: {
-        params: profileParams,
-        body: { required: true, content: { "application/json": { schema: profileInputSchema.extend({ expectedRevision: z.number().int().min(1) }) } } },
-    },
-    responses: {
-        200: { description: "Profile saved", content: { "application/json": { schema: successEnvelope(revisionSchema) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { params: profileParams, body: jsonBody(profileInputSchema.extend({ expectedRevision: z.number().int().min(1) })) },
+    responses: { 200: jsonResponse("Profile saved", successEnvelope(revisionSchema)), ...errorResponses, 409: conflictResponse },
 }), async (c) => {
     const db = c.get("db");
     const { expectedRevision, ...profile } = c.req.valid("json");
@@ -457,14 +425,13 @@ app.openapi(createRoute({
     method: "delete",
     path: "/profiles/{id}",
     operationId: "dashboard.shipping_profiles.delete",
+    permission: PERMISSIONS.SETTINGS_SHIPPING_METHODS_EDIT,
+    agent: { risk: "destructive", revision: "optional" },
+    when: "Use when deleting a shipping profile; its products move to the default profile.",
     tags: PROFILE_TAGS,
     summary: "Delete a shipping profile; its products move to the default profile",
     request: { params: profileParams, query: deleteQuery("The profile's revision you read: a profile changed since is refused with 409.") },
-    responses: {
-        204: noContentResponse,
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse },
 }), async (c) => {
     await deleteShippingProfile(c.get("db"), c.req.valid("param").id, c.req.valid("query").expectedRevision);
     return noContent(c);
