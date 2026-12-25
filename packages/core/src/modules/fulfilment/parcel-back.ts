@@ -16,7 +16,7 @@
 // what it is; its rest is back once `returning_at` is empty, and staff say how
 // many units that were, for the courier does not.
 import { buildBatchGuard, CONSTRAINT_KINDS, isBatchGuardError, isDatabaseError, safeBatch, type Database } from "@scalius/database/client";
-import { codTracking, CodStatus, deliveryShipments, orderEvents, orders, OrderStatus, ShipmentStatus, user } from "@scalius/database/schema";
+import { codTracking, CodStatus, deliveryShipments, orderEvents, orderFulfillments, orders, OrderStatus, ShipmentStatus, user } from "@scalius/database/schema";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -136,6 +136,9 @@ export async function takeParcelBack(
         // One that ended is asked about only while its units are out.
         if (PARCEL_ENDED.has(parcel.status) && parcel.returningAt === null) return already();
         const { lines, backTo, openReturn } = await readCarried(db, orderId, shipmentId);
+        // A booking its courier refused never held an item: there is no parcel to take back.
+        if (parcel.status === ShipmentStatus.FAILED && lines.length === 0
+            && !await db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(eq(orderFulfillments.shipmentId, shipmentId)).limit(1).get()) return already();
         if (partial && !input.lines) throw new ValidationError("The buyer kept part of this parcel. Say how many of each item came back.");
         assertNoActiveShipmentClaim(order);
 
