@@ -958,6 +958,11 @@
            "minLength": 1,
            "maxLength": 80
           },
+          "checkoutDescription": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 80
+          },
           "flow": {
            "default": "hosted",
            "type": "string",
@@ -9309,6 +9314,34 @@
            "minLength": 1,
            "maxLength": 80
           }
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "providers": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+       },
+       "additionalProperties": {
+        "type": "object",
+        "properties": {
+         "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         },
+         "checkoutName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+         },
+         "checkoutDescription": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
          }
         },
         "additionalProperties": false

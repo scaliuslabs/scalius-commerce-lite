@@ -91,6 +91,7 @@ function row(index: number, dims: {
     status: dims.status,
     paymentStatus: dims.paymentStatus,
     paidAmount: dims.paymentStatus === "paid" ? TOTALS[index % TOTALS.length]! : 0,
+    balanceDue: dims.paymentStatus === "paid" ? 0 : TOTALS[index % TOTALS.length]!,
     paymentMethod: index % 3 === 0 ? "bkash" : "cod",
     fulfillmentStatus: dims.fulfillmentStatus,
     createdAt: new Date(Date.now() - (index % 5) * 3_600_000 * 7),

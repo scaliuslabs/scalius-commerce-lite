@@ -228,7 +228,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
     order.status = status;
     await store.run(`UPDATE orders SET status = ${q(status)} WHERE id = ${q(order.id)}`);
   };
-  const ledgerOf = (order: Placed) => ({ receivedMinor: order.paid, returnedMinor: order.given, notForgivenMinor: order.notForgiven, withdrawnMinor: order.disputed });
+  const ledgerOf = (order: Placed) => ({ receivedMinor: order.paid, returnedMinor: order.given, notForgivenMinor: order.notForgiven, withdrawnMinor: order.disputed, unsettledGoodsMinor: 0 });
   /** The money of its row, as every writer keeps it. */
   const setPaid = (order: Placed) => {
     const money = deriveOrderPaymentState({ totalAmountMinor: order.total, deferred: order.method === "manual", ledger: ledgerOf(order) });

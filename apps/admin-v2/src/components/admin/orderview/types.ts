@@ -337,6 +337,8 @@ export interface Order {
   returnDeliveryShare?: number;
   /** Held beyond what the order may keep: to give back beside `refundDue`. */
   overpaid?: number;
+  /** Items that came back before they were paid for: no part of what the buyer pays. */
+  returnedNotCharged?: number;
   refundedAmount: number;
   /** Money banks withdrew in disputes and kept (major units): the store's loss, never owed by the buyer. */
   disputedAmount?: number;

@@ -70,6 +70,7 @@ export function createReviewStore(): ReviewStore {
         city: "c",
         zone: "z",
         total_amount_minor: 200000,
+        balance_due_minor: 200000,
         subtotal_amount_minor: 200000,
         status: "confirmed",
         account_owner_customer_id: owner.account === undefined ? "acct_rahim" : owner.account,

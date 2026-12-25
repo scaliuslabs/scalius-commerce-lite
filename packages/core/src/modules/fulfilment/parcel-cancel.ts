@@ -22,6 +22,7 @@ import {
     assertNoActivePaymentSessionAttempt,
     assertNoActiveShipmentClaim,
     assertNoRefundLocksOrder,
+    handOverReturnedSql,
     keepRefundedUnitsBackStatement,
     noActivePaymentSessionAttemptForOrderIdCondition,
     noActiveShipmentClaimCondition,
@@ -38,7 +39,7 @@ import { syncCourierFulfilmentFromShipment } from "./ledger";
 type Statement = BatchItem<"sqlite">;
 const PARCEL_CANCEL_GUARD = "order_parcel_cancel_conflict";
 const ATTEMPTS = 3;
-/** The order states a parcel's units come back into: past them its units are a return's. */
+/** The order states a parcel's units come back into: past them, or once one came back on a return, its units are a return's. */
 const TAKES_UNITS_BACK: ReadonlySet<string> = new Set([OrderStatus.CONFIRMED, OrderStatus.SHIPPED]);
 const canStillBeCancelled = (status: string): boolean => (CANCELLABLE_SHIPMENT_STATUSES as readonly string[]).includes(status);
 
@@ -157,7 +158,7 @@ async function readHandOver(db: Database, orderId: string, shipmentId: string) {
         quantity: orderFulfillmentLines.quantity,
     }).from(orderFulfillments)
         .innerJoin(orderFulfillmentLines, eq(orderFulfillmentLines.fulfillmentId, orderFulfillments.id))
-        .where(and(eq(orderFulfillments.shipmentId, shipmentId), eq(orderFulfillments.status, "active")))
+        .where(and(eq(orderFulfillments.shipmentId, shipmentId), eq(orderFulfillments.status, "active"), sql`NOT ${handOverReturnedSql(orderFulfillments.id)}`))
         .all();
     const [first] = lines;
     if (!first) return null;

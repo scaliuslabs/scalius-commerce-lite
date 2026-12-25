@@ -3,7 +3,7 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
-import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
+import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
@@ -167,6 +167,7 @@ function orderFactStatements(db: Database, orderId: string) {
     discountAmountMinor: orders.discountAmountMinor,
     taxAmountMinor: orders.taxAmountMinor,
     totalAmountMinor: orders.totalAmountMinor,
+    returnedMinor: returnedNotChargedMinorSql(),
     taxLabel: orders.taxLabel,
     pricesIncludeTax: orders.pricesIncludeTax,
     pickupAddress: orders.pickupAddress,
@@ -455,6 +456,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       discountMinor: order.discountAmountMinor,
       discounts,
       giftCards,
+      returnedMinor: order.returnedMinor,
     }, orderSummaryRowWords(lang), money) : null;
     // A closed order owes nothing, whatever its balance column says.
     const owes = !["refunded", "partially_refunded", "nothing_due", "paid"].includes(payment.state);
@@ -514,8 +516,9 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
             ? { label: order.taxLabel, amount: money(order.taxAmountMinor), included: Boolean(order.pricesIncludeTax) }
             : null,
           total: money(order.totalAmountMinor),
+          returned: rows.returned,
           giftCards: rows.giftCards,
-          due: giftCards.length > 0 && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
+          due: (giftCards.length > 0 || rows.returned) && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
         } : null,
         payment,
         recipient: { mode, lines: recipientLines(order, mode, lang, format) },

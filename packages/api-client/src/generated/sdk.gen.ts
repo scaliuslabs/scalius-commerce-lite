@@ -2559,7 +2559,7 @@ export const postApiV1AdminResourcesOrdersByIdPaymentsCharge = <ThrowOnError ext
 /**
  * Capture an authorized payment
  *
- * Captures an authorization in full: the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.
+ * Captures an authorization for what its order still owes, at most what is held (less when goods came back since; `amountMinor` says what was taken): the payment becomes `succeeded` and is credited to its order (`payment.updated`, `order.paid` once nothing is due). When the order owes nothing any more the hold is released instead: `voided`. One capture per authorization whatever the key: a repeat answers the first outcome. An app captures only what its own payments.charge holds; any other payment reads as 404. Send an Idempotency-Key.
  */
 export const postApiV1AdminResourcesPaymentsByIdCapture = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminResourcesPaymentsByIdCaptureData, ThrowOnError>): RequestResult<PostApiV1AdminResourcesPaymentsByIdCaptureResponses, PostApiV1AdminResourcesPaymentsByIdCaptureErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminResourcesPaymentsByIdCaptureResponses, PostApiV1AdminResourcesPaymentsByIdCaptureErrors, ThrowOnError>({ url: '/api/v1/admin/resources/payments/{id}/capture', ...options });
 

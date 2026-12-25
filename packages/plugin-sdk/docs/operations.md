@@ -7807,7 +7807,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `orderId` | string | yes | 1 to 128 characters |
 | `providerId` | string \| null | yes | 1 to 128 characters |
 | `providerType` | string | yes | 1 to 64 characters |
-| `status` | "pending" \| "pickup_assigned" \| "picked_up" \| "pickup_failed" \| "in_transit" \| "out_for_delivery" \| "delivered" \| "partial_delivered" \| "delivery_failed" \| "on_hold" \| "failed" \| "cancelled" \| "returned" \| "unknown" \| "creating" \| "reconcile_required" | yes |  |
+| `status` | "pending" \| "pickup_assigned" \| "picked_up" \| "pickup_failed" \| "in_transit" \| "out_for_delivery" \| "delivered" \| "partial_delivered" \| "delivery_failed" \| "on_hold" \| "returning" \| "failed" \| "cancelled" \| "returned" \| "unknown" \| "creating" \| "reconcile_required" | yes |  |
 | `rawStatus` | string \| null | yes | at most 4000 characters |
 | `externalId` | string \| null | yes | at most 4000 characters |
 | `trackingId` | string \| null | yes | at most 4000 characters |

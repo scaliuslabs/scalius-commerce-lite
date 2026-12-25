@@ -12,7 +12,8 @@ import { normalizeOrderStatus } from "./order-state";
  *   whose hold ended unpaid, `order_updated` has moved on from placed (or
  *   closed), `order_placed` is placed and needs nothing.
  * - `status`: the order's one status word, by where it is and how it reaches
- *   the buyer (a processing order is `confirmed`; a pickup order that is ready
+ *   the buyer (a processing order is `confirmed`; a sent order whose every parcel
+ *   the courier still has is on its way back is `coming_back`; a pickup order that is ready
  *   is `ready_for_pickup`, a collected one `picked_up`).
  * - `payment`: the shared payment word (`orderPaymentWord`).
  */
@@ -25,6 +26,7 @@ export const BUYER_ORDER_STATUS_WORDS = [
   "placed",
   "confirmed",
   "shipped",
+  "coming_back",
   "ready_for_pickup",
   "preparing",
   "delivered",
@@ -43,6 +45,7 @@ export const BUYER_ORDER_STATUS_WORDS_EN: Readonly<Record<BuyerOrderStatusWord, 
   placed: "Order placed",
   confirmed: "Confirmed",
   shipped: "On its way",
+  coming_back: "On its way back to the store",
   ready_for_pickup: "Ready for pickup",
   preparing: "Preparing",
   delivered: "Delivered",
@@ -108,6 +111,8 @@ export interface BuyerOrderFacts extends OrderPaymentWordsFacts {
   pickupReady?: boolean | null;
   /** What was handed over (`orders.fulfillment_status`): `refunded` when every unit was refunded before any left. */
   fulfillmentStatus?: string | null;
+  /** The courier brings back every parcel it still has: nothing is on its way to the buyer. */
+  comingBack?: boolean | null;
 }
 
 export interface BuyerOrderView {
@@ -136,7 +141,7 @@ function checkoutEnded(facts: BuyerOrderFacts): boolean {
 }
 
 /** The order's status word, by where it is and how it reaches the buyer. */
-export function buyerOrderStatusWord(facts: Pick<BuyerOrderFacts, "status" | "checkoutOpen" | "shippingMethodKind" | "requiresShipping" | "pickupReady" | "fulfillmentStatus">): BuyerOrderStatusWord {
+export function buyerOrderStatusWord(facts: Pick<BuyerOrderFacts, "status" | "checkoutOpen" | "shippingMethodKind" | "requiresShipping" | "pickupReady" | "fulfillmentStatus" | "comingBack">): BuyerOrderStatusWord {
   const status = normalizeOrderStatus(facts.status);
   const place = cashCollectionPoint(facts);
   switch (status) {
@@ -150,7 +155,7 @@ export function buyerOrderStatusWord(facts: Pick<BuyerOrderFacts, "status" | "ch
       if (status === "pending") return "placed";
       // Nothing travels: once confirmed, the store is preparing the service.
       return place === "service" ? "preparing" : "confirmed";
-    case "shipped": return place === "pickup" ? "ready_for_pickup" : place === "service" ? "preparing" : "shipped";
+    case "shipped": return place === "pickup" ? "ready_for_pickup" : place === "service" ? "preparing" : facts.comingBack ? "coming_back" : "shipped";
     case "delivered":
     case "completed": return place === "pickup" ? "picked_up" : place === "service" ? "completed" : "delivered";
     case "cancelled":
