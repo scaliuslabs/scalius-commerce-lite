@@ -431,7 +431,7 @@ export function productCardData(product: ProductCardProduct, model: ProductCardM
   const card: StorefrontProductCard = {
     id: product.id,
     title: product.name,
-    url: product.canonicalPath?.startsWith("/") ? product.canonicalPath : model.href,
+    url: model.href,
     price: { ...pageAmount(product.discountedPrice, page), formatted: model.price.current },
     compareAt: claim.compareAt !== null && model.price.regular !== null ? { ...pageAmount(claim.compareAt, page), formatted: model.price.regular } : null,
     priceVaries: model.price.from,
