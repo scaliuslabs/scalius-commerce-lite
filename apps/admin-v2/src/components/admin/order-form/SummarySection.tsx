@@ -16,11 +16,11 @@ import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Button } from "~/components/ui/button";
 import { Loader2, RotateCcw } from "lucide-react";
 import { useOrderForm } from "./OrderFormContext";
+import { DeliveryChargeChoice, type DeliveryChange } from "./DeliveryChargeChoice";
 import { useOrderFormMoney } from "./order-form-money";
 import { isPhysicalLine } from "./order-line-properties";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
-import { usePermissions } from "~/contexts/PermissionContext";
-import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData, type ApiResult } from "~/lib/api";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
@@ -73,15 +73,14 @@ function deliveryRatesForAddress(data: DeliveryZones | undefined, address: Deliv
 }
 
 /**
- * The store's delivery zones for the delivery method picker; none without
- * access. Same key as Settings → Shipping, so both share one cache entry.
+ * The store's delivery zones for the delivery method picker: whoever may take
+ * or edit an order may read them. Same key as Settings → Shipping, so both
+ * share one cache entry.
  */
 function useDeliveryZones() {
-  const { hasPermission } = usePermissions();
   return useQuery({
     queryKey: queryKeys.settings.shippingMethods(),
     queryFn: () => apiData(getApiV1AdminSettingsShippingMethods()),
-    enabled: hasPermission(ADMIN_PERMISSIONS.SETTINGS_SHIPPING_METHODS_VIEW),
     staleTime: 5 * 60 * 1000,
     retry: false,
   }).data;
@@ -144,6 +143,40 @@ export function SummarySection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEdit, hasDestination, zones, offeredKey, form, pickRate, hasPhysical]);
 
+  // An edited order whose address moved to another delivery method: what delivery costs there, asked of
+  // the server for the saved order, so what the form already chose never changes the question.
+  const quoted = manualQuote.isCurrent ? manualQuote.data : null;
+  const [moved, setMoved] = React.useState<DeliveryChange | null>(null);
+  const answered = isEdit && quoted && "deliveryChange" in quoted ? quoted.deliveryChange as DeliveryChange | null : undefined;
+  const savedMethodId = savedShippingMethod?.id ?? null;
+  const takeCharge = (methodId: string | null, chargeMinor: number) => {
+    const set = { shouldDirty: true, shouldValidate: true };
+    form.setValue("shippingMethodId", methodId, set);
+    form.setValue("shippingCharge", fromMinor(chargeMinor, getDecimalPlaces(code)), set);
+  };
+  const offerTaken = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (answered === undefined) return;
+    setMoved(answered);
+    const offered = answered?.offered ?? null;
+    if (offered && offerTaken.current !== offered.methodId && !customChosen.current) {
+      // The new charge is preselected; keeping the old one is one click.
+      offerTaken.current = offered.methodId;
+      takeCharge(offered.methodId, offered.amountMinor);
+    } else if (!offered && offerTaken.current !== null) {
+      // Back at an address of its own method: the order's own charge again.
+      if (moved && form.getValues("shippingMethodId") === offerTaken.current) takeCharge(savedMethodId, moved.currentMinor);
+      offerTaken.current = null;
+    }
+    // Runs for a new answer, not for what is typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answered]);
+  const typedCharge = useWatch({ control: form.control, name: "shippingCharge" });
+  const isCharge = (methodId: string | null, chargeMinor: number) =>
+    (shippingMethodId ?? null) === methodId && Number(typedCharge) === fromMinor(chargeMinor, getDecimalPlaces(code));
+  const choice = moved?.offered && isCharge(moved.offered.methodId, moved.offered.amountMinor) ? "update"
+    : moved && isCharge(savedMethodId, moved.currentMinor) ? "keep" : null;
+
   const quote = manualQuote.isCurrent ? manualQuote.data : null;
   // The quote is in minor units of its currency; the page shows major units.
   const major = (amountMinor: number) => fromMinor(amountMinor, quote?.decimalPlaces ?? 2);
@@ -170,7 +203,7 @@ export function SummarySection() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("payment")}</CardTitle>
+        <CardTitle>{t("summary")}</CardTitle>
         {isEdit ? null : (
           <CardDescription>
             {t(paymentMethod === "net_terms" ? "invoiceNote" : paymentMethod === "paid" ? "paidNote" : "codNote")}
@@ -179,6 +212,18 @@ export function SummarySection() {
       </CardHeader>
       <CardContent className="space-y-4">
         {hasPhysical ? null : <p className="text-body text-muted-foreground">{t("noDeliveryNeeded")}</p>}
+        {hasPhysical && moved ? (
+          <DeliveryChargeChoice
+            change={moved}
+            value={choice}
+            money={(minor) => fmt(fromMinor(minor, getDecimalPlaces(code)))}
+            onChange={(next) => {
+              customChosen.current = false;
+              if (next === "keep") takeCharge(savedMethodId, moved.currentMinor);
+              else takeCharge(moved.offered!.methodId, moved.offered!.amountMinor);
+            }}
+          />
+        ) : null}
         <FieldRow>
           {hasPhysical && (rates.length > 0 || savedOption) ? (
             <Field id="order-delivery-method" label={t("deliveryMethod")}>

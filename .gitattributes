@@ -31,3 +31,6 @@ packages/shared/src/address-metadata.data.ts merge=scalius-generated linguist-ge
 # followed by the upstream indentation (often tabs), which the whitespace check
 # would otherwise flag.
 patches/*.patch -whitespace
+
+# A packed app is checked byte for byte at every build (scripts/plugin-package.mjs).
+installed-apps/** -text -whitespace linguist-vendored=true

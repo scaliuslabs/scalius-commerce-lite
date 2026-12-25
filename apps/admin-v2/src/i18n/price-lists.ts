@@ -69,7 +69,6 @@ export const priceListMessages = defineMessages({
     ends: "Ends",
     endsHelp: "Leave it empty for no end.",
     endBeforeStart: "The end must be after the start.",
-    clearDate: "Clear",
 
     pricesTitle: "Prices",
     pricesDescription: "In {currency}. A price replaces the product's price and its discount for these buyers. Discount codes and automatic discounts still apply on top.",
@@ -122,7 +121,6 @@ export const priceListMessages = defineMessages({
     retry: "Try again",
     saved: "Price list saved",
     listChanged: "Someone else saved this price list. Reload it to keep your edits on top of theirs.",
-    timeOf: "{field}: time",
   },
   bn: {
     pageTitle: "প্রাইস লিস্ট",
@@ -188,7 +186,6 @@ export const priceListMessages = defineMessages({
     ends: "শেষ",
     endsHelp: "শেষ না রাখতে খালি রাখুন।",
     endBeforeStart: "শেষ সময় শুরুর পরে হতে হবে।",
-    clearDate: "মুছুন",
 
     pricesTitle: "দাম",
     pricesDescription: "{currency}-এ। এই ক্রেতাদের জন্য এই দাম পণ্যের দাম ও তার ছাড়ের বদলে প্রযোজ্য। ডিসকাউন্ট কোড ও অটোমেটিক ডিসকাউন্ট এর ওপরে প্রযোজ্য থাকে।",
@@ -241,7 +238,6 @@ export const priceListMessages = defineMessages({
     retry: "আবার চেষ্টা করুন",
     saved: "প্রাইস লিস্ট সেভ হয়েছে",
     listChanged: "অন্য কেউ এই প্রাইস লিস্ট সেভ করেছেন। আপনার এডিট রেখে তাদের সংস্করণ রিলোড করুন।",
-    timeOf: "{field}: সময়",
   },
 });
 

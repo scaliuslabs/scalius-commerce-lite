@@ -129,7 +129,7 @@ A function reads your app's own data through the manifest, never through I/O. Up
 A `checkout.discounts` or `cart.validate` answer may carry `commit: [{ as, record }]` (up to four) for single-key object reads whose key resolved to an id. Each is the next version of a record you read. The platform writes it in the order's own commit batch, guarded at the revision you saw (or "must not exist"). If the record changed meanwhile, the order fails with `app_offer_changed` and the buyer reviews it. So a spent balance is never spent twice and a last place is never sold twice.
 
 - A discount's commit is written only when one of your discounts applied.
-- A `cart.validate` commit is a hold: it is written with every order placed (an order is placed only when no rule error remains) and never on a quote, a cart check or an order that fails. Use it for capacity: a delivery slot the buyer picked (`key: "attribute.slot"`), a seat, a per-buyer limit (`key: "customer"`). Refuse a full slot with an error; answer one more place taken with `commit`. Release a place yourself (an `order.cancelled` handler).
+- A `cart.validate` commit is a hold: it is written with every order placed (an order is placed only when no rule error remains) and never on a quote, a cart check or an order that fails. Use it for capacity: a delivery slot the buyer picked (`key: "attribute.slot"`), a seat, a per-buyer limit (`key: "customer"`). Refuse a full slot with an error; answer one more place taken with `commit`. Release a place yourself, in handlers for `order.cancelled` (a placed order) and `order.expired` (an online checkout that was never paid: no `order.created` came before it).
 - A commit the platform cannot take (an undeclared, per-line or empty read, an invalid record) is a failed answer: your `onError` applies. A hold that must never be skipped registers `onError: "block"`.
 - Committing one record from both your hold and your discount is refused (`checkout_app_unavailable`).
 
@@ -244,10 +244,10 @@ A stable operation named literally is typed from the sealed contract: TypeScript
 | Tier | Who calls it | Change rule |
 | --- | --- | --- |
 | `stable` | Any app | Additive only; sealed |
-| `beta` | Bundled first-party apps | May change in any release |
+| `beta` | No app | May change in any release |
 | `internal` | No app | Private |
 
-A third-party app calling a beta or internal operation gets `api_operation_not_stable`. One its approved scopes do not cover gets `api_operation_forbidden`. The whole storefront API is beta or internal for now.
+The apps Scalius ships follow the same table: whatever they do, yours can do. An app calling a beta or internal operation gets `api_operation_not_stable`. One its approved scopes do not cover gets `api_operation_forbidden`. The whole storefront API is beta or internal for now.
 
 ### Rules every stable operation follows
 
@@ -383,7 +383,7 @@ How they work:
 
 - A session for a signed-in customer may carry `savePaymentMethod: { customerId, usage: "off_session" }`. The provider's confirmed or `authorized` event then names `savedPaymentMethod: { ref, brand?, last4?, expiryMonth?, expiryYear?, label? }`: an opaque reference plus display facts, never card data. The store keeps it for that customer. Checkout asks to save only for a signed-in buyer whose order has a purchase-option line and a vaulting gateway.
 - A confirmed or `authorized` event may carry `review: { reason }` when the provider flagged the payment (its fraud or risk screen). A confirmed payment still counts as paid; an `authorized` one records held funds and credits nothing until it is captured. Either way the store holds the order for staff review in the same write, so nothing ships or is handed over until staff release the hold.
-- An `authorized` payment holds money without counting as paid. A held order cannot be cancelled or switched until it is captured or voided.
+- An `authorized` payment holds money without counting as paid. A held order cannot be cancelled or switched until it is captured or voided. Send `heldUntil` (ISO 8601) with it when you know when the hold ends by itself. A hold the order cannot use (it is cancelled, paid, or holds another payment) is let go at once through your `void`; one you cannot let go is put before staff with its amount and `heldUntil`.
 - `payments.charge` charges a saved method without the buyer: `amountMinor` is an amount, or `"balance"` for all that is due (`capture: "manual"` only authorizes); `payments.capture` and `payments.void` settle an authorization; `payment_methods.list` and `payment_methods.delete` manage saved methods. All need the Sensitive `write_payment_methods`, reach only the methods kept for your own purchase options, and capture or void only what your own `payments.charge` holds: any other payment is 404. The mutations need an Idempotency-Key.
 - Each command claims a payment attempt before any provider call, keyed from the caller's Idempotency-Key. An unanswered call stays uncertain; a repeat under the same key asks again instead of charging twice (`payment_outcome_unknown`).
 

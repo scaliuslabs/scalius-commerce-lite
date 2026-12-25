@@ -128,7 +128,7 @@ export function ScopeField({
   }
 
   return (
-    <div className="space-y-3">
+    <div data-slot="field" className="space-y-3">
       <SearchableSelect
         value={scope.kind}
         disabled={disabled}
@@ -155,7 +155,7 @@ export function ScopeField({
           {t("browse")}
         </Button>
       </div>
-      {error ? <p className="text-body text-destructive">{error}</p> : null}
+      {error ? <p data-slot="field-error" className="text-body text-destructive">{error}</p> : null}
       {scope.ids.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {scope.ids.map((id) => (
@@ -222,7 +222,7 @@ export function ScopeField({
             )}
             {query.hasNextPage ? (
               <div className="border-t p-2">
-                <Button type="button" variant="ghost" className="w-full" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                <Button type="button" variant="ghost" className="w-full" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
                   {t("loadMore")}
                 </Button>
               </div>

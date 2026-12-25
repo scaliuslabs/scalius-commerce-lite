@@ -15,6 +15,7 @@ import {
 import { fromMinor } from "@scalius/shared/money";
 import type { InvoiceOrderSnapshot } from "./snapshot";
 import { listOrderDiscountLines } from "../../promotions";
+import { setAsideRowSql } from "../../payments";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { readOrderLineProperties } from "@scalius/shared/line-properties";
 import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
@@ -28,6 +29,7 @@ import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
  */
 export interface InvoiceOrderSource extends InvoiceOrderSnapshot {
   deletedAt: number | null;
+  notes: string | null;
 }
 
 function completedRefundCondition(orderId: string) {
@@ -35,19 +37,23 @@ function completedRefundCondition(orderId: string) {
     eq(orderPayments.orderId, orderId),
     eq(orderPayments.paymentType, "refund"),
     eq(orderPayments.status, PaymentRecordStatus.REFUNDED),
+    sql`NOT ${setAsideRowSql()}`,
   );
 }
 
-/** Completed refunds in minor units; the issued snapshot owns currency precision. */
-export async function readOrderRefundedMinor(db: Database, orderId: string): Promise<number> {
-  const row = await db
+/** What an issued invoice's order is today: its refunds in minor units (the issued snapshot owns currency precision), state and note. */
+export async function readInvoiceOrderToday(db: Database, orderId: string) {
+  return db
     .select({
-      refundedMinor: sql<number>`COALESCE(SUM(${orderPayments.amountMinor}), 0)`,
+      refundedMinor: sql<number>`CAST(COALESCE((
+        SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments} WHERE ${completedRefundCondition(orderId)}
+      ), 0) AS BIGINT)`,
+      status: orders.status,
+      notes: orders.notes,
     })
-    .from(orderPayments)
-    .where(completedRefundCondition(orderId))
+    .from(orders)
+    .where(eq(orders.id, orderId))
     .get();
-  return Number(row?.refundedMinor) || 0;
 }
 
 export async function readInvoiceOrderSource(
@@ -77,6 +83,7 @@ export async function readInvoiceOrderSource(
       taxLabel: orders.taxLabel,
       pricesIncludeTax: orders.pricesIncludeTax,
       status: orders.status,
+      notes: orders.notes,
       paymentStatus: orders.paymentStatus,
       paymentMethod: orders.paymentMethod,
       fulfillmentStatus: orders.fulfillmentStatus,

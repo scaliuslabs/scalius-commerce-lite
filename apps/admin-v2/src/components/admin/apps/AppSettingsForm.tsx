@@ -8,12 +8,13 @@
 // more box per other store language; an empty one falls back to the text above.
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { SaveConflict, useSaveBar, useServerFieldError } from "~/components/admin/shared/SaveBar";
+import { SaveConflict, useSaveBar, useFieldProblem, problemsAt } from "~/components/admin/shared/SaveBar";
 import { SettingsField } from "~/components/admin/settings/SettingsPage";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { SAVED_SECRET, SecretField } from "~/components/admin/settings/SecretField";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { ChoiceField } from "~/components/ui/field";
@@ -102,7 +103,7 @@ function ChoiceList({ id, field, label, chosen, problem, showNow, help, disabled
   disabled: boolean;
   onChange: (next: string[]) => void;
 }) {
-  const server = useServerFieldError(id);
+  const server = useFieldProblem(id);
   const shown = server.error ?? (showNow || server.revealed ? problem : null);
   const options = field.options ?? [];
   const toggle = (value: string, on: boolean) => {
@@ -179,8 +180,10 @@ export function useAppSettingsDraft(app: AppDetail, options: { canManage: boolea
   useSaveBar({
     label: options.label ?? t("settingsTitle"),
     dirty,
-    invalid: Object.keys(problems).length > 0,
-    problems: outside,
+    problems: [
+      ...problemsAt(Object.fromEntries(Object.entries(problems).map(([key, problem]) => [settingFieldId(key, idPrefix), settingProblemText(t, problem)]))),
+      ...outside,
+    ],
     fields: (path) => (keySet.has(path) || keySet.has(path.split(".")[0]!) ? settingFieldId(path, idPrefix) : undefined),
     save: async () => {
       // These fields as edited; every other field as last saved (never a stale copy).
@@ -435,6 +438,19 @@ export function AppSettingControl({ app, field, form, canManage, idPrefix }: {
           {field.translatable ? <SettingTranslations field={field} form={form} disabled={disabled} idPrefix={idPrefix} /> : null}
         </div>
       );
+    case "number":
+      return (
+        <SettingsField id={id} label={label} help={helpText} error={error} showNow={showNow}>
+          <NumberTextInput
+            id={id}
+            integer={field.integer}
+            value={textValue}
+            disabled={disabled}
+            {...described(helpText)}
+            onValueChange={(value) => setValue(field.key, value)}
+          />
+        </SettingsField>
+      );
     default:
       return (
         <div className="space-y-3">
@@ -443,10 +459,7 @@ export function AppSettingControl({ app, field, form, canManage, idPrefix }: {
               id={id}
               // A page of this store is a path, which a browser's address box would not take as an address.
               type={storePage ? "text" : field.type}
-              inputMode={field.type === "number" ? (field.integer ? "numeric" : "decimal") : storePage ? "url" : undefined}
-              min={field.min ?? undefined}
-              max={field.max ?? undefined}
-              step={field.type === "number" ? (field.integer ? 1 : "any") : undefined}
+              inputMode={storePage ? "url" : undefined}
               maxLength={field.maxLength ?? undefined}
               placeholder={storePage ? STORE_PAGE_EXAMPLE : field.type === "url" ? "https://" : undefined}
               autoComplete="off"

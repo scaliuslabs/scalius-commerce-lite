@@ -255,7 +255,7 @@ const orderShipmentSummarySchema = z.object({
   createdAt: timestampSchema,
 });
 
-export const orderPaymentRecoverySchema = z.object({
+const orderPaymentRecoverySchema = z.object({
   state: z.enum(["none", "awaiting_payment", "processing", "needs_attention"]),
   label: z.string(),
   message: z.string().nullable(),
@@ -314,6 +314,7 @@ const orderEditLockReasonSchema = z.enum([
   "closed",
   "paid",
   "online_payment",
+  "paying",
   "discount",
   "history",
   "inventory",
@@ -372,12 +373,12 @@ const orderListFactsShape = {
     description: "Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.",
   }),
   salesChannelId: z.string().openapi({
-    description: "The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.",
+    description: "The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.",
   }),
   openRequestType: z.enum(["cancel_pre_shipment", "return", "refund"]).nullable(),
   onHold: z.boolean().openapi({ description: "An app's hold for staff review is open: the order is not shipped or moved on until staff release it." }),
   cod: z.object({ status: z.string(), deliveryAttempts: z.number().int() }).nullable(),
-  refundDue: z.number().openapi({ description: "Value of received returns not refunded yet." }),
+  refundDue: z.number().openapi({ description: "Owed for returned goods: their value less the money that settled it." }),
   refundedAmount: z.number(),
   disputedAmount: z.number().openapi({ description: "Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes." }),
   disputeOpen: z.boolean().openapi({ description: "A dispute on the order is still open: the bank has not decided, so nothing is lost yet." }),
@@ -519,6 +520,9 @@ export const orderItemSchema = z.object({
   discountAmountMinor: z.number().int().nullable(),
   taxableAmountMinor: z.number().int().nullable(),
   taxAmountMinor: z.number().int(),
+  /** Units that refunds which did not fail already name. */
+  refundedQuantity: z.number().int().optional(),
+  returnOwedQuantity: z.number().int().optional().openapi({ description: "Returned units no refund names yet." }),
 });
 
 export const orderRefundAttemptSchema = z.object({
@@ -546,6 +550,8 @@ export const orderRefundAttemptSchema = z.object({
     description: "A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.",
   }),
   reason: z.string().optional(),
+  /** The order lines the refund was for, on its first payment; none for a refund that names no lines. */
+  lines: z.array(z.object({ orderItemId: z.string(), quantity: z.number().int() })).optional(),
   refundPaymentId: z.string().optional(),
   sourcePaymentId: z.string().optional(),
   sourceTransactionId: z.string().nullable().optional(),
@@ -624,6 +630,7 @@ export const orderDetailSchema = z.object({
   discountAmount: z.number(),
   currencyCode: z.string(),
   currencyDecimalPlaces: z.number().int(),
+  cashAtDoor: z.boolean().optional().openapi({ description: "Placed to be paid at the door or by a plan: a courier may have been told to collect its balance." }),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -641,6 +648,8 @@ export const orderDetailSchema = z.object({
     reason: z.enum(["location_short", "stock_changed", "refused"]),
     skus: z.array(z.string()),
   }).nullable().optional(),
+  /** The newest line of the order's timeline: it moves with every note and event, also one that leaves the order's version alone. */
+  latestEventId: z.string().nullable().optional(),
   moneyChain: z.object({
     shopCurrencyCode: z.string(),
     rate: z.string().openapi({ description: "Shop currency units per order currency unit, locked at checkout." }),
@@ -728,7 +737,7 @@ export const orderDetailSchema = z.object({
   refundAttempts: z.array(orderRefundAttemptSchema),
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
-  returnDeliveryShare: z.number().optional().openapi({ description: "The delivery the received returns' items were charged (their shipping profile's share), suggested with refundDue for the refund; 0 without received returns." }),
+  returnDeliveryShare: z.number().optional().openapi({ description: "Delivery suggested with refundDue: the returned items' share of what was charged." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */
   fulfillmentLocationId: z.string().nullable(),
@@ -1051,6 +1060,8 @@ export const deliveryShipmentSchema = z.object({
   metadata: z.string().nullable(),
   lastChecked: nullableTimestampSchema,
   shipmentAmount: z.number().nullable(),
+  courierCharge: z.number().nullable().openapi({ description: "What the courier charges the store for this parcel, as it answered the booking." }),
+  labelUrl: z.string().nullable().openapi({ description: "The courier's printable label." }),
   isFinalShipment: z.boolean().nullable(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,

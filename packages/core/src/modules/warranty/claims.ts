@@ -69,6 +69,7 @@ import {
   type BatchStatement,
 } from "./shared";
 import { formatNumber } from "@scalius/shared/locale-format";
+import type { StillPhoto } from "@scalius/shared/still-photo";
 
 const WARRANTY_INACTIVE_GUARD = "warranty_not_active";
 const CLAIM_VERSION_GUARD = "warranty_claim_changed";
@@ -216,9 +217,7 @@ export async function stageWarrantyClaimAttachment(
     warrantyId: string;
     clientKey: string;
     actor: ClaimActor;
-    webp: ArrayBuffer;
-    width: number | null;
-    height: number | null;
+    photo: StillPhoto;
   },
 ): Promise<StagedAttachment & { claimId: string }> {
   const clientKey = normalizeClientKey(input.clientKey);
@@ -233,9 +232,7 @@ export async function stageWarrantyClaimAttachment(
   const staged = await stageConversationAttachment(db, bucket, {
     conversationId: thread.id,
     actor: input.actor,
-    webp: input.webp,
-    width: input.width,
-    height: input.height,
+    photo: input.photo,
   });
   return { ...staged, claimId };
 }

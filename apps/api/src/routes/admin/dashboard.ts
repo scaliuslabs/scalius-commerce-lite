@@ -17,6 +17,7 @@ import {
     getDailyActivityData,
 } from "@scalius/core/modules/analytics";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { readHomeOrders } from "@scalius/core/modules/orders";
 import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { getSetupGuideFacts, getStoreSetupStatus } from "@scalius/core/modules/onboarding";
 import { getPaymentGatewaySettingsSnapshot } from "@scalius/core/modules/payments";
@@ -33,7 +34,7 @@ import { readDatabaseRoom } from "../../scheduled/database-size";
 import { ok } from "../../utils/api-response";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { protectedField as pii } from "../../schemas/protected";
-import { timestampSchema } from "../../schemas/timestamps";
+import { nullableIsoTimestampSchema, timestampSchema } from "../../schemas/timestamps";
 import { storeTimeZoneOf } from "../../utils/store-time-zone";
 import { requireStaffId } from "./request-actor";
 
@@ -91,6 +92,16 @@ const recentOrderSchema = z.object({
     createdAt: timestampSchema,
 });
 
+const boundedRecentOrder = (order: { id: string; orderNumber: number | null; customerName: string; totalAmount: number; currencyCode: string; status: string; createdAt: Date }) => ({
+    id: boundedText(order.id, DASHBOARD_ORDER_ID_MAX_LENGTH),
+    orderNumber: order.orderNumber,
+    customerName: boundedText(order.customerName, DASHBOARD_CUSTOMER_NAME_MAX_LENGTH),
+    totalAmount: order.totalAmount,
+    currencyCode: order.currencyCode,
+    status: boundedText(order.status, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
+    createdAt: order.createdAt,
+});
+
 const dailyActivitySchema = z.object({
     date: z.string().max(10),
     /** Null without the "View orders" permission. */
@@ -104,6 +115,18 @@ const dailyActivitySchema = z.object({
 const dashboardHomeSummaryResponseSchema = successEnvelope(z.object({
     stats: dashboardStatsSchema,
     recentOrders: z.array(recentOrderSchema).max(DASHBOARD_RECENT_ORDER_LIMIT),
+}));
+
+/** An orders tab's total: exact up to the count cap, "at least" past it. */
+const orderWorkSchema = z.object({ count: z.number().int().min(0), atLeast: z.boolean() });
+
+const dashboardHomeOrdersResponseSchema = successEnvelope(z.object({
+    recentOrders: z.array(recentOrderSchema).max(DASHBOARD_RECENT_ORDER_LIMIT),
+    toFulfil: orderWorkSchema,
+    overdueInvoices: orderWorkSchema,
+    moneyToReturn: orderWorkSchema,
+    refundsToResolve: orderWorkSchema,
+    disputes: z.object({ awaitingResponse: z.number().int().min(0), nextEvidenceDueAt: nullableIsoTimestampSchema }),
 }));
 
 const dashboardActivityResponseSchema = successEnvelope(z.object({
@@ -149,15 +172,31 @@ app.openapi(dashboardHomeSummaryRoute, async (c) => {
                 revenue: money(stats.lastMonth.revenue, access.sales),
             },
         },
-        recentOrders: recentOrders.slice(0, DASHBOARD_RECENT_ORDER_LIMIT).map((order) => ({
-            id: boundedText(order.id, DASHBOARD_ORDER_ID_MAX_LENGTH),
-            orderNumber: order.orderNumber ?? null,
-            customerName: boundedText(order.customerName, DASHBOARD_CUSTOMER_NAME_MAX_LENGTH),
-            totalAmount: order.totalAmount,
-            currencyCode: order.currencyCode,
-            status: boundedText(order.status, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
-            createdAt: order.createdAt,
-        })),
+        recentOrders: recentOrders.map(boundedRecentOrder),
+    });
+});
+
+// ── Home orders ──
+
+const dashboardHomeOrdersRoute = createRoute({
+    method: "get",
+    path: "/home-orders",
+    tags: ["Admin - Dashboard"],
+    summary: "Get the newest orders and the order work waiting",
+    description: "The newest orders, and how many orders wait to be fulfilled, are past their invoice due date, have money to return, or have a refund that needs staff, with the disputes awaiting an answer and their nearest deadline. Each count is the total of the orders list's matching view; `atLeast` says it stopped at the count cap.",
+    operationId: "dashboard.home.orders",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    agent: { limits: { request: 16_384 } },
+    when: "Use when asked what order work is waiting: orders to fulfil, overdue invoices, money to return, stuck refunds and open disputes.",
+    responses: { 200: jsonResponse("Newest orders and waiting order work", dashboardHomeOrdersResponseSchema) },
+});
+
+app.openapi(dashboardHomeOrdersRoute, async (c) => {
+    const { recentOrders, disputes, ...work } = await readHomeOrders(c.get("db"), DASHBOARD_RECENT_ORDER_LIMIT);
+    return ok(c, {
+        ...work,
+        recentOrders: recentOrders.map(boundedRecentOrder),
+        disputes: { awaitingResponse: disputes.count, nextEvidenceDueAt: disputes.nextEvidenceDueAt?.toISOString() ?? null },
     });
 });
 
@@ -206,10 +245,11 @@ const setupGuideSchema = z.object({
     setupNeeded: z.boolean().openapi({ description: "The new-store setup step (name, country, currency, time zone) still applies." }),
     steps: z.object({
         product: z.boolean().openapi({ description: "A live product of the merchant's own exists: active, outside the trash and not a sample product." }),
-        details: z.boolean().openapi({ description: "The store has a name." }),
+        details: z.boolean().openapi({ description: "The store has a name, and a phone or an email buyers can reach." }),
         theme: z.boolean().openapi({ description: "The theme was published from the editor." }),
         payments: z.boolean().openapi({ description: "Checkout offers a payment method that is ready, in the store's currency and for its country." }),
         shipping: z.boolean().openapi({ description: "A buyer can be reached: local pickup is on, or a live delivery rate serves a place a buyer can enter (in Bangladesh, a City and Thana exist to choose)." }),
+        policy: z.boolean().openapi({ description: "A page is linked as the return and refund policy." }),
         domain: z.boolean().openapi({ description: "The storefront web address is set." }),
         order: z.boolean().openapi({ description: "A buyer placed an order through the storefront's checkout." }),
     }),
@@ -311,10 +351,11 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
             : null,
         steps: {
             product: facts.hasProducts,
-            details: setup.current.storeName.trim() !== "",
+            details: setup.current.storeName.trim() !== "" && setup.contactSet,
             theme: facts.themePublished,
             payments: open.length > 0,
             shipping: facts.shippingReady,
+            policy: setup.refundPolicySet,
             domain: setup.storefrontUrl !== "",
             order: facts.hasOrders,
         },
@@ -353,11 +394,12 @@ app.openapi(setupGuideRoute, async (c) => {
 // as an ordered list: each open step names the operation that finishes it.
 
 const SETUP_CHECKLIST_STEPS = [
-    { id: "details", title: "Name the store and choose its country and currency", operationId: "dashboard.settings.store_setup_apply" },
+    { id: "details", title: "Name the store, choose its country and currency, and add a phone or an email", operationId: "dashboard.settings.store_setup_apply" },
     { id: "product", title: "Add a product of your own and make it active (sample products do not count)", operationId: "dashboard.products.create" },
     { id: "payments", title: "Offer a payment method every buyer in the store's country can use (an invoice reaches only the customers you choose)", operationId: "dashboard.payments.methods_update" },
     { id: "shipping", title: "Set delivery rates or local pickup", operationId: "dashboard.shipping_zones.create" },
     { id: "theme", title: "Publish the theme", operationId: "dashboard.theme.publish" },
+    { id: "policy", title: "Link a return and refund policy page", operationId: "dashboard.policies.update" },
     { id: "domain", title: "Set the storefront web address", operationId: "dashboard.settings.platform_update" },
     { id: "order", title: "Place a test order through the storefront's checkout", operationId: "dashboard.resources.orders.create" },
 ] as const;
@@ -374,7 +416,7 @@ const setupChecklistSchema = z.object({
     done: z.number().int().openapi({ description: "Steps finished." }),
     total: z.number().int().openapi({ description: "Steps in the checklist." }),
     steps: z.array(z.object({
-        id: z.enum(["details", "product", "payments", "shipping", "theme", "domain", "order"]),
+        id: z.enum(["details", "product", "payments", "shipping", "theme", "policy", "domain", "order"]),
         title: z.string(),
         done: z.boolean(),
         operationId: z.string().openapi({ description: "The operation that finishes this step." }),

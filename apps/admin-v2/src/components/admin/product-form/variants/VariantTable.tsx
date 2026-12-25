@@ -832,6 +832,8 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
   const prices = group.variants.map((variant) => variant.price).filter(Number.isFinite);
   const commonPrice = same(group.variants.map((variant) => variant.price));
   const commonStock = same(tracked.map((variant) => variant.stock));
+  // The field holds one variant's number: what the whole group then has is said under it.
+  const totalStock = tracked.reduce((sum, variant) => sum + variant.stock, 0);
   const commonImage = same(group.variants.map((variant) => variant.imageId));
   // A group field is its rows' own field: what they refuse, it says too.
   const priceError = issue?.field === "price" && commonPrice !== undefined ? issue.message : undefined;
@@ -869,7 +871,7 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
         <span className="shrink-0 font-normal text-muted-foreground">{t("variantCount", { count: group.variants.length })}</span>
       </button>
       <div className={PHONE_FIELDS}>
-        <div className="min-w-0">{readOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("priceForGroup", { name: group.label })}: </span>{commonPrice === undefined ? prices.length ? `${money.fmt(Math.min(...prices))}–${money.fmt(Math.max(...prices))}` : "—" : money.fmt(commonPrice)}</p> : <MoneyInput
+        <div className="min-w-0"><span className="block text-body text-muted-foreground md:hidden">{t("priceEach")}</span>{readOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("priceForGroup", { name: group.label })}: </span>{commonPrice === undefined ? prices.length ? `${money.fmt(Math.min(...prices))}–${money.fmt(Math.max(...prices))}` : "—" : money.fmt(commonPrice)}</p> : <MoneyInput
           currencyCode={money.code}
           value={commonPrice ?? null}
           placeholder={commonPrice === undefined ? t("mixedValues") : undefined}
@@ -880,7 +882,7 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
           onValueChange={(price) => onChangeMany(new Set(ids), { price: price ?? Number.NaN })}
         />}{priceError ? <p className="text-body text-destructive">{priceError}</p> : null}</div>
         {!layout.quantity ? null : tracked.length > 0 ? (
-          <div className="min-w-0">{quantityReadOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("quantityForGroup", { name: group.label })}: </span>{commonStock === undefined ? t("mixedValues") : formatNumber(commonStock)}</p> : <NumberInput
+          <div className="min-w-0"><span className="block text-body text-muted-foreground md:hidden">{t("quantityEach")}</span>{quantityReadOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("quantityForGroup", { name: group.label })}: </span>{commonStock === undefined ? t("mixedValues") : formatNumber(commonStock)}</p> : <NumberInput
             integer
             value={commonStock ?? null}
             placeholder={commonStock === undefined ? t("mixedValues") : undefined}
@@ -888,7 +890,8 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
             aria-invalid={Boolean(stockError)}
             aria-label={t("quantityForGroup", { name: group.label })}
             onValueChange={(stock) => onChangeMany(new Set(tracked.map((variant) => variant.id)), { stock: stock ?? Number.NaN })}
-          />}{stockError ? <p className="text-body text-destructive">{stockError}</p> : null}</div>
+          />}{stockError ? <p className="text-body text-destructive">{stockError}</p> : tracked.length > 1 && Number.isFinite(totalStock)
+            ? <p className="text-end text-body tabular-nums text-muted-foreground">{t("quantityInAll", { total: formatNumber(totalStock) })}</p> : null}</div>
         ) : allDigital ? <span /> : (
           <p className="py-2 text-body text-muted-foreground">{t("notTracked")}</p>
         )}

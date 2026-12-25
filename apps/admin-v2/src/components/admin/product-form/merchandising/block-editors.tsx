@@ -4,6 +4,7 @@ import type { ProductContentBlockType } from "@scalius/shared/product-content-bl
 import { mediaImageUrl } from "@scalius/shared/media-variants";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { StoreInstantInput } from "@/components/ui/date-time-input";
 import { Field, FieldSet, ReadOnlyValue } from "~/components/ui/field";
 import { RichContent } from "~/components/ui/rich-content";
 import { Textarea } from "@/components/ui/textarea";
@@ -545,7 +546,7 @@ function ButtonLinkFields({ value, onChange, disabled }: {
   );
 }
 
-/** A date and time in the merchant's clock, kept as an ISO instant (or none). */
+/** A date and time in the store's time, kept as an ISO instant (or none). */
 function DateTimeField({ label, help, value, onChange, disabled }: {
   label: string;
   help: string;
@@ -554,27 +555,12 @@ function DateTimeField({ label, help, value, onChange, disabled }: {
   disabled?: boolean;
 }) {
   const id = useId();
-  const local = value ? toLocalInput(value) : "";
-  if (disabled) return <ReadOnlyValue label={label} value={local && value ? formatDateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : null} />;
+  const parsed = value ? new Date(value) : null;
+  const instant = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+  if (disabled) return <ReadOnlyValue label={label} value={instant ? formatDateTime(instant, { dateStyle: "medium", timeStyle: "short" }) : null} />;
   return (
     <Field label={label} id={id} help={help}>
-      <Input
-        type="datetime-local"
-        value={local}
-        disabled={disabled}
-        onChange={(event) => {
-          const next = event.target.value;
-          const date = next ? new Date(next) : null;
-          onChange(date && !Number.isNaN(date.getTime()) ? date.toISOString() : null);
-        }}
-      />
+      <StoreInstantInput label={label} value={instant} onValueChange={(next) => onChange(next?.toISOString() ?? null)} />
     </Field>
   );
-}
-
-function toLocalInput(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

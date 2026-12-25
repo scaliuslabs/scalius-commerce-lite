@@ -21,6 +21,7 @@ import {
   successEnvelope,
 } from "../../schemas/responses";
 import {
+  attachmentPhotoContent,
   attachmentUploadRequest,
   attachmentUploadResponseSchema,
   conversationAttachmentIdSchema,
@@ -58,7 +59,7 @@ app.openapi(createRoute({
   path: "/receipt/{id}/conversation-attachments",
   tags: ["Orders"],
   summary: "Upload one image (JPEG, PNG or WebP, 5 MB or less) for the order's conversation",
-  description: "Multipart form with `file`. The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.",
+  description: "Multipart form with `file`. The image is stored without its metadata (no place, no date) and stays private; attach it by id on the next post within an hour.",
   request: { params: orderIdParam, headers: receiptHeaders, body: { required: true, ...attachmentUploadRequest } },
   responses: { 201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)) },
   errors: [503],
@@ -68,9 +69,9 @@ app.openapi(createRoute({
   const form = await readAttachmentForm(c);
   const actor = await receiptActor(c, orderId, formText(form, "token") ?? undefined);
   await enforceBuyerWriteLimits(c, "upload", { orderId });
-  const image = await readAttachmentImage(form);
+  const photo = await readAttachmentImage(form);
   const thread = await getOrCreateOrderThread(db, orderId);
-  const staged = await stageConversationAttachment(db, c.env.BUCKET, { conversationId: thread.id, actor, ...image });
+  const staged = await stageConversationAttachment(db, c.env.BUCKET, { conversationId: thread.id, actor, photo });
   return created(c, { attachmentId: staged.id, ...staged });
 });
 
@@ -105,7 +106,7 @@ app.openapi(createRoute({
     headers: receiptHeaders,
   },
   responses: {
-    200: { description: "The re-encoded image", content: { "image/webp": { schema: z.string().openapi({ format: "binary" }) } } },
+    200: { description: "The photo", content: attachmentPhotoContent },
   },
 }), async (c) => {
   const { id: orderId, attachmentId } = c.req.valid("param");

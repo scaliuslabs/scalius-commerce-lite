@@ -26,6 +26,7 @@ import { giftCards, giftCardTransactions, orderItems, orderPayments, orderRefund
 import { buildGiftCardTransactionInsertOnce } from "../gift-cards";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { orderDisputeLedgerRead } from "./disputes";
+import { setAsideRowIds } from "./late-mark";
 import { paymentLedgerTotals } from "./payment-state";
 
 /** An order's gift-card line: its units, each card's value, and the units refunds already named. */
@@ -313,6 +314,7 @@ export async function buildGiftCardClawbackSettlement(
             paymentType: orderPayments.paymentType,
             status: orderPayments.status,
             amountMinor: orderPayments.amountMinor,
+            metadata: orderPayments.metadata,
         }).from(orderPayments).where(eq(orderPayments.orderId, input.orderId)),
         ...giftCardPurchaseReads(db, input.orderId),
         db.select({
@@ -364,11 +366,15 @@ export async function buildGiftCardClawbackSettlement(
 
     const groupPayments = new Set(after.map((attempt) => attempt.refundPaymentId));
     // What the store received and still holds: money a bank withdrew in a dispute is not.
-    const received = ledger.filter((row) => row.paymentType !== "refund" && row.status === "succeeded")
-        .reduce((sum, row) => sum + row.amountMinor, 0) - paymentLedgerTotals([], disputes).withdrawnMinor;
-    const refundedBefore = ledger.filter((row) => row.paymentType === "refund" && row.status === "refunded" && !groupPayments.has(row.id))
+    // Money set aside is neither: it was never paid for the order (`late-mark.ts`).
+    const aside = setAsideRowIds(ledger);
+    const own = ledger.filter((row) => !aside.has(row.id));
+    const received = own.filter((row) => row.paymentType !== "refund" && row.status === "succeeded")
+        .reduce((sum, row) => sum + row.amountMinor, 0) - paymentLedgerTotals(ledger, disputes).withdrawnMinor;
+    const refundedBefore = own.filter((row) => row.paymentType === "refund" && row.status === "refunded" && !groupPayments.has(row.id))
         .reduce((sum, row) => sum + row.amountMinor, 0);
-    const refundedMinor = after.filter((attempt) => attempt.status === "refunded").reduce((sum, attempt) => sum + attempt.amountMinor, 0);
+    const refundedMinor = after.filter((attempt) => attempt.status === "refunded" && !aside.has(attempt.refundPaymentId))
+        .reduce((sum, attempt) => sum + attempt.amountMinor, 0);
     // A refund none of whose money went back named no units the handover skips.
     const ownUnits = new Map(groupLines.map((line) => [line.orderItemId, line.quantity]));
     const state = giftCardPurchaseState(

@@ -31,6 +31,7 @@ import { publicApiQueryRefusal } from "@scalius/shared/public-api-cache-routes";
 import { createPublicPartReader, renderPublicRead } from "./public-read";
 import { cacheFrontierEndpoint, serveCacheFrontierCheck, serveCacheFrontierDelta } from "./cache-frontier";
 import { isStorefrontIncidentEndpoint } from "./plugins/storefront-incident-path";
+import { strayScreenCall } from "./plugins/screen-call";
 import { isAgentAccessPath } from "./agent-access/paths";
 import { fetchRuntimeApiApp } from "./runtime/fetch-runtime-app";
 import { composeApiRuntimeEnv, hasMasterSecret } from "./runtime/runtime-env";
@@ -176,6 +177,8 @@ export default class ApiWorker extends WorkerEntrypoint<Env> {
     if (!hasMasterSecret(this.env) && !isProbePath(pathname)) {
       return missingMasterSecretResponse(request);
     }
+    const stray = isApiV1Path(pathname) ? strayScreenCall(request, pathname) : null;
+    if (stray) return secureAnswer(request, stray);
 
     // The storefront's change frontier: a quiet store's page hit waits on
     // this call, so it skips the Platform settings, the route families and

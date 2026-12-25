@@ -877,7 +877,7 @@
            "properties": {
             "name": {
              "type": "string",
-             "minLength": 3,
+             "minLength": 1,
              "maxLength": 100
             },
             "description": {
@@ -1115,7 +1115,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "description": {
@@ -1550,7 +1550,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "description": {
@@ -1728,7 +1728,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -2079,7 +2079,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -2362,7 +2362,7 @@
         "properties": {
          "title": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -2633,7 +2633,7 @@
          },
          "title": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -8600,6 +8600,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is."
+         },
+         "notifyCustomer": {
+          "type": "boolean",
+          "description": "False sends the customer no delivered message. Default true."
          }
         },
         "additionalProperties": false
@@ -8816,6 +8820,7 @@
             "cod_failed",
             "cod_returned",
             "payment_recorded",
+            "payment_shared",
             "refund_recorded",
             "refund_kept",
             "return_created",
@@ -8833,6 +8838,7 @@
             "app_event",
             "stock_held",
             "late_payment",
+            "payment_link",
             "payment_dispute",
             "delivery_message",
             "terms_accepted",
@@ -10911,7 +10917,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 2,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -11401,7 +11407,7 @@
          },
          "name": {
           "type": "string",
-          "minLength": 2,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -16505,6 +16511,7 @@
         "gift_card_issued",
         "gift_card_sent",
         "review_request",
+        "payment_request",
         "conversation_reply"
        ],
        "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
@@ -16683,6 +16690,7 @@
         "gift_card_issued",
         "gift_card_sent",
         "review_request",
+        "payment_request",
         "conversation_reply"
        ],
        "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
@@ -18353,6 +18361,14 @@
           ],
           "additionalProperties": false,
           "description": "Replaces the billing address; null makes the shipping address bill (an order that ships nothing then has none). `name` left out keeps the billing name it had. Needs read_customer_addresses, and read_customer_names to send `name`."
+         },
+         "deliveryCharge": {
+          "type": "string",
+          "enum": [
+           "update",
+           "keep"
+          ],
+          "description": "For a shipping address of another delivery method: `update` moves the order to that method's charge (its total, what is due and what is to give back follow), `keep` leaves the charge. Left out: kept. The answer's `deliveryChange` says what the address costs either way."
          }
         },
         "required": [
@@ -18378,10 +18394,145 @@
       "properties": {
        "order": {
         "$ref": "#/components/schemas/OrderResource"
+       },
+       "deliveryChange": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+         "currencyCode": {
+          "type": "string",
+          "description": "The order's currency, of every amount here."
+         },
+         "currentMinor": {
+          "type": "integer",
+          "minimum": 0,
+          "x-scalius-money": {
+           "unit": "minor",
+           "currency": "order"
+          },
+          "description": "The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+         },
+         "currentMethodName": {
+          "type": "string",
+          "nullable": true,
+          "description": "Its delivery method; null for a charge set by hand."
+         },
+         "offered": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "methodId": {
+            "type": "string"
+           },
+           "methodName": {
+            "type": "string"
+           },
+           "methodDescription": {
+            "type": "string",
+            "nullable": true
+           },
+           "baseMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           },
+           "amountMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           }
+          },
+          "required": [
+           "methodId",
+           "methodName",
+           "methodDescription",
+           "baseMinor",
+           "amountMinor"
+          ],
+          "description": "The new address's delivery method and charge; null when no method serves it."
+         },
+         "applied": {
+          "type": "boolean",
+          "description": "Whether this edit moved the order to the offered charge."
+         },
+         "locked": {
+          "type": "string",
+          "nullable": true,
+          "enum": [
+           "invoice",
+           "deposit",
+           "refunded",
+           "paying",
+           "tax",
+           "discount",
+           "cash",
+           null
+          ],
+          "description": "Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect."
+         },
+         "after": {
+          "type": "object",
+          "nullable": true,
+          "properties": {
+           "totalAmountMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "The order's total with the offered charge. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           },
+           "balanceDueMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "What the customer then still owes. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           },
+           "giveBackMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "x-scalius-money": {
+             "unit": "minor",
+             "currency": "order"
+            },
+            "description": "What was paid beyond the new total: the store's to give back. Refund it marked `goodwill`: it is for no item. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency."
+           }
+          },
+          "required": [
+           "totalAmountMinor",
+           "balanceDueMinor",
+           "giveBackMinor"
+          ],
+          "description": "The order's money with the offered charge; null when it can't be taken."
+         }
+        },
+        "required": [
+         "currencyCode",
+         "currentMinor",
+         "currentMethodName",
+         "offered",
+         "applied",
+         "locked",
+         "after"
+        ],
+        "description": "Set when the address belongs to another delivery method than the order's; null otherwise."
        }
       },
       "required": [
-       "order"
+       "order",
+       "deliveryChange"
       ]
      }
     },
@@ -19016,7 +19167,7 @@
           "type": "string",
           "nullable": true,
           "maxLength": 120,
-          "description": "The bank, cheque or transfer reference."
+          "description": "The transaction, bank or cheque reference, such as a bKash transaction id. One already recorded on another payment is refused with 409 `payment_reference_used` (`details.orderId`, `details.orderNumber`); capitals and spaces do not matter. Not checked for `cash` and `other`."
          },
          "note": {
           "type": "string",
@@ -19027,6 +19178,10 @@
           "type": "integer",
           "minimum": 1,
           "description": "The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is."
+         },
+         "allowReusedReference": {
+          "type": "boolean",
+          "description": "Record it although its reference is on another recorded payment: one transfer paid for both. Ask staff first."
          },
          "allowOpenAttempt": {
           "type": "boolean",
@@ -20939,7 +21094,7 @@
            "properties": {
             "name": {
              "type": "string",
-             "minLength": 3,
+             "minLength": 1,
              "maxLength": 100
             },
             "description": {
@@ -21622,7 +21777,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "description": {
@@ -22168,7 +22323,7 @@
          },
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "description": {
@@ -23200,7 +23355,11 @@
           },
           "minItems": 1,
           "maxItems": 99,
-          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund."
+          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`."
+         },
+         "goodwill": {
+          "type": "boolean",
+          "description": "True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines."
          },
          "reason": {
           "type": "string",
@@ -27726,10 +27885,10 @@
           "maxLength": 120
          },
          "rateBps": {
-          "type": "integer",
+          "type": "number",
           "minimum": 0,
           "maximum": 10000,
-          "description": "Basis points, 0 to 10000: 1500 is 15.00%."
+          "description": "Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%."
          },
          "priority": {
           "type": "integer",
@@ -27995,10 +28154,10 @@
           "maxLength": 120
          },
          "rateBps": {
-          "type": "integer",
+          "type": "number",
           "minimum": 0,
           "maximum": 10000,
-          "description": "Basis points, 0 to 10000: 1500 is 15.00%."
+          "description": "Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%."
          },
          "priority": {
           "type": "integer",
@@ -31381,6 +31540,7 @@
             "order.updated",
             "order.paid",
             "order.cancelled",
+            "order.expired",
             "order.fulfilled",
             "order.refunded",
             "return.updated",
@@ -31732,6 +31892,7 @@
             "order.updated",
             "order.paid",
             "order.cancelled",
+            "order.expired",
             "order.fulfilled",
             "order.refunded",
             "return.updated",
@@ -33518,7 +33679,7 @@
     },
     "name": {
      "type": "string",
-     "description": "2 to 100 characters, unique in the store (any case), trashed attributes included."
+     "description": "1 to 100 characters, unique in the store (any case), trashed attributes included."
     },
     "slug": {
      "type": "string",
@@ -37886,6 +38047,7 @@
       "gift_card_issued",
       "gift_card_sent",
       "review_request",
+      "payment_request",
       "conversation_reply"
      ],
      "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
@@ -41282,6 +41444,15 @@
      "type": "integer",
      "nullable": true
     },
+    "courierChargeMinor": {
+     "type": "integer",
+     "nullable": true
+    },
+    "labelUrl": {
+     "type": "string",
+     "nullable": true,
+     "maxLength": 4000
+    },
     "isFinal": {
      "type": "boolean"
     },
@@ -41318,6 +41489,8 @@
     "courierName",
     "currency",
     "amountMinor",
+    "courierChargeMinor",
+    "labelUrl",
     "isFinal",
     "lastCheckedAt",
     "createdAt",
@@ -41951,8 +42124,8 @@
      "description": "The tax class the rate applies to."
     },
     "rateBps": {
-     "type": "integer",
-     "description": "The rate in basis points: 1500 is 15.00%."
+     "type": "number",
+     "description": "The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%."
     },
     "priority": {
      "type": "integer",
@@ -42106,8 +42279,8 @@
         "description": "The tax class the rate applies to."
        },
        "rateBps": {
-        "type": "integer",
-        "description": "The rate in basis points: 1500 is 15.00%."
+        "type": "number",
+        "description": "The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%."
        },
        "priority": {
         "type": "integer",

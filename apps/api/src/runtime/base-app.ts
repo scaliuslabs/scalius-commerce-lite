@@ -2,7 +2,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { getDb } from "@scalius/database/client";
 import { withPublicMediaUrl } from "@scalius/core/integrations/storage";
 import { getCorsOriginContext } from "@scalius/shared/cors-helper";
-import { HSTS_VALUE } from "@scalius/shared/http-security";
+import { HSTS_VALUE, frameOptionsOf } from "@scalius/shared/http-security";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorResponseFromError, logApiError } from "../utils/api-response";
@@ -72,14 +72,16 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   });
 
   // No handler answered: 405 with Allow when the path has handlers for other
-  // methods, else 404. Every route family shares this one answer.
+  // methods only, else 404 (a handler that answers `c.notFound()` ends here
+  // too: its method is routed). Every route family shares this one answer.
   app.notFound((c) => {
     const allow = routedMethods(app, c.req.path);
-    const error = allow.length > 0
+    const wrongMethod = allow.length > 0 && !allow.includes(c.req.method === "HEAD" ? "GET" : c.req.method);
+    const error = wrongMethod
       ? new MethodNotAllowedError(allow)
       : new NotFoundError(API_NOT_FOUND_MESSAGE);
     const { body, status } = errorResponseFromError(error);
-    if (allow.length > 0) c.header("Allow", allow.join(", "));
+    if (wrongMethod) c.header("Allow", allow.join(", "));
     return c.json(body, status);
   });
 
@@ -135,7 +137,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
   app.use("*", async (c, next) => {
     await next();
     c.header("X-Content-Type-Options", "nosniff");
-    c.header("X-Frame-Options", "DENY");
+    c.header("X-Frame-Options", frameOptionsOf(c.res.headers));
     // Default only: routes such as agent continuations set a stricter policy.
     if (!c.res.headers.has("Referrer-Policy")) {
       c.header("Referrer-Policy", "strict-origin-when-cross-origin");

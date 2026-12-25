@@ -1,3 +1,6 @@
+import { formatOrderDate } from "~/components/admin/orderview/formatters";
+import { formatList } from "@scalius/shared/locale-words";
+import { getLocale } from "~/i18n";
 import { orderDetailLabel } from "~/i18n/order-detail";
 import { seededName } from "~/lib/seeded-names";
 import type { OrderTimelineMessageKey } from "~/i18n/order-timeline";
@@ -17,6 +20,8 @@ export interface TimelineLine {
 
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
 const count = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+/** Another order as a line names it: "#1201", or its id when it has no number. */
+const orderNamed = (value: unknown): string => (typeof value === "number" ? `#${value}` : text(value) ?? "");
 
 /** A courier's report staff set aside: what "apply after all" sends back, or null for any other line. */
 export function dismissedCourierReport(event: Pick<OrderTimelineEvent, "kind" | "data">): {
@@ -31,6 +36,26 @@ export function dismissedCourierReport(event: Pick<OrderTimelineEvent, "kind" | 
   const rawStatus = typeof data.rawStatus === "string" ? data.rawStatus : null;
   if (text(data.outcome) !== "dismissed" || !shipmentId || !previousStatus || !reportedStatus || rawStatus === null) return null;
   return { shipmentId, previousStatus, reportedStatus, rawStatus };
+}
+
+/** What an edit changed beside the items: the contact and addresses by name, and the delivery charge. */
+function editDetail(data: Record<string, unknown>, t: DetailT, money: (amount: number) => string): string | null {
+  const fields = Array.isArray(data.fields) ? data.fields.map(String) : [];
+  const parts = ([
+    ["timeline.field.name", (field) => field === "customerName"],
+    ["timeline.field.phone", (field) => field === "customerPhone"],
+    ["timeline.field.email", (field) => field === "customerEmail"],
+    ["timeline.field.address", (field) => field.startsWith("shipping") || field === "city" || field === "zone" || field === "area"],
+    ["timeline.field.billing", (field) => field.startsWith("billing")],
+  ] as const satisfies ReadonlyArray<readonly [string, (field: string) => boolean]>)
+    .filter(([, names]) => fields.some(names)).map(([label]) => t(label));
+  const delivery = data.delivery as { from?: unknown; to?: unknown; method?: unknown } | undefined;
+  const charge = delivery ? { from: money(count(delivery.from)), to: money(count(delivery.to)) } : null;
+  const method = text(delivery?.method);
+  return [
+    ...(parts.length > 0 ? [t("timeline.changed", { fields: formatList(parts, getLocale()) })] : []),
+    ...(charge ? [method ? t("timeline.deliveryChargeMethod", { ...charge, method }) : t("timeline.deliveryCharge", charge)] : []),
+  ].join(" · ") || null;
 }
 
 /**
@@ -73,11 +98,15 @@ export function describeTimelineEvent(
       };
     }
     case "details_edited":
-      return { text: t("timeline.detailsEdited"), detail: null };
+      return {
+        text: data.total === undefined ? t("timeline.detailsEdited")
+          : t("timeline.orderEdited", { from: money(count(data.previousTotal)), to: money(count(data.total)) }),
+        detail: editDetail(data, t, money),
+      };
     case "items_edited":
       return {
         text: t("timeline.itemsEdited", { from: money(count(data.previousTotal)), to: money(count(data.total)) }),
-        detail: null,
+        detail: editDetail(data, t, money),
       };
     case "shipment_created": {
       // No courier typed means the merchant's own rider, named in the merchant's language.
@@ -111,8 +140,31 @@ export function describeTimelineEvent(
           amount: money(count(data.amount)),
           via: orderDetailLabel(t, "netTerms.via.", text(data.via) ?? "other"),
         }),
+        detail: [
+          text(data.reference) ? t("timeline.paymentReference", { reference: text(data.reference)! }) : null,
+          data.alsoPaid ? t("timeline.paymentAlsoOn", { order: orderNamed(data.alsoPaid) }) : null,
+        ].filter(Boolean).join(" · ") || null,
+      };
+    case "payment_shared":
+      return {
+        text: t("timeline.paymentShared", { order: orderNamed(data.alsoPaid), amount: money(count(data.amount)) }),
         detail: text(data.reference) ? t("timeline.paymentReference", { reference: text(data.reference)! }) : null,
       };
+    case "payment_link": {
+      const via = text(data.via);
+      if (text(data.change) === "not_sent") {
+        const reason = text(data.reason);
+        return {
+          text: t("timeline.paymentLinkNotSent"),
+          detail: reason === "turned_off" || reason === "nothing_due" || reason === "held" ? t(`timeline.paymentLinkNotSent.${reason}`) : null,
+        };
+      }
+      return {
+        text: t(text(data.change) === "off" ? "timeline.paymentLinksOff"
+          : via === "email" ? "timeline.paymentLinkEmailed" : via === "sms" ? "timeline.paymentLinkTexted" : "timeline.paymentLinkCopied"),
+        detail: null,
+      };
+    }
     case "pos_sale": {
       // An in-person sale: the counter it was handed over at, and the change given back.
       const named = text(data.locationName);
@@ -146,10 +198,12 @@ export function describeTimelineEvent(
       };
     }
     case "late_payment":
-      // Money a provider took after the order closed: refunded automatically, or (failed) for staff to return.
+      // Money a provider took or held that the order did not owe: given back automatically, or (failed) for staff to return.
       return {
-        text: t(text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : "timeline.latePayment", { amount: money(count(data.amount)) }),
-        detail: null,
+        text: t(data.cash === true ? "timeline.lateCash" : data.held === true
+          ? text(data.refund) === "failed" ? "timeline.lateHoldUnreleased" : "timeline.lateHold"
+          : text(data.refund) === "failed" ? "timeline.latePaymentUnrefunded" : "timeline.latePayment", { amount: money(count(data.amount)) }),
+        detail: count(data.heldUntil) > 0 ? t("timeline.lateHoldUntil", { date: formatOrderDate(count(data.heldUntil)) ?? "" }) : null,
       };
     case "payment_dispute": {
       // One line per dispute fact applied: its weightiest change says what happened.
@@ -169,7 +223,7 @@ export function describeTimelineEvent(
     }
     case "refund_recorded":
       return {
-        text: t("timeline.refunded", { amount: money(count(data.amount)) }),
+        text: t(data.cancelled === true ? "timeline.refundedAndCancelled" : "timeline.refunded", { amount: money(count(data.amount)) }),
         detail: body ? orderDetailLabel(t, "refund.reason.", body) : null,
       };
     case "return_created":
@@ -204,6 +258,7 @@ export function describeTimelineEvent(
         words: text(data.rawStatus) ?? text(data.reportedStatus) ?? "",
       };
       const outcome = text(data.outcome);
+      if (outcome === "not_delivered") return { text: t("timeline.courierNotDelivered", vars), detail: null };
       if (outcome === "recorded") return { text: t("timeline.courierReportLate", vars), detail: null };
       if (outcome === "dismissed") return { text: t("timeline.courierReportDismissed", vars), detail: null };
       return { text: t("timeline.courierReport", vars), detail: t("timeline.courierReportDetail") };

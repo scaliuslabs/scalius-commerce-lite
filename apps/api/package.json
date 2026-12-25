@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --config $(node ../../scripts/plugins.mjs wrangler-config --local) --local --name $(node ../../scripts/dev-ports.mjs api-worker-name) --port $(node ../../scripts/dev-ports.mjs port api) --persist-to ${SCALIUS_WRANGLER_STATE:-../../.wrangler/state} --show-interactive-dev-session=false",
-    "build": "node ../../scripts/check-source-policies.mjs && node ../../scripts/split-api-bundle.mjs",
+    "build": "node ../../scripts/plugins.mjs check && node ../../scripts/check-source-policies.mjs && node ../../scripts/split-api-bundle.mjs",
     "deploy": "node ../../scripts/deploy.mjs --only api",
     "typecheck": "../../node_modules/typescript7/bin/tsc --build",
     "db:generate": "cd ../../packages/database && drizzle-kit generate --config drizzle.config.ts",

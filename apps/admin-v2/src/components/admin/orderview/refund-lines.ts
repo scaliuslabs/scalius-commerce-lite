@@ -1,47 +1,105 @@
-import type { OrderReturnDto } from "~/lib/order-return-workflow";
-import type { OrderItem } from "./types";
+import { toMinor } from "@scalius/shared/money";
+import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
+import type { Order, OrderItem } from "./types";
 
 /** The lines a refund can name: everything but gift cards, which the refund dialog never lists. */
 export function refundableLines(items: readonly OrderItem[]): OrderItem[] {
   return items.filter((item) => item.fulfillmentType !== "gift_card" && item.quantity > 0);
 }
 
+/** Units of a line no refund names yet. */
+export function unitsLeftToRefund(item: OrderItem): number {
+  return Math.max(0, item.quantity - (item.refundedQuantity ?? 0));
+}
+
 /**
  * The `lines` body field of a refund: the lines with a quantity above zero,
- * each capped at what was ordered. Undefined (field omitted) when none is
- * named; the amount is the money and never depends on the lines.
+ * each capped at what is left to refund. Undefined (field omitted) when none
+ * is named: money for nothing in particular.
  */
 export function refundLinesBody(
   items: readonly OrderItem[],
   quantities: Readonly<Record<string, number>>,
 ): Array<{ orderItemId: string; quantity: number }> | undefined {
   const lines = refundableLines(items)
-    .map((item) => ({ orderItemId: item.id, quantity: Math.min(item.quantity, Math.trunc(quantities[item.id] ?? 0)) }))
+    .map((item) => ({ orderItemId: item.id, quantity: Math.min(unitsLeftToRefund(item), Math.trunc(quantities[item.id] ?? 0)) }))
     .filter((line) => line.quantity > 0)
     .slice(0, 250);
   return lines.length > 0 ? lines : undefined;
 }
 
-/**
- * The lines a first refund of returned items starts with: each line's units
- * received back on returns that were not cancelled or rejected, capped at
- * what was ordered. Empty once any money went back, since an earlier refund
- * may already cover some of those units.
- */
-export function receivedReturnLineQuantities(
-  items: readonly OrderItem[],
-  returns: readonly Pick<OrderReturnDto, "status" | "lines">[],
-  alreadyRefunded: number,
-): Record<string, number> {
-  if (alreadyRefunded > 0) return {};
-  const received = new Map<string, number>();
-  for (const orderReturn of returns) {
-    if (orderReturn.status === "cancelled" || orderReturn.status === "rejected") continue;
-    for (const line of orderReturn.lines) {
-      if (line.receivedQuantity > 0) received.set(line.orderItemId, (received.get(line.orderItemId) ?? 0) + line.receivedQuantity);
-    }
-  }
+/** The returned units still owed for, as the server counts them: what a refund of the owed amount names. */
+export function owedLineQuantities(items: readonly OrderItem[]): Record<string, number> {
   return Object.fromEntries(refundableLines(items)
-    .filter((item) => (received.get(item.id) ?? 0) > 0)
-    .map((item) => [item.id, Math.min(item.quantity, received.get(item.id) ?? 0)]));
+    .filter((item) => (item.returnOwedQuantity ?? 0) > 0)
+    .map((item) => [item.id, item.returnOwedQuantity!]));
+}
+
+/** Money paid beyond the order's total and still held (its delivery charge came down since): to give back, major units. */
+export function overpaidAmount(order: Pick<Order, "status" | "paidAmount" | "disputedAmount" | "totalAmount">): number {
+  if (order.status.trim().toLowerCase() === "cancelled") return 0;
+  return Math.max(0, Number((Number(order.paidAmount ?? 0) - (order.disputedAmount ?? 0) - order.totalAmount).toFixed(6)));
+}
+
+type Owed = Pick<Order, "refundDue" | "paidAmount" | "returnDeliveryShare" | "status" | "disputedAmount" | "totalAmount">;
+
+/**
+ * Only what came back is owed, with the delivery its items were charged
+ * (their shipping profile's share, suggested: the merchant edits it); the
+ * rest of a refund is the merchant's call. With nothing back, what was paid
+ * beyond the total is.
+ */
+export function initialRefundAmount(order: Owed): number | null {
+  const items = Number(order.refundDue ?? 0);
+  if (!(items > 0)) return overpaidAmount(order) || null;
+  const delivery = Number(order.returnDeliveryShare ?? 0);
+  const owed = Math.min(Number((items + delivery).toFixed(6)), Number(order.paidAmount ?? 0));
+  return owed > 0 ? owed : null;
+}
+
+/**
+ * The amount the named lines suggest: what is owed when they are the returned
+ * ones, else what those units cost the buyer; at most what was paid. Null
+ * when no line is named.
+ */
+export function suggestedRefundAmount(
+  order: Owed & Pick<Order, "items" | "pricesIncludeTax" | "currencyDecimalPlaces">,
+  quantities: Readonly<Record<string, number>>,
+): number | null {
+  const lines = refundLinesBody(order.items, quantities) ?? [];
+  if (lines.length === 0) return null;
+  const owed = owedLineQuantities(order.items);
+  if (Object.keys(owed).length === lines.length && lines.every((line) => owed[line.orderItemId] === line.quantity)) {
+    const amount = initialRefundAmount(order);
+    if (amount !== null) return amount;
+  }
+  const decimalPlaces = order.currencyDecimalPlaces ?? 2;
+  const valueMinor = lines.reduce((sum, line) => sum + refundLineValueMinor(
+    order.items.find((item) => item.id === line.orderItemId)!, line.quantity, order.pricesIncludeTax === true), 0);
+  const paidMinor = toMinor(Number(order.paidAmount ?? 0), decimalPlaces);
+  const minor = Math.min(valueMinor, paidMinor);
+  return minor > 0 ? minor / 10 ** decimalPlaces : null;
+}
+
+/**
+ * A part refund that names no item must say it is goodwill while an item can
+ * still come back: the server counts any other refund toward returned goods.
+ * Refunding everything leaves nothing to ask for, and money still owed for
+ * items earlier refunds named (a fee held back) has its answer.
+ */
+export function asksWhatRefundIsFor(order: Owed & Pick<Order, "items">, amount: number | null): boolean {
+  const restOwed = Object.keys(owedLineQuantities(order.items)).length === 0 ? Number(order.refundDue ?? 0) : 0;
+  if (amount !== null && amount <= Math.max(restOwed, overpaidAmount(order))) return false;
+  return order.status.trim().toLowerCase() !== "cancelled"
+    && !(amount !== null && amount >= Number(order.paidAmount ?? 0))
+    && refundableLines(order.items).some((item) => (item.fulfillmentType === "ship" || item.fulfillmentType === "pickup") && unitsLeftToRefund(item) > 0);
+}
+
+const NOT_SENT_STATUSES = new Set(["pending", "processing", "confirmed"]);
+
+/** Refunding everything paid closes an order nothing has left yet: it is cancelled and its items go back in stock. */
+export function fullRefundCancelsOrder(order: Pick<Order, "status" | "items" | "balanceDue" | "paymentTerms">): boolean {
+  return NOT_SENT_STATUSES.has(order.status.trim().toLowerCase())
+    && order.items.every((item) => !item.fulfilledQuantity)
+    && !(order.paymentTerms && Number(order.balanceDue ?? 0) > 0);
 }

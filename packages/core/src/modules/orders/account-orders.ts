@@ -3,7 +3,7 @@
 // totals), the order detail with its payments, refunds, shipments, support
 // requests and tracking timeline, and the buyer-facing status words.
 
-import { checkoutHoldExpiredSql, isOnlinePaymentMethod } from "../payments";
+import { checkoutHoldExpiredSql, isOnlinePaymentMethod, paymentHeldSql, setAsideRowSql } from "../payments";
 import {
     BUYER_ORDER_STATUS_WORDS_EN,
     buyerOrderStatusWord,
@@ -33,7 +33,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
-import { buyerLineUnitPrice, foldBuyerOrderLines } from "../order-kernel";
+import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -220,7 +220,7 @@ export interface CustomerOrderProgress {
 }
 
 export interface CustomerOrderTrackingInput {
-    order: { id: string; status: string; createdAt: number | null };
+    order: { id: string; status: string; fulfillmentStatus?: string | null; createdAt: number | null };
     statusEvents: Array<{ notificationType: string; createdAt: number | null }>;
     shipments: Array<{ createdAt: string | null; providerName: string | null; courierName: string | null }>;
     payments: Array<{ id: string; status: string; createdAt: string | null; updatedAt: string | null }>;
@@ -280,9 +280,17 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
     if (!reachedAt.has("shipped")) {
         reach("shipped", input.shipments.map((shipment) => shipment.createdAt).filter(Boolean).sort()[0] ?? null);
     }
-    const courier = input.shipments.find((shipment) => shipment.providerName || shipment.courierName);
+    // One courier carried it, or none is named: two parcels' couriers did not both leave at that time.
+    const couriers = new Set(input.shipments.map((shipment) => shipment.providerName || shipment.courierName));
+    const courier = couriers.size === 1 ? [...couriers][0] : null;
 
-    const current = orderMilestone(input.order.status);
+    // An order sent in parts stays confirmed until the last one leaves; the buyer's first parcel is on its way.
+    const partSent = input.order.fulfillmentStatus === "partial" && input.order.status === "confirmed" && input.shipments.length > 0 && reachedAt.has("shipped");
+    const current = partSent ? "shipped" : orderMilestone(input.order.status);
+    // A customer's return that brought the whole order back is told as the return's arrival.
+    if (current === "returned" && !reachedAt.has("returned")) {
+        reach("returned", timestampToIso(input.statusEvents.find((event) => event.notificationType === "return_received")?.createdAt ?? null));
+    }
     const stepIndex = CUSTOMER_ORDER_STEPS.indexOf(current as CustomerOrderStep);
     const reachedIndex = stepIndex >= 0
         ? stepIndex
@@ -306,7 +314,7 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
         label: MILESTONE_COPY[milestone].label,
         happenedAt,
         details: milestone === "shipped" && courier
-            ? `With ${courier.providerName || courier.courierName}.`
+            ? `With ${courier}.`
             : MILESTONE_COPY[milestone].details,
     }));
     for (const payment of input.payments) {
@@ -451,6 +459,7 @@ export function buyerOrderViewSelection() {
             WHERE ${orderPayments.orderId} = ${outerOrderId}
               AND ${orderPayments.paymentType} = 'refund'
               AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
+              AND NOT ${setAsideRowSql()}
         ), 0)`.mapWith(Number),
     };
 }
@@ -808,6 +817,7 @@ export async function getCustomerOwnedOrderForDetail(
             createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,
             updatedAt: sql<number>`CAST(${orders.updatedAt} AS INTEGER)`,
             holdExpired: checkoutHoldExpiredSql(),
+            paymentHeld: paymentHeldSql(orderId),
             // Whether the order may take a deposit plan (payment recovery), in this statement.
             lineTypes: orderLineTypesSql(),
             ...buyerOrderViewSelection(),
@@ -832,7 +842,7 @@ export type CustomerOwnedOrderForDetail = Awaited<ReturnType<typeof getCustomerO
 export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwnedOrderForDetail,
     | "id" | "totalAmountMinor" | "currencyCode" | "shopCurrency" | "fxLockedUntil" | "version"
     | "currencyDecimalPlaces" | "status" | "paymentStatus" | "paidAmountMinor" | "balanceDueMinor"
-    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired"
+    | "deletedAt" | "paymentMethod" | "shipmentClaimId" | "shipmentClaimExpiresAt" | "lineTypes" | "holdExpired" | "paymentHeld"
 >) {
     return {
         id: order.id,
@@ -853,6 +863,7 @@ export function getCustomerPaymentSessionOrderForDetail(order: Pick<CustomerOwne
         fulfillmentTypes: parseOrderLineTypes(order.lineTypes),
         // An unpaid checkout past its longest hold (the database's clock): no new session.
         holdExpired: order.holdExpired,
+        paymentHeld: order.paymentHeld,
     };
 }
 
@@ -874,13 +885,14 @@ function buyerTrackingUrl(value: string | null): string | null {
  */
 export async function getBuyerOrderTracking(
     db: Database,
-    order: { id: string; status: string; createdAt: number | null },
+    order: { id: string; status: string; fulfillmentStatus?: string | null; createdAt: number | null },
 ) {
     const [shipments, payments, statusEvents, refunds, requests] = await Promise.all([
         db
             .select({
                 providerName: deliveryProviders.name,
                 courierName: deliveryShipments.courierName,
+                itemsJson: parcelItemsSql(),
                 status: deliveryShipments.status,
                 trackingId: deliveryShipments.trackingId,
                 trackingUrl: deliveryShipments.trackingUrl,
@@ -933,6 +945,7 @@ export async function getBuyerOrderTracking(
                 courierName: shipment.courierName?.trim() || shipment.providerName?.trim() || null,
                 trackingId: shipment.trackingId?.trim() || null,
                 trackingUrl: buyerTrackingUrl(shipment.trackingUrl),
+                items: readParcelItems(shipment.itemsJson),
             })),
         },
         // A refund to the buyer is in flight (the buyer view's `refundOnItsWay`).
@@ -975,6 +988,7 @@ export async function getCustomerOrderDetailForOrder(
                 trackingId: deliveryShipments.trackingId,
                 trackingUrl: deliveryShipments.trackingUrl,
                 courierName: deliveryShipments.courierName,
+                itemsJson: parcelItemsSql(),
                 note: deliveryShipments.note,
                 shipmentAmountMinor: deliveryShipments.shipmentAmountMinor,
                 isFinalShipment: deliveryShipments.isFinalShipment,
@@ -1084,6 +1098,7 @@ export async function getCustomerOrderDetailForOrder(
             courierName: string | null;
             note: string | null;
             shipmentAmountMinor: number | null;
+            itemsJson: string | null;
             isFinalShipment: boolean;
             lastChecked: number | null;
             updatedAt: number | null;
@@ -1165,10 +1180,11 @@ export async function getCustomerOrderDetailForOrder(
         };
     });
 
-    const formattedShipments = shipments.map(({ shipmentAmountMinor, ...shipment }) => ({
+    const formattedShipments = shipments.map(({ shipmentAmountMinor, itemsJson, ...shipment }) => ({
         ...shipment,
         statusLabel: customerShipmentStatusLabel(shipment.status),
         shipmentAmount: optionalAmount(shipmentAmountMinor),
+        items: readParcelItems(itemsJson),
         lastChecked: timestampToIso(shipment.lastChecked),
         updatedAt: timestampToIso(shipment.updatedAt),
         createdAt: timestampToIso(shipment.createdAt),

@@ -160,6 +160,13 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
       </Section>,
     );
   }
+  if (request.adminScreens) {
+    sections.push(
+      <Section key="dashboard" title={t("access_dashboard")}>
+        {row("screens", t("adminScreens"), added?.adminScreens === true, "actsAs")}
+      </Section>,
+    );
+  }
   const connect = request.storefrontConnect ?? [];
   const extensions = request.extensions ?? [];
   if (request.storefrontSurfaces || extensions.length > 0 || request.publicRoutes || request.storefrontScripts.length > 0 || request.storefrontCode || request.storefrontPixel || request.storefrontBuyerPages || request.buyerFiles || connect.length > 0) {
@@ -201,6 +208,19 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
         {request.customFieldOwners.map((owner) => {
           const key = `owner.${owner}`;
           return row(owner, hasMessage(customFieldMessages, key) ? fieldOwner(key as CustomFieldMessageKey) : owner, isNew("customFieldOwners", owner));
+        })}
+      </Section>,
+    );
+  }
+
+  const deviceRoutes = request.deviceRoutes ?? [];
+  if (deviceRoutes.length > 0) {
+    sections.push(
+      <Section key="devices" title={t("access_devices")}>
+        {deviceRoutes.map((route) => {
+          // "A device a staff member signs in can use {route} as them", with the route as code.
+          const [before, after] = t("deviceRoute", { route: "\u0000" }).split("\u0000");
+          return row(`device:${route}`, <span className="break-all">{before}<code>{route}</code>{after}</span>, isNew("deviceRoutes", route), "actsAs");
         })}
       </Section>,
     );

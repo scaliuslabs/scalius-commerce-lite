@@ -15,7 +15,7 @@ import {
   orderHistoryRowsDeleted,
   pruneOrderHistory,
 } from "@scalius/core/modules/orders";
-import { notificationOutboxDueProbes, pruneStaffAlerts } from "@scalius/core/modules/notifications";
+import { notificationOutboxDueProbes, pruneStaffAlerts, sendAdPurchasesHeldNotice } from "@scalius/core/modules/notifications";
 import { sealAnalyticsDays } from "@scalius/core/modules/analytics";
 import { sweepAutoFulfilment, sweepExpiredShipmentClaims } from "@scalius/core/modules/fulfilment";
 import { sweepOrphanConversationAttachments } from "@scalius/core/modules/conversations";
@@ -33,8 +33,9 @@ import {
   cleanupExpiredScannerTokenClaims,
   pruneExpiredIdentityHandoffEvents,
 } from "@scalius/core/auth";
-import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
+import { dueHoldReleases, dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { storeLimits } from "@scalius/shared/capacity";
+import { cleanupExpiredAppSignIns } from "@scalius/core/auth/app-sign-ins";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
 import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
@@ -421,7 +422,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         console.log(
           `[scheduled] Meta Purchase outbox flush: scanned=${metaPurchaseOutbox.scanned}, ` +
             `sent=${metaPurchaseOutbox.sent}, failed=${metaPurchaseOutbox.failed}, ` +
-            `skipped=${metaPurchaseOutbox.skipped}, busy=${metaPurchaseOutbox.busy}`,
+            `skipped=${metaPurchaseOutbox.skipped}, held=${metaPurchaseOutbox.held}, busy=${metaPurchaseOutbox.busy}`,
         );
       }
       const tracking = await timed("tracking_delivery_flush", () =>
@@ -433,6 +434,11 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             `failed=${tracking.failed}, skipped=${tracking.skipped}, deferred=${tracking.deferred}, ` +
             `signalsPurged=${tracking.signalsPurged}, deliveriesPurged=${tracking.deliveriesPurged}`,
         );
+      }
+      for (const destination of tracking.waitingForSettings) {
+        await sendAdPurchasesHeldNotice(db, env, destination).catch((error: unknown) => {
+          console.error("[scheduled] Staff notice of held ad purchases failed:", error instanceof Error ? error.name : "error");
+        });
       }
     },
   },
@@ -506,8 +512,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
           send: undefined,
           orderIds: [booked.orderId],
           newStatus: booked.orderStatus,
-          trackingByOrderId: { [booked.orderId]: booked.trackingId },
-          dedupeKeyByOrderId: { [booked.orderId]: `shipment:${booked.shipmentId}:order_${booked.orderStatus}` },
+          parcelByOrderId: { [booked.orderId]: booked },
           source: "expired-shipment-claim-sweep",
         });
       }
@@ -672,7 +677,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   },
   {
     name: "scanner_token_claim_cleanup",
-    cost: { own: 3 },
+    cost: { own: 5 },
     async run({ db, timed, share }) {
       const scannerTokenClaimsCleanup = await timed("scanner_token_claim_cleanup", () =>
         cleanupExpiredScannerTokenClaims(db, {
@@ -686,6 +691,13 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             `deleted=${scannerTokenClaimsCleanup.deleted}, limit=${scannerTokenClaimsCleanup.limit}, ` +
             `hasMore=${scannerTokenClaimsCleanup.hasMore}`,
         );
+      }
+      // Codes nobody allowed and devices whose sign-in to an app is past its end: the other paired devices, in the same job.
+      const appSignInCleanup = await timed("app_sign_in_cleanup", () =>
+        cleanupExpiredAppSignIns(db, { limit: share.scaled(SCANNER_TOKEN_CLAIM_SWEEP_LIMIT) }),
+      );
+      if (appSignInCleanup.scanned > 0 || appSignInCleanup.hasMore) {
+        console.log(`[scheduled] App sign-in cleanup: deleted=${appSignInCleanup.deleted}, limit=${appSignInCleanup.limit}, hasMore=${appSignInCleanup.hasMore}`);
       }
     },
   },
@@ -935,8 +947,8 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
   },
   {
     name: "payment_event_drain",
-    cost: { own: 8, limits: ["background.paymentEventsPerDrain"] },
-    due: (db) => [...duePaymentEventProbes(db), ...dueSessionCancelProbes(db), ...dueIdleSessionProbes(db)],
+    cost: { own: 9, limits: ["background.paymentEventsPerDrain"] },
+    due: (db) => [...duePaymentEventProbes(db), ...dueSessionCancelProbes(db), ...dueIdleSessionProbes(db), dueHoldReleases(db, 1)],
     async run({ db, env, executionCtx, share }) {
       const { drainPaymentEvents } = await import("./background/payment-events");
       return drainPaymentEvents(db, env, executionCtx, share.of("background.paymentEventsPerDrain"));
@@ -970,6 +982,13 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
         isolated: share.of("background.isolatedEventsPerDrain"),
       });
     },
+  },
+  {
+    // An owner told that an AI connection's change waits for their approval (agent-access/approval-notices.ts).
+    name: "agent_approval_notice",
+    cost: { own: 20 },
+    due: async (db) => (await import("./agent-access/approval-notices")).agentApprovalNoticeDueProbes(db),
+    run: async ({ db, env, executionCtx }) => (await import("./agent-access/approval-notices")).sendDueAgentApprovalNotices(db, env, executionCtx),
   },
   {
     // Customer erasure's image deletes and saved-method detaches, retried with backoff (background/customer-erasure.ts).
@@ -1179,10 +1198,10 @@ async function runNightlyPass({ db, runContext, timed }: Pick<SweepContext, "db"
   await timed("plugin_storage_measure", () => measurePluginStorage(db));
   // A sampled drift check of the derived projections, repaired in place.
   const projections = await timed("derived_projection_check", () => maintainDerivedProjections(db, { now: tickDate(runContext) }));
-  if (projections.analytics.drift || projections.recommendations.drift || projections.inbox.drift) {
+  if (projections.analytics.drift || projections.recommendations.drift || projections.inbox.drift || projections.discountUses.drift) {
     console.log(
       `[scheduled] Derived projections repaired: analytics=${projections.analytics.drift}, ` +
-        `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}`,
+        `recommendations=${projections.recommendations.drift}, inbox=${projections.inbox.drift}, discountUses=${projections.discountUses.drift}`,
     );
   }
 }

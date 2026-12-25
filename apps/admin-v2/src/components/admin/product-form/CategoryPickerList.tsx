@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { cn } from "@scalius/shared/utils";
 import { postApiV1AdminCategories } from "@scalius/api-client/sdk";
@@ -96,6 +96,8 @@ export default function CategoryPickerList({
   return (
     <Command shouldFilter={false}>
       <CommandInput
+        // This list arrives after the popover has placed its focus, so it takes the focus itself.
+        autoFocus
         placeholder={t("searchCategories")}
         value={search}
         onValueChange={(value) => {
@@ -145,10 +147,10 @@ export default function CategoryPickerList({
                 variant="ghost"
                 className="w-full justify-start"
                 onClick={() => void handleCreate()}
-                disabled={isCreating}
+                loading={isCreating}
                 aria-describedby={createError ? "create-category-error" : undefined}
               >
-                {isCreating ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : <Plus className="me-2 h-4 w-4" />}
+                <Plus className="me-2 h-4 w-4" />
                 {t("createCategory", { name })}
               </Button>
               {createError ? (

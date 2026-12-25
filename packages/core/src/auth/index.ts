@@ -31,6 +31,7 @@ export type { AdminPrincipalExistsDb, ClaimedAdminSetup } from "./admin-setup";
 export {
   AUTH_PASSWORD_MAX_LENGTH,
   AUTH_PASSWORD_MIN_LENGTH,
+  assertNewPassword,
   completeAdminSetupClaimWithCredentialIdentity,
   createInvitedAdminCredentialAccount,
   isCredentialIdentityConflictError,
@@ -51,7 +52,7 @@ export type {
   ConsumedScannerTokenClaim,
   ScannerTokenCleanupResult,
 } from "./scanner-token-claims";
-export { sendStaffPasswordChangedEmail, sendStaffTwoStepOffEmail } from "./staff-emails";
+export { sendStaffDeviceAllowedEmail, sendStaffPasswordChangedEmail, sendStaffTwoStepOffEmail } from "./staff-emails";
 export { INVITATION_MACHINE, invitationCan } from "./invitation-state";
 export {
   buildTotpUri,

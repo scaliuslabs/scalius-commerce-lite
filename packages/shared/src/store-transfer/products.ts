@@ -33,9 +33,7 @@ export const PRODUCT_IMPORT_MODES = ["create", "upsert", "price"] as const;
 export type ProductImportMode = (typeof PRODUCT_IMPORT_MODES)[number];
 export const PRODUCT_IMPORT_MAX_IMAGES = 250;
 /** Product text limits the editor enforces. */
-export const PRODUCT_TITLE_MIN = 1;
 export const PRODUCT_TITLE_MAX = 255;
-export const CATEGORY_NAME_MIN = 3;
 export const CATEGORY_NAME_MAX = 100;
 /** Levels in the category tree (root plus three below it). */
 export const CATEGORY_PATH_MAX = 4;
@@ -105,11 +103,11 @@ export const productImportItemSchema = z.object({
    * product's identity; false when it was derived from the title (WooCommerce).
    */
   handleIsIdentity: z.boolean().default(true),
-  title: z.string().trim().min(PRODUCT_TITLE_MIN).max(PRODUCT_TITLE_MAX),
+  title: trimmed(PRODUCT_TITLE_MAX),
   descriptionHtml: z.string().max(100_000).nullable(),
   brand: nullableText(100),
   /** Category names from the top of the tree down (at most four levels). */
-  categoryPath: z.array(z.string().trim().min(CATEGORY_NAME_MIN).max(CATEGORY_NAME_MAX)).max(CATEGORY_PATH_MAX),
+  categoryPath: z.array(trimmed(CATEGORY_NAME_MAX)).max(CATEGORY_PATH_MAX),
   status: z.enum(["active", "draft"]),
   seoTitle: nullableText(200),
   seoDescription: nullableText(500),

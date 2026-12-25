@@ -8,7 +8,7 @@ import { isCameraDocumentPath } from "@scalius/shared/scanner-auth";
 import { getDashboardBasePath, stripDashboardBasePath, withDashboardBasePath } from "./dashboard-base-path";
 
 /** The pages sign-in may return to (the sign-in pages themselves are not among them). */
-const RETURN_ROOTS = ["/admin", "/connect", "/scanner", "/invoices", "/invoice"] as const;
+const RETURN_ROOTS = ["/admin", "/app-screen", "/connect", "/device", "/scanner", "/invoices", "/invoice"] as const;
 const MAX_RETURN_LENGTH = 2_048;
 /** A stand-in origin to parse against: a parsed path that leaves it named another origin. */
 const PROBE_ORIGIN = "https://dashboard.invalid";

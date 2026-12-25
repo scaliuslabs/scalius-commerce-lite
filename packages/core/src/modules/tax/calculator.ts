@@ -8,6 +8,7 @@
 import type { TaxCalculateInput, TaxCalculation, TaxCalculationLine } from "@scalius/shared/plugins/providers/tax";
 import { ValidationError } from "@scalius/core/errors";
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
+import { TAX_RATE_WHOLE, taxRateHundredths } from "@scalius/shared/tax-rate";
 import { allocateMinorAmount, allocateWeightedMinorAmount, multiplyMinorByRate, roundToUnit } from "./money";
 import {
     isCountryTaxRegion,
@@ -95,25 +96,24 @@ function inclusiveComponentWeights(rates: readonly TaxRateDefinition[]): Array<{
     let index = 0;
     while (index < rates.length) {
         const priority = rates[index]!.priority;
-        const nextDenominator = denominator * 10_000n;
+        const nextDenominator = denominator * BigInt(TAX_RATE_WHOLE);
         let layerTax = 0n;
         while (index < rates.length && rates[index]!.priority === priority) {
             const rate = rates[index++]!;
             const base = rate.isCompound ? denominator + completedTax : denominator;
-            const numerator = base * BigInt(rate.rateBps);
+            const numerator = base * BigInt(taxRateHundredths(rate.rateBps));
             shares.push({ key: rate.id, numerator, denominator: nextDenominator });
             layerTax += numerator;
         }
-        completedTax = completedTax * 10_000n + layerTax;
+        completedTax = completedTax * BigInt(TAX_RATE_WHOLE) + layerTax;
         denominator = nextDenominator;
     }
     return shares.map((share) => ({ key: share.key, weight: share.numerator * (denominator / share.denominator) }));
 }
 
 function inclusiveTax(grossMinor: number, rates: readonly TaxRateDefinition[], unitMinor: number): AmountTax {
-    if (grossMinor === 0 || rates.length === 0) {
-        return { taxableAmountMinor: rates.length > 0 ? grossMinor : 0, taxMinor: 0, components: [] };
-    }
+    // Nothing to tax keeps its rates, as tax-exclusive prices do: a free delivery that later costs something is taxed by them.
+    if (grossMinor === 0) return { taxableAmountMinor: 0, taxMinor: 0, components: rates.map((rate) => ({ rate, amountMinor: 0 })) };
 
     let low = 0;
     let high = grossMinor;
@@ -145,6 +145,24 @@ function amountTax(netMinor: number, rates: readonly TaxRateDefinition[], prices
     if (pricesIncludeTax) return inclusiveTax(netMinor, rates, unitMinor);
     const components = exclusiveComponents(netMinor, rates, unitMinor);
     return { taxableAmountMinor: netMinor, taxMinor: componentTotal(components), components };
+}
+
+/**
+ * The tax of another amount under rates an order froze (its delivery charge
+ * moved to another address keeps the rates it was placed with).
+ */
+export function taxAtFrozenRates(
+    netMinor: number,
+    components: readonly TaxComponentSnapshot[],
+    pricesIncludeTax: boolean,
+    unitMinor: number,
+): { taxableAmountMinor: number; taxMinor: number; components: TaxComponentSnapshot[] } {
+    const frozen = new Map(components.map((component) => [component.rateId, component]));
+    const rates = components.map((component) => ({
+        id: component.rateId, name: component.name, rateBps: component.rateBps, priority: component.priority, isCompound: component.compound,
+    }) as TaxRateDefinition);
+    const tax = amountTax(netMinor, rates, pricesIncludeTax, unitMinor);
+    return { ...tax, components: tax.components.map(({ rate, amountMinor }) => ({ ...frozen.get(rate.id)!, amountMinor })) };
 }
 
 /**

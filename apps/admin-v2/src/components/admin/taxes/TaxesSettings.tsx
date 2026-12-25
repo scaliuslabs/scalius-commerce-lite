@@ -44,12 +44,13 @@ import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
+import { fieldErrorMessages, saveBarMessages } from "~/i18n/save-bar";
 import { settingsMessages } from "~/i18n/settings";
 import { taxesMessages } from "~/i18n/settings-taxes";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { AppProviderStatus, appProviderOption } from "../settings/AppProviderStatus";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "../settings/SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "../settings/SettingsPage";
 import { taxSettingsIssue } from "./tax-form";
@@ -111,8 +112,12 @@ function StartGroup({ canEdit, onCreated }: { canEdit: boolean; onCreated: (id: 
   );
 }
 
+/** The control each check of the tax settings is about. */
+const ISSUE_FIELDS = { label: "tax-label", default: "tax-default-group", delivery: "tax-delivery-group" } as const;
+
 export function TaxCollectionCard() {
   const t = useMessages(taxesMessages);
+  const bar = useMessages(saveBarMessages);
   const common = useMessages(settingsMessages);
   const canEdit = useCanManageTaxes();
   const groupName = useGroupName();
@@ -158,9 +163,14 @@ export function TaxCollectionCard() {
     defaultValues: {} as TaxSettingsRecord,
     errorMessage: common("saveFailed"),
     canEdit,
-    // Fail closed: saving waits for the groups and rates the draft is checked against.
-    // (Before the settings load the draft is empty: nothing is valid yet.)
-    isValid: (draft) => Boolean(config) && draft.version !== undefined && taxSettingsIssue(draft, config!) === null,
+    problems: (draft) => {
+      // Before the settings load the draft is empty.
+      if (draft.version === undefined) return [];
+      // Fail closed: saving waits for the groups and rates the draft is checked against.
+      if (!config) return [{ message: bar("reloadFirst") }];
+      const issue = taxSettingsIssue(draft, config);
+      return problemsAt(issue ? { [ISSUE_FIELDS[issue.field]]: issue.key === "groupNeedsRate" ? t("groupNeedsRate", { name: issue.name }) : t(issue.key) } : {});
+    },
   });
 
   if (values.version === undefined && !isLoadError) return <SettingsCardLoading />;
@@ -173,10 +183,6 @@ export function TaxCollectionCard() {
     );
   }
   const issue = config ? taxSettingsIssue(values, config) : null;
-  const errorFor = (field: "label" | "default" | "delivery") => {
-    if (issue?.field !== field) return undefined;
-    return issue.key === "groupNeedsRate" ? t("groupNeedsRate", { name: issue.name }) : t(issue.key);
-  };
   const groups = config?.classes ?? [];
 
   const appService = services.providers.find((provider) => provider.id === values.providerId) ?? null;
@@ -211,7 +217,7 @@ export function TaxCollectionCard() {
       {groups.length === 0 ? (
         <StartGroup canEdit={canEdit} onCreated={(id) => setValue("defaultTaxClassId", id)} />
       ) : null}
-      <SettingsField id="tax-default-group" label={t("defaultGroup")} help={t("defaultGroupHelp")} error={errorFor("default")}>
+      <SettingsField id="tax-default-group" label={t("defaultGroup")} help={t("defaultGroupHelp")}>
         <SearchableSelect
           id="tax-default-group"
           aria-describedby="tax-default-group-note"
@@ -230,7 +236,7 @@ export function TaxCollectionCard() {
         onCheckedChange={(on) => setValue("taxShipping", on)}
       />
       {values.taxShipping ? (
-        <SettingsField id="tax-delivery-group" label={t("deliveryGroup")} error={errorFor("delivery")}>
+        <SettingsField id="tax-delivery-group" label={t("deliveryGroup")}>
           <SearchableSelect
             id="tax-delivery-group"
             aria-describedby="tax-delivery-group-note"
@@ -243,7 +249,7 @@ export function TaxCollectionCard() {
           />
         </SettingsField>
       ) : null}
-      <SettingsField id="tax-label" label={t("label")} help={t("labelHelp")} error={errorFor("label")}>
+      <SettingsField id="tax-label" label={t("label")} help={t("labelHelp")}>
         <Input
           id="tax-label"
           maxLength={80}
@@ -267,6 +273,7 @@ export function TaxCollectionCard() {
 function GroupForm({ group, config }: { group: TaxClassRecord | null; config: TaxConfigurationPayload }) {
   const t = useMessages(taxesMessages);
   const common = useMessages(settingsMessages);
+  const fieldErrors = useMessages(fieldErrorMessages);
   const refresh = useRefreshTaxes();
   const queryClient = useQueryClient();
   const failWrite = useWriteFailure();
@@ -305,11 +312,17 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
     onError: (error) => failWrite(error, t("groupDeleteFailed")),
     onSettled: () => setConfirmDelete(false),
   });
-  useSaveBar({ ...entry, invalid: !draft.name.trim() || nameTaken || needsRate });
+  useSaveBar({
+    ...entry,
+    problems: problemsAt({
+      "tax-group-name": !draft.name.trim() ? fieldErrors("required") : nameTaken && t("groupNameTaken"),
+      "tax-group-exempt": needsRate && t("groupNeedsRateToTax"),
+    }),
+  });
 
   return (
     <>
-      <SettingsField id="tax-group-name" label={t("groupName")} error={nameTaken ? t("groupNameTaken") : undefined}>
+      <SettingsField id="tax-group-name" label={t("groupName")}>
         <Input
           id="tax-group-name"
           maxLength={120}
@@ -319,12 +332,12 @@ function GroupForm({ group, config }: { group: TaxClassRecord | null; config: Ta
         />
       </SettingsField>
       <CheckRow
+        id="tax-group-exempt"
         label={t("taxFree")}
         help={t("taxFreeHelp")}
         checked={draft.isExempt}
         onCheckedChange={(isExempt) => setDraft({ ...draft, isExempt })}
       />
-      {needsRate ? <p role="alert" className="text-body text-destructive">{t("groupNeedsRateToTax")}</p> : null}
       {group ? (
         <div className="space-y-1.5">
           <Button type="button" variant="ghost" disabled={inUse} onClick={() => setConfirmDelete(true)}>
@@ -411,7 +424,6 @@ function AddCountryForm({ taken }: { taken: ReadonlySet<string> }) {
     fields: { country: "tax-country" },
     dirty: country !== "",
     saving: create.isPending,
-    invalid: !country,
     save: () => create.mutateAsync().catch(saveFailure),
     discard: () => setCountry(""),
   });

@@ -15,7 +15,7 @@ export type GatewayPresentation = {
 };
 
 /** The checkout-language words a built-in method is named and described with. */
-export const GATEWAY_PRESENTATION_COPY_KEYS = [
+const GATEWAY_PRESENTATION_COPY_KEYS = [
   "creditDebitCardText",
   "paySecurelyByCardText",
   "onlinePaymentText",
@@ -24,6 +24,8 @@ export const GATEWAY_PRESENTATION_COPY_KEYS = [
   "payOnDeliveryText",
   "invoicePaymentText",
   "giftCardTitleText",
+  "nothingToPayText",
+  "nothingToPayDescriptionText",
 ] as const satisfies readonly (keyof CheckoutLanguageData)[];
 
 export type GatewayPresentationCopy = Pick<CheckoutLanguageData, (typeof GATEWAY_PRESENTATION_COPY_KEYS)[number]>;
@@ -88,6 +90,14 @@ const GATEWAY_PRESENTATION: Record<string, BuiltInGatewayPresentation> = {
     markKind: "icon",
     hosted: false,
   },
+  none: {
+    label: "nothingToPayText",
+    description: "nothingToPayDescriptionText",
+    providerLabel: null,
+    markSrc: "/payment-marks/gift.svg",
+    markKind: "icon",
+    hosted: false,
+  },
 };
 
 /**
@@ -113,8 +123,8 @@ export function isAppGatewayId(gatewayId: string): boolean {
 
 /**
  * The name buyers read for an app's method: the checkout name the store
- * serves (`GET /checkout/config`), else the provider id in words ("Bkash"
- * for `scalius.bangladesh:bkash`); never the stored id. Null for other methods.
+ * serves (`GET /checkout/config`), else the provider id in words ("Easy pay"
+ * for `acme.wallets:easy-pay`); never the stored id. Null for other methods.
  */
 export function appGatewayName(
   gatewayId: string,

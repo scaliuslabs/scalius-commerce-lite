@@ -16,6 +16,7 @@ import { settingsMessages } from "~/i18n/settings";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading } from "./SettingsPage";
 import { trimCharacter } from "@scalius/shared/text-scan";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 type Values = { messageTopics: ConversationTopic[] };
 
@@ -71,7 +72,8 @@ export function ConversationTopicsCard() {
       const index = /^messageTopics\.(\d+)/.exec(path)?.[1];
       return index === undefined ? undefined : `topic-${index}-label`;
     },
-    isValid: ({ messageTopics }) => Boolean(messageTopics) && messageTopics.every(topicNamesValid),
+    problems: ({ messageTopics = [] }) => problemsAt(Object.fromEntries(messageTopics.map((topic, index) =>
+      [`topic-${index}-label`, !topicNamesValid(topic) && t("nameRequired", { count: CONVERSATION_TOPIC_LIMITS.labelLength })]))),
   });
   if (isLoadError) return <SettingsLoadFailure title={t("load")} onRetry={refetch} />;
   if (!values.messageTopics) return <SettingsCardLoading />;

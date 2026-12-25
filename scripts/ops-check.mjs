@@ -7,6 +7,7 @@ import { dirname, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { promisify } from "util";
 import { resolvePnpmExecutable } from "./dev-local-utils.mjs";
+import { checkPrivateMediaRefused } from "./private-media-check.mjs";
 import {
   ANONYMOUS_READ_UNCHECKED,
   READINESS_TOKEN_REFUSED,
@@ -253,6 +254,19 @@ export function storageWarning(storage) {
     + "D1 refuses writes, orders included, at the cap: export or prune data, or move to standard capacity or another provider.";
 }
 
+/** Whether a PostgreSQL store compiles its queries, as the operator's /readyz read reports it (null otherwise). */
+export function readinessJit(payload) {
+  const jit = readinessChecksOf(payload)?.postgres?.jit;
+  return jit === "on" || jit === "off" ? jit : null;
+}
+
+/** The store is ready with it on, only slow: a server's own default, or a restored copy, turns it on again. */
+export function jitWarning(jit) {
+  if (jit !== "on") return null;
+  return "PostgreSQL compiles this store's queries (jit is on): a product search or a filtered category takes seconds instead of a tenth of one. "
+    + "As the database's owner run ALTER DATABASE <name> SET jit = off, then let the pool open new connections.";
+}
+
 export function evaluateReadinessSamples(samples) {
   if (!Array.isArray(samples) || samples.length === 0) {
     throw new Error("At least one readiness sample is required.");
@@ -301,6 +315,7 @@ async function fetchReadinessSample(apiBaseUrl, {
       durationMs: response.durationMs,
       summary: getReadinessCheckSummary(payload, response.statusCode),
       storage: readinessStorage(payload),
+      jit: readinessJit(payload),
       detailed: readinessChecksOf(payload) !== null,
     };
   } catch (error) {
@@ -359,7 +374,8 @@ async function runReadinessSamples(options, {
 
   const storage = samples.at(-1)?.storage ?? null;
   const warning = storageWarning(storage);
-  if (warning) logger?.warn(`⚠ ${warning}`);
+  const slow = jitWarning(samples.at(-1)?.jit ?? null);
+  for (const said of [warning, slow]) if (said) logger?.warn(`⚠ ${said}`);
   const anonymous = samples.at(-1)?.detailed === false;
   if (anonymous) {
     logger?.log(
@@ -369,11 +385,12 @@ async function runReadinessSamples(options, {
   }
 
   return {
-    status: evaluation.transientRecovery || warning ? "warning" : "passed",
+    status: evaluation.transientRecovery || warning || slow ? "warning" : "passed",
     read: anonymous ? "anonymous" : "operator",
     unchecked: anonymous ? [...ANONYMOUS_READ_UNCHECKED] : [],
     storage,
     storageWarning: warning,
+    jitWarning: slow,
     readyCount: evaluation.readyCount,
     sampleCount: evaluation.sampleCount,
     requiredReadyCount: evaluation.requiredReadyCount,
@@ -652,6 +669,7 @@ export async function runOpsCheck(options, {
     result.warnings.push("API /readyz recovered after transient degraded samples.");
   }
   if (readiness.storageWarning) result.warnings.push(readiness.storageWarning);
+  if (readiness.jitWarning) result.warnings.push(readiness.jitWarning);
 
   await runStep(result, "openapi", () =>
     checkOpenApi(options, { fetchImpl, requestId, logger }));
@@ -669,6 +687,12 @@ export async function runOpsCheck(options, {
     await runStep(result, "deployment", () =>
       checkDeployment(options, { execFileImpl, pnpmExecutable, rootDir, logger }));
   }
+
+  const media = await runStep(result, "privateMedia", () => checkPrivateMediaRefused(
+    buildApiV1Url(options.apiBaseUrl, "/platform"),
+    { fetchImpl, timeoutMs: options.timeoutMs, headers: { "X-Request-Id": requestId } },
+  ));
+  logger?.log(media.status === "skipped" ? `  Private files not checked: ${media.reason}` : "✓ The media address refuses private files (403)");
 
   result.status = "passed";
   logger?.log("✓ Production ops check passed.");

@@ -1,5 +1,6 @@
-// The Meta CAPI browser-event circuit. A non-retryable provider or config
-// failure opens it for 15 minutes; while open, browser events skip dispatch;
+// The Meta CAPI browser-event circuit. A failure of the store's own settings
+// (off, unreadable or refused by Meta), never of one event, opens it for 15
+// minutes; while open, browser events skip dispatch;
 // a successful Meta settings save closes it. The `system_kv` row is the
 // authority; a 60-second per-colo Cache API hint keeps the hot path (every
 // browser event) off the database.

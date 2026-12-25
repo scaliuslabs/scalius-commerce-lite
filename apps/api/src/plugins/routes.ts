@@ -1,7 +1,8 @@
 // Plugin routes (packages/plugin-sdk/docs/apps.md, "Extension points" 4): every HTTP
 // request a plugin answers enters here and goes through `PluginHost.invokeRoute`.
 //
-//   /api/v1/plugins/<id>/admin/<route>[/<sub path>]     dashboard session, apps.view (+ apps.use to change)
+//   /api/v1/plugins/<id>/admin/<route>[/<sub path>]     dashboard session, apps.view (+ apps.use to change); an
+//                                                       `external` one also takes a device signed in to the app (app-sign-in.ts)
 //   /api/v1/plugins/<id>/public/<route>[/<sub path>]    unauthenticated, rate-limited per client
 //   /api/v1/plugins/<id>/webhooks/<name>[/<sub path>]   provider callbacks, raw body preserved
 //
@@ -22,7 +23,7 @@
 import { Hono, type Context } from "hono";
 import type { Database } from "@scalius/database/client";
 import { getActivePluginInstallation, maskPluginLogText, type PluginInstallation } from "@scalius/core/modules/plugins";
-import { PLUGIN_ID_PATTERN, PLUGIN_SCOPES, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
+import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
 import {
   APP_FORM_TOKEN_FIELD,
   APP_FORM_TOKEN_PURPOSE,
@@ -41,7 +42,10 @@ import { privateNoStore } from "../middleware/private-no-store";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
 import { PayloadTooLargeError, readLimitedText } from "@scalius/shared/request-body-limit";
+import { APP_SCREEN_HEADER, isAppRouteSubpath, readAppScreenHeader } from "@scalius/shared/plugins/route-path";
+import { appSignInAuth, unlessAppSignIn } from "./app-sign-in";
 import type { PluginHostOptions, PluginInvocationFailure } from "./host";
+import { staffHoldsScope } from "./staff-scope";
 
 export type PluginRouteSurface = "admin" | "public" | "webhooks";
 
@@ -63,6 +67,8 @@ const ALLOWED_REQUEST_HEADERS = new Set([
   "accept",
   "accept-language",
   "content-type",
+  // The caller's own id for the work, the same on every try (a full screen's queued call, a device's retry).
+  "idempotency-key",
   "if-none-match",
   "user-agent",
   "x-requested-with",
@@ -86,6 +92,8 @@ export function parsePluginRoutePath(pathname: string): ParsedTarget | null {
   if (!PLUGIN_ID_PATTERN.test(pluginId!) || !PLUGIN_URL_NAME_PATTERN.test(name!)) return null;
   const subpath = (rest ?? "").replace(/^\/+/, "");
   if (subpath.length > MAX_SUBPATH_LENGTH) return null;
+  // The dashboard builds an admin route's address by one rule: what it would not build is no route.
+  if (surface === "admin" && !isAppRouteSubpath(subpath)) return null;
   // Decoded segments must stay segments: no dot segments or encoded separators.
   for (const segment of subpath.split("/")) {
     if (segment === "." || segment === "..") return null;
@@ -265,13 +273,17 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     return jsonError(405, "method_not_allowed", `Use ${methods.join(", ")}.`, { Allow: methods.join(", ") });
   }
   if (target.surface === "admin") {
-    const scope = installation.manifest.routes.admin.find((route) => route.name === target.name)?.scope;
+    const route = installation.manifest.routes.admin.find((entry) => entry.name === target.name);
+    if (c.get("appSignIn") && !route?.external) return jsonError(403, "forbidden", "This route answers only in the dashboard.");
+    // A screen left open sends one person's work: never as whoever signed in beside it.
+    const screen = c.req.header(APP_SCREEN_HEADER);
+    if (screen && readAppScreenHeader(screen)?.personId !== (c.get("user") as { id?: string } | undefined)?.id) return jsonError(401, "other_person", "Another person is signed in now.");
     // The app's approved grant cannot elevate the operator opening its UI: the
     // run acts within their permissions (host.ts, `invokeRoute`), and a
     // scope-gated route needs the scope granted and its staff permission
     // before reading the body or invoking either plugin loader.
     const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
-    if (scope && (!installation.grant.scopes.includes(scope) || !staffPermissions?.has(PLUGIN_SCOPES[scope].staff))) {
+    if (!staffHoldsScope(installation, route?.scope, staffPermissions)) {
       return jsonError(403, "forbidden", "You do not have permission to perform this action.");
     }
   }
@@ -351,12 +363,13 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   return new Response(empty ? null : JSON.stringify(body ?? null), { status, headers });
 }
 
-/** The plugin route family: one catch-all per surface; the dashboard surface is behind the admin stack. */
+/** The plugin route family: one catch-all per surface; the dashboard surface is behind the admin stack, or a device's sign-in to the app. */
 export function createPluginRoutes(deps: PluginRouteDependencies = {}) {
   const app = new Hono<{ Bindings: Env }>();
   app.use("/plugins/:pluginId/admin/*", privateNoStore);
-  app.use("/plugins/:pluginId/admin/*", dashboardOriginGuardMiddleware);
-  app.use("/plugins/:pluginId/admin/*", adminAuthMiddleware);
+  app.use("/plugins/:pluginId/admin/*", appSignInAuth);
+  app.use("/plugins/:pluginId/admin/*", unlessAppSignIn(dashboardOriginGuardMiddleware));
+  app.use("/plugins/:pluginId/admin/*", unlessAppSignIn(adminAuthMiddleware));
   app.all("/plugins/*", (c) => handlePluginRoute(c, deps));
   return app;
 }

@@ -1,0 +1,77 @@
+import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Smartphone } from "lucide-react";
+import { deleteApiV1AdminAppSignInsAppsByAppIdById, deleteApiV1AdminAppSignInsById } from "@scalius/api-client/sdk";
+import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
+import { Button } from "~/components/ui/button";
+import { formatDateTime, useMessages } from "~/i18n";
+import { appDevicesMessages } from "~/i18n/app-devices";
+import { apiData } from "~/lib/api";
+import type { AppSignIn } from "~/lib/api-query-options/app-sign-ins";
+import { queryKeys } from "~/lib/query-keys";
+import { toast } from "~/lib/toast";
+import { useCommand } from "~/lib/use-command";
+
+/**
+ * Devices signed in to apps, each with its sign-out: your own (named by app)
+ * on My account, or every person's on one app's page (`of` that app).
+ */
+export function AppDeviceList({ signIns, of }: { signIns: AppSignIn[]; of: "me" | { appId: string } }) {
+  const t = useMessages(appDevicesMessages);
+  const queryClient = useQueryClient();
+  const [confirm, setConfirm] = useState<AppSignIn | null>(null);
+  const signOut = useCommand({
+    mutationFn: (id: string) => apiData(of === "me"
+      ? deleteApiV1AdminAppSignInsById({ path: { id } })
+      : deleteApiV1AdminAppSignInsAppsByAppIdById({ path: { appId: of.appId, id } })),
+    onSuccess: () => toast.success(t("signedOut")),
+    onError: () => toast.error(t("signOutFailed")),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth.appSignIns() });
+      if (of !== "me") void queryClient.invalidateQueries({ queryKey: queryKeys.apps.signIns(of.appId) });
+    },
+  });
+  return (
+    <>
+      <ul className="flex flex-col divide-y">
+        {signIns.map((signIn) => (
+          <li key={signIn.id} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+            <span className="flex h-lh items-center text-muted-foreground">
+              <Smartphone className="size-4" aria-hidden="true" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="break-words text-body font-medium">{signIn.deviceName}</span>
+              <span className="break-words text-body text-muted-foreground">
+                {of === "me" ? signIn.app.name : signIn.personName}
+                {" · "}
+                {t("lastUsed", { date: formatDateTime(new Date(signIn.lastUsedAt), { dateStyle: "medium" }) })}
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={signOut.isPending}
+              loading={signOut.isPending && signOut.variables === signIn.id}
+              onClick={() => setConfirm(signIn)}
+            >
+              {t("signOut")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <ConfirmDialog
+        open={confirm !== null}
+        onOpenChange={(open) => !open && setConfirm(null)}
+        title={t("signOutTitle", { device: confirm?.deviceName ?? "" })}
+        description={t("signOutBody", { app: confirm?.app.name ?? "" })}
+        confirmLabel={t("signOut")}
+        cancelLabel={t("cancel")}
+        onConfirm={() => {
+          if (confirm) signOut.mutate(confirm.id);
+          setConfirm(null);
+        }}
+      />
+    </>
+  );
+}

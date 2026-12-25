@@ -23,7 +23,7 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { Page } from "~/components/admin/resource/Page";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { EmptyState, ErrorState } from "~/components/admin/states";
-import { SaveBarProvider, SaveNotCompleted, useSaveBar } from "~/components/admin/shared/SaveBar";
+import { SaveBarProvider, SaveNotCompleted, useSaveBar, problemsAt } from "~/components/admin/shared/SaveBar";
 import { pairFromStored, storedFromPair, type PricePair } from "~/components/admin/product-form/compare-at";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
@@ -32,6 +32,7 @@ import { apiData, type ApiResult } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
+import { fieldErrorMessages } from "~/i18n/save-bar";
 import { kitLineRefusalMessage } from "~/i18n/kit-line-refusals";
 import { productBulkEditMessages } from "~/i18n/product-bulk-edit";
 import { productListMessages } from "~/i18n/product-list";
@@ -52,6 +53,8 @@ interface ProductDraft {
 }
 
 const DEFAULT_PROFILE = "shp_default";
+/** The API's limit: a tonne. */
+const MAX_WEIGHT_GRAMS = 1_000_000;
 /** Below a 640px window the grid's seven columns can't show: each product becomes a card. */
 const PHONE_QUERY = "(max-width: 639px)";
 
@@ -165,6 +168,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
   const merge = useMessages(realtimeMergeMessages);
   const { code, salePrice, fmt } = useCurrency();
   const weightUnit = useWeightUnit();
+  const fieldErrors = useMessages(fieldErrorMessages);
   const decimalPlaces = getDecimalPlaces(code);
   const queryClient = useQueryClient();
   const { hasPermission } = usePermissions();
@@ -280,10 +284,18 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     if (pair.price === null || !Number.isFinite(pair.price) || pair.price < 0) return t("bulkEditPriceRequired");
     return storedFromPair(pair, decimalPlaces).problem ? t("bulkEditCompareAtHigher") : null;
   };
-  const weightInvalid = (grams: number | null | undefined) => grams !== null && grams !== undefined && (!Number.isFinite(grams) || grams < 0 || grams > 1_000_000);
-  const invalid = changed.some((product) => priceProblem(product) !== null
-    || product.skus.some((sku) => { const value = draft(product.id).stock[sku.id]; return sku.trackInventory && (value === null || value === undefined || value < 0); })
-    || product.skus.some((sku) => weightInvalid(draft(product.id).weight[sku.id])));
+  const weightInvalid = (grams: number | null | undefined) => grams !== null && grams !== undefined && (!Number.isFinite(grams) || grams < 0 || grams > MAX_WEIGHT_GRAMS);
+  const stockInvalid = (count: number | null | undefined) => count === null || count === undefined || count < 0;
+  const problems = problemsAt(Object.fromEntries(changed.flatMap((product) => {
+    const { stock, weight } = draft(product.id);
+    return [
+      [`bulk-price-${product.id}`, priceProblem(product)],
+      ...product.skus.flatMap((sku) => [
+        [`bulk-stock-${sku.id}`, sku.trackInventory && stockInvalid(stock[sku.id]) && fieldErrors("atLeast", { min: 0 })],
+        [`bulk-weight-${sku.id}`, weightInvalid(weight[sku.id]) && t("bulkEditWeightInvalid", { max: formatWeight(MAX_WEIGHT_GRAMS, weightUnit) })],
+      ]),
+    ];
+  })));
 
   /** A product as the save takes it: only the touched cells that differ from the latest read. */
   function rowOf(product: BulkProduct): BulkSaveRow {
@@ -390,7 +402,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
   useSaveBar({
     label: t("bulkEditTitle"),
     dirty: changed.length > 0,
-    invalid,
+    problems,
     save,
     discard: () => { setEdits({}); setFailures({}); },
   });
@@ -407,6 +419,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
     const single = !product.hasOptions ? product.skus[0] : undefined;
     const weightCell = (sku: BulkProduct["skus"][number] | undefined, label: string) => !sku || !sku.ships ? null : (
       <WeightInput
+        id={`bulk-weight-${sku.id}`}
         className="ms-auto w-28 text-end"
         aria-label={t("bulkEditWeightFor", { name: label })}
         disabled={!canEdit}
@@ -420,12 +433,13 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
       : !sku.trackInventory ? <span className="text-muted-foreground">{t("bulkEditNotTracked")}</span>
         : (
           <NumberInput
+            id={`bulk-stock-${sku.id}`}
             integer
             className="ms-auto w-28 text-end"
             aria-label={t("bulkEditOnHandFor", { name: label })}
             disabled={!canStock}
             value={next.stock[sku.id] ?? null}
-            aria-invalid={(next.stock[sku.id] ?? -1) < 0 || undefined}
+            aria-invalid={stockInvalid(next.stock[sku.id]) || undefined}
             onValueChange={(value) => touchStock(product, sku.id, value)}
           />
         );
@@ -466,6 +480,7 @@ function BulkEditorGrid({ ids }: { ids: string[] }) {
       price: product.hasOptions ? null : (
         <>
           <MoneyInput
+            id={`bulk-price-${product.id}`}
             currencyCode={code}
             className="ms-auto w-36"
             aria-label={t("bulkEditPriceFor", { name: product.name })}

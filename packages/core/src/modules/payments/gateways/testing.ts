@@ -33,6 +33,12 @@ export interface FakeGatewayState {
   providerRefunds: GatewayProviderRefund[];
   /** Sessions closed through `cancelSession`, by provider reference. */
   cancels: string[];
+  /** The buyer's payments by session reference: what `queryPayment` answers of them. */
+  paid: Map<string, PaymentEvent>;
+  /** The sessions `queryPayment` was asked about. */
+  questions: string[];
+  /** `queryPayment` throws this (no answer) while it is set. */
+  queryError: Error | null;
   /** What `cancelSession` answers. */
   cancelOutcome: Awaited<ReturnType<NonNullable<PaymentGateway["cancelSession"]>>>;
 }
@@ -52,6 +58,9 @@ export function createFakeGateway(id = FAKE_GATEWAY_ID): {
     refundOutcome: "accepted",
     providerRefunds: [],
     cancels: [],
+    paid: new Map(),
+    questions: [],
+    queryError: null,
     cancelOutcome: { status: "cancelled" },
   };
 
@@ -120,6 +129,12 @@ export function createFakeGateway(id = FAKE_GATEWAY_ID): {
     },
     refundStatus: async () => state.refundStatus,
     listRefunds: async () => state.providerRefunds,
+    async queryPayment(input) {
+      state.questions.push(input.providerRef);
+      if (state.queryError) throw state.queryError;
+      const event = state.paid.get(input.providerRef);
+      return event ? { providerStatus: "paid", event } : { providerStatus: "open" };
+    },
     async cancelSession(input) {
       state.cancels.push(input.providerRef);
       return state.cancelOutcome;

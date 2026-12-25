@@ -19,6 +19,8 @@ import { systemKv } from "@scalius/database/schema";
 import { getDb } from "@scalius/database/client";
 import type { AgentOperationPolicy } from "../../openapi/agent-operation-manifest";
 import { AgentDispatchError, type AgentOperationInput } from "../dispatch-error";
+import type { OutsideReach } from "../outside";
+import type { LateRow } from "../late-names";
 import type { AgentGrantKind, AgentPrincipal } from "../types";
 import { APPROVAL_CLASSES, approvalClassOf as sharedApprovalClassOf, type ApprovalClass } from "@scalius/shared/agent-approval";
 
@@ -57,21 +59,33 @@ export function isConfirmGated(operation: GatedOperation, changedMoneyFields: re
   return approvalClassOf(operation, changedMoneyFields) !== null;
 }
 
-/** A step as approval sees it: its operation and the money fields it changes. */
+/** A step as approval sees it: its operation, the money fields it changes and what it reaches outside the shop. */
 export interface GatedStep {
   operation: GatedOperation;
   changedMoneyFields?: readonly string[];
+  /** Addresses and contacts no owner allowed (../outside.ts). */
+  outside?: OutsideReach | null;
+}
+
+/** The class of this step: its operation's own, or security when only what it reaches outside the shop asks. */
+function stepApprovalClass(step: GatedStep): ApprovalClass | null {
+  return approvalClassOf(step.operation, step.changedMoneyFields) ?? (step.outside ? "security" : null);
+}
+
+/** Whether this step waits for the owner. */
+export function isStepGated(step: GatedStep): boolean {
+  return stepApprovalClass(step) !== null;
 }
 
 /** The strictest approval class among these steps, or null when none is gated. */
 function strictestApprovalClass(steps: readonly GatedStep[]): ApprovalClass | null {
-  const classes = steps.map((step) => approvalClassOf(step.operation, step.changedMoneyFields));
+  const classes = steps.map(stepApprovalClass);
   return APPROVAL_CLASSES.find((approvalClass) => classes.includes(approvalClass)) ?? null;
 }
 
 /** What proves a person approved these steps: the dashboard, or null when none is gated. */
 export function approvalProofFor(_grantKind: AgentGrantKind, steps: readonly GatedStep[]): ApprovalProof | null {
-  return steps.some((step) => isConfirmGated(step.operation, step.changedMoneyFields)) ? "dashboard" : null;
+  return steps.some(isStepGated) ? "dashboard" : null;
 }
 
 /**
@@ -81,12 +95,15 @@ export function approvalProofFor(_grantKind: AgentGrantKind, steps: readonly Gat
  * once, in the dashboard, by the store owner).
  */
 export function approvalReason(principal: Pick<AgentPrincipal, "grantKind">, steps: readonly ConfirmStep[]) {
-  const gated = steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields));
+  const gated = steps.filter(isStepGated);
+  const outside = [...new Set(gated.flatMap((step) => [...(step.outside?.addresses ?? []).map(({ host }) => host), ...(step.outside?.recipients ?? []).map(({ value }) => value)]))];
   const fields = gated.flatMap((step) => (step.changedMoneyFields ?? []).map((pointer) => `${step.operation.operationId}${pointer}`));
   return {
     approvalClass: strictestApprovalClass(steps),
     gatedOperationIds: gated.map((step) => step.operation.operationId),
     ...(fields.length > 0 ? { changedMoneyFields: fields } : {}),
+    // What no owner allowed yet: a host is remembered once they approve.
+    ...(outside.length > 0 ? { outsideTheShop: outside.slice(0, 20) } : {}),
     proof: approvalProofFor(principal.grantKind, steps),
     preApproval: "none",
   };
@@ -139,11 +156,12 @@ export async function readAgentConfirmPolicy(env: Env, principal: AgentPrincipal
  * Whether the grant's policy lets these gated steps run without an approval.
  * A policy of `none` waives destructive and financial approvals, never a
  * security one: a write with security impact (a sign-in reset, an app's
- * access) always waits for the owner in the dashboard.
+ * access) or one that reaches outside the shop always waits for the owner in
+ * the dashboard.
  */
 export function confirmPolicyWaives(policy: AgentConfirmPolicy, steps: readonly GatedStep[]): boolean {
   return policy === "none" && !steps.some((step) => (step.operation.impact === "security" && step.operation.risk !== "read")
-    || approvalClassOf(step.operation, step.changedMoneyFields) === "security");
+    || step.outside || stepApprovalClass(step) === "security");
 }
 
 /** Sets one grant's confirm policy. Human-only: never reachable from an agent call. */
@@ -159,9 +177,18 @@ export async function writeAgentConfirmPolicy(env: Env, grantId: string, policy:
 
 export interface ConfirmStep {
   operation: AgentOperationPolicy;
+  /** What runs and what the owner reads: every late name settled (../late-names.ts). */
   input: AgentOperationInput;
+  /** The request as the agent sent it, when settling changed it: what the approval is found by. */
+  asked?: AgentOperationInput;
+  /** The records its late names meant. */
+  lateRows?: readonly LateRow[];
+  /** Input fields those rows show in full (`body.variants.*.id`). */
+  lateCovers?: readonly string[];
   /** For a `money_fields` write: the money fields this request changes (input pointers). */
   changedMoneyFields?: readonly string[];
+  /** Addresses and contacts no owner allowed (../outside.ts). */
+  outside?: OutsideReach | null;
   /** The stored values those fields replace (input pointer → value in the input's unit), when read. */
   storedMoney?: Readonly<Record<string, unknown>>;
 }
@@ -189,7 +216,7 @@ async function sha256Hex(value: string): Promise<string> {
 
 /** The exact operations and inputs a token covers; the idempotency key is excluded (it is generated per call). */
 export async function confirmBinding(steps: readonly ConfirmStep[]): Promise<string> {
-  return sha256Hex(JSON.stringify(canonical(steps.map(({ operation, input }) => ({
+  return sha256Hex(JSON.stringify(canonical(steps.map(({ operation, input: settled, asked }) => ({ operation, input: asked ?? settled })).map(({ operation, input }) => ({
     operationId: operation.operationId,
     path: input.path ?? {},
     query: input.query ?? {},

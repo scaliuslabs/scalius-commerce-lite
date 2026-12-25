@@ -53,10 +53,10 @@ export {
   markOrderNotificationDeliveryReceiptSkipped,
 } from "./order-notification-delivery-receipts";
 export {
-  buildOrderBalancePaidNotificationDedupeKey,
+  buildOrderPaymentReceivedNotificationDedupeKey,
   buildOrderCreatedNotificationDedupeKey,
   orderCreatedNotificationOutboxId,
-  orderBalancePaidNotificationOutboxId,
+  orderPaymentReceivedNotificationOutboxId,
   buildOrderNotificationOutboxInsertOnce,
   buildOrderReadyForPickupNotificationDedupeKey,
   buildManualOrderNotificationResendDedupeKey,
@@ -85,7 +85,7 @@ export type {
   OrderNotificationOutboxStatus,
 } from "./order-notification-outbox";
 export { readEmailSettingsOnce, sendOrderStaffNotifications, sendStaffOrderEmails, type OrderStaffChannelResult } from "./notifications.service";
-export { findOrderMessageContext, type OrderMessageContext } from "./order-email";
+export { amountToPayText, findOrderMessageContext, type OrderMessageContext } from "./order-email";
 // The dispatch kit other senders build on (customer marketing): a delivery
 // receipt per recipient and channel, provider pauses, and the result shape.
 export {
@@ -93,11 +93,12 @@ export {
   dispatchWithReceipt,
   emailResultToDeliveryResult,
   maskEmail,
+  maskPhone,
   pausedDelivery,
   recordSkippedDelivery,
   type OrderNotificationDispatchResult,
 } from "./notifications.service";
-export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, type BuyerMessageScope } from "./store-messages";
+export { buyerMessageScope, buyerStorefrontLink, messageLanguageOf, readOrderMessageScope, readStoreLocales, composeAuthOtpMessage, readStoreIdentity, readStoreName, readStoreNameAndLanguage, withRunStoreIdentity, type BuyerMessageScope } from "./store-messages";
 export { describeNotificationProviderBlock } from "./notification-provider-health";
 export {
   getNotificationTemplates,
@@ -120,7 +121,7 @@ export type {
 } from "./conversation-notifications";
 export { sendAdminPush, sendAdminPushNotice, resolveDashboardLink, type AdminPushSpec } from "./notifications.service";
 export { HELD_NOTIFICATION_MAX_DAYS, heldNotificationVerdict, recordHeldNotificationNotSent, sweepHeldNotifications } from "./held-notifications";
-export { sendAgentRefreshTokenReusedNotice, sendChannelBlockedNotice, sendGoodsNotSentNotice, sendPaymentCallbacksRefusedNotice, sendWebhookDisabledNotice } from "./system-notices";
+export { sendAdPurchasesHeldNotice, sendAgentApprovalWaitingNotice, sendAgentRefreshTokenReusedNotice, sendChannelBlockedNotice, sendGoodsNotSentNotice, sendPaymentCallbacksRefusedNotice, sendWebhookDisabledNotice } from "./system-notices";
 export {
   NOTHING_TO_SEND,
   recordNothingToSend,

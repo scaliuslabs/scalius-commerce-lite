@@ -14,6 +14,7 @@ import {
   putApiV1AdminFraudChecker,
 } from "@scalius/api-client/sdk";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -40,11 +41,12 @@ import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { AppProviderStatus } from "./AppProviderStatus";
 import { ArrivingForm } from "./ArrivingForm";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { OfficialProviderMark, type ProviderMarkId } from "./provider-marks";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SecretField } from "./SecretField";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
+import { SettingsCheckbox } from "./SettingsCheckbox";
 import { SwitchedOffServices, useSwitchedOffServices } from "./SwitchedOffServices";
 import { useCommand } from "~/lib/use-command";
 
@@ -155,7 +157,8 @@ export function ScriptList({ types, emptyLabel, addLabel }: {
   useSaveBar({
     dirty: changed.length > 0,
     saving: toggle.isPending,
-    invalid: !canToggle || (duplicateTypes.length > 0 && !keepBoth),
+    locked: !canToggle,
+    problems: problemsAt({ [`tracking-keep-both-${types[0]}`]: duplicateTypes.length > 0 && !keepBoth && t("keepOne") }),
     save: () => toggle.mutateAsync(),
     discard,
   });
@@ -295,34 +298,24 @@ export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean
     defaultValues: { pixelId: "", accessToken: "", testEventCode: "", isEnabled: false },
     errorMessage: common("saveFailed"),
     canEdit,
-    isValid: (values) => !values.isEnabled || Boolean((values.pixelId.trim() || tagPixelId) && values.accessToken.trim()),
-    problems: (values) => values.isEnabled && !((values.pixelId.trim() || tagPixelId) && values.accessToken.trim())
-      ? [{ message: t("needsPixelAndToken"), target: "meta-enabled" }]
-      : [],
+    problems: (values) => problemsAt({
+      "meta-enabled": values.isEnabled && !((values.pixelId.trim() || tagPixelId) && values.accessToken.trim()) && t("needsPixelAndToken"),
+    }),
     fields: { pixelId: "meta-pixel", accessToken: "meta-token", testEventCode: "meta-test-code" },
   });
   if (!isLoaded) return <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" aria-hidden="true" />;
-  const missing = draft.isEnabled && (!(draft.pixelId.trim() || tagPixelId) || !draft.accessToken.trim());
   // The tag's pixel ID stands in for an empty or equal one; a different saved ID stays editable.
   const reusesTag = Boolean(tagPixelId) && (!draft.pixelId.trim() || draft.pixelId.trim() === tagPixelId);
   return (
     <>
       {/* Saved with the form: a checkbox (DESIGN F9). */}
-      <ChoiceField
+      <SettingsCheckbox
         id="meta-enabled"
         label={t("sendToMeta")}
-        help={missing ? undefined : t("sendToMetaHelp")}
-        error={missing ? t("needsPixelAndToken") : undefined}
-        control={
-          <Checkbox
-            id="meta-enabled"
-            checked={draft.isEnabled}
-            disabled={!canEdit}
-            aria-invalid={missing}
-            aria-describedby={missing ? "meta-enabled-error" : "meta-enabled-help"}
-            onCheckedChange={(checked) => set("isEnabled", checked === true)}
-          />
-        }
+        help={t("sendToMetaHelp")}
+        checked={draft.isEnabled}
+        disabled={!canEdit}
+        onCheckedChange={(on) => set("isEnabled", on)}
       />
       {reusesTag ? (
         <ReadOnlyValue label={t("pixelId")} value={tagPixelId} help={t("pixelFromTag")} mono />
@@ -335,7 +328,7 @@ export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean
             value={draft.pixelId}
             disabled={!canEdit}
             aria-describedby="meta-pixel-note"
-            onChange={(event) => set("pixelId", event.target.value)}
+            onChange={(event) => set("pixelId", toLatinDigits(event.target.value))}
           />
         </SettingsField>
       )}
@@ -449,7 +442,7 @@ function AppFraudProviderForm({
   useSaveBar({
     dirty: draft.isActive !== saved.isActive,
     saving: save.isPending,
-    invalid: !canEdit,
+    locked: !canEdit,
     save: () => save.mutateAsync(),
     discard: () => setDraft(saved),
   });
@@ -611,8 +604,7 @@ function ScannerCardBody() {
       title={t("scannerTitle")}
       description={t("scannerDescription")}
       action={
-        <Button type="button" variant="outline" size="sm" disabled={create.isPending} onClick={() => create.mutate()}>
-          {create.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+        <Button type="button" variant="outline" size="sm" loading={create.isPending} onClick={() => create.mutate()}>
           {link ? t("createAnother") : t("createLink")}
         </Button>
       }

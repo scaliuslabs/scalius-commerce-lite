@@ -97,6 +97,8 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   ["GET /auth/firebase-config", read],
   ["GET /auth/token", standard()],
   ["POST /agent-auth/*", standard()],
+  ["POST /app-sign-in/start", exempt("codes a minute per address and per store, in the route")],
+  ["POST /app-sign-in/*", standard()],
   ["GET /agent-artifacts/*", read],
   ["POST /cache/clear", exempt("a dashboard session with settings.cache.manage (adminAuth)")],
 
@@ -124,6 +126,8 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   ["POST /checkout/gift-cards/*", guessing(standard(), "code", "gift-card-code", giftCardCode)],
   // Track your order: an order number and a contact, per address (the route adds a per-order budget).
   ["POST /orders/lookup/status", strict("order-lookup")],
+  // The payment page, read again while a payment settles; a link's token is 126 random bits.
+  ["POST /orders/payment-view", standard("payment-view")],
   // A buyer's file goes to storage: the strict budget per address.
   ["POST /orders/uploads", strict()],
   ["DELETE /orders/uploads/*", strict()],
@@ -287,6 +291,7 @@ export const ROUTE_BODY_RULES: ReadonlyArray<readonly [pattern: string, body: Bo
   ["POST /checkout/gift-cards/*", "form"],
   ["POST /address-rules/autocomplete/*", "form"],
   ["POST /agent-auth/*", "form"],
+  ["POST /app-sign-in/*", "form"],
   ["POST /setup", "form"],
   ["POST /cache/clear", "form"],
 ];

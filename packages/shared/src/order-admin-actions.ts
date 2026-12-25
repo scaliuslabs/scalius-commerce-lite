@@ -152,6 +152,11 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   paymentRecordsSettled: boolean;
   /** The order's money is gift-card tender only, which cancelling gives back. */
   giftCardOnly: boolean;
+  /**
+   * Money the store holds that is no part of what the order was paid (it came
+   * late, for something the order did not owe): it goes back whatever the order owes.
+   */
+  setAside?: number;
   /** Every line is handed over in person, so cash may pay for them (`allowsCashOnDelivery`). */
   cashFitsLines: boolean;
   /** The order's payment plan status (a deposit online, the balance in cash); null without a plan. */
@@ -315,8 +320,9 @@ function codState(facts: OrderActionFacts, status: string, action: OrderCodActio
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
   if (action === "collected") {
-    if (!takesCashAtDoor(facts)) return blocked(facts.paymentPlanStatus !== null ? "deposit_not_paid" : "not_cash_on_delivery");
-    if ((facts.total ?? 0) - (facts.paid ?? 0) <= 0) return blocked("nothing_due");
+    // An order that was to be paid at the door and was paid online meanwhile: the rider may bring the cash all the same.
+    const wasCash = facts.paymentPlanStatus !== null ? facts.paymentPlanStatus === "completed" : facts.codStatus !== null;
+    if (!takesCashAtDoor(facts) && !wasCash) return blocked(facts.paymentPlanStatus !== null ? "deposit_not_paid" : "not_cash_on_delivery");
   } else if (facts.codStatus === null) {
     // A failed attempt and a return to sender move the cash record; without one there is none to move.
     return blocked("not_cash_on_delivery");
@@ -338,7 +344,8 @@ function refundState(facts: OrderActionFacts): OrderActionState {
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
   const status = (facts.paymentStatus ?? "").trim().toLowerCase();
-  const refundable = orderHeldAmount(facts) > 0 && status !== "refunded" && status !== "unpaid" && status !== "failed";
+  const refundable = (facts.setAside ?? 0) > 0
+    || (orderHeldAmount(facts) > 0 && status !== "refunded" && status !== "unpaid" && status !== "failed");
   return refundable ? OK : blocked("nothing_to_refund");
 }
 

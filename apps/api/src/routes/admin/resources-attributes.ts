@@ -21,6 +21,7 @@
 // revision it read (stale: 409 with the kind's `*_revision_conflict`). The
 // dashboard's own page-numbered lists, bulk trash/restore, permanent delete,
 // reorders and type conversion stay its beta `dashboard.attribute*` operations.
+import { nameSchema } from "@scalius/shared/name";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
@@ -86,7 +87,7 @@ const NOTHING_TO_CHANGE = "Send at least one field to change.";
 
 const AttributeResource = z.object({
   id: z.string(),
-  name: z.string().openapi({ description: "2 to 100 characters, unique in the store (any case), trashed attributes included." }),
+  name: z.string().openapi({ description: "1 to 100 characters, unique in the store (any case), trashed attributes included." }),
   slug: z.string().openapi({ description: "The storefront filter's query key: lowercase letters, digits and hyphens, unique in the store." }),
   valueType: z.enum(ATTRIBUTE_VALUE_TYPES).openapi({
     description: "`text` (free text, optional preset values), `number` (a number, with `unit`), `boolean` (yes or no) or `enum` (one of its values, `attribute_values.list`). Fixed once created: changing it rewrites every product value, which stays the dashboard's.",
@@ -187,13 +188,12 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("The attribute", attributeEnvelope) },
 }), async (c) => ok(c, { attribute: await readAttributeResource(c.get("db"), c.req.valid("param").id) }));
 
-const attributeName = z.string().trim().min(2).max(100);
 const attributeSlug = z.string().trim().min(2).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u);
 const attributeUnit = z.string().trim().min(1).max(ATTRIBUTE_UNIT_MAX_LENGTH).nullable();
 const valueText = z.string().trim().min(1).max(ATTRIBUTE_VALUE_MAX_LENGTH);
 
 const createAttributeBody = z.object({
-  name: attributeName,
+  name: nameSchema,
   slug: attributeSlug.optional().openapi({ description: "Omit to derive it from the name; a taken one gets a -2, -3… suffix. Storefront query keys (`brand`, `category`, `q`, `sort`…) are refused." }),
   valueType: z.enum(ATTRIBUTE_VALUE_TYPES).default("text"),
   unit: attributeUnit.optional().openapi({ description: "Number attributes only." }),
@@ -241,7 +241,7 @@ function dedupeValues(values: readonly string[]): string[] {
 
 const updateAttributeBody = z.object({
   expectedRevision: revisionField("attribute"),
-  name: attributeName.optional(),
+  name: nameSchema.optional(),
   slug: attributeSlug.optional(),
   unit: attributeUnit.optional().openapi({ description: "A number attribute's unit; null removes it. A new unit rewrites the text of every product value (`15.6 inch`)." }),
   groupId: recordId.nullable().optional().openapi({ description: "A live attribute group; null ungroups it." }),

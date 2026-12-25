@@ -1,6 +1,5 @@
 import { InlineError } from "~/components/admin/states/InlineError";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Loader2 } from "lucide-react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
@@ -151,11 +150,10 @@ function OrderTimeline({ order }: { order: Order }) {
 
   const historyButton = (action: HistoryAction, label: string, targetWindows?: Array<string | null>) => (
     <Button type="button" variant="outline" size="sm" aria-label={label}
-      aria-busy={busy === action || undefined} aria-disabled={busy === action || undefined}
-      disabled={busy !== null && busy !== action}
+      loading={busy === action}
+      disabled={busy !== null}
       onClick={(event) => void loadHistory(action, event.currentTarget, targetWindows)}>
-      <span className={busy === action ? "invisible contents" : undefined}>{label}</span>
-      {busy === action ? <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true"><Loader2 className="h-4 w-4 animate-spin" /></span> : null}
+      {label}
     </Button>
   );
 
@@ -187,7 +185,7 @@ function OrderTimeline({ order }: { order: Order }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("timeline.title")}</CardTitle>
+        <CardTitle as="h2">{t("timeline.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {canComment ? (

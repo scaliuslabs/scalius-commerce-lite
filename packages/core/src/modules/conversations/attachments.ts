@@ -1,14 +1,13 @@
 // Conversation image attachments (Wave A §4.3, C7). The browser pipeline scales
-// and re-encodes the photo to WebP (dropping EXIF/GPS); the API Worker sniffs
-// the upload, checks the WebP container end to end and stores it under the
-// private R2 prefix. No Worker re-encodes images. This
+// and re-encodes the photo; the API Worker reads its type from the bytes and
+// writes it again from the parts a still picture needs (`still-photo.ts`: no
+// EXIF, no place) and stores it under the private R2 prefix. No Worker re-encodes images. This
 // module records, authorises, serves and sweeps those objects. Attachments are
 // never public: every read goes through a thread access check.
 
 import type { Database } from "@scalius/database/client";
 import { conversationAttachments, conversationMessages } from "@scalius/database/schema";
 import {
-  CONVERSATION_ATTACHMENT_STORED_TYPE,
   CONVERSATION_LIMITS,
   conversationAttachmentR2Key,
 } from "@scalius/shared/conversation";
@@ -17,6 +16,7 @@ import { AppError, NotFoundError, ValidationError } from "../../errors";
 import { newConversationAttachmentId } from "./threads";
 import type { ConversationActor } from "./types";
 import { sha256Hex } from "@scalius/shared/hash";
+import type { StillPhoto } from "@scalius/shared/still-photo";
 
 /** Staged but unattached uploads one uploader may hold per thread at once. */
 const MAX_STAGED_PER_UPLOADER = 6;
@@ -38,7 +38,7 @@ export interface StagedAttachment {
 }
 
 /**
- * Stores already encoded WebP bytes for a thread and records the unattached
+ * Stores an already cleaned photo for a thread and records the unattached
  * row. The object is written first; a failed row insert deletes it again.
  */
 export async function stageConversationAttachment(
@@ -47,12 +47,10 @@ export async function stageConversationAttachment(
   input: {
     conversationId: string;
     actor: ConversationActor;
-    webp: ArrayBuffer;
-    width: number | null;
-    height: number | null;
+    photo: StillPhoto;
   },
 ): Promise<StagedAttachment> {
-  const sizeBytes = input.webp.byteLength;
+  const sizeBytes = input.photo.bytes.byteLength;
   if (sizeBytes < 1 || sizeBytes > CONVERSATION_LIMITS.attachmentBytes) {
     throw new ValidationError("Images must be 5 MB or smaller.");
   }
@@ -75,9 +73,9 @@ export async function stageConversationAttachment(
 
   const id = newConversationAttachmentId();
   const r2Key = conversationAttachmentR2Key(input.conversationId, id);
-  const sha256 = await sha256Hex(input.webp);
-  await bucket.put(r2Key, input.webp, {
-    httpMetadata: { contentType: CONVERSATION_ATTACHMENT_STORED_TYPE },
+  const sha256 = await sha256Hex(input.photo.bytes.buffer);
+  await bucket.put(r2Key, input.photo.bytes, {
+    httpMetadata: { contentType: input.photo.mediaType },
   });
   try {
     await db.insert(conversationAttachments).values({
@@ -86,10 +84,10 @@ export async function stageConversationAttachment(
       uploaderType: uploader.type,
       uploaderRef: uploader.ref,
       r2Key,
-      mediaType: CONVERSATION_ATTACHMENT_STORED_TYPE,
+      mediaType: input.photo.mediaType,
       sizeBytes,
-      width: input.width && input.width > 0 ? Math.round(input.width) : null,
-      height: input.height && input.height > 0 ? Math.round(input.height) : null,
+      width: input.photo.width,
+      height: input.photo.height,
       sha256,
       createdAt: Math.floor(Date.now() / 1000),
     });
@@ -100,10 +98,10 @@ export async function stageConversationAttachment(
   return {
     id,
     conversationId: input.conversationId,
-    mediaType: CONVERSATION_ATTACHMENT_STORED_TYPE,
+    mediaType: input.photo.mediaType,
     sizeBytes,
-    width: input.width,
-    height: input.height,
+    width: input.photo.width,
+    height: input.photo.height,
   };
 }
 

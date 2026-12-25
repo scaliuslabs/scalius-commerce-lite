@@ -2,7 +2,7 @@
 
 import { BUILT_IN_ROLE_NAMES } from "@scalius/shared/built-in-roles";
 import { workerCacheHint, type WorkerCacheHint } from "@scalius/shared/worker-cache-hint";
-import { eq, count, inArray } from "drizzle-orm";
+import { eq, count, inArray, sql } from "drizzle-orm";
 import { chunkForD1, type Database } from "@scalius/database/client";
 import {
   permissions,
@@ -35,7 +35,8 @@ type SystemRoleSeed = {
   permissions: string[];
 };
 
-function getSystemRoleSeeds(): SystemRoleSeed[] {
+/** The roles every store starts with, and what each may do. */
+export function builtInRoles(): SystemRoleSeed[] {
   return [
     {
       name: "super_admin",
@@ -120,6 +121,8 @@ function getSystemRoleSeeds(): SystemRoleSeed[] {
         PERMISSIONS.MEDIA_UPLOAD,
         PERMISSIONS.MEDIA_DELETE,
         PERMISSIONS.MEDIA_MANAGE_FOLDERS,
+        // A collection's editor names its products.
+        PERMISSIONS.PRODUCTS_VIEW,
         PERMISSIONS.COLLECTIONS_VIEW,
         PERMISSIONS.COLLECTIONS_EDIT,
         PERMISSIONS.COLLECTIONS_TOGGLE_STATUS,
@@ -185,7 +188,7 @@ export function getRbacSeedCacheKey(): string {
     ].join(":"))
     .sort()
     .join("|");
-  const roleSignature = getSystemRoleSeeds()
+  const roleSignature = builtInRoles()
     .map((role) => `${role.name}:${[...role.permissions].sort().join(",")}`)
     .sort()
     .join("|");
@@ -263,7 +266,7 @@ async function seedPermissions(db: Database): Promise<void> {
 async function seedRoles(db: Database): Promise<void> {
   const dbPermissions = await db.select({ id: permissions.id, name: permissions.name }).from(permissions);
   const permNameToId = new Map(dbPermissions.map((p) => [p.name, p.id]));
-  const systemRoles = getSystemRoleSeeds();
+  const systemRoles = builtInRoles();
   const systemRoleNames = systemRoles.map((role) => role.name);
   let dbRoles = await db
     .select({ id: roles.id, name: roles.name })
@@ -347,7 +350,7 @@ async function seedRoles(db: Database): Promise<void> {
 
 async function isRbacSeedCurrent(db: Database): Promise<boolean> {
   const allPermissions = getAllPermissions();
-  const systemRoles = getSystemRoleSeeds();
+  const systemRoles = builtInRoles();
   const systemRoleNames = systemRoles.map((role) => role.name);
 
   const [permissionRows, roleRows, grantRows] = await db.batch([
@@ -355,7 +358,8 @@ async function isRbacSeedCurrent(db: Database): Promise<boolean> {
     db.select({ name: roles.name })
       .from(roles)
       .where(inArray(roles.name, systemRoleNames)),
-    db.select({ roleName: roles.name, permissionName: permissions.name })
+    // D1 answers a batch with objects keyed by column name: two columns called `name` would arrive as one.
+    db.select({ roleName: roles.name, permissionName: sql<string>`${permissions.name}`.as("permission_name") })
       .from(roles)
       .innerJoin(rolePermissions, eq(roles.id, rolePermissions.roleId))
       .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))

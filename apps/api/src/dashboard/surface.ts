@@ -9,6 +9,7 @@
  *
  *   <base>/api/auth/*          Better Auth + route-guard state (./auth.ts)
  *   <base>/api/scanner-token   scanner cookie exchange (./scanner-session.ts)
+ *   <any>/api/dashboard-proof  proves an address before it is saved (./address-proof.ts)
  *   <base>/api/realtime        staff WebSocket to the realtime hub (../realtime/connect.ts)
  *   <base>/api/v1/*            the normal API, with the base path removed
  *   <base>/<file.ext>          a static file below the base path
@@ -30,7 +31,9 @@ import {
   dashboardDocumentCsp,
 } from "@scalius/shared/http-security";
 import { bufferRequestBody, PayloadTooLargeError } from "@scalius/shared/request-body-limit";
+import { strayScreenCall } from "../plugins/screen-call";
 import { apiNotFoundResponse } from "../runtime/not-found";
+import { answerDashboardProof } from "./address-proof";
 import { handleDashboardAuthRequest } from "./auth";
 import { handleScannerSessionRequest } from "./scanner-session";
 
@@ -82,7 +85,7 @@ async function serveStatic(
   if (STATIC_FILE_PATTERN.test(path)) {
     url.pathname = path;
     const asset = await env.ASSETS.fetch(new Request(url, { method, headers: request.headers }));
-    // A route can end like a file name (an app's page, /admin/apps/scalius.noor): a page
+    // A route can end like a file name (an app's page, /admin/apps/acme.loyalty): a page
     // load of a file that does not exist gets the shell. A missing chunk stays a 404.
     if (asset.status !== 404 || !isPageLoad(request)) return asset;
   }
@@ -129,6 +132,10 @@ export async function routeDashboardRequest(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response | Request> {
+  // Before host routing: the address asked about is not the Dashboard URL yet.
+  const proof = await answerDashboardProof(request, env);
+  if (proof) return proof;
+
   const url = new URL(request.url);
   const dashboardUrl = env.PLATFORM_CONFIG?.dashboardUrl;
   const dashboardOrigin = originOf(dashboardUrl);
@@ -153,6 +160,8 @@ export async function routeDashboardRequest(
     });
   }
 
+  const stray = strayScreenCall(request, path);
+  if (stray) return stray;
   if (path.startsWith("/api/v1/")) {
     const target = new URL(url);
     target.pathname = path;

@@ -6,9 +6,24 @@ export * from "./gateways/correlation";
 export * from "./payable-order";
 export * from "./payment-state";
 export * from "./session-lifecycle";
+export {
+  heldUntilOf,
+  isSetAside,
+  lateMoneyToReturnSql,
+  lateMoneyOnItsWay,
+  lateReturnDueSql,
+  latePaymentOf,
+  listLateMoney,
+  setAsideHeldSql,
+  setAsideRowSql,
+  type LateMoney,
+} from "./late-mark";
+export { dueHoldReleases, heldPaymentIdSql, letHoldGoStatements, paymentHeldSql } from "./held-payment";
 export * from "./late-payment";
 export * from "./webhook-events";
 export {
+  disputesAwaitingResponse,
+  disputesAwaitingResponseQueries,
   applyProviderDispute,
   DISPUTE_FUNDS,
   DISPUTE_STATUSES,
@@ -179,6 +194,7 @@ export {
   buildPaymentSessionAttemptIdentity,
   currentPaymentSessionSlot,
   claimPaymentSessionAttempt,
+  PaymentClaimLostError,
   authorizePaymentSessionDispatch,
   hasStartedPaymentSession,
   listOrderPaymentSessionAttempts,
@@ -193,7 +209,6 @@ export type {
   PaymentSessionAttemptClaimResult,
 } from "./payment-session-attempts";
 export { PartialRefundProcessedError } from "./refund-service";
-export { assertTypedRefundAmount } from "./refund-amount";
 export {
   getPaymentGatewaySettingsSnapshot,
   getPaymentMethodPreferences,

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRouteContext } from "@tanstack/react-router";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
 import {
@@ -11,6 +12,7 @@ import {
 } from "~/components/ui/dialog";
 import { Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { MoneyInput } from "../shared/MoneyInput";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n";
@@ -20,6 +22,8 @@ import { resourceMessages } from "~/i18n/resource";
 import { isOrderConflict, orderErrorMessage, useUpdateOrderCod } from "~/lib/api-mutations/orders";
 import type { postApiV1AdminOrdersByIdCod } from "@scalius/api-client/sdk";
 import type { ApiBody } from "~/lib/api";
+import { getDecimalPlaces } from "@scalius/shared/currency";
+import { fromMinor } from "@scalius/shared/money";
 import { typedMinor } from "~/lib/typed-money";
 
 export type CodAction = "collected" | "failed" | "returned";
@@ -40,7 +44,6 @@ export function CodDialogs({
   hasBalanceDue,
   delivered = false,
   collectTitle,
-  cashAmount,
   currencyCode,
   amountDue,
   sentUnits,
@@ -59,7 +62,6 @@ export function CodDialogs({
   /** The parcel was already marked delivered: collecting only pays it. */
   delivered?: boolean;
   collectTitle: string;
-  cashAmount: number;
   /** The order's currency: the cash is sent in its minor units. */
   currencyCode: string;
   amountDue: number;
@@ -72,21 +74,40 @@ export function CodDialogs({
   const t = useMessages(orderPaymentDialogMessages);
   const r = useMessages(resourceMessages);
   const mutation = useUpdateOrderCod();
-  const [collectedBy, setCollectedBy] = useState(initialCollector);
+  // Who records the cash usually has it: their name stands there, to change when a rider holds it.
+  const me = useRouteContext({ from: "/admin", select: (context) => context.user.name });
+  const [collectedBy, setCollectedBy] = useState(initialCollector || me);
+  // What the rider brought: what is owed, unless staff say more came.
+  const [amount, setAmount] = useState<number | null>(amountDue > 0 ? amountDue : null);
+  const [amountError, setAmountError] = useState<string | null>(null);
   const [collectorError, setCollectorError] = useState<string | null>(null);
   const [failReason, setFailReason] = useState<CodFailureReason>("not_home");
   const [failNotes, setFailNotes] = useState("");
+
+  const above = amount !== null && Number.isFinite(amount) && amountDue > 0
+    ? fromMinor(typedMinor(amount, currencyCode) - typedMinor(amountDue, currencyCode), getDecimalPlaces(currencyCode))
+    : 0;
+  function amountProblem(value: number | null): string | null {
+    if (value === null || !Number.isFinite(value) || value <= 0) return t("cod.amountRequired");
+    return value < amountDue ? t("cod.amountTooLow", { amount: money(amountDue) }) : null;
+  }
 
   function submit() {
     if (!action) return;
     let body: { orderId: string } & ApiBody<typeof postApiV1AdminOrdersByIdCod>;
     if (action === "collected") {
+      const issue = amountProblem(amount);
+      if (issue) {
+        setAmountError(issue);
+        document.getElementById("collectedAmount")?.focus();
+        return;
+      }
       if (!collectedBy.trim()) {
         setCollectorError(t("cod.collectorRequired"));
         document.getElementById("collectedBy")?.focus();
         return;
       }
-      body = { orderId, action: "collected", collectedBy: collectedBy.trim(), collectedAmountMinor: typedMinor(cashAmount, currencyCode) };
+      body = { orderId, action: "collected", collectedBy: collectedBy.trim(), collectedAmountMinor: typedMinor(amount!, currencyCode) };
     } else if (action === "failed") {
       body = {
         orderId,
@@ -113,15 +134,24 @@ export function CodDialogs({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{collectTitle}</DialogTitle>
-            <DialogDescription>{t(delivered ? "cod.collectHelpDelivered" : hasBalanceDue ? "cod.balanceHelp" : "cod.collectHelp")}</DialogDescription>
+            <DialogDescription>{t(amountDue <= 0 ? "cod.collectHelpPaid" : delivered ? "cod.collectHelpDelivered" : hasBalanceDue ? "cod.balanceHelp" : "cod.collectHelp")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             {failure}
-            <div className="flex items-baseline justify-between gap-4">
-              <p className="text-muted-foreground">{t("cod.amountToCollect")}</p>
-              <p className="text-heading-md font-semibold tabular-nums">{money(cashAmount)}</p>
-            </div>
-            {/* The dialog's only field, and required: its help says so (F7 puts no star on a label). */}
+            <Field id="collectedAmount" label={t("cod.amount")} help={amountDue > 0 ? t("cod.amountHelp", { amount: money(amountDue) }) : t("cod.amountHelpPaid")} error={amountError ?? undefined}>
+              <MoneyInput
+                currencyCode={currencyCode}
+                cashOnDelivery
+                value={amount}
+                onValueChange={(next) => {
+                  setAmount(next);
+                  if (amountError) setAmountError(null);
+                }}
+                onBlur={() => setAmountError(amount === null ? null : amountProblem(amount))}
+              />
+            </Field>
+            {above > 0 ? <Alert variant="warning"><AlertDescription>{t("cod.amountAbove", { amount: money(above) })}</AlertDescription></Alert> : null}
+            {/* Required: its help says so (F7 puts no star on a label). */}
             <Field id="collectedBy" label={t("cod.collectedBy")} help={t("cod.collectorHelp")} error={collectorError ? collectorError : undefined}>
               <Input
                 id="collectedBy"
@@ -139,7 +169,7 @@ export function CodDialogs({
           <DialogFooter>
             <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>{r("cancel")}</Button>
             <Button onClick={submit} loading={mutation.isPending} disabled={!canCollect}>
-              {t("cod.collectAmount", { amount: money(cashAmount) })}
+              {t("cod.collectAmount", { amount: money(amount !== null && Number.isFinite(amount) ? amount : 0) })}
             </Button>
           </DialogFooter>
         </DialogContent>

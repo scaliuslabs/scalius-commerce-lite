@@ -6,6 +6,7 @@
 // and records nothing, so a merchant or agent can check a setup.
 
 import { fromMinor } from "@scalius/shared/money";
+import { goodsUnitMinor, goodsValueMinor, type SoldLine } from "@scalius/shared/goods-value";
 import { sha256Hex } from "@scalius/shared/hash";
 import { providerFetch } from "../provider-fetch";
 
@@ -19,20 +20,18 @@ export interface Ga4OrderFacts {
   customerId: string | null;
   currencyCode: string;
   currencyDecimalPlaces: number;
-  totalAmountMinor: number;
   taxAmountMinor: number;
   shippingAmountMinor: number;
+  pricesIncludeTax: boolean;
   /** Epoch seconds of the commit. */
   committedAt: number;
 }
 
-export interface Ga4OrderItem {
+export interface Ga4OrderItem extends SoldLine {
   productId: string;
   variantId: string | null;
   productName: string | null;
   variantLabel: string | null;
-  quantity: number;
-  unitPriceMinor: number;
 }
 
 export interface Ga4Identity {
@@ -62,7 +61,7 @@ function items(order: Ga4OrderFacts, lines: readonly Ga4OrderItem[]) {
     item_id: line.variantId || line.productId,
     ...(line.productName ? { item_name: line.productName.slice(0, 100) } : {}),
     ...(line.variantLabel ? { item_variant: line.variantLabel.slice(0, 100) } : {}),
-    price: fromMinor(line.unitPriceMinor, order.currencyDecimalPlaces),
+    price: fromMinor(goodsUnitMinor(line, order.pricesIncludeTax), order.currencyDecimalPlaces),
     quantity: line.quantity,
   }));
 }
@@ -93,7 +92,8 @@ export async function buildGa4PurchasePayload(
       params: {
         transaction_id: order.id,
         currency: order.currencyCode,
-        value: amount(order.totalAmountMinor),
+        // The goods alone: Google wants neither delivery nor tax in it (goods-value.ts).
+        value: amount(goodsValueMinor(lines, order.pricesIncludeTax)),
         tax: amount(order.taxAmountMinor),
         shipping: amount(order.shippingAmountMinor),
         items: items(order, lines),
@@ -104,9 +104,14 @@ export async function buildGa4PurchasePayload(
   };
 }
 
-/** A confirmed refund of `amountMinor` in the order currency (GA4 matches it by transaction id). */
+/**
+ * A confirmed refund of `amountMinor` in the order currency (GA4 matches it by
+ * transaction id): never more than the goods its purchase reported, so a full
+ * refund, delivery and tax included, takes back exactly that.
+ */
 export async function buildGa4RefundPayload(
   order: Ga4OrderFacts,
+  lines: readonly Ga4OrderItem[],
   amountMinor: number,
   identity: Ga4Identity,
   nowSeconds = Math.floor(Date.now() / 1000),
@@ -120,7 +125,7 @@ export async function buildGa4RefundPayload(
       params: {
         transaction_id: order.id,
         currency: order.currencyCode,
-        value: fromMinor(amountMinor, order.currencyDecimalPlaces),
+        value: fromMinor(Math.min(amountMinor, goodsValueMinor(lines, order.pricesIncludeTax)), order.currencyDecimalPlaces),
         engagement_time_msec: 1,
       },
     }],
@@ -130,6 +135,8 @@ export async function buildGa4RefundPayload(
 export interface Ga4SendResult {
   ok: boolean;
   retryable: boolean;
+  /** Google refused the store's settings. It answers 2xx to nearly everything, a wrong API secret included. */
+  setup?: boolean;
   /** Debug mode: the validation server's messages (field paths and descriptions only). */
   validationMessages?: Array<{ fieldPath?: string; description?: string; validationCode?: string }>;
   status: number;
@@ -169,6 +176,7 @@ export async function sendGa4Payload(
   return {
     ok: false,
     retryable: response.status >= 500 || response.status === 429,
+    ...(response.status === 401 || response.status === 403 ? { setup: true } : {}),
     status: response.status,
     error: `http_${response.status}: GA4 refused the request.`,
   };

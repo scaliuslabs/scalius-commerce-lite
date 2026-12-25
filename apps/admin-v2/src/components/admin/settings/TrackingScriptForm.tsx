@@ -29,7 +29,7 @@ import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { useCommand } from "~/lib/use-command";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import type { ScriptSummary } from "./AppsSettings";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCardLoading, SettingsField } from "./SettingsPage";
@@ -169,7 +169,12 @@ function ScriptForm({ script, scripts, types }: {
   });
   useSaveBar({
     ...entry,
-    invalid: !canSave || !parsed.success || policyError !== null || (duplicate && !draft.allowDuplicateProvider),
+    locked: !canSave,
+    problems: problemsAt({
+      "tracking-name": issue("name") && t("nameRequired"),
+      "tracking-code": issue("config") ? t(draft.config.trim() ? "codeSample" : "codeRequired") : policyError,
+      "tracking-keep-both": duplicate && !draft.allowDuplicateProvider && t("keepOne"),
+    }),
   });
 
   const changeType = (type: AnalyticsScriptType) =>
@@ -197,12 +202,10 @@ function ScriptForm({ script, scripts, types }: {
         id="tracking-name"
         label={t("name")}
         help={t("nameHelp")}
-        error={entry.dirty && issue("name") ? t("nameTooShort") : null}
       >
         <Input
           id="tracking-name"
           value={draft.name}
-          aria-invalid={entry.dirty && issue("name")}
           aria-describedby="tracking-name-note"
           onChange={(event) => set("name", event.target.value)}
         />
@@ -211,7 +214,6 @@ function ScriptForm({ script, scripts, types }: {
         id="tracking-code"
         label={isCloudflare ? t("cloudflareToken") : t("trackingCode")}
         help={isCloudflare ? t("cloudflareHelp") : isCustom ? t("customHelp") : t("codeHelp", { service })}
-        error={entry.dirty && issue("config") ? (draft.config.trim() ? t("codeSample") : t("codeRequired")) : entry.dirty ? policyError : null}
       >
         {isCloudflare ? (
           <Input
@@ -219,7 +221,6 @@ function ScriptForm({ script, scripts, types }: {
             autoComplete="off"
             spellCheck={false}
             value={draft.config}
-            aria-invalid={entry.dirty && issue("config")}
             aria-describedby="tracking-code-note"
             onChange={(event) => set("config", event.target.value)}
           />
@@ -229,7 +230,6 @@ function ScriptForm({ script, scripts, types }: {
             rows={8}
             spellCheck={false}
             value={draft.config}
-            aria-invalid={entry.dirty && issue("config")}
             aria-describedby="tracking-code-note"
             onChange={(event) => set("config", event.target.value)}
           />

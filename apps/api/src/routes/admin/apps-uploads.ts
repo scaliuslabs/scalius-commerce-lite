@@ -19,12 +19,13 @@ import { appUploadStaffKey, stageAppUpload } from "@scalius/core/modules/buyer-u
 import { AppError } from "@scalius/core/errors";
 import { getActivePluginInstallation } from "@scalius/core/modules/plugins";
 import { ADMIN_UPLOAD_TYPES, BUYER_UPLOAD_ID_PATTERN } from "@scalius/shared/buyer-uploads";
-import { PLUGIN_ID_PATTERN, PLUGIN_SCOPES, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
+import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
 import { storeLimits } from "@scalius/shared/capacity";
 import { created } from "../../utils/api-response";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { requireWithinRateLimit } from "../../utils/rate-limit";
 import { jsonResponse, successEnvelope } from "../../schemas/responses";
+import { staffHoldsScope } from "../../plugins/staff-scope";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -106,7 +107,7 @@ export function registerAppUploadRoutes(app: OpenAPIHono<{ Bindings: Env }>): vo
     const declared = installation.manifest.routes.admin.find((entry) => entry.name === route);
     if (!declared || !declared.methods.some((method) => WRITE_METHODS.has(method))) throw new NotFoundError("The app has no such form route.");
     const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
-    if (declared.scope && (!installation.grant.scopes.includes(declared.scope) || !staffPermissions?.has(PLUGIN_SCOPES[declared.scope].staff))) {
+    if (!staffHoldsScope(installation, declared.scope, staffPermissions)) {
       throw new ForbiddenError("You do not have permission to perform this action.");
     }
     if (file.size > maxBytes) throw new AppError(400, "upload_too_large", "This file is too large.", { maxBytes });

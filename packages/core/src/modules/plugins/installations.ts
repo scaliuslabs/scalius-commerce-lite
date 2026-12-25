@@ -245,6 +245,7 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
   // Dimensions added later read as their default when a stored grant predates them.
   if (raw.storefrontCode !== undefined && typeof raw.storefrontCode !== "boolean") return null;
   if (raw.storefrontPixel !== undefined && typeof raw.storefrontPixel !== "boolean") return null;
+  if (raw.adminScreens !== undefined && typeof raw.adminScreens !== "boolean") return null;
   if (raw.storefrontBuyerPages !== undefined && typeof raw.storefrontBuyerPages !== "boolean") return null;
   const connect = raw.storefrontConnect === undefined ? [] : stringList(raw.storefrontConnect);
   if (connect === null) return null;
@@ -252,6 +253,8 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
   if (features === null) return null;
   const messageRecipients = raw.messageRecipients === undefined ? [] : stringList(raw.messageRecipients);
   if (messageRecipients === null) return null;
+  const deviceRoutes = raw.deviceRoutes === undefined ? [] : stringList(raw.deviceRoutes);
+  if (deviceRoutes === null) return null;
   const extensions = raw.extensions === undefined ? [] : stringList(raw.extensions);
   if (extensions === null) return null;
   const requiredQuestions = raw.requiredQuestions === undefined
@@ -265,10 +268,12 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
     storefrontCode: raw.storefrontCode === true,
     storefrontConnect: connect,
     storefrontPixel: raw.storefrontPixel === true,
+    adminScreens: raw.adminScreens === true,
     storefrontBuyerPages: raw.storefrontBuyerPages === true,
     buyerFiles: raw.buyerFiles === true,
     features,
     messageRecipients,
+    deviceRoutes,
     extensions,
     requiredQuestions,
   } as PluginGrantRequest;
@@ -533,8 +538,7 @@ export function requireInstallableManifest(value: unknown, source: PluginInstall
     });
   }
   // Only code compiled into the deployment may use the first-party id space,
-  // whatever path it arrives by (audit R2 F6): first-party standing (beta
-  // operations, surviving the emergency stop) goes by this prefix.
+  // whatever path it arrives by (audit R2 F6): nobody else may pose as us.
   if (source !== "bundled" && manifest.id.startsWith(`${FIRST_PARTY_PLUGIN_VENDOR}.`)) {
     throw new PluginError("manifest_reserved_vendor", `Plugin ids under ${FIRST_PARTY_PLUGIN_VENDOR}.* are reserved for apps bundled with Scalius.`);
   }
@@ -1031,24 +1035,36 @@ export interface UpdatePluginInput {
   expectedRevision: number;
   /** The trusted key that verified the new bundle (null: bundled code or an unsigned upload). */
   signerKeyId?: string | null;
+  /** The new developer key a Super Admin accepted for an app installed unsigned (`requirePinnedSigner`). */
+  acceptedSignerKeyId?: string | null;
 }
 
 /**
  * The developer key an app was installed with stays its signer (audit R2
  * F6): a registry or uploaded update must be signed by the same key, so a
  * developer trusted for one app cannot ship code under another app's id and
- * grant. An app installed unsigned takes the key of its first signed update.
+ * grant. An app installed unsigned has no developer the store knows, so its
+ * first signed update brings a new one, whoever signed it: a Super Admin
+ * accepts exactly that key (`acceptedSignerKeyId`) before its code gets the
+ * app's grant and data, as a reinstall over kept data asks.
  * Another developer's release under this id installs only after the app is
  * uninstalled and its data deleted (`requireRetainedDataSigner`): one
  * developer's stored data never passes to another's code.
  */
 export function requirePinnedSigner(
   current: { signerKeyId: string | null; manifest: { name: string } | null; pluginId: string },
-  update: { source: PluginInstallationSource; signerKeyId: string | null },
+  update: { source: PluginInstallationSource; signerKeyId: string | null; signerName?: string | null; acceptedSignerKeyId?: string | null },
 ): void {
-  if (update.source === "bundled" || current.signerKeyId === null) return;
-  if (update.signerKeyId === current.signerKeyId) return;
+  if (update.source === "bundled" || update.signerKeyId === current.signerKeyId) return;
   const name = current.manifest?.name ?? current.pluginId;
+  if (current.signerKeyId === null) {
+    if (update.acceptedSignerKeyId === update.signerKeyId) return;
+    throw new PluginError(
+      "signature_developer_new",
+      `${name} was installed without a signature, and this version is signed by ${update.signerName ?? "a developer"}. The store owner decides whether that developer may take over the app, its access and its data.`,
+      { pluginId: current.pluginId, keyId: update.signerKeyId, developer: update.signerName ?? null },
+    );
+  }
   throw new PluginError(
     "signature_signer_changed",
     update.signerKeyId === null
@@ -1080,7 +1096,7 @@ export async function updatePluginInstallation(
   const current = await installationBeforeUpdate(db, pluginId);
   const manifest = requireInstallableManifest(input.manifest, input.source);
   if (manifest.id !== pluginId) throw new PluginError("manifest_invalid", `The manifest is for ${manifest.id}, not ${pluginId}.`);
-  requirePinnedSigner({ ...current, pluginId }, { source: input.source, signerKeyId: input.signerKeyId ?? null });
+  requirePinnedSigner({ ...current, pluginId }, { source: input.source, signerKeyId: input.signerKeyId ?? null, acceptedSignerKeyId: input.acceptedSignerKeyId });
   const sha256 = requireSha256(input.bundleSha256);
   // Features stay as they were (those the new manifest still declares); a new feature starts off.
   const features = knownPluginFeatures(manifest, current.features);

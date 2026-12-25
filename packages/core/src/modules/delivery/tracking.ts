@@ -11,7 +11,8 @@ import {
   noRefundLocksOrderForIdCondition,
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
-import type { Database } from "@scalius/database/client";
+import { safeBatch, type Database } from "@scalius/database/client";
+import { PAYMENT_BLOCKED_ORDER_STATUSES, requestSessionCancelStatement } from "../payments";
 import { markShipmentReconciliationRequired } from "./delivery.service";
 
 async function markInventoryReconciliationRequired(
@@ -211,7 +212,7 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
       // CAS update FIRST: only proceed with inventory if we win the version check.
       // This prevents orphaned inventory changes when two concurrent callers
       // (e.g. admin + webhook) both apply inventory before either detects the conflict.
-      const result = await db
+      const [result] = await safeBatch(db, [db
         .update(orders)
         .set({
           status: newOrderStatus,
@@ -224,7 +225,12 @@ async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string
           noRefundLocksOrderForIdCondition(order.id),
           noActivePaymentSessionAttemptForOrderIdCondition(order.id),
         ))
-        .returning({ id: orders.id });
+        .returning({ id: orders.id }),
+        // Nobody pays a closed order: the payment page the buyer left open closes with it.
+        requestSessionCancelStatement(db, order.id, sql`EXISTS (
+          SELECT 1 FROM ${orders} WHERE ${orders.id} = ${order.id} AND ${inArray(orders.status, [...PAYMENT_BLOCKED_ORDER_STATUSES])}
+        )`),
+      ] as const);
 
       if (result.length === 0) {
         return "order_changed" as const;

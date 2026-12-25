@@ -1,0 +1,8 @@
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #111; background: #fff; }
+#app { box-sizing: border-box; max-width: 40rem; margin: 0 auto; padding: 1rem; }
+input, button { box-sizing: border-box; min-height: 3rem; padding: 0 1rem; font: inherit; }
+label { display: block; margin-block: 0.75rem; }
+label input { display: block; width: 100%; }
+ul { padding: 0; list-style: none; }
+li { padding-block: 0.5rem; border-block-end: 1px solid #ddd; }
+[name="cash"] { width: 100%; font-weight: 600; }

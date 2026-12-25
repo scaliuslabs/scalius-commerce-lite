@@ -11,7 +11,8 @@ import {
   postApiV1AdminOrdersByIdMarkDelivered,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdResend,
   postApiV1AdminOrdersByIdNotificationsByOutboxIdRetry,
-  postApiV1AdminOrdersByIdPaymentRecoveryLink,
+  deleteApiV1AdminOrdersByIdPaymentLink,
+  postApiV1AdminOrdersByIdPaymentLink,
   postApiV1AdminOrdersByIdPickupReady,
   postApiV1AdminOrdersByIdRefund,
   postApiV1AdminOrdersByIdRefundAttemptsByAttemptIdReconcile,
@@ -37,7 +38,7 @@ import {
 import { translate } from "~/i18n";
 import { classifyAdminError, readAdminApiError } from "../admin-api-error";
 import { orderToastMessages, type OrderToastMessageKey } from "~/i18n/order-toasts";
-import { apiData, type ApiBody } from "../api";
+import { apiData, type ApiBody, type ApiResult } from "../api";
 import { subjectOf, useCommand, type CommandOptions } from "../use-command";
 import { showOrderNotice } from "../order-notice";
 import type {
@@ -260,6 +261,13 @@ export const useUpdateOrderDetails = () => useOrderCommand({
     apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
 });
 
+/** Checks a details edit and says what delivery to its address costs; saves nothing. */
+export const useCheckOrderDetails = () => useCommand({
+  mutationFn: ({ orderId, ...body }: UpdateOrderDetailsInput & { dryRun: true }) =>
+    apiData(putApiV1AdminOrdersByIdDetails({ path: { id: orderId }, body })),
+});
+export type OrderDeliveryChange = NonNullable<ApiResult<typeof putApiV1AdminOrdersByIdDetails>["deliveryChange"]>;
+
 /** A staff comment; one Idempotency-Key per draft, so a repeated Post adds it once. */
 export const useAddOrderComment = () => useOrderCommand({
   mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdTimeline>, requestKey: string) =>
@@ -349,7 +357,8 @@ export const useMarkPickupReady = () => useOrderCommand({
 /** A shipped, fully sent, already-paid order reached the buyer (Delivery card and next step). */
 export const useMarkOrderDelivered = () => useOrderCommand({
   done: "toast.status.delivered", failure: "banner",
-  mutationFn: ({ orderId }: OrderRef) => apiData(postApiV1AdminOrdersByIdMarkDelivered({ path: { id: orderId }, body: {} })),
+  mutationFn: ({ orderId, notifyCustomer }: OrderRef & { notifyCustomer?: false }) =>
+    apiData(postApiV1AdminOrdersByIdMarkDelivered({ path: { id: orderId }, body: { notifyCustomer } })),
 });
 
 /**
@@ -369,10 +378,7 @@ function warnOfRefundFollowUp({ sideEffectErrors }: { sideEffectErrors: number }
 /** Refund dialog; a failure stays inside the dialog. */
 export const useRefundOrder = () => useOrderCommand({
   failure: "dialog", stock: (_input, result) => result?.isFullRefund === true,
-  // `lines` names the order lines the refund is for (the amount stays the money);
-  // the intersection keeps this compiling before and after the SDK carries the field.
-  mutationFn: ({ orderId, ...body }: OrderRef & { lines?: Array<{ orderItemId: string; quantity: number }> } &
-    Omit<ApiBody<typeof postApiV1AdminOrdersByIdRefund>, "requestKey">, requestKey: string) =>
+  mutationFn: ({ orderId, ...body }: OrderRef & Omit<ApiBody<typeof postApiV1AdminOrdersByIdRefund>, "requestKey">, requestKey: string) =>
     apiData(postApiV1AdminOrdersByIdRefund({ path: { id: orderId }, body: { ...body, requestKey } })),
   onSuccess: (result) => {
     // A refund the provider is still completing is worded by the dialog, with its amount on its way.
@@ -383,9 +389,25 @@ export const useRefundOrder = () => useOrderCommand({
   },
 });
 
-export const useIssueOrderPaymentRecoveryLink = () => useOrderCommand({
-  failure: "banner",
-  mutationFn: ({ orderId }: OrderRef) => apiData(postApiV1AdminOrdersByIdPaymentRecoveryLink({ path: { id: orderId } })),
+/** A private link for the customer to pay the order: returned to copy, or sent to the order's contact. */
+export function useSendOrderPaymentLink() {
+  const command = useOrderCommand({
+    failure: "dialog",
+    // A copied link is a secret answered once, so its call is never replayed under a key; a message is sent once per key.
+    mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdPaymentLink>, requestKey: string) =>
+      apiData(postApiV1AdminOrdersByIdPaymentLink({
+        path: { id: orderId }, body, ...(body.via === "copy" ? {} : { headers: { "idempotency-key": requestKey } }),
+      })),
+    onSuccess: (_result, { via }) => {
+      if (via !== "copy") toast.success(msg("toast.paymentLinkSent"));
+    },
+  });
+  return { ...command, copied: () => toast.success(msg("toast.paymentLinkCopied")) };
+}
+
+export const useTurnOffOrderPaymentLinks = () => useOrderCommand({
+  done: "toast.paymentLinksOff", failure: "banner",
+  mutationFn: ({ orderId }: OrderRef) => apiData(deleteApiV1AdminOrdersByIdPaymentLink({ path: { id: orderId } })),
 });
 
 export const useReconcileRefundAttempt = () => useOrderCommand({
@@ -413,7 +435,8 @@ export const useReconcileShipment = () => useOrderCommand({
 
 export const useLookupUnknownShipment = () => useOrderCommand({
   subject: ({ shipmentId }) => shipmentId,
-  done: "toast.courierChecked", failure: "banner", stock: onceLanded,
+  // The courier's answer is the point of the check: "no parcel for this order" is read as it said it.
+  done: "toast.courierChecked", failure: "banner", explainConflict: true, stock: onceLanded,
   mutationFn: ({ orderId, shipmentId, expectedOrderVersion }: OrderShipmentRef &
     Omit<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup>, "operationKey">, operationKey: string) =>
     apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup({
@@ -455,7 +478,7 @@ export const useRecordOrderPayment = () => useOrderCommand({
 
 function useReloadHomeDisputes() {
   const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: [...queryKeys.dashboard.all, "home", "disputes"] });
+  return () => void queryClient.invalidateQueries({ queryKey: [...queryKeys.dashboard.all, "home", "orders"] });
 }
 
 /**

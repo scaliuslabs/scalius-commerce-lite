@@ -35,6 +35,7 @@ import { retryTransientD1 } from "../utils/transient-d1";
 import { readStoreName } from "../modules/notifications";
 import { startsWithText } from "../utils/text-match";
 import { INVITATION_MACHINE, invitationCan } from "./invitation-state";
+import { endStaffAppSignIns } from "./app-sign-ins";
 
 function getEmailRuntimeContext(env: Env, appProviders: AppProviders | undefined) {
   const source = env as Record<string, unknown>;
@@ -48,6 +49,12 @@ function getEmailRuntimeContext(env: Env, appProviders: AppProviders | undefined
 export interface CreateAuthOptions {
   /** The request's app providers: staff email (sign-in codes, invites, resets) goes through an app sender the merchant chose. */
   appProviders?: AppProviders;
+  /**
+   * A two-step code reached no sender. Better Auth answers "sent" whatever
+   * its sender does, so the caller must tell the person itself; it only asks
+   * for a code after a right password or inside a session.
+   */
+  onStaffCodeNotSent?: () => void;
 }
 
 function readString(env: Env, key: string): string | undefined {
@@ -250,6 +257,12 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
           // Never let ancillary invitation bookkeeping prevent that revocation.
           console.error("Password-reset onboarding reconciliation failed");
         }
+        // Better Auth ends the dashboard sessions; the devices signed in to apps end here.
+        try {
+          await retryTransientD1(() => endStaffAppSignIns(db, user.id), { delaysMs: [100, 250] });
+        } catch {
+          console.error("A password reset could not end the person's app sign-ins");
+        }
         // Accepting an invite sets a first password; only a real reset gets the notice.
         if (!wasInvite) {
           await sendStaffPasswordChangedEmail({ db, env: emailRuntimeContext.env, dashboardUrl, user, appProviders: options.appProviders });
@@ -344,11 +357,19 @@ export function createAuth(env: Env, options: CreateAuthOptions = {}) {
         },
         otpOptions: {
           async sendOTP({ user, otp }, ctx) {
-            const { sendEmail } = await import("../integrations/email");
-            // The email says why the code came: turning two-step on, a sign-in, or a change.
-            const purpose = await twoStepCodePurpose(user, ctx);
-            const message = staffTwoStepCodeEmail({ store: await readStoreName(db), name: user.name, code: otp, purpose });
-            await sendEmail({ to: user.email, ...message }, emailRuntimeContext);
+            try {
+              const { sendEmail } = await import("../integrations/email");
+              // The email says why the code came: turning two-step on, a sign-in, or a change.
+              const purpose = await twoStepCodePurpose(user, ctx);
+              const message = staffTwoStepCodeEmail({ store: await readStoreName(db), name: user.name, code: otp, purpose });
+              const delivery = await sendEmail({ to: user.email, ...message }, emailRuntimeContext);
+              // An unsure send may have gone: the code may still arrive.
+              if (delivery.success || delivery.uncertain) return;
+              console.error("[auth] Staff two-step code not sent", { provider: delivery.provider });
+            } catch (error) {
+              console.error("[auth] Staff two-step code not sent", { error: error instanceof Error ? error.name : typeof error });
+            }
+            options.onStaffCodeNotSent?.();
           },
           // OTP expires in 5 minutes
           period: 5,

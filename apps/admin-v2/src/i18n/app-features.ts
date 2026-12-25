@@ -95,6 +95,7 @@ export const appFeaturesMessages = defineMessages({
     cancel: "Cancel",
 
     alreadyOn: "(on)",
+    waitsForKeys: "(works once you enter its keys)",
     recommendedNote: "(recommended)",
     reviewCount: "{count, plural, =0 {Turn on features} one {Review # feature} other {Review # features}}",
     reviewTitle: "{count, plural, one {Turn on # feature?} other {Turn on # features?}}",
@@ -192,6 +193,7 @@ export const appFeaturesMessages = defineMessages({
     cancel: "বাতিল",
 
     alreadyOn: "(চালু)",
+    waitsForKeys: "(কী দিলে কাজ শুরু করবে)",
     recommendedNote: "(প্রস্তাবিত)",
     reviewCount: "{count, plural, =0 {ফিচার চালু করুন} other {#টি ফিচার দেখে নিন}}",
     reviewTitle: "{count}টি ফিচার চালু করবেন?",

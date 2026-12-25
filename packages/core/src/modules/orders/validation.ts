@@ -336,6 +336,11 @@ export const previewManualOrderAmendmentSchema = orderBaseContentSchema.extend({
     ...orderMoneyFields("order"),
     expectedVersion: z.number().int().min(1),
     /**
+     * The delivery method the charge is of: the one the preview offers for a
+     * new address, or null for a charge set by hand. Left out: the order's own.
+     */
+    shippingMethodId: z.string().trim().min(1).max(180).nullable().optional(),
+    /**
      * Kept lines (with `orderItemId`) keep their frozen buyer inputs; new lines
      * may send `properties`.
      */
@@ -387,6 +392,16 @@ const orderDetailsObjectSchema = orderBaseContentSchema.pick({
     billingPostalCode: true,
 }).extend({
     expectedVersion: z.number().int().min(1),
+    /**
+     * An address of another delivery method: `update` moves the order to that
+     * method's charge, `keep` leaves the charge. Left out: kept, and the
+     * answer says what the new address costs.
+     */
+    deliveryCharge: z.enum(["update", "keep"]).optional(),
+    /** With `update`: the charge shown when it was chosen; another one now is refused. */
+    expectedDeliveryMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT), "order").optional(),
+    /** Checks everything, says what the delivery would cost, and saves nothing. */
+    dryRun: z.boolean().optional(),
 });
 
 /** The dashboard's edit: the whole contact, and the address its form shows. */

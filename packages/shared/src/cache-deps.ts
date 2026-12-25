@@ -374,19 +374,6 @@ export interface CacheDepTableSpec {
 }
 
 const p = (column: string): CacheDepKeyTemplate => ({ prefix: "p:", columns: [column] });
-/**
- * A redemption row's promotion, when it has a redemption or spend limit
- * (deployed 0100's whole guard on every redemption rule). The exhaustion
- * guards add to it; both totals read the table after the write, the spend
- * in the budget's currency only (as the spend limit guard, 0237).
- */
-export const LIMITED_PROMOTION_OF_ROW =
-  "SELECT 1 FROM promotions WHERE promotions.id = R.promotion_id AND (promotions.max_redemptions IS NOT NULL OR promotions.max_discount_spend_minor IS NOT NULL)";
-const PROMOTION_REDEMPTION_COUNT =
-  "(SELECT count(*) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id)";
-const PROMOTION_REDEMPTION_SPEND =
-  "(SELECT coalesce(sum(limit_rows.discount_amount_minor), 0) FROM promotion_redemptions AS limit_rows WHERE limit_rows.promotion_id = R.promotion_id AND limit_rows.currency_code = promotions.budget_currency_code)";
-
 const own = (kind: string, column = "id"): CacheDepKeyTemplate[] => [
   { prefix: `${kind}:`, columns: [column] },
   { dep: `${kind}:${CACHE_DEP_ANY}` },
@@ -890,39 +877,6 @@ const CACHE_DEP_TABLE_RULES = {
     noise: [],
     rules: everyChange([{ prefix: "promo:", columns: ["promotion_id"] }, { dep: "promo:*" }]),
   },
-  promotion_redemptions: {
-    kinds: ["promo"],
-    noise: [],
-    note: "A redemption changes what a buyer can see of a promotion only when it exhausts it (its redemption count reaches the limit, or its discount spend reaches the budget, the evaluator's rule) or a removed one un-exhausts it; every other redemption, and every one of an unlimited promotion, advances nothing, so a flash sale's pages stay cached through checkout. Redemptions are immutable (PROMOTION_REDEMPTION_IMMUTABLE), so the update rules never fire; they keep the conservative limited-promotion guard.",
-    rules: [
-      {
-        name: "ins",
-        event: "insert",
-        image: "new",
-        // After the insert: the count now equals the limit (it was one below),
-        // or the spend now reaches the budget and was below it without this row.
-        where: { exists: `${LIMITED_PROMOTION_OF_ROW} AND ((promotions.max_redemptions IS NOT NULL AND ${PROMOTION_REDEMPTION_COUNT} = promotions.max_redemptions) OR (promotions.max_discount_spend_minor IS NOT NULL AND ${PROMOTION_REDEMPTION_SPEND} >= promotions.max_discount_spend_minor AND ${PROMOTION_REDEMPTION_SPEND} - R.discount_amount_minor < promotions.max_discount_spend_minor))` },
-        keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
-      },
-      {
-        name: "upd",
-        event: "update",
-        image: "new",
-        changed: "visible",
-        where: { exists: LIMITED_PROMOTION_OF_ROW },
-        keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
-      },
-      {
-        name: "del",
-        event: "delete",
-        image: "old",
-        // After the delete: the count is one below the limit (it was at it),
-        // or the spend is below the budget and reached it with this row.
-        where: { exists: `${LIMITED_PROMOTION_OF_ROW} AND ((promotions.max_redemptions IS NOT NULL AND ${PROMOTION_REDEMPTION_COUNT} + 1 = promotions.max_redemptions) OR (promotions.max_discount_spend_minor IS NOT NULL AND ${PROMOTION_REDEMPTION_SPEND} < promotions.max_discount_spend_minor AND ${PROMOTION_REDEMPTION_SPEND} + R.discount_amount_minor >= promotions.max_discount_spend_minor))` },
-        keys: [{ prefix: "promo:", columns: ["promotion_id"] }],
-      },
-    ],
-  },
   promotion_customer_segments: {
     kinds: ["promo"],
     noise: ["created_at"],
@@ -1303,6 +1257,11 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   customer_order_stats: PRIVATE,
   // A buyer account's orders and spend per currency (0225): the signed-in account summary only.
   account_order_totals: PRIVATE,
+  // Usage limits belong to code discounts, whose cart prices are never cached; the public offers are automatic
+  // discounts, and a countdown shows a promotion's schedule.
+  promotion_redemptions: PRIVATE,
+  promotion_redemption_releases: PRIVATE,
+  promotion_usage: PRIVATE,
   analytics_order_facts: PRIVATE,
   analytics_sales_buckets: PRIVATE,
   analytics_sealed_days: PRIVATE,
@@ -1351,6 +1310,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   admin_setup_rate_limits: PRIVATE,
   admin_invitations: PRIVATE,
   scanner_token_claims: PRIVATE,
+  app_sign_ins: PRIVATE,
   // Store-internal key/value rows (0147): OAuth state, circuit markers and job
   // cursors read by the API only; no public cached read depends on them.
   system_kv: PRIVATE,

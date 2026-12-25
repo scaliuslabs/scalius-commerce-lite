@@ -27,10 +27,18 @@ import { resourceMessages } from "~/i18n/resource";
 import { invalidateOrder, orderErrorMessage, useRefundOrder } from "~/lib/api-mutations/orders";
 import { toast } from "~/lib/toast";
 import { readAdminApiError } from "~/lib/admin-api-error";
-import { orderReturnsQueryOptions } from "~/lib/api-query-options/orders";
 import { RefundSettlementField, refundSettlementBody, type RefundSettlement } from "./RefundSettlementField";
 import { clampQuantity, getOrderItemName } from "./order-returns/shared";
-import { receivedReturnLineQuantities, refundLinesBody, refundableLines } from "./refund-lines";
+import {
+  asksWhatRefundIsFor,
+  fullRefundCancelsOrder,
+  initialRefundAmount, overpaidAmount,
+  owedLineQuantities,
+  refundLinesBody,
+  refundableLines,
+  suggestedRefundAmount,
+  unitsLeftToRefund,
+} from "./refund-lines";
 import type { Order } from "./types";
 import type { OrderPaymentsPayload } from "~/lib/api-query-options/orders";
 import { refundSettlementTotals } from "@scalius/shared/refund-sources";
@@ -65,18 +73,6 @@ function refusedForDispute(error: unknown): boolean {
   return (readAdminApiError(error)?.details as Record<string, unknown> | undefined)?.reason === "payment_disputed";
 }
 
-/**
- * Only what came back is owed, with the delivery its items were charged
- * (their shipping profile's share, suggested: the merchant edits it); the
- * rest of a refund is the merchant's call.
- */
-export function initialRefundAmount(order: Pick<Order, "refundDue" | "paidAmount" | "returnDeliveryShare">): number | null {
-  const items = Number(order.refundDue ?? 0);
-  const delivery = items > 0 ? Number(order.returnDeliveryShare ?? 0) : 0;
-  const owed = Math.min(Number((items + delivery).toFixed(6)), Number(order.paidAmount ?? 0));
-  return owed > 0 ? owed : null;
-}
-
 type RefundSource = OrderPaymentsPayload["refundSources"][number];
 
 /**
@@ -97,11 +93,11 @@ function manualRefundShareMinor(sources: readonly RefundSource[], amountMinor: n
  * refund starts from what is owed and carries its own request key: a repeated
  * submit replays the first refund.
  */
-export default function RefundDialog({ order, open, onOpenChange, paid, money, locked, refundSources, refundLimit = null }: {
+export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid, money, locked, refundSources, refundLimit = null }: {
   order: Order;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What the order has been paid, net of refunds: the most that can go back. */
+  /** What the store holds of the order's own money: with the money set aside among the sources, the most that can go back. */
   paid: number;
   money: (major: number) => string;
   /** A refund is already running at the provider. */
@@ -116,28 +112,24 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   const g = useMessages(giftCardOrderMessages);
   const why = useMessages(refundRefusalMessages);
   const owed = initialRefundAmount(order);
-  const [amount, setAmount] = useState<number | null>(owed);
+  const overpaid = overpaidAmount(order);
+  // Money that came late is not the order's: it can go back whatever the order owes, and it goes back first when no units are named.
+  const setAside = refundSources.reduce((sum, source) => source.setAside ? sum + source.refundable : sum, 0);
+  const [amount, setAmount] = useState<number | null>(owed ?? (setAside > 0 ? setAside : null));
   const [amountError, setAmountError] = useState<string | null>(null);
-  const [reason, setReason] = useState<string>(owed === null ? "requested_by_customer" : "returned_items");
+  const [reason, setReason] = useState<string>(order.refundDue > 0 ? "returned_items" : "requested_by_customer");
   const [settlement, setSettlement] = useState<RefundSettlement>("original");
   // A late payment its provider could not refund: staff may decide to pay it back by hand instead.
   const [byHand, setByHand] = useState(false);
-  const canReturnByHand = settlement === "original" && refundSources.some((source) => source.returnableByHand);
-  const previewSources = byHand && canReturnByHand
-    ? refundSources.map((source) => source.returnableByHand ? { ...source, settlement: "manual" as const } : source)
-    : refundSources;
   // The manual share (minor units) the merchant confirmed paying back: a changed share asks again.
   const [confirmedManualMinor, setConfirmedManualMinor] = useState<number | null>(null);
   const queryClient = useQueryClient();
-  // A refund of what came back starts with the returned lines named (read from the returns card's data).
-  const [lineQuantities, setLineQuantities] = useState<Record<string, number>>(() => owed === null
-    ? {}
-    : receivedReturnLineQuantities(
-      order.items,
-      queryClient.getQueryData(orderReturnsQueryOptions(order.id).queryKey)?.returns ?? [],
-      Number(order.refundedAmount ?? 0),
-    ));
+  // A refund of what came back starts with the returned lines named.
+  const [lineQuantities, setLineQuantities] = useState<Record<string, number>>(() => order.refundDue > 0 ? owedLineQuantities(order.items) : {});
   const lineChoices = refundableLines(order.items);
+  // Money that names no item: staff say it is goodwill, so an item that comes back later is still owed in full.
+  const [goodwill, setGoodwill] = useState(false);
+  const [purposeError, setPurposeError] = useState(false);
   const mutation = useRefundOrder();
   // An earlier send got no definite answer: the refund may have gone through, so the key stays and staff check first.
   const notice = mutation.notice({ orderId: order.id });
@@ -147,6 +139,13 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   // The true maximum from the start (the payments read, for a refund naming no lines), then what
   // the server said for the lines named: naming gift-card units not issued yet can raise it.
   const namesLines = Object.values(lineQuantities).some((quantity) => quantity > 0);
+  // A refund that names units gives back the order's own money only, as the server allocates it.
+  const paid = namesLines ? ownPaid : Number((ownPaid + setAside).toFixed(6));
+  const sources = namesLines ? refundSources.filter((source) => !source.setAside) : refundSources;
+  const canReturnByHand = settlement === "original" && sources.some((source) => source.returnableByHand);
+  const previewSources = byHand && canReturnByHand
+    ? sources.map((source) => source.returnableByHand ? { ...source, settlement: "manual" as const } : source)
+    : sources;
   const preview = namesLines ? null : refundLimit;
   const limit = refusal ? Math.min(paid, refusal.max) : Math.min(paid, preview ?? paid);
   const boundByGiftCards = !refusal && preview !== null && preview < paid;
@@ -167,6 +166,8 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
   const manual = manualMinor > 0;
   const manualConfirmed = manual && confirmedManualMinor === manualMinor;
   const manualAmount = money(manualMinor / 10 ** decimalPlaces);
+  const cancelsOrder = valid && toMinor(value, decimalPlaces) >= toMinor(paid, decimalPlaces) && fullRefundCancelsOrder(order);
+  const asksPurpose = !namesLines && asksWhatRefundIsFor(order, amount);
   const problem = (): string | null => (valid ? null : t("refund.amountInvalid", { amount: money(limit) }));
   // The confirm button echoes the live amount, e.g. "Record ৳500 cash refund", only while it is valid.
   const confirmLabel = settlement === "store_credit"
@@ -184,11 +185,18 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
       document.getElementById("refundAmount")?.focus();
       return;
     }
+    if (asksPurpose && !goodwill) {
+      setPurposeError(true);
+      document.getElementById("refundGoodwill")?.focus();
+      return;
+    }
     const intent = {
       // The amount typed, in the order currency's minor units: the API takes integers only.
       amountMinor: typedMinor(value, order.currencyCode),
       reason,
       lines: refundLinesBody(order.items, lineQuantities),
+      // Money paid beyond the total settles no item either: one that comes back later is still owed in full.
+      ...(asksPurpose || (value <= overpaid && !refundLinesBody(order.items, lineQuantities)) ? { goodwill: true } : {}),
       manualSettlementConfirmed: manual ? true : undefined,
       ...(byHand && canReturnByHand ? { returnLatePaymentByHand: true } : {}),
       ...refundSettlementBody(settlement),
@@ -223,6 +231,11 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
                     : t("refund.help")}
           </DialogDescription>
         </DialogHeader>
+        {cancelsOrder ? (
+          <Alert variant="warning">
+            <AlertDescription>{t("refund.cancelsOrder")}</AlertDescription>
+          </Alert>
+        ) : null}
         <form id="order-refund" method="post" className="space-y-4" onSubmit={submit} noValidate>
           <CommandKeyNotice notice={notice} target="order">
             <Button type="button" variant="outline" size="sm" onClick={() => void invalidateOrder(queryClient, order.id)}>
@@ -251,6 +264,8 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
               ? (order.returnDeliveryShare ?? 0) > 0
                 ? t("refund.maxOwedDelivery", { owed: money(order.refundDue), delivery: money(order.returnDeliveryShare!), amount: money(limit) })
                 : t("refund.maxOwed", { owed: money(order.refundDue), amount: money(limit) })
+              : overpaid > 0
+                ? t("refund.maxOverpaid", { owed: money(overpaid), amount: money(limit) })
               : boundByGiftCards
                 ? why("giftCardLimit", { max: money(limit) })
                 : t("refund.max", { amount: money(limit) })}
@@ -278,26 +293,33 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
             <div role="group" aria-labelledby="refundLines-label" className="flex min-w-0 flex-col gap-1">
               <Label id="refundLines-label">
                 {t("refund.lines")}
-                <span className="font-normal text-muted-foreground"> {t("refund.linesOptional")}</span>
+                {asksPurpose ? null : <span className="font-normal text-muted-foreground"> {t("refund.linesOptional")}</span>}
               </Label>
               <ul className="divide-y rounded-lg border">
                 {lineChoices.map((item) => {
                   const name = getOrderItemName(item);
+                  const left = unitsLeftToRefund(item);
                   return (
                     <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 text-body">
                       <div className="min-w-0">
                         <p className="font-medium">{name}</p>
-                        <p className="text-muted-foreground">{t("refund.linesOrdered", { count: item.quantity })}</p>
+                        <p className="text-muted-foreground">{left < item.quantity ? t("refund.linesLeft", { left, count: item.quantity }) : t("refund.linesOrdered", { count: item.quantity })}</p>
                       </div>
                       <NumberInput
                         id={`refund-line-${item.id}`}
                         integer
                         className="w-20 shrink-0"
                         aria-label={t("refund.linesQty", { name })}
-                        disabled={locked}
+                        disabled={locked || left === 0}
                         value={lineQuantities[item.id] ?? 0}
                         onValueChange={(value) => {
-                          setLineQuantities((current) => ({ ...current, [item.id]: clampQuantity(value, item.quantity) }));
+                          const next = { ...lineQuantities, [item.id]: clampQuantity(value, left) };
+                          setLineQuantities(next);
+                          // The amount follows the items until staff type their own.
+                          if (amount === null || amount === suggestedRefundAmount(order, lineQuantities)) {
+                            setAmount(suggestedRefundAmount(order, next));
+                            setAmountError(null);
+                          }
                           // Naming unissued gift-card units changes the most the server allows: ask it again.
                           if (refusal) mutation.reset();
                         }}
@@ -307,6 +329,24 @@ export default function RefundDialog({ order, open, onOpenChange, paid, money, l
                 })}
               </ul>
               <p className="text-body text-muted-foreground">{t("refund.linesHelp")}</p>
+              {asksPurpose ? (
+                <ChoiceField
+                  id="refundGoodwill"
+                  label={t("refund.goodwill")}
+                  help={t("refund.goodwillHelp")}
+                  error={purposeError ? t("refund.goodwillRequired") : undefined}
+                  control={(
+                    <Checkbox
+                      id="refundGoodwill"
+                      checked={goodwill}
+                      disabled={locked}
+                      aria-invalid={purposeError || undefined}
+                      aria-describedby={purposeError ? "refundGoodwill-error" : "refundGoodwill-help"}
+                      onCheckedChange={(checked) => { setGoodwill(checked === true); setPurposeError(false); }}
+                    />
+                  )}
+                />
+              ) : null}
             </div>
           ) : null}
           {order.items.some((item) => item.fulfillmentType === "gift_card") ? (

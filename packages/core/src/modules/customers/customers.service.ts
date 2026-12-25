@@ -495,7 +495,6 @@ export async function createCustomer(
             email: data.email,
             phone: storedPhone(data.phone),
             origin: "merchant",
-            totalOrders: 0,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }),
@@ -533,9 +532,11 @@ export async function getCustomerById(db: Database, id: string) {
  * The customer row plus its paid spend, derived from its orders, its tags and
  * its marketing consent status per channel (Customers & marketing).
  */
+const { retiredTotalOrders: _count, retiredLastOrderAt: _last, ...customerColumns } = getTableColumns(customers);
+
 export async function getCustomerDetail(db: Database, id: string, relatedObjectsProjection?: SQL<string | null>) {
     const [customer, spend, latest, tags, consentRows, addresses] = await Promise.all([
-        db.select({ ...getTableColumns(customers), relatedObjectsJson: relatedObjectsProjection ?? sql<string | null>`null` })
+        db.select({ ...customerColumns, relatedObjectsJson: relatedObjectsProjection ?? sql<string | null>`null` })
             .from(customers).where(eq(customers.id, id)).get(),
         db.select(customerOrderFacts()).from(customerOrderStats).where(eq(customerOrderStats.customerId, id)).get(),
         db.select({ name: latestOrderNameSql() }).from(customers).where(eq(customers.id, id)).get(),
@@ -569,6 +570,8 @@ export async function getCustomerDetail(db: Database, id: string, relatedObjects
                 }
                 : null,
         },
+        totalOrders: Number(spend?.totalOrders ?? 0),
+        lastOrderAt: spend?.lastOrderAt ? new Date(Number(spend.lastOrderAt) * 1000) : null,
         totalSpent: spend ? paidSpendAmount(spend) : 0,
         tags,
         /** The address book, the default first. */
@@ -687,9 +690,9 @@ export async function updateCustomer(
     }
 }
 
-/** Who a dashboard change was made by: an app's call records `app:<plugin id>`, staff their user id. */
-function historyActor(actorId: string | null): "app" | "staff" {
-    return actorId?.startsWith("app:") ? "app" : "staff";
+/** Who a dashboard change was made by, from its actor id: `app:<plugin id>`, `agent:<grant>:<owner>`, else a staff member's user id. */
+export function historyActor(actorId: string | null): "app" | "agent" | "staff" {
+    return actorId?.startsWith("app:") ? "app" : actorId?.startsWith("agent:") ? "agent" : "staff";
 }
 
 /** A change-log entry with the record's contact as the batch left it, never a value read before the batch. */

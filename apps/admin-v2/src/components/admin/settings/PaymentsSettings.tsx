@@ -73,11 +73,13 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { MoneyInput, useWholeUnitPrices } from "../shared/MoneyInput";
 import { AppProviderConnectionNote, ProvidedByChip } from "./AppProviderStatus";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsCardLoading, useCloseSettingsDialog } from "./SettingsPage";
+import { SettingsCheckbox } from "./SettingsCheckbox";
 import { SwitchedOffServices } from "./SwitchedOffServices";
 import { openPaymentMethods } from "@scalius/shared/open-payment";
 import { getStoreRegion } from "~/lib/store-time-zone";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { useCommand } from "~/lib/use-command";
+import { problemsAt, type SaveProblem } from "~/components/admin/shared/SaveBar";
 
 /** An app provider whose last test is unknown: only a test run here has anything to say. */
 const NOT_TESTABLE = { status: "none", testedAt: null, message: null } as const;
@@ -110,7 +112,7 @@ function useCanEditPaymentKeys() {
 }
 
 /** The checkout flow (guest checkout, gateways, advance payment, when downloads are sent). */
-export function useCheckoutFlowForm(isValid: (draft: CheckoutFlow) => boolean, label?: string) {
+export function useCheckoutFlowForm(problems?: (draft: CheckoutFlow) => SaveProblem[], label?: string) {
   const common = useMessages(settingsMessages);
   return useSettingsForm<CheckoutFlow, CheckoutFlow>({
     label,
@@ -134,7 +136,7 @@ export function useCheckoutFlowForm(isValid: (draft: CheckoutFlow) => boolean, l
     defaultValues: {} as CheckoutFlow,
     errorMessage: common("saveFailed"),
     canEdit: useCanEditPayments(),
-    isValid,
+    problems,
   });
 }
 
@@ -245,14 +247,15 @@ function GatewayFields({
     defaultValues: {},
     errorMessage: common("saveFailed"),
     canEdit: useCanEditPaymentKeys(),
-    isValid: (draft) => !turnOn || missingKeys(draft).length === 0,
+    problems: (draft) => {
+      const missing = turnOn ? missingKeys(draft) : [];
+      return problemsAt(Object.fromEntries(missing.map((key) =>
+        [GATEWAY_KEYS[gateway][key], t("turnOnNeeds", { fields: keyList(missing), method: t(gateway) })])));
+    },
     fields: GATEWAY_KEYS[gateway],
   });
   const text = (key: string) => String(values[key] ?? "");
   if (values.enabled === undefined || !saved) return null;
-  const missing = turnOn ? missingKeys(values) : [];
-  const turnOnError = (key: GatewayKey) =>
-    missing.includes(key) ? t("turnOnNeeds", { fields: keyList(missing), method: t(gateway) }) : null;
   const secret = (id: string, key: GatewayKey, label: string) => (
     <SecretField
       id={id}
@@ -261,7 +264,6 @@ function GatewayFields({
       saved={String(saved[key] ?? "")}
       // Stripe's keys go together, with Remove keys.
       removable={false}
-      error={turnOnError(key)}
       onChange={(value) => setValue(key, value)}
     />
   );
@@ -278,7 +280,6 @@ function GatewayFields({
       <SettingsField
         id="stripe-publishable"
         label={t("publishableKey")}
-        error={turnOnError("publishableKey")}
         help={environment === "live" ? t("liveWarning") : environment === "test" ? t("testMode") : environment === "mixed" ? t("keyMismatch") : undefined}
       >
         <Input
@@ -362,6 +363,7 @@ function RemoveKeys({ gateway, revision }: { gateway: "stripe"; revision: number
 
 export function PaymentMethodsCard() {
   const t = useMessages(paymentsMessages);
+  const bar = useMessages(saveBarMessages);
   const common = useMessages(settingsMessages);
   const keyList = useKeyList();
   const canEdit = useCanEditPayments();
@@ -432,8 +434,7 @@ export function PaymentMethodsCard() {
     errorMessage: common("saveFailed"),
     canEdit,
     // Fail closed: without the saved flow and currency, visibility is unknown.
-    isValid: () => Boolean(flow.data && currency.data),
-    problems: (draft) => (flow.data && currency.data ? problems(draft) : []),
+    problems: (draft) => (!draft.enabledMethods ? [] : flow.data && currency.data ? problems(draft) : [{ message: bar("reloadFirst") }]),
   });
   if (isLoadError || flow.isError || currency.isError) {
     return <SettingsLoadFailure title={t("loadMethods")} onRetry={() => Promise.all([refetch(), flow.refetch(), currency.refetch()])} />;
@@ -712,6 +713,19 @@ export function PaymentMethodsCard() {
 
 // ── Checkout payment options (checkout flow: mode + advance) ────────────
 
+/** The control each problem of the payment options is about; none for one the page itself has to load first. */
+const ISSUE_CONTROLS: Record<ReturnType<typeof getCheckoutFlowPreviewIssues>[number], string | undefined> = {
+  readinessUnknown: undefined,
+  noMethod: "checkout-mode",
+  codOff: "checkout-mode",
+  noOnline: "checkout-mode",
+  amountInvalid: "advance-amount",
+  advanceRange: "advance-amount",
+  wholeTaka: "advance-amount",
+  codWithAdvance: "advance-payment",
+  advanceNeedsOnline: "advance-payment",
+};
+
 function PaymentOptionsFields() {
   const t = useMessages(paymentsMessages);
   const canEdit = useCanEditPayments();
@@ -736,22 +750,26 @@ function PaymentOptionsFields() {
       advanceLimits,
       wholeTaka,
     });
-  const { values, setValue, isLoaded, isLoadError, refetch } = useCheckoutFlowForm((draft) => issuesFor(draft).length === 0, t("optionsTitle"));
+  const methodName = (id: string) => methods.data?.gateways.find((gateway) => gateway.id === id)?.label ?? id;
+  const problemsOf = (draft: CheckoutFlow) => {
+    // The first offered method whose limits the advance misses words the range message.
+    const violated = violatedAdvanceLimit(draft.partialPaymentAmount, advanceLimits);
+    const limits: Record<string, string> = violated
+      ? {
+          method: methodName(violated.method),
+          min: formatNumber(violated.min),
+          max: formatNumber(violated.max),
+          currency: violated.currency === "BDT" ? t("taka") : violated.currency,
+        }
+      : {};
+    return issuesFor(draft).map((issue): SaveProblem => ({ message: t(issue, limits), target: ISSUE_CONTROLS[issue] }));
+  };
+  const { values, setValue, isLoaded, isLoadError, refetch } = useCheckoutFlowForm((draft) => (draft.checkoutMode ? problemsOf(draft) : []), t("optionsTitle"));
   if (isLoadError) return <InlineError title={t("loadFlow")} onRetry={() => void refetch()} />;
   if (!isLoaded) return null;
 
-  const issues = issuesFor(values);
-  // The first offered method whose limits the advance misses words the range message.
-  const violated = violatedAdvanceLimit(values.partialPaymentAmount, advanceLimits);
-  const methodName = (id: string) => methods.data?.gateways.find((gateway) => gateway.id === id)?.label ?? id;
-  const limits: Record<string, string> = violated
-    ? {
-        method: methodName(violated.method),
-        min: formatNumber(violated.min),
-        max: formatNumber(violated.max),
-        currency: violated.currency === "BDT" ? t("taka") : violated.currency,
-      }
-    : {};
+  // The amount and the checkbox show their own; the choice of ways to pay has no line under it.
+  const modeProblems = problemsOf(values).filter((problem) => !problem.target || problem.target === ISSUE_CONTROLS.noMethod);
   const modes = [
     ["all", "modeAll", "modeAllDesc"],
     ["guest_cod_only", "modeCod", "modeCodDesc"],
@@ -761,6 +779,7 @@ function PaymentOptionsFields() {
     <section id="paymentOptions" aria-labelledby="payment-options-title" className="space-y-4">
       <h3 id="payment-options-title" className="text-heading-sm">{t("optionsTitle")}</h3>
       <RadioGroup
+        id="checkout-mode"
         value={values.checkoutMode}
         disabled={!canEdit}
         onValueChange={(mode) => setValue("checkoutMode", mode as CheckoutFlow["checkoutMode"])}
@@ -777,37 +796,30 @@ function PaymentOptionsFields() {
       </RadioGroup>
       {/* Saved with the card, like the mode above it: a checkbox (F9). */}
       <div className="border-t border-border pt-4">
-        <ChoiceField
+        <SettingsCheckbox
           id="advance-payment"
           label={t("advance")}
           help={t("advanceHelp")}
-          control={
-            <Checkbox
-              id="advance-payment"
-              checked={values.partialPaymentEnabled}
-              disabled={!canEdit}
-              aria-describedby="advance-payment-help"
-              onCheckedChange={(checked) => setValue("partialPaymentEnabled", checked === true)}
-            />
-          }
+          checked={values.partialPaymentEnabled}
+          disabled={!canEdit}
+          onCheckedChange={(on) => setValue("partialPaymentEnabled", on)}
         />
       </div>
       {values.partialPaymentEnabled ? (
-        <SettingsField id="advance-amount" label={t("advanceAmount")} help={t("advanceAmountHelp")}>
+        <SettingsField id="advance-amount" label={t("advanceAmount")} help={t("advanceAmountHelp")} showNow>
           <MoneyInput
             id="advance-amount"
             currencyCode={currencyCode}
             className="max-w-40"
             value={Number.isFinite(values.partialPaymentAmount) ? values.partialPaymentAmount : null}
             disabled={!canEdit}
-            aria-invalid={issues.includes("amountInvalid") || issues.includes("advanceRange") || issues.includes("wholeTaka")}
             aria-describedby="advance-amount-note"
             onValueChange={(amount) => setValue("partialPaymentAmount", amount ?? Number.NaN)}
           />
         </SettingsField>
       ) : null}
-      {issues.map((issue) => (
-        <p key={issue} role="alert" className="text-body text-destructive">{t(issue, limits)}</p>
+      {modeProblems.map(({ message }) => (
+        <p key={message} role="alert" className="text-body text-destructive">{message}</p>
       ))}
     </section>
   );

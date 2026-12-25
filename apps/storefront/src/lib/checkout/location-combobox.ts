@@ -266,8 +266,9 @@ export function enhanceLocationCombobox(
   onTextEdit(search, () => onType(search), listen, { live: true });
   search.addEventListener("keydown", onKey, listen);
   close.addEventListener("click", () => closeList(), listen);
-  // Keep focus in the field while pressing an option, then choose it.
-  list.addEventListener("pointerdown", (event) => event.preventDefault(), listen);
+  // Keep focus in the field while pressing an option, then choose it. The mouse's
+  // press, not the finger's: WebKit sends no click for a tap whose pointerdown was cancelled.
+  list.addEventListener("mousedown", (event) => event.preventDefault(), listen);
   list.addEventListener("click", (event) => {
     const item = (event.target as Element | null)?.closest<HTMLElement>("[role=option]");
     if (item) choose(shown.find((choice) => choice.id === item.dataset.value));

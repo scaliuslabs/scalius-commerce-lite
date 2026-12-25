@@ -14,7 +14,6 @@ import {
   adminFcmTokens,
   adminInvitations,
   scannerTokenClaims,
-  session,
   twoFactor,
   user,
   userPermissions,
@@ -27,6 +26,7 @@ import { RESET_LINK_PREFIX } from "../reset-token-markers";
 import { startsWithText } from "../../utils/text-match";
 import type { AccessStep } from "./access-step";
 import { INVITATION_MACHINE, invitationCan } from "../invitation-state";
+import { endStaffSignIns } from "../app-sign-ins";
 
 /** The removed person's email is released so the address can be invited again. */
 export function removedStaffEmail(userId: string): string {
@@ -57,7 +57,7 @@ export async function removeStaffMember(
       buildBatchGuard(db, sql`EXISTS (
         SELECT 1 FROM ${user} WHERE ${user.id} = ${userId} AND ${user.isSuperAdmin} = ${false}
       )`, "STAFF_REMOVAL_CONFLICT"),
-      db.delete(session).where(eq(session.userId, userId)),
+      ...endStaffSignIns(db, userId),
       db.delete(account).where(eq(account.userId, userId)),
       db.delete(twoFactor).where(eq(twoFactor.userId, userId)),
       db.delete(userRoles).where(eq(userRoles.userId, userId)),

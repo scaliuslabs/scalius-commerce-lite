@@ -1,8 +1,9 @@
 /**
  * Starting text for Settings -> Policies "Create from template": a draft page
  * the merchant reads and edits before publishing. Written for a Bangladeshi
- * online shop (cash on delivery, bKash/Nagad, courier delivery). English only;
- * the merchant rewrites it in their own words and language. The store's name
+ * online shop (cash on delivery, bKash/Nagad, courier delivery), in the store's
+ * language where it is written (Bangla, `policy-templates-bn.ts`), else English;
+ * the merchant rewrites it in their own words. The store's name
  * and contact details, and for the shipping policy its saved shipping zones
  * and charges, fill the text so it matches what checkout does.
  */
@@ -10,6 +11,7 @@ import { numberLocale } from "@scalius/shared/locale-format";
 import { formatAmount } from "@scalius/shared/money-format";
 import type { DeliveryZones } from "~/lib/api-query-options/settings-screens";
 import { getStoreRegion } from "~/lib/store-time-zone";
+import { POLICY_WORDS_BN } from "./policy-templates-bn";
 
 export type PolicyKind = "refund" | "privacy" | "terms" | "shipping" | "contact";
 
@@ -28,6 +30,40 @@ export interface PolicyShipping {
   currencySymbol: string;
 }
 
+/** A policy page's text: its body gets the store's name, its contact lines and the delivery sections. */
+type PolicyBody = (name: string, contact: string, delivery: string) => string;
+
+/** Everything a template says, in one language. */
+export interface PolicyWords {
+  ourStore: string;
+  postalCodes: (country: string, prefix: string) => string;
+  restOf: (country: string) => string;
+  more: (shown: string, count: number) => string;
+  free: string;
+  freeOver: (amount: string) => string;
+  /** Ends a sentence that does not end itself. */
+  stop: string;
+  deliveryTitle: string;
+  deliveryNote: string;
+  deliveryOnlyHere: string;
+  pickupTitle: string;
+  pickup: (address: string, hours: string) => string;
+  pickupFree: string;
+  pickupCosts: (amount: string) => string;
+  phone: string;
+  email: string;
+  address: string;
+  addContact: string;
+  pages: Record<PolicyKind, { title: string; body: PolicyBody }>;
+}
+
+const SLUGS: Record<PolicyKind, string> = {
+  refund: "refund-policy", privacy: "privacy-policy", terms: "terms-of-service", shipping: "shipping-policy", contact: "contact",
+};
+
+/** What the text is written with: one language's words, and that language for names and amounts. */
+interface Writer { words: PolicyWords; locale: "en" | "bn" }
+
 type Rate = DeliveryZones["pickup"]["rates"][number];
 type Zone = DeliveryZones["zones"][number];
 
@@ -36,24 +72,24 @@ type Zone = DeliveryZones["zones"][number];
  * whole country that other zones hold part of reads "the rest of <country>",
  * because those places get the other zones' rates.
  */
-function zonePlaces(zone: Zone, zones: readonly Zone[]): string[] {
+function zonePlaces({ words, locale }: Writer, zone: Zone, zones: readonly Zone[]): string[] {
   const heldElsewhere = (country: string) => zones.some((other) =>
     other.id !== zone.id &&
     (other.regions.some((region) => region.countryCode === country) || (country === "BD" && other.locations.length > 0)));
   return [
     ...zone.locations.map((place) => place.name),
     ...zone.regions.map((region) => {
-      const country = countryLabel(region.countryCode);
+      const country = countryLabel(region.countryCode, locale);
       if (region.adminArea) return `${region.adminArea}, ${country}`;
-      if (region.postalPrefix) return `${country} postal codes ${region.postalPrefix}`;
-      return heldElsewhere(region.countryCode) ? `the rest of ${country}` : country;
+      if (region.postalPrefix) return words.postalCodes(country, region.postalPrefix);
+      return heldElsewhere(region.countryCode) ? words.restOf(country) : country;
     }),
   ];
 }
 
-function countryLabel(code: string): string {
+function countryLabel(code: string, locale: string): string {
   try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+    return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
   } catch {
     return code;
   }
@@ -63,86 +99,101 @@ const escape = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** The business name, else the Store URL's host; mid-sentence "our store" when neither is set. */
-function storeName(store: PolicyStore): string {
+function storeName(store: PolicyStore, words: PolicyWords): string {
   const name = store.companyName.trim();
   if (name) return name;
   try {
-    return new URL(store.storefrontUrl).host || "our store";
+    return new URL(store.storefrontUrl).host || words.ourStore;
   } catch {
-    return "our store";
+    return words.ourStore;
   }
 }
 
 /** ৳60, ৳1,500.50: the store country's grouping (lakhs in Bangladesh), whole amounts without decimals. */
-function money(amount: number, symbol: string): string {
-  return `${symbol}${formatAmount(amount, numberLocale("en", getStoreRegion()), 2, true)}`;
+function money(amount: number, symbol: string, locale: string): string {
+  return `${symbol}${formatAmount(amount, numberLocale(locale, getStoreRegion()), 2, true)}`;
 }
 
-function listPlaces(names: readonly string[]): string {
+function listPlaces(names: readonly string[], words: PolicyWords): string {
   const shown = names.slice(0, 5).map(escape).join(", ");
-  return names.length > 5 ? `${shown} and ${names.length - 5} more` : shown;
+  return names.length > 5 ? words.more(shown, names.length - 5) : shown;
 }
 
 /** "Standard ৳60, free on orders of ৳3,000 or more. Delivery in 1–2 days." */
-function describeRate(rate: Rate, symbol: string, withName: boolean): string {
+function describeRate({ words, locale }: Writer, rate: Rate, symbol: string, withName: boolean): string {
   const charge = [
-    rate.fee === 0 ? (withName ? "free" : "Free") : money(rate.fee, symbol),
-    rate.freeOver !== null && rate.fee > 0 ? `, free on orders of ${money(rate.freeOver, symbol)} or more` : "",
+    rate.fee === 0 ? (withName ? words.free.toLowerCase() : words.free) : money(rate.fee, symbol, locale),
+    rate.freeOver !== null && rate.fee > 0 ? words.freeOver(money(rate.freeOver, symbol, locale)) : "",
   ].join("");
   const note = rate.description?.trim() ?? "";
-  return `${withName ? `${escape(rate.name)} ` : ""}${charge}.${note ? ` ${escape(/[.!?]$/.test(note) ? note : `${note}.`)}` : ""}`;
+  return `${withName ? `${escape(rate.name)} ` : ""}${charge}${words.stop}${note ? ` ${escape(/[.!?।]$/.test(note) ? note : `${note}${words.stop}`)}` : ""}`;
 }
 
 /** Where the store delivers, what each place pays and how long it takes, from the saved zones. */
-function deliverySections(shipping: PolicyShipping | null): string {
-  const holidays = "<p>The charge for your address is shown at checkout before you place the order. Delivery can take longer during Eid, public holidays, bad weather or strikes.</p>";
+function deliverySections(writer: Writer, shipping: PolicyShipping | null): string {
+  const { words, locale } = writer;
+  const holidays = `<p>${words.deliveryNote}</p>`;
   const live = (rates: readonly Rate[], kind: Rate["kind"]) => rates.filter((rate) => rate.isActive && rate.kind === kind);
   const zones = (shipping?.zones.zones ?? [])
     .map((zone) => ({ zone, rates: live(zone.rates, "delivery") }))
     .filter(({ zone, rates }) => (zone.locations.length > 0 || zone.regions.length > 0) && rates.length > 0);
   const pickups = live(shipping?.zones.pickup.rates ?? [], "pickup");
   if (!shipping || (zones.length === 0 && pickups.length === 0)) {
-    return `<h2>Delivery charges and times</h2>\n${holidays}`;
+    return `<h2>${words.deliveryTitle}</h2>\n${holidays}`;
   }
   const symbol = shipping.currencySymbol;
   const rateText = (rates: readonly Rate[], title: string) =>
-    rates.map((rate) => describeRate(rate, symbol, rates.length > 1 || rate.name.trim() !== title)).join(" ");
+    rates.map((rate) => describeRate(writer, rate, symbol, rates.length > 1 || rate.name.trim() !== title)).join(" ");
   const items = zones.map(({ zone, rates }) =>
-    `<li><strong>${escape(zone.name)}</strong> (${listPlaces(zonePlaces(zone, shipping.zones.zones))}): ${rateText(rates, zone.name)}</li>`);
+    `<li><strong>${escape(zone.name)}</strong> (${listPlaces(zonePlaces(writer, zone, shipping.zones.zones), words)}): ${rateText(rates, zone.name)}</li>`);
   const delivery = items.length === 0 ? [] : [
-    `<h2>Delivery charges and times</h2>\n<ul>\n${items.join("\n")}\n</ul>`,
+    `<h2>${words.deliveryTitle}</h2>\n<ul>\n${items.join("\n")}\n</ul>`,
     // Shipping zones are the only places a delivery goes.
-    "<p>We don't deliver outside these areas yet.</p>",
+    `<p>${words.deliveryOnlyHere}</p>`,
     holidays,
   ];
   const pickup = pickups.length === 0 ? [] : [
-    "<h2>Pickup</h2>",
+    `<h2>${words.pickupTitle}</h2>`,
     ...pickups.map((rate) =>
-      `<p>You can collect your order from ${escape(rate.pickupAddress ?? "")}${rate.pickupHours ? ` (${escape(rate.pickupHours)})` : ""}. ${
-        rate.fee === 0 ? "Pickup is free." : `Pickup costs ${money(rate.fee, symbol)}.`}</p>`),
+      `<p>${words.pickup(escape(rate.pickupAddress ?? ""), rate.pickupHours ? ` (${escape(rate.pickupHours)})` : "")} ${
+        rate.fee === 0 ? words.pickupFree : words.pickupCosts(money(rate.fee, symbol, locale))}</p>`),
   ];
   return [...delivery, ...pickup].join("\n");
 }
 
-function contactLines(store: PolicyStore): string {
+function contactLines(store: PolicyStore, words: PolicyWords): string {
   const lines = [
-    store.phone && `Phone: ${escape(store.phone)}`,
-    store.email && `Email: ${escape(store.email)}`,
+    store.phone && `${words.phone}: ${escape(store.phone)}`,
+    store.email && `${words.email}: ${escape(store.email)}`,
     [store.addressLine1, store.city].filter(Boolean).length > 0 &&
-      `Address: ${escape([store.addressLine1, store.city].filter(Boolean).join(", "))}`,
+      `${words.address}: ${escape([store.addressLine1, store.city].filter(Boolean).join(", "))}`,
   ].filter(Boolean);
-  return lines.length > 0 ? `<p>${lines.join("<br>")}</p>` : "<p>[Add your phone number and email]</p>";
+  return lines.length > 0 ? `<p>${lines.join("<br>")}</p>` : `<p>[${words.addContact}]</p>`;
 }
 
-const TEMPLATES: Record<PolicyKind, {
-  title: string;
-  slug: string;
-  body: (name: string, store: PolicyStore, shipping: PolicyShipping | null) => string;
-}> = {
+const POLICY_WORDS_EN: PolicyWords = {
+  ourStore: "our store",
+  postalCodes: (country, prefix) => `${country} postal codes ${prefix}`,
+  restOf: (country) => `the rest of ${country}`,
+  more: (shown, count) => `${shown} and ${count} more`,
+  free: "Free",
+  freeOver: (amount) => `, free on orders of ${amount} or more`,
+  stop: ".",
+  deliveryTitle: "Delivery charges and times",
+  deliveryNote: "The charge for your address is shown at checkout before you place the order. Delivery can take longer during Eid, public holidays, bad weather or strikes.",
+  deliveryOnlyHere: "We don't deliver outside these areas yet.",
+  pickupTitle: "Pickup",
+  pickup: (address, hours) => `You can collect your order from ${address}${hours}.`,
+  pickupFree: "Pickup is free.",
+  pickupCosts: (amount) => `Pickup costs ${amount}.`,
+  phone: "Phone",
+  email: "Email",
+  address: "Address",
+  addContact: "Add your phone number and email",
+  pages: {
   refund: {
     title: "Return and refund policy",
-    slug: "refund-policy",
-    body: (name, store) => `
+    body: (name, contact) => `
 <p>We want you to be happy with every order from ${name}. If something is wrong, tell us and we will make it right.</p>
 <h2>Returns</h2>
 <p>You can return an item within 7 days of delivery if it is unused, unwashed and in its original packaging with the tags on. Items that are damaged, faulty or not what you ordered can always be returned.</p>
@@ -154,12 +205,11 @@ const TEMPLATES: Record<PolicyKind, {
 <h2>Exchanges</h2>
 <p>If you need a different size or colour, we exchange the item when it is in stock. You pay the delivery charge for exchanges unless the mistake was ours.</p>
 <h2>Contact</h2>
-${contactLines(store)}`,
+${contact}`,
   },
   privacy: {
     title: "Privacy policy",
-    slug: "privacy-policy",
-    body: (name, store) => `
+    body: (name, contact) => `
 <p>This policy explains what information ${name} collects when you shop with us and how we use it.</p>
 <h2>What we collect</h2>
 <p>Your name, phone number, delivery address and, if you give it, your email address. We also keep your order history and payment status. When you pay online, the payment company (such as bKash, Nagad or SSLCommerz) handles your payment details; we do not see or store your PIN or card number.</p>
@@ -170,12 +220,11 @@ ${contactLines(store)}`,
 <h2>Your choices</h2>
 <p>You can ask us to show, correct or delete the information we hold about you by contacting us.</p>
 <h2>Contact</h2>
-${contactLines(store)}`,
+${contact}`,
   },
   terms: {
     title: "Terms of service",
-    slug: "terms-of-service",
-    body: (name, store) => `
+    body: (name, contact) => `
 <p>These terms apply when you browse or buy from ${name}. By placing an order you agree to them.</p>
 <h2>Orders</h2>
 <p>We may call you to confirm your order before we send it. We can cancel an order if we cannot reach you, if the item is out of stock, or if the price or details were shown wrongly; if you already paid, we refund you in full.</p>
@@ -190,14 +239,13 @@ ${contactLines(store)}`,
 <h2>Changes</h2>
 <p>We may update these terms. The version on this page when you place an order applies to that order.</p>
 <h2>Contact</h2>
-${contactLines(store)}`,
+${contact}`,
   },
   shipping: {
     title: "Shipping policy",
-    slug: "shipping-policy",
-    body: (name, store, shipping) => `
+    body: (name, contact, delivery) => `
 <p>Here is where ${name} delivers, what delivery costs and how long it takes.</p>
-${deliverySections(shipping)}
+${delivery}
 <h2>Cash on delivery</h2>
 <p>Pay the delivery person when your parcel arrives. Please keep the exact amount ready. You may check the parcel before you pay.</p>
 <h2>Tracking</h2>
@@ -205,20 +253,22 @@ ${deliverySections(shipping)}
 <h2>Failed delivery</h2>
 <p>If the courier cannot reach you or the parcel is refused without a reason, we may ask for the delivery charge in advance on your next order.</p>
 <h2>Contact</h2>
-${contactLines(store)}`,
+${contact}`,
   },
   contact: {
     title: "Contact information",
-    slug: "contact",
-    body: (name, store) => `
+    body: (name, contact) => `
 <p>Questions about an order, a product or a return? Contact ${name} and we're happy to help.</p>
-${contactLines(store)}
-<p>We reply to calls and messages from 10 am to 8 pm, Saturday to Thursday. Please have your order number ready.</p>`,
+${contact}
+<p>We reply to calls and messages [add your days and hours]. Please have your order number ready.</p>`,
+  },
   },
 };
 
-/** A draft page for one policy: title, page address and starting text. */
-export function policyTemplate(kind: PolicyKind, store: PolicyStore, shipping: PolicyShipping | null = null) {
-  const template = TEMPLATES[kind];
-  return { title: template.title, slug: template.slug, content: template.body(escape(storeName(store)), store, shipping).trim() };
+/** A draft page for one policy: title, page address and starting text, in the store's language where it is written. */
+export function policyTemplate(kind: PolicyKind, store: PolicyStore, shipping: PolicyShipping | null = null, language = "en") {
+  const writer: Writer = language === "bn" ? { words: POLICY_WORDS_BN, locale: "bn" } : { words: POLICY_WORDS_EN, locale: "en" };
+  const { title, body } = writer.words.pages[kind];
+  const content = body(escape(storeName(store, writer.words)), contactLines(store, writer.words), kind === "shipping" ? deliverySections(writer, shipping) : "");
+  return { title, slug: SLUGS[kind], content: content.trim() };
 }

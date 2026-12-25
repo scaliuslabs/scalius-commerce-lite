@@ -46,6 +46,8 @@ import {
   canTransitionTo,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noActiveRefundAttemptForOrderIdCondition,
+  markReturnDebt,
+  returnOwedMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   REFUND_IN_PROGRESS_MESSAGE,
   RefundAttemptClaimLostError,
@@ -54,8 +56,10 @@ import {
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
 import { fromMinor } from "@scalius/shared/money";
-import { latePaymentEventStatement, latePaymentOf } from "./process-payment";
-import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotals, type DisputeLedgerRow, type PaymentLedgerTotals } from "./payment-state";
+import { isSetAside, lateMoneyOnItsWay, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
+import { latePaymentEventStatement } from "./held-payment";
+import { assertTypedRefundAmount } from "./refund-amount";
+import { DISPUTE_FUNDS_WITHDRAWN, heldMinor, deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotals, type DisputeLedgerRow, type PaymentLedgerRow, type PaymentLedgerTotals } from "./payment-state";
 import { OPEN_DISPUTE_STATUSES, PAYMENT_DISPUTED_REASON, PAYMENT_LOST_TO_DISPUTE_REASON, isOpenDispute, orderDisputeLedgerRead, parkedDisputeOnPaymentsSql, type OrderDisputeLedgerRow } from "./disputes";
 import {
     assertOrderPaymentCurrency,
@@ -139,6 +143,14 @@ export interface RefundRequest {
      * quantity less what refunds that did not fail already named.
      */
     lines?: readonly RefundLineInput[];
+    /**
+     * Money for no item, said so: a later return still owes its goods in
+     * full. Without it, a refund that names no lines settles what the order
+     * owes for returned goods, now or later. Never together with `lines`.
+     */
+    goodwill?: boolean;
+    /** A person typed the amount: unless it is owed or names lines, it is on the store's price increment. */
+    typedAmount?: boolean;
 }
 
 /** One order line a refund is for. */
@@ -282,9 +294,13 @@ interface RefundAllocation {
     idempotencyKey: string;
     refundReference: string;
     index: number;
+    /** What the source payment already gave back before this refund. */
+    refundedBeforeMinor: number;
     settlementMode?: RefundSettlementMode;
     /** gift_card: the card the tender debited. store_credit: the new card. */
     giftCardId?: string;
+    /** How many refunds under the same request key failed before this one. */
+    requestGeneration?: number;
 }
 
 /** Provider status of internally settled attempts; reconciliation finalizes them as accepted. */
@@ -359,23 +375,32 @@ function getRefundAttemptKey(allocation: Pick<RefundAllocation, "idempotencyKey"
 }
 
 /** Attempt keys of a merchant refund request: unique, so the same request can't claim twice. */
-function refundRequestAttemptKeyPrefix(orderId: string, requestKey: string): string {
+export function refundRequestAttemptKeyPrefix(orderId: string, requestKey: string): string {
     return `refund_request:${orderId}:${requestKey}:`;
 }
 
+/** Which of a request key's refunds an attempt belongs to: `<n>.<allocation>`, or `<allocation>` alone for the first. */
+const attemptKeyGeneration = (attemptKey: string, prefix: string) => {
+    const [generation, index] = attemptKey.slice(prefix.length).split(".");
+    return index === undefined ? 0 : Number(generation);
+};
+
 /**
- * The refund an earlier call with this request key made, if any. The same key
- * for a different amount is refused rather than silently ignored.
+ * The refund an earlier call with this request key made, if any. A different
+ * refund under the key is refused rather than silently ignored, unless every
+ * attempt under it failed: nothing moved, so it runs (`generation` keeps its
+ * attempts' keys apart from theirs).
  */
 async function findRefundRequestReplay(
     db: Database,
     params: RefundRequest & { requestKey: string },
     order: { paymentStatus: string },
     currency: { code: string; decimalPlaces: number },
-): Promise<RefundResult | null> {
+): Promise<{ replay: RefundResult } | { generation: number }> {
     const prefix = refundRequestAttemptKeyPrefix(params.orderId, params.requestKey);
-    const rows = await db.select({
+    const found = await db.select({
         id: refundAttempts.id,
+        attemptKey: refundAttempts.attemptKey,
         refundGroupId: refundAttempts.refundGroupId,
         gateway: refundAttempts.gateway,
         amountMinor: refundAttempts.amountMinor,
@@ -387,33 +412,40 @@ async function findRefundRequestReplay(
         eq(refundAttempts.orderId, params.orderId),
         sql`substr(${refundAttempts.attemptKey}, 1, ${prefix.length}) = ${prefix}`,
     )).all();
-    if (rows.length === 0) return null;
-    // Another request under the key: once money moved or may move under it, the key is used
-    // (422 idempotency_key_reused); a key whose every attempt failed moved nothing.
-    const keyReused = (message: string) => rows.some((row) => row.status !== "failed")
-        ? new AppError(422, "idempotency_key_reused", message)
-        : new ConflictError(message);
+    if (found.length === 0) return { generation: 0 };
+    // Only the last refund under the key can have moved money: another one ran only after it failed.
+    const generation = Math.max(...found.map((row) => attemptKeyGeneration(row.attemptKey, prefix)));
+    const rows = found.filter((row) => attemptKeyGeneration(row.attemptKey, prefix) === generation);
+    if (rows.some((row) => row.status === "pending" || row.status === "processing")) {
+        throw new ConflictError(REFUND_IN_PROGRESS_MESSAGE);
+    }
+    const nothingMoved = rows.every((row) => row.status === "failed");
+    const another = (message: string): { generation: number } => {
+        if (nothingMoved) return { generation: generation + 1 };
+        throw new AppError(422, "idempotency_key_reused", message);
+    };
     const amountMinor = rows.reduce((sum, row) => sum + row.amountMinor, 0);
     const requestedMinor = params.amountMinor;
     if (requestedMinor !== undefined && requestedMinor !== amountMinor) {
-        throw keyReused("This refund request key was already used for a different amount. Use a new key.");
+        return another("This refund request key was already used for a different amount. Use a new key.");
     }
     const settlement: RefundSettlement = rows.some((row) =>
         parseRefundMetadata(row.metadata).settlementMode === "store_credit") ? "store_credit" : "original";
     if ((params.settlement ?? "original") !== settlement) {
-        throw keyReused("This refund request key was already used for a different refund. Use a new key.");
+        return another("This refund request key was already used for a different refund. Use a new key.");
     }
     const orderRefundId = rows[0]!.refundGroupId;
-    const recordedLines = await db.select({ orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
-        .from(orderRefundLines).where(eq(orderRefundLines.refundId, orderRefundId)).all();
+    const recorded = await db.select({ goodwill: orderRefunds.goodwill, orderItemId: orderRefundLines.orderItemId, quantity: orderRefundLines.quantity })
+        .from(orderRefunds).leftJoin(orderRefundLines, eq(orderRefundLines.refundId, orderRefunds.id)).where(eq(orderRefunds.id, orderRefundId)).all();
+    if (!params.sourcePaymentId && (params.goodwill === true) !== recorded.some((row) => row.goodwill)) {
+        return another("This refund request key was already used for a different refund. Use a new key.");
+    }
+    const recordedLines = recorded.flatMap((row) => row.orderItemId && row.quantity ? [{ orderItemId: row.orderItemId, quantity: row.quantity }] : []);
     if (!sameRefundLines(normalizeRefundLines(params.lines), normalizeRefundLines(recordedLines))) {
-        throw keyReused("This refund request key was already used for different order lines. Use a new key.");
+        return another("This refund request key was already used for different order lines. Use a new key.");
     }
     // A replay answers what the request did: while any money moved or may still move
     // under this key it repeats that answer, never a refusal (which invites a second refund).
-    if (rows.some((row) => row.status === "pending" || row.status === "processing")) {
-        throw new ConflictError(REFUND_IN_PROGRESS_MESSAGE);
-    }
     const sumOf = (keep: (row: typeof rows[number]) => boolean) => rows.filter(keep).reduce((sum, row) => sum + row.amountMinor, 0);
     const parts: RefundParts = {
         settled: sumOf((row) => row.status === "refunded" || row.status === "reconcile_required"),
@@ -436,13 +468,10 @@ async function findRefundRequestReplay(
     const storeCredit = settlement === "store_credit"
         ? await db.select({ id: giftCards.id, last4: giftCards.codeLast4, amountMinor: giftCards.initialAmountMinor })
             .from(giftCards)
-            .where(and(
-                eq(giftCards.source, "refund"),
-                inJsonArray(giftCards.sourceRefundAttemptId, rows.map((row) => row.id)),
-            ))
+            .where(creditCardsOf(rows.map((row) => row.id)))
             .get()
         : undefined;
-    return {
+    return { replay: {
         success: !failed,
         ...(failed ? { error: failed.lastError ?? "Refund processing failed" } : {}),
         gateway: rows[0]!.gateway,
@@ -462,7 +491,7 @@ async function findRefundRequestReplay(
                 amountMinor: storeCredit.amountMinor,
             },
         } : {}),
-    };
+    } };
 }
 
 /** What became of a refund's money, in minor units: completed, taken by the provider, of unknown outcome, ended. */
@@ -565,12 +594,6 @@ function parseRefundMetadata(metadata: string | null): Record<string, unknown> {
     }
 }
 
-function getRefundSourcePaymentId(refund: Pick<OrderPayment, "metadata">): string | undefined {
-    const metadata = parseRefundMetadata(refund.metadata);
-    const sourcePaymentId = metadata.sourcePaymentId;
-    return typeof sourcePaymentId === "string" && sourcePaymentId ? sourcePaymentId : undefined;
-}
-
 function buildRefundIdempotencyKey(orderId: string, sourcePaymentId: string, claimVersion: number): string {
     return `refund:${orderId}:${sourcePaymentId}:${claimVersion}`;
 }
@@ -610,7 +633,7 @@ function computeRefundedBySourcePayment(
         const amount = Math.max(0, refund.amountMinor);
         if (amount <= 0) continue;
 
-        const sourcePaymentId = getRefundSourcePaymentId(refund);
+        const sourcePaymentId = refundSourcePaymentId(refund.metadata);
         if (sourcePaymentId) {
             refundedBySource.set(sourcePaymentId, (refundedBySource.get(sourcePaymentId) ?? 0) + amount);
         } else {
@@ -645,9 +668,10 @@ type RefundLedgerRow = Pick<OrderPayment, "id" | "amountMinor" | "metadata" | "p
 
 /**
  * Captured payments in refund order, each with what is still refundable:
- * cash or gateway money goes back first, gift-card tenders last (the buyer
- * gets their money back before their card balance, §14 decision 16). The
- * sort is stable, so each group keeps the newest-first ledger order.
+ * money set aside first (it was never the order's), then cash or gateway
+ * money, gift-card tenders last (the buyer gets their money back before their
+ * card balance, §14 decision 16). The sort is stable, so each group keeps the
+ * newest-first ledger order.
  *
  * What a payment still refunds is what the store holds of it: received,
  * less what was refunded, less what a bank withdrew in a dispute (never
@@ -658,7 +682,7 @@ function orderedRefundSources<T extends Pick<OrderPayment, "id" | "amountMinor" 
     capturedPayments: readonly T[],
     refundRows: ReadonlyArray<Pick<OrderPayment, "amountMinor" | "metadata">>,
     disputes: readonly OrderDisputeLedgerRow[],
-): Array<{ payment: T; settlement: RefundSourceSettlement; refundableMinor: number; disputed: boolean }> {
+): Array<{ payment: T; settlement: RefundSourceSettlement; refundedMinor: number; refundableMinor: number; disputed: boolean }> {
     const refundedBySource = computeRefundedBySourcePayment(capturedPayments, refundRows);
     const withdrawnBySource = new Map<string, number>();
     const disputedSources = new Set<string>();
@@ -668,15 +692,16 @@ function orderedRefundSources<T extends Pick<OrderPayment, "id" | "amountMinor" 
             withdrawnBySource.set(dispute.paymentId, (withdrawnBySource.get(dispute.paymentId) ?? 0) + dispute.countedMinor);
         }
     }
+    const rank = (payment: T) => isSetAside(payment.metadata) ? 0 : payment.paymentMethod === GIFT_CARD_PAYMENT_METHOD ? 2 : 1;
     return [...capturedPayments]
-        .sort((left, right) =>
-            Number(left.paymentMethod === GIFT_CARD_PAYMENT_METHOD) - Number(right.paymentMethod === GIFT_CARD_PAYMENT_METHOD))
+        .sort((left, right) => rank(left) - rank(right))
         .map((payment) => {
             const heldMinor = Math.max(0, payment.amountMinor - (refundedBySource.get(payment.id) ?? 0) - (withdrawnBySource.get(payment.id) ?? 0));
             const disputed = disputedSources.has(payment.id);
             return {
                 payment,
                 settlement: sourceSettlement(payment),
+                refundedMinor: refundedBySource.get(payment.id) ?? 0,
                 refundableMinor: disputed ? 0 : heldMinor,
                 disputed: disputed && heldMinor > 0,
             };
@@ -690,6 +715,8 @@ export interface RefundSource {
     refundableMinor: number;
     /** A late payment whose automatic refund failed: staff may return it by hand instead (`returnLatePaymentByHand`). */
     returnableByHand?: true;
+    /** Money that came late and is no part of what the order was paid (`late-mark.ts`): it can go back whatever the order owes. */
+    setAside?: true;
 }
 
 /**
@@ -700,10 +727,12 @@ export interface RefundSource {
  * whole payment ledger, in any order: it is read newest first, id breaking a
  * same-second tie, as `processRefund()` reads it; `disputes` are its
  * disputes (`orderDisputeLedgerRead`): a disputed payment is no source.
+ * `onItsWay` is `lateMoneyOnItsWay` of the same payments.
  */
 export function listRefundSources(
     ledgerRows: ReadonlyArray<RefundLedgerRow & Pick<OrderPayment, "createdAt">>,
     disputes: readonly OrderDisputeLedgerRow[],
+    onItsWay: ReadonlySet<string>,
 ): RefundSource[] {
     const newestFirst = [...ledgerRows].sort((left, right) =>
         right.createdAt.getTime() - left.createdAt.getTime() || (left.id < right.id ? 1 : left.id > right.id ? -1 : 0));
@@ -716,7 +745,8 @@ export function listRefundSources(
             paymentMethod: payment.paymentMethod,
             settlement,
             refundableMinor,
-            ...(latePaymentOf(payment.metadata)?.refund === "retry" ? { returnableByHand: true as const } : {}),
+            ...(mayReturnByHand(payment, onItsWay) ? { returnableByHand: true as const } : {}),
+            ...(isSetAside(payment.metadata) ? { setAside: true as const } : {}),
         }));
 }
 
@@ -753,13 +783,14 @@ function buildRefundAllocations(params: {
         throw new NotFoundError("No refundable payment record found for this order");
     }
 
-    return shares.map(({ source: { payment: sourcePayment }, amountMinor }, index) => ({
+    return shares.map(({ source: { payment: sourcePayment, refundedMinor }, amountMinor }, index) => ({
         id: getRefundClaimId(params.orderId, params.claimVersion - 1, index),
         sourcePayment,
         amountMinor,
         idempotencyKey: buildRefundIdempotencyKey(params.orderId, sourcePayment.id, params.claimVersion),
         refundReference: buildRefundReference(params.orderId, sourcePayment.id, params.claimVersion, index),
         index,
+        refundedBeforeMinor: refundedMinor,
     }));
 }
 
@@ -793,6 +824,7 @@ async function buildRefundRequestHash(params: {
         settlement: params.request.settlement === "store_credit" ? "store_credit" : undefined,
         // Omitted without lines, for the same reason.
         lines: params.request.lines?.length ? normalizeRefundLines(params.request.lines) : undefined,
+        goodwill: params.request.goodwill === true ? true : undefined,
         currency: params.currency,
         allocations: params.allocations.map((allocation) => ({
             sourcePaymentId: allocation.sourcePayment.id,
@@ -943,8 +975,11 @@ export async function finalizeAcceptedRefundAttemptIds(
                 deferred: order.paymentTermsDays !== null,
                 ledger: paymentLedgerTotals(paymentRows, disputeRows),
             });
-            const nextOrderStatus = getOrderStatusAfterRefund(order.status, paymentState.isFullRefund, Boolean(order.nothingHandedOver));
-            const shouldReleaseInventory = paymentState.isFullRefund
+            // Only money set aside goes back: the order's own, its status and its stock stay as they are.
+            const orderMoneyMoves = orderAttempts.some((attempt) => !read.setAside.has(attempt.refundPaymentId));
+            const isFullRefund = orderMoneyMoves && paymentState.isFullRefund;
+            const nextOrderStatus = getOrderStatusAfterRefund(order.status, isFullRefund, Boolean(order.nothingHandedOver));
+            const shouldReleaseInventory = isFullRefund
                 && Boolean(order.nothingHandedOver)
                 && (nextOrderStatus === OrderStatus.CANCELLED || order.status === OrderStatus.CANCELLED);
 
@@ -954,7 +989,8 @@ export async function finalizeAcceptedRefundAttemptIds(
                 ? await buildRefundAnnouncement(db, {
                     orderId,
                     attempts: announced,
-                    isFullRefund: paymentState.isFullRefund,
+                    isFullRefund,
+                    cancelsOrder: nextOrderStatus === OrderStatus.CANCELLED,
                     currency,
                     actorUserId: options.actorUserId ?? null,
                 })
@@ -973,7 +1009,7 @@ export async function finalizeAcceptedRefundAttemptIds(
                 }
             }
             // Nothing more is owed to a buyer refunded in full: what did not leave goes back on sale.
-            const releasesRest = paymentState.isFullRefund && !order.nothingHandedOver;
+            const releasesRest = isFullRefund && !order.nothingHandedOver;
             // The stock moves in the settlement's batch, behind its guard on the order's version.
             let inventory: OpenOrderStock | null = null;
             if ((shouldReleaseInventory || releasesRest) && stockHeld === null) {
@@ -1013,9 +1049,11 @@ export async function finalizeAcceptedRefundAttemptIds(
                     // A refund row still pending (an internal settlement's was written refunded with its claim).
                     refundRecordMove(db, "refunded", inJsonArray(orderPayments.id, orderAttempts.map((attempt) => attempt.refundPaymentId))),
                     db.update(orders).set({
-                        paidAmountMinor: paymentState.paidAmountMinor,
-                        balanceDueMinor: paymentState.balanceDueMinor,
-                        paymentStatus: paymentState.paymentStatus,
+                        ...(orderMoneyMoves ? {
+                            paidAmountMinor: paymentState.paidAmountMinor,
+                            balanceDueMinor: paymentState.balanceDueMinor,
+                            paymentStatus: paymentState.paymentStatus,
+                        } : {}),
                         ...(nextOrderStatus ? { status: nextOrderStatus } : {}),
                         version: sql`${orders.version} + 1`,
                         updatedAt: sql`unixepoch()`,
@@ -1026,10 +1064,14 @@ export async function finalizeAcceptedRefundAttemptIds(
                         claimExpiresAt: null,
                         refundedAt: sql`coalesce(${refundAttempts.refundedAt}, unixepoch())`,
                     }),
+                    // A late payment that is all back asks staff for nothing any more.
+                    ...returnedLatePayments(paymentRows).map((payment) => db.update(orderPayments)
+                        .set({ metadata: payment.metadata, updatedAt: sql`unixepoch()` }).where(eq(orderPayments.id, payment.id))),
                     ...(announcement?.statements ?? []),
                     ...settlements.flatMap((settlement) => settlement.statements),
                     ...(inventory?.statements ?? []),
                     ...(stockHeldLine ? [stockHeldLine] : []),
+                    markReturnDebt(db, orderId),
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
                 ] as any);
             } catch (error: unknown) {
@@ -1137,7 +1179,9 @@ interface FinalizeOrderRead {
     };
     currency: OrderCurrencySnapshot;
     /** The ledger as it reads once these attempts' refund payments are refunded. */
-    paymentRows: Array<Pick<OrderPayment, "paymentType" | "status" | "amountMinor">>;
+    paymentRows: PaymentLedgerRow[];
+    /** The rows of money set aside, and of its refunds: no part of the order's money. */
+    setAside: ReadonlySet<string>;
     /** The order's disputes: money a bank withdrew is not the store's to keep. */
     disputeRows: DisputeLedgerRow[];
     /** The ledger's totals as read, before them. */
@@ -1174,6 +1218,7 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
             status: orderPayments.status,
             amountMinor: orderPayments.amountMinor,
             currency: orderPayments.currency,
+            metadata: orderPayments.metadata,
         })
             .from(orderPayments)
             .where(eq(orderPayments.orderId, orderId)),
@@ -1188,11 +1233,8 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
         currency,
         readTotals: paymentLedgerTotals(ledgerRows, disputeRows),
         disputeRows,
-        paymentRows: ledgerRows.map((payment) => ({
-            paymentType: payment.paymentType,
-            status: refunding.has(payment.id) ? PaymentRecordStatus.REFUNDED : payment.status,
-            amountMinor: payment.amountMinor,
-        })),
+        setAside: setAsideRowIds(ledgerRows),
+        paymentRows: ledgerRows.map((payment) => refunding.has(payment.id) ? { ...payment, status: PaymentRecordStatus.REFUNDED } : payment),
     };
 }
 
@@ -1205,6 +1247,15 @@ function attemptsStillAsRead(attempts: ReadonlyArray<{ id: string; status: strin
     const read = JSON.stringify(attempts.map((attempt) => ({ id: attempt.id, status: attempt.status })));
     return sql`(SELECT count(*) FROM ${refundAttempts} AS ra JOIN json_each(${read}) AS seen
         ON json_extract(seen.value, '$.id') = ra.id AND json_extract(seen.value, '$.status') = ra.status) = ${attempts.length}`;
+}
+
+/**
+ * The store-credit cards these refund attempts issued. The source stands in
+ * the statement itself: PostgreSQL uses a partial index only for a condition
+ * it can read there, and scans every card for one whose value is bound.
+ */
+function creditCardsOf(attemptIds: readonly string[]): SQL {
+    return sql`${giftCards.source} = 'refund' AND ${inJsonArray(giftCards.sourceRefundAttemptId, attemptIds)}`;
 }
 
 /** Batch-guard marker: the order moved since finalization read it. */
@@ -1221,6 +1272,8 @@ async function buildRefundAnnouncement(
         orderId: string;
         attempts: ReadonlyArray<{ id: string; amountMinor: number; providerRefundId: string | null; gateway: string; reason: string | null; metadata: string | null }>;
         isFullRefund: boolean;
+        /** The refund closed an order nothing had left yet. */
+        cancelsOrder: boolean;
         currency: OrderCurrencySnapshot;
         actorUserId: string | null;
     },
@@ -1235,7 +1288,7 @@ async function buildRefundAnnouncement(
         .map((attempt) => attempt.id);
     const storeCredit = storeCreditAttemptIds.length > 0
         ? await db.select({ id: giftCards.id, last4: giftCards.codeLast4 }).from(giftCards)
-            .where(and(eq(giftCards.source, "refund"), inJsonArray(giftCards.sourceRefundAttemptId, storeCreditAttemptIds)))
+            .where(creditCardsOf(storeCreditAttemptIds))
             .get()
         : undefined;
     const notificationType: RefundCompletionNotificationType = input.isFullRefund ? "order_refunded" : "order_partially_refunded";
@@ -1260,6 +1313,7 @@ async function buildRefundAnnouncement(
     const eventData = orderEventData({
         amount,
         full: input.isFullRefund,
+        ...(input.cancelsOrder ? { cancelled: true } : {}),
         ...(storeCredit ? { settlement: "store_credit", giftCardId: storeCredit.id, giftCardLast4: storeCredit.last4 } : {}),
     });
     // A staff account only; an agent, app or the sweep records no name.
@@ -1420,7 +1474,7 @@ function buildRefundAttemptInsert(params: {
 function getRefundAttemptKeyForRequest(request: RefundRequest, allocation: RefundAllocation): string {
     const requestKey = request.requestKey?.trim();
     return requestKey
-        ? `${refundRequestAttemptKeyPrefix(request.orderId, requestKey)}${allocation.index}`
+        ? `${refundRequestAttemptKeyPrefix(request.orderId, requestKey)}${allocation.requestGeneration ? `${allocation.requestGeneration}.` : ""}${allocation.index}`
         : getRefundAttemptKey(allocation);
 }
 
@@ -1459,6 +1513,8 @@ async function markRefundAttemptProcessing(
         attempts: sql`${refundAttempts.attempts} + 1`,
         claimExpiresAt: sql`unixepoch() + ${REFUND_ATTEMPT_LEASE_SECONDS}`,
         lastError: null,
+        // Paid back by hand, as staff confirmed: whoever finishes this never asks a provider about it.
+        ...(allocationSettlementMode(allocation) === "manual_external" ? { providerStatus: acceptedProviderStatus(allocation) } : {}),
     }).returning({ id: refundAttempts.id });
     if (started.length === 0) throw new RefundAttemptClaimLostError();
 }
@@ -1864,16 +1920,21 @@ async function prepareStoreCredit(
 /**
  * What a refund of `refundMinor` (the order's currency) gives back to the
  * card a gift-card tender debited, in the card's own currency (MARKETS-DESIGN
- * step 6): the same share of the debit (the tender's settlement), rounded
- * down, so all refunds together never credit more than was debited. A card
- * in the order's currency gets the refund as it is.
+ * step 6): the same share of the debit (the tender's settlement). Each refund
+ * credits what all refunds so far are worth less what the earlier ones were
+ * (rounded down), so parts never credit more than was debited, and a tender
+ * refunded in any number of parts gives back all of it. A card in the order's
+ * currency gets the refund as it is.
  */
 export function giftCardRefundCreditMinor(
     tender: Pick<CapturedPayment, "amountMinor" | "currency" | "settlementCurrency" | "settlementAmountMinor">,
     refundMinor: number,
+    /** What earlier refunds gave back of this tender (the order's currency). */
+    refundedBeforeMinor: number,
 ): number {
     if (!tender.settlementCurrency || tender.settlementCurrency === tender.currency || tender.amountMinor <= 0) return refundMinor;
-    const credit = Number((BigInt(refundMinor) * BigInt(tender.settlementAmountMinor)) / BigInt(tender.amountMinor));
+    const worth = (minor: number) => Number((BigInt(minor) * BigInt(tender.settlementAmountMinor)) / BigInt(tender.amountMinor));
+    const credit = worth(refundedBeforeMinor + refundMinor) - worth(refundedBeforeMinor);
     if (credit <= 0) {
         throw new ValidationError("This refund is too small to credit back to the gift card in its currency. Refund more, or issue store credit.");
     }
@@ -1920,7 +1981,7 @@ async function assignAllocationSettlements(
 export async function previewGiftCardRefundLimitMinor(
     db: Database,
     orderId: string,
-    payments: ReadonlyArray<Pick<OrderPayment, "paymentType" | "status" | "amountMinor">>,
+    payments: readonly PaymentLedgerRow[],
     disputes: readonly OrderDisputeLedgerRow[],
 ): Promise<number | null> {
     const order = await db.select({
@@ -1929,6 +1990,7 @@ export async function previewGiftCardRefundLimitMinor(
         paymentTermsDays: orders.paymentTermsDays,
         paidAmountMinor: orders.paidAmountMinor,
         disputedMinor: orders.disputedMinor,
+        setAsideMinor: setAsideHeldSql(orderId),
         buysGiftCards: orderHasPurchasedGiftCardsSql(orderId),
     }).from(orders).where(eq(orders.id, orderId)).get();
     // What a refund could give back: what the store still holds.
@@ -1945,7 +2007,8 @@ export async function previewGiftCardRefundLimitMinor(
         // A refund of everything held, as processRefund reads it.
         closesOrder: !giftCardHandoverPending(order, !(order.paymentTermsDays !== null && order.paymentStatus === PaymentStatus.PARTIAL)),
     });
-    return plan.shortfallMinor > 0 ? Math.max(0, held - plan.shortfallMinor) : null;
+    // Money set aside bought no card: all of it can go back.
+    return plan.shortfallMinor > 0 ? Math.max(0, held - plan.shortfallMinor) + Math.max(0, order.setAsideMinor) : null;
 }
 
 /**
@@ -1983,6 +2046,8 @@ export async function prepareRefund(
             customerEmail: orders.customerEmail,
             customerPhone: orders.customerPhone,
             accountOwnerCustomerId: orders.accountOwnerCustomerId,
+            // Money that came late and is no part of what the order was paid: it can go back whatever the order owes.
+            setAsideMinor: setAsideHeldSql(params.orderId),
             // The order id is bound as a value: an outer column would bind to the line's own id here.
             buysGiftCards: sql<number>`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${params.orderId} AND ${orderItems.fulfillmentType} = 'gift_card')`,
         })
@@ -1999,11 +2064,12 @@ export async function prepareRefund(
     }
     const currency = resolveOrderCurrencySnapshot(order);
     const refundLines = normalizeRefundLines(params.lines);
-    const requestKey = params.requestKey?.trim();
-    if (requestKey) {
-        const replay = await findRefundRequestReplay(db, { ...params, requestKey }, order, currency);
-        if (replay) return { kind: "replay" as const, result: replay };
+    if (params.goodwill && refundLines.length > 0) {
+        throw new ValidationError("A goodwill refund is for no item: name the order lines it is for, or mark it as goodwill, not both.");
     }
+    const requestKey = params.requestKey?.trim();
+    const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : { generation: 0 };
+    if ("replay" in earlier) return { kind: "replay" as const, result: earlier.replay };
     if (order.discountAmountMinor > 0) {
         await readPromotionRefundSnapshot(db, {
             orderId: order.id,
@@ -2046,7 +2112,9 @@ export async function prepareRefund(
         assertOrderPaymentCurrency(payment.currency, currency, "Order payment ledger");
     }
 
-    if (order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED) {
+    // A refund that names units gives back what was paid for them: the order's own money, never what came late.
+    const setAsideMinor = refundLines.length > 0 ? 0 : Math.max(0, order.setAsideMinor);
+    if (setAsideMinor === 0 && (order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED)) {
         throw new ValidationError(
             order.paymentMethod === "cod"
                 ? "Order has no payments to refund: its cash on delivery is not recorded as collected yet."
@@ -2056,6 +2124,7 @@ export async function prepareRefund(
     }
 
     if (
+        setAsideMinor === 0 &&
         order.paymentStatus === PaymentStatus.REFUNDED &&
         order.status === OrderStatus.CANCELLED &&
         order.inventoryAction !== "deducted"
@@ -2064,14 +2133,15 @@ export async function prepareRefund(
         return { kind: "restock" as const, gateway: params.gateway ?? order.paymentMethod };
     }
 
-    if (order.paymentStatus === PaymentStatus.REFUNDED) {
+    if (setAsideMinor === 0 && order.paymentStatus === PaymentStatus.REFUNDED) {
         throw new ConflictError("Order is already fully refunded");
     }
 
     // Determine and validate refund amount before any gateway calls. What
     // can go back is what the store still holds: paid, less what banks
-    // withdrew in disputes.
-    const paidAmount = heldMinor(order);
+    // withdrew in disputes, and money set aside.
+    const ownHeldMinor = heldMinor(order);
+    const paidAmount = ownHeldMinor + setAsideMinor;
     if (paidAmount <= 0 && order.disputedMinor > 0) {
         throw new ValidationError(
             "The bank took this order's payment back in a dispute, so there is nothing left to refund. Cancel the order if it should not be fulfilled: no refund is owed.",
@@ -2082,7 +2152,7 @@ export async function prepareRefund(
         throw new ValidationError("Refund amount must be a whole number of minor units greater than zero");
     }
     // Any whole amount up to what was paid: a late payment, a line's exact total or tax goes back as it
-    // was paid. The price increment binds only what a person types (assertTypedRefundAmount, at the route).
+    // was paid. The price increment binds only what a person types.
     const refundAmount = params.amountMinor ?? paidAmount;
 
     if (refundAmount <= 0) {
@@ -2098,10 +2168,28 @@ export async function prepareRefund(
             { maxRefundMinor: paidAmount, ...(order.disputedMinor > 0 ? { reason: PAYMENT_LOST_TO_DISPUTE_REASON } : {}) },
         );
     }
+    if (params.typedAmount && refundLines.length === 0) {
+        const debt = await db.select({ owedMinor: returnOwedMinorSql() }).from(orders).where(eq(orders.id, params.orderId)).get();
+        if (debt?.owedMinor !== refundAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
+    }
     await assertRefundableLines(db, params.orderId, refundLines);
 
+    const capturedPayments = paymentLedgerRows
+        .filter(isCapturedPaymentRow)
+        .map((payment) => ({
+            ...payment,
+            paymentMethod: normalizePaymentGateway(payment.paymentMethod),
+        }))
+        .filter((payment) => !params.gateway || payment.paymentMethod === params.gateway)
+        .filter((payment) => !params.sourcePaymentId || payment.id === params.sourcePaymentId)
+        .filter((payment) => refundLines.length === 0 || !isSetAside(payment.metadata));
+    const priorRefundRows = paymentLedgerRows.filter(isRefundedPaymentRow);
+    // Money set aside goes back first (`orderedRefundSources`); the rest is the order's own.
+    const ownRefundMinor = Math.max(0, refundAmount - orderedRefundSources(capturedPayments, priorRefundRows, disputes)
+        .filter((source) => isSetAside(source.payment.metadata))
+        .reduce((sum, source) => sum + source.refundableMinor, 0));
     // A partly paid invoice still owes the rest after its payments go back.
-    const isFullRefund = refundAmount >= paidAmount
+    const isFullRefund = ownRefundMinor > 0 && ownRefundMinor >= ownHeldMinor
         && !(order.paymentTermsDays !== null && order.paymentStatus === PaymentStatus.PARTIAL);
 
     // Gift cards the order bought: the refund takes back their unspent value,
@@ -2112,7 +2200,7 @@ export async function prepareRefund(
         // What the store still received: a bank's dispute withdrawal is not its money.
         receivedMinor: ledgerTotals.receivedMinor - ledgerTotals.withdrawnMinor,
         refundedBeforeMinor: ledgerTotals.returnedMinor,
-        refundMinor: refundAmount,
+        refundMinor: ownRefundMinor,
         // Units not issued yet count only while the handover will still issue them.
         closesOrder: !giftCardHandoverPending(order, isFullRefund),
     });
@@ -2136,26 +2224,9 @@ export async function prepareRefund(
         );
     }
 
-    const capturedPayments = paymentLedgerRows
-        .filter((payment) =>
-            payment.paymentType !== "refund" &&
-            payment.status === PaymentRecordStatus.SUCCEEDED
-        )
-        .map((payment) => ({
-            ...payment,
-            paymentMethod: normalizePaymentGateway(payment.paymentMethod),
-        }))
-        .filter((payment) => !params.gateway || payment.paymentMethod === params.gateway)
-        .filter((payment) => !params.sourcePaymentId || payment.id === params.sourcePaymentId);
-
     if (capturedPayments.length === 0) {
         throw new NotFoundError("No payment record found for this order");
     }
-
-    const priorRefundRows = paymentLedgerRows.filter((payment) =>
-        payment.paymentType === "refund" &&
-        payment.status === PaymentRecordStatus.REFUNDED
-    );
 
     const claimVersion = order.version + 1;
     const refundGroupId = getRefundClaimBaseId(params.orderId, order.version);
@@ -2194,9 +2265,8 @@ export async function prepareRefund(
         : null;
     await assignAllocationSettlements(db, allocations, storeCredit?.giftCardId ?? null);
     // Staff decided to return a late payment by hand that the provider could still refund once it heals.
-    const returnedByHand = params.returnLatePaymentByHand === true
-        ? allocations.filter((allocation) => latePaymentOf(allocation.sourcePayment.metadata)?.refund === "retry")
-        : [];
+    const onItsWay = params.returnLatePaymentByHand === true ? await lateMoneyOnItsWay(db, params.orderId, capturedPayments) : null;
+    const returnedByHand = onItsWay ? allocations.filter((allocation) => mayReturnByHand(allocation.sourcePayment, onItsWay)) : [];
     if (params.returnLatePaymentByHand === true && returnedByHand.length === 0) {
         throw new ValidationError("Only a late payment its provider could not refund can be returned by hand instead.");
     }
@@ -2208,6 +2278,7 @@ export async function prepareRefund(
         refund: "by_hand",
         data: { amount: fromMinor(allocation.amountMinor, currency.decimalPlaces), decidedBy: params.actorUserId ?? null },
     })))).map((decision) => decision.statement);
+    for (const allocation of allocations) allocation.requestGeneration = earlier.generation;
     const hasManualCodAllocation = allocations.some(
         (allocation) => allocationSettlementMode(allocation) === "manual_external",
     );
@@ -2271,7 +2342,7 @@ export async function processRefund(
     const claimCondition = and(
         eq(orders.id, params.orderId),
         eq(orders.version, order.version),
-        sql`${orders.paidAmountMinor} - ${orders.disputedMinor} >= ${refundAmount}`,
+        sql`${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(params.orderId)} >= ${refundAmount}`,
         noActiveRefundAttemptForOrderIdCondition(params.orderId),
         // A dispute opened on a payment it draws on since the read: answer the dispute instead.
         sql`NOT EXISTS (SELECT 1 FROM ${paymentDisputes}
@@ -2305,6 +2376,8 @@ export async function processRefund(
                 currency: currency.code,
                 amountMinor: refundAmount,
                 settlement,
+                // The return of a payment that came late: it paid for nothing on the order.
+                goodwill: params.goodwill === true || params.sourcePaymentId !== undefined,
                 createdAt: sql`unixepoch()`,
                 updatedAt: sql`unixepoch()`,
             }),
@@ -2358,7 +2431,7 @@ export async function processRefund(
                     ...(mode === "gift_card" ? [buildGiftCardRefundStatement(db, {
                         giftCardId: allocation.giftCardId!,
                         // The card's own currency: its share of the tender's debit.
-                        amountMinor: giftCardRefundCreditMinor(allocation.sourcePayment, allocation.amountMinor),
+                        amountMinor: giftCardRefundCreditMinor(allocation.sourcePayment, allocation.amountMinor, allocation.refundedBeforeMinor),
                         orderId: params.orderId,
                         orderPaymentId: allocation.id,
                         refundAttemptId: getRefundAttemptId(allocation),
@@ -2393,18 +2466,14 @@ export async function processRefund(
         }
         if (isBatchGuardError(error, REFUND_CLAIM_CONFLICT)) {
             // Lost the claim: another refund, payment or edit got there first.
-            const replay = requestKey
-                ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency)
-                : null;
-            if (replay) return replay;
+            const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : null;
+            if (earlier && "replay" in earlier) return earlier.replay;
             throw new ConflictError("Refund failed due to a concurrent modification. Please retry.");
         }
         if (isDatabaseError(error, CONSTRAINT_KINDS)) {
             // The same request key raced in from a second click.
-            const replay = requestKey
-                ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency)
-                : null;
-            if (replay) return replay;
+            const earlier = requestKey ? await findRefundRequestReplay(db, { ...params, requestKey }, order, currency) : null;
+            if (earlier && "replay" in earlier) return earlier.replay;
             throw new ConflictError(REFUND_IN_PROGRESS_MESSAGE);
         }
         throw error;
@@ -2447,30 +2516,42 @@ export async function processRefund(
                 encryptionKey,
                 providers,
             );
-            if (answer && answer.outcome !== "accepted") {
-                const taken = { refundId: answer.refundId, providerStatus: answer.providerStatus ?? answer.outcome ?? "processing" };
-                // Its reference is kept at once: a run that takes it over (its lease ran out) probes this refund.
-                await db.update(refundAttempts).set({
-                    providerRefundId: taken.refundId ?? null,
-                    providerStatus: taken.providerStatus,
-                    updatedAt: sql`unixepoch()`,
-                }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"]));
-                inFlight.set(allocation.id, taken);
-                continue;
-            }
-
+            // The provider has it (or staff paid it back): no error from here on may end it as failed.
+            // Until its record is written it is in flight, and reconciliation finishes what this run cannot.
             const refundId = answer?.refundId;
-            const completedAllocation = { ...allocation, refundId };
-            await markRefundAllocationAccepted(db, completedAllocation, refundGroupId, buildRefundMetadata({
-                request: params,
-                allocation,
-                groupId: refundGroupId,
-                claimVersion,
-                allocationCount: allocations.length,
-                status: "refunded",
-                refundId,
-            }));
-            completedAllocations.push(completedAllocation);
+            const accepted = !answer || answer.outcome === "accepted";
+            const taken = { refundId, providerStatus: accepted ? acceptedProviderStatus(allocation) : answer.providerStatus ?? answer.outcome ?? "processing" };
+            inFlight.set(allocation.id, taken);
+            try {
+                if (!accepted) {
+                    // Its reference is kept at once: a run that takes it over (its lease ran out) probes this refund.
+                    await db.update(refundAttempts).set({
+                        providerRefundId: taken.refundId ?? null,
+                        providerStatus: taken.providerStatus,
+                        updatedAt: sql`unixepoch()`,
+                    }).where(heldByRequest(getRefundAttemptId(allocation), refundGroupId, ["processing"]));
+                    continue;
+                }
+                const completedAllocation = { ...allocation, refundId };
+                await markRefundAllocationAccepted(db, completedAllocation, refundGroupId, buildRefundMetadata({
+                    request: params,
+                    allocation,
+                    groupId: refundGroupId,
+                    claimVersion,
+                    allocationCount: allocations.length,
+                    status: "refunded",
+                    refundId,
+                }));
+                inFlight.delete(allocation.id);
+                completedAllocations.push(completedAllocation);
+            } catch (error: unknown) {
+                if (error instanceof RefundAttemptClaimLostError) {
+                    // Reconciliation took it over, and it is settling it.
+                    inFlight.delete(allocation.id);
+                    throw error;
+                }
+                throw new ProviderRefundOutcomeUnknownError(error);
+            }
         }
     } catch (error: unknown) {
         caught = error;

@@ -13,7 +13,7 @@ import {
 } from "@scalius/database/schema";
 import { and, isNull, eq, sql } from "drizzle-orm";
 import { buildOrderEventInsert, buildPlacedOrderEventInsert, orderEventIdForRequest } from "../timeline";
-import { guestRecordForContact } from "../../customers";
+import { guestRecordForContact, historyActor } from "../../customers";
 import { generateOrderId } from "@scalius/shared/order-utils";
 import { normalizeOrderChannelSource } from "@scalius/shared/order-channel-source";
 import { nanoid } from "nanoid";
@@ -116,7 +116,7 @@ export async function createOrder(
  * account_owner_customer_id), so the order shows in the buyer's account. The
  * phone's guest record is never an account.
  */
-async function resolveManualOrderCustomer(db: Database, data: CreateOrderInput): Promise<OrderCustomer> {
+async function resolveManualOrderCustomer(db: Database, data: CreateOrderInput, actor: string): Promise<OrderCustomer> {
     const existing = await db
         .select({ id: customers.id, accountClaimedAt: customers.accountClaimedAt })
         .from(customers)
@@ -127,7 +127,7 @@ async function resolveManualOrderCustomer(db: Database, data: CreateOrderInput):
     if (data.customerId && !existing) {
         throw new ValidationError("That customer doesn't exist or is in the trash.");
     }
-    if (!existing) return { id: "cust_" + nanoid(), accountOwnerCustomerId: null, createdBy: "staff" };
+    if (!existing) return { id: "cust_" + nanoid(), accountOwnerCustomerId: null, createdBy: { actor: historyActor(actor), actorId: actor } };
     return {
         id: existing.id,
         accountOwnerCustomerId: data.customerId && existing.accountClaimedAt ? existing.id : null,
@@ -391,6 +391,7 @@ export async function createManualOrder(
             shippingMethodDescription: method?.description ?? null,
             shippingMethodBaseAmountMinor: method?.feeMinor ?? null,
             shippingFeeWaived: null,
+            ...(method?.rateSource && method.rateService ? { shippingRate: JSON.stringify({ courier: method.rateSource, service: method.rateService }) } : {}),
             requiresShipping,
             shippingMethodKind: deliveryMethodKind,
             pickupAddress: deliveryMethodKind === "pickup" ? shippingMethod?.pickupAddress ?? null : null,
@@ -469,7 +470,7 @@ export async function createManualOrder(
             abandonedCheckoutId: data.abandonedCheckoutId ?? null,
         }, {
             async prepare() {
-                const customer = await resolveManualOrderCustomer(db, data);
+                const customer = await resolveManualOrderCustomer(db, data, actor);
                 return {
                     customer,
                     before: [buildAdminOrderCreateAttemptGuard(db, attempt)],

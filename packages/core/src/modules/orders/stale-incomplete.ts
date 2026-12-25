@@ -16,11 +16,13 @@ import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveShipmentClaimCon
 import {
     deriveOrderPaymentState,
     isOnlinePaymentMethod,
+    lateMoneyToReturnSql,
     onlinePaymentMethodCondition,
     openProviderSessionCondition,
     PAYMENT_HOLD_MAX_SECONDS,
     paymentHoldLiveCondition,
     requestSessionCancelStatement,
+    setAsideRowSql,
 } from "../payments";
 import {
     GIFT_CARD_PAYMENT_METHOD,
@@ -58,6 +60,7 @@ const noActivePaymentClaimCondition = sql`NOT EXISTS (
     WHERE ${orderPayments.orderId} = ${orders.id}
       AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])}
       AND ${orderPayments.paymentMethod} <> ${GIFT_CARD_PAYMENT_METHOD}
+      AND NOT ${setAsideRowSql()}
 )`;
 
 /**
@@ -127,7 +130,9 @@ async function claimStillHolds(db: Database, claimable: SQL): Promise<boolean> {
  * money and have no active gateway claim: unpaid/failed ones, and ones whose
  * only payment is a gift-card tender (the gateway never took the rest). The
  * archive batch gives those gift cards back exactly once (G4). Orders with
- * gateway money are left alone for payment recovery/reconciliation flows.
+ * gateway money are left alone for payment recovery/reconciliation flows;
+ * one that holds only money that came late and staff must return is
+ * cancelled, and stays in view until it went back.
  *
  * The hold counts from the buyer's last payment attempt, not from the order
  * (`paymentHoldLiveCondition`): `cutoffTimestamp` is the hold's length before
@@ -292,7 +297,8 @@ export async function archiveStaleIncompleteOrders(
                     ...(inventory?.statements ?? []),
                     db.update(orders)
                         .set({
-                            deletedAt: sql`unixepoch()`,
+                            // Money that came late and staff must return (its automatic refund failed) keeps the order in view.
+                            deletedAt: sql`CASE WHEN ${lateMoneyToReturnSql(sweptOrderId)} THEN NULL ELSE unixepoch() END`,
                             inventoryAction: "restored",
                             ...(released
                                 ? {
@@ -316,7 +322,6 @@ export async function archiveStaleIncompleteOrders(
                                 WHERE ${orders.id} = ${order.id}
                                   AND ${orders.version} = ${finalizedVersion}
                                   AND ${orders.status} = ${OrderStatus.CANCELLED}
-                                  AND ${orders.deletedAt} IS NOT NULL
                             )`, STALE_GIFT_CARD_RELEASE_CONFLICT),
                             ...release.statements,
                         ]
@@ -336,7 +341,6 @@ export async function archiveStaleIncompleteOrders(
                                   AND ${orders.version} = ${finalizedVersion}
                                   AND ${orders.paymentMethod} = ${paymentMethod}
                                   AND ${orders.paymentStatus} = ${finalPaymentStatus}
-                                  AND ${orders.deletedAt} IS NOT NULL
                             )`,
                         )),
                     ...(pastHoldCap ? [requestSessionCancelStatement(db, order.id, sql`EXISTS (

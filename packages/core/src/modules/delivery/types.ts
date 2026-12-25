@@ -1,15 +1,28 @@
-import type { CourierBookingOptionValue } from "@scalius/shared/plugins/providers";
+import type { CourierBookingOptionValue, CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 
 export const PROVIDER_OUTCOME_UNKNOWN = "provider_outcome_unknown";
 /** A held shipment's raw status when a courier reported another state over a settled one (courier-report.ts). */
 export const COURIER_REPORT_HELD = "courier_report_on_settled";
 
-// Common interfaces
+/** A shipment's columns once its courier booked it. */
+export interface BookedParcel {
+  status: CourierShipmentStatus;
+  rawStatus: string;
+  metadata: string | null;
+  externalId?: string;
+  trackingId?: string;
+  trackingUrl?: string;
+  courierChargeMinor?: number;
+  labelUrl?: string;
+}
+
 export interface ShipmentResult {
   success: boolean;
   message: string;
   shipmentId?: string;
   reconciliationRequired?: boolean;
+  /** The parcel as the courier booked it, for `commitCourierBooking`: nothing of it is written yet. */
+  booking?: BookedParcel;
   data?: {
     externalId?: string;
     trackingId?: string;
@@ -23,10 +36,10 @@ export type MerchantOrderShipmentLookup =
     confirmed: true;
     /** The courier that confirmed the booking, merchant-facing. */
     courier: string;
-    /** The booking id, when the courier's lookup returns it. */
-    externalId: string | null;
     status: string;
     rawStatus: string;
+    /** What the courier told of the booking: as much of `createShipment`'s answer as it repeats. */
+    booking: Pick<BookedParcel, "externalId" | "trackingId" | "trackingUrl" | "courierChargeMinor" | "labelUrl">;
   }
   | {
     confirmed: false;

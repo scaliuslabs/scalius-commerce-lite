@@ -7,6 +7,7 @@ export * from "./shipping-address";
 export * from "./billing-address";
 export * from "./payment-terms-columns";
 export * from "./admin/list";
+export { presentRecentOrders, readHomeOrders, recentOrdersQuery } from "./admin/home";
 export * from "./admin/detail";
 export * from "./admin/refund-kept";
 export * from "./admin/quote";
@@ -15,12 +16,11 @@ export * from "./admin/point-of-sale";
 export * from "./commit-order";
 export * from "./admin/amend";
 export * from "./admin/edit";
+export { DELIVERY_CHARGE_LOCKS, type DeliveryChargeChange, type DeliveryChargeLock } from "./admin/delivery-charge";
 export * from "./admin/readiness";
 export * from "./admin/fulfillment-location";
 export * from "./admin/archive";
-export * from "./admin/recovery-link";
 export * from "./status/lifecycle";
-export * from "./receipts";
 export * from "./account-orders";
 export * from "./account-claims";
 export * from "./payment-recovery";
@@ -41,4 +41,23 @@ export * from "./fulfilment-reads";
 export * from "./holds";
 export * from "./line-types";
 // The buyer's rows of an order (a kit's split item is one), for buyer reads outside this domain.
-export { buyerLineUnitPrice, foldBuyerOrderLines } from "../order-kernel";
+export {
+  buyerLineUnitPrice,
+  foldBuyerOrderLines,
+  ORDER_RECEIPT_TOKEN_TTL_SECONDS,
+  type OrderReceiptValidationResult,
+  isOrderReceiptToken,
+  createOrderReceiptToken,
+  hashOrderReceiptToken,
+  recordOrderReceipt,
+  validateOrderReceiptProof,
+  PAY_LINK_SOURCE,
+  PAY_LINK_TTL_SECONDS,
+  type PayLinkState,
+  isPayLinkToken,
+  issuePayLink,
+  readPayLink,
+  payLinksOf,
+  allowPayLinks,
+  turnOffPayLinks,
+} from "../order-kernel";

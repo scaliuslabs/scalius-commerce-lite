@@ -18,7 +18,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { SaveBarProvider, useSaveBar } from "~/components/admin/shared/SaveBar";
+import { SaveBarProvider, useSaveBar, problemsAt } from "~/components/admin/shared/SaveBar";
 import { apiData } from "~/lib/api";
 import {
   navigationMenuQueryOptions,
@@ -81,8 +81,9 @@ function MenuEditor({ menuId }: { menuId: string }) {
     fields: { name: "menu-name" },
     dirty: nameChanged || unpublished,
     saving: saving || discarding,
-    invalid: !name.trim() || renamed.moved,
-    problems: renamed.moved ? [{ message: t("menuRenamedElsewhere", { name: menu.name }), target: "menu-name" }] : undefined,
+    problems: problemsAt({
+      "menu-name": !name.trim() ? t("menuNameRequired") : renamed.moved && t("menuRenamedElsewhere", { name: menu.name }),
+    }),
     save: async () => {
       setSaving(true);
       setDiscardError(undefined);
@@ -137,6 +138,26 @@ function MenuEditor({ menuId }: { menuId: string }) {
     },
   });
 
+  /**
+   * An item the merchant confirmed (its dialog's Save, or its deletion) is
+   * live at once, as its message says. Only on a menu that had nothing else
+   * waiting: moves not saved yet are theirs to publish, with the save bar.
+   */
+  const itemChanged = async (revision: number, done: "itemSaved" | "itemAdded" | "itemDeleted") => {
+    let live = false;
+    if (!unpublished) {
+      try {
+        const published = await apiData(postApiV1AdminNavigationMenusByMenuIdPublish({ path: { menuId: menu.id }, body: { expectedRevision: revision } }));
+        announceSave(key, published.revision);
+        live = true;
+      } catch {
+        // Kept as a change to save: the bar offers it and says what stops it.
+      }
+    }
+    toast.success(t(done), live ? undefined : { description: t("saveMenuToShow") });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.navigation.menus() });
+  };
+
   const move = async (itemId: string, destination: MoveDestination) => {
     try {
       const moved = await apiData(postApiV1AdminNavigationMenusByMenuIdItemsByItemIdMove({
@@ -158,7 +179,7 @@ function MenuEditor({ menuId }: { menuId: string }) {
         body: { expectedRevision: menu.revision },
       }));
       announceSave(key, removed.revision);
-      toast.success(t("itemDeleted"));
+      await itemChanged(removed.revision, "itemDeleted");
       setDeletingItem(null);
     } catch (error) {
       toast.error(t("deleteFailed"), { description: actionErrorText(error) });
@@ -262,9 +283,9 @@ function MenuEditor({ menuId }: { menuId: string }) {
             menu={menu}
             target={dialog}
             onClose={() => setDialog(null)}
-            onSaved={() => {
+            onSaved={(revision) => {
               setDialog(null);
-              void queryClient.invalidateQueries({ queryKey: queryKeys.navigation.menu(menu.id) });
+              void itemChanged(revision, dialog?.itemId === "new" ? "itemAdded" : "itemSaved");
             }}
           />
         </Suspense>

@@ -65,6 +65,7 @@ import {
 } from "./market-form";
 import { FieldRow } from "~/components/ui/field";
 import { standaloneLinkClassName } from "~/components/ui/link";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 function displayName(code: string, type: "currency"): string {
   try {
@@ -91,7 +92,7 @@ export function MarketEditor({ marketId }: { marketId: string }) {
     resolveSavedValues: (result) => result,
     defaultValues: EMPTY_MARKET_FORM,
     invalidateQueryKeys: marketWriteInvalidations(),
-    isValid: (draft) => Object.keys(marketFormProblems(draft)).length === 0,
+    problems: (draft) => problemsAt(Object.fromEntries(Object.entries(marketFormProblems(draft)).map(([field, problem]) => [`market-${field}`, t(problem)]))),
     canEdit,
     errorMessage: common("saveFailed"),
     label: t("detailsTitle"),
@@ -135,7 +136,7 @@ export function MarketEditor({ marketId }: { marketId: string }) {
       }
     >
       <SettingsCard title={t("detailsTitle")}>
-        <SettingsField id="market-name" label={t("name")} help={t("nameHelp")} error={problems.name ? t(problems.name) : null}>
+        <SettingsField id="market-name" label={t("name")} help={t("nameHelp")}>
           <Input id="market-name" value={values.name} maxLength={MARKET_NAME_MAX_LENGTH} disabled={!canEdit} onChange={(event) => setValue("name", event.target.value)} />
         </SettingsField>
         {values.isBackup ? (
@@ -173,12 +174,12 @@ export function MarketEditor({ marketId }: { marketId: string }) {
         {problems.countries ? <p id="market-countries-note" role="alert" className="text-body text-destructive">{t(problems.countries)}</p> : null}
       </SettingsCard>
 
-      <CurrencyCard values={values} savedCurrency={saved.data.currencyCode} canEdit={canEdit} rateError={problems.rate ? t(problems.rate) : null} lockError={problems.lock ? t(problems.lock) : null} setValues={setValues} />
+      <CurrencyCard values={values} savedCurrency={saved.data.currencyCode} canEdit={canEdit} rateValid={!problems.rate} setValues={setValues} />
 
       {values.isBackup ? (
         <PriceFormatCard values={values} canEdit={canEdit} onChange={(priceIncrementMinor) => setValue("priceIncrementMinor", priceIncrementMinor)} />
       ) : (
-        <PricingCard values={values} canEdit={canEdit} backupIncrement={backupIncrement} adjustmentError={problems.adjustment ? t(problems.adjustment) : null} setValues={setValues} />
+        <PricingCard values={values} canEdit={canEdit} backupIncrement={backupIncrement} setValues={setValues} />
       )}
 
       <SettingsCard title={t("taxesTitle")}>
@@ -195,12 +196,12 @@ export function MarketEditor({ marketId }: { marketId: string }) {
 
       <SettingsAdvanced label={t("advancedTitle")} forceOpen={Boolean(problems.handle || problems.suffix)}>
         <SettingsCard title={t("handleTitle")}>
-          <SettingsField id="market-handle" label={t("handle")} help={t("handleHelp")} error={problems.handle ? t(problems.handle) : null}>
+          <SettingsField id="market-handle" label={t("handle")} help={t("handleHelp")}>
             <Input id="market-handle" value={values.handle} maxLength={MARKET_HANDLE_MAX_LENGTH} disabled={!canEdit} onChange={(event) => setValue("handle", event.target.value)} />
           </SettingsField>
         </SettingsCard>
         {values.isBackup ? null : (
-          <WebAddressCard values={values} canEdit={canEdit} suffixError={problems.suffix ? t(problems.suffix) : null} setValues={setValues} />
+          <WebAddressCard values={values} savedPath={presencePath(saved.data)} canEdit={canEdit} suffixValid={!problems.suffix} setValues={setValues} />
         )}
       </SettingsAdvanced>
 
@@ -223,12 +224,11 @@ function money(code: string, minor: number): string {
  * always sells in the shop currency. The API refuses a currency no active
  * payment method charges, with the reason.
  */
-function CurrencyCard({ values, savedCurrency, canEdit, rateError, lockError, setValues }: {
+function CurrencyCard({ values, savedCurrency, canEdit, rateValid, setValues }: {
   values: MarketForm;
   savedCurrency: string;
   canEdit: boolean;
-  rateError: string | null;
-  lockError: string | null;
+  rateValid: boolean;
   setValues: (update: (draft: MarketForm) => MarketForm) => void;
 }) {
   const t = useMessages(settingsMarketsMessages);
@@ -298,7 +298,7 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateError, lockError, se
           <ExchangeRateSource values={values} canEdit={canEdit} setValues={setValues} />
           <FieldRow>
             {values.fxRateSource === MANUAL_FX_RATE_SOURCE_ID ? (
-              <SettingsField id="market-rate" label={t("exchangeRate")} help={t("exchangeRateHelp", { currency: values.currencyCode, shop })} error={rateError}>
+              <SettingsField id="market-rate" label={t("exchangeRate")} help={t("exchangeRateHelp", { currency: values.currencyCode, shop })}>
                 <NumberTextInput
                   id="market-rate"
                   value={values.fxRate ?? ""}
@@ -308,7 +308,7 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateError, lockError, se
                 />
               </SettingsField>
             ) : null}
-            <SettingsField id="market-lock" label={t("rateLock")} help={t("rateLockHelp")} error={lockError}>
+            <SettingsField id="market-lock" label={t("rateLock")} help={t("rateLockHelp")}>
               <NumberInput
                 id="market-lock"
                 className="max-w-32"
@@ -318,7 +318,7 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateError, lockError, se
               />
             </SettingsField>
           </FieldRow>
-          {values.fxRateSource === MANUAL_FX_RATE_SOURCE_ID && values.fxRate && !rateError ? (
+          {values.fxRateSource === MANUAL_FX_RATE_SOURCE_ID && values.fxRate && rateValid ? (
             <p className="text-body">
               {t("exchangeRateLine", { shop, rate: values.fxRate, currency: values.currencyCode })}
               {values.fxRateAsOf && values.currencyCode === savedCurrency
@@ -337,10 +337,11 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateError, lockError, se
  * sitemaps and product feeds, in one of the store's languages. The language
  * is asked only when the store has more than one.
  */
-function WebAddressCard({ values, canEdit, suffixError, setValues }: {
+function WebAddressCard({ values, savedPath, canEdit, suffixValid, setValues }: {
   values: MarketForm;
+  savedPath: string | null;
   canEdit: boolean;
-  suffixError: string | null;
+  suffixValid: boolean;
   setValues: (update: (draft: MarketForm) => MarketForm) => void;
 }) {
   const t = useMessages(settingsMarketsMessages);
@@ -373,7 +374,7 @@ function WebAddressCard({ values, canEdit, suffixError, setValues }: {
               />
             </SettingsField>
           ) : null}
-          <SettingsField id="market-suffix" label={t("suffix")} help={t("suffixHelp")} error={suffixError}>
+          <SettingsField id="market-suffix" label={t("suffix")} help={t("suffixHelp")}>
             <Input
               id="market-suffix"
               value={values.suffix}
@@ -388,7 +389,8 @@ function WebAddressCard({ values, canEdit, suffixError, setValues }: {
               }}
             />
           </SettingsField>
-          {path && !suffixError ? <p className="text-body">{t("address")}: <code>{path}</code></p> : null}
+          {path && suffixValid ? <p className="text-body">{t("address")}: <code>{path}</code></p> : null}
+          {path && suffixValid && savedPath && savedPath !== path ? <p className="text-body text-muted-foreground">{t("oldAddressNote", { path: savedPath })}</p> : null}
         </>
       ) : null}
     </SettingsCard>
@@ -436,12 +438,11 @@ const PREVIEW_UNITS = [499, 1_299, 2_450];
  * rounded up to a step and ending in an amount, with a live preview. Price
  * lists win over both; the card links to them.
  */
-function PricingCard({ values, canEdit, backupIncrement, adjustmentError, setValues }: {
+function PricingCard({ values, canEdit, backupIncrement, setValues }: {
   values: MarketForm;
   canEdit: boolean;
   /** The backup market's increment: a market in the shop currency prices at it. */
   backupIncrement: number;
-  adjustmentError: string | null;
   setValues: (update: (draft: MarketForm) => MarketForm) => void;
 }) {
   const t = useMessages(settingsMarketsMessages);
@@ -485,7 +486,7 @@ function PricingCard({ values, canEdit, backupIncrement, adjustmentError, setVal
       {values.priceMode === "fx" || own ? (
         <>
           {own ? null : <p className="text-body text-muted-foreground">{t("sameCurrencyRate", { currency: values.currencyCode })}</p>}
-          <SettingsField id="market-adjustment" label={t("adjustment")} help={t("adjustmentHelp")} error={adjustmentError}>
+          <SettingsField id="market-adjustment" label={t("adjustment")} help={t("adjustmentHelp")}>
             <PercentInput
               id="market-adjustment"
               className="max-w-32"

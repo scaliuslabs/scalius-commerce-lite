@@ -6,6 +6,7 @@ import { parseBindingResourceSelector } from "@scalius/shared/storefront-theme/b
 // Storefront API — thin HTTP layer.
 // All query logic lives in src/modules/storefront/storefront.service.ts.
 
+import { SVG_FILE_CSP } from "@scalius/shared/http-security";
 import { STOREFRONT_COMPONENT_TARGETS, STOREFRONT_UI_SLOTS } from "@scalius/shared/plugins/storefront-protocol";
 import { BUYER_CHROME_CHECKER_HEADER } from "@scalius/shared/plugins/buyer-chrome-mark";
 import { PLUGIN_STOREFRONT_SCRIPT_PAGES } from "@scalius/shared/plugins/manifest";
@@ -119,7 +120,7 @@ const collectionConfigSchema = z.object({
   subtitle: z.string(),
 });
 const homepageProductListSchema = z.object({
-  /** `storefrontProductSourceKey(source)`: newest, on-sale, popular, collection:<id>, category:<id>, products:<id>,<id>. */
+  /** `storefrontProductSourceKey(source)`: newest, on-sale, popular (popular:nothing-sold while it holds only the newest), collection:<id>, category:<id>, products:<id>,<id>. */
   key: z.string(),
   products: z.array(storefrontProductCardSchema).max(HOME_PRODUCT_LIST_LIMIT),
   /** The category a category list reads (published categories only). */
@@ -653,7 +654,7 @@ app.openapi(extensionFileRoute, async (c) => {
       "Content-Type": file.contentType,
       "Cache-Control": "public, max-age=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
-      ...(file.contentType === "image/svg+xml" ? { "Content-Security-Policy": "sandbox" } : {}),
+      ...(file.contentType === "image/svg+xml" ? { "Content-Security-Policy": SVG_FILE_CSP } : {}),
       // The store's reading of the app's sheet for buyer pages: the checker version that allows it.
       ...(file.checker !== undefined ? { [BUYER_CHROME_CHECKER_HEADER]: String(file.checker) } : {}),
     },

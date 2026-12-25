@@ -13,8 +13,6 @@ import {
     customers,
     customerHistory,
     deliveryShipments,
-    paymentSessionAttempts,
-    orderPayments,
     codTracking,
     refundAttempts,
     paymentPlans,
@@ -35,7 +33,7 @@ import {
 } from "../../inventory";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
 import { customerAddressColumns, guestRecordForContact, insertCustomer, type ResolvedAddress } from "../../customers";
-import { nothingHandedOverCondition } from "../../order-kernel";
+import { nothingHandedOverCondition, orderWriteConflict } from "../../order-kernel";
 import { orderShippingAddressColumns, resolveOrderAddress } from "../shipping-address";
 import {
     orderBillingAddressColumns,
@@ -50,10 +48,10 @@ import type {
     ConfirmManualOrderAmendmentInput,
     PreviewManualOrderAmendmentInput,
 } from "../validation";
-import { AppError, NotFoundError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
+import { AppError, NotFoundError, OrderRevisionConflictError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
 import { buildOrderEventInsert, newOrderEventId, recordOrderEvent } from "../timeline";
 import { currentWarrantyRevisionSql } from "../commit-order";
-import { resolveOrderCurrencySnapshot } from "../../payments";
+import { paymentTakenCondition, paymentUnderwayCondition, requestSessionCancelStatement, resolveOrderCurrencySnapshot } from "../../payments";
 import { validateCustomerPhoneCountry } from "../../settings";
 import type { TaxQuote, TaxQuoteCustomer } from "../../tax/browser";
 import type { AppProviders } from "../../../integrations/provider-port";
@@ -61,8 +59,11 @@ import { orderItemTaxSnapshotColumns, orderTaxSnapshotColumns } from "../../tax"
 import { sha256Hex } from "@scalius/shared/hash";
 import { requireAttemptPrincipal, stableStringify } from "./create-attempts";
 import { type ManualOrderQuote, type PreparedManualOrderQuote, prepareManualOrderQuote } from "./quote";
+import { listDeliveryRatesForDestination } from "../../delivery";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
-import { type SQLiteBatchItem, updateCustomerStatsService } from "./shared";
+import { deliveryChargeAt, deliveryDestinationOf, deliveryTimelineData, NO_DELIVERY_METHOD, offeredMethodColumns, type DeliveryChargeChange } from "./delivery-charge";
+import { changedOrderDetails } from "./detail-fields";
+import { type SQLiteBatchItem } from "./shared";
 
 const ORDER_AMENDMENT_GUARD_MARKER = "order_amendment_conflict";
 
@@ -72,6 +73,8 @@ export interface ManualOrderAmendmentPreview extends ManualOrderQuote {
     resultingVersion: number;
     /** What is left to collect, in minor units. */
     balanceDueMinor: number;
+    /** The address belongs to another delivery method than the order's: its charge beside the one the order has. */
+    deliveryChange: DeliveryChargeChange | null;
     quoteFingerprint: string;
 }
 
@@ -127,6 +130,8 @@ function normalizeAmendmentRequest(
                 : {}),
         })),
         shippingMinor: data.shippingMinor,
+        // Only when sent, so earlier request hashes are unchanged.
+        ...(data.shippingMethodId !== undefined ? { shippingMethodId: data.shippingMethodId } : {}),
         discountMinor: data.discountMinor,
         quoteFingerprint: data.quoteFingerprint ?? null,
     };
@@ -165,9 +170,7 @@ async function requireAmendableOrder(
         .get();
     if (!order) throw new NotFoundError("Order not found");
     if (order.version !== expectedVersion) {
-        throw new ConflictError(
-            "This order changed after you opened it. Reload and review the latest values.",
-        );
+        throw new OrderRevisionConflictError();
     }
     const readiness = await getOrderEditReadiness(db, orderId);
     if (!readiness?.items.allowed) {
@@ -256,6 +259,25 @@ function requireAmendmentAddress(
     );
 }
 
+/**
+ * The method columns an amendment writes: a delivery method of the address
+ * when the request names one, none for a charge set by hand, the order's own
+ * when it names neither. A method the address does not get is refused.
+ */
+async function amendedDeliveryMethod(
+    db: Database,
+    order: typeof orders.$inferSelect,
+    data: PreviewManualOrderAmendmentInput,
+    requiresShipping: boolean,
+): Promise<Partial<{ [Key in keyof ReturnType<typeof offeredMethodColumns>]: ReturnType<typeof offeredMethodColumns>[Key] | null }>> {
+    if (!requiresShipping || data.shippingMethodId === undefined || data.shippingMethodId === order.shippingMethodId) return {};
+    if (data.shippingMethodId === null) return NO_DELIVERY_METHOD;
+    const rate = (await listDeliveryRatesForDestination(db, deliveryDestinationOf(data)))
+        .find((candidate) => candidate.id === data.shippingMethodId && candidate.kind === "delivery");
+    if (!rate) throw new ConflictError("This delivery method isn't offered at the order's address any more. Reload and choose one again.");
+    return offeredMethodColumns({ methodId: rate.id, methodName: rate.name, methodDescription: rate.description, baseMinor: data.shippingMinor, amountMinor: data.shippingMinor });
+}
+
 export async function previewManualOrderAmendment(
     db: Database,
     orderId: string,
@@ -278,12 +300,16 @@ export async function previewManualOrderAmendment(
     requireAmendmentAddress(data, prepared);
     resolveStaffBillingAddress(amended, { ships: prepared.requiresShipping, skipValidation: data.skipAddressValidation === true });
     const quoteFingerprint = await buildManualOrderAmendmentQuoteFingerprint(prepared.taxQuote);
+    const deliveryChange = prepared.requiresShipping
+        ? await deliveryChargeAt(db, order, deliveryDestinationOf(data), prepared.trackedItems)
+        : null;
     return {
         ...prepared.quote,
         orderId,
         expectedVersion: data.expectedVersion,
         resultingVersion: data.expectedVersion + 1,
         balanceDueMinor: prepared.quote.totalMinor,
+        deliveryChange,
         quoteFingerprint,
     };
 }
@@ -313,8 +339,8 @@ function amendmentCommitGuard(orderId: string, expectedVersion: number) {
               AND ${codTracking.collectedAt} IS NULL
               AND COALESCE(${codTracking.collectedAmountMinor}, 0) = 0
           )
-          AND NOT EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId})
-          AND NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts} WHERE ${paymentSessionAttempts.orderId} = ${orderId})
+          AND NOT ${paymentTakenCondition(sql`${orderId}`)}
+          AND NOT ${paymentUnderwayCondition(sql`${orderId}`)}
           AND NOT EXISTS (SELECT 1 FROM ${paymentPlans} WHERE ${paymentPlans.orderId} = ${orderId})
           AND NOT EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${orderId})
           AND NOT EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${refundAttempts.orderId} = ${orderId})
@@ -393,6 +419,7 @@ export async function confirmManualOrderAmendment(
             "Prices or taxes changed after preview. Refresh the quote and review the updated COD total.",
         );
     }
+    const deliveryMethod = await amendedDeliveryMethod(db, order, data, prepared.requiresShipping);
     const existingItems = await db.select().from(orderItems)
         .where(eq(orderItems.orderId, orderId));
     const existingTaxSnapshot = await db.select().from(orderTaxSnapshots)
@@ -521,8 +548,6 @@ export async function confirmManualOrderAmendment(
             name: data.customerName,
             email: data.customerEmail,
             phone: data.customerPhone,
-            totalOrders: 1,
-            lastOrderAt: sql`unixepoch()`,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }));
@@ -573,6 +598,7 @@ export async function confirmManualOrderAmendment(
             ),
             ...orderBillingAddressColumns(billing, { name: data.customerName, phone: data.customerPhone }),
             requiresShipping: prepared.requiresShipping,
+            ...deliveryMethod,
             notes: data.notes,
             currencyCode: prepared.taxQuote.currencyCode,
             currencyDecimalPlaces: prepared.taxQuote.decimalPlaces,
@@ -689,6 +715,8 @@ export async function confirmManualOrderAmendment(
         }).where(eq(orderTaxSnapshots.orderId, orderId)),
         db.update(codTracking).set({ updatedAt: sql`unixepoch()` })
             .where(and(eq(codTracking.orderId, orderId), eq(codTracking.codStatus, "pending"))),
+        // A payment page the buyer left open asks for the old total: it closes with the change.
+        requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         buildBatchGuard(db, sql`EXISTS (
             SELECT 1 FROM ${orders}
             INNER JOIN ${orderAmendments} ON ${orderAmendments.orderId} = ${orders.id}
@@ -709,9 +737,7 @@ export async function confirmManualOrderAmendment(
             || isInventoryReservationConflictError(error)
             || isPreparedReservedStockReleaseConflictError(error)
         ) {
-            throw new ConflictError(
-                "This order changed while the amendment was being confirmed. Reload and review it.",
-            );
+            throw await orderWriteConflict(db, orderId, data.expectedVersion, "This order's stock, payment or delivery changed while it was being saved. Reload and review it.");
         }
         throw error;
     }
@@ -723,12 +749,18 @@ export async function confirmManualOrderAmendment(
         data: {
             previousTotal: fromMinor(order.totalAmountMinor, order.currencyDecimalPlaces),
             total: fromMinor(totalMinor, order.currencyDecimalPlaces),
+            fields: changedOrderDetails(order, {
+                customerName: data.customerName,
+                customerPhone: data.customerPhone,
+                customerEmail: data.customerEmail,
+                ...orderShippingAddressColumns(
+                    shippingAddress && { ...shippingAddress, name: order.shippingName, phone: order.shippingPhone },
+                    { name: data.customerName, phone: data.customerPhone },
+                ),
+            }),
+            ...deliveryTimelineData(order, prepared.taxQuote.shippingMinor, deliveryMethod.shippingMethodName ?? null),
         },
     });
-    if (order.customerId) await updateCustomerStatsService(db, order.customerId);
-    if (customerId && customerId !== order.customerId) {
-        await updateCustomerStatsService(db, customerId);
-    }
     return response;
 }
 

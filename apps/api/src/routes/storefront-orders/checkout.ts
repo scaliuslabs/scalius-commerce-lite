@@ -14,10 +14,10 @@ import { refineDeliveryLine } from "@scalius/core/modules/orders";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 import { requestCourierProviders } from "../../plugins/providers/courier";
-import { GIFT_CARD_PAYMENT_METHOD } from "@scalius/core/modules/gift-cards";
 import { recordCheckoutMarketingConsent } from "@scalius/core/modules/customer-marketing";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
+import { isSettledAtCheckout } from "@scalius/shared/order-payment-methods";
 import type { CheckoutPaymentMethodId } from "@scalius/core/modules/checkout";
 import {
     assertStorefrontCheckoutQuoteFingerprint,
@@ -38,7 +38,7 @@ import {
     assertStorefrontCheckoutPolicy,
     loadStorefrontCheckoutReads,
     offeredDeferredMethods,
-    checkoutFlowInCurrency,
+    orderPaymentFlow,
     methodRefusal,
     PAYMENT_METHOD_UNAVAILABLE_REASON,
     payableMethods,
@@ -160,8 +160,8 @@ function assertCheckoutOrderPolicy(
   session: { sent: boolean; customerId: string | null; taxExemption?: { exemptionId: string | null } | null },
 ): CheckoutOrderPolicyResult {
   const checkoutSettings = authority.checkoutSettings;
-  const checkoutSettingsSnapshot = paymentMethod === GIFT_CARD_PAYMENT_METHOD
-    ? assertGiftCardCheckoutPolicy(customerPhone, authority)
+  const checkoutSettingsSnapshot = isSettledAtCheckout(paymentMethod)
+    ? assertContactPolicy(customerPhone, authority)
     : assertStorefrontCheckoutPolicy(
       customerPhone,
       paymentMethod,
@@ -186,11 +186,11 @@ function assertCheckoutOrderPolicy(
 }
 
 /**
- * An order the buyer's gift cards cover needs no enabled payment method (the
- * gift card is the tender, not a checkout setting); the contact rules still
- * hold. Prepare refuses `gift_card` unless the cards cover the whole order.
+ * An order the buyer's gift cards cover, or one that costs nothing, needs no
+ * enabled payment method; the contact rules still hold. Prepare refuses
+ * `gift_card` unless the cards cover the whole order, and `none` unless it is free.
  */
-function assertGiftCardCheckoutPolicy(
+function assertContactPolicy(
   customerPhone: string | null,
   authority: Pick<StorefrontCheckoutAuthoritySnapshot, "checkoutSettings" | "allowedCountries">,
 ): CheckoutSettingsSnapshot {
@@ -323,13 +323,13 @@ const createOrderSchema = z.object({
   shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
   /**
    * `cod`, a gateway id (`stripe`, or an app provider's
-   * `<plugin id>:<provider id>`), or `gift_card` only when the applied gift
-   * cards cover the whole order. Checkout accepts only methods enabled now.
+   * `<plugin id>:<provider id>`), `gift_card` only when the applied gift
+   * cards cover the whole order, or `none` only when it costs nothing. Checkout accepts only methods enabled now.
    */
   paymentMethod: z
     .string()
     .max(160)
-    .refine((method) => isPaymentMethodId(method) || method === GIFT_CARD_PAYMENT_METHOD, "Unsupported payment method")
+    .refine((method) => isPaymentMethodId(method) || isSettledAtCheckout(method), "Unsupported payment method")
     .default(PaymentMethod.COD),
   inventoryPool: z
     .enum([InventoryPool.REGULAR, InventoryPool.PREORDER, InventoryPool.BACKORDER])
@@ -419,9 +419,9 @@ export const checkoutSubmitBodySchema = z.object({
   paymentMethod: z
     .string()
     .max(160)
-    .refine((method) => isPaymentMethodId(method) || method === GIFT_CARD_PAYMENT_METHOD, "Unsupported payment method")
+    .refine((method) => isPaymentMethodId(method) || isSettledAtCheckout(method), "Unsupported payment method")
     .default(PaymentMethod.COD)
-    .openapi({ description: "`cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), or `gift_card` only when the applied gift cards cover the whole order." }),
+    .openapi({ description: "`cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), `gift_card` only when the applied gift cards cover the whole order, or `none` only when it costs nothing: what the quote's `allowedPaymentMethods` says." }),
   giftCards: giftCardHandlesSchema,
   expectedAmountDueMinor: minorMoney(z.number().int().nonnegative(), "order").optional().openapi({
     description: "The amount due the buyer reviewed in the quote (`amountDueMinor`, the order's currency). Required with gift cards: a card that changed since then is a 409 gift_card_changed.",
@@ -650,10 +650,11 @@ export async function submitContextCheckout(
     const apps = checkoutReads.apps;
     diagnostics?.mark("authority");
 
-    // The order's currency: its market's (MARKETS-DESIGN step 6), which decides whether it takes the advance.
+    // The order's currency: its market's (MARKETS-DESIGN step 6). With the country it is handed over in, it decides whether the order takes the advance.
     // (A cart validated before step 6 carries no money: the authority's shop currency.)
     const orderCurrencyCode = cartValidation.money?.currencyCode ?? currency.currencyCode;
-    const flow = checkoutFlowInCurrency(checkoutAuthority.checkoutSettings, orderCurrencyCode, currency.currencyCode);
+    const paymentCountryCode = paymentCountryOf(deliveryPreflight.fulfilment, deliveryPreflight.address?.countryCode, checkoutAuthority.taxAuthority.originCountry);
+    const flow = orderPaymentFlow(checkoutAuthority.checkoutSettings, { currencyCode: orderCurrencyCode, shopCurrencyCode: currency.currencyCode, paymentCountryCode });
     const paymentAuthority = { allowedCountries: checkoutAuthority.allowedCountries, activePaymentMethods: checkoutAuthority.activePaymentMethods };
     const {
       customerIdentity: checkoutCustomerIdentity,
@@ -684,12 +685,12 @@ export async function submitContextCheckout(
       flow,
       currencyCode: orderCurrencyCode,
       cashFits: deliveryPreflight.fulfilment.allowsCashOnDelivery,
-      paymentCountryCode: paymentCountryOf(deliveryPreflight.fulfilment, deliveryPreflight.address?.countryCode, checkoutAuthority.taxAuthority.originCountry),
+      paymentCountryCode,
       handedOverAtStore: paymentCountryIsStore(deliveryPreflight.fulfilment),
       deferredOffered: deferredTerms ? offeredDeferredMethods(deferredTerms.eligibility) : undefined,
       due: null,
     };
-    if (!data.giftCards?.length && data.paymentMethod !== GIFT_CARD_PAYMENT_METHOD) assertMethodPays(data.paymentMethod, knownFacts, paymentProviders);
+    if (!data.giftCards?.length && !isSettledAtCheckout(data.paymentMethod)) assertMethodPays(data.paymentMethod, knownFacts, paymentProviders);
 
     // This remains memory-only until the authoritative order batch. The
     // idempotency row, order, inventory mutation, and receipt either all commit
@@ -790,7 +791,7 @@ export async function submitContextCheckout(
     assertStorefrontGiftCardTenderReviewed(result.giftCardTender, data.expectedAmountDueMinor);
 
     const paymentFacts = { ...knownFacts, due: result.due };
-    if (result.paymentMethod !== GIFT_CARD_PAYMENT_METHOD) assertMethodPays(result.paymentMethod, paymentFacts, paymentProviders);
+    if (!isSettledAtCheckout(result.paymentMethod)) assertMethodPays(result.paymentMethod, paymentFacts, paymentProviders);
     // An app may have hidden the chosen method for this cart. An invoice the
     // merchant lets apps decide must have been allowed by one.
     const gatedTerms = deferredTerms?.eligibility.gated.has(result.paymentMethod) === true;

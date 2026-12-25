@@ -53,6 +53,8 @@ export const RESOLVED_NOTIFICATION_TYPES = [
     "gift_card_issued",
     "gift_card_sent",
     "review_request",
+    /** Staff sent the buyer a link to pay what the order owes (order-kernel/pay-links.ts), by the channel they chose. */
+    "payment_request",
 ] as const;
 
 export type ResolvedNotificationType = (typeof RESOLVED_NOTIFICATION_TYPES)[number];
@@ -68,13 +70,22 @@ export const STAFF_ALERT_NOTIFICATION_TYPES = [
 export type StaffAlertNotificationType = (typeof STAFF_ALERT_NOTIFICATION_TYPES)[number];
 
 /**
- * Messages that carry a gift-card code or licence keys. Their delivery
+ * Notices to one staff member about the store itself, with no order and no
+ * outbox row (system-notices.ts). `agent_approval_waiting`: a change an AI
+ * connection asked for waits for its owner's approval.
+ */
+export const STAFF_NOTICE_NOTIFICATION_TYPES = ["agent_approval_waiting"] as const;
+export type StaffNoticeNotificationType = (typeof STAFF_NOTICE_NOTIFICATION_TYPES)[number];
+
+/**
+ * Messages that carry a gift-card code, licence keys or a payment link. Their delivery
  * receipts store no provider response, and the dispatcher scrubs the resolved
  * values from every status it records.
  */
 export const CODE_BEARING_NOTIFICATION_TYPES = [
     "order_digital_delivered",
     "gift_card_issued",
+    "payment_request",
 ] as const;
 
 // Bundlers treat a top-level spread as a possible side effect, and one would
@@ -85,6 +96,7 @@ export const NOTIFICATION_TYPES = /* @__PURE__ */ (() => [
     ...CONVERSATION_NOTIFICATION_TYPES,
     ...RESOLVED_NOTIFICATION_TYPES,
     ...STAFF_ALERT_NOTIFICATION_TYPES,
+    ...STAFF_NOTICE_NOTIFICATION_TYPES,
 ] as const)();
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -134,7 +146,7 @@ export const ORDER_NOTIFICATION_LABELS: Record<OrderNotificationType, string> = 
     refund_failed: "Refund Failed",
     order_refunded: "Order Refunded",
     order_partially_refunded: "Partial Refund",
-    payment_balance_paid: "Balance Paid",
+    payment_balance_paid: "Payment Received",
     support_request_submitted: "Support Request Submitted",
     support_request_status_updated: "Support Request Updated",
 };
@@ -152,7 +164,7 @@ export type CustomerNotificationChannel = (typeof CUSTOMER_NOTIFICATION_CHANNELS
 export type AdminNotificationChannel = (typeof ADMIN_NOTIFICATION_CHANNELS)[number];
 
 export function customerChannelsForType(type: NotificationType): readonly CustomerNotificationChannel[] {
-    if (type === "conversation_message" || isStaffAlertNotificationType(type)) return [];
+    if (type === "conversation_message" || isStaffAlertNotificationType(type) || isStaffNoticeNotificationType(type)) return [];
     // Codes, keys and review links are not in the order WhatsApp template.
     if (type === "conversation_reply" || isResolvedNotificationType(type)) return ["email", "sms"];
     return CUSTOMER_NOTIFICATION_CHANNELS;
@@ -160,7 +172,7 @@ export function customerChannelsForType(type: NotificationType): readonly Custom
 
 export function adminChannelsForType(type: NotificationType): readonly AdminNotificationChannel[] {
     if (type === "conversation_reply" || isResolvedNotificationType(type)) return [];
-    if (type === "conversation_message" || isStaffAlertNotificationType(type)) return ADMIN_NOTIFICATION_CHANNELS;
+    if (type === "conversation_message" || isStaffAlertNotificationType(type) || isStaffNoticeNotificationType(type)) return ADMIN_NOTIFICATION_CHANNELS;
     return ["push"];
 }
 
@@ -174,6 +186,10 @@ export function isResolvedNotificationType(value: string): value is ResolvedNoti
 
 export function isStaffAlertNotificationType(value: string): value is StaffAlertNotificationType {
     return (STAFF_ALERT_NOTIFICATION_TYPES as readonly string[]).includes(value);
+}
+
+export function isStaffNoticeNotificationType(value: string): value is StaffNoticeNotificationType {
+    return (STAFF_NOTICE_NOTIFICATION_TYPES as readonly string[]).includes(value);
 }
 
 export function isCodeBearingNotificationType(value: string): boolean {

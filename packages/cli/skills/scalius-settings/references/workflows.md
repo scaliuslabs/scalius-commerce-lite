@@ -68,7 +68,7 @@ ops: dashboard.webhooks.list -> dashboard.webhooks.get -> dashboard.webhooks.cre
 - Endpoints receive order, customer and product data: confirm the exact HTTPS URL and topics with the merchant before creating or widening one.
 
 ### Install, update or stop apps (`dashboard.apps-install`)
-ops: dashboard.apps.registry_list -> dashboard.apps.registry_settings_get -> dashboard.apps.registry_install[approval] -> dashboard.apps.update[approval] -> dashboard.apps.stop[approval] -> dashboard.apps.stop_third_party[approval] -> dashboard.apps.function_blocking_update[approval] -> dashboard.apps.get
+ops: dashboard.apps.registry_list -> dashboard.apps.registry_settings_get -> dashboard.apps.registry_install[approval] -> dashboard.apps.update[approval] -> dashboard.apps.stop[approval] -> dashboard.apps.stop_all[approval] -> dashboard.apps.function_blocking_update[approval] -> dashboard.apps.get
 - Install and update only when liveInstalls is true; otherwise give the merchant the installCommand.
 
 More: [workflows-2.md](workflows-2.md)

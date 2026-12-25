@@ -7,7 +7,7 @@ import type { PermissionName } from "@scalius/core/auth/rbac/types";
 
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { ActorName, useActorText } from "~/components/admin/shared/ActorName";
-import { useSaveBar } from "~/components/admin/shared/SaveBar";
+import { useSaveBar, problemsAt } from "~/components/admin/shared/SaveBar";
 import { SettingsLoadFailure } from "~/components/admin/settings/SettingsLoadFailure";
 import {
   SettingsCard,
@@ -40,6 +40,7 @@ import { aiAccessQuery } from "~/lib/api-query-options/settings-screens";
 
 import { AccessFields, defaultSelection, selectionProblem } from "./AccessFields";
 import { AgentSetup } from "./AgentSetup";
+import { OutsideHostsCard } from "./OutsideHostsCard";
 import { PendingApprovals } from "./PendingApprovals";
 import {
   createAgentToken,
@@ -330,7 +331,7 @@ function SecurityRevokedRow({ connection, canManage }: { connection: AgentConnec
             {t("close")}
           </Button>
           {canManage ? (
-            <Button type="button" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+            <Button type="button" loading={dismiss.isPending} onClick={() => dismiss.mutate()}>
               {t("dismissNotice")}
             </Button>
           ) : null}
@@ -399,7 +400,10 @@ function CreateKeyForm({ onCreated }: { onCreated: (key: string) => void }) {
   useSaveBar({
     // Any change counts (the name or the access); changing it back clears it.
     dirty: name !== "" || !sameFormValue(selection, defaultSelection("pat")),
-    invalid: !name.trim() || selectionProblem(selection) !== null,
+    problems: problemsAt({
+      "ai-key-name": !name.trim() && t("nameRequired"),
+      "ai-key-scope-inbox": selectionProblem(selection) && t("permissionsRequired"),
+    }),
     // A failure is listed in the dialog's banner; the form keeps its values.
     save: async () => {
       const result = await createAgentToken({ ...selection, label: name.trim() });
@@ -412,7 +416,7 @@ function CreateKeyForm({ onCreated }: { onCreated: (key: string) => void }) {
   });
   return (
     <>
-      <SettingsField id="ai-key-name" label={t("name")} help={t("nameHelp")} error={name.trim() ? undefined : t("nameRequired")}>
+      <SettingsField id="ai-key-name" label={t("name")} help={t("nameHelp")}>
         <Input
           id="ai-key-name"
           value={name}
@@ -525,6 +529,7 @@ export function AiAccessCard() {
   return (
     <>
       <PendingApprovals />
+      <OutsideHostsCard />
       <SettingsCard id="aiAccess"
         title={t("title")}
         description={t("description")}

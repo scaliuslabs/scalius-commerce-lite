@@ -3,9 +3,10 @@
 // and writes nothing.
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
-import { bundlePlugin, componentJobs, installedSdk, loadPluginContract, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
-import { sdkReference } from "./plugin-host.mjs";
+import { dirname, join, relative, resolve } from "node:path";
+import { bundlePlugin, componentJobs, installedSdk, isScreenFile, loadPluginContract, packScreens, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
+import { CHECKOUT, sdkReference } from "./plugin-host.mjs";
+import { packageFindings } from "./plugin-package.mjs";
 import { readZip, shownPath } from "./plugin-registry.mjs";
 import { PLUGIN_PACKAGE_FILE_MAX_BYTES } from "../packages/shared/src/plugins/package-limits.ts";
 
@@ -99,15 +100,10 @@ export async function validatePlugin(directory, options = {}) {
   add("pass", "Scopes", manifest.scopes.length === 0 ? "none requested" : manifest.scopes.join(", "));
 
   const packageDirectory = pluginPackageDir(directory);
-  const declared = [
-    ...(manifest.icon ? [{ path: manifest.icon, role: "icon" }] : []),
-    ...manifest.screenshots.map((path) => ({ path, role: "screenshot" })),
-    ...manifest.providers.flatMap((provider) => (provider.icon ? [{ path: provider.icon, role: "icon" }] : [])),
-  ];
-  const seen = new Set();
+  const declared = contract.pluginAssetFiles(manifest).filter((file) => !isScreenFile(file));
   const assets = [];
   let assetProblems = 0;
-  for (const { path, role } of declared.filter(({ path: candidate }) => !seen.has(candidate) && seen.add(candidate))) {
+  for (const { path, role } of declared) {
     let bytes;
     try {
       bytes = readFileSync(join(packageDirectory, path));
@@ -126,6 +122,17 @@ export async function validatePlugin(directory, options = {}) {
   }
   if (assetProblems === 0) add("pass", "Listing images", declared.length === 0 ? "none declared (an icon helps merchants find the app)" : `${declared.length} checked`);
 
+  // The full screens, exactly as pack builds them.
+  if (manifest.admin.screens.length > 0) {
+    try {
+      const screens = await packScreens(contract, manifest, directory);
+      assets.push(...screens);
+      add("pass", "Full screens", screens.filter((file) => file.role === "screen-script").map((file) => `${file.path} ${Math.ceil(file.bytes.length / 1024)} KiB`).join(", "));
+    } catch (error) {
+      add("fail", "Full screens", buildProblem(error, directory));
+    }
+  }
+
   // The storefront part, exactly as pack builds it: compile the module, islands
   // and stylesheet, check public files and smoke-render every component with
   // its defaults (a skin that breaks its target's embed rule fails here, not at pack).
@@ -134,9 +141,7 @@ export async function validatePlugin(directory, options = {}) {
     files = await packStorefront(contract, manifest, directory);
     add("pass", "Storefront", storefrontSummary(manifest.storefront, files.length));
   } catch (error) {
-    const first = error?.errors?.[0];
-    const message = first ? `${first.text}${first.location ? ` (${first.location.file}:${first.location.line})` : ""}` : String(error?.message ?? error);
-    add("fail", "Storefront", message.startsWith(`${directory}: `) ? message.slice(directory.length + 2) : message);
+    add("fail", "Storefront", buildProblem(error, directory));
   }
 
   // Templates and page presets through the store's own check (the one install, the library and an
@@ -169,6 +174,17 @@ export async function validatePlugin(directory, options = {}) {
     if (notes.length === 0 && files.length > 0) add("pass", "Works on any store", "no store-specific links, merchant fields, fixed store name or third-party artwork");
   }
 
+  // What the store's build, deploy or upload would refuse in the packed code (plugin-package.mjs).
+  const findings = packageFindings([["plugin.js", bundled], ...(files ?? []).map((file) => [`storefront/${file.path}`, file.bytes])]);
+  if (manifest.id.startsWith("scalius.") && !(CHECKOUT && dirname(realDirectory(directory)) === realDirectory(join(CHECKOUT, "plugins")))) {
+    findings.push({ level: "fail", where: "id", message: `${manifest.id}: ids under scalius.* are kept for apps bundled with Scalius. Name the app after yourself: <your name>.<app>.` });
+  }
+  for (const finding of findings) {
+    if (finding.level === "fail") add("fail", "Package", `${finding.where} ${finding.message}`);
+    else add("warn", "Package", `${finding.where} ${finding.message}`);
+  }
+  if (findings.length === 0) add("pass", "Package", "no remote code, no secrets, nothing a store's build refuses");
+
   // The packed bundle also carries the image digests; their size is fixed, so measure with placeholders.
   const size = Buffer.byteLength(sealBundle(bundled, assets));
   if (size > PLUGIN_PACKAGE_FILE_MAX_BYTES) add("fail", "Bundle size", `${mib(size)} is over the 16 MiB a store accepts for one file of a package.`);
@@ -176,6 +192,13 @@ export async function validatePlugin(directory, options = {}) {
   else add("pass", "Bundle size", mib(size));
 
   return result(manifest.id);
+}
+
+/** What stopped a build, in one line: the compiler's first error with its place, or the packer's own words. */
+function buildProblem(error, directory) {
+  const first = error?.errors?.[0];
+  const message = first ? `${first.text}${first.location ? ` (${first.location.file}:${first.location.line})` : ""}` : String(error?.message ?? error);
+  return message.startsWith(`${directory}: `) ? message.slice(directory.length + 2) : message;
 }
 
 /** The manifest of a packed release (the upload ZIP, or a dist folder); null when it has none. */
@@ -390,9 +413,13 @@ function vendoredSdkVersion(directory) {
   }
 }
 
+function realDirectory(path) {
+  return realpathSync(resolve(path));
+}
+
 function sameDirectory(left, right) {
   try {
-    return realpathSync(left) === realpathSync(right);
+    return realDirectory(left) === realDirectory(right);
   } catch {
     return false;
   }

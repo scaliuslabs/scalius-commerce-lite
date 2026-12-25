@@ -15,7 +15,8 @@ import {
 import { pagePath } from "@/lib/presence-url";
 import { formatCount } from "@/lib/store-time-zone";
 import { refusalWaitSeconds } from "@/lib/rate-limit-wait";
-import { encodeImageAsWebp } from "@scalius/shared/browser-image";
+import { preparePhoto } from "@scalius/shared/browser-image";
+import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
 import { appendConversationItems, conversationRequest, notifyConversationSent, type ConversationItem } from "./conversation-live";
 
 type Tone = "success" | "error";
@@ -39,13 +40,13 @@ function chosenPhotos(data: FormData): File[] {
 }
 
 /**
- * Replaces every chosen photo with a copy scaled and encoded as WebP in this
- * browser (no Worker re-encodes images). A photo the browser cannot encode is
- * sent as chosen and the API says why it cannot take it.
+ * Replaces every chosen photo with a copy scaled and re-encoded in this
+ * browser (no Worker re-encodes images). A photo the browser cannot read is
+ * sent as chosen, and the API takes or refuses it by its bytes.
  */
 export async function encodePhotos(data: FormData, photos: File[]): Promise<void> {
   data.delete("images");
-  for (const photo of photos) data.append("images", (await encodeImageAsWebp(photo)) ?? photo);
+  for (const photo of photos) data.append("images", (await preparePhoto(photo)) ?? photo);
 }
 
 function bindForm(form: HTMLFormElement): void {
@@ -98,7 +99,7 @@ function bindForm(form: HTMLFormElement): void {
   files?.addEventListener("change", () => {
     filesGeneration += 1;
     clearPreviews();
-    const check = checkAttachmentFiles(Array.from(files.files ?? []));
+    const check = checkAttachmentFiles(Array.from(files.files ?? []), CONVERSATION_LIMITS.chosenPhotoBytes);
     if (!check.ok) {
       const message = conversationStatusMessage("image").text;
       files.setCustomValidity(message);

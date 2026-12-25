@@ -67,6 +67,17 @@ SELECT 'u:' || assignee_user_id, count(*) FROM conversations c
 WHERE ${open("c")} AND assignee_user_id IS NOT NULL GROUP BY assignee_user_id;`,
 ];
 
+/** Each code discount's uses and what it gave per currency, as its redemptions say (one given back is no use). */
+const promotionUsageSource = `SELECT promotion_id, currency_code, count(*) AS uses, sum(discount_amount_minor) AS discount_minor
+  FROM promotion_redemptions WHERE id NOT IN (SELECT redemption_id FROM promotion_redemption_releases)
+  GROUP BY promotion_id, currency_code`;
+export const promotionUsageBackfill = `INSERT INTO promotion_usage (promotion_id, currency_code, uses, discount_minor)
+${promotionUsageSource};`;
+export const promotionUsageRebuild = ["DELETE FROM promotion_usage;", promotionUsageBackfill];
+/** Counters that differ from the redemptions (a code whose every use was given back equals none). */
+export const promotionUsageDriftSql = symmetricDifference(["promotion_id", "currency_code", "uses", "discount_minor"],
+  promotionUsageSource, "SELECT promotion_id, currency_code, uses, discount_minor FROM promotion_usage WHERE uses <> 0");
+
 /** Run as one transaction; normal writes use only trigger deltas. */
 export const conversationInboxCountsRebuild = ["DELETE FROM conversation_inbox_counts;", ...conversationInboxCountsBackfill];
 

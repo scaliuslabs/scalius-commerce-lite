@@ -125,7 +125,7 @@ export interface OrderCustomer {
     id: string;
     accountOwnerCustomerId: string | null;
     /** No record owns the order's contact yet: the commit creates this guest record, its history logged as created by this actor. */
-    createdBy?: "buyer" | "staff" | null;
+    createdBy?: Pick<typeof customerHistory.$inferInsert, "actor" | "actorId"> | null;
     /** A signed-out order filed to an account by its verified email or phone (logged on the account). */
     linkedBy?: VerifiedContact | null;
     /** The record must still be a live, claimed account when the batch runs (a signed-in buyer). */
@@ -391,8 +391,6 @@ function customerStatements(db: Database, od: OrderFacts, customer: OrderCustome
             name: od.customerName,
             email: od.customerEmail,
             phone: storedPhone(od.customerPhone),
-            totalOrders: 1,
-            lastOrderAt: sql`unixepoch()`,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }));
@@ -403,7 +401,7 @@ function customerStatements(db: Database, od: OrderFacts, customer: OrderCustome
             email: od.customerEmail,
             phone: storedPhone(od.customerPhone),
             changeType: "created",
-            actor: customer.createdBy,
+            ...customer.createdBy,
             createdAt: sql`unixepoch()`,
         }));
         return writes;
@@ -416,10 +414,9 @@ function customerStatements(db: Database, od: OrderFacts, customer: OrderCustome
           AND ${customers.deletedAt} IS NULL
           AND ${customers.erasedAt} IS NULL
     )`, ORDER_CUSTOMER_RETIRED) as SQLiteBatchItem);
-    // Counters only: the order's contact never rewrites the customer.
+    // Only when it last changed (the list's order): the order's contact never rewrites the customer,
+    // and its count and spend are the database's own (`customer_order_stats`).
     writes.push(db.update(customers).set({
-        totalOrders: sql`${customers.totalOrders} + 1`,
-        lastOrderAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
     }).where(eq(customers.id, customer.id)));
     if (customer.linkedBy && customer.accountOwnerCustomerId) {
@@ -463,6 +460,7 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
         shippingMethodDescription: od.shippingMethodDescription,
         shippingMethodBaseAmountMinor: od.shippingMethodBaseAmountMinor,
         shippingFeeWaived: od.shippingFeeWaived,
+        ...(od.shippingRate ? { shippingRate: od.shippingRate } : {}),
         // A payload without the fulfilment facts ships; the orders trigger re-checks the address.
         requiresShipping: od.requiresShipping ?? true,
         shippingMethodKind: od.shippingMethodKind ?? null,

@@ -71,6 +71,7 @@ import { apiRegion } from "./api-region.mjs";
 import { capacityDrop, customHost, isCommittedHost, renamedOption, resolveHost, servingCpuMs, withHost } from "./capacity.mjs";
 import { splitConfigPath, splitRefusal } from "./split-api-bundle.mjs";
 import { readHiddenLine } from "./hidden-line.mjs";
+import { checkPrivateMediaRefused } from "./private-media-check.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
 import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
 import {
@@ -1412,6 +1413,23 @@ export async function reportFirstAdminSetupKey(apiBaseUrl, {
   return key;
 }
 
+/**
+ * A deploy's last step, once everything ships and serves: private files must
+ * be refused at the public media address. Only the exit code and the message
+ * say it failed; there is nothing to roll back.
+ */
+export async function reportPrivateMedia(apiBaseUrl, { fetchImpl = fetch } = {}) {
+  if (!apiBaseUrl) return;
+  try {
+    const media = await checkPrivateMediaRefused(buildApiV1Url(apiBaseUrl, "/platform"), { fetchImpl });
+    console.log(media.status === "skipped" ? `  Private files not checked: ${media.reason}` : "✓ The media address refuses private files (403).");
+  } catch (error) {
+    console.error(`\n✗ The deploy is complete and serving, but: ${errorMessage(error)}`);
+    console.error("  Then prove it: pnpm ops:check");
+    process.exitCode = 1;
+  }
+}
+
 export async function verifyPostDeployTarget(
   target,
   apiConfig,
@@ -2226,6 +2244,8 @@ export async function main() {
 
   let apiShipped = false;
   try {
+    // First, so a packed app that cannot ship is named before minutes of checks and builds.
+    run("node scripts/plugins.mjs check", "Check the packed apps this store builds in");
     // 1. Typecheck first — catches type mismatches esbuild ignores
     const verified = skipsVerifiedSteps({ skipVerified, dryRun });
     if (verified) {
@@ -2280,6 +2300,7 @@ export async function main() {
       }
       if (requestedTarget === "api") await reportFirstAdminSetupKey(deploymentUrls?.apiUrl ?? null);
       console.log(`\n✓ Deploy complete (${requestedTarget}).`);
+      if (!healthOnly) await reportPrivateMedia(deploymentUrls?.apiUrl ?? null);
       return;
     }
 
@@ -2314,6 +2335,7 @@ export async function main() {
     await reportFirstAdminSetupKey(deploymentUrls?.apiUrl ?? null);
 
     console.log(`\n✓ Deploy complete (${deployTargets.join(" + ")}).`);
+    await reportPrivateMedia(deploymentUrls?.apiUrl ?? null);
   } catch (error) {
     if (error instanceof GuardedUpgradeError) console.error(`\n✗ ${error.message}`);
     if (apiShipped) {

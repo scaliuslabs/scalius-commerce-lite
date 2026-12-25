@@ -33,7 +33,8 @@ const BROWSER_EXTERNALS = /^(?:zod$|@scalius\/shared\/)/;
 /** Core files outside the domains that browser code may use: the error classes. */
 const BROWSER_SAFE_CORE = new Set([`${CORE_SRC}/errors/index.ts`]);
 
-const isTestPath = (path) => /\.test\.[cm]?[jt]sx?$/.test(path) || /(?:^|\/)(?:__tests__|testing)\//.test(path);
+/** Tests, and what only tests load: fixtures, scenarios and assertions that several of them share. */
+const isTestPath = (path) => /\.(?:test|testing|fixture|fixture-store|scenario|assertions)\.[cm]?[jt]sx?$/.test(path) || /(?:^|\/)(?:__tests__|testing)\//.test(path);
 
 /** Repo-relative core source files (tests, declarations and test fixtures excluded). */
 export function readCoreSources(root = repoRoot) {

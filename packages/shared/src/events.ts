@@ -111,6 +111,11 @@ export const EVENT_FACT_SCHEMAS = {
     orderId: id,
     previousStatus: orderStatus,
   }),
+  /**
+   * An online checkout ended before its order was placed: never paid, or cancelled by staff while it
+   * waited. No `order.created` came before it, and no `order.cancelled` comes with it.
+   */
+  "order.expired": z.object({ orderId: id }),
   "order.fulfilled": z.object({
     orderId: id,
     fulfillmentId: id,

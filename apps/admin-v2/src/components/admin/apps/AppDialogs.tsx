@@ -92,10 +92,10 @@ export function ActivateAppDialog({ app, open, onOpenChange }: DialogProps) {
           <DialogTitle>{t(update ? "approveTitle" : "activateTitle", { name: app.name })}</DialogTitle>
           <DialogDescription>{t(update ? "approveIntro" : "activateIntro", { name: app.name })}</DialogDescription>
         </DialogHeader>
-        {/* A bundled app that isn't first-party runs in the store's own Workers, with no sandbox. */}
-        {app.runtime === "bundled" && app.thirdParty ? (
+        {/* A built-in app runs in the store's own Workers, with no sandbox, whoever made it. */}
+        {app.runtime === "bundled" ? (
           <Alert variant="info">
-            <AlertDescription>{t("trustedCode")}</AlertDescription>
+            <AlertDescription>{t("trustedCode", { author: app.author.name })}</AlertDescription>
           </Alert>
         ) : null}
         {/* "Read and change" only for an app granted store data; its changes are then recorded as the approver's. */}

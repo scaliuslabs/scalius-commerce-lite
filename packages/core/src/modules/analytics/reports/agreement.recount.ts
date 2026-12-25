@@ -12,13 +12,13 @@ const num = (value: unknown) => Number(value ?? 0);
 const str = (value: unknown) => value === null || value === undefined ? "" : String(value);
 
 export interface SourceRows {
-  orders: Row[]; items: Row[]; payments: Row[]; disputes: Row[]; returnLines: Row[]; allocations: Row[]; cod: Row[]; shipments: Row[];
+  orders: Row[]; items: Row[]; payments: Row[]; disputes: Row[]; returnLines: Row[]; refunds: Row[]; refundLines: Row[]; allocations: Row[]; cod: Row[]; shipments: Row[];
   products: Row[]; variants: Row[]; categories: Row[]; collections: Row[]; methods: Row[]; zoneLocations: Row[]; zoneRegions: Row[]; zones: Row[]; locations: Row[]; levels: Row[];
   giftCards: Row[]; giftCardMoves: Row[]; abandoned: Row[]; taxClasses: Row[]; customers: Row[];
 }
 
 const QUERIES: Record<keyof SourceRows, string> = {
-  orders: "SELECT * FROM orders", items: "SELECT * FROM order_items", payments: "SELECT * FROM order_payments", disputes: "SELECT * FROM payment_disputes",
+  orders: "SELECT * FROM orders", items: "SELECT * FROM order_items", payments: "SELECT * FROM order_payments", refunds: "SELECT * FROM order_refunds", refundLines: "SELECT * FROM order_refund_lines", disputes: "SELECT * FROM payment_disputes",
   returnLines: "SELECT l.order_id, l.order_item_id, l.approved_quantity, r.status FROM order_return_lines l JOIN order_returns r ON r.id = l.return_id",
   allocations: "SELECT * FROM order_discount_allocations", cod: "SELECT * FROM cod_tracking", shipments: "SELECT * FROM delivery_shipments",
   products: "SELECT * FROM products", variants: "SELECT * FROM product_variants", categories: "SELECT * FROM categories", collections: "SELECT id, config FROM collections",
@@ -117,7 +117,14 @@ export class Recount {
     const money = mine(rows.payments).filter((entry) => !this.setAside(entry));
     const held = money.reduce((total, entry) => total + (entry.payment_type === "refund" ? (entry.status === "refunded" ? -num(entry.amount_minor) : 0) : entry.status === "succeeded" ? num(entry.amount_minor) : 0), 0)
       - mine(rows.disputes).filter((entry) => entry.funds === "withdrawn").reduce((total, entry) => total + num(entry.counted_minor), 0);
-    const given = this.toShop(row, Math.max(0, num(row.total_amount_minor) - num(row.balance_due_minor) - held));
+    // Money its refunds paid back for the gift cards they name is no sale's.
+    const cards = mine(rows.refunds).filter((refund) => ["refunded", "partial"].includes(str(refund.status))).reduce((total, refund) => total + Math.min(num(refund.amount_minor),
+      rows.refundLines.filter((line) => line.refund_id === refund.id).reduce((sum, line) => {
+        const item = rows.items.find((entry) => entry.id === line.order_item_id)!;
+        return item.fulfillment_type === "gift_card" ? sum + Math.floor(num(line.quantity) * (num(item.line_subtotal_minor) - num(item.discount_amount_minor)) / num(item.quantity)) : sum;
+      }, 0)), 0);
+    const back = Math.max(0, num(row.total_amount_minor) - num(row.balance_due_minor) - held);
+    const given = this.toShop(row, Math.max(0, back - cards));
     // What went back: a reversed order everything; else the money, off the returned goods' tax, the goods, the delivery, then the taxes left; no money yet: the goods.
     let returns = sum((line) => line.returns);
     let shipping = reversed ? 0 : charged;

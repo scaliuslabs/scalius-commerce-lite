@@ -85,7 +85,7 @@ function lineId(): string {
  */
 export function courierReportLine(
   db: Database,
-  input: { orderId: string; shipmentId: string; courierName: string | null; outcome: "held" | "recorded" | "dismissed"; previousStatus: string; reportedStatus: string; rawStatus: string },
+  input: { orderId: string; shipmentId: string; courierName: string | null; outcome: "held" | "recorded" | "dismissed" | "not_delivered"; previousStatus: string; reportedStatus: string; rawStatus: string },
   landed: SQL,
 ) {
   const data = orderEventData({
@@ -151,11 +151,20 @@ export async function applyCourierReport(db: Database, shipmentId: string, repor
 
     if (outcome === "move") {
       // The machine judges it in the write, from the state read: a report that lost a race reads again.
-      const written = await shipmentMove(db, report.status, "courier", and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status)), {
+      const moved = shipmentMove(db, report.status, "courier", and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, row.status)), {
         ...report.set,
         rawStatus: report.rawStatus,
         metadata: JSON.stringify(metadata),
       }).returning({ id: deliveryShipments.id });
+      // Why a delivery failed is news staff act on (they call the buyer): it stays on the timeline when the parcel moves on.
+      const written = report.status !== ShipmentStatus.DELIVERY_FAILED ? await moved : (await safeBatch(db, [
+        moved,
+        courierReportLine(db, {
+          orderId: row.orderId, shipmentId, courierName: row.courierName, outcome: "not_delivered",
+          previousStatus: row.status, reportedStatus: report.status, rawStatus: report.rawStatus,
+        }, sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId}
+          AND ${deliveryShipments.status} = ${report.status} AND ${deliveryShipments.rawStatus} = ${report.rawStatus})`),
+      ] as never) as unknown as [Array<{ id: string }>])[0];
       if (written.length > 0) return { outcome: "applied", status: report.status };
     } else if (outcome === "record") {
       // Late or vague: the courier's words are kept beside the settled state, nothing moves.

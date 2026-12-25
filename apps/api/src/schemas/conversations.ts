@@ -217,6 +217,10 @@ export const attachmentUploadResponseSchema = z.object({
   height: z.number().int().nullable(),
 });
 
+const photoBytes = { schema: z.string().openapi({ format: "binary" }) };
+/** What a stored photo is served as: the type its row names. */
+export const attachmentPhotoContent = { "image/webp": photoBytes, "image/jpeg": photoBytes };
+
 /** Multipart form: `file` plus the thread (`conversationId`) or the order whose thread to use (`orderId`). */
 export const attachmentUploadRequest = {
   content: {

@@ -35,7 +35,6 @@ import {
   orderErrorMessage,
   useCreateOrderShipment,
   useLookupUnknownShipment,
-  useMarkOrderDelivered,
   useReconcileShipment,
   useUpdateOrderCod,
 } from "~/lib/api-mutations/orders";
@@ -47,6 +46,7 @@ import { queryKeys } from "~/lib/query-keys";
 import { cn } from "@scalius/shared/utils";
 import { getOrderItemName } from "./order-returns/shared";
 import { CourierReportApply } from "./CourierReportApply";
+import { useMarkDelivered } from "./MarkDelivered";
 import { OperationalReadNotice } from "./OperationalReadNotice";
 import { formatCurrencyAmount, formatOrderDate } from "./formatters";
 import type { Order, OrderFulfillment, OrderItem, OrderShipment } from "./types";
@@ -85,6 +85,26 @@ function shipmentLines(
     name: getOrderItemName(byId.get(line.orderItemId)),
     quantity: line.quantity,
   }));
+}
+
+/** States whose `rawStatus` is the store's own reason, not the courier's words. */
+const STORE_WORDED_STATES = new Set(["creating", "reconcile_required"]);
+const plain = (words: string) => words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** What the courier said beside the state it reported ("Customer did not answer the phone"), or null when it said no more. */
+export function courierWords(shipment: Pick<OrderShipment, "providerType" | "status" | "rawStatus" | "metadata">): string | null {
+  if (shipment.providerType === "manual" || STORE_WORDED_STATES.has(shipment.status)) return null;
+  if (shipment.status === "failed" || shipment.status === "unknown") {
+    const { metadata } = shipment;
+    let details: unknown = metadata;
+    try {
+      if (typeof metadata === "string") details = JSON.parse(metadata);
+    } catch { /* Unreadable details say nothing. */ }
+    const refusal = (details as { error?: unknown } | null | undefined)?.error;
+    if (typeof refusal === "string" && refusal) return refusal;
+  }
+  const words = shipment.rawStatus?.trim();
+  return words && plain(words) !== plain(shipment.status) ? words : null;
 }
 
 function toIsoTimestamp(value: OrderShipment["lastChecked"]): string | undefined {
@@ -214,6 +234,7 @@ function ShipmentRow({
   const [expanded, setExpanded] = useState(false);
   const refreshable = Boolean(shipment.providerId);
   const trackingUrl = trackingUrlFor(shipment);
+  const words = courierWords(shipment);
   const provider = shipment.providerType === "manual"
     ? shipment.courierName || t("fulfill.defaultCourier")
     : shipment.providerName ?? shipment.courierName ?? shipment.providerType;
@@ -232,6 +253,7 @@ function ShipmentRow({
         <span className="text-muted-foreground">{formatOrderDate(shipment.createdAt)}</span>
       </div>
       {failureNote ? <p className="whitespace-pre-wrap text-muted-foreground">{failureNote}</p> : null}
+      {words ? <p className="break-words text-muted-foreground">{t("shipments.courierSays", { courier: provider ?? t("fulfill.defaultCourier"), words })}</p> : null}
       <p>
         {provider}
         {shipment.providerType !== "manual" && shipment.courierName && shipment.courierName !== shipment.providerName ? ` · ${shipment.courierName}` : ""}
@@ -258,6 +280,12 @@ function ShipmentRow({
         <p className="text-muted-foreground tabular-nums">
           {t("shipments.cost", { amount: money(shipment.shipmentAmount) })}
         </p>
+      ) : null}
+      {shipment.courierCharge != null ? (
+        <p className="text-muted-foreground tabular-nums">{t("shipments.courierCharge", { amount: money(shipment.courierCharge) })}</p>
+      ) : null}
+      {shipment.labelUrl ? (
+        <a href={shipment.labelUrl} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">{t("shipments.label")}</a>
       ) : null}
       {shipment.note ? <p className="whitespace-pre-wrap text-muted-foreground">{shipment.note}</p> : null}
       {shipment.metadata && shipment.providerType !== "manual" ? (
@@ -448,7 +476,7 @@ export function ShipmentCard({ order }: { order: Order }) {
   const courierCheckMounted = useOpenedOnce(courierCheckShown);
   const permissions = useOrderActionPermissions();
   const canManage = permissions.canManageOrderShipments;
-  const deliveredMutation = useMarkOrderDelivered();
+  const delivered = useMarkDelivered(order);
   const read = order.operationalReads?.shipments ?? { status: "ready" as const, refreshing: false };
   const shipments = order.shipments ?? [];
   const status = order.status.toLowerCase();
@@ -487,7 +515,7 @@ export function ShipmentCard({ order }: { order: Order }) {
     <Card id="order-shipments" className="scroll-mt-4">
       {/* The fulfilment status is the page title's badge and each fulfilment card's: not repeated here. */}
       <CardHeader>
-        <CardTitle>{t("shipments.title")}</CardTitle>
+        <CardTitle as="h2">{t("shipments.title")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <ShipmentRecoveryNotice order={order} canManage={canManage} onCourierCheck={() => setCourierCheckOpen(true)} />
@@ -520,7 +548,7 @@ export function ShipmentCard({ order }: { order: Order }) {
         ) : null}
         {canDeliver ? (
           <div className="space-y-1">
-            <Button type="button" variant="outline" className="w-full" loading={deliveredMutation.isPending} onClick={() => deliveredMutation.mutate({ orderId: order.id })}>
+            <Button type="button" variant="outline" className="w-full" loading={delivered.isPending} onClick={delivered.ask}>
               {t("primary.markDelivered")}
             </Button>
             {/* A parcel delivered before the rider or courier hands over the cash. */}
@@ -530,6 +558,7 @@ export function ShipmentCard({ order }: { order: Order }) {
           </div>
         ) : null}
       </CardContent>
+      {delivered.dialog}
       {courierCheckMounted ? (
         <Suspense fallback={null}>
           <CourierCheckDialog

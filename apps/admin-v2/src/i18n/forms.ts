@@ -3,7 +3,7 @@ import { defineMessages } from "./index";
 /** Field errors shared by the catalogue, content and customer editors. */
 export const formMessages = defineMessages({
   en: {
-    nameLength: "Use 3 to 100 characters.",
+    nameLength: "Use 1 to 100 characters.",
     customerName: "Enter a name of up to 100 characters.",
     textTooLong: "This text is too long. Shorten it and try again.",
     contentRequired: "Add some content before saving.",
@@ -26,6 +26,8 @@ export const formMessages = defineMessages({
     phoneCountriesRetry: "Couldn't load phone countries. Retry",
     wholeTaka: "Taka amounts are whole numbers.",
     pickDate: "Pick a date",
+    dateOf: "{field}: date",
+    timeOf: "{field}: time",
     clearDate: "Clear date",
     calendarNavigation: "Calendar navigation",
     calendarPreviousMonth: "Previous month",
@@ -36,7 +38,7 @@ export const formMessages = defineMessages({
     daysUnit: "days",
   },
   bn: {
-    nameLength: "৩ থেকে ১০০ অক্ষর লিখুন।",
+    nameLength: "১ থেকে ১০০ অক্ষর লিখুন।",
     customerName: "১০০ অক্ষরের মধ্যে নাম লিখুন।",
     textTooLong: "লেখাটি অনেক বড়। ছোট করে আবার চেষ্টা করুন।",
     contentRequired: "সেভ করার আগে কিছু লেখা যোগ করুন।",
@@ -59,6 +61,8 @@ export const formMessages = defineMessages({
     phoneCountriesRetry: "ফোনের দেশগুলো লোড হয়নি। আবার চেষ্টা করুন",
     wholeTaka: "টাকার পরিমাণ পূর্ণ সংখ্যায় দিন, পয়সা নয়।",
     pickDate: "তারিখ বাছাই করুন",
+    dateOf: "{field}: তারিখ",
+    timeOf: "{field}: সময়",
     clearDate: "তারিখ মুছুন",
     calendarNavigation: "ক্যালেন্ডার নেভিগেশন",
     calendarPreviousMonth: "আগের মাস",

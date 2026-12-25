@@ -184,9 +184,11 @@ export function TwoFactorForm({ next }: { next?: string } = {}) {
       ? t("totpDescription")
       : method === "backup"
         ? t("backupDescription")
-        : email
-          ? t("emailDescription", { email })
-          : t("emailDescriptionGeneric");
+        : failure?.key === "codeNotSent"
+          ? undefined
+          : email
+            ? t("emailDescription", { email })
+            : t("emailDescriptionGeneric");
   const codeMessage = fieldError ? t(fieldError) : null;
   // Only the methods this account has, plus backup codes, which every account gets.
   const available: VerifyTwoFactorMethod[] = pendingMethods.length > 0 ? [...pendingMethods, "backup"] : ["totp", "email", "backup"];

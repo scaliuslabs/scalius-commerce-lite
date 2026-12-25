@@ -27,7 +27,7 @@ import {
   productImportRights,
   remoteMediaImporter,
 } from "../store-transfer";
-import { requestActorId } from "../request-actor";
+import { requestActorId, requestStaffUser } from "../request-actor";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
 import {
@@ -170,6 +170,7 @@ const applyStoreSetupRoute = createRoute({
       timeZone: timeZoneSchema,
       unitSystem: unitSystemSchema.optional(),
       weightUnit: weightUnitSchema.optional(),
+      emailNewOrders: z.boolean().optional().openapi({ description: "Whether the signed-in person gets each new order by email (Settings → Notifications)." }),
     })),
   },
   responses: { 200: jsonResponse("Store set up", successEnvelope(storeSetupValuesSchema)) },
@@ -177,8 +178,12 @@ const applyStoreSetupRoute = createRoute({
 });
 
 app.openapi(applyStoreSetupRoute, async (c) => {
-  const body = c.req.valid("json");
-  const result = await applyStoreSetup(c.get("db"), body, settingsMirror(c.env));
+  const { emailNewOrders, ...body } = c.req.valid("json");
+  const email = requestStaffUser(c)?.email?.toLowerCase();
+  const result = await applyStoreSetup(c.get("db"), {
+    ...body,
+    ...(emailNewOrders === undefined || !email ? {} : { orderEmail: { email, on: emailNewOrders } }),
+  }, settingsMirror(c.env));
   // Card prices follow the price increment (cents instead of whole taka):
   // rebuild the catalogue projections off the request path.
   if (result.priceIncrementChanged) {

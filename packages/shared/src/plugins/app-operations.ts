@@ -10,8 +10,8 @@
 // `apps/api/src/openapi/stable-operations.snapshot.json` is keyed by these
 // names, so adding a route never moves a sealed name.
 //
-// Beta operations, which bundled first-party apps may also call, keep a
-// derived name:
+// Any other operation has a derived name, so an app that calls one is refused
+// (`api_operation_not_stable`), not told it does not exist:
 //
 //   dashboard.resources.<resource>.<verb>  ->  <resource>.<verb>
 //   dashboard.<resource>.<verb>            ->  <resource>.<verb>, unless a

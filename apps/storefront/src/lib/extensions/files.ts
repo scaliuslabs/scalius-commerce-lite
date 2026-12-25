@@ -6,6 +6,7 @@
 // each against the release's sealed digest. The gateway answers these paths
 // before Astro: no page render, no layout read.
 
+import { SVG_FILE_CSP } from "@scalius/shared/http-security";
 import { INTERNAL_SERVICE_ORIGIN } from "@scalius/shared/platform-config";
 import { BUYER_CHROME_CSS_VERSION } from "@scalius/shared/plugins/buyer-chrome-css";
 import { BUYER_CHROME_CHECKER_HEADER } from "@scalius/shared/plugins/buyer-chrome-mark";
@@ -173,7 +174,7 @@ async function serveBuyerChromeFile(request: Request, env: { BACKEND_API?: Fetch
       "Cache-Control": IMMUTABLE,
       "X-Content-Type-Options": "nosniff",
       "Cross-Origin-Resource-Policy": "same-origin",
-      ...(contentType === "image/svg+xml" ? { "Content-Security-Policy": "sandbox" } : {}),
+      ...(contentType === "image/svg+xml" ? { "Content-Security-Policy": SVG_FILE_CSP } : {}),
     },
   });
 }
@@ -199,7 +200,7 @@ export async function serveExtensionFile(request: Request, env: { BACKEND_API?: 
       "Cache-Control": IMMUTABLE,
       "X-Content-Type-Options": "nosniff",
       "Cross-Origin-Resource-Policy": "same-origin",
-      ...(file.contentType === "image/svg+xml" ? { "Content-Security-Policy": "sandbox" } : {}),
+      ...(file.contentType === "image/svg+xml" ? { "Content-Security-Policy": SVG_FILE_CSP } : {}),
     },
   });
 }

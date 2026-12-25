@@ -114,6 +114,8 @@ export const orders = sqliteTable("orders", {
     shippingMethodDescription: text("shipping_method_description"),
     shippingMethodBaseAmountMinor: integer("shipping_method_base_amount_minor"),
     shippingFeeWaived: integer("shipping_fee_waived", { mode: "boolean" }),
+    /** The courier rate the buyer chose, as that courier named it (JSON `{ courier, service }`): it is booked with it. */
+    shippingRate: text("shipping_rate"),
     /** Snapshot of `shipping_methods.kind`; null for historical orders and orders with nothing physical. */
     shippingMethodKind: text("shipping_method_kind", { enum: ["delivery", "pickup"] }),
     /** Pickup location and hours shown to the buyer, frozen at checkout. */
@@ -330,6 +332,11 @@ export const orders = sqliteTable("orders", {
     index("orders_money_to_return_idx")
         .on(table.status, table.id)
         .where(sql`${table.status} = 'cancelled' AND ${table.paidAmountMinor} > ${table.disputedMinor}`),
+    // Orders paid more than their total (a delivery charge that came down after
+    // payment): the overpaid part of Money to return, read in proportion to them.
+    index("orders_overpaid_idx")
+        .on(table.id)
+        .where(sql`${table.paidAmountMinor} > ${table.totalAmountMinor}`),
     // Deferred orders with money due, live ones first by due date: the overdue
     // list, its count and the Home to-do (migration 0163). `deleted_at` leads
     // so its equality outranks `orders_list_updated_at_idx` without planner
@@ -655,6 +662,8 @@ export const orderReturns = sqliteTable("order_returns", {
     activeCommandHash: text("active_command_hash"),
     activeCommandType: text("active_command_type"),
     activeCommandStartedAt: integer("active_command_started_at"),
+    /** The order may still owe for returned goods: a candidate for Money to return (`markReturnDebt`). */
+    owesRefund: integer("owes_refund", { mode: "boolean" }).notNull().default(false),
     requestedAt: integer("requested_at", { mode: "timestamp" }).notNull().default(UNIX_NOW),
     approvedAt: integer("approved_at", { mode: "timestamp" }),
     receivingStartedAt: integer("receiving_started_at", { mode: "timestamp" }),
@@ -666,6 +675,8 @@ export const orderReturns = sqliteTable("order_returns", {
 }, (table) => [
     index("order_returns_order_created_idx").on(table.orderId, table.createdAt),
     index("order_returns_order_status_idx").on(table.orderId, table.status),
+    // Money to return reads the returns that still owe, never the history.
+    index("order_returns_owes_refund_idx").on(table.orderId).where(sql`${table.owesRefund} = 1`),
     uniqueIndex("order_returns_source_reference_unique").on(table.source, table.sourceReferenceId),
     uniqueIndex("order_returns_active_order_key_unique").on(table.activeOrderKey),
     check("order_returns_version_positive", sql`${table.version} >= 1`),
@@ -1162,6 +1173,8 @@ export const orderRefunds = sqliteTable("order_refunds", {
     currency: text("currency").notNull(),
     amountMinor: integer("amount_minor").notNull(),
     settlement: text("settlement", { enum: ["original", "store_credit"] }).notNull().default("original"),
+    /** Money for no item, said so: it settles nothing the store owes for returned goods. */
+    goodwill: integer("goodwill", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
     updatedAt: integer("updated_at").notNull().default(UNIX_NOW),
 }, (table) => [
@@ -1322,6 +1335,8 @@ export const paymentSessionAttempts = sqliteTable("payment_session_attempts", {
     index("payment_session_attempts_order_id_idx").on(table.orderId),
     index("payment_session_attempts_status_claim_idx").on(table.status, table.claimExpiresAt),
     index("payment_session_attempts_provider_session_idx").on(table.gateway, table.providerSessionId),
+    // The pages a buyer may still pay, by age: the minute drain ends the idle ones (session-lifecycle.ts).
+    index("payment_session_attempts_idle_idx").on(table.status, table.updatedAt).where(sql`${table.status} IN ('created', 'failed')`),
     check("payment_session_attempts_provider_started_nonnegative", sql`${table.providerStartedAt} IS NULL OR ${table.providerStartedAt} >= 0`),
     // Manual migration 0063 also creates this partial unique index (not expressible in Drizzle):
     // payment_session_attempts_live_order_singleflight ON (order_id, gateway, payment_type) WHERE status = 'processing'

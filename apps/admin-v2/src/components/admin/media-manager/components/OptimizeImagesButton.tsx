@@ -34,6 +34,7 @@ export function OptimizeImagesButton({ onOptimized }: { onOptimized: () => void 
   if (!pending?.count && done === null) return null;
 
   const optimize = async () => {
+    if (done !== null) return;
     let optimized = 0;
     let failed = 0;
     setDone(0);
@@ -62,7 +63,7 @@ export function OptimizeImagesButton({ onOptimized }: { onOptimized: () => void 
 
   const count = pending?.count ?? 0;
   return (
-    <Button type="button" variant="outline" disabled={done !== null} aria-busy={done !== null || undefined} onClick={() => void optimize()}>
+    <Button type="button" variant="outline" aria-disabled={done !== null || undefined} aria-busy={done !== null || undefined} onClick={() => void optimize()}>
       <Sparkles aria-hidden="true" />
       {done !== null
         ? t("optimizing", { count: done })

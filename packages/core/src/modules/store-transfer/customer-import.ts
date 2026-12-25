@@ -142,8 +142,7 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
 }
 
 function displayName(item: CustomerImportItem): string {
-  const name = item.name?.trim() ?? "";
-  return name.length >= 3 ? name : item.phone;
+  return item.name?.trim() || item.phone;
 }
 
 function consentChanges(item: CustomerImportItem, actorId: string | null, recordEmail: string | null): { changes: Array<ConsentChange & { channel: (typeof MARKETING_CONTACT_CHANNELS)[number] }>; skipped: CustomerImportIssue[] } {
@@ -309,7 +308,6 @@ export async function importCustomers(
         email: item.email,
         phone: item.phone,
         origin: "merchant",
-        totalOrders: 0,
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
       }),

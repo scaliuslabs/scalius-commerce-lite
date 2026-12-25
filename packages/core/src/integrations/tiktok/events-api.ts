@@ -121,10 +121,17 @@ export function buildTikTokPurchaseEvent(input: {
 export interface TikTokSendResult {
   ok: boolean;
   retryable: boolean;
+  /** TikTok refused the store's token or its right to the pixel, so no event goes until the settings are saved. */
+  setup?: boolean;
   status: number;
   code?: number;
   error?: string;
 }
+
+/** TikTok's codes for a token that is missing, expired, revoked or lacks the permission; 40002 is one event's own fault. */
+const SETUP_CODES: ReadonlySet<number> = new Set([40001, 40102, 40104, 40105]);
+/** Its codes for too many calls. */
+const LIMIT_CODES: ReadonlySet<number> = new Set([40016, 40100]);
 
 /** TikTok answers HTTP 200 with `code: 0` on success; other codes are errors (40xxx: request or auth). */
 export async function sendTikTokPayload(
@@ -145,10 +152,12 @@ export async function sendTikTokPayload(
   const body = await response.json().catch(() => null) as { code?: unknown } | null;
   const code = typeof body?.code === "number" ? body.code : undefined;
   if (response.ok && code === 0) return { ok: true, retryable: false, status: response.status, code };
-  const retryable = response.status === 429 || response.status >= 500 || (code !== undefined && code >= 50000);
+  const retryable = response.status === 429 || response.status >= 500 || (code !== undefined && (code >= 50000 || LIMIT_CODES.has(code)));
+  const setup = !retryable && (code === undefined ? response.status === 401 || response.status === 403 : SETUP_CODES.has(code));
   return {
     ok: false,
     retryable,
+    ...(setup ? { setup } : {}),
     status: response.status,
     ...(code !== undefined ? { code } : {}),
     error: `tiktok_error: HTTP ${response.status}${code !== undefined ? `, code ${code}` : ""}.`,

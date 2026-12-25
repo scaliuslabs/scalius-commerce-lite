@@ -31,6 +31,7 @@ import type { AgentOAuthProps, AgentPrincipal, AgentResource } from "../types";
 import { isAgentOAuthProps } from "./auth";
 import { createAgentBrowserHandoff } from "../browser-handoffs";
 import {
+  AgentApprovalOutdatedError,
   AgentApprovalPendingError,
   APPROVAL_ID_PATTERN,
   approvalPreview,
@@ -48,7 +49,7 @@ import {
   filterSelectionOf,
   filterSelectionRefusal,
   consumeConfirmToken,
-  isConfirmGated,
+  isStepGated,
   mintConfirmToken,
   readAgentConfirmPolicy,
   confirmPolicyWaives,
@@ -57,7 +58,9 @@ import {
 import { confirmSummaryRows } from "./confirm-summary";
 import { summaryCurrencies } from "../summary-currencies";
 import { loadStoreContext, storeContextLine } from "./context";
+import { settleLateNames, type LateRow } from "../late-names";
 import { changedMoneyFields } from "../money-change";
+import { outsideReach, type OutsideReach } from "../outside";
 import { describeForAgent, describeOperationBrief, dryRunSupportOf, filledRepeatKey } from "./describe";
 import {
   agentErrorResult,
@@ -138,14 +141,15 @@ const stepReferenceSchema = z.object({
   $step: z.string().regex(AGENT_STEP_ID_PATTERN),
   pointer: z.string().regex(AGENT_STEP_POINTER_PATTERN).optional(),
 }).strict();
-const strictInputSchema = z.object({
+const inputShape = {
   path: z.record(z.string(), pathValueSchema)
     .refine((value) => Object.keys(value).length <= 50, "At most 50 path parameters are allowed").optional(),
   query: z.record(z.string(), queryValueSchema)
     .refine((value) => Object.keys(value).length <= 100, "At most 100 query parameters are allowed").optional(),
   body: z.unknown().optional(),
   idempotencyKey: z.string().min(8).max(200).optional(),
-}).strict();
+};
+const strictInputSchema = z.strictObject(inputShape);
 const strictStepInputSchema = z.object({
   path: z.record(z.string(), z.union([pathValueSchema, stepReferenceSchema]))
     .refine((value) => Object.keys(value).length <= 50, "At most 50 path parameters are allowed").optional(),
@@ -155,18 +159,43 @@ const strictStepInputSchema = z.object({
   idempotencyKey: z.union([z.string().min(8).max(200), stepReferenceSchema]).optional(),
 }).strict();
 
-/** Tool arguments are shape-checked here; `strictInputSchema` validates each input before dispatch. */
-const inputArgSchema = z.object({
-  path: z.record(z.string(), z.unknown()).optional(),
-  query: z.record(z.string(), z.unknown()).optional(),
-  body: z.unknown().optional(),
-  idempotencyKey: z.string().optional(),
-});
-const stepArgSchema = z.object({
-  id: z.string().max(64),
-  operationId: z.string().max(240),
-  input: inputArgSchema.optional(),
-});
+/**
+ * An object that refuses a key it does not take and says where the key
+ * belongs. A key dropped without a word is a change nobody meant: `dryRun`
+ * written inside `input` would run for real.
+ */
+function only<T extends z.ZodRawShape>(name: string, shape: T, place: (key: string) => string | null = () => null) {
+  return z.strictObject(shape, {
+    error: (issue) => issue.code !== "unrecognized_keys" ? undefined : (issue as unknown as { keys: string[] }).keys
+      .map((key) => `Nothing ran: ${name} does not take ${key}. ${place(key) ?? `It takes ${Object.keys(shape).join(", ")}.`}`).join(" "),
+  });
+}
+
+/**
+ * The arguments of scalius_read and scalius_write: one operation with its
+ * input, or steps, beside the tool's own. Shape-checked here;
+ * `strictInputSchema` validates each input before dispatch.
+ */
+function callArgs<T extends z.ZodRawShape>(own: T) {
+  const beside = (key: string) => key in own ? `${key} is an argument of the call: put it beside operationId or steps.` : null;
+  const input = only("input", {
+    path: z.record(z.string(), z.unknown()).optional(),
+    query: z.record(z.string(), z.unknown()).optional(),
+    body: z.unknown().optional(),
+    idempotencyKey: z.string().optional(),
+  }, (key) => beside(key) ?? "The operation's own fields go in input.path, input.query or input.body, as scalius_describe shows.");
+  const inside = (key: string) => key in inputShape ? `Put it inside input: {"input": {"${key}": ...}}.` : null;
+  return only("the call", {
+    operationId: z.string().max(240).optional(),
+    input: input.optional(),
+    steps: z.array(only("a step", {
+      id: z.string().max(64),
+      operationId: z.string().max(240),
+      input: input.optional(),
+    }, (key) => inside(key) ?? beside(key))).max(AGENT_MAX_BATCH_STEPS).optional(),
+    ...own,
+  }, inside);
+}
 
 /** One small output schema shared by every tool (2026-07-28 allows any JSON). */
 const toolOutputSchema = z.object({ ok: z.boolean() }).passthrough();
@@ -503,11 +532,17 @@ interface PreparedStep {
   /** For a `money_fields` write: the money fields this request changes. */
   changedMoneyFields?: string[];
   storedMoney?: Record<string, unknown>;
+  /** Addresses and contacts outside the shop that no owner allowed. */
+  outside?: OutsideReach | null;
+  /** The input as sent, when a name in it was settled (../late-names.ts), and the records those names meant. */
+  asked?: AgentOperationInput;
+  lateRows?: readonly LateRow[];
+  lateCovers?: readonly string[];
 }
 
-/** Whether this step needs a person's approval (the operation's class, or a money field it changes). */
-function stepGated(step: Pick<PreparedStep, "operation" | "changedMoneyFields">): boolean {
-  return isConfirmGated(step.operation, step.changedMoneyFields);
+/** Whether this step needs a person's approval (the operation's class, a money field it changes, or what it reaches outside the shop). */
+function stepGated(step: Pick<PreparedStep, "operation" | "changedMoneyFields" | "outside">): boolean {
+  return isStepGated(step);
 }
 
 async function prepareSteps(
@@ -772,7 +807,7 @@ async function auditConfirmationRequired(
   steps: readonly ConfirmStep[],
 ): Promise<void> {
   const backend = await loadAgentAccessBackend();
-  for (const { operation } of steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields))) {
+  for (const { operation } of steps.filter(isStepGated)) {
     try {
       await backend.writeAudit({
         grantId: principal.grantId,
@@ -820,10 +855,33 @@ async function resolveConfirmation(
   // Why it asks, machine-readable: the class, the money fields that set it
   // off, and that this grant has no standing pre-approval.
   const reason = approvalReason(principal, steps);
+  /** Asks the owner for exactly these steps as they read now; `why` when an earlier approval no longer fits. */
+  const askOwner = async (why?: string): Promise<ConfirmOutcome> => {
+    await chargeRateLimit(deps, principal);
+    await tracePhase("approval.audit_denied", () => auditConfirmationRequired(deps, principal, steps));
+    const link = await tracePhase("approval.request", () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
+      binding,
+      rows,
+      operationIds: steps.filter(isStepGated).map((step) => step.operation.operationId),
+    }, deps.ctx));
+    return {
+      kind: "respond",
+      result: agentErrorResult(
+        buildAgentToolError({
+          code: "confirmation_required",
+          status: 428,
+          message: `${why ? `${why} ` : ""}Nothing ran: a staff member must approve this in the Scalius dashboard. Send the owner confirmation.approvalUrl, then repeat the same call with approvalId; it waits up to 20 s and answers confirmation_required again while pending.`,
+        }),
+        { confirmation: { ...link, ...reason } },
+      ),
+    };
+  };
   if (approvalId) {
     try {
-      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding));
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, rows));
+      return { kind: "confirmed", by: "approval", token: approvalId };
     } catch (error) {
+      if (error instanceof AgentApprovalOutdatedError) return askOwner(error.message);
       if (!(error instanceof AgentApprovalPendingError)) throw error;
       return {
         kind: "respond",
@@ -833,13 +891,17 @@ async function resolveConfirmation(
         ),
       };
     }
-    return { kind: "confirmed", by: "approval", token: approvalId };
   }
   // The owner already approved exactly this change (the agent repeated it without the id): run it on that approval.
   const given = await tracePhase("approval.find_given", () => findApprovedAgentApproval(getDb(deps.env), deps.env, principal, binding));
   if (given) {
-    await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding));
-    return { kind: "confirmed", by: "approval", token: given };
+    try {
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding, rows));
+      return { kind: "confirmed", by: "approval", token: given };
+    } catch (error) {
+      if (!(error instanceof AgentApprovalOutdatedError)) throw error;
+      return askOwner(error.message);
+    }
   }
   const trustsClientDialog =
     approvalProofFor(principal.grantKind, steps) === "dashboard_or_client_dialog" &&
@@ -882,24 +944,7 @@ async function resolveConfirmation(
       }),
     };
   }
-  await chargeRateLimit(deps, principal);
-  await tracePhase("approval.audit_denied", () => auditConfirmationRequired(deps, principal, steps));
-  const link = await tracePhase("approval.request", () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
-    binding,
-    rows,
-    operationIds: steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
-  }, deps.ctx));
-  return {
-    kind: "respond",
-    result: agentErrorResult(
-      buildAgentToolError({
-        code: "confirmation_required",
-        status: 428,
-        message: "Nothing ran: a staff member must approve this in the Scalius dashboard. Send the owner confirmation.approvalUrl, then repeat the same call with approvalId; it waits up to 20 s and answers confirmation_required again while pending.",
-      }),
-      { confirmation: { ...link, ...reason } },
-    ),
-  };
+  return askOwner();
 }
 
 // ─── Dry run ─────────────────────────────────────────────────────────────────
@@ -1058,20 +1103,14 @@ async function withInputContract<R>(deps: McpServerDependencies, result: R): Pro
 
 // ─── Tools ───────────────────────────────────────────────────────────────────
 
-const readArgsSchema = z.object({
-  operationId: z.string().max(240).optional(),
-  input: inputArgSchema.optional(),
-  steps: z.array(stepArgSchema).max(AGENT_MAX_BATCH_STEPS).optional(),
+const readArgsSchema = callArgs({
   select: z.array(z.string().max(200)).max(AGENT_MAX_SELECT_POINTERS).optional(),
   limit: z.number().int().min(1).max(250).optional(),
   cursor: z.string().max(2048).optional(),
   maxBytes: z.number().int().min(1024).max(AGENT_MAX_RESULT_BYTES).optional(),
   inline: z.boolean().optional(),
 });
-const writeArgsSchema = z.object({
-  operationId: z.string().max(240).optional(),
-  input: inputArgSchema.optional(),
-  steps: z.array(stepArgSchema).max(AGENT_MAX_BATCH_STEPS).optional(),
+const writeArgsSchema = callArgs({
   dryRun: z.boolean().optional(),
   requestApproval: z.boolean().optional(),
   approvalId: z.string().regex(APPROVAL_ID_PATTERN).optional(),
@@ -1173,6 +1212,19 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       step.changedMoneyFields = await tracePhase("write.money_fields", () => changedMoneyFields(step.operation, step.input, principal, deps.env, deps.ctx, stored), { step: step.id, operationId: step.operation.operationId });
       if (Object.keys(stored).length > 0) step.storedMoney = stored;
     }
+    step.outside = await tracePhase("write.outside", () => outsideReach(step.operation, step.input, principal, deps.env, deps.ctx), { step: step.id, operationId: step.operation.operationId });
+  }
+  // A gated change that names records by a code, "all" or "the balance" is settled to what they are now: that is what the owner reads, and what runs.
+  for (const step of prepared) {
+    if (!stepGated(step) || containsStepReference(step.input) || filterSelectionOf(step.input) !== null) continue;
+    try {
+      const settled = await tracePhase("write.late_names", () => settleLateNames(getDb(deps.env), step.operation.operationId, step.input), { step: step.id, operationId: step.operation.operationId });
+      if (settled.input !== step.input) Object.assign(step, { asked: step.input, input: settled.input });
+      if (settled.rows) step.lateRows = settled.rows;
+      if (settled.covers) step.lateCovers = settled.covers;
+    } catch (error) {
+      return agentErrorResult(errorFromUnknown(error, step.operation.operationId));
+    }
   }
   const gated = prepared.some(stepGated);
   // A grant's policy may waive an approval, never a security one.
@@ -1195,11 +1247,15 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       return agentErrorResult(errorFromUnknown(filterSelectionRefusal(filtered.operation.operationId, filterSelectionOf(filtered.input)!), filtered.operation.operationId));
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney }) => ({
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
     ...(storedMoney ? { storedMoney } : {}),
+    ...(outside ? { outside } : {}),
+    ...(asked ? { asked } : {}),
+    ...(lateRows ? { lateRows } : {}),
+    ...(lateCovers ? { lateCovers } : {}),
   }));
 
   if (args.dryRun) {
@@ -1224,7 +1280,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
         const link = await tracePhase("approval.request", async () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
           binding: await confirmBinding(confirmSteps),
           rows,
-          operationIds: confirmSteps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
+          operationIds: confirmSteps.filter(isStepGated).map((step) => step.operation.operationId),
         }, deps.ctx));
         confirmation = { ...link, approvalRequired: true, ...approvalReason(principal, confirmSteps) };
       } else {
@@ -1273,9 +1329,8 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
 /**
  * Waits for the owner's answer to the approval a retry names, polling its row
  * (a read, nothing runs) up to `approvalWaitMs`. The wait is one call: it is
- * rate-charged once before it starts, each poll reads one row (the window
- * slides at most once a minute), and the summary is read only for the
- * pending answer it returns. Returns that answer when they have not decided;
+ * rate-charged once before it starts, each poll reads one row, and the
+ * summary is read only for the pending answer it returns. Returns that answer when they have not decided;
  * null when they approved, so the write proceeds and redeems it. A decline
  * or an approval for another change throws as redeeming would.
  */
@@ -1392,7 +1447,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   const areas = areaNames(deps.surface);
   server.registerTool("scalius_search", {
     description: `Find how to do a goal. query: the goal in plain English (translate it first), answered with ranked workflows (a confident one inlines its plan) and operations this connection can run; confirm means the owner approves it. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
-    inputSchema: listed(z.object({
+    inputSchema: listed(only("scalius_search", {
       query: z.string().trim().min(1).max(500).optional(),
       area: z.string().trim().min(1).max(60).optional(),
       limit: z.number().int().min(1).max(10).optional(),
@@ -1405,15 +1460,15 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   }, async ({ query, area, limit }) => traceTool("scalius_search", { query: query ?? area, limit }, async () => {
     try {
       const principal = await requireToolPrincipal(deps);
-      if ((query === undefined) === (area === undefined)) {
-        throw new AgentDispatchError("invalid_input", "Send query (a goal in English) or area (one area's name), not both.", 400);
-      }
-      if (area !== undefined) {
+      if (query === undefined) {
+        if (area === undefined) throw new AgentDispatchError("invalid_input", "Send query (a goal in English) or area (one area's name).", 400);
         const listing = await listArea(area, deps.surface, principal);
         if (!listing) throw new AgentDispatchError("invalid_input", `No area is named ${area}. Areas: ${areas.join(", ")}.`, 400);
         return toolResult({ ok: true, ...listing });
       }
-      return toolResult({ ok: true, ...(await tracePhase("search.rank", () => searchCapabilities({ query: query!, limit, surface: deps.surface, principal }))) });
+      const found = await tracePhase("search.rank", () => searchCapabilities({ query, limit, surface: deps.surface, principal }));
+      // A guessed area could hide the right operation, so a query always searches them all, and the answer says so.
+      return toolResult({ ok: true, ...found, ...(area !== undefined ? { note: "Searched every area. To list one, send area without query." } : {}) });
     } catch (error) {
       return errorResult(error);
     }
@@ -1421,7 +1476,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   server.registerTool("scalius_describe", {
     description: "How to call up to 5 operations: purpose, inputs (! = required), write rules, one example input, response fields. detail full gives the exact schemas; a scalius://schemas/... id opens a shared one. A workflow id from scalius_search answers its steps and rules.",
-    inputSchema: listed(z.object({
+    inputSchema: listed(only("scalius_describe", {
       ids: z.array(z.string().max(240)).min(1).max(5),
       detail: z.enum(["compact", "full", "examples"]).optional(),
     }), {
@@ -1471,7 +1526,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   server.registerTool("scalius_answer", {
     description: "Answer a common store-data question in one bounded call. If unavailable, the top scalius_search hits come back instead.",
-    inputSchema: listed(z.object({ question: z.string().trim().min(1).max(4_000) }), {
+    inputSchema: listed(only("scalius_answer", { question: z.string().trim().min(1).max(4_000) }), {
       type: "object",
       required: ["question"],
       properties: { question: { type: "string" } },

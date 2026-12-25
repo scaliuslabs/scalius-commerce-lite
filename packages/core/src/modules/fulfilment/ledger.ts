@@ -36,6 +36,7 @@ import {
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
+  requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
   orderWriteConflict,
 } from "../order-kernel";
@@ -55,7 +56,8 @@ import {
   prepareTakenBackStock,
   type OpenOrderStock,
 } from "../inventory";
-import { shipmentMove, shipmentMoveSources } from "../delivery";
+import { type BookedParcel, shipmentMove, shipmentMoveSources } from "../delivery";
+import { isSettledShipment } from "@scalius/shared/shipment-state";
 
 type Statement = BatchItem<"sqlite">;
 
@@ -259,6 +261,11 @@ async function selectLedgerItems(db: Database, orderId: string): Promise<LedgerI
         .where(eq(orderItems.orderId, orderId))
         .orderBy(asc(orderItems.createdAt), asc(orderItems.id))
         .all();
+}
+
+/** Every unit of this kind an order has left to hand over, as lines. */
+export async function readLinesToHandOver(db: Database, orderId: string, kind: ManualFulfilmentKind): Promise<Array<{ orderItemId: string; quantity: number }>> {
+    return resolveFulfilmentLines(await selectLedgerItems(db, orderId), kind, undefined);
 }
 
 async function findFulfilmentByRequestKey(db: Database, orderId: string, requestKey: string) {
@@ -502,6 +509,7 @@ export async function prepareOrderFulfilment(db: Database, orderId: string, inpu
             collectedBy: input.collectedBy?.trim() || "Store counter",
             collectedAmountMinor: onCashOnDeliveryIncrementMinor(input.cashReceivedMinor, currency),
         });
+        if (normalized.aboveMinor > 0) throw new ValidationError("Give the change back, then record the exact balance as the cash taken.");
         cashCollection = {
             collectedBy: normalized.collectedBy,
             collectedAmountMinor: normalized.collectedAmountMinor,
@@ -895,6 +903,94 @@ export async function recordCourierBookingFulfilment(
         throw error;
     }
     return { fulfillmentId, lines, recorded: true };
+}
+
+/**
+ * What a courier's yes changes, in one batch: the parcel booked, its units
+ * handed over and out of stock, the order sent and its claim ended, the
+ * timeline line and the buyer's message. All of it or nothing: a caller whose
+ * commit fails holds the booking for staff, whose Repair commits it here again.
+ */
+export async function commitCourierBooking(
+    db: Database,
+    input: {
+        orderId: string;
+        shipmentId: string;
+        /** The row still waits for the courier's answer, or for staff. */
+        from: "creating" | "reconcile_required";
+        booking: BookedParcel;
+        courierName: string | null;
+        actorId: string | null;
+        /** `delivered` when the order already is. */
+        orderStatus?: typeof OrderStatus.SHIPPED | typeof OrderStatus.DELIVERED;
+    },
+): Promise<StatusUpdateResult> {
+    const { orderId, shipmentId, booking } = input;
+    const parcel = and(eq(deliveryShipments.id, shipmentId), eq(deliveryShipments.status, input.from));
+    const before = async () => {
+        const [order, items] = await Promise.all([
+            db.select({ version: orders.version }).from(orders).where(eq(orders.id, orderId)).get(),
+            selectLedgerItems(db, orderId),
+        ]);
+        if (!order) throw new NotFoundError("Order not found");
+        const lines = items
+            .filter((item) => lineType(item) === "ship" && item.fulfilledQuantity < item.quantity)
+            .map((item) => ({ orderItemId: item.id, quantity: item.quantity - item.fulfilledQuantity }));
+        const claimed = and(eq(orders.id, orderId), eq(orders.version, order.version), eq(orders.shipmentClaimId, shipmentId))!;
+        return {
+            fromVersion: order.version,
+            nextVersion: order.version + 1,
+            statements: [
+                buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimed})
+                    AND EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${parcel})`, FULFILMENT_CLAIM_GUARD),
+                shipmentMove(db, booking.status, input.from === "creating" ? "courier" : "store", parcel, booking) as Statement,
+                ...(lines.length > 0 ? buildFulfilmentInsertStatements(db, {
+                    fulfillmentId: createFulfilmentId(),
+                    orderId,
+                    kind: "ship",
+                    requestKey: `courier:${shipmentId}`,
+                    actor: { type: "system", id: null },
+                    shipmentId,
+                    lines,
+                }) : []),
+                db.update(orders).set({
+                    fulfillmentStatus: orderFulfilmentStatusSql(orderId),
+                    shipmentClaimId: null,
+                    shipmentClaimExpiresAt: null,
+                    version: order.version + 1,
+                    updatedAt: sql`unixepoch()`,
+                }).where(claimed) as Statement,
+                requeueShipmentClaimParkedPaymentEvents(db, orderId) as Statement,
+            ],
+        };
+    };
+    try {
+        return await applyOrderStatusChange(db, orderId, input.orderStatus ?? OrderStatus.SHIPPED, undefined, {
+            generic: false,
+            before,
+            handsOver: true,
+            endsClaim: shipmentId,
+            recordUnchanged: true,
+            event: {
+                kind: "shipment_created",
+                actorId: input.actorId,
+                requestKey: `courier:${shipmentId}`,
+                data: { courierName: input.courierName, trackingId: booking.trackingId ?? null, final: true },
+            },
+            // A parcel that ended before its booking was finished: the courier's own word tells the buyer.
+            ...(isSettledShipment(booking.status) ? {} : {
+                notify: {
+                    source: "courier-booking",
+                    notificationType: "order_shipped" as const,
+                    dedupeKey: `shipment:${shipmentId}:order_shipped`,
+                    ...(booking.trackingId ? { data: { trackingId: booking.trackingId } } : {}),
+                },
+            }),
+        });
+    } catch (error) {
+        if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD) || isLedgerBoundsError(error)) throw new ConflictError(ORDER_CHANGED_MESSAGE);
+        throw error;
+    }
 }
 
 /**

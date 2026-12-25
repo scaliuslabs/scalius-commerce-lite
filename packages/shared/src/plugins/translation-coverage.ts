@@ -28,6 +28,7 @@ export function translationCoverage(manifest: Manifest, tag: string): Translatio
   for (const card of manifest.admin?.cards ?? []) need(`admin.cards.${card.id}`, text?.cards?.[card.id]);
   for (const action of manifest.admin?.actions ?? []) need(`admin.actions.${action.id}`, text?.actions?.[action.id]);
   for (const widget of manifest.admin?.widgets ?? []) need(`admin.widgets.${widget.id}`, text?.widgets?.[widget.id]);
+  for (const screen of manifest.admin?.screens ?? []) need(`admin.screens.${screen.id}`, text?.screens?.[screen.id]);
   for (const column of manifest.admin?.listColumns ?? []) need(`admin.listColumns.${column.id}`, text?.listColumns?.[column.id]);
   for (const entry of manifest.admin?.timeline ?? []) need(`admin.timeline.${entry.kind}`, text?.timeline?.[entry.kind]);
   for (const channel of manifest.salesChannels ?? []) need(`salesChannels.${channel.id}`, text?.salesChannels?.[channel.id]);

@@ -109,6 +109,9 @@ export interface CatalogCopy {
     progress: (from: string, to: string, total: string, one: boolean) => string;
   };
   filters: {
+    /** The store's own facets, which the API names in English; every other facet is the merchant's words. */
+    brand: string;
+    category: string;
     availability: string;
     inStockOnly: string;
     onSale: string;
@@ -363,6 +366,8 @@ const EN: CatalogCopy = {
     progress: (from, to, total, one) => `Showing ${from}–${to} of ${total} ${one ? "product" : "products"}`,
   },
   filters: {
+    brand: "Brand",
+    category: "Category",
     availability: "Availability",
     inStockOnly: "Exclude out of stock",
     onSale: "On sale",
@@ -593,6 +598,8 @@ const BN: CatalogCopy = {
     progress: (from, to, total) => `${total}টির মধ্যে ${from}–${to} দেখানো হচ্ছে`,
   },
   filters: {
+    brand: "ব্র্যান্ড",
+    category: "ক্যাটাগরি",
     availability: "প্রাপ্যতা",
     inStockOnly: "স্টকে নেই এমন বাদ দিন",
     onSale: "ছাড়ে আছে",

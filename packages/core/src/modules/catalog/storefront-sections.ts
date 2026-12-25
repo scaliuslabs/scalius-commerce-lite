@@ -60,6 +60,7 @@ import {
 import { unixToDate } from "@scalius/shared/utils";
 import { deps, withLookupScope } from "./declare-deps";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { textChunk, textChunkColumns } from "../../utils/text-chunk";
 
 export const STOREFRONT_PRODUCT_TEXT_CHUNK_MAX = 12_000;
 export const STOREFRONT_PRODUCT_SECTION_RESULT_MAX_BYTES = 60 * 1024;
@@ -99,16 +100,12 @@ type PublicProductAdditionalInfo = { id: string; title: string; content: string 
 type PublicProductCategoryIdentity = { id: string; name: string; slug: string };
 
 function chunkText(value: string | null, offset: number) {
-    const text = value ?? "";
-    const chunk = text.slice(offset, offset + STOREFRONT_PRODUCT_TEXT_CHUNK_MAX);
-    const nextOffset = offset + chunk.length < text.length ? offset + chunk.length : null;
-    return {
-        value: chunk,
-        totalCharacters: text.length,
-        offset,
-        nextOffset,
-        isNull: value === null,
-    };
+    const characters = Array.from(value ?? "");
+    return textChunk({
+        value: characters.slice(offset, offset + STOREFRONT_PRODUCT_TEXT_CHUNK_MAX).join(""),
+        totalCharacters: characters.length,
+        isNull: value === null ? 1 : 0,
+    }, offset);
 }
 
 function page<T>(items: readonly T[], offset: number, requestedLimit: number, maximumLimit: number) {
@@ -171,9 +168,9 @@ export function projectStorefrontProductSection(
                     slug: detail.category.slug,
                 } satisfies PublicProductCategoryIdentity : null,
                 textLengths: {
-                    description: product.description?.length ?? 0,
-                    metaTitle: product.metaTitle?.length ?? 0,
-                    metaDescription: product.metaDescription?.length ?? 0,
+                    description: Array.from(product.description ?? "").length,
+                    metaTitle: Array.from(product.metaTitle ?? "").length,
+                    metaDescription: Array.from(product.metaDescription ?? "").length,
                 },
                 counts: {
                     media: detail.media.length,
@@ -213,8 +210,8 @@ export function projectStorefrontProductSection(
             section,
             ...page(additionalInfo.map((item) => ({
                 id: item.id,
-                titleCharacters: item.title.length,
-                contentCharacters: item.content.length,
+                titleCharacters: Array.from(item.title).length,
+                contentCharacters: Array.from(item.content).length,
             })), query.offset, query.limit, 50),
         });
     }
@@ -555,22 +552,9 @@ export async function getStorefrontProductSection(
             : field === "metaTitle"
                 ? products.metaTitle
                 : products.metaDescription;
-        const row = await db.select({
-            value: sql<string>`substr(coalesce(${column}, ''), ${query.offset + 1}, ${STOREFRONT_PRODUCT_TEXT_CHUNK_MAX})`,
-            totalCharacters: sql<number>`length(coalesce(${column}, ''))`,
-            isNull: sql<number>`CASE WHEN ${column} IS NULL THEN 1 ELSE 0 END`,
-        }).from(products).where(eq(products.id, identity.id)).get();
-        const value = row?.value ?? "";
-        const totalCharacters = Number(row?.totalCharacters ?? 0);
-        return assertBoundedResult({
-            section,
-            field,
-            value,
-            totalCharacters,
-            offset: query.offset,
-            nextOffset: query.offset + value.length < totalCharacters ? query.offset + value.length : null,
-            isNull: Boolean(row?.isNull),
-        });
+        const row = await db.select(textChunkColumns(column, query.offset, STOREFRONT_PRODUCT_TEXT_CHUNK_MAX))
+            .from(products).where(eq(products.id, identity.id)).get();
+        return assertBoundedResult({ section, field, ...textChunk(row, query.offset) });
     }
 
     if (section === "media") {
@@ -642,8 +626,7 @@ export async function getStorefrontProductSection(
         const column = field === "title" ? productRichContent.title : productRichContent.content;
         const item = await db.select({
             id: productRichContent.id,
-            value: sql<string>`substr(${column}, ${query.offset + 1}, ${STOREFRONT_PRODUCT_TEXT_CHUNK_MAX})`,
-            totalCharacters: sql<number>`length(${column})`,
+            ...textChunkColumns(column, query.offset, STOREFRONT_PRODUCT_TEXT_CHUNK_MAX),
         }).from(productRichContent).where(and(
             eq(productRichContent.id, query.itemId),
             eq(productRichContent.productId, identity.id),
@@ -653,13 +636,7 @@ export async function getStorefrontProductSection(
             section,
             itemId: item.id,
             field,
-            value: item.value,
-            totalCharacters: item.totalCharacters,
-            offset: query.offset,
-            nextOffset: query.offset + item.value.length < item.totalCharacters
-                ? query.offset + item.value.length
-                : null,
-            isNull: false,
+            ...textChunk(item, query.offset),
         });
     }
 

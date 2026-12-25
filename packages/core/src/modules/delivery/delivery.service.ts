@@ -2,17 +2,17 @@
 // through the one courier port (./couriers/port.ts): a provider row's `type`
 // names the courier, the request's couriers resolve it, and nothing here
 // branches on which courier it is.
-import { deliveryProviders, deliveryShipments, orders, orderItems, products, ShipmentStatus, type Order } from "@scalius/database/schema";
+import { DEFAULT_SHIPPING_PROFILE_ID, deliveryProviders, deliveryShipments, orders, orderItems, products, productVariants, shippingProfiles, ShipmentStatus, type Order } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { takesCashAtDoor } from "@scalius/shared/order-admin-actions";
 import { declaredCourierBookingOptions, providerServesCountry } from "@scalius/shared/plugins/providers";
 import {
   providerErrorOf,
-  type CourierFind,
   type CourierShipment,
   type CourierShipmentInput,
   type CourierShipmentStatus,
+  type ProviderAnswer,
 } from "@scalius/shared/plugins/providers";
 
 import type { Database } from "@scalius/database/client";
@@ -43,6 +43,7 @@ import type { DeliveryProviderReadinessSummary } from "./provider-readiness";
 import type { Courier, CourierCall, CourierRow, CourierSetup } from "./couriers/port";
 import { courierFor, type CourierProvidersSource } from "./couriers/registry";
 import { readinessMessages } from "@scalius/shared/readiness";
+import { shippingWeightGrams } from "./profile-pricing";
 import { shipmentMove } from "./shipment-move";
 import { applyCourierReport } from "./courier-report";
 
@@ -440,7 +441,7 @@ export async function lookupShipmentByMerchantOrderId(
     if (!(error instanceof ServiceUnavailableError)) throw error;
     return { confirmed: false, reason: "unavailable", message: `${error.message} The recovery lock remains active.` };
   }
-  let found: CourierFind;
+  let found: ProviderAnswer<"courier", "findShipment">;
   try {
     found = await courier.findShipment({ orderId: merchantOrderId }, courierCall(settings, db));
   } catch (error) {
@@ -449,45 +450,61 @@ export async function lookupShipmentByMerchantOrderId(
     return { confirmed: false, reason: "unavailable", message: `${failure.message} The recovery lock remains active.` };
   }
   if (!found.found) return { confirmed: false, reason: "not_found", message: found.message };
+  const trackingId = found.trackingId ?? found.externalId;
   return {
     confirmed: true,
     courier: courier.label,
-    externalId: found.externalId,
     status: found.tracking.status,
     rawStatus: found.tracking.rawStatus,
+    booking: {
+      ...(found.externalId ? { externalId: found.externalId } : {}),
+      ...(trackingId ? { trackingId, ...(courier.trackingUrl ? { trackingUrl: courier.trackingUrl(trackingId) } : {}) } : {}),
+      ...(typeof found.chargeMinor === "number" ? { courierChargeMinor: found.chargeMinor } : {}),
+      ...(found.label && "url" in found.label ? { labelUrl: found.label.url } : {}),
+    },
   };
 }
 
 /**
- * Create shipment for an order
- *
- * Uses insert-first pattern: a "creating" record is written before calling
- * the provider API, then updated with the result.  This guarantees a DB
- * record exists even when the provider succeeds but the subsequent DB
- * write fails (e.g. due to a worker timeout).
+ * What the next parcel holds: the units still to ship, as the buyer's rows
+ * ("Shark Card x2, Guide x1": a kit's item charged as two lines is one,
+ * `foldBuyerOrderLines`), and their weight as the checkout weighs them. Null
+ * when no unit has a weight, its profile's or the store's default included.
  */
-/**
- * What a courier is told the parcel holds: the count and "Shark Card x2,
- * Guide x1". It lists the buyer's rows, so a kit's item charged as two lines
- * is one (`foldBuyerOrderLines`).
- */
-export async function readCourierItems(db: Database, orderId: string): Promise<{ itemCount: number; itemDescription: string }> {
-  const items = foldBuyerOrderLines(await db
+export async function readParcel(db: Database, orderId: string): Promise<{ itemCount: number; itemDescription: string; weightGrams: number | null }> {
+  const lines = await db
     .select({
       id: orderItems.id,
       variantId: orderItems.variantId,
       properties: orderItems.properties,
       unitPriceMinor: orderItems.unitPriceMinor,
       quantity: orderItems.quantity,
+      left: sql<number>`${orderItems.quantity} - ${orderItems.fulfilledQuantity}`.mapWith(Number),
       productName: products.name,
+      weight: productVariants.weight,
+      defaultWeight: sql<number | null>`coalesce(${shippingProfiles.defaultWeightGrams}, (SELECT store.default_weight_grams FROM ${shippingProfiles} AS store WHERE store.id = ${DEFAULT_SHIPPING_PROFILE_ID}))`,
     })
     .from(orderItems)
     .leftJoin(products, eq(products.id, orderItems.productId))
-    .where(eq(orderItems.orderId, orderId)));
+    .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
+    .leftJoin(shippingProfiles, eq(shippingProfiles.id, products.shippingProfileId))
+    .where(and(eq(orderItems.orderId, orderId), eq(orderItems.fulfillmentType, "ship")));
+  const left = new Map(lines.map((line) => [line.id, line.left]));
+  const rows = foldBuyerOrderLines(lines)
+    .map((row) => ({ name: row.productName || "Product", quantity: row.lineIds.reduce((sum, id) => sum + (left.get(id) ?? 0), 0) }))
+    .filter((row) => row.quantity > 0);
   return {
-    itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
-    itemDescription: items.map((item) => `${item.productName || "Product"} x${item.quantity}`).join(", "),
+    itemCount: rows.reduce((sum, row) => sum + row.quantity, 0),
+    itemDescription: rows.map((row) => `${row.name} x${row.quantity}`).join(", "),
+    weightGrams: Math.round(lines.reduce((sum, line) => sum + shippingWeightGrams(line.weight, line.defaultWeight) * line.left, 0)) || null,
   };
+}
+
+/** The service of the rate the buyer chose, for the courier that named it; another courier knows nothing of it. */
+function chosenService(shippingRate: string | null, courierId: string): string | null {
+  if (!shippingRate) return null;
+  const { courier, service } = JSON.parse(shippingRate) as { courier: string; service: string };
+  return courier === courierId ? service : null;
 }
 
 /**
@@ -515,6 +532,12 @@ function courierReference(orderId: string, shipmentId: string, first: boolean): 
 }
 export const COURIER_REFERENCE_CODE_LENGTH = 8;
 
+/**
+ * Asks a courier to book an order's parcel. Its "creating" row is written
+ * first, so a booking whose answer is lost is known. A yes comes back as
+ * `booking`, still to be written: its caller commits it with everything it
+ * changes on the order (fulfilment `commitCourierBooking`).
+ */
 export async function createShipment(
   db: Database,
   orderId: string,
@@ -565,8 +588,8 @@ export async function createShipment(
     throw error;
   }
 
-  const [{ itemCount: totalItemCount, itemDescription }, earlier] = await Promise.all([
-    readCourierItems(db, orderId),
+  const [{ itemCount, itemDescription, weightGrams }, earlier] = await Promise.all([
+    readParcel(db, orderId),
     db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, orderId)),
   ]);
 
@@ -588,9 +611,10 @@ export async function createShipment(
     currency: order.currencyCode,
     decimalPlaces: order.currencyDecimalPlaces,
     note: options?.note || order.notes || null,
-    itemCount: totalItemCount > 0 ? totalItemCount : null,
+    itemCount: itemCount > 0 ? itemCount : null,
     itemDescription: itemDescription || null,
-    parcel: { weightGrams: options?.itemWeight === undefined ? null : Math.round(options.itemWeight * 1000), dimensionsCm: null },
+    parcel: { weightGrams: options?.itemWeight === undefined ? weightGrams : Math.round(options.itemWeight * 1000), dimensionsCm: null },
+    service: chosenService(order.shippingRate, courier.id),
     options: bookingOptions,
   };
 
@@ -648,40 +672,22 @@ export async function createShipment(
   }
 
   if (booked && shipmentResult.data) {
-    try {
-      const trackingId = shipmentResult.data.trackingId;
-      const trackingUrl = trackingId && courier.trackingUrl ? courier.trackingUrl(trackingId) : null;
-      // The courier's answer to its booking is its first report. A row the
-      // sweep held for staff meanwhile refuses it and keeps waiting for them,
-      // with the booking's ids (below).
-      const written = await shipmentMove(db, booked.status, "courier", eq(deliveryShipments.id, shipmentId), {
+    const { trackingId } = shipmentResult.data;
+    const trackingUrl = trackingId && courier.trackingUrl ? courier.trackingUrl(trackingId) : null;
+    return {
+      ...shipmentResult,
+      shipmentId,
+      booking: {
+        status: booked.status,
+        rawStatus: booked.rawStatus || booked.status,
+        metadata: JSON.stringify(booked.details ?? {}),
         externalId: booked.externalId,
         trackingId,
         ...(trackingUrl ? { trackingUrl } : {}),
-        rawStatus: booked.rawStatus || booked.status,
-        metadata: JSON.stringify(booked.details ?? {}),
-      }).returning({ id: deliveryShipments.id });
-      if (written.length === 0) throw new Error("The shipment left creating before the courier answered.");
-      return { ...shipmentResult, shipmentId };
-    } catch {
-      try {
-        await markShipmentReconciliationRequired(
-          db,
-          shipmentId,
-          "shipment_success_persist_failed",
-          shipmentResult.data,
-          "Provider creation succeeded but local shipment persistence failed.",
-        );
-      } catch {
-        // Never replace a possibly accepted request with a retryable failed row.
-      }
-      return {
-        ...shipmentResult,
-        shipmentId,
-        reconciliationRequired: true,
-        message: "Shipment was created but local shipment reconciliation is required.",
-      };
-    }
+        ...(booked.chargeMinor === null ? {} : { courierChargeMinor: booked.chargeMinor }),
+        ...(booked.label && "url" in booked.label ? { labelUrl: booked.label.url } : {}),
+      },
+    };
   }
 
   try {
@@ -712,11 +718,12 @@ function shipmentViewColumns() {
 }
 
 /** A shipment in the decimal HTTP contract. */
-export function presentShipment<T extends { shipmentAmountMinor: number | null; currencyDecimalPlaces: number }>(
-  { shipmentAmountMinor, currencyDecimalPlaces, ...shipment }: T,
+export function presentShipment<T extends { shipmentAmountMinor: number | null; courierChargeMinor: number | null; currencyDecimalPlaces: number }>(
+  { shipmentAmountMinor, courierChargeMinor, currencyDecimalPlaces, ...shipment }: T,
 ) {
   return {
     ...shipment,
+    courierCharge: courierChargeMinor === null ? null : fromMinor(courierChargeMinor, currencyDecimalPlaces),
     shipmentAmount: shipmentAmountMinor === null ? null : fromMinor(shipmentAmountMinor, currencyDecimalPlaces),
   };
 }

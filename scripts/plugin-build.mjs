@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { CHECKOUT, loadEsbuild, loadPluginContract, SDK_DIR } from "./plugin-host.mjs";
+import { changedInstalledFile, installedOrigin, requirePackage } from "./plugin-package.mjs";
 import { jsStringLiteral } from "./text-escape.mjs";
 
 export { loadEsbuild, loadPluginContract, SDK_DIR };
@@ -34,6 +35,15 @@ export const ASSETS_GEN_TEXT = join(root, "apps/api/src/plugins/assets.gen.txt")
 export const CATALOG_GEN = join(root, "apps/api/src/plugins/catalog.gen.ts");
 /** First-party plugins: one package per directory. */
 export const FIRST_PARTY_DIR = join(root, "plugins");
+/**
+ * Where `pnpm plugin add` keeps a packed app from outside this repository
+ * (`<vendor>-<name>/`): compiled code with a manifest, committed with the
+ * store. Beside `plugins/`, not in it: that folder holds sources, which the
+ * workspace, the source policies, the type checker, lint and dead code read
+ * as ours. A packed app is judged by the package checks
+ * (scripts/plugin-package.mjs) when it is added and at every build.
+ */
+export const INSTALLED_DIR = join(root, "installed-apps");
 export const SANDBOX_ENTRY = join(root, "apps/api/src/plugins/runtime/sandbox-entry.ts");
 /** The storefront's generated registry of bundled apps' storefront parts, and their compiled files. */
 export const STOREFRONT_BUNDLED_GEN = join(root, "apps/storefront/src/extensions/bundled.gen.ts");
@@ -108,10 +118,10 @@ export function pluginPackageDir(source) {
   return dirname(createRequire(join(root, "apps/api/package.json")).resolve(`${source}/package.json`));
 }
 
-/** `plugins/<dir>` of every first-party plugin package, sorted. */
+/** `plugins/<dir>` of every first-party plugin package, sorted (a packed app an older `plugin add` left there is not one). */
 export function firstPartyPluginSources() {
   return readdirSync(FIRST_PARTY_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(join(FIRST_PARTY_DIR, entry.name, "package.json")))
+    .filter((entry) => entry.isDirectory() && existsSync(join(FIRST_PARTY_DIR, entry.name, "package.json")) && !installedOrigin(join(FIRST_PARTY_DIR, entry.name)))
     .map((entry) => `plugins/${entry.name}`)
     .sort();
 }
@@ -234,13 +244,7 @@ export async function bundlePlugin(entry, sdk = sdkResolution()) {
  */
 function readListingAssets(contract, manifest, source) {
   const directory = pluginPackageDir(source);
-  const declared = [
-    ...(manifest.icon ? [{ path: manifest.icon, role: "icon" }] : []),
-    ...manifest.screenshots.map((path) => ({ path, role: "screenshot" })),
-    ...manifest.providers.flatMap((provider) => (provider.icon ? [{ path: provider.icon, role: "icon" }] : [])),
-  ];
-  const seen = new Set();
-  return declared.filter(({ path }) => !seen.has(path) && seen.add(path)).map(({ path, role }) => {
+  return contract.pluginAssetFiles(manifest).filter((file) => !isScreenFile(file)).map(({ path, role }) => {
     let bytes;
     try {
       bytes = readFileSync(join(directory, path));
@@ -253,7 +257,82 @@ function readListingAssets(contract, manifest, source) {
   });
 }
 
-/** The packed bundle: the plugin's code, then its images' digests (only when it has images). */
+/** A full screen's script or stylesheet, not a listing image (`pluginAssetFiles` names both). */
+export const isScreenFile = ({ role }) => role === "screen-script" || role === "screen-style";
+
+const BROWSER_TARGETS = ["es2022", "chrome111", "safari16.4", "firefox115"];
+
+/** A pixel or a screen as one minified classic script, its module in `globalName`: its sealed frame inlines it. */
+async function bundleFrameScript(entry, directory, globalName, fail, defaultExport) {
+  const esbuild = await loadEsbuild();
+  const build = (format) => esbuild.build({
+    entryPoints: [entry],
+    plugins: [sdkResolution()],
+    absWorkingDir: directory,
+    bundle: true,
+    write: false,
+    format,
+    ...(format === "iife" ? { globalName } : {}),
+    platform: "browser",
+    target: BROWSER_TARGETS,
+    minify: true,
+    metafile: true,
+    legalComments: "none",
+    charset: "utf8",
+    logLevel: "silent",
+  });
+  const checked = await build("esm");
+  if (!Object.values(checked.metafile.outputs)[0]?.exports?.includes("default")) fail(`${relative(directory, entry)} has no default export (export default ${defaultExport}).`);
+  return Buffer.from((await build("iife")).outputFiles[0].text);
+}
+
+/**
+ * The files of an app's full screens (screens.ts): `src/screens/<id>.(ts|tsx|js|jsx)`
+ * → `screens/<id>.js`, one minified script whose default export is
+ * `defineScreen()`, and `src/screens/<id>.css` → `screens/<id>.css` (empty
+ * without one; pictures and fonts it names are inlined, a screen has no
+ * network). Helpers go in folders below `src/screens`. A package installed
+ * from a registry holds the compiled files instead of sources: they are used as they are.
+ */
+export async function packScreens(contract, manifest, source) {
+  const directory = pluginPackageDir(source);
+  const sources = join(directory, "src", "screens");
+  const fail = (message) => {
+    throw new Error(`${source}: ${message}`);
+  };
+  const declared = new Set(manifest.admin.screens.map((screen) => screen.id));
+  for (const path of listFiles(sources).filter((file) => !file.includes("/") && !/\.test\.[jt]sx?$/.test(file))) {
+    if (!declared.has(path.replace(/\.[^.]+$/, ""))) fail(`src/screens/${path} is not declared in admin.screens (helpers go in a folder below it).`);
+  }
+  const esbuild = await loadEsbuild();
+  const built = new Map();
+  for (const id of declared) {
+    const entry = firstExisting(sources, id);
+    if (!entry) continue;
+    built.set(contract.screenScriptFile(id), await bundleFrameScript(entry, directory, "__scaliusScreen", fail, "defineScreen(…)"));
+    const css = join(sources, `${id}.css`);
+    built.set(contract.screenStyleFile(id), !existsSync(css) ? Buffer.alloc(0) : Buffer.from((await esbuild.build({
+      entryPoints: [css],
+      absWorkingDir: directory,
+      bundle: true,
+      write: false,
+      minify: true,
+      loader: { ".svg": "dataurl", ".png": "dataurl", ".webp": "dataurl", ".jpg": "dataurl", ".woff2": "dataurl", ".woff": "dataurl" },
+      target: BROWSER_TARGETS.slice(1),
+      logLevel: "silent",
+    })).outputFiles[0].text));
+  }
+  return contract.pluginAssetFiles(manifest).filter(isScreenFile).map(({ path, role }) => {
+    const packed = join(directory, path);
+    const bytes = built.get(path) ?? (existsSync(packed) ? readFileSync(packed) : null);
+    if (!bytes) return fail(`the manifest declares a screen but src/${path.replace(/\.(?:js|css)$/, ".ts")} is missing (export default defineScreen(…)).`);
+    const problem = contract.checkPluginAsset(path, new Uint8Array(bytes), role);
+    if (problem) fail(problem);
+    return { path, role, contentType: role === "screen-script" ? "text/javascript" : "text/css", sha256: createHash("sha256").update(bytes).digest("hex"), bytes };
+  });
+}
+
+/** The packed bundle: the plugin's code, then the digests of its images and screens (only when it has some). */
 export function sealBundle(code, assets) {
   if (assets.length === 0) return code;
   return `${code}//# scalius-assets ${JSON.stringify(Object.fromEntries(assets.map((asset) => [asset.path, asset.sha256])))}\n`;
@@ -486,28 +565,9 @@ export async function packStorefront(contract, manifest, source) {
   if (storefront.pixel && !pixelEntry) fail("the manifest declares storefront.pixel: write src/pixel.ts (export default definePixel(…)).");
   if (!storefront.pixel && pixelEntry) fail("src/pixel exists: declare storefront.pixel in the manifest.");
   if (pixelEntry) {
-    const build = (format) => esbuild.build({
-      entryPoints: [pixelEntry],
-      plugins: [sdkResolution()],
-      absWorkingDir: directory,
-      bundle: true,
-      write: false,
-      format,
-      ...(format === "iife" ? { globalName: "__scaliusPixel" } : {}),
-      platform: "browser",
-      target: ["es2022", "chrome111", "safari16.4", "firefox115"],
-      minify: true,
-      metafile: true,
-      legalComments: "none",
-      charset: "utf8",
-      logLevel: "silent",
-    });
-    const checked = await build("esm");
-    if (!Object.values(checked.metafile.outputs)[0]?.exports?.includes("default")) fail("src/pixel has no default export (export default definePixel(…)).");
-    const code = (await build("iife")).outputFiles[0].text;
-    const bytes = Buffer.byteLength(code);
-    if (bytes > limits.pixelBytes) fail(`pixel.js is ${bytes} bytes; the limit is ${limits.pixelBytes}.`);
-    files.push(storefrontFile(contract, contract.STOREFRONT_PIXEL_FILE, Buffer.from(code)));
+    const code = await bundleFrameScript(pixelEntry, directory, "__scaliusPixel", fail, "definePixel(…)");
+    if (code.length > limits.pixelBytes) fail(`pixel.js is ${code.length} bytes; the limit is ${limits.pixelBytes}.`);
+    files.push(storefrontFile(contract, contract.STOREFRONT_PIXEL_FILE, code));
   }
 
   // The stylesheet.
@@ -611,10 +671,16 @@ export function sealStorefront(code, files) {
 
 /**
  * Packs one plugin: bundle, manifest validation, handler check, listing
- * images. Writes `dist/plugin.js`, `dist/manifest.json` and `dist/assets/*`
+ * images, full screens. Writes `dist/plugin.js`, `dist/manifest.json` and `dist/assets/*`
  * (what a sandbox install stores in R2) next to a path source.
+ *
+ * A package `plugin add` installed is compiled code nobody edits here: one
+ * that no longer holds the bytes it was added with is refused.
  */
 export async function packPlugin(source) {
+  const origin = installedOrigin(pluginPackageDir(source));
+  const changed = origin && changedInstalledFile(pluginPackageDir(source), origin);
+  if (changed) throw new Error(`${source}: ${changed}. Add the app again (pnpm plugin add <its folder or ZIP>); its code is changed in the app's own project, not here.`);
   const entry = resolvePluginEntry(source);
   const bundled = await bundlePlugin(entry);
   const contract = await loadPluginContract();
@@ -629,9 +695,10 @@ export async function packPlugin(source) {
   if (patternIssues.length > 0) throw new Error(`${source}: invalid manifest: ${patternIssues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
   const issues = contract.checkPluginHandlers(contract.pluginHandlerInventory(parsed.manifest), loaded);
   if (issues.length > 0) throw new Error(`${source}: ${issues.join(" ")}`);
-  const assets = readListingAssets(contract, parsed.manifest, source);
+  const assets = [...readListingAssets(contract, parsed.manifest, source), ...await packScreens(contract, parsed.manifest, source)];
   const storefront = await packStorefront(contract, parsed.manifest, source);
   const code = sealStorefront(sealBundle(bundled, assets), storefront);
+  const notes = requirePackage([["plugin.js", code], ...storefront.map((file) => [`storefront/${file.path}`, file.bytes])], source);
   if (isPathSource(source)) {
     const dist = join(resolve(root, source), "dist");
     rmSync(join(dist, "assets"), { recursive: true, force: true });
@@ -648,7 +715,7 @@ export async function packPlugin(source) {
       writeFileSync(join(dist, "storefront", file.path), file.bytes);
     }
   }
-  return { id: parsed.manifest.id, version: parsed.manifest.version, sha256: sha256(code), manifest: parsed.manifest, code, entry, assets, storefront };
+  return { id: parsed.manifest.id, version: parsed.manifest.version, sha256: sha256(code), manifest: parsed.manifest, code, entry, assets, storefront, notes };
 }
 
 // ── Generated modules ────────────────────────────────────────────────────
@@ -697,11 +764,11 @@ export function renderAssetsGen(packedPlugins) {
     "// images (checked by @scalius/shared/plugins/assets). Do not edit by hand.",
     "// Imported lazily by the asset route only.",
     "",
-    'import type { PluginAssetFile } from "./listing";',
+    'import type { CompiledPluginAsset } from "./listing";',
     "// A Text module: a string, not compiled at isolate start.",
     'import assets from "./assets.gen.txt";',
     "",
-    "export const PLUGIN_ASSETS: Readonly<Record<string, Readonly<Record<string, PluginAssetFile>>>> = JSON.parse(assets);",
+    "export const PLUGIN_ASSETS: Readonly<Record<string, Readonly<Record<string, CompiledPluginAsset>>>> = JSON.parse(assets);",
     "",
   ].join("\n");
   return { module, text: `{\n${entries.join(",\n")}\n}\n` };
@@ -754,8 +821,9 @@ export async function packForGenerated(lockfile) {
   const catalog = [];
   for (const source of firstPartyPluginSources()) {
     if (bundledSources.has(source)) continue;
-    const packed = { ...(await packPlugin(source)), source };
-    if (!bundledIds.has(packed.id)) catalog.push(packed);
+    const packed = await packPlugin(source);
+    // The catalog shows an app that does not run here: its images, never its screens.
+    if (!bundledIds.has(packed.id)) catalog.push({ ...packed, source, assets: packed.assets.filter((file) => !isScreenFile(file)) });
   }
   return { bundled, catalog };
 }

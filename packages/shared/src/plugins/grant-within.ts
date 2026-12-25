@@ -69,14 +69,16 @@ export function pluginGrantApproving(granted: PluginGrantRequest, before: Plugin
  *   only the granted ones (a feature's own scopes and hosts too);
  * - a function the grant does not approve as blocking runs with `onError: "skip"`;
  * - no `publicRoutes`: no public or webhook routes, no storefront proxy;
+ * - an admin route the grant does not open to devices answers the dashboard only;
  * - no `storefrontSurfaces`: no sections, components, skins or head tags;
  * - no `storefrontCode`: no storefront module, islands or stylesheet;
+ * - no `adminScreens`: no full screens in the dashboard;
  * - no `storefrontPixel`: no pixel; no `storefrontBuyerPages`: no skin on the buyer's pages;
  * - no `buyerFiles`: no checkout attribute or line input of type `file`;
  * - a buyer question the grant does not approve as required is asked as an
  *   optional one: it never stops a checkout.
  *
- * Settings, objects, jobs, cron, admin surfaces and theme templates are not
+ * Settings, objects, jobs, cron, the other admin surfaces and theme templates are not
  * grant dimensions: what they reach goes through the scopes above.
  */
 export function pluginManifestWithinGrant(manifest: PluginManifest, grant: PluginGrantRequest): PluginManifest {
@@ -90,6 +92,7 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
   const scripts = new Set(grant.storefrontScripts);
   const connect = new Set(grant.storefrontConnect);
   const recipients = new Set(grant.messageRecipients);
+  const devices = new Set(grant.deviceRoutes);
   const storefront = manifest.storefront;
   const surfaces = grant.storefrontSurfaces && grant.storefrontCode;
   const scriptHost = (src: string) => {
@@ -112,7 +115,12 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
       .map((fn) => (fn.onError === "block" && !blocking.has(fn.point) ? { ...fn, onError: "skip" as const } : fn)),
     providers: manifest.providers.filter((provider) => providers.has(provider.kind)),
     customFields: manifest.customFields.filter((field) => owners.has(field.ownerType)),
-    routes: grant.publicRoutes ? manifest.routes : { ...manifest.routes, public: [], webhooks: [] },
+    routes: {
+      admin: manifest.routes.admin.map((route) => (route.external && !devices.has(route.name) ? { ...route, external: false } : route)),
+      public: grant.publicRoutes ? manifest.routes.public : [],
+      webhooks: grant.publicRoutes ? manifest.routes.webhooks : [],
+    },
+    admin: grant.adminScreens ? manifest.admin : { ...manifest.admin, screens: [] },
     messaging: { ...manifest.messaging, recipients: manifest.messaging.recipients.filter((recipient) => recipients.has(pluginMessageRecipientKey(recipient))) },
     ...(manifest.checkout
       ? { checkout: {

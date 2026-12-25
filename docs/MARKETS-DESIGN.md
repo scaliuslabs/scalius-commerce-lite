@@ -53,6 +53,8 @@ screens. A control appears when a second of its kind exists.
 - A buyer's explicit choice may redirect a top-level navigation; never a crawler, fetch, prefetch,
   POST or discovery file. Location is only a suggestion the buyer can dismiss. At checkout the
   shipping country decides the order's market.
+- An old address keeps working (`gonePresenceTarget()`): a changed one leads to the new one (a row of
+  `url_redirects`), else to the market selling to its country now, else to the main store.
 - One route tree serves every presence. The gateway rewrites the links and caches the page under its
   own key. Market, currency, language and price lists are part of every public read's key and
   dependencies, or a price would reach the wrong buyer.

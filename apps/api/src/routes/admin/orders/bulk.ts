@@ -2,7 +2,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
-import { assertContactSearchAllowed } from "../contact-access";
 import {
     archiveOrders,
     listMatchingArchivableOrders,
@@ -34,23 +33,6 @@ import { principalBodyKey } from "../idempotency-key";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-function isSuccessfulOrderResult(result: unknown): result is { success: true; orderId: string } {
-    return typeof result === "object"
-        && result !== null
-        && (result as Record<string, unknown>).success === true
-        && typeof (result as Record<string, unknown>).orderId === "string";
-}
-
-function isNewShipmentResult(result: unknown): result is {
-    success: true;
-    orderId: string;
-    shipment: { shipmentId?: string | null; data?: { trackingId?: string | null } };
-} {
-    return isSuccessfulOrderResult(result)
-        && typeof (result as Record<string, unknown>).shipment === "object"
-        && (result as Record<string, unknown>).shipment !== null;
-}
 
 // ─── Inline response schemas (route-specific, not reusable enough for entities) ──
 
@@ -112,7 +94,6 @@ app.openapi(archiveOrdersRoute, async (c) => {
     const data = c.req.valid("json");
     const actingStaffId = requestStaffId(c);
     requireOneSelection(data.orders, data.matching);
-    assertContactSearchAllowed(c, "matching.filter.search", data.matching?.filter.search);
     const archive = async (claims: Array<{ id: string; expectedVersion: number }>) => {
         await archiveOrders(db, claims);
         for (const order of claims) {
@@ -174,47 +155,12 @@ app.openapi(bulkShipRoute, (async (c: AdminRouteContext<typeof bulkShipRoute>) =
     const data = c.req.valid("json");
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
     const { handled, remaining } = sliceForRequest(data.orderIds, storeLimits().bulkOrders.ship);
-    const results = await bulkShipOrders(db, handled, data.providerId, data.options, encryptionKey, requestCourierProviders(c));
+    const results = await bulkShipOrders(db, handled, data.providerId, data.options, encryptionKey, requestCourierProviders(c), requestStaffId(c));
     const successCount = results.filter((r) => r.success).length;
-    const newlyShippedResults = results.filter(isNewShipmentResult);
-    const responseResults = results.map((result) => {
-        const {
-            availabilityTransitionVariantIds: _internalCacheSignal,
-            ...responseResult
-        } = result as typeof result & { availabilityTransitionVariantIds?: string[] };
-        return responseResult;
-    });
-
-    const shipStaffId = requestStaffId(c);
-    for (const result of newlyShippedResults) {
-        await recordOrderEvent(db, {
-            orderId: result.orderId,
-            kind: "shipment_created",
-            actorId: shipStaffId,
-            data: { courierName: null, trackingId: result.shipment.data?.trackingId ?? null, final: true },
-        });
-    }
-
-    await sendOrderNotificationsForStatus({
-        db,
-        send: notificationSender(c),
-        orderIds: newlyShippedResults.map((result) => result.orderId),
-        newStatus: "shipped",
-        trackingByOrderId: Object.fromEntries(
-            newlyShippedResults
-                .map((result) => [result.orderId, result.shipment.data?.trackingId] as const)
-                .filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0),
-        ),
-        dedupeKeyByOrderId: Object.fromEntries(
-            newlyShippedResults.map((result) => [
-                result.orderId,
-                result.shipment.shipmentId
-                    ? `shipment:${result.shipment.shipmentId}:order_shipped`
-                    : `shipment:${result.orderId}:${result.shipment.data?.trackingId ?? "unknown"}:order_shipped`,
-            ] as const),
-        ),
-        source: "bulk-ship",
-    });
+    // Each parcel's timeline line and message committed with it; the sender takes the messages after the response.
+    const outboxIds = results.flatMap((result) => result.outboxIds ?? []);
+    if (outboxIds.length > 0) await notificationSender(c)(outboxIds);
+    const responseResults = results.map(({ availabilityTransitionVariantIds: _cacheSignal, outboxIds: _outboxIds, ...result }) => result);
 
     return ok(c, {
         totalProcessed: results.length,
@@ -332,9 +278,7 @@ app.openapi(bulkFulfillRoute, async (c) => {
         send: notificationSender(c),
         orderIds: results.filter((result) => result.shipment?.statusChange).map((result) => result.orderId),
         newStatus: "shipped",
-        dedupeKeyByOrderId: Object.fromEntries(results
-            .filter((result) => result.shipment?.statusChange)
-            .map((result) => [result.orderId, `shipment:${result.shipment!.shipmentId}:order_shipped`])),
+        parcelByOrderId: Object.fromEntries(results.map((result) => [result.orderId, { shipmentId: result.shipment?.shipmentId }])),
         source: "orders-bulk-fulfill",
     });
     return ok(c, {

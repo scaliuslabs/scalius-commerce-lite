@@ -27,9 +27,9 @@ import {
     deleteShipmentRecord,
     getLatestShipment,
 } from "@scalius/core/modules/delivery";
-import { deliveryShipments, codTracking, orders } from "@scalius/database/schema";
+import { deliveryShipments, codTracking, notificationOutbox, orders } from "@scalius/database/schema";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { NotFoundError, ForbiddenError, ValidationError } from "../../utils/api-error";
 import { ok, created } from "../../utils/api-response";
@@ -44,7 +44,7 @@ import { deliveryShipmentSchema } from "../../schemas/entities";
 import { nullableTimestampSchema } from "../../schemas/timestamps";
 
 import { autoFulfilAfterResponse } from "../../background/auto-fulfil";
-import { sendOrderNotificationsForStatus } from "../../utils/order-notifications";
+import { getOrderNotificationTypeForStatus, sendOrderNotificationsForStatus } from "../../utils/order-notifications";
 import { checkAndSyncShipmentStatus } from "./shipment-status-sync";
 import { requestCourierProviders } from "../../plugins/providers/courier";
 import { notificationSender } from "../../background/notification-sender";
@@ -130,6 +130,36 @@ const unknownShipmentResolutionResponseSchema = successEnvelope(z.discriminatedU
 ]));
 
 const RECONCILE_NOTIFICATION_STATUSES = new Set(["shipped", "delivered", "returned", "cancelled"]);
+
+/**
+ * The buyer hears what a repair changed. One that finds the order there already
+ * sends only what an earlier run left unsaid (it died before its message).
+ */
+async function notifyRepairedOrder(
+    c: Context<{ Bindings: Env }>,
+    orderId: string,
+    shipmentId: string,
+    result: { orderStatus: string; orderStatusChanged: boolean; trackingId?: string | null },
+    source: string,
+) {
+    const notificationType = RECONCILE_NOTIFICATION_STATUSES.has(result.orderStatus) ? getOrderNotificationTypeForStatus(result.orderStatus) : null;
+    if (!notificationType) return;
+    const db = c.get("db");
+    if (!result.orderStatusChanged) {
+        const told = await db.select({ id: notificationOutbox.id }).from(notificationOutbox)
+            .where(and(eq(notificationOutbox.orderId, orderId), eq(notificationOutbox.notificationType, notificationType)))
+            .limit(1).get();
+        if (told) return;
+    }
+    await sendOrderNotificationsForStatus({
+        db,
+        send: notificationSender(c),
+        orderIds: [orderId],
+        newStatus: result.orderStatus,
+        parcelByOrderId: { [orderId]: { shipmentId, trackingId: result.trackingId } },
+        source,
+    });
+}
 
 // ─── PUT /:id/status ─────────────────────────────────────────────────────────
 
@@ -267,6 +297,7 @@ const markDeliveredRoute = createRoute({
         params: z.object({ id: z.string() }),
         body: jsonBody(z.object({
             expectedRevision: optionalOrderRevisionSchema,
+            notifyCustomer: z.boolean().optional().openapi({ description: "False sends the customer no delivered message. Default true." }),
         }).strict()),
     },
     responses: { 200: jsonResponse("The delivered order", successEnvelope(orderResourceSchema)) },
@@ -276,9 +307,10 @@ const markDeliveredRoute = createRoute({
 app.openapi(markDeliveredRoute, async (c) => {
     const db = c.get("db");
     const orderId = c.req.valid("param").id;
-    const result = await markOrderDelivered(db, orderId, { expectedVersion: c.req.valid("json").expectedRevision }, {
+    const { expectedRevision, notifyCustomer } = c.req.valid("json");
+    const result = await markOrderDelivered(db, orderId, { expectedVersion: expectedRevision }, {
         event: { actorId: requestStaffId(c) },
-        notify: { source: "orders-mark-delivered" },
+        ...(notifyCustomer !== false ? { notify: { source: "orders-mark-delivered" } } : {}),
     });
     await sendCommittedNotifications(c, result.outboxIds);
 
@@ -323,7 +355,7 @@ const codActionSchema = z.discriminatedUnion("action", [
         action: z.literal("collected"),
         collectedBy: z.string().trim().min(1, "Collector name is required"),
         collectedAmountMinor: minorMoney(z.number().int("Send the collected amount in whole minor units").positive("Collected amount must be greater than zero").max(MAX_MINOR_AMOUNT), "order").openapi({
-            description: "The cash collected, in minor units of the order's currency; the whole balance due.",
+            description: "All the cash the rider brought, in minor units of the order's currency: at least the balance due. What is above it, or all of it when the order was paid online meanwhile, is listed as money to return to the customer.",
         }),
         receiptUrl: z.string().trim().optional(),
     }),
@@ -453,6 +485,7 @@ export async function bookOrderShipment(
         data.options ?? {},
         encryptionKey,
         requestCourierProviders(c),
+        requestStaffId(c),
     );
 
     if (!shipmentResult?.success) {
@@ -473,26 +506,7 @@ export async function bookOrderShipment(
     const now = new Date();
     await db.update(deliveryShipments).set({ lastChecked: now }).where(eq(deliveryShipments.id, createdShipmentRecord.id));
 
-    await recordOrderEvent(db, {
-        orderId,
-        kind: "shipment_created",
-        actorId: requestStaffId(c),
-        data: { courierName: provider?.name ?? null, trackingId: createdShipmentRecord.trackingId ?? null, final: true },
-    });
-
-    if (shipmentResult.shipment) {
-        await sendOrderNotificationsForStatus({
-            db,
-            send: notificationSender(c),
-            orderIds: [orderId],
-            newStatus: "shipped",
-        trackingByOrderId: createdShipmentRecord.trackingId
-            ? { [orderId]: createdShipmentRecord.trackingId }
-            : undefined,
-        dedupeKeyByOrderId: { [orderId]: `shipment:${createdShipmentRecord.id}:order_shipped` },
-        source: "orders-shipment-create",
-    });
-    }
+    if (shipmentResult.outboxIds?.length) await notificationSender(c)(shipmentResult.outboxIds);
 
     return { shipment: createdShipmentRecord, providerName: provider?.name ?? null, lastChecked: now };
 }
@@ -629,19 +643,7 @@ app.openapi(reconcileShipmentRoute, async (c) => {
         : await reconcileOrderShipment(db, orderId, shipmentId);
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, ...responseData } = result;
 
-    if (RECONCILE_NOTIFICATION_STATUSES.has(result.orderStatus)) {
-        await sendOrderNotificationsForStatus({
-            db,
-            send: notificationSender(c),
-            orderIds: [orderId],
-            newStatus: result.orderStatus,
-            trackingByOrderId: result.orderStatus === "shipped" && result.trackingId
-                ? { [orderId]: result.trackingId }
-                : undefined,
-            dedupeKeyByOrderId: { [orderId]: `shipment:${shipmentId}:order_${result.orderStatus}` },
-            source: "orders-shipment-reconcile",
-        });
-    }
+    await notifyRepairedOrder(c, orderId, shipmentId, result, "orders-shipment-reconcile");
 
     return ok(c, responseData);
 });
@@ -682,19 +684,7 @@ app.openapi(unknownShipmentLookupRoute, async (c) => {
     });
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, ...responseData } = result;
 
-    if (result.status === "repaired" && RECONCILE_NOTIFICATION_STATUSES.has(result.orderStatus)) {
-        await sendOrderNotificationsForStatus({
-            db,
-            send: notificationSender(c),
-            orderIds: [orderId],
-            newStatus: result.orderStatus,
-            trackingByOrderId: result.orderStatus === "shipped" && result.trackingId
-                ? { [orderId]: result.trackingId }
-                : undefined,
-            dedupeKeyByOrderId: { [orderId]: `shipment:${shipmentId}:order_${result.orderStatus}` },
-            source: "orders-shipment-unknown-lookup",
-        });
-    }
+    await notifyRepairedOrder(c, orderId, shipmentId, result, "orders-shipment-unknown-lookup");
     return ok(c, responseData);
 });
 
@@ -729,19 +719,7 @@ app.openapi(resolveUnknownShipmentRoute, async (c) => {
 
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, ...responseData } = result;
 
-    if (RECONCILE_NOTIFICATION_STATUSES.has(result.orderStatus)) {
-        await sendOrderNotificationsForStatus({
-            db,
-            send: notificationSender(c),
-            orderIds: [orderId],
-            newStatus: result.orderStatus,
-            trackingByOrderId: result.orderStatus === "shipped" && result.trackingId
-                ? { [orderId]: result.trackingId }
-                : undefined,
-            dedupeKeyByOrderId: { [orderId]: `shipment:${shipmentId}:order_${result.orderStatus}` },
-            source: "orders-shipment-unknown-resolution",
-        });
-    }
+    await notifyRepairedOrder(c, orderId, shipmentId, result, "orders-shipment-unknown-resolution");
     return ok(c, responseData);
 });
 

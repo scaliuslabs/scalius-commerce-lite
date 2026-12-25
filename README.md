@@ -140,6 +140,8 @@ pnpm dev --api-port 8931 --storefront-port 4531 --admin-port 4532 --state /tmp/s
 
 `scripts/dev.sh` runs `node scripts/dev-ports.mjs sync-platform` before the API starts. It replaces only unset or loopback Platform origins, so an origin you saved in the dashboard stays, and it records the stack's ports in its state directory. Helpers that attach to a running stack (`dev:admin:*`, `dev:doctor`) take `--state <dir>` (or `SCALIUS_WRANGLER_STATE`) and read the ports from there unless a `SCALIUS_DEV_*_PORT` is set; they never change the running stack's Platform settings. Wrangler's dev registry is machine-wide, so an API on a non-default port runs as `scalius-api-local-<api port>`. The header of `scripts/dev-ports.mjs` lists the other subcommands (`api-worker-name`, `storefront-config`, `verify-binding`).
 
+Every server listens on this computer alone. `pnpm dev --open-to-network` lets other devices in the same network, such as your phone, open the storefront at this computer's address; the API and the dashboard stay closed, so pictures do not load there. Never use it on a machine with a public address.
+
 Every stack shares one local mailbox (Mailpit on `127.0.0.1:8025`). `scripts/dev.sh` reuses it or starts it detached, and no stack stops it; `node scripts/dev-mailbox.mjs stop` does. `pnpm worktree add <name>` generates the worktree's own `.dev.vars` (`scripts/dev-setup.mjs --env-only`), so a stack starts there with its own ports and `--state`.
 
 A relative `--state` is resolved from the repository root. To start one app alone, export the three port variables and an absolute `SCALIUS_WRANGLER_STATE`, run `sync-platform` while the API is stopped, then run `pnpm --dir <app> dev`.
@@ -237,7 +239,7 @@ The committed `apps/api/wrangler.jsonc` and `apps/storefront/wrangler.jsonc` hol
 
 - The API config sets `placement.region` beside the D1 primary. Change it when your database lives elsewhere.
 - Both Workers set `workers_dev: false`, so each needs a custom domain. The storefront declares its domain in `routes`. The API host and the dashboard host are attached to `scalius-api` in step 2.
-- Attach a public custom domain to the media bucket. On that hostname, add a WAF rule that blocks paths starting with `/private/`. Add an R2 lifecycle rule that deletes `private/agent-artifacts/` objects after one day, as a backstop for the cron cleanup.
+- Attach a public custom domain to the media bucket. On that hostname, add a WAF rule that blocks paths starting with `/private/`: the bucket also holds purchased files and buyers' uploads. The deploy and `pnpm ops:check` fail until the rule answers 403. Add an R2 lifecycle rule that deletes `private/agent-artifacts/` objects after one day, as a backstop for the cron cleanup.
 - Keep the Wrangler configs to bindings only.
 
 ### 2. Install the secrets

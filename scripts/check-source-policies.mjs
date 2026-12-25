@@ -18,6 +18,13 @@ const codeExtensions = new Set([".ts", ".tsx", ".astro", ".mjs", ".js"]);
 /** The SDK build's git-ignored staging folders (scripts/build-plugin-sdk.mjs), built while tests run. */
 const BUILD_STAGING = /^\.dist-(?:build|old)-/;
 
+/**
+ * The storefront parts of the built-in apps as `pnpm plugin` compiled them (scripts/plugin-build.mjs): the
+ * apps' code and the SDK's, not the repository's. Our own apps' sources are judged in `plugins/`; an app
+ * from outside (`installed-apps/`, in no policy's paths) by the package checks (scripts/plugin-package.mjs).
+ */
+const COMPILED_APPS = resolve(root, "apps/storefront/src/extensions/bundled");
+
 /** Files under `path` (a file or directory), skipping tests, declarations, build output and generated code. */
 export function codeFiles(path, extensions = codeExtensions) {
   const absolute = resolve(root, path);
@@ -25,9 +32,9 @@ export function codeFiles(path, extensions = codeExtensions) {
   return readdirSync(absolute, { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "generated" || entry.name === "testing" || BUILD_STAGING.test(entry.name)) return [];
     const child = resolve(absolute, entry.name);
+    if (child === COMPILED_APPS) return [];
     if (entry.isDirectory()) return codeFiles(child, extensions);
-    // `.gen.js` is an app's compiled storefront module (scripts/plugin-build.mjs): the app's code, not the repository's.
-    if (!extensions.has(extname(entry.name)) || /\.test\.|\.d\.ts$|\.gen\.js$/.test(entry.name)) return [];
+    if (!extensions.has(extname(entry.name)) || /\.test\.|\.d\.ts$/.test(entry.name)) return [];
     return [child];
   });
 }
@@ -73,6 +80,13 @@ const JSON_MEMBER_PATH_LITERAL = {
 };
 
 export const policies = [
+  {
+    rule: "what a write changed is read from the rows it returns, never from the driver's count",
+    why: "each provider reports its own number of changed rows under its own name, or none; RETURNING answers the same on all of them",
+    paths: ["apps/api/src", "packages/core/src"],
+    forbid: [/\bmeta\s*\??\.\s*changes\b/, /\.rowsAffected\b/],
+    sample: "const voided = result.meta?.changes ?? 0;",
+  },
   {
     rule: "a dashboard route writes roles, who holds them, and a person's grants and denials only through apps/api/src/routes/admin/access-changes.ts (changeAccess)",
     why: "it alone works out what everyone may do before and after and refuses a change that moves a right the caller lacks; a write beside it lets a lead give or take what they do not hold",
@@ -145,6 +159,14 @@ export const policies = [
     allow: { "apps/storefront/src/lib/currency.ts": "the wrapper itself" },
     forbid: [/import\s*\{[^}]*\bformat(?:Money|Price)\b[^}]*\}\s*from\s*["']@scalius\/shared\/currency["']/],
     sample: 'import { formatMoney } from "@scalius/shared/currency";',
+  },
+  {
+    rule: "a press that must keep the focus cancels mousedown, never pointerdown or touchstart",
+    why: "WebKit sends no click for a tap whose pointerdown was cancelled: on an iPhone the tapped city, address or editor button did nothing. A cancelled mousedown keeps the focus and lets the click come (apps/storefront/src/lib/checkout/location-combobox.ts)",
+    paths: [storefront, "apps/admin-v2/src", "plugins"],
+    extensions: [".ts", ".tsx", ".astro"],
+    forbid: [/(?:["'](?:pointerdown|touchstart)["'],\s*|on(?:PointerDown|TouchStart)=\{)\(?event\)?\s*=>\s*event\.preventDefault\(\)/],
+    sample: 'list.addEventListener("pointerdown", (event) => event.preventDefault(), listen);',
   },
   {
     rule: "storefront templates, order numbers and counts are written in the page's digits through @/lib/checkout-text and @/lib/store-time-zone",
@@ -327,6 +349,8 @@ export const policies = [
       "packages/shared/src/html-parse.browser.ts": "the dashboard's parser for the sanitizer: it reads untrusted markup into plain nodes through an inert createHTMLDocument (no browsing context: nothing runs or loads) and never inserts anything into a page",
       "packages/shared/src/html-sanitize.corpus.ts": "a test corpus: it reads sanitized output into a detached DOM to prove the output inert; never shipped",
       "apps/admin-v2/src/lib/safe-html.ts": "the dashboard's one sink helper, innerHtml(html: SafeHtml)",
+      "apps/admin-v2/src/lib/app-screen-print.ts": "an app's page to print, in a hidden sandboxed frame of its own: no script runs in it, nothing leaves it, and pictures load only from the app's approved hosts",
+      "packages/plugin-sdk/examples/pos/src/screens/till.ts": "the example till's constant markup, no value in it, in the sealed frame an app's screen has",
       "apps/admin-v2/src/routes/invoices.tsx": "a constant print stylesheet",
       "apps/admin-v2/src/routes/invoice.$orderId.tsx": "a constant print stylesheet",
       "apps/admin-v2/test-support/polish.browser.mjs": "a browser test harness page, not shipped",
@@ -468,12 +492,12 @@ export const policies = [
     sample: "const ready = Boolean(variant.optionCombinationKey);",
   },
   {
-    rule: "sensitive storefront forms (auth OTP, cart checkout, payment recovery, product buyer inputs) submit with method=post",
+    rule: "sensitive storefront forms (auth OTP, cart checkout, the payment page, product buyer inputs) submit with method=post",
     why: "phone, OTP, cart, discount, payment and buyer-input values must not enter URLs before hydration or without JavaScript",
     paths: [
       `${storefront}/components/AuthModal.tsx`,
       `${storefront}/pages/cart.astro`,
-      `${storefront}/pages/payment-recovery.astro`,
+      `${storefront}/pages/pay/index.astro`,
       `${storefront}/components/product/ProductBuyerInputs.astro`,
       `${storefront}/components/conversation/ConversationReplyForm.astro`,
       `${storefront}/pages/account/inbox/index.astro`,
@@ -541,16 +565,28 @@ export const policies = [
   },
   {
     rule: "agent credential, pairing, and OAuth-consent modules never log",
-    why: "these handle PATs, pairing codes, and OAuth grants; any console call risks writing a bearer secret to logs",
+    why: "these handle PATs, pairing codes, device sign-ins and OAuth grants; any console call risks writing a bearer secret to logs",
     paths: [
       "apps/api/src/routes/admin/agent-access.ts",
       "apps/api/src/routes/agent-auth.ts",
+      "apps/api/src/routes/app-sign-in.ts",
+      "apps/api/src/routes/admin/app-sign-ins.ts",
+      "apps/api/src/plugins/app-sign-in.ts",
+      "packages/core/src/auth/app-sign-ins.ts",
       "apps/api/src/agent-access/pat.ts",
       "apps/api/src/agent-access/oauth-consent.ts",
       "packages/core/src/modules/agent-access/agent-access.service.ts",
     ],
     forbid: [/\bconsole\.\w+\s*\(/],
     sample: "console.log(token);",
+  },
+  {
+    rule: "a person's dashboard sessions end through endStaffSignIns",
+    why: "a device they signed in to an app acts as them: a place that deleted their sessions on its own would leave a lost phone signed in (packages/core/src/auth/app-sign-ins.ts)",
+    paths: ["apps/api/src", "packages/core/src"],
+    allow: { "packages/core/src/auth/app-sign-ins.ts": "endStaffSignIns itself" },
+    forbid: [/\.delete\((?:sessionTable|session)\)\s*\.where\(\s*(?:and\(\s*)?eq\((?:sessionTable|session)\.userId,/],
+    sample: "db.delete(sessionTable).where(and(\n  eq(sessionTable.userId, userId), ne(sessionTable.id, kept)))",
   },
   {
     rule: "admin shipment status routes never call the carrier status sync directly",
@@ -760,6 +796,31 @@ export const policies = [
     },
     forbid: [/(?<![\w.])(?:8787|4322|4323)(?![\w.])/],
     sample: 'const apiBaseUrl = process.env.LOCAL_API_BASE_URL || "http://localhost:8787";',
+  },
+  {
+    rule: "one character that is not a space is a name: a name or title takes nameSchema (@scalius/shared/name), or a minimum of 1",
+    why: "a minimum of two or three letters refuses whole words: বই, চা, ঘি, TV",
+    paths: ["apps/api/src", "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
+    forbid: [/\b(?:name|title)(?:Schema)?\s*[:=]\s*z\s*\.string\(\)(?:\s*\.trim\(\))?\s*\.min\((?!1\b)/i],
+    sample: "name: z.string().trim().min(3).max(100),",
+  },
+  {
+    rule: "a local server listens on this computer alone; the network gets in only through `pnpm dev --open-to-network`",
+    why: "an open dev store, with its test sign-ins, is in reach of everyone in the same network, and of the internet on a machine with a public address",
+    paths: [
+      "scripts",
+      "package.json",
+      "apps/api/package.json",
+      "apps/admin-v2/package.json",
+      "apps/storefront/package.json",
+      "apps/storefront/scripts",
+      "apps/admin-v2/vite.config.ts",
+      "apps/storefront/astro.config.mjs",
+    ],
+    extensions: [".mjs", ".js", ".ts", ".sh", ".json"],
+    allow: { "scripts/check-source-policies.mjs": "states this policy and its sample" },
+    forbid: [/\b(?:astro|vite|wrangler) (?:dev|preview)\b[^\n]*--(?:host|ip)\b/, /\bhost: true\b/, /\b0\.0\.0\.0\b/],
+    sample: '"dev": "astro dev --host",',
   },
   {
     rule: "request-scoped state never lives in known module globals",
@@ -1245,8 +1306,7 @@ export const CUSTOMER_UPDATE_ALLOW = {
   "packages/core/src/modules/customers/customer-auth.service.ts": "the buyer's own name and WhatsApp number on their profile",
   "packages/core/src/modules/customers/customer-identity.ts": "retires the guest records a proven contact merges into an account",
   "packages/core/src/modules/customers/customers.service.ts": "restores a trashed customer and deletes one with no orders for good",
-  "packages/core/src/modules/orders/admin/shared.ts": "a customer's order count and last order time",
-  "packages/core/src/modules/orders/commit-order.ts": "a customer's order count and last order time",
+  "packages/core/src/modules/orders/commit-order.ts": "the time a customer last changed, when an order is placed",
 };
 /** Test-only seeders that write customers straight into a test database, each with why. */
 export const SIGN_IN_TEST_SEEDERS = {
@@ -1594,6 +1654,59 @@ function collectBuyerEnglishViolations() {
     .flatMap((file) => buyerEnglishViolations([{ name: relative(root, file), text: readFileSync(file, "utf8") }]));
 }
 
+/**
+ * The files outside `plugins/` that still name an app of ours, with how many
+ * times and why. The list only shrinks: a count that no longer matches fails,
+ * so a removed place leaves the list with it, and a new one needs an answer to
+ * "why can an outside app not have this?" first.
+ */
+const OUR_APP_ALLOW = {
+  "packages/core/src/modules/payments/gateways/testing.ts": [1, "a payment fixture of the tests"],
+  "apps/api/src/agent-access/eval/seed.ts": [1, "the agents' test store installs a real app"],
+  "apps/storefront/src/gallery/entries.ts": [7, "the developer's gallery draws every surface of a real theme"],
+  "apps/storefront/src/gallery/noor.ts": [8, "the developer's gallery draws every surface of a real theme"],
+  "apps/admin-v2/src/lib/bangladesh-pack.ts": [1, "setup, delivery areas and the payment card know the pack by id; they should ask which installed apps serve the country"],
+  "apps/admin-v2/src/components/admin/apps/AppDetailPage.tsx": [1, "the dashboard holds the words of its jobs; its manifest should"],
+  "apps/api/src/routes/admin/dashboard.ts": [1, "Home knows the pack by id; it should ask which installed apps serve the country"],
+  "apps/api/src/agent-access/workflows/routes-dashboard.ts": [2, "the agents' setup route names one payment app; it should read the store's payment providers"],
+  "apps/storefront/src/lib/theme-preview-samples.ts": [1, "the theme preview's sample payment method"],
+  "apps/storefront/src/lib/checkout/gateway-presentation.ts": [3, "a table of payment marks; the checkout should draw the app's own icon"],
+};
+
+/** The ids of our apps: `scalius.<folder>` for every folder of `plugins/`. */
+function ourAppIds() {
+  const folder = resolve(root, "plugins");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => `scalius.${entry.name}`);
+}
+
+/** Core, the API, the dashboard and the storefront that treat an app of ours by its id: no other app can get that treatment. */
+export function ourAppIdViolations(files, ids, allow = OUR_APP_ALLOW) {
+  if (ids.length === 0) return [];
+  const pattern = new RegExp(`\\b(?:${ids.map(escapeRegExp).join("|")})(?![\\w-])`, "g");
+  const violations = [];
+  const seen = new Set();
+  for (const { name, text } of files) {
+    const count = [...text.matchAll(pattern)].length;
+    const [allowed, why] = allow[name] ?? [0];
+    seen.add(name);
+    if (count > allowed) violations.push(`${name}: names an app of ours ${count} times${why ? `, ${allowed} are listed` : ""}`);
+    else if (count < allowed) violations.push(`${name}: names an app of ours ${count} times, ${allowed} are listed: ${count === 0 ? "take it off the list" : "lower the number"} (OUR_APP_ALLOW)`);
+  }
+  for (const name of Object.keys(allow)) if (!seen.has(name)) violations.push(`${name}: is listed and does not exist: take it off the list (OUR_APP_ALLOW)`);
+  return violations;
+}
+
+function collectOurAppIdViolations() {
+  const files = ["packages", "apps"]
+    .flatMap((parent) => readdirSync(resolve(root, parent)).map((name) => `${parent}/${name}/src`))
+    .filter((path) => existsSync(resolve(root, path)))
+    .flatMap((path) => codeFiles(path))
+    .filter((file) => !/\.gen\.[a-z]+$/.test(file))
+    .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") }));
+  return ourAppIdViolations(files, ourAppIds());
+}
+
 export function collectSourcePolicyViolations() {
   testSourcesRead = undefined;
   const violations = policies.flatMap((policy) => policyViolations(
@@ -1616,6 +1729,7 @@ export function collectSourcePolicyViolations() {
     ...collectWholeModuleMockViolations().map((v) => `a test mock of an internal module spreads the real module (async (importOriginal) => ({ ...(await importOriginal()), ... })) or says why it replaces it (// whole-module mock: <reason>)\n    ${v}`),
     ...collectCoreBoundaryViolations().map((v) => `core domain boundaries (scripts/core-boundaries.mjs)\n    ${v}`),
     ...collectStorefrontClientViolations().map((v) => `a buyer page's scripts never load the storefront Worker's own code; move what both need to its own module (scripts/storefront-client-boundaries.mjs)\n    ${v}`),
+    ...collectOurAppIdViolations().map((v) => `no code outside plugins/ names an app of ours: whatever ours can do, any app can do through the manifest and the SDK\n    ${v}`),
     ...collectSignInWriteViolations().map((v) => `how a customer signs in is written only by ${SIGN_IN_WRITER}, which names the version each write read\n    ${v}`),
   ];
 }
@@ -1627,6 +1741,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const violation of violations) console.error(`- ${violation}`);
     process.exitCode = 1;
   } else {
-    console.log(`Source policy check: OK (${policies.length + 9} policies)`);
+    console.log(`Source policy check: OK (${policies.length + 10} policies)`);
   }
 }

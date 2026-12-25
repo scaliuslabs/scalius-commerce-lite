@@ -4062,6 +4062,13 @@
  {
   "snapshot": "./abi.protocol.snapshot.json",
   "from": "c58a0c130a270414",
+  "change": "tables.privateRoutes.store-look: the set changed from [\"/agent/continue/[continuationId]\", \"/cart/recover/[token]\", \"/checkout/continue/[continuationId]\", \"/checkout/quick\", \"/gift-card-balance\", \"/newsletter\", \"/newsletter/confirm\", \"/newsletter/unsubscribe\", \"/payment-recovery\", \"/track-order\"] to [\"/agent/continue/[continuationId]\", \"/cart/recover/[token]\", \"/checkout/continue/[continuationId]\", \"/checkout/quick\", \"/gift-card-balance\", \"/newsletter\", \"/newsletter/confirm\", \"/newsletter/unsubscribe\", \"/pay\", \"/track-order\"].",
+  "reason": "The payment page has one address, /pay (2026-12-25, pay links): it replaces the payment recovery page, which is deleted. Both wear the store's look only, so no theme or app drew on either. No alias of the old address is kept.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
   "change": "tables.limits.capacity.small.cpuMs: a new limit on apps (50).",
   "reason": "The app limits are named by the store's capacity, no longer by a vendor's price plan; every value is the same, so what passed still passes.",
   "type": "break"
@@ -4687,6 +4694,97 @@
   "from": "c58a0c130a270414",
   "change": "tables.storeWords.shippingText.bn: the value changed from \"ডেলিভারি চার্জ\" to \"ডেলিভারি\": a new refusal.",
   "reason": "Pre-release (one word for delivery, Dec 25, 2026): buyers read \"Delivery\" everywhere now, so that is the store's own word for the amount. An app's row named \"Shipping\" stands again; one named \"Delivery\" is drawn in the store's neutral word.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "errors.api_operation_not_stable: the meaning changed.",
+  "reason": "Pre-release (one list for every app, Dec 25, 2026): bundled `scalius.*` apps no longer call beta operations, so the sentence names no third party. The code, its status and when an outside app gets it are unchanged.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/events.d.ts#variable:EVENT_TOPICS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (order.expired, Dec 25, 2026): the catalogue gains `order.expired`, sent when an online checkout ends before its order was placed. Nothing told an app to give back what its function committed with such an order. No topic is removed or renamed; an app that does not listen to it sees no change.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Operation: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers.d.ts#TypeAliasDeclaration:Ports: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers/common.d.ts#TypeAliasDeclaration:ProviderConnection: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers/courier.d.ts#TypeAliasDeclaration:CourierFind: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers/kinds.d.ts#ClassDeclaration:ProviderError: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/providers/payment.d.ts#TypeAliasDeclaration:PaymentRefundProbe: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one type for a sentence in several languages, Dec 25, 2026): a provider's message for staff (a `ProviderError`, a connection test, a courier lookup, a refund probe) may be given by language, `{ en, bn }`, and the store shows each reader theirs. A plain string stays valid, so a published app keeps working; only code that reads another app's answer as a string sees a wider type.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/pixel-testing.d.ts#FunctionDeclaration:createPixelTestHarness: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/manifest.d.ts#TypeAliasDeclaration:PluginManifest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (an app's own devices, Dec 25, 2026): an admin route says whether a phone app or card reader signed in to the app may call it (`external`, off unless set), so the parsed manifest's type gains the field. A manifest as you write it (`PluginManifestInput`) may leave it out; a parsed one you build by hand in a test needs `external: false`. It gains `admin.screens` the same way (full screens): an empty list when the app has none.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/shared/src/plugins/features.d.ts#InterfaceDeclaration:PluginFeatureRequest: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (full screens, Dec 25, 2026): what a feature asks for when a merchant turns it on says whether it adds a full screen (`screens`), so the dashboard can ask on its own line. The platform builds this; an app only reads it.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "cd18b46d3c4e6047",
+  "change": "manifest admin: the default changed from {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]} to {\"pages\":[],\"cards\":[],\"actions\":[],\"widgets\":[],\"screens\":[],\"listColumns\":[],\"settingsGroups\":[],\"timeline\":[]}.",
+  "reason": "Pre-release (full screens, Dec 25, 2026): an app may declare full screens (`admin.screens`), and one that declares no `admin` has none of them, as it has no pages. Nothing to change in a manifest you have.",
   "type": "break"
  }
 ]

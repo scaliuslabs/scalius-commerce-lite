@@ -27,9 +27,7 @@ import {
   listRefusingFunctions,
   latestPluginErrorLine,
   FUNCTION_FAILURES,
-  isFirstPartyBundledPlugin,
   isOfficialPluginKey,
-  isThirdPartyPlugin,
   pluginRegistrySettingsDocument,
   trustedPluginKeys,
   latestPluginCronRuns,
@@ -96,27 +94,29 @@ import {
   compiledPluginAsset,
   listingDetail,
   listingSummary,
-  pluginAssetKey,
+  installedPluginAsset,
   pluginAssetPath,
   pluginAssetResponse,
   providerIconUrl,
 } from "../../plugins/listing";
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
-import { providerUse, putServicesToUse } from "../../plugins/provider-adoption";
+import { providerUse, publishedThemeAppReferences, putServicesToUse } from "../../plugins/provider-adoption";
 import { providerConnections } from "../../plugins/provider-connection";
+import { takesDevices } from "../../plugins/app-sign-in";
+import { staffLanguage } from "../../plugins/providers/runtime";
+import { staffHoldsScope } from "../../plugins/staff-scope";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { storeLimits } from "@scalius/shared/capacity";
 import { resolveMediaUrl } from "@scalius/shared/media-url";
 import { storefrontAppThemeProblems } from "@scalius/shared/storefront-theme/app-templates";
 import { STOREFRONT_PAGE_TEMPLATES } from "@scalius/shared/storefront-theme/pages";
-import { STOREFRONT_THEME_APP_PARTS_MAX, storefrontThemeAppParts, storefrontThemeAppReferences } from "@scalius/shared/storefront-theme/app-references";
+import { STOREFRONT_THEME_APP_PARTS_MAX, storefrontThemeAppParts } from "@scalius/shared/storefront-theme/app-references";
 import type { Database } from "@scalius/database/client";
-import { ServiceUnavailableError } from "@scalius/core/errors";
-import { getThemeSettings } from "@scalius/core/modules/settings";
 import { registerAppLifecycleRoutes } from "./apps-lifecycle";
 import { registerRemovedAppDataRoutes } from "./apps-removed-data";
 import { registerFunctionOrderRoutes } from "./apps-function-order";
+import { registerAppScreenRoutes } from "./apps-screens";
 import { registerAppUploadRoutes } from "./apps-uploads";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
@@ -166,12 +166,14 @@ const grantSchema = z.object({
   customFieldOwners: z.array(z.string()),
   storefrontCode: z.boolean().openapi({ description: "Draws on the storefront with its own code: components, client islands or a stylesheet." }),
   storefrontConnect: z.array(z.string()).openapi({ description: "Hosts the app's storefront islands and pixel reach from the buyer's browser." }),
+  adminScreens: z.boolean().openapi({ description: "Runs its own code in full screens of the dashboard, each in a sealed frame without the dashboard's cookies, storage or network." }),
   storefrontPixel: z.boolean().openapi({ description: "Runs a pixel that hears buyer events on every page, checkout included, in a sandboxed frame, once the buyer's consent allows it." }),
   storefrontBuyerPages: z.boolean().openapi({ description: "Draws its header or footer on the buyer's account, receipt and order pages, rebuilt inert inside a shadow root: no app code runs there and nothing it draws takes input." }),
   buyerFiles: z.boolean().openapi({ description: "Asks buyers to upload files (a checkout attribute or line input of type file): it receives their files." }),
   requiredQuestions: z.array(z.string()).openapi({ description: "Buyer questions an order cannot be placed without: attribute.<key> (a required checkout attribute) or line.<key> (a line input that needs a decision). One not granted is asked as an optional question." }),
   features: z.array(z.string()).openapi({ description: "The app's features that are on (empty for apps that declare none)." }),
   messageRecipients: z.array(z.string()).openapi({ description: "Fields of the app's own records (<object>.<field>) whose email addresses or phone numbers it may message." }),
+  deviceRoutes: z.array(z.string()).openapi({ description: "Dashboard routes of the app that also answer its own phone app, card reader or other device a staff member signed in to it." }),
 }).openapi("AppGrant", { description: "What an app may do; the consent screen lists it in plain words." });
 
 /** The manifest's text in other languages (BCP 47 tag → text); the dashboard picks its own. */
@@ -183,6 +185,7 @@ const appTranslationsSchema = z.record(z.string(), z.object({
     cards: z.record(z.string(), z.string()).optional(),
     actions: z.record(z.string(), z.string()).optional(),
     widgets: z.record(z.string(), z.string()).optional(),
+    screens: z.record(z.string(), z.string()).optional(),
     listColumns: z.record(z.string(), z.string()).optional(),
     timeline: z.record(z.string(), z.string()).optional(),
     tabs: z.record(z.string(), z.record(z.string(), z.string())).optional(),
@@ -246,7 +249,6 @@ const appSummarySchema = z.object({
   source: z.enum(["bundled", "registry", "upload"]),
   status: z.enum(["installed", "active", "disabled", "failed"]),
   needsApproval: z.boolean().openapi({ description: "The app asks for access that is not approved (an update's new permissions, or a blocking the store turned off): it keeps running with what was approved, and the rest stays off until a Super Admin approves it (`added` lists it)." }),
-  thirdParty: z.boolean().openapi({ description: "Not published by Scalius: the emergency switch for third-party apps stops it." }),
   signed: z.boolean().openapi({ description: "Its code was verified against a trusted developer key (registry or signed upload); bundled code is the operator's own." }),
   failureReason: z.string().nullable(),
   revision: z.number().int(),
@@ -285,6 +287,8 @@ const appPageSchema = z.object({
   tabs: pageTabsSchema,
 });
 
+const appScreenSchema = z.object({ id: z.string(), title: z.string(), placement: z.enum(PLUGIN_NAV_PLACEMENTS) });
+
 /** A provider the app offers, where the merchant sets it up (its capability's settings page). */
 const appProviderEntrySchema = z.object({
   id: z.string().openapi({ description: "<plugin id>:<provider id>, as the capability's settings store it." }),
@@ -316,6 +320,7 @@ const appFeatureSchema = z.object({
     publicRoutes: z.boolean().openapi({ description: "Receives requests from outside the dashboard (webhooks, public routes)." }),
     storefront: z.boolean().openapi({ description: "Adds to the storefront." }),
     admin: z.boolean().openapi({ description: "Adds pages, cards or actions to the dashboard." }),
+    screens: z.boolean().openapi({ description: "Adds a full screen that runs the app's own code in the dashboard, in a sealed frame." }),
     cron: z.array(z.string()).openapi({ description: "Scheduled jobs it runs." }),
   }).openapi({ description: "What turning this feature on asks for: only the feature's own part, never the app's base." }),
   grantKey: z.string().nullable().openapi({ description: "Send back to turn it on (the access shown); null while it is on." }),
@@ -356,6 +361,7 @@ const appDetailSchema = appSummarySchema.extend({
   activatedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
   runtime: z.enum(["bundled", "sandbox"]),
   runtimeAvailable: z.boolean(),
+  takesDevices: z.boolean().openapi({ description: "The app has a phone app, card reader or other device staff sign in to it with a code (dashboard.apps.sign_ins.list lists them)." }),
   functionCircuits: z.array(z.object({
     point: z.string(),
     failures: z.number().int().openapi({ description: "Failed answers counted in the current window." }),
@@ -436,6 +442,7 @@ const appDetailSchema = appSummarySchema.extend({
     cards: z.array(z.object({ id: z.string(), target: z.enum(PLUGIN_ADMIN_TARGETS), title: z.string() })),
     actions: z.array(z.object({ id: z.string(), target: z.enum(PLUGIN_ADMIN_TARGETS), label: z.string(), bulk: z.boolean() })),
     widgets: z.array(z.object({ id: z.string(), title: z.string() })),
+    screens: z.array(appScreenSchema),
   }),
   limits: z.object({
     cpuMs: z.number().int(),
@@ -504,7 +511,6 @@ function summary(installation: PluginInstallation) {
     source: installation.source,
     status: installation.status,
     needsApproval: pluginNeedsApproval(installation),
-    thirdParty: isThirdPartyPlugin(installation),
     signed: installation.signerKeyId !== null,
     failureReason: installation.failureReason,
     revision: installation.revision,
@@ -553,6 +559,8 @@ function pageEntry(page: PluginManifest["admin"]["pages"][number]) {
   };
 }
 
+const screenEntry = ({ id, title, placement }: PluginManifest["admin"]["screens"][number]) => ({ id, title, placement });
+
 function providerEntry(installation: PluginInstallation, provider: PluginManifest["providers"][number]) {
   return {
     id: qualifiedProviderId(installation.pluginId, provider.id),
@@ -574,13 +582,12 @@ function missingSettings(installation: PluginInstallation, described: ReturnType
     .map((field) => field.key);
 }
 
-/** Each requested scope with the highest risk among the operations it lets this app (in its tier) call. */
-async function scopeRows(installation: PluginInstallation, request: Pick<PluginGrantRequest, "scopes">) {
+/** Each requested scope with the highest risk among the operations it lets an app call. */
+async function scopeRows(request: Pick<PluginGrantRequest, "scopes">) {
   const { derivePluginRiskCeiling } = await import("../../plugins/authority");
-  const firstParty = isFirstPartyBundledPlugin(installation);
   return request.scopes.map((name) => {
     const permissions = effectivePluginPermissions({ scopes: [name] });
-    const risk = derivePluginRiskCeiling(permissions, firstParty);
+    const risk = derivePluginRiskCeiling(permissions);
     return {
       name,
       risk: (risk === "security" ? "financial" : risk) as "read" | "write" | "destructive" | "financial",
@@ -613,7 +620,7 @@ async function featureRows(installation: PluginInstallation) {
       recommended: feature.recommended,
       request: {
         ...request,
-        scopes: await scopeRows(installation, request),
+        scopes: await scopeRows(request),
         providers: request.providers.map((provider) => ({
           id: qualifiedProviderId(installation.pluginId, provider.id),
           kind: provider.kind as (typeof PROVIDER_KINDS)[number],
@@ -628,18 +635,9 @@ async function featureRows(installation: PluginInstallation) {
   }));
 }
 
-/**
- * The parts of the published theme an app draws, named by its manifest. An
- * unreadable published theme renders the store's default, which names no app.
- */
+/** The parts of the published theme an app draws, named by its manifest. */
 async function themeUsage(db: Database, installation: PluginInstallation) {
-  const theme = await getThemeSettings(db).then((published) => published.theme, (error: unknown) => {
-    if (error instanceof ServiceUnavailableError) return null;
-    throw error;
-  });
-  if (!theme) return { parts: [], more: 0 };
-  const references = storefrontThemeAppReferences(theme)
-    .filter((reference) => reference.pluginId === installation.pluginId && !reference.hidden);
+  const references = (await publishedThemeAppReferences(db)).filter((reference) => reference.pluginId === installation.pluginId);
   return storefrontThemeAppParts(references, [{ pluginId: installation.pluginId, manifest: installation.declaredManifest }]);
 }
 
@@ -655,11 +653,11 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
       : Promise.resolve(undefined),
     latestPluginCronRuns(db, installation.pluginId, manifest.cron.map((job) => job.name)),
-    scopeRows(installation, request),
+    scopeRows(request),
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
     featureRows(installation),
-    providerUse(db, installation),
-    providerConnections(db, installation, manifest.providers),
+    providerUse(db, [installation]),
+    providerConnections(db, installation, manifest.providers, staffLanguage(c.req.raw)),
     themeUsage(db, installation),
     listFunctionCircuits(db, installation.pluginId),
     listRefusingFunctions(db, installation.pluginId, { includeFailedOnce: true }),
@@ -681,6 +679,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     activatedBy: approver ? { id: approver.id, name: approver.name } : null,
     runtime: installation.source === "bundled" ? "bundled" as const : "sandbox" as const,
     runtimeAvailable: available,
+    takesDevices: takesDevices(manifest),
     functionCircuits: circuits.map((circuit) => ({
       point: circuit.point,
       failures: circuit.failures,
@@ -766,6 +765,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
       cards: manifest.admin.cards.map((card) => ({ id: card.id, target: card.target, title: card.title })),
       actions: manifest.admin.actions.map((action) => ({ id: action.id, target: action.target, label: action.label, bulk: action.bulk })),
       widgets: manifest.admin.widgets.map((widget) => ({ id: widget.id, title: widget.title })),
+      screens: manifest.admin.screens.map(screenEntry),
     },
     limits: {
       cpuMs: Math.min(manifest.limits.cpuMs, caps.cpuMs),
@@ -882,7 +882,6 @@ function unreadableSummary(installation: UnreadablePluginInstallation): ReturnTy
     source: installation.source,
     status: "failed",
     needsApproval: false,
-    thirdParty: isThirdPartyPlugin(installation),
     signed: false,
     failureReason: installation.failureReason
       ?? `Reinstall needed: this release cannot read the saved version ${installation.version} of this app, so it is not running.`,
@@ -961,15 +960,9 @@ app.openapi(assetRoute, async (c) => {
     const target = pluginAssetPath(installation.declaredManifest, asset);
     if (!target) return missing();
     const current = version.length >= 16 && installation.bundleSha256.startsWith(version);
-    if (installation.source === "bundled") {
-      // The deployed images belong to the deployed code; another installed version is not cached.
-      const deployed = Object.hasOwn(BUNDLED_PLUGINS, id) && BUNDLED_PLUGINS[id]!.sha256 === installation.bundleSha256;
-      const bytes = await compiledPluginAsset(id, target.path);
-      if (bytes) response = pluginAssetResponse(bytes, target.path, target.role, current && deployed);
-    } else {
-      const object = await c.env.BUCKET.get(pluginAssetKey(id, installation.version, installation.bundleSha256, target.path));
-      if (object && "arrayBuffer" in object) response = pluginAssetResponse(new Uint8Array(await object.arrayBuffer()), target.path, target.role, current);
-    }
+    const file = await installedPluginAsset(c.env, installation, target.path);
+    // The deployed images belong to the deployed code; another installed version is not cached.
+    if (file) response = pluginAssetResponse(file.bytes, target.path, target.role, current && file.deployed);
   } else {
     const entry = PLUGIN_CATALOG.find((candidate) => candidate.id === id);
     const target = entry ? pluginAssetPath(entry.listing, asset) : null;
@@ -1002,6 +995,7 @@ const appAdminSurfacesSchema = z.object({
     destructive: z.boolean(),
   })),
   widgets: z.array(z.object({ id: z.string(), title: z.string(), route: z.string() })),
+  screens: z.array(appScreenSchema).openapi({ description: "Full screens (the app's own code in a sealed frame) the caller may open, each at /app-screen/<app id>/<screen id> of the dashboard." }),
   /** Columns (and filters) on the products, orders and customers lists; ask for them with appColumns / appFilter. */
   listColumns: z.array(z.object({
     key: z.string().openapi({ description: "<app id>/<column id>: what appColumns and appFilter name." }),
@@ -1028,13 +1022,14 @@ const surfacesRoute = createRoute({
   when: "Use when asked what pages, cards, actions or widgets active apps add to the dashboard.",
   tags: ["Admin - Apps"],
   summary: "List what active apps add to the dashboard",
-  description: "Pages (navigation entries, with their tabs), resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.",
+  description: "Pages (navigation entries, with their tabs), full screens, resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.",
   responses: { 200: jsonResponse("Dashboard surfaces of active apps", successEnvelope(z.object({ apps: z.array(appAdminSurfacesSchema) }))) },
   onlyErrors: [401, 403],
 });
 
 app.openapi(surfacesRoute, async (c) => {
   const installations = await listPluginInstallations(c.get("db"));
+  const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
   const media = resolveMediaUrl("image", c.env.CDN_DOMAIN_URL);
   const mediaHosts = URL.canParse(media) ? [new URL(media).host] : [];
   const apps = installations
@@ -1055,6 +1050,7 @@ app.openapi(surfacesRoute, async (c) => {
           destructive: action.destructive,
         })),
         widgets: admin.widgets.map((widget) => ({ id: widget.id, title: widget.title, route: widget.route })),
+        screens: admin.screens.filter((screen) => staffHoldsScope(installation, screen.scope, staffPermissions)).map(screenEntry),
         listColumns: admin.listColumns.map((column) => ({
           key: `${installation.pluginId}/${column.id}`,
           id: column.id,
@@ -1070,7 +1066,7 @@ app.openapi(surfacesRoute, async (c) => {
       };
     })
     .filter((surfaces) => surfaces.pages.length + surfaces.cards.length + surfaces.actions.length + surfaces.widgets.length
-      + surfaces.listColumns.length + surfaces.providers.length > 0)
+      + surfaces.screens.length + surfaces.listColumns.length + surfaces.providers.length > 0)
     .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
   return ok(c, { apps });
 });
@@ -1143,6 +1139,10 @@ registerFunctionOrderRoutes(app);
 // ── Files staff give an app's admin form (apps-uploads.ts) ──
 
 registerAppUploadRoutes(app);
+
+// ── An app's full screens (apps-screens.ts) ──
+
+registerAppScreenRoutes(app);
 
 // ── Get ──
 

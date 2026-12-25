@@ -61,17 +61,20 @@ export type NotificationEventGroup = {
     | "groupReviews"
     | "groupDigital"
     | "groupDigitalGiftCards"
-    | "groupDisputes";
+    | "groupDisputes"
+    | "groupAssistants";
   events: readonly NotificationType[];
 };
 
 /**
- * What the customer rules table lists: the order events, a reply in a
+ * What the customer rules table lists: the order events, the payment link staff send, a reply in a
  * conversation (warranty claim and review threads included), the review
  * request, and digital delivery and gift cards.
  */
 export const CUSTOMER_EVENT_GROUPS: readonly NotificationEventGroup[] = [
-  ...ORDER_EVENT_GROUPS,
+  ...ORDER_EVENT_GROUPS.map((group): NotificationEventGroup => group.key === "groupPayments"
+    ? { key: group.key, events: ["payment_request", ...group.events] }
+    : group),
   { key: "groupConversations", events: ["conversation_reply"] },
   { key: "groupReviews", events: ["review_request"] },
   { key: "groupDigitalGiftCards", events: ["order_digital_delivered", "gift_card_issued", "gift_card_sent"] },
@@ -79,8 +82,8 @@ export const CUSTOMER_EVENT_GROUPS: readonly NotificationEventGroup[] = [
 
 /**
  * What the staff rules table lists: the order events, a new customer message,
- * a review waiting for approval, licence keys running out, and a disputed
- * payment.
+ * a review waiting for approval, licence keys running out, a disputed
+ * payment, and an AI assistant's change waiting for approval.
  */
 export const STAFF_EVENT_GROUPS: readonly NotificationEventGroup[] = [
   ...ORDER_EVENT_GROUPS,
@@ -88,6 +91,7 @@ export const STAFF_EVENT_GROUPS: readonly NotificationEventGroup[] = [
   { key: "groupReviews", events: ["review_pending"] },
   { key: "groupDigital", events: ["digital_keys_exhausted"] },
   { key: "groupDisputes", events: ["payment_disputed"] },
+  { key: "groupAssistants", events: ["agent_approval_waiting"] },
 ];
 
 type CustomerNotificationChannel = (typeof CUSTOMER_NOTIFICATION_CHANNELS)[number];
@@ -110,7 +114,7 @@ export function adminChannelAllowed(event: NotificationType, channel: string): b
 
 /** Mirrors core `defaultCustomerChannels` (settings/documents.ts) for an unsaved event. */
 function defaultCustomerChannels(event: NotificationType): readonly string[] {
-  if (event === "order_ready_for_pickup" || event === "order_digital_delivered" || event === "gift_card_issued") {
+  if (event === "order_ready_for_pickup" || event === "order_digital_delivered" || event === "gift_card_issued" || event === "payment_request") {
     return ["email", "sms"];
   }
   return ["email"];
@@ -118,7 +122,7 @@ function defaultCustomerChannels(event: NotificationType): readonly string[] {
 
 /** Mirrors core `defaultAdminChannels` (settings/documents.ts) for an unsaved event. */
 function defaultAdminChannels(event: NotificationType): readonly string[] {
-  if (event === "digital_keys_exhausted" || event === "payment_disputed") return ["push", "email"];
+  if (event === "digital_keys_exhausted" || event === "payment_disputed" || event === "agent_approval_waiting") return ["push", "email"];
   return event === "order_created"
     || event === "order_cancelled"
     || event === "support_request_submitted"

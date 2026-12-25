@@ -17,6 +17,7 @@ import {
   hasSettingBindings,
   readSentStoreShape,
   storefrontThemeDocumentSchema,
+  storefrontThemeWithoutSamples,
   repairSentStorefrontThemeDocument,
   type ResolvedStorefrontTheme,
   type ResolvedStorefrontThemeLayout,
@@ -298,7 +299,7 @@ export function resolveRequestTheme(
     // theme under a preview banner.
     const read = readStorefrontThemeDocument(preview ? preview.theme : layoutData?.theme);
     return requestThemeFor(
-      read.theme,
+      preview ? read.theme : storefrontThemeWithoutSamples(read.theme),
       readStoreShape(layoutData?.storeShape),
       {
         degraded: read.degraded,

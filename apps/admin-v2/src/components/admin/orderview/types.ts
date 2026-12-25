@@ -34,6 +34,9 @@ export interface OrderItem {
   discountAmountMinor?: number | null;
   taxableAmountMinor?: number | null;
   taxAmountMinor?: number | null;
+  /** Units refunds already name, and units back that none names yet. */
+  refundedQuantity?: number;
+  returnOwedQuantity?: number;
   /**
    * Wave B facts about the line, composed by the API (absent until each
    * feature ships). Each card reads and narrows only its own key.
@@ -117,6 +120,8 @@ export interface OrderRefundAttempt {
   providerCorrelationId?: string | null;
   allocationIndex?: number;
   allocationCount?: number;
+  /** The order lines the refund was for (on its first payment). */
+  lines?: Array<{ orderItemId: string; quantity: number }>;
   attempts?: number;
   lastError?: string | null;
   /** Its provider took it and is completing it: on its way, locking nothing on the order. */
@@ -175,8 +180,6 @@ interface PaymentRecovery {
   activeProcessing: boolean;
   staleProcessing: boolean;
   updatedAt: OrderTimestamp | null;
-  canIssueRecoveryLink?: boolean;
-  recoveryLinkBlockedReason?: string | null;
 }
 
 export interface OrderSupportRequest {
@@ -198,6 +201,8 @@ export interface OrderSupportRequest {
 
 export interface Order {
   relatedObjects?: RelatedObjectRecord[];
+  /** Placed to be paid in cash at the door, or by a plan: only such an order's courier was told to collect money. */
+  cashAtDoor?: boolean;
   /** An invoice's terms (pay later): due `dueAt`; null when the order is not paid by invoice. */
   paymentTerms?: { kind: "net"; days: number; dueAt: string; overdue: boolean } | null;
   attributes?: Record<string, string>;
@@ -324,7 +329,7 @@ export interface Order {
   channel: OrderChannel;
   /** Where it came in within the channel: a preset (`facebook`, `walk_in`) or the merchant's own slug. */
   channelSource: string | null;
-  /** Value of received returns not refunded yet. */
+  /** What is owed for returned goods (the server's one count). */
   refundDue: number;
   /** The delivery the received returns' items were charged: suggested with their refund. */
   returnDeliveryShare?: number;
@@ -399,7 +404,7 @@ export interface OrderHold {
 }
 
 type OrderEditLockReason =
-  | "shipped" | "part_sent" | "closed" | "paid" | "online_payment" | "discount"
+  | "shipped" | "part_sent" | "closed" | "paid" | "paying" | "online_payment" | "discount"
   | "history" | "inventory" | "archived" | "busy" | "unavailable";
 
 interface OrderEditState {
@@ -422,6 +427,9 @@ export interface OrderShipment {
   note?: string | null;
   metadata?: ShipmentMetadata;
   shipmentAmount?: number | null;
+  /** What the courier charges the store for the parcel. */
+  courierCharge?: number | null;
+  labelUrl?: string | null;
   isFinalShipment?: boolean | null;
   createdAt: OrderTimestamp;
   updatedAt?: OrderTimestamp;

@@ -5,8 +5,7 @@
 
 import type { Context } from "hono";
 import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
-import { detectMediaMimeType, MEDIA_SIGNATURE_READ_BYTES } from "@scalius/shared/media-policy";
-import { readStillWebp } from "@scalius/shared/webp-info";
+import { cleanStillPhoto, type StillPhoto } from "@scalius/shared/still-photo";
 import { ValidationError } from "./api-error";
 import { requireWithinRateLimit } from "./rate-limit";
 
@@ -25,16 +24,8 @@ export async function enforceBuyerWriteLimits(
   await requireWithinRateLimit(c.env, "RL_STRICT", `conversation:${purpose}`, subject, "You're sending too quickly. Please wait a moment and try again.");
 }
 
-/** The types a browser may send; only the WebP its pipeline produced is stored. */
-const UPLOAD_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 /** Multipart framing on top of the 5 MiB file. */
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
-
-export interface AttachmentImage {
-  webp: ArrayBuffer;
-  width: number;
-  height: number;
-}
 
 /** The upload form (read once; Hono caches it for the validator). Rejects oversized bodies before parsing. */
 export async function readAttachmentForm(c: Context<{ Bindings: Env }>): Promise<FormData> {
@@ -56,28 +47,22 @@ export function formText(form: FormData, name: string): string | null {
 }
 
 /**
- * Reads one multipart `file`: a still WebP the browser pipeline already scaled
- * and re-encoded (the dashboard composer and the storefront form do this
- * before upload; no Worker re-encodes images). The container is checked end to
- * end and sized from its own header, never trusted by declared type, so what is
- * stored is a well-formed still image with nothing trailing it.
+ * Reads one multipart `file`: a still photo the browser scaled and re-encoded
+ * (the dashboard composer and the storefront form do this before upload; no
+ * Worker re-encodes images). What it is comes from its bytes, never from the
+ * declared type, and what is stored holds only the picture (`still-photo.ts`).
  */
-export async function readAttachmentImage(form: FormData): Promise<AttachmentImage> {
+export async function readAttachmentImage(form: FormData): Promise<StillPhoto> {
   const file = form.get("file");
   if (!file || typeof file === "string") throw new ValidationError("Choose an image to upload.");
   if (file.size < 1 || file.size > CONVERSATION_LIMITS.attachmentBytes) {
     throw new ValidationError("Images must be 5 MB or smaller.");
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const detected = detectMediaMimeType(bytes.subarray(0, MEDIA_SIGNATURE_READ_BYTES));
-  if (!detected || !UPLOAD_TYPES.has(detected)) {
-    throw new ValidationError("Only JPEG, PNG or WebP images can be attached.");
+  const photo = cleanStillPhoto(new Uint8Array(await file.arrayBuffer()));
+  if (!photo) {
+    throw new ValidationError("This photo can't be read. Choose a JPEG, PNG or WebP photo, or take a screenshot of it and send that.");
   }
-  const info = detected === "image/webp" ? readStillWebp(bytes) : null;
-  if (!info) {
-    throw new ValidationError("This image needs to be prepared in your browser first. Turn on JavaScript and choose the photo again.");
-  }
-  return { webp: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, width: info.width, height: info.height };
+  return photo;
 }
 
 /** Streams a private attachment after the caller's access check. Never cached, never sniffed. */

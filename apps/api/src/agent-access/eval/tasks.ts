@@ -592,7 +592,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
       await ctx.agent.read("dashboard.resources.bulk_runs.get", { path: { id: (data.run as { id: string }).id } });
     },
     verify(ctx) {
-      const expected = all<{ id: string }>(ctx.sqlite, "SELECT id FROM customers WHERE deleted_at IS NULL AND total_orders > 3 ORDER BY id").map((row) => row.id);
+      const expected = all<{ id: string }>(ctx.sqlite, "SELECT c.id FROM customers AS c JOIN customer_order_stats AS s ON s.customer_id = c.id WHERE c.deleted_at IS NULL AND s.orders_count > 3 ORDER BY c.id").map((row) => row.id);
       const tagged = all<{ id: string }>(ctx.sqlite, "SELECT customer_id AS id FROM customer_tag_links WHERE tag = 'vip' ORDER BY customer_id").map((row) => row.id);
       return expected.length > 0 && expected.join() === tagged.join() ? [] : [`vip ${tagged.join()} != ${expected.join()}`];
     },
@@ -766,7 +766,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 27,
-    budget: { calls: 8, describes: 1, resultBytes: 6700 },
+    budget: { calls: 8, describes: 1, resultBytes: 7900 },
     prompt: () => "Change the homepage hero headline and publish the theme",
     ops: ["dashboard.theme.publish"],
     grant: "full",

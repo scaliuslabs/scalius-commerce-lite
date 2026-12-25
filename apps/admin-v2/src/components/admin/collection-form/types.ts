@@ -35,7 +35,7 @@ export interface Product {
 export const collectionFormSchema = z.object({
   id: z.string().optional(),
   version: z.number().int().min(1).optional(),
-  name: z.string().min(3, message("nameTooShort")).max(100, message("nameTooLong")),
+  name: z.string().trim().min(1, message("nameRequired")).max(100, message("nameTooLong")),
   description: z.string().trim().max(100_000, message("textTooLong")).nullable().default(null),
   content: z.string().trim().max(100_000, message("textTooLong")).nullable().default(null),
   presentation: z.enum(["grid", "carousel"]),

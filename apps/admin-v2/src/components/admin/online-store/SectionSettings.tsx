@@ -30,7 +30,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { MediaManager, type MediaFile } from "~/components/admin/media-manager";
-import { useServerFieldError } from "~/components/admin/shared/SaveBar";
+import { useFieldProblem } from "~/components/admin/shared/SaveBar";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeSettingMessages } from "~/i18n/theme-settings";
@@ -71,7 +71,7 @@ function SlideImage({ id, name, label, help, viewport, mediaId, previews, focalP
   onRemove?: () => void;
 }) {
   const t = useMessages(onlineStoreMessages);
-  const server = useServerFieldError(id);
+  const server = useFieldProblem(id);
   const shown = error ?? server.error;
   const preview = mediaId ? previews.get(mediaId) : undefined;
   const { width, height } = HERO_SLIDE_PRESENTATION[viewport];

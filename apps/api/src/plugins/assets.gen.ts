@@ -2,8 +2,8 @@
 // images (checked by @scalius/shared/plugins/assets). Do not edit by hand.
 // Imported lazily by the asset route only.
 
-import type { PluginAssetFile } from "./listing";
+import type { CompiledPluginAsset } from "./listing";
 // A Text module: a string, not compiled at isolate start.
 import assets from "./assets.gen.txt";
 
-export const PLUGIN_ASSETS: Readonly<Record<string, Readonly<Record<string, PluginAssetFile>>>> = JSON.parse(assets);
+export const PLUGIN_ASSETS: Readonly<Record<string, Readonly<Record<string, CompiledPluginAsset>>>> = JSON.parse(assets);

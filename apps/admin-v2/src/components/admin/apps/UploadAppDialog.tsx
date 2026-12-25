@@ -1,7 +1,7 @@
 // Upload an app package (the .zip `pnpm plugin pack` writes). A package signed
 // by a developer this store trusts installs at once. One signed by someone new,
-// or not signed at all, stops at a warning step; only a Super Admin can accept
-// it. The app then opens on its page, where the usual approval turns it on.
+// or not signed at all, stops at a warning step, and so does the first signed
+// version of an app installed unsigned; only a Super Admin can accept it. The app then opens on its page, where the usual approval turns it on.
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -14,7 +14,7 @@ import { appsLifecycleMessages, type AppsLifecycleMessageKey } from "~/i18n/apps
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { appErrorCode, handOverRemovedAppData } from "~/lib/api-mutations/apps";
-import { appErrorDetails, appErrorMessage, uploadAppPackage } from "~/lib/api-query-options/apps-lifecycle";
+import { appErrorDetails, appErrorMessage, uploadAppPackage, type AppPackageTrust } from "~/lib/api-query-options/apps-lifecycle";
 import { pluginKeyFingerprint } from "@scalius/shared/plugins/key-fingerprint";
 import { useCommand } from "~/lib/use-command";
 
@@ -23,13 +23,14 @@ const MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
 
 /** Where the upload stands: choosing a file, or stopped at a warning that a Super Admin may accept. */
 /** `keyId` identifies the signing key; `developer` is only the label the signer gave it. */
-type Trust = { allowUnsigned?: boolean; trustDeveloper?: boolean };
 type Step =
   | { kind: "choose" }
   | { kind: "untrusted"; developer: string | null; keyId: string | null }
   | { kind: "unsigned" }
+  /** The first signed version of an app installed unsigned: its developer is a new one. */
+  | { kind: "newDeveloper"; developer: string; keyId: string; trust: AppPackageTrust }
   /** Held: data an earlier version of this app kept belongs to another key (or to the store's own code). */
-  | { kind: "held"; appId: string; releaseSigner: string | null; retainedRevision: number; trust: Trust };
+  | { kind: "held"; appId: string; releaseSigner: string | null; retainedRevision: number; trust: AppPackageTrust };
 
 const REFUSALS: Record<string, AppsLifecycleMessageKey> = {
   "package_invalid": "packageInvalid",
@@ -52,7 +53,7 @@ export function UploadAppDialog({ open, onOpenChange }: { open: boolean; onOpenC
   const [problem, setProblem] = useState<{ text: string; detail: string | null } | null>(null);
 
   const upload = useCommand({
-    mutationFn: async (trust: Trust) => {
+    mutationFn: async (trust: AppPackageTrust) => {
       // A Super Admin's "hand over and install": the kept data goes to this release's key first.
       if (step.kind === "held") await handOverRemovedAppData({ id: step.appId, revision: step.retainedRevision }, step.releaseSigner);
       return uploadAppPackage(file!, trust);
@@ -80,6 +81,11 @@ export function UploadAppDialog({ open, onOpenChange }: { open: boolean; onOpenC
       if (code === "signature_untrusted") {
         setProblem(null);
         setStep({ kind: "untrusted", developer, keyId });
+        return;
+      }
+      if (code === "signature_developer_new" && keyId) {
+        setProblem(null);
+        setStep({ kind: "newDeveloper", developer: developer ?? pluginKeyFingerprint(keyId), keyId, trust });
         return;
       }
       if (code === "signature_missing") {
@@ -117,7 +123,7 @@ export function UploadAppDialog({ open, onOpenChange }: { open: boolean; onOpenC
     }
   };
 
-  let warning: { title: string; body: string; ask: string; action: string; trust: Trust } | null = null;
+  let warning: { title: string; body: string; ask: string; action: string; trust: AppPackageTrust } | null = null;
   if (step.kind === "untrusted") {
     warning = {
       title: t("untrustedTitle"),
@@ -135,6 +141,14 @@ export function UploadAppDialog({ open, onOpenChange }: { open: boolean; onOpenC
       ask: t("heldAsk"),
       action: t("handOverAndInstall"),
       trust: step.trust,
+    };
+  } else if (step.kind === "newDeveloper") {
+    warning = {
+      title: t("newDeveloperTitle", { developer: step.developer }),
+      body: t("newDeveloperBody", { developer: step.developer, fingerprint: pluginKeyFingerprint(step.keyId) }),
+      ask: t("newDeveloperAsk"),
+      action: t("newDeveloperAccept"),
+      trust: { ...step.trust, acceptDeveloper: step.keyId },
     };
   } else if (step.kind === "unsigned") {
     warning = { title: t("unsignedTitle"), body: t("unsignedBody"), ask: t("askForUnsigned"), action: t("installUnsigned"), trust: { allowUnsigned: true } };

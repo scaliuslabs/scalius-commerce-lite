@@ -81,7 +81,7 @@ export const categoryFormSchema = z
     name: z
       .string()
       .trim()
-      .min(3, says("nameLength"))
+      .min(1, says("nameLength"))
       .max(100, says("nameLength")),
     description: z
       .string()
@@ -144,7 +144,8 @@ export const pageFormSchema = z
     contentType: z.enum(["page", "article"]).default("page"),
     title: z
       .string()
-      .min(3, says("nameLength"))
+      .trim()
+      .min(1, says("nameLength"))
       .max(100, says("nameLength")),
     slug: addressSchema,
     content: z
@@ -253,7 +254,8 @@ export const analyticsFormSchema = z
     expectedRevision: z.number().int().min(1).optional(),
     name: z
       .string()
-      .min(3, "Name must be at least 3 characters")
+      .trim()
+      .min(1, "Enter a name")
       .max(100, "Name must be less than 100 characters"),
     type: z.enum(analyticsScriptTypes),
     isActive: z.boolean(),

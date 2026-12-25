@@ -32,6 +32,7 @@ import {
   type DeliveryProviderActivationBlocker,
   type DeliveryProviderConnection,
 } from "@scalius/core/modules/delivery";
+import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { failedConnectionTest, providerConnections, recordProviderConnectionTest } from "../provider-connection";
 import { listActiveProviderPlugins, type PluginInstallation } from "@scalius/core/modules/plugins";
@@ -45,8 +46,8 @@ import {
   type CourierShipmentInput,
   type ProviderOperation,
   type ProviderOperationInput,
-  type ProviderOperationOutput,
 } from "@scalius/shared/plugins/providers";
+import type { HostAnswer } from "../host";
 import {
   readAppProviderSettings,
   requestProviderRuntime,
@@ -74,7 +75,7 @@ const clipPlaces = (places: Places, max: number): Places => ({
  * needs (a long item list), and the app receives no more than the port
  * promises.
  */
-function fitShipmentInput<T extends Omit<CourierShipmentInput, "idempotencyKey" | "orderId">>(input: T, declaration: CourierDeclaration): T {
+function fitShipmentInput<T extends Omit<CourierShipmentInput, "idempotencyKey" | "orderId" | "service">>(input: T, declaration: CourierDeclaration): T {
   const { recipient } = input;
   return {
     ...input,
@@ -179,7 +180,7 @@ function appCourier(
   // every test path records and every readiness reads.
   let connection: Promise<DeliveryProviderConnection> | undefined;
   const readConnection = () => {
-    connection ??= providerConnections(runtime.db, installation, [declaration])
+    connection ??= providerConnections(runtime.db, installation, [declaration], runtime.language)
       .then((connections) => connections.get(qualifiedProviderId(installation.pluginId, declaration.id))!);
     return connection;
   };
@@ -187,7 +188,7 @@ function appCourier(
     operation: M,
     input: ProviderOperationInput<"courier", M>,
     signal: AbortSignal | undefined,
-  ): Promise<ProviderOperationOutput<"courier", M>> => {
+  ): Promise<HostAnswer<"courier", M>> => {
     if (!providerOperationSchemas("courier", operation)!.input.safeParse(input).success) {
       throw new ProviderError("declined", `${declaration.name} cannot take this request.`, { code: "provider_invalid_request" });
     }
@@ -265,7 +266,7 @@ function appCourier(
       try {
         const result = await invoke("testConnection", input, signal);
         await recordProviderConnectionTest(db, installation, declaration, result);
-        return result;
+        return { ...result, message: appTextIn(result.message, runtime.language) };
       } catch (error) {
         const failure = providerErrorOf(error);
         if (failure) await recordProviderConnectionTest(db, installation, declaration, failedConnectionTest(failure));
