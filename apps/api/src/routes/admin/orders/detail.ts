@@ -554,6 +554,7 @@ const updateOrderDetailsRoute = createRoute({
         preconditions: [{ input: "/body/expectedVersion", read: "/data/version" }],
         fields: {
           "/body/customerPhone": "/data/customerPhone",
+          "/body/customerEmail": "/data/customerEmail",
           "/body/shippingCountryCode": "/data/shippingCountryCode",
           "/body/shippingAddress": "/data/shippingAddress",
           "/body/shippingAddressLine2": "/data/shippingAddressLine2",

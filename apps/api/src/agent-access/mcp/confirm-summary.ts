@@ -165,6 +165,7 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
     case "refund_part": return "This is part of what the customer has paid on the order";
     case "no_amount": return "The request names no amount of money, so this page cannot say how much it comes to";
     case "left_out_all": return `${field}: not named, so this covers all of them`;
+    case "contact_opens": return "Whoever has the new phone or email may be able to sign in with a code and see this as their own";
     case "body_not_shown": return `The request carries a ${count}-byte body this page cannot show`;
   }
 }
@@ -173,6 +174,9 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
 export function noteRow(operationId: string, code: SummaryNoteCode, field: string | null = null, count?: number): SummaryRow {
   return { kind: "note", operationId, field, text: noteText(code, field, count), code, ...(count !== undefined ? { count } : {}) };
 }
+
+/** A customer's or an order's own phone or email: a buyer who proves it gets what is filed under it. */
+const CONTACT_POINTER = /\/(?:customer)?(?:phone|email)$/i;
 
 function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[] {
   const { operation, input } = step;
@@ -191,7 +195,10 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   if (input.query) leaves(input.query, "query", null, all);
 
   const rows: SummaryRow[] = [row("change", null, operation.summary || operationId)];
+  const contacts = (step.changedMoneyFields ?? []).filter((pointer) => CONTACT_POINTER.test(pointer));
+  if (contacts.length > 0) rows.push(noteRow(operationId, "contact_opens"));
   for (const pointer of step.changedMoneyFields ?? []) {
+    if (contacts.includes(pointer)) continue;
     rows.push(noteRow(operationId, "money_field", pointer.replace(/^\/(?:body|query|path)\//, "").replace(/\//g, ".")));
   }
 
@@ -304,7 +311,10 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       if (rest.length > 0) settings.push(row("setting", label, rest.map(scalarText).join(", "), { values: rest.map(rowValue), type: valueType(rest, field) }));
       continue;
     }
-    settings.push(row("setting", label, values.map(scalarText).join(", "), { values: values.map(rowValue), type: valueType(values, field), ...entries }));
+    // The stored value it replaces, read by the money-field comparison: shown "from → to".
+    const stored = step.storedMoney?.[`/${path.replace(/\./g, "/")}`];
+    const before = values.length === 1 && (typeof stored === "string" || stored === null) ? { before: cleanSummaryText(stored ?? "") } : {};
+    settings.push(row("setting", label, values.map(scalarText).join(", "), { values: values.map(rowValue), type: valueType(values, field), ...before, ...entries }));
   }
   if (containsStepReference(input)) rows.push(noteRow(operationId, "step_reference"));
   // Settings in the schema's order, then the agent's own words, last.

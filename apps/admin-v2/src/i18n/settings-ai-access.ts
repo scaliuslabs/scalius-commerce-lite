@@ -259,6 +259,7 @@ export const aiAccessMessages = defineMessages({
     changeNoteRefundPart: "This gives back part of what the customer has paid ({paid}).",
     changeNoteNoAmount: "The request names no amount of money, so this page can't say how much it comes to.",
     changeNoteLeftOutAll: "{field}: none named, so this covers all of them.",
+    changeNoteContactOpens: "Whoever has the new phone or email may be able to sign in with a code and see this as their own.",
     changeNoteStepReference: "Some values come from earlier steps of the same request and aren't known yet.",
     changeNoteBodyNotShown: "The request carries data this page can't show.",
 
@@ -551,6 +552,7 @@ export const aiAccessMessages = defineMessages({
     changeNoteRefundPart: "কাস্টমারের দেওয়া টাকার একটি অংশ ফেরত যাবে ({paid} দেওয়া আছে)।",
     changeNoteNoAmount: "অনুরোধে কোনো টাকার পরিমাণ বলা নেই, তাই মোট কত হবে এই পেজ বলতে পারে না।",
     changeNoteLeftOutAll: "{field}: আলাদা করে বলা নেই, তাই সবগুলোর জন্যই হবে।",
+    changeNoteContactOpens: "নতুন ফোন বা ইমেইল যার কাছে আছে, তিনি কোড দিয়ে সাইন ইন করে এটি নিজের হিসেবে দেখতে পারেন।",
     changeNoteStepReference: "কিছু মান একই অনুরোধের আগের ধাপ থেকে আসবে, এখনো জানা নেই।",
     changeNoteBodyNotShown: "অনুরোধে এমন ডেটা আছে যা এই পেজ দেখাতে পারে না।",
 

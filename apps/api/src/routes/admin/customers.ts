@@ -370,7 +370,11 @@ const updateCustomerRoute = createRoute({
       moneyFields: {
         read: "dashboard.customers.get",
         preconditions: [{ input: "/body/expectedTaxExempt", read: "/data/taxExempt" }, { input: "/body/expectedTaxExemptionId", read: "/data/taxExemptionId" }],
-        fields: { "/body/taxExempt": "/data/taxExempt", "/body/taxExemptionId": "/data/taxExemptionId" },
+        // Whoever proves the contact a record is kept under gets its gift cards and orders.
+        fields: {
+          "/body/taxExempt": "/data/taxExempt", "/body/taxExemptionId": "/data/taxExemptionId",
+          "/body/phone": "/data/phone", "/body/email": "/data/email",
+        },
       },
     },
     when: "Use when editing a customer's name, phone, email or notes.",

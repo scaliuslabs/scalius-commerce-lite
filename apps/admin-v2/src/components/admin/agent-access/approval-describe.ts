@@ -34,12 +34,12 @@ export interface ChangeRow {
   text: string;
   amount?: string;
   currency?: string | null;
-  /** A money row's stored amount it replaces (same units as `amount`), when the store read it. */
+  /** The stored value it replaces, when the store read it: a money row's (same units as `amount`), a setting row's text ("" for none). */
   before?: string;
   /** Every value the field carries: strings, numbers, booleans or null (the API's contract types them loosely). */
   values?: unknown[];
   type?: "enum" | "text" | "number" | "boolean" | "id" | "empty" | "masked";
-  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "left_out_all" | "no_amount";
+  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "left_out_all" | "no_amount" | "contact_opens";
   count?: number;
   /** A target row: the kind of record its ids name (named in `targets`), or `part` for a part of the record the change edits. */
   record?: string;
@@ -254,7 +254,11 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         lines.push({ kind: "words", label: label(row.field), value: typeof values[0] === "string" ? values[0] : row.text });
         break;
       case "setting":
-        lines.push({ kind: "setting", label: label(row.field), value: settingValue(row, values) });
+        lines.push({
+          kind: "setting",
+          label: label(row.field),
+          value: row.before !== undefined ? `${oneValue(row.field ?? "", row.before, row.type)} → ${settingValue(row, values)}` : settingValue(row, values),
+        });
         break;
       case "note":
         lines.push({ kind: "note", label: t("changeRowNote"), value: noteValue(row) });
@@ -348,6 +352,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           paid: formatSavedMajorAmount(Number(row.amount), { currencyCode: row.currency, decimalPlaces: safeDecimals(row.currency) }, number),
         });
       case "no_amount": return t("changeNoteNoAmount");
+      case "contact_opens": return t("changeNoteContactOpens");
       case "left_out_all": return t("changeNoteLeftOutAll", { field: row.field ? label(row.field) : "" });
       case "step_reference":
         cannot("step", "changeWhyLater");

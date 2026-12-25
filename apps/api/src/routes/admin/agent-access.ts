@@ -857,7 +857,7 @@ const approvalSchema = z.object({
     text: z.string(),
     amount: z.string().optional(),
     currency: z.string().nullable().optional(),
-    /** A money row's stored amount it replaces, in the same units as `amount`, when read. */
+    /** The stored value it replaces, when read: a money row's in the units of `amount`, a setting row's text ("" for none). */
     before: z.string().optional(),
     /** Every value the field carries; a target row's ids; a secret's last characters only. */
     values: z.array(z.union([z.string(), z.number(), z.boolean()]).nullable()).optional(),
