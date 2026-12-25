@@ -9,7 +9,9 @@
 import "@hono/zod-openapi";
 import { importSampleProducts } from "@scalius/core/modules/onboarding";
 import { rebuildCatalogProjections } from "@scalius/core/modules/products";
+import { PRODUCT_IMPORT_BATCH_MAX } from "@scalius/shared/store-transfer/products";
 import { sampleImportItem } from "@scalius/shared/store-transfer/sample-catalog";
+import type { StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 
 import { createCapacityStore, STORE, type CapacityStore } from "./capacity-store";
 
@@ -23,6 +25,10 @@ export interface FreshStore {
   read<T = unknown>(path: string): Promise<{ status: number; data: T }>;
   /** A small sample catalog, through the dashboard's sample import: 2 products in each of 3 categories (on show, sold out), the first with one photo. */
   importSampleCatalog(): Promise<void>;
+  /** `count` products of one category, through the same import, nothing sold. */
+  importProducts(count: number): Promise<void>;
+  /** Makes a theme document the live one. */
+  publishTheme(theme: StorefrontThemeDocument): void;
   close(): void;
 }
 
@@ -82,6 +88,21 @@ export async function createFreshStore(): Promise<FreshStore> {
         INSERT INTO product_media (id, product_id, media_id, is_primary, sort_order) VALUES ('pmed_fresh_1', '${first}', 'media_fresh_1', 1, 0);
       `);
       await rebuildCatalogProjections(store.db);
+    },
+    async importProducts(count) {
+      const items = Array.from({ length: count }, (_, index) => sampleImportItem({
+        id: 100 + index, title: `Product ${index + 1}`, category: "Home", price: 10 + index, description: "For the fresh-store test.", discountPercentage: 0, images: [],
+      }, "Home"));
+      for (let start = 0; start < items.length; start += PRODUCT_IMPORT_BATCH_MAX) {
+        const imported = await importSampleProducts(store.db, items.slice(start, start + PRODUCT_IMPORT_BATCH_MAX));
+        const failed = imported.results.filter((result) => result.status !== "created");
+        if (failed.length > 0) throw new Error(`Import failed: ${JSON.stringify(failed)}`);
+      }
+      await rebuildCatalogProjections(store.db);
+    },
+    publishTheme(theme) {
+      store.sqlite.prepare("INSERT INTO theme_settings (id, colors) VALUES ('default', ?) ON CONFLICT(id) DO UPDATE SET colors = excluded.colors")
+        .run(JSON.stringify(theme));
     },
     close: () => store.close(),
   };

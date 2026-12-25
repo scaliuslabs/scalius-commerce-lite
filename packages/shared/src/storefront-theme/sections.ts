@@ -455,7 +455,6 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "endless_grid",
       settings: z.object({ title, pageSize: z.union([z.literal(12), z.literal(24), z.literal(36)]) }).strict(),
       defaults: { title: "", pageSize: 24 },
-      requires: [atLeast("productCount", 40)],
     }),
     /**
      * A YouTube or Vimeo video: its cover first, the player only when the

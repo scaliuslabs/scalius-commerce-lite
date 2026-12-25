@@ -41,15 +41,18 @@ const nextHref = nextPage > 1 ? `/search?page=${nextPage}` : "/search";
         <ProductCard product={product} currencySymbol={currencySymbol} currencyCode={currencyCode} index={index} aboveFold={aboveFold} />
       ))}
     </ProductGrid>
-    <div class="mt-5 flex justify-center">
-      <a
-        href={nextHref}
-        data-endless-more
-        class="inline-flex min-h-11 min-w-48 items-center justify-center rounded-full border border-border bg-card px-6 text-sm font-semibold text-foreground transition-colors hover:border-primary"
-      >
-        {copy.loadMore}
-      </a>
-    </div>
+    {/* A list shorter than it could be is the whole catalogue: nothing more to load. */}
+    {products.length >= section.settings.pageSize && (
+      <div class="mt-5 flex justify-center">
+        <a
+          href={nextHref}
+          data-endless-more
+          class="inline-flex min-h-11 min-w-48 items-center justify-center rounded-full border border-border bg-card px-6 text-sm font-semibold text-foreground transition-colors hover:border-primary"
+        >
+          {copy.loadMore}
+        </a>
+      </div>
+    )}
   </Container>
 </section>
 
