@@ -660,7 +660,7 @@ export const orderDetailSchema = z.object({
   latestEventId: z.string().nullable().optional(),
   moneyChain: z.object({
     shopCurrencyCode: z.string(),
-    rate: z.string().openapi({ description: "Shop currency units per order currency unit, locked at checkout." }),
+    rate: z.string().openapi({ description: "Shop currency per order currency." }),
     source: z.string(),
     asOf: z.string().nullable().openapi({ format: "date-time" }),
     lockedUntil: z.string().nullable().openapi({ format: "date-time" }),
@@ -745,7 +745,7 @@ export const orderDetailSchema = z.object({
   refundAttempts: z.array(orderRefundAttemptSchema),
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
-  returnDeliveryShare: z.number().optional().openapi({ description: "The returned items' share of the delivery charge, suggested with refundDue." }),
+  returnDeliveryShare: z.number().optional().openapi({ description: "The returned items' share of the delivery charge." }),
   overpaid: z.number().optional().openapi({ description: "To give back beside `refundDue`: held beyond the total." }),
   returnedNotCharged: z.number().optional().openapi({ description: "Worth of items that came back unpaid for: `balanceDue` is that much less." }),
   editReadiness: orderEditReadinessSchema,

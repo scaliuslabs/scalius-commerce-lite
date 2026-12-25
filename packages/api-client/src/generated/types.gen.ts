@@ -9813,7 +9813,7 @@ export type AppDetail = AppSummary & {
         required: Array<string>;
         connection: AppProviderConnection;
         /**
-         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the notification SMS service (chosen) or another one (not_chosen). Null for other kinds.
+         * Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen) or one it does not send through (not_chosen). Null for other kinds.
          */
         use: 'offered' | 'hidden' | 'currency' | 'chosen' | 'not_chosen' | null;
     }>;
@@ -10145,6 +10145,35 @@ export type ThemeAppPart = {
      * The app's name for the part; absent when it no longer declares it.
      */
     name?: string;
+};
+
+export type ServiceAnswer = {
+    /**
+     * <plugin id>:<provider id>.
+     */
+    id: string;
+    name: string;
+    kind: 'payment' | 'sms' | 'email' | 'messaging';
+    /**
+     * true: it gave no answer; false: it refused its keys.
+     */
+    silent: boolean;
+    /**
+     * The service's own words when it refused; empty when it was silent.
+     */
+    reason: string;
+    /**
+     * off: buyers do not meet it until it is turned on again. replaced: `standIn` sends in its place. accepted_before: it stays on, with keys it accepted earlier. only_code_sender: it stays on, because nothing else can send the codes buyers sign in with; those codes fail until it answers.
+     */
+    state: 'off' | 'replaced' | 'accepted_before' | 'only_code_sender';
+    /**
+     * The sender that took its place.
+     */
+    standIn: string | null;
+    /**
+     * Buyers get their sign-in codes through this kind of sender.
+     */
+    signInCodes: boolean;
 };
 
 export type RemovedAppData = {
@@ -76319,6 +76348,66 @@ export type PostApiV1AdminSettingsProvidersByIdTestResponses = {
 
 export type PostApiV1AdminSettingsProvidersByIdTestResponse = PostApiV1AdminSettingsProvidersByIdTestResponses[keyof PostApiV1AdminSettingsProvidersByIdTestResponses];
 
+export type PostApiV1AdminSettingsProvidersByIdTurnOnData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/settings/providers/{id}/turn-on';
+};
+
+export type PostApiV1AdminSettingsProvidersByIdTurnOnErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsProvidersByIdTurnOnError = PostApiV1AdminSettingsProvidersByIdTurnOnErrors[keyof PostApiV1AdminSettingsProvidersByIdTurnOnErrors];
+
+export type PostApiV1AdminSettingsProvidersByIdTurnOnResponses = {
+    /**
+     * On
+     */
+    200: {
+        success: true;
+        data: {
+            id: string;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsProvidersByIdTurnOnResponse = PostApiV1AdminSettingsProvidersByIdTurnOnResponses[keyof PostApiV1AdminSettingsProvidersByIdTurnOnResponses];
+
 export type PutApiV1AdminOrdersByIdStatusData = {
     body: {
         /**
@@ -78272,9 +78361,6 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
-                /**
-                 * What the buyer asks to send back.
-                 */
                 items?: Array<{
                     orderItemId: string;
                     quantity: number;
@@ -78296,9 +78382,6 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
-                /**
-                 * What the buyer asks to send back.
-                 */
                 items?: Array<{
                     orderItemId: string;
                     quantity: number;
@@ -81334,7 +81417,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             id: string;
             customerName: string;
             /**
-             * E.164; null for an order placed without a phone (only digital or service lines, Customer accounts opt-in).
+             * E.164; null for an order placed without a phone.
              */
             customerPhone: string | null;
             customerEmail: string | null;
@@ -81352,7 +81435,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             currencyCode: string;
             currencyDecimalPlaces: number;
             /**
-             * Placed to be paid at the door or by a plan: a courier may have been told to collect its balance.
+             * Placed to be paid at the door or by a plan: a courier may collect its balance.
              */
             cashAtDoor?: boolean;
             paymentTerms: {
@@ -81617,7 +81700,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             overpaid?: number;
             /**
-             * What the items that came back before they were paid for were worth: no part of what the buyer pays, so `balanceDue` is that much less.
+             * Worth of items that came back unpaid for: `balanceDue` is that much less.
              */
             returnedNotCharged?: number;
             editReadiness: {
@@ -81648,9 +81731,6 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
-                /**
-                 * What the buyer asks to send back.
-                 */
                 items?: Array<{
                     orderItemId: string;
                     quantity: number;
@@ -95346,6 +95426,10 @@ export type PostApiV1AdminAppsByIdUpdateResponses = {
             app: AppDetail;
             rolledBack: boolean;
             error: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -95427,6 +95511,10 @@ export type PostApiV1AdminAppsUploadResponses = {
             updated: boolean;
             rolledBack: boolean;
             error: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -96094,6 +96182,10 @@ export type PostApiV1AdminAppsByIdActivateResponses = {
         data: {
             app: AppDetail;
             hookError: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -96372,6 +96464,10 @@ export type PostApiV1AdminAppsByIdFeaturesByFeatureIdEnableResponses = {
              */
             changed: boolean;
             hookError: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -96452,6 +96548,10 @@ export type PostApiV1AdminAppsByIdFeaturesByFeatureIdDisableResponses = {
              */
             changed: boolean;
             hookError: string | null;
+            /**
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
+             */
+            services: Array<ServiceAnswer>;
         };
     };
 };
@@ -96537,9 +96637,9 @@ export type PutApiV1AdminAppsByIdSettingsResponses = {
         data: {
             app: AppDetail;
             /**
-             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             * The services the store uses that did not accept their keys when they were asked, and what became of each.
              */
-            notOn?: string;
+            services: Array<ServiceAnswer>;
         };
     };
 };
