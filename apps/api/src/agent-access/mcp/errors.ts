@@ -224,6 +224,34 @@ export function recoveryFor(input: RecoveryInput): Recovery & Pick<AgentToolErro
   return { ...recovery, retryable: recovery.retry !== "no" };
 }
 
+/** Whether a change that may have been saved was: the read that tells first, and only then a new approval. */
+function checkBeforeAskingAgain(operationId: string | undefined, read: string | null, step = false): string {
+  // The checkout itself knows whether its cart was ordered.
+  if (operationId === "storefront.checkout.submit") {
+    return "Do not fill the cart again. Send the same call without approvalId: it names the order if it was placed, and asks for a new approval only if not.";
+  }
+  return `${read ? `Read ${read}` : "Read the record it changes"} first. Only if the change is missing, send ${step ? "this step and the ones after it" : "it"} again without approvalId, for a new approval link.`;
+}
+
+/**
+ * A failure after the change's approval was used: the same call cannot run
+ * again, so it never says `same`. One that ended without a sure answer may
+ * have been saved, and says so; any other keeps its own way out, on a new
+ * approval. `step`: a later step of a batch, whose earlier ones ran.
+ */
+export function errorAfterApproval(error: AgentToolError, read: string | null, step: boolean): AgentToolError {
+  const { retryAfterMs: _wait, ...rest } = error;
+  if (error.retry === "same" || error.status >= 500 || error.code === "idempotency_outcome_unknown") {
+    return bounded({
+      ...rest,
+      retry: "after_read",
+      retryable: true,
+      hint: `This change may have been saved, and its approval is used up. ${checkBeforeAskingAgain(error.operationId, read, step)}`,
+    });
+  }
+  return bounded({ ...rest, hint: `The approval is used up: send any new try without approvalId. ${error.hint}` });
+}
+
 interface RecoveryInput {
   code: string;
   status: number;
@@ -232,6 +260,8 @@ interface RecoveryInput {
   retryAfterMs?: number;
   /** The operations a refusal may name that the calling grant can run; absent: none. */
   runnable?: ReadonlySet<string>;
+  /** The read the calling grant can run that shows whether the change was saved. */
+  read?: string | null;
   /** The route refused a well-formed request (no field at fault): what to do is in the message. */
   stateRefusal?: boolean;
 }
@@ -252,19 +282,23 @@ function recoveryOf(input: RecoveryInput): Recovery {
   if (code === "confirmation_declined") {
     return { retry: "no", hint: "The merchant did not approve. Do not retry unless they ask for the change again." };
   }
-  if (code === "approval_too_large" || code === "approval_not_reviewable") {
+  if (code === "approval_too_large" || code === "approval_text_too_long" || code === "approval_not_reviewable") {
     return { retry: "no", hint: "Change the request as the message says and send it without approvalId; nobody was asked yet." };
   }
   if (code === "selection_needs_ids") {
     return { retry: "no", hint: "Read every page of the list with the same filter, then send those ids, at most 200 records a change." };
   }
-  if (code.startsWith("approval_")) {
+  if (code === "approval_used" || code === "approval_invalid") {
+    return { retry: "no", hint: checkBeforeAskingAgain(operationId, input.read ?? read), ...(status === 409 ? { current: null } : {}) };
+  }
+  if (code === "approval_conflict") {
+    return { retry: "same", retryAfterMs: 1_000, current: null, hint: "Repeat the same call." };
+  }
+  if (code === "cart_already_ordered") {
     return {
       retry: "no",
-      hint: code === "approval_used"
-        ? "An approval works once. Repeat the change without approvalId for a new approval link."
-        : "The approval does not match this connection, operation and input, or expired. Repeat the change without approvalId for a new approval link.",
-      ...(status === 409 ? { current: null } : {}),
+      current: conflictCurrent(input.details),
+      hint: "Do not fill the cart again for this order: tell the buyer it is placed, and read it with storefront.receipt.get. Add items only for another order they ask for.",
     };
   }
   if (status === 401 && code !== AGENT_GRANT_INACTIVE && operation?.surface === "storefront") {
@@ -471,6 +505,7 @@ export function buildAgentToolError(input: {
   runnable?: ReadonlySet<string>;
   stateRefusal?: boolean;
   issues?: Array<{ field: string; message: string }>;
+  read?: string | null;
 }): AgentToolError {
   const recovery = recoveryFor(input);
   const error: AgentToolError = {
@@ -497,7 +532,7 @@ const FIELD_FROM_MESSAGE: Array<[RegExp, (match: RegExpMatchArray) => string]> =
   [/^Unknown body property '([^']+)'/, (match) => `body.${match[1]}`],
 ];
 
-export function errorFromDispatch(error: AgentDispatchError, operationId?: string): AgentToolError {
+export function errorFromDispatch(error: AgentDispatchError, operationId?: string, read?: string | null): AgentToolError {
   let field: string | null = null;
   for (const [pattern, toField] of FIELD_FROM_MESSAGE) {
     const match = error.message.match(pattern);
@@ -510,6 +545,7 @@ export function errorFromDispatch(error: AgentDispatchError, operationId?: strin
     message: error.message,
     operationId,
     field,
+    read,
   });
 }
 

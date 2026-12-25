@@ -10,7 +10,8 @@
 // summary): pending (`active`) for 30 minutes, long enough for an owner who is
 // told by a push or an email (approval-notices.ts);
 // then approved (`consumed`, with a fresh 5-minute window to redeem it) or
-// declined (`expired`). Redeeming deletes the row, so a replay finds nothing.
+// declined (`expired`). Redeeming deletes the row, so a replay runs
+// nothing and is told what became of the change (`invalidApproval`).
 // One change has one request: its id derives from the grant, credential,
 // authority revision and binding (`approvalIdFor`), so asking again, or two
 // asks at once, meet on one row and get the live request's link instead of a
@@ -19,7 +20,7 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
-import { agentBrowserHandoffs } from "@scalius/database/schema";
+import { agentAuditEvents, agentBrowserHandoffs } from "@scalius/database/schema";
 import { APPROVAL_RECORD_KINDS, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { readApprovalRecords, type AgentApprovalRecord } from "./approval-records";
 import { decryptCredentialBytes, encryptCredential } from "@scalius/core/utils/credential-encryption";
@@ -826,12 +827,53 @@ async function readOwnRequest(db: Database, env: Env, principal: AgentPrincipal,
   return { ...row, payload };
 }
 
-function invalidApproval(): AgentDispatchError {
+/** How long back a used approval's own audit rows are looked for: far longer than an approval lives. */
+const USED_APPROVAL_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Why no live request answers to this id, as exactly as the store knows it.
+ * An agent whose call got no answer repeats it: it must learn that its
+ * approval was used and what came of that, never only that it needs a new
+ * one. The audit row says it: a dashboard write's is written before it runs.
+ */
+async function invalidApproval(db: Database, principal: AgentPrincipal, approvalId: string, binding: string): Promise<AgentDispatchError> {
+  const uses = await db.select({
+    operationId: agentAuditEvents.operationId,
+    outcome: agentAuditEvents.outcome,
+    httpStatus: agentAuditEvents.httpStatus,
+    createdAt: agentAuditEvents.createdAt,
+  }).from(agentAuditEvents).where(and(
+    eq(agentAuditEvents.grantId, principal.grantId),
+    gt(agentAuditEvents.createdAt, new Date(Date.now() - USED_APPROVAL_LOOKBACK_MS)),
+    sql`json_extract(${agentAuditEvents.metadataJson}, '$.approvalId') = ${approvalId}`,
+  )).orderBy(desc(agentAuditEvents.createdAt)).limit(20);
+  const refused = (use: (typeof uses)[number]) => use.httpStatus !== null && use.httpStatus >= 400 && use.httpStatus < 500;
+  // Several steps ran on one approval: the one that did not surely run is what the agent must know.
+  const use = uses.find((each) => each.outcome !== "success" && !refused(each)) ?? uses.find(refused) ?? uses[0];
+  if (use) {
+    const came = use.outcome === "success" ? "it ran and is saved"
+      : refused(use) ? `the store refused it (HTTP ${use.httpStatus})`
+        : "it ended without a sure answer and may have been saved";
+    return new AgentDispatchError("approval_used", `Nothing ran now: this approval was used at ${use.createdAt.toISOString()} for ${use.operationId}, and ${came}.`, 409);
+  }
+  // A storefront write's audit row comes only after it ran, so a request for exactly this change that is gone may be one it used.
+  if (principal.resource === "storefront" && approvalId === await approvalIdFor(principal, binding) && !await requestExists(db, approvalId)) {
+    return usedWithoutAnswer();
+  }
   return new AgentDispatchError(
     "approval_invalid",
-    "This approval is not for this connection, operation and input, or expired. Repeat the change without it for a new approval link.",
+    "Nothing ran now: this approval expired, or is not for this connection, operation and input. If an earlier call with it got no answer, that change may have been saved.",
     400,
   );
+}
+
+function usedWithoutAnswer(): AgentDispatchError {
+  return new AgentDispatchError("approval_used", "Nothing ran now: an earlier call used this approval, and its change may have been saved.", 409);
+}
+
+async function requestExists(db: Database, approvalId: string): Promise<boolean> {
+  return await db.select({ id: agentBrowserHandoffs.id }).from(agentBrowserHandoffs)
+    .where(and(eq(agentBrowserHandoffs.id, approvalId), isApproval)).get() !== undefined;
 }
 
 const DECLINED_MESSAGE = "The store owner declined this change in the dashboard. Do not repeat it unless they ask for it again.";
@@ -870,12 +912,12 @@ export async function peekAgentApproval(
   binding: string,
 ): Promise<{ status: "approved" } | PendingAgentApprovalState> {
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
-  if (!row) throw invalidApproval();
+  if (!row) throw await invalidApproval(db, principal, approvalId, binding);
   if (row.status === "active") {
     return { status: "pending", approvalId, expiresAt: row.expiresAt, rows: row.payload.rows };
   }
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
-  if (row.status !== "consumed") throw invalidApproval();
+  if (row.status !== "consumed") throw await invalidApproval(db, principal, approvalId, binding);
   return { status: "approved" };
 }
 
@@ -883,6 +925,10 @@ export async function peekAgentApproval(
  * Runs the agent's retry only on an approval its owner gave for exactly this
  * grant, credential, operations and input; uses it up. A request still
  * waiting for the owner answers `approval_pending` (428) with its link.
+ * `rows` are what the change reads as now, compared with what the owner saw;
+ * null only for a checkout whose quote is refused now, which has no total to
+ * compare: its order is held to the quote and cart the owner approved by its
+ * own fingerprint and revision.
  */
 export async function redeemAgentApproval(
   db: Database,
@@ -890,10 +936,10 @@ export async function redeemAgentApproval(
   principal: AgentPrincipal,
   approvalId: string,
   binding: string,
-  rows: readonly SummaryRow[],
+  rows: readonly SummaryRow[] | null,
 ): Promise<void> {
   const row = await readOwnRequest(db, env, principal, approvalId, binding);
-  if (!row) throw invalidApproval();
+  if (!row) throw await invalidApproval(db, principal, approvalId, binding);
   if (row.status === "active") {
     throw await pendingApprovalError(db, env, {
       status: "pending",
@@ -905,8 +951,8 @@ export async function redeemAgentApproval(
   // Declining writes `expired` before the window ends (decideAgentApproval), so
   // a row in it that the read above still found is a decline: say stop.
   if (row.status === "expired") throw new AgentDispatchError("confirmation_declined", DECLINED_MESSAGE, 403);
-  if (row.status !== "consumed") throw invalidApproval();
-  if (row.payload.shown !== await shownDigest(db, env, storedRows(rows))) {
+  if (row.status !== "consumed") throw await invalidApproval(db, principal, approvalId, binding);
+  if (rows && row.payload.shown !== await shownDigest(db, env, storedRows(rows))) {
     await endApproval(db, approvalId, row.expiresAt);
     logOpsEvent("info", "agent_access.approval_outdated", { approval: approvalTag(approvalId) });
     throw new AgentApprovalOutdatedError();
@@ -915,6 +961,6 @@ export async function redeemAgentApproval(
     eq(agentBrowserHandoffs.id, approvalId),
     eq(agentBrowserHandoffs.status, "consumed"),
   )).returning({ id: agentBrowserHandoffs.id });
-  if (used.length !== 1) throw new AgentDispatchError("approval_used", "This approval was already used", 409);
+  if (used.length !== 1) throw usedWithoutAnswer();
   logOpsEvent("info", "agent_access.approval_redeemed", { approval: approvalTag(approvalId) });
 }
