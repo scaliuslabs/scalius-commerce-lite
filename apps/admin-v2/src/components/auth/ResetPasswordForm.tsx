@@ -6,7 +6,7 @@ import { withDashboardBasePath } from "@/lib/dashboard-base-path";
 import { storePendingTwoFactorMethods } from "@/lib/two-factor-pending";
 import { useMessages } from "~/i18n";
 import { authMessages, type AuthMessageKey } from "~/i18n/auth";
-import { authFailureMessage, newPasswordError, readAuthFailure, type AuthMessage } from "./auth-error";
+import { authFailureMessage, newPasswordError, readAuthFailure, refusedPasswordKey, type AuthMessage } from "./auth-error";
 import { AuthAlert, AuthHeader, PasswordInput, linkClassName } from "./auth-ui";
 import { Field } from "~/components/ui/field";
 import { handOffTwoFactorSetup } from "./two-factor-setup-handoff";
@@ -155,8 +155,9 @@ export function ResetPasswordForm() {
       }
       const { code } = readAuthFailure({ status: response.status, error: body });
       if (code === "INVALID_TOKEN" || code === "INVALID_RESET_SESSION") return setStep("expired");
-      if (code === "PASSWORD_TOO_SHORT" || code === "PASSWORD_TOO_LONG") {
-        setFieldError(code === "PASSWORD_TOO_SHORT" ? "passwordTooShort" : "passwordTooLong");
+      const refused = refusedPasswordKey(code);
+      if (refused) {
+        setFieldError(refused);
         return passwordRef.current?.focus();
       }
       setFailure(authFailureMessage({ status: response.status }, () => null, response.headers.get("X-Retry-After")));

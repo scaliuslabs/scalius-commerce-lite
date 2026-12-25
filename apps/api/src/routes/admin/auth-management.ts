@@ -46,6 +46,7 @@ import {
 import {
     AUTH_PASSWORD_MAX_LENGTH,
     AUTH_PASSWORD_MIN_LENGTH,
+    assertNewPassword,
     claimAdminSetup,
     completeAdminSetupClaimWithCredentialIdentity,
     completeAdminSetupClaimWithUserPromotion,
@@ -68,6 +69,7 @@ import {
     type ClaimedAdminSetup,
 } from "@scalius/core/auth";
 import { RESET_LINK_PREFIX, RESET_TOKEN_MARKER_TTL_MS, liveResetTokenHash, resetTokenMarkerIdentifierForHash } from "@scalius/core/auth/reset-token-markers";
+import { readStoreName } from "@scalius/core/modules/notifications";
 import { createScannerTokenClaim } from "@scalius/core/auth/scanner-token-claims";
 import { SCANNER_TOKEN_TTL_SECONDS } from "@scalius/shared/scanner-auth";
 
@@ -969,6 +971,7 @@ app.openapi(changePasswordRoute, async (c) => {
         if (proof?.status !== true) throw wrongCurrentPassword();
         throw new AppError(400, "PASSWORD_REUSED", "Choose a password you haven't used here");
     }
+    assertNewPassword(newPassword, { email: sessionUser.email, name: sessionUser.name, storeName: await readStoreName(db) });
 
     let result: BetterAuthHeadersResult<{ token?: string } | null>;
     try {
@@ -2502,6 +2505,8 @@ setupApp.openapi(setupRoute, async (c) => {
 
     const { name, email, password, store } = c.req.valid("json");
     const normalizedEmail = email.trim().toLowerCase();
+    // Before the setup is claimed, so a better password can follow at once.
+    assertNewPassword(password, { name, email: normalizedEmail, storeName: store?.storeName });
     let setupClaim: ClaimedAdminSetup | null = null;
     let promotedUserId: string | null = null;
 

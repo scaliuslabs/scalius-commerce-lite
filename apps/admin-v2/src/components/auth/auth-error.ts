@@ -1,4 +1,5 @@
 import { isEmailAddress } from "@scalius/shared/text-scan";
+import { passwordProblem, type PasswordOwner, type PasswordProblem } from "@scalius/shared/password-policy";
 import type { AuthMessageKey } from "~/i18n/auth";
 
 /** A catalog message kept as a key, so it follows a language switch. */
@@ -82,8 +83,17 @@ export function emailError(email: string): AuthMessageKey | null {
   return isEmailAddress(email.trim()) ? null : "emailInvalid";
 }
 
-/** Same bounds as the API (AUTH_PASSWORD_MIN/MAX_LENGTH in packages/core/src/auth/credential-account.ts). */
-export function newPasswordError(password: string): AuthMessageKey | null {
-  if (password.length < 12) return "passwordTooShort";
-  return password.length > 128 ? "passwordTooLong" : null;
+const PASSWORD_MESSAGES = {
+  tooShort: "passwordTooShort", tooLong: "passwordTooLong", common: "passwordCommon", personal: "passwordPersonal",
+} as const satisfies Record<PasswordProblem, AuthMessageKey>;
+
+/** Why a new password is refused, as the API decides it; the API also knows the shop's name. */
+export function newPasswordError(password: string, owner?: PasswordOwner): (typeof PASSWORD_MESSAGES)[PasswordProblem] | null {
+  const problem = passwordProblem(password, owner);
+  return problem && PASSWORD_MESSAGES[problem];
+}
+
+/** The API's refusal of a new password, at its field; null for any other failure. */
+export function refusedPasswordKey(code: string | null | undefined): "passwordCommon" | "passwordPersonal" | null {
+  return code === "PASSWORD_TOO_COMMON" ? "passwordCommon" : code === "PASSWORD_HAS_OWN_NAME" ? "passwordPersonal" : null;
 }

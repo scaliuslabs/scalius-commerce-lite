@@ -9,8 +9,9 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  */
 import { and, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { pendingAdminAuthStep } from "@scalius/shared/admin-auth-step";
-import { createAuth, twoFactorMethodsForAccount } from "@scalius/core/auth";
+import { assertNewPassword, createAuth, twoFactorMethodsForAccount } from "@scalius/core/auth";
 import { adminPrincipalExists } from "@scalius/core/auth/admin-setup";
+import { AppError } from "@scalius/core/errors";
 import { readStoreName } from "@scalius/core/modules/notifications";
 import { RESET_TOKEN_MARKER_TTL_MS, liveResetIdentifier, resetTokenMarkerIdentifier } from "@scalius/core/auth/reset-token-markers";
 import { getUserPermissions } from "@scalius/core/auth/rbac/helpers";
@@ -268,6 +269,7 @@ async function readResetToken(env: Env, token: string) {
       .select({
         userId: userTable.id,
         email: userTable.email,
+        name: userTable.name,
         invitedByUserId: adminInvitations.invitedByUserId,
         invite: sql<number>`${userTable.mustChangePassword} = 1 AND ${adminInvitations.status} = 'pending'`,
       })
@@ -335,6 +337,14 @@ async function resetPasswordFromSession(
       400,
       { "Set-Cookie": clearCookie },
     );
+  }
+
+  // Refused here, before Better Auth is asked: the link stays good for a better password.
+  try {
+    assertNewPassword(newPassword, { email: account.email, name: account.name, storeName: await readStoreName(getDb(env)) });
+  } catch (error) {
+    if (error instanceof AppError) return json({ code: error.code, message: error.message }, error.status);
+    throw error;
   }
 
   const authRequest = (path: string, body: Record<string, unknown>) => {
