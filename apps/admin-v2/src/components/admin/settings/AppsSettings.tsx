@@ -26,7 +26,6 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField, ReadOnlyValue } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
 import { usePermissions } from "~/contexts/PermissionContext";
@@ -57,12 +56,10 @@ import { AppProviderStatus } from "./AppProviderStatus";
 import { useSaveBar } from "../shared/SaveBar";
 import { OfficialProviderMark, type ProviderMarkId } from "./provider-marks";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
+import { SecretField } from "./SecretField";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
 import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
-
-/** Saved secrets come back masked; sending the mask back keeps them. */
-const MASKED_VALUE = "••••••••••••";
 
 function Mark({ provider, fallback }: { provider?: ProviderMarkId; fallback: ReactNode }) {
   return provider ? (
@@ -81,15 +78,6 @@ function MarkLabel({ mark, children }: { mark: ReactNode; children: ReactNode })
       <span className="truncate">{children}</span>
     </span>
   );
-}
-
-/** Clears a masked secret on focus so the merchant types a new one. */
-function secretInputProps(value: string, onChange: (value: string) => void) {
-  return {
-    value,
-    onFocus: () => value === MASKED_VALUE && onChange(""),
-    onChange: (event: { target: { value: string } }) => onChange(event.target.value),
-  };
 }
 
 // ── Tracking ─────────────────────────────────────────────────────────────
@@ -565,17 +553,17 @@ const metaConnectionQuery = {
 export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean; tagPixelId?: string }) {
   const t = useMessages(appsMessages);
   const common = useMessages(settingsMessages);
-  const { values: draft, setValue: set, isLoaded } = useSettingsForm<MetaDraft>({
+  const { values: draft, savedValues, setValue: set, isLoaded } = useSettingsForm<MetaDraft>({
     queryKey: metaConnectionQuery.queryKey,
     fetchFn: metaConnectionQuery.queryFn,
-    // A secret still showing its mask is left out, so the saved one stays.
+    // A key left as it was goes back as its mask, which keeps the saved one.
     saveFn: (values, expectedRevision) =>
       apiData(postApiV1AdminSettingsMetaConversions({
         body: {
           pixelId: values.pixelId.trim() || tagPixelId || "",
           isEnabled: values.isEnabled,
-          ...(values.accessToken !== MASKED_VALUE ? { accessToken: values.accessToken.trim() } : {}),
-          ...(values.testEventCode !== MASKED_VALUE ? { testEventCode: values.testEventCode.trim() } : {}),
+          accessToken: values.accessToken.trim(),
+          testEventCode: values.testEventCode.trim(),
           expectedRevision,
         },
       })),
@@ -627,29 +615,25 @@ export function MetaConnectionFields({ canEdit, tagPixelId }: { canEdit: boolean
           />
         </SettingsField>
       )}
-      <SettingsField
+      <SecretField
         id="meta-token"
         label={t("accessToken")}
-        help={draft.accessToken === MASKED_VALUE ? t("secretSaved") : undefined}
-      >
-        <SecretInput
-          id="meta-token"
-          aria-describedby="meta-token-note"
-          {...secretInputProps(draft.accessToken, (value) => set("accessToken", value))}
-        />
-      </SettingsField>
-      <SettingsField
+        value={draft.accessToken}
+        saved={savedValues.accessToken}
+        disabled={!canEdit}
+        onChange={(value) => set("accessToken", value)}
+      />
+      <SecretField
         id="meta-test-code"
         label={t("testCode")}
         optional
-        help={draft.testEventCode === MASKED_VALUE ? t("secretSaved") : t("testCodeHelp")}
-      >
-        <Input
-          id="meta-test-code"
-          aria-describedby="meta-test-code-note"
-          {...secretInputProps(draft.testEventCode, (value) => set("testEventCode", value))}
-        />
-      </SettingsField>
+        plain
+        help={t("testCodeHelp")}
+        value={draft.testEventCode}
+        saved={savedValues.testEventCode}
+        disabled={!canEdit}
+        onChange={(value) => set("testEventCode", value)}
+      />
     </>
   );
 }
