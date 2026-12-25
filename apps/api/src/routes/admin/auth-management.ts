@@ -2,7 +2,8 @@ import { randomString } from "@scalius/shared/random";
 // src/server/routes/admin/auth-management.ts
 // Admin OpenAPI routes for auth management (users, profile, 2FA, setup).
 
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import { ADMIN_SETUP_TOKEN_HEADER } from "@scalius/shared/setup-token";
@@ -78,11 +79,13 @@ import { staffProofs } from "../../utils/staff-proofs";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { AppError, RateLimitError, UnauthorizedError, ForbiddenError, NotFoundError, ValidationError, ConflictError, ServiceUnavailableError } from "../../utils/api-error";
 import {
-    conflictResponse,
-    errorResponses,
-    messageResponse,
-    serviceUnavailableResponse,
-    successEnvelope,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  messageResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
 } from "../../schemas/responses";
 import {
     createAccountSessionCommandIdFactory,
@@ -94,6 +97,7 @@ import { TIME_ZONE_MAX_LENGTH, isValidTimeZone } from "@scalius/shared/commerce-
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "@scalius/shared/store-defaults";
 import { rebuildCatalogProjectionsAfterWrite } from "../../background/catalog";
 import { startsWithText } from "@scalius/core/utils/text-match";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 const ADMIN_USER_ENRICHMENT_CHUNK_SIZE = 90;
 const ADMIN_USER_PAGE_LIMIT = 2;
@@ -218,6 +222,12 @@ const listUsersRoute = createRoute({
     method: "get",
     path: "/users",
     operationId: "dashboard.team.users.list",
+    // =============================================
+    // Auth Management API (admin user CRUD, 2FA, profile)
+    // =============================================
+    permission: { anyOf: [PERMISSIONS.TEAM_VIEW, PERMISSIONS.TEAM_MANAGE, PERMISSIONS.TEAM_MANAGE_ROLES] },
+    agent: { stability: "internal" },
+    when: "Use when listing staff members and their roles.",
     tags: ["Admin - Auth Management"],
     summary: "List all admin users",
     request: {
@@ -227,196 +237,191 @@ const listUsersRoute = createRoute({
         }),
     },
     responses: {
-        200: { description: "Admin user list", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Admin user list", successEnvelope(z.object({
             users: z.array(adminUserSchema),
             pagination: z.object({
                 page: z.number().int().min(1),
                 limit: z.number().int().min(1).max(ADMIN_USER_PAGE_LIMIT),
                 hasMore: z.boolean(),
             }),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
 
 app.openapi(listUsersRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const { page, limit } = c.req.valid("query");
+    const db = c.get("db");
+    const { page, limit } = c.req.valid("query");
 
-        const adminUserRows = await db
-            .selectDistinct({
-                id: user.id,
-                name: user.name,
-                email: user.email,
-                emailVerified: user.emailVerified,
-                image: user.image,
-                twoFactorEnabled: user.twoFactorEnabled,
-                mustChangePassword: user.mustChangePassword,
-                mustEnrollTwoFactor: user.mustEnrollTwoFactor,
-                banned: user.banned,
-                banExpires: user.banExpires,
-                invitationId: adminInvitations.id,
-                invitationStatus: adminInvitations.status,
-                invitationDeliveryStatus: adminInvitations.deliveryStatus,
-                invitationExpiresAt: adminInvitations.expiresAt,
-                invitationLastSentAt: adminInvitations.lastSentAt,
-                isSuperAdmin: user.isSuperAdmin,
-                createdAt: user.createdAt
-            })
-            .from(user)
-            .leftJoin(userRoles, eq(userRoles.userId, user.id))
-            .leftJoin(userPermissions, and(
-                eq(userPermissions.userId, user.id),
-                eq(userPermissions.granted, true),
-            ))
-            .leftJoin(adminInvitations, eq(adminInvitations.userId, user.id))
-            .where(adminPrincipalPredicate())
-            .orderBy(desc(user.createdAt), desc(user.id))
-            .limit(limit + 1)
-            .offset((page - 1) * limit);
-        const hasMore = adminUserRows.length > limit;
-        const adminUsers = adminUserRows.slice(0, limit);
+    const adminUserRows = await db
+        .selectDistinct({
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            emailVerified: user.emailVerified,
+            image: user.image,
+            twoFactorEnabled: user.twoFactorEnabled,
+            mustChangePassword: user.mustChangePassword,
+            mustEnrollTwoFactor: user.mustEnrollTwoFactor,
+            banned: user.banned,
+            banExpires: user.banExpires,
+            invitationId: adminInvitations.id,
+            invitationStatus: adminInvitations.status,
+            invitationDeliveryStatus: adminInvitations.deliveryStatus,
+            invitationExpiresAt: adminInvitations.expiresAt,
+            invitationLastSentAt: adminInvitations.lastSentAt,
+            isSuperAdmin: user.isSuperAdmin,
+            createdAt: user.createdAt
+        })
+        .from(user)
+        .leftJoin(userRoles, eq(userRoles.userId, user.id))
+        .leftJoin(userPermissions, and(
+            eq(userPermissions.userId, user.id),
+            eq(userPermissions.granted, true),
+        ))
+        .leftJoin(adminInvitations, eq(adminInvitations.userId, user.id))
+        .where(adminPrincipalPredicate())
+        .orderBy(desc(user.createdAt), desc(user.id))
+        .limit(limit + 1)
+        .offset((page - 1) * limit);
+    const hasMore = adminUserRows.length > limit;
+    const adminUsers = adminUserRows.slice(0, limit);
 
-        const rolesByUserId = new Map<string, Array<{
-            id: string;
-            name: string;
-            displayName: string;
-        }>>();
-        const overridesByUserId = new Map<string, Array<{
-            permissionName: string;
-            granted: boolean;
-        }>>();
-        const adminUserIds = adminUsers.map(({ id }) => id);
-        for (
-            let offset = 0;
-            offset < adminUserIds.length;
-            offset += ADMIN_USER_ENRICHMENT_CHUNK_SIZE
-        ) {
-            const userIds = adminUserIds.slice(
-                offset,
-                offset + ADMIN_USER_ENRICHMENT_CHUNK_SIZE,
-            );
-            const [roleRows = [], overrideRows = []] = await safeBatch(db, [
-                db
-                    .select({
-                        userId: userRoles.userId,
-                        id: roles.id,
-                        name: roles.name,
-                        displayName: roles.displayName
-                    })
-                    .from(userRoles)
-                    .innerJoin(roles, eq(userRoles.roleId, roles.id))
-                    .where(inArray(userRoles.userId, userIds)),
-                db
-                    .select({
-                        userId: userPermissions.userId,
-                        permissionName: permissions.name,
-                        granted: userPermissions.granted
-                    })
-                    .from(userPermissions)
-                    .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
-                    .where(inArray(userPermissions.userId, userIds)),
-            ] as const);
+    const rolesByUserId = new Map<string, Array<{
+        id: string;
+        name: string;
+        displayName: string;
+    }>>();
+    const overridesByUserId = new Map<string, Array<{
+        permissionName: string;
+        granted: boolean;
+    }>>();
+    const adminUserIds = adminUsers.map(({ id }) => id);
+    for (
+        let offset = 0;
+        offset < adminUserIds.length;
+        offset += ADMIN_USER_ENRICHMENT_CHUNK_SIZE
+    ) {
+        const userIds = adminUserIds.slice(
+            offset,
+            offset + ADMIN_USER_ENRICHMENT_CHUNK_SIZE,
+        );
+        const [roleRows = [], overrideRows = []] = await safeBatch(db, [
+            db
+                .select({
+                    userId: userRoles.userId,
+                    id: roles.id,
+                    name: roles.name,
+                    displayName: roles.displayName
+                })
+                .from(userRoles)
+                .innerJoin(roles, eq(userRoles.roleId, roles.id))
+                .where(inArray(userRoles.userId, userIds)),
+            db
+                .select({
+                    userId: userPermissions.userId,
+                    permissionName: permissions.name,
+                    granted: userPermissions.granted
+                })
+                .from(userPermissions)
+                .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
+                .where(inArray(userPermissions.userId, userIds)),
+        ] as const);
 
-            for (const row of roleRows) {
-                const existing = rolesByUserId.get(row.userId) ?? [];
-                existing.push({
-                    id: row.id,
-                    name: row.name,
-                    displayName: row.displayName,
-                });
-                rolesByUserId.set(row.userId, existing);
-            }
-            for (const row of overrideRows) {
-                const existing = overridesByUserId.get(row.userId) ?? [];
-                existing.push({
-                    permissionName: row.permissionName,
-                    granted: row.granted,
-                });
-                overridesByUserId.set(row.userId, existing);
-            }
+        for (const row of roleRows) {
+            const existing = rolesByUserId.get(row.userId) ?? [];
+            existing.push({
+                id: row.id,
+                name: row.name,
+                displayName: row.displayName,
+            });
+            rolesByUserId.set(row.userId, existing);
         }
-
-        const nowMs = Date.now();
-        const usersWithRoles = adminUsers.map((adminUser) => {
-            const allUserRoles = rolesByUserId.get(adminUser.id) ?? [];
-            const userRoleData = allUserRoles.slice(0, ADMIN_USER_ROLE_LIMIT).map((role) => ({
-                id: role.id.slice(0, 100),
-                name: role.name.slice(0, 50),
-                displayName: role.displayName.slice(0, 100),
-            }));
-            const allOverrides = overridesByUserId.get(adminUser.id) ?? [];
-            const overrides = allOverrides.slice(0, ADMIN_USER_OVERRIDE_LIMIT);
-
-            const grants = overrides.filter((o) => o.granted).map((o) => o.permissionName);
-            const denials = overrides.filter((o) => !o.granted).map((o) => o.permissionName);
-
-            const {
-                banned,
-                banExpires,
-                invitationId,
-                invitationStatus,
-                invitationDeliveryStatus,
-                invitationExpiresAt,
-                invitationLastSentAt,
-                ...publicAdminUser
-            } = adminUser;
-            const banExpiresAt = banExpires instanceof Date
-                ? banExpires.getTime()
-                : Number(banExpires ?? 0) * 1000;
-            const pendingInvitation = invitationId
-                && invitationStatus === "pending"
-                && publicAdminUser.mustChangePassword;
-            const invitationExpiryMs = invitationExpiresAt instanceof Date
-                ? invitationExpiresAt.getTime()
-                : Number(invitationExpiresAt ?? 0) * 1000;
-            const invitation = pendingInvitation
-                ? {
-                    status: invitationDeliveryStatus === "failed"
-                        ? "delivery_failed" as const
-                        : invitationExpiresAt && invitationExpiryMs <= nowMs
-                            ? "expired" as const
-                            : "pending" as const,
-                    expiresAt: invitationExpiresAt
-                        ? new Date(invitationExpiryMs).toISOString()
-                        : null,
-                    lastSentAt: invitationLastSentAt
-                        ? new Date(
-                            invitationLastSentAt instanceof Date
-                                ? invitationLastSentAt.getTime()
-                                : Number(invitationLastSentAt) * 1000,
-                        ).toISOString()
-                        : null,
-                }
-                : null;
-
-            return {
-                ...publicAdminUser,
-                id: publicAdminUser.id.slice(0, 100),
-                name: publicAdminUser.name.slice(0, 100),
-                email: publicAdminUser.email.slice(0, 320),
-                image: publicAdminUser.image?.slice(0, 2048) ?? null,
-                suspended: Boolean(banned && (!banExpires || banExpiresAt > nowMs)),
-                invitation,
-                roles: userRoleData,
-                rolesTruncated: allUserRoles.length > userRoleData.length,
-                overrides: {
-                    grants: grants.map((name) => name.slice(0, 150)),
-                    denials: denials.map((name) => name.slice(0, 150)),
-                },
-                overridesTruncated: allOverrides.length > overrides.length,
-            };
-        });
-
-        return ok(c, {
-            users: usersWithRoles,
-            pagination: { page, limit, hasMore },
-        });
-    } catch (error: unknown) {
-        console.error("Get admin users error:", error);
-        throw error;
+        for (const row of overrideRows) {
+            const existing = overridesByUserId.get(row.userId) ?? [];
+            existing.push({
+                permissionName: row.permissionName,
+                granted: row.granted,
+            });
+            overridesByUserId.set(row.userId, existing);
+        }
     }
+
+    const nowMs = Date.now();
+    const usersWithRoles = adminUsers.map((adminUser) => {
+        const allUserRoles = rolesByUserId.get(adminUser.id) ?? [];
+        const userRoleData = allUserRoles.slice(0, ADMIN_USER_ROLE_LIMIT).map((role) => ({
+            id: role.id.slice(0, 100),
+            name: role.name.slice(0, 50),
+            displayName: role.displayName.slice(0, 100),
+        }));
+        const allOverrides = overridesByUserId.get(adminUser.id) ?? [];
+        const overrides = allOverrides.slice(0, ADMIN_USER_OVERRIDE_LIMIT);
+
+        const grants = overrides.filter((o) => o.granted).map((o) => o.permissionName);
+        const denials = overrides.filter((o) => !o.granted).map((o) => o.permissionName);
+
+        const {
+            banned,
+            banExpires,
+            invitationId,
+            invitationStatus,
+            invitationDeliveryStatus,
+            invitationExpiresAt,
+            invitationLastSentAt,
+            ...publicAdminUser
+        } = adminUser;
+        const banExpiresAt = banExpires instanceof Date
+            ? banExpires.getTime()
+            : Number(banExpires ?? 0) * 1000;
+        const pendingInvitation = invitationId
+            && invitationStatus === "pending"
+            && publicAdminUser.mustChangePassword;
+        const invitationExpiryMs = invitationExpiresAt instanceof Date
+            ? invitationExpiresAt.getTime()
+            : Number(invitationExpiresAt ?? 0) * 1000;
+        const invitation = pendingInvitation
+            ? {
+                status: invitationDeliveryStatus === "failed"
+                    ? "delivery_failed" as const
+                    : invitationExpiresAt && invitationExpiryMs <= nowMs
+                        ? "expired" as const
+                        : "pending" as const,
+                expiresAt: invitationExpiresAt
+                    ? new Date(invitationExpiryMs).toISOString()
+                    : null,
+                lastSentAt: invitationLastSentAt
+                    ? new Date(
+                        invitationLastSentAt instanceof Date
+                            ? invitationLastSentAt.getTime()
+                            : Number(invitationLastSentAt) * 1000,
+                    ).toISOString()
+                    : null,
+            }
+            : null;
+
+        return {
+            ...publicAdminUser,
+            id: publicAdminUser.id.slice(0, 100),
+            name: publicAdminUser.name.slice(0, 100),
+            email: publicAdminUser.email.slice(0, 320),
+            image: publicAdminUser.image?.slice(0, 2048) ?? null,
+            suspended: Boolean(banned && (!banExpires || banExpiresAt > nowMs)),
+            invitation,
+            roles: userRoleData,
+            rolesTruncated: allUserRoles.length > userRoleData.length,
+            overrides: {
+                grants: grants.map((name) => name.slice(0, 150)),
+                denials: denials.map((name) => name.slice(0, 150)),
+            },
+            overridesTruncated: allOverrides.length > overrides.length,
+        };
+    });
+
+    return ok(c, {
+        users: usersWithRoles,
+        pagination: { page, limit, hasMore },
+    });
 });
 
 const createAdminSchema = z.object({
@@ -429,25 +434,19 @@ const createUserRoute = createRoute({
     method: "post",
     path: "/users",
     operationId: "dashboard.team.users.invite",
+    permission: PERMISSIONS.TEAM_MANAGE,
+    agent: { risk: "security", openWorld: true, batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when inviting a new staff member or admin by email (then assign a role).",
     tags: ["Admin - Auth Management"],
     summary: "Create a new admin user",
-    request: {
-        body: { content: { "application/json": { schema: createAdminSchema } } }
-    },
+    request: { body: jsonBody(createAdminSchema) },
     responses: {
-        201: {
-            description: "Admin user created",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        message: z.string(),
-                        user: z.object({ id: z.string(), name: z.string(), email: z.string() }),
-                        emailFailed: z.boolean().optional(),
-                        onboardingRequired: z.boolean(),
-                    }))
-                }
-            }
-        },
+        201: jsonResponse("Admin user created", successEnvelope(z.object({
+            message: z.string(),
+            user: z.object({ id: z.string(), name: z.string(), email: z.string() }),
+            emailFailed: z.boolean().optional(),
+            onboardingRequired: z.boolean(),
+        }))),
         ...errorResponses,
         409: conflictResponse,
         503: serviceUnavailableResponse,
@@ -455,130 +454,121 @@ const createUserRoute = createRoute({
 });
 
 app.openapi(createUserRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const sessionUser = c.get("user");
-        const env = c.env;
-        const auth = createAuth(env, { appProviders: requestAppProviders(c) });
+    const db = c.get("db");
+    const sessionUser = c.get("user");
+    const env = c.env;
+    const auth = createAuth(env, { appProviders: requestAppProviders(c) });
 
-        const { name, email, roleId } = c.req.valid("json");
-        const normalizedEmail = email.trim().toLowerCase();
+    const { name, email, roleId } = c.req.valid("json");
+    const normalizedEmail = email.trim().toLowerCase();
 
-        if (!env.BETTER_AUTH_URL && !env.PUBLIC_API_BASE_URL) {
-            throw new ValidationError("BETTER_AUTH_URL or PUBLIC_API_BASE_URL must be configured");
-        }
+    if (!env.BETTER_AUTH_URL && !env.PUBLIC_API_BASE_URL) {
+        throw new ValidationError("BETTER_AUTH_URL or PUBLIC_API_BASE_URL must be configured");
+    }
 
-        const selectedRole = await db
-            .select({ id: roles.id, name: roles.name })
-            .from(roles)
-            .where(eq(roles.id, roleId))
-            .get();
-        if (!selectedRole) throw new ValidationError("Selected role does not exist");
+    const selectedRole = await db
+        .select({ id: roles.id, name: roles.name })
+        .from(roles)
+        .where(eq(roles.id, roleId))
+        .get();
+    if (!selectedRole) throw new ValidationError("Selected role does not exist");
 
-        const delegator = delegatingUser(c);
-        if (selectedRole.name === "super_admin" && !delegator.isSuperAdmin) {
-            throw new ForbiddenError("Only the store owner can assign the Super Admin role");
-        }
+    const delegator = delegatingUser(c);
+    if (selectedRole.name === "super_admin" && !delegator.isSuperAdmin) {
+        throw new ForbiddenError("Only the store owner can assign the Super Admin role");
+    }
 
-        const callerPermissions = c.get("adminPermissions");
-        if (!delegator.isSuperAdmin) {
-            const selectedRolePermissions = await db
-                .select({ name: permissions.name })
-                .from(rolePermissions)
-                .innerJoin(
-                    permissions,
-                    eq(rolePermissions.permissionId, permissions.id),
-                )
-                .where(eq(rolePermissions.roleId, roleId));
-            const exceedsCallerAuthority = selectedRolePermissions.some(
-                ({ name: permissionName }) => !callerPermissions.has(permissionName),
-            );
-            if (exceedsCallerAuthority) {
-                throw new ForbiddenError(
-                    "You cannot assign a role with permissions you do not have",
-                );
-            }
-        }
-
-        const existingUser = await db
-            .select({ id: user.id })
-            .from(user)
-            .where(eq(user.email, normalizedEmail))
-            .get();
-        if (existingUser) throw new ConflictError("A user with this email already exists");
-
-        const bootstrapPassword = generateBootstrapPassword();
-        const credential = await prepareCredentialIdentity({
-            name,
-            email: normalizedEmail,
-            password: bootstrapPassword,
-        }, { pepperKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>) });
-        const createdAdmin = await createInvitedAdminCredentialAccount(
-            db,
-            credential,
-            {
-                invitedByUserId: sessionUser.id,
-                roleId,
-            },
+    const callerPermissions = c.get("adminPermissions");
+    if (!delegator.isSuperAdmin) {
+        const selectedRolePermissions = await db
+            .select({ name: permissions.name })
+            .from(rolePermissions)
+            .innerJoin(
+                permissions,
+                eq(rolePermissions.permissionId, permissions.id),
+            )
+            .where(eq(rolePermissions.roleId, roleId));
+        const exceedsCallerAuthority = selectedRolePermissions.some(
+            ({ name: permissionName }) => !callerPermissions.has(permissionName),
         );
-
-        let emailFailed = false;
-        try {
-            await auth.api.requestPasswordReset({
-                headers: c.req.raw.headers,
-                body: {
-                    email: createdAdmin.email,
-                    redirectTo: "/auth/reset-password",
-                },
-            });
-        } catch {
-            console.warn("[Auth management] Administrator setup email delivery failed");
-            emailFailed = true;
-            await db
-                .update(adminInvitations)
-                .set({
-                    deliveryStatus: "failed",
-                    expiresAt: null,
-                    updatedAt: new Date(),
-                })
-                .where(eq(adminInvitations.id, createdAdmin.invitationId));
+        if (exceedsCallerAuthority) {
+            throw new ForbiddenError(
+                "You cannot assign a role with permissions you do not have",
+            );
         }
+    }
 
-        if (emailFailed) {
-            return created(c, {
-                message: "Admin user created but the setup email failed to send. The account is blocked until the password reset flow is completed and 2FA is enabled.",
-                user: { id: createdAdmin.userId, name: credential.name, email: createdAdmin.email },
-                emailFailed: true,
-                onboardingRequired: true,
-            });
-        }
+    const existingUser = await db
+        .select({ id: user.id })
+        .from(user)
+        .where(eq(user.email, normalizedEmail))
+        .get();
+    if (existingUser) throw new ConflictError("A user with this email already exists");
 
+    const bootstrapPassword = generateBootstrapPassword();
+    const credential = await prepareCredentialIdentity({
+        name,
+        email: normalizedEmail,
+        password: bootstrapPassword,
+    }, { pepperKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>) });
+    const createdAdmin = await createInvitedAdminCredentialAccount(
+        db,
+        credential,
+        {
+            invitedByUserId: sessionUser.id,
+            roleId,
+        },
+    );
+
+    let emailFailed = false;
+    try {
+        await auth.api.requestPasswordReset({
+            headers: c.req.raw.headers,
+            body: {
+                email: createdAdmin.email,
+                redirectTo: "/auth/reset-password",
+            },
+        });
+    } catch {
+        console.warn("[Auth management] Administrator setup email delivery failed");
+        emailFailed = true;
+        await db
+            .update(adminInvitations)
+            .set({
+                deliveryStatus: "failed",
+                expiresAt: null,
+                updatedAt: new Date(),
+            })
+            .where(eq(adminInvitations.id, createdAdmin.invitationId));
+    }
+
+    if (emailFailed) {
         return created(c, {
-            message: "Admin user created successfully. A secure setup link has been sent.",
+            message: "Admin user created but the setup email failed to send. The account is blocked until the password reset flow is completed and 2FA is enabled.",
             user: { id: createdAdmin.userId, name: credential.name, email: createdAdmin.email },
+            emailFailed: true,
             onboardingRequired: true,
         });
-    } catch (error: unknown) {
-        console.error("Create admin user error:", error);
-        throw error;
     }
+
+    return created(c, {
+        message: "Admin user created successfully. A secure setup link has been sent.",
+        user: { id: createdAdmin.userId, name: credential.name, email: createdAdmin.email },
+        onboardingRequired: true,
+    });
 });
 
 const resendAdminSetupRoute = createRoute({
     method: "post",
     path: "/users/{id}/resend-setup",
     operationId: "dashboard.team.users.resend_invitation",
+    permission: PERMISSIONS.TEAM_MANAGE,
+    agent: { risk: "security", openWorld: true, batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when an invited staff member needs their setup link again.",
     tags: ["Admin - Auth Management"],
     summary: "Resend an invited administrator's password setup link",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Setup link sent", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-        409: conflictResponse,
-        503: serviceUnavailableResponse,
-    },
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Setup link sent", messageResponse), ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse },
 });
 
 app.openapi(resendAdminSetupRoute, async (c) => {
@@ -655,16 +645,13 @@ const deleteUserRoute = createRoute({
     method: "delete",
     path: "/users/{id}",
     operationId: "dashboard.team.users.revoke_invitation",
+    permission: PERMISSIONS.TEAM_MANAGE,
+    agent: { risk: "destructive", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when cancelling an unfinished staff invitation.",
     tags: ["Admin - Auth Management"],
     summary: "Revoke an unfinished administrator invitation",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "User deleted", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-        409: conflictResponse,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("User deleted", messageResponse), ...errorResponses, 409: conflictResponse }
 });
 
 app.openapi(deleteUserRoute, async (c) => {
@@ -787,30 +774,17 @@ const setAdminSuspensionRoute = createRoute({
     method: "post",
     path: "/users/{id}/suspension",
     operationId: "dashboard.team.users.set_suspension",
+    permission: PERMISSIONS.TEAM_MANAGE,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when suspending or reactivating a staff member.",
     tags: ["Admin - Auth Management"],
     summary: "Suspend or reactivate an administrator",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({ suspended: z.boolean() }),
-                },
-            },
-        },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(z.object({ suspended: z.boolean() })) },
     responses: {
-        200: {
-            description: "Administrator suspension updated",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        message: z.string(),
-                        suspended: z.boolean(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Administrator suspension updated", successEnvelope(z.object({
+            message: z.string(),
+            suspended: z.boolean(),
+        }))),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -962,17 +936,14 @@ const removeStaffRoute = createRoute({
     method: "post",
     path: "/users/{id}/remove",
     operationId: "dashboard.team.users.remove",
+    permission: PERMISSIONS.TEAM_MANAGE,
+    agent: { risk: "destructive", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when removing a staff member's access for good.",
     tags: ["Admin - Auth Management"],
     summary: "Remove a staff member",
     description: "Permanently ends the person's sign-in and access (sessions, password, two-step, roles, permissions). Their name stays on orders and history. The store owner and yourself can't be removed.",
-    request: {
-        params: z.object({ id: z.string().max(100) }),
-    },
-    responses: {
-        200: { description: "Staff member removed", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { params: z.object({ id: z.string().max(100) }) },
+    responses: { 200: jsonResponse("Staff member removed", messageResponse), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(removeStaffRoute, async (c) => {
@@ -997,15 +968,12 @@ const changePasswordRoute = createRoute({
     method: "post",
     path: "/change-password",
     operationId: "dashboard.account.password_change",
+    permission: { allowAnyAdmin: true },
+    agent: { exposure: "device", risk: "security", limits: { response: 16_384 }, stability: "internal" },
     tags: ["Admin - Auth Management"],
     summary: "Change current user password",
-    request: {
-        body: { content: { "application/json": { schema: changePasswordSchema } } }
-    },
-    responses: {
-        200: { description: "Password changed", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    request: { body: jsonBody(changePasswordSchema) },
+    responses: { 200: jsonResponse("Password changed", messageResponse), ...errorResponses }
 });
 
 app.openapi(changePasswordRoute, async (c) => {
@@ -1088,61 +1056,57 @@ const updateProfileRoute = createRoute({
     method: "post",
     path: "/update-profile",
     operationId: "dashboard.account.profile_update",
+    permission: { allowAnyAdmin: true },
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when the signed-in staff member wants to change their own name or profile details.",
     tags: ["Admin - Auth Management"],
     summary: "Update current user profile",
-    request: {
-        body: { content: { "application/json": { schema: updateProfileSchema } } }
-    },
+    request: { body: jsonBody(updateProfileSchema) },
     responses: {
-        200: { description: "Profile updated", content: { "application/json": { schema: successEnvelope(z.object({ user: z.object({
+        200: jsonResponse("Profile updated", successEnvelope(z.object({ user: z.object({
             id: z.string().max(100),
             name: z.string().max(100),
             email: z.string().max(320),
             image: z.string().max(2048).nullable(),
-        }).nullable().optional() })) } } },
+        }).nullable().optional() }))),
         ...errorResponses,
     }
 });
 
 app.openapi(updateProfileRoute, async (c) => {
-    try {
-        const db = c.get("db");
-        const sessionUser = c.get("user");
-        const { name, image } = c.req.valid("json");
+    const db = c.get("db");
+    const sessionUser = c.get("user");
+    const { name, image } = c.req.valid("json");
 
-        const updateData: { name?: string; image?: string | null; updatedAt: Date } = { updatedAt: new Date() };
-        if (name !== undefined) updateData.name = name.trim();
-        if (image !== undefined) updateData.image = image;
+    const updateData: { name?: string; image?: string | null; updatedAt: Date } = { updatedAt: new Date() };
+    if (name !== undefined) updateData.name = name.trim();
+    if (image !== undefined) updateData.image = image;
 
-        const mediaGuard = typeof image === "string" ? noDeletingMediaReferences(image) : undefined;
-        const updated = await db.update(user).set(updateData).where(and(
-            eq(user.id, sessionUser.id),
-            ...(mediaGuard ? [mediaGuard] : []),
-        )).returning({ id: user.id }).get();
-        if (!updated && mediaGuard) {
-            throw new ConflictError("The selected profile image is being deleted. Choose another image and try again.");
-        }
-
-        const updatedUser = await db
-            .select({ id: user.id, name: user.name, email: user.email, image: user.image })
-            .from(user)
-            .where(eq(user.id, sessionUser.id))
-            .get();
-
-        return ok(c, {
-            user: updatedUser
-                ? {
-                    id: updatedUser.id.slice(0, 100),
-                    name: updatedUser.name.slice(0, 100),
-                    email: updatedUser.email.slice(0, 320),
-                    image: updatedUser.image?.slice(0, 2048) ?? null,
-                }
-                : null,
-        });
-    } catch (error: unknown) {
-        console.error("Error updating profile:", error);
-        throw error;
+    const mediaGuard = typeof image === "string" ? noDeletingMediaReferences(image) : undefined;
+    const updated = await db.update(user).set(updateData).where(and(
+        eq(user.id, sessionUser.id),
+        ...(mediaGuard ? [mediaGuard] : []),
+    )).returning({ id: user.id }).get();
+    if (!updated && mediaGuard) {
+        throw new ConflictError("The selected profile image is being deleted. Choose another image and try again.");
     }
+
+    const updatedUser = await db
+        .select({ id: user.id, name: user.name, email: user.email, image: user.image })
+        .from(user)
+        .where(eq(user.id, sessionUser.id))
+        .get();
+
+    return ok(c, {
+        user: updatedUser
+            ? {
+                id: updatedUser.id.slice(0, 100),
+                name: updatedUser.name.slice(0, 100),
+                email: updatedUser.email.slice(0, 320),
+                image: updatedUser.image?.slice(0, 2048) ?? null,
+            }
+            : null,
+    });
 });
 
 // ── Keyboard shortcuts (per staff member; replaced whole on save) ──
@@ -1156,13 +1120,13 @@ const getStaffShortcutsRoute = createRoute({
     method: "get",
     path: "/shortcuts",
     operationId: "dashboard.account.shortcuts.get",
+    permission: { allowAnyAdmin: true },
+    agent: { limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when reading the staff member's own dashboard keyboard shortcuts (g + key).",
     tags: ["Admin - Auth Management"],
     summary: "Get your dashboard keyboard shortcuts",
     description: "Destination path -> \"g <key>\". An empty string turns that destination's default shortcut off. Revision 0 means nothing is saved yet.",
-    responses: {
-        200: { description: "Keyboard shortcuts", content: { "application/json": { schema: successEnvelope(staffShortcutsPayload) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Keyboard shortcuts", successEnvelope(staffShortcutsPayload)), ...errorResponses },
 });
 
 app.openapi(getStaffShortcutsRoute, async (c) => {
@@ -1173,26 +1137,19 @@ const updateStaffShortcutsRoute = createRoute({
     method: "put",
     path: "/shortcuts",
     operationId: "dashboard.account.shortcuts.update",
+    permission: { allowAnyAdmin: true },
+    agent: { revision: "required", limits: { request: 16_384, response: 16_384 }, stability: "internal" },
+    when: "Use when the staff member wants to change their own dashboard keyboard shortcuts; replaces the whole map.",
     tags: ["Admin - Auth Management"],
     summary: "Save your dashboard keyboard shortcuts",
     description: "Replaces the whole map. Paths match /admin plus up to three segments; values are \"g\" then one letter or number, or \"\" to turn a default off, each used once. A stale expectedRevision is a 409.",
     request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        expectedRevision: z.number().int().min(0),
-                        shortcuts: z.record(z.string().max(STAFF_SHORTCUT_PATH_MAX_LENGTH), z.string().max(3)),
-                    }),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            expectedRevision: z.number().int().min(0),
+            shortcuts: z.record(z.string().max(STAFF_SHORTCUT_PATH_MAX_LENGTH), z.string().max(3)),
+        })),
     },
-    responses: {
-        200: { description: "Keyboard shortcuts saved", content: { "application/json": { schema: successEnvelope(staffShortcutsPayload) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Keyboard shortcuts saved", successEnvelope(staffShortcutsPayload)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(updateStaffShortcutsRoute, async (c) => {
@@ -1208,17 +1165,19 @@ const getStaffLanguageRoute = createRoute({
     method: "get",
     path: "/language",
     operationId: "dashboard.account.language.get",
+    permission: { allowAnyAdmin: true },
+    agent: {
+      exposure: "excluded",
+      reason: "The dashboard language is the signed-in staff member's own interface preference; agents and apps read and write in their own language.",
+      stability: "internal",
+    },
     tags: ["Admin - Auth Management"],
     summary: "Get your dashboard language",
     description: "The language you chose for the dashboard, or null when you never chose one (each browser then keeps its own).",
-    responses: {
-        200: { description: "Dashboard language", content: { "application/json": { schema: successEnvelope(staffLanguagePayload) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Dashboard language", successEnvelope(staffLanguagePayload)), ...errorResponses },
 });
 
 app.openapi(getStaffLanguageRoute, async (c) => {
-    c.header("Cache-Control", "private, no-store");
     return ok(c, { language: await readStaffLanguage(c.get("db"), c.get("user").id) });
 });
 
@@ -1226,21 +1185,21 @@ const updateStaffLanguageRoute = createRoute({
     method: "put",
     path: "/language",
     operationId: "dashboard.account.language.update",
+    permission: { allowAnyAdmin: true },
+    agent: {
+      exposure: "excluded",
+      reason: "Choosing the dashboard language is the signed-in staff member's own interface preference.",
+      stability: "internal",
+    },
     tags: ["Admin - Auth Management"],
     summary: "Save your dashboard language",
     description: "Every browser you sign in to shows the dashboard in this language. The last choice wins; saying it twice changes nothing.",
-    request: {
-        body: { content: { "application/json": { schema: z.object({ language: z.enum(STAFF_LANGUAGES) }) } }, required: true },
-    },
-    responses: {
-        200: { description: "Dashboard language saved", content: { "application/json": { schema: successEnvelope(z.object({ language: z.enum(STAFF_LANGUAGES) })) } } },
-        ...errorResponses,
-    },
+    request: { body: jsonBody(z.object({ language: z.enum(STAFF_LANGUAGES) })) },
+    responses: { 200: jsonResponse("Dashboard language saved", successEnvelope(z.object({ language: z.enum(STAFF_LANGUAGES) }))), ...errorResponses },
 });
 
 app.openapi(updateStaffLanguageRoute, async (c) => {
     const { language } = c.req.valid("json");
-    c.header("Cache-Control", "private, no-store");
     return ok(c, { language: await writeStaffLanguage(c.get("db"), c.get("user").id, language) });
 });
 
@@ -1248,20 +1207,15 @@ const createScannerLinkRoute = createRoute({
     method: "post",
     path: "/scanner-link",
     operationId: "dashboard.scanner_device.create_link",
+    permission: { allOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.PRODUCTS_ADJUST_STOCK] },
+    agent: { exposure: "device", risk: "security", limits: { response: 16_384 }, sensitive: true, stability: "internal" },
     tags: ["Admin - Auth Management"],
     summary: "Create a one-time scanner device pairing token",
     responses: {
-        201: {
-            description: "One-time scanner pairing token created",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        token: z.string().regex(/^sct_[a-f0-9]{64}$/),
-                        expiresAt: z.string().datetime(),
-                    })),
-                },
-            },
-        },
+        201: jsonResponse("One-time scanner pairing token created", successEnvelope(z.object({
+            token: z.string().regex(/^sct_[a-f0-9]{64}$/),
+            expiresAt: z.string().datetime(),
+        }))),
         ...errorResponses,
     },
 });
@@ -1300,10 +1254,13 @@ const get2faInfoRoute = createRoute({
     method: "get",
     path: "/2fa/info",
     operationId: "dashboard.account.two_factor.get",
+    permission: { allowAnyAdmin: true },
+    agent: { limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when checking whether two-factor authentication is set up on the signed-in staff account.",
     tags: ["Admin - Auth Management"],
     summary: "Get 2FA info for current user",
     responses: {
-        200: { description: "2FA info", content: { "application/json": { schema: successEnvelope(z.object({ method: z.string().max(20), twoFactorEnabled: z.boolean(), email: z.string().max(320) })) } } },
+        200: jsonResponse("2FA info", successEnvelope(z.object({ method: z.string().max(20), twoFactorEnabled: z.boolean(), email: z.string().max(320) }))),
         ...errorResponses,
     }
 });
@@ -1331,33 +1288,22 @@ const start2faMethodChallengeRoute = createRoute({
     method: "post",
     path: "/2fa/method-challenge",
     operationId: "dashboard.account.two_factor.method_challenge",
+    permission: { allowAnyAdmin: true },
+    agent: { exposure: "device", risk: "security", limits: { response: 16_384 }, sensitive: true, stability: "internal" },
     tags: ["Admin - Auth Management"],
     summary: "Start a staged two-factor method change",
     request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        method: z.enum(["totp", "email"]),
-                        password: z.string().min(1).max(AUTH_PASSWORD_MAX_LENGTH),
-                    }),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            method: z.enum(["totp", "email"]),
+            password: z.string().min(1).max(AUTH_PASSWORD_MAX_LENGTH),
+        })),
     },
     responses: {
-        200: {
-            description: "Staged method challenge created",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        challengeId: z.string().max(100),
-                        totpUri: z.string().max(4096).nullable(),
-                        expiresAt: z.string().datetime(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Staged method challenge created", successEnvelope(z.object({
+            challengeId: z.string().max(100),
+            totpUri: z.string().max(4096).nullable(),
+            expiresAt: z.string().datetime(),
+        }))),
         ...errorResponses,
     },
 });
@@ -1545,28 +1491,15 @@ const update2faMethodRoute = createRoute({
     method: "post",
     path: "/2fa/method",
     operationId: "dashboard.account.two_factor.method_update",
+    permission: { allowAnyAdmin: true },
+    agent: { exposure: "device", risk: "security", limits: { response: 16_384 }, sensitive: true, stability: "internal" },
     tags: ["Admin - Auth Management"],
     summary: "Update 2FA method",
-    request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: update2faMethodSchema,
-                },
-            },
-        },
-    },
+    request: { body: jsonBody(update2faMethodSchema) },
     responses: {
-        200: {
-            description: "Method updated",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        backupCodes: z.array(z.string().max(100)).max(20).optional(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Method updated", successEnvelope(z.object({
+            backupCodes: z.array(z.string().max(100)).max(20).optional(),
+        }))),
         ...errorResponses,
     }
 });
@@ -1880,25 +1813,18 @@ const disable2faRoute = createRoute({
     method: "post",
     path: "/2fa/disable",
     operationId: "dashboard.account.two_factor.disable",
+    permission: { allowAnyAdmin: true },
+    agent: { exposure: "device", risk: "security", limits: { response: 16_384 }, sensitive: true, stability: "internal" },
     tags: ["Admin - Auth Management"],
     summary: "Turn off two-step verification",
     description: "Needs the password and a current code of the account's method (an emailed code is sent with Better Auth's send-otp first). Removes the authenticator key and recovery codes. Refused with 403 TWO_FACTOR_REQUIRED for staff the store invited, who must keep it on.",
     request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        password: z.string().min(1).max(AUTH_PASSWORD_MAX_LENGTH),
-                        code: z.string().regex(/^\d{6}$/),
-                    }),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            password: z.string().min(1).max(AUTH_PASSWORD_MAX_LENGTH),
+            code: z.string().regex(/^\d{6}$/),
+        })),
     },
-    responses: {
-        200: { description: "Two-step verification turned off", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Two-step verification turned off", messageResponse), ...errorResponses },
 });
 
 app.openapi(disable2faRoute, async (c) => {
@@ -1970,25 +1896,18 @@ const verify2faRoute = createRoute({
     method: "post",
     path: "/2fa/verify",
     operationId: "dashboard.account.two_factor.verify",
+    permission: { allowAnyAdmin: true },
+    agent: { exposure: "device", risk: "security", limits: { response: 16_384 }, stability: "internal" },
     tags: ["Admin - Auth Management"],
     summary: "Verify 2FA code",
     request: {
-        body: {
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        code: z.string(),
-                        trustDevice: z.boolean().optional(),
-                        type: z.enum(["totp", "email", "backup"]).optional().default("totp")
-                    })
-                }
-            }
-        }
+        body: jsonBody(z.object({
+            code: z.string(),
+            trustDevice: z.boolean().optional(),
+            type: z.enum(["totp", "email", "backup"]).optional().default("totp")
+        }))
     },
-    responses: {
-        200: { description: "2FA verified", content: { "application/json": { schema: messageResponse } } },
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("2FA verified", messageResponse), ...errorResponses }
 });
 
 app.openapi(verify2faRoute, async (c) => {
@@ -2153,20 +2072,16 @@ const listAccountSessionsRoute = createRoute({
     method: "get",
     path: "/sessions",
     operationId: "dashboard.account.sessions.list",
+    permission: { allowAnyAdmin: true },
+    agent: { stability: "internal" },
+    when: "Use when the staff member asks which devices or browsers are signed in to their own account.",
     tags: ["Admin - Auth Management"],
     summary: "List active sessions for the current user",
     responses: {
-        200: {
-            description: "Current user session list",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        sessions: z.array(accountSessionSchema).max(MAX_VISIBLE_ACCOUNT_SESSIONS),
-                        hasMore: z.boolean(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Current user session list", successEnvelope(z.object({
+            sessions: z.array(accountSessionSchema).max(MAX_VISIBLE_ACCOUNT_SESSIONS),
+            hasMore: z.boolean(),
+        }))),
         ...errorResponses,
         503: serviceUnavailableResponse,
     },
@@ -2244,6 +2159,9 @@ const revokeAccountSessionRoute = createRoute({
     method: "delete",
     path: "/sessions/{commandId}",
     operationId: "dashboard.account.sessions.revoke",
+    permission: { allowAnyAdmin: true },
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when the staff member wants one other device or browser session of their own account signed out.",
     tags: ["Admin - Auth Management"],
     summary: "Revoke another session for the current user",
     request: {
@@ -2251,14 +2169,7 @@ const revokeAccountSessionRoute = createRoute({
             commandId: z.string().regex(/^acs_[A-Za-z0-9_-]{43}$/),
         }),
     },
-    responses: {
-        200: {
-            description: "Session revoked",
-            content: { "application/json": { schema: messageResponse } },
-        },
-        ...errorResponses,
-        503: serviceUnavailableResponse,
-    },
+    responses: { 200: jsonResponse("Session revoked", messageResponse), ...errorResponses, 503: serviceUnavailableResponse },
 });
 
 app.openapi(revokeAccountSessionRoute, async (c) => {
@@ -2341,22 +2252,18 @@ const revokeOtherAccountSessionsRoute = createRoute({
     method: "delete",
     path: "/sessions",
     operationId: "dashboard.account.sessions.revoke_others",
+    permission: { allowAnyAdmin: true },
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when the staff member wants every browser session of their own account signed out (for example after losing a phone).",
     tags: ["Admin - Auth Management"],
     summary: "Sign out browser sessions",
     description:
         "A dashboard browser keeps its current session and signs out every other device. An agent credential has no browser session to preserve, so CLI and MCP calls sign out every browser session for the owner.",
     responses: {
-        200: {
-            description: "Other sessions revoked",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        message: z.string(),
-                        revokedCount: z.number().int().nonnegative(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Other sessions revoked", successEnvelope(z.object({
+            message: z.string(),
+            revokedCount: z.number().int().nonnegative(),
+        }))),
         ...errorResponses,
         503: serviceUnavailableResponse,
     },
@@ -2414,22 +2321,18 @@ const getAccountSecurityRoute = createRoute({
     method: "get",
     path: "/account-security",
     operationId: "dashboard.account.security_get",
+    permission: { allowAnyAdmin: true },
+    agent: { limits: { response: 16_384 }, stability: "internal" },
+    when: "Use when checking the signed-in staff member's own account security: 2FA status, password age, sign-in methods.",
     tags: ["Admin - Auth Management"],
     summary: "Get current user account security data",
     responses: {
-        200: {
-            description: "Account security data",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        twoFactorMethod: z.string().nullable(),
-                        isSuperAdmin: z.boolean(),
-                        /** The store requires two-step verification for this person (invited staff): it can't be turned off. */
-                        twoFactorRequired: z.boolean(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Account security data", successEnvelope(z.object({
+            twoFactorMethod: z.string().nullable(),
+            isSuperAdmin: z.boolean(),
+            /** The store requires two-step verification for this person (invited staff): it can't be turned off. */
+            twoFactorRequired: z.boolean(),
+        }))),
         ...errorResponses,
     }
 });
@@ -2505,23 +2408,22 @@ async function enforceSetupToken(c: Context<{ Bindings: Env }>): Promise<void> {
 }
 
 const adminExistsRoute = createRoute({
+    agent: {
+      exposure: "excluded",
+      principals: ["internal"],
+      limits: { request: 16_384, response: 16_384 },
+      reason: "Unauthenticated first-deployment readiness probe; setup is complete before an agent grant can exist.",
+    },
     method: "get",
     path: "/",
     tags: ["Admin - Setup"],
     summary: "Check if any admin user exists",
     responses: {
-        200: {
-            description: "Admin exists status",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        adminExists: z.boolean(),
-                        /** True when POST requires the derived setup token header. */
-                        setupTokenRequired: z.boolean(),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Admin exists status", successEnvelope(z.object({
+            adminExists: z.boolean(),
+            /** True when POST requires the derived setup token header. */
+            setupTokenRequired: z.boolean(),
+        }))),
     }
 });
 
@@ -2594,20 +2496,25 @@ async function verifyExistingSetupAccountPassword(
 }
 
 const setupRoute = createRoute({
+    agent: {
+      exposure: "excluded",
+      principals: ["internal"],
+      risk: "security",
+      limits: { request: 16_384, response: 16_384 },
+      reason: "Unauthenticated first-admin credential bootstrap belongs to the setup ceremony and must not accept agent input.",
+    },
     method: "post",
     path: "/",
     tags: ["Admin - Setup"],
     summary: "Initial admin setup (first user only)",
-    request: {
-        body: { content: { "application/json": { schema: setupSchema } } }
-    },
+    request: { body: jsonBody(setupSchema) },
     responses: {
-        201: { description: "Admin account created", content: { "application/json": { schema: successEnvelope(z.object({
+        201: jsonResponse("Admin account created", successEnvelope(z.object({
             message: z.string(),
             userId: z.string(),
             /** Whether the optional `store` setup was applied. */
             storeSetup: z.enum(["applied", "skipped", "not_requested"]),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });

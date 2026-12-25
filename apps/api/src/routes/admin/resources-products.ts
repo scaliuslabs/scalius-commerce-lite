@@ -9,7 +9,8 @@
 // change one at a time (`variants.create`, `variants.update`,
 // `variants.restore`, below) or many prices at once
 // (`dashboard.resources.variants.bulk_set_prices`).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { nanoid } from "nanoid";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
@@ -40,7 +41,14 @@ import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  namedSharedSchema,
+  successEnvelope,
+} from "../../schemas/responses";
 import { readProductRepresentations } from "../../events/representations";
 import { refreshRecommendationsAfterWrite } from "../../background/catalog";
 import { products } from "@scalius/database/schema";
@@ -51,12 +59,12 @@ import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { registerAppContentRoutes } from "./resources-app-content";
 import { batchItemKeySchema, batchRequestSchema, batchResultSchema, runBatchCreate, type BatchCreateData, type BatchRef } from "./resources-batch";
 import { minorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const ProductResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.product, "ProductResource");
@@ -234,19 +242,18 @@ async function createProductFromBody(db: Database, body: CreateBody, places: num
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.products.create",
+  permission: PERMISSIONS.PRODUCTS_CREATE,
+  // PIM sync (routes/admin/resources-products.ts): the editor's create and
+  // base-section writes in minor units; stock stays with inventory.
+  agent: { moneyFields: { fields: {}, buyable: [{ input: "/body/status", equals: ["active"] }] }, batch: "forbidden" },
+  when: "Use when a PIM or ERP sync creates a product with its options, SKUs and minor-unit prices (stock is set through inventory).",
   method: "post",
   path: "/products",
   tags: ["App API - Products"],
   summary: "Create a product with its options and SKUs",
   description: "Creates a product the way the editor does, prices in minor units of the store currency. Its SKUs start with 0 on hand: set stock through inventory (`dashboard.resources.variants.bulk_set_stock`). Send an Idempotency-Key: a repeat returns the first product.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: createBody } } },
-  },
-  responses: {
-    201: { description: "The product", content: { "application/json": { schema: productEnvelope } } },
-    ...writeResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createBody) },
+  responses: { 201: jsonResponse("The product", productEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -277,19 +284,19 @@ async function readProductRefs(db: Database, ids: readonly string[]): Promise<Ma
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.products.batch_create",
+  // An importer creates many products in one call, under the same permission as one.
+  permission: PERMISSIONS.PRODUCTS_CREATE,
+  // An importer or PIM sync creates many products per call: an item's id derives
+  // from its key, so it replays (routes/admin/resources-batch.ts); the bound is a plan value.
+  agent: { moneyFields: { fields: {}, buyable: [{ input: "/body/items/*/status", equals: ["active"] }] }, idempotency: "supported", batch: "forbidden" },
+  when: "Use when an importer, demo-content app or PIM sync creates many products at once (up to the plan's bound per call), minor-unit prices; each item has its own key, so a retry never duplicates.",
   method: "post",
   path: "/products/batch",
   tags: ["App API - Products"],
   summary: "Create many products in one call",
   description: "Creates up to the plan's bound of products (20 on Paid, fewer on Free), each the body of `products.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its product earlier; nothing is created again) or `failed` with the refusal's code. Results carry `{ id, slug, revision }`; read a full product with `products.get`. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: batchBody } } },
-  },
-  responses: {
-    200: { description: "One result per item, in request order", content: { "application/json": { schema: batchResult } } },
-    ...writeResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchBody) },
+  responses: { 200: jsonResponse("One result per item, in request order", batchResult), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { items } = c.req.valid("json");
@@ -329,20 +336,24 @@ const updateBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.products.update",
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  agent: {
+    moneyFields: {
+      read: "dashboard.resources.products.get",
+      preconditions: [{ input: "/body/expectedRevision", read: "/data/product/revision" }],
+      fields: { "/body/priceMinor": "/data/product/priceMinor", "/body/status": "/data/product/status" },
+    },
+    revision: "required",
+    batch: "forbidden",
+  },
+  when: "Use when a PIM or ERP sync changes a product's fields, gallery or sales channels under its revision; fields left out stay.",
   method: "patch",
   path: "/products/{id}",
   tags: ["App API - Products"],
   summary: "Change a product's fields under the revision you read",
   description: "Patch semantics: fields left out keep their value, null clears. Base fields, the gallery (`mediaIds`) and the sales channels change in one write that advances the revision once. SKUs change with `variants.create`, `variants.update`, `variants.retire` and `variants.restore`; stock never changes here.",
-  request: {
-    params: z.object({ id: z.string().min(1).max(128) }),
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: updateBody } } },
-  },
-  responses: {
-    200: { description: "The product", content: { "application/json": { schema: productEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: z.object({ id: z.string().min(1).max(128) }), headers: idempotencyKeyHeaderSchema, body: jsonBody(updateBody) },
+  responses: { 200: jsonResponse("The product", productEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -405,20 +416,23 @@ const createVariantBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.variants.create",
+  // A product's SKUs, one at a time, as the editor's option and SKU edits.
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  // One SKU at a time under the product's revision (routes/admin/resources-products.ts,
+  // product-admin sku-writes.ts); stock stays with inventory.
+  agent: {
+    moneyFields: { read: "dashboard.resources.products.get", fields: {}, buyable: [{ read: "/data/product/status", equals: ["active"] }] },
+    revision: "required",
+    batch: "forbidden",
+  },
+  when: "Use when a PIM or ERP sync adds a SKU (a new size or colour) to a product with options, under its revision.",
   method: "post",
   path: "/products/{id}/variants",
   tags: ["App API - Products"],
   summary: "Add a SKU to a product with options",
   description: "Adds one SKU for a new combination of the product's options, named by value; a value an option lacks is added to it. A combination a retired SKU had brings that SKU back (its stock and history) under this code and price; otherwise it starts with 0 on hand (set stock through inventory). A product sold as one SKU takes no other. Answers the product with its new revision.",
-  request: {
-    params: idParamSchema,
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: createVariantBody } } },
-  },
-  responses: {
-    201: { description: "The product with the new SKU", content: { "application/json": { schema: productEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: idParamSchema, headers: idempotencyKeyHeaderSchema, body: jsonBody(createVariantBody) },
+  responses: { 201: jsonResponse("The product with the new SKU", productEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -441,20 +455,20 @@ const updateVariantBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.variants.update",
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  agent: {
+    moneyFields: { fields: { "/body/priceMinor": null, "/body/weightGrams": null, "/body/trackInventory": null } },
+    revision: "required",
+    batch: "forbidden",
+  },
+  when: "Use when a PIM or ERP sync changes one SKU's code, price, barcode, weight, image or option values under the product's revision.",
   method: "patch",
   path: "/products/{id}/variants/{variantId}",
   tags: ["App API - Products"],
   summary: "Change a SKU under the product's revision",
   description: "Patch semantics: fields left out keep their value. Changes a live SKU's code, price, barcode, weight, tracking, image or option values (another combination; a value an option lacks is added). SKU codes and barcodes are unique in the store, any case. Stock never changes here. Answers the product with its new revision.",
-  request: {
-    params: variantParams,
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: updateVariantBody } } },
-  },
-  responses: {
-    200: { description: "The product", content: { "application/json": { schema: productEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: variantParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(updateVariantBody) },
+  responses: { 200: jsonResponse("The product", productEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { id, variantId } = c.req.valid("param");
@@ -465,20 +479,20 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.variants.restore",
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  agent: {
+    revision: "required",
+    moneyFields: { read: "dashboard.resources.products.get", fields: {}, buyable: [{ read: "/data/product/status", equals: ["active"] }] },
+    batch: "forbidden",
+  },
+  when: "Use when bringing a retired SKU back to sale with its stock and history.",
   method: "post",
   path: "/products/{id}/variants/{variantId}/restore",
   tags: ["App API - Products"],
   summary: "Bring a retired SKU back",
   description: "The inverse of `variants.retire`: the same SKU (id, code, barcode, stock and history) sells again under its old combination. Refused when the product's options no longer have that combination's options, or a live SKU already sells it. Answers the product with its new revision.",
-  request: {
-    params: variantParams,
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: z.object({ expectedRevision: productRevision }).strict() } } },
-  },
-  responses: {
-    200: { description: "The product with the SKU back", content: { "application/json": { schema: productEnvelope } } },
-    ...writeResponses,
-  },
+  request: { params: variantParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(z.object({ expectedRevision: productRevision }).strict()) },
+  responses: { 200: jsonResponse("The product with the SKU back", productEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { id, variantId } = c.req.valid("param");
@@ -526,6 +540,10 @@ const SPEC_CURSOR: ListCursorShape = { sort: "updatedAt", direction: "asc", kind
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.product_specs.list",
+  // A product's attribute values, read and set as the editor's specifications section.
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  // A product's attribute values (routes/admin/resources-products.ts), under the product's revision.
+  when: "Use when a PIM or feed app reads products' specification values (screen size, material) page by page or by product ids.",
   method: "get",
   path: "/product-specs",
   tags: ["App API - Products"],
@@ -539,7 +557,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of products' values", content: { "application/json": { schema: successEnvelope(z.object({ productSpecs: z.array(ProductSpecResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of products' values", successEnvelope(z.object({ productSpecs: z.array(ProductSpecResource), nextCursor: nextCursorSchema }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -569,6 +587,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.product_specs.set",
+  permission: PERMISSIONS.PRODUCTS_EDIT,
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app sets a product's specification values (all of them at once) at the product revision it read.",
   method: "put",
   path: "/product-specs/{productId}",
   tags: ["App API - Products"],
@@ -577,22 +598,12 @@ app.openapi(createRoute({
   request: {
     params: z.object({ productId: z.string().min(1).max(128) }),
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision: z.number().int().positive().openapi({ description: "The product's `revision` you read; a product changed since is refused with 409 and nothing is saved." }),
-            attributes: attributeValuesInput,
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision: z.number().int().positive().openapi({ description: "The product's `revision` you read; a product changed since is refused with 409 and nothing is saved." }),
+      attributes: attributeValuesInput,
+    }).strict()),
   },
-  responses: {
-    200: { description: "The product's values", content: { "application/json": { schema: successEnvelope(z.object({ productSpec: ProductSpecResource })) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The product's values", successEnvelope(z.object({ productSpec: ProductSpecResource }))), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { productId } = c.req.valid("param");

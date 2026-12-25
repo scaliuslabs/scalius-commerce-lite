@@ -13,7 +13,8 @@
 // from its bytes (UTF-8 text without control characters or markup: CSV) and
 // stored privately in the buyer-uploads store, bound to the app and route.
 // Logs carry ids only: never a file name or its bytes. Registered by apps.ts.
-import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
+import { z, type OpenAPIHono } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { appUploadStaffKey, stageAppUpload } from "@scalius/core/modules/buyer-uploads";
 import { AppError } from "@scalius/core/errors";
 import { getActivePluginInstallation } from "@scalius/core/modules/plugins";
@@ -23,8 +24,9 @@ import { planLimits } from "@scalius/shared/plan-limits";
 import { created } from "../../utils/api-response";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { requireWithinRateLimit } from "../../utils/rate-limit";
-import { errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { errorResponses, jsonResponse, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
 import { requireStaffId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 /** Multipart framing on top of the file. */
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
@@ -42,6 +44,17 @@ const uploadRoute = createRoute({
   method: "post",
   path: "/{id}/uploads",
   operationId: "dashboard.apps.uploads_create",
+  // A file for one of an app's admin forms: what the form's own (mutating)
+  // route needs; the route also checks that route's scope.
+  permission: { allOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.APPS_USE] },
+  // A file staff choose in an app's admin form (a CSV import): a person's
+  // upload from the dashboard, read only by that app (ctx.uploads).
+  agent: {
+    exposure: "excluded",
+    sensitive: true,
+    reason: "A file staff choose in an app's admin form, sent from the dashboard for that app to read; agents run imports through the stable API instead.",
+    stability: "internal",
+  },
   tags: ["Admin - Apps"],
   summary: "Upload a file for one of an app's admin forms",
   description: "Multipart form: `file` and `route`, the admin route the form posts to (one the app declares for POST, PUT or PATCH). Needs apps.use and, for a scope-gated route, the route's scope. The type is read from the bytes (CSV: UTF-8 text); the file stays private to the app, which reads it with ctx.uploads. Files the app does not delete are deleted after 72 hours.",
@@ -60,7 +73,7 @@ const uploadRoute = createRoute({
     },
   },
   responses: {
-    201: { description: "The stored upload", content: { "application/json": { schema: successEnvelope(z.object({ upload: appUploadSchema })) } } },
+    201: jsonResponse("The stored upload", successEnvelope(z.object({ upload: appUploadSchema }))),
     ...errorResponses,
     503: serviceUnavailableResponse,
   },
@@ -68,7 +81,6 @@ const uploadRoute = createRoute({
 
 export function registerAppUploadRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
   app.openapi(uploadRoute, async (c) => {
-    c.header("Cache-Control", "private, no-store");
     const pluginId = c.req.valid("param").id;
     // A person in the dashboard: agents and apps never upload for an app's form.
     if (c.get("agentPrincipal") || c.get("pluginPrincipal")) throw new ForbiddenError("Only staff in the dashboard upload files for an app.");

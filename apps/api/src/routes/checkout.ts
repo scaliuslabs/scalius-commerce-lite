@@ -1,11 +1,12 @@
 // src/server/routes/checkout.ts
 // Public endpoint for storefront checkout configuration.
 
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { requestPaymentProviders } from "../plugins/providers/payment";
 import { requestAppProviders } from "../plugins/providers/app-providers";
-import { successEnvelope, errorResponses, errorResponseSchema } from "../schemas/responses";
+import { errorResponses, errorResponseSchema, jsonResponse, successEnvelope } from "../schemas/responses";
 import { readinessSchema } from "../schemas/readiness";
 
 import { ok } from "../utils/api-response";
@@ -122,6 +123,8 @@ const getCheckoutConfigRoute = createRoute({
   method: "get",
   path: "/config",
   operationId: "storefront.checkout.get_config",
+  agent: { limits: { request: 16_384, response: 16_384 } },
+  when: "Use when asked which payment methods, delivery options and sign-in rules checkout offers.",
   tags: ["Checkout"],
   summary: "Get checkout configuration (payment gateways, auth settings)",
   description: "The checkout settings of the page's market: `presence` names a subfolder presence (`en-in`); without it the root presence, the backup market. An inactive or unknown presence answers 404.",
@@ -131,15 +134,9 @@ const getCheckoutConfigRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Checkout configuration",
-      content: { "application/json": { schema: successEnvelope(checkoutConfigSchema) } },
-    },
+    200: jsonResponse("Checkout configuration", successEnvelope(checkoutConfigSchema)),
     404: errorResponses[404],
-    503: {
-      description: "Checkout configuration temporarily unavailable",
-      content: { "application/json": { schema: errorResponseSchema } },
-    },
+    503: jsonResponse("Checkout configuration temporarily unavailable", errorResponseSchema),
     500: errorResponses[500],
   }
 });

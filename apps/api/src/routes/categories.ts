@@ -1,5 +1,6 @@
 import { sitemapQuerySchema } from "../schemas/sitemap";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import {
   CATEGORY_CHILDREN_LIMIT,
   CATEGORY_TREE_LINK_LIMIT,
@@ -19,7 +20,18 @@ import { publicMarketPricing, publicTranslation } from "../utils/public-market";
 import { localizedHandleFields } from "../schemas/translations";
 import { appliedFacetFilterSchema, appliedFacetFilters, productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
-import { successEnvelope, paginationSchema, listingPaginationSchema, listingPageInfoSchema, listingCursorQuerySchema, listingSortSchema, listingReadSortField, LISTING_SORT_DESCRIPTION, errorResponses } from "../schemas/responses";
+import {
+  errorResponses,
+  jsonResponse,
+  LISTING_SORT_DESCRIPTION,
+  listingCursorQuerySchema,
+  listingPageInfoSchema,
+  listingPaginationSchema,
+  listingReadSortField,
+  listingSortSchema,
+  paginationSchema,
+  successEnvelope,
+} from "../schemas/responses";
 
 import { ok } from "../utils/api-response";
 import {
@@ -210,15 +222,17 @@ const listCategoriesRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "storefront.categories.list",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Unbounded browser category aggregate can exceed the structured-result ceiling; use storefront.categories.list_summaries plus storefront.categories.get_section.",
+  },
   tags: ["Categories"],
   summary: "List all categories",
   responses: {
-    200: {
-      description: "Category list",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        categories: z.array(storefrontCategorySchema),
-      })) } },
-    },
+    200: jsonResponse("Category list", successEnvelope(z.object({
+      categories: z.array(storefrontCategorySchema),
+    }))),
     500: errorResponses[500],
   }
 });
@@ -233,6 +247,8 @@ const listCategorySummariesRoute = createRoute({
   method: "get",
   path: "/summaries",
   operationId: "storefront.categories.list_summaries",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when listing published categories.",
   tags: ["Categories"],
   summary: "List bounded public category summaries",
   request: {
@@ -242,20 +258,17 @@ const listCategorySummariesRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Bounded public category summaries",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        categories: z.array(z.object({
-          id: z.string().max(180),
-          name: z.string().max(100),
-          slug: z.string().max(100),
-          imageUrl: z.string().max(2048).nullable(),
-          descriptionCharacters: z.number().int().min(0),
-          contentCharacters: z.number().int().min(0),
-        })).max(50),
-        pagination: paginationSchema,
-      })) } },
-    },
+    200: jsonResponse("Bounded public category summaries", successEnvelope(z.object({
+      categories: z.array(z.object({
+        id: z.string().max(180),
+        name: z.string().max(100),
+        slug: z.string().max(100),
+        imageUrl: z.string().max(2048).nullable(),
+        descriptionCharacters: z.number().int().min(0),
+        contentCharacters: z.number().int().min(0),
+      })).max(50),
+      pagination: paginationSchema,
+    }))),
     500: errorResponses[500],
   },
 });
@@ -270,22 +283,24 @@ const categorySitemapRoute = createRoute({
   method: "get",
   path: "/sitemap",
   operationId: "storefront.categories.sitemap",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "XML discovery source of up to 5,000 category URLs for the storefront sitemap; use storefront.categories.list_summaries.",
+  },
   tags: ["Categories"],
   summary: "List category pages for the XML sitemap",
   description: "Published categories without noIndex or a sitemap exclusion, filtered before the limit, with each page's last change.",
   request: { query: sitemapQuerySchema },
   responses: {
-    200: {
-      description: "Category sitemap entries",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        categories: z.array(z.object({
-          slug: z.string(),
-          canonicalPath: z.string().nullable(),
-          updatedAt: z.string().nullable(),
-        })),
-        pagination: paginationSchema,
-      })) } },
-    },
+    200: jsonResponse("Category sitemap entries", successEnvelope(z.object({
+      categories: z.array(z.object({
+        slug: z.string(),
+        canonicalPath: z.string().nullable(),
+        updatedAt: z.string().nullable(),
+      })),
+      pagination: paginationSchema,
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -301,21 +316,20 @@ const getCategoryTreeRoute = createRoute({
   method: "get",
   path: "/tree",
   operationId: "storefront.categories.tree",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading the whole published category tree.",
   tags: ["Categories"],
   summary: "Get the published category tree",
   description:
     `Published categories whose every ancestor is published, flat with parentId, top levels first; at most ${CATEGORY_TREE_LINK_LIMIT} nodes, so a node's parent is always included. Deeper levels live on category pages.`,
   responses: {
-    200: {
-      description: "Category tree",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        nodes: z.array(categoryChildSchema.extend({
-          parentId: z.string().nullable(),
-          depth: z.number().int().min(0).max(3),
-        })).max(CATEGORY_TREE_LINK_LIMIT),
-        truncated: z.boolean(),
-      })) } },
-    },
+    200: jsonResponse("Category tree", successEnvelope(z.object({
+      nodes: z.array(categoryChildSchema.extend({
+        parentId: z.string().nullable(),
+        depth: z.number().int().min(0).max(3),
+      })).max(CATEGORY_TREE_LINK_LIMIT),
+      truncated: z.boolean(),
+    }))),
     500: errorResponses[500],
   },
 });
@@ -329,6 +343,11 @@ const getCategoryBySlugRoute = createRoute({
   method: "get",
   path: "/{slug}",
   operationId: "storefront.categories.get",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Unbounded browser category aggregate; use storefront.categories.get_section for reconstructable bounded detail.",
+  },
   tags: ["Categories"],
   summary: "Get category by slug",
   request: {
@@ -337,12 +356,9 @@ const getCategoryBySlugRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Category details",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        category: storefrontCategoryDetailSchema,
-      })) } },
-    },
+    200: jsonResponse("Category details", successEnvelope(z.object({
+      category: storefrontCategoryDetailSchema,
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   }
@@ -360,6 +376,8 @@ const getCategoryChildrenRoute = createRoute({
   method: "get",
   path: "/{slug}/children",
   operationId: "storefront.categories.list_children",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when listing a category's published sub-categories.",
   tags: ["Categories"],
   summary: "List a category's published sub-categories",
   request: {
@@ -369,12 +387,9 @@ const getCategoryChildrenRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Published sub-categories in name order",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        children: z.array(categoryChildSchema).max(CATEGORY_CHILDREN_LIMIT),
-      })) } },
-    },
+    200: jsonResponse("Published sub-categories in name order", successEnvelope(z.object({
+      children: z.array(categoryChildSchema).max(CATEGORY_CHILDREN_LIMIT),
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   },
@@ -397,16 +412,15 @@ const getCategoryBreadcrumbRoute = createRoute({
   method: "get",
   path: "/{slug}/breadcrumb",
   operationId: "storefront.categories.get_breadcrumb",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when asked where a category sits (its parents).",
   tags: ["Categories"],
   summary: "Get a category's breadcrumb",
   request: { params: z.object({ slug: publicCategorySlugSchema }) },
   responses: {
-    200: {
-      description: "Published ancestors, root first, ending with the category",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        breadcrumb: z.array(categoryBreadcrumbItemSchema).min(1).max(4),
-      })) } },
-    },
+    200: jsonResponse("Published ancestors, root first, ending with the category", successEnvelope(z.object({
+      breadcrumb: z.array(categoryBreadcrumbItemSchema).min(1).max(4),
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   },
@@ -423,6 +437,8 @@ const getCategorySectionRoute = createRoute({
   method: "get",
   path: "/{slug}/sections/{section}",
   operationId: "storefront.categories.get_section",
+  agent: { limits: { request: 16_384, response: 32_768 } },
+  when: "Use when reading one part of a published category page.",
   tags: ["Categories"],
   summary: "Get a bounded category section",
   request: {
@@ -436,38 +452,35 @@ const getCategorySectionRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Bounded category section",
-      content: { "application/json": { schema: successEnvelope(z.union([
-        z.object({
-          section: z.literal("summary"),
-          category: z.object({
-            id: z.string(),
-            name: z.string(),
-            slug: z.string(),
-            imageUrl: z.string().nullable(),
-            metaTitle: z.string().nullable(),
-            metaDescription: z.string().nullable(),
-            canonicalPath: z.string().nullable(),
-            noIndex: z.boolean(),
-            excludeFromSitemap: z.boolean(),
-            descriptionCharacters: z.number().int().min(0),
-            contentCharacters: z.number().int().min(0),
-            createdAt: z.string().nullable(),
-            updatedAt: z.string().nullable(),
-          }),
+    200: jsonResponse("Bounded category section", successEnvelope(z.union([
+      z.object({
+        section: z.literal("summary"),
+        category: z.object({
+          id: z.string(),
+          name: z.string(),
+          slug: z.string(),
+          imageUrl: z.string().nullable(),
+          metaTitle: z.string().nullable(),
+          metaDescription: z.string().nullable(),
+          canonicalPath: z.string().nullable(),
+          noIndex: z.boolean(),
+          excludeFromSitemap: z.boolean(),
+          descriptionCharacters: z.number().int().min(0),
+          contentCharacters: z.number().int().min(0),
+          createdAt: z.string().nullable(),
+          updatedAt: z.string().nullable(),
         }),
-        z.object({
-          section: z.literal("text"),
-          field: storefrontCategoryTextFieldSchema,
-          value: z.string().max(12_000),
-          totalCharacters: z.number().int().min(0),
-          offset: z.number().int().min(0),
-          nextOffset: z.number().int().min(0).nullable(),
-          isNull: z.boolean(),
-        }),
-      ])) } },
-    },
+      }),
+      z.object({
+        section: z.literal("text"),
+        field: storefrontCategoryTextFieldSchema,
+        value: z.string().max(12_000),
+        totalCharacters: z.number().int().min(0),
+        offset: z.number().int().min(0),
+        nextOffset: z.number().int().min(0).nullable(),
+        isNull: z.boolean(),
+      }),
+    ]))),
     404: errorResponses[404],
     500: errorResponses[500],
   },
@@ -486,6 +499,11 @@ const getCategoryProductsRoute = createRoute({
   method: "get",
   path: "/{slug}/products",
   operationId: "storefront.categories.list_products",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Browser category listing embeds the unbounded category aggregate; use storefront.categories.list_product_summaries plus storefront.categories.get_section.",
+  },
   tags: ["Categories"],
   summary: "Get products in a category with filtering",
   request: {
@@ -495,24 +513,21 @@ const getCategoryProductsRoute = createRoute({
     query: categoryProductFilterSchema
   },
   responses: {
-    200: {
-      description: "Category products with pagination and filters",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        category: storefrontCategoryDetailSchema.omit({ updatedAt: true }),
-        products: z.array(storefrontCategoryProductSchema),
-        shelfProducts: z.array(storefrontCategoryProductSchema).max(52),
-        pagination: listingPaginationSchema,
-        pageInfo: listingPageInfoSchema,
-        priceRange: z.object({
-          min: z.number().min(0),
-          max: z.number().min(0),
-        }),
-        facets: z.array(productFacetSchema),
-        ratingFacet: ratingFacetSchema,
-        appliedFilters: appliedCategoryFiltersSchema,
-        ...listingReadSortField,
-      })) } },
-    },
+    200: jsonResponse("Category products with pagination and filters", successEnvelope(z.object({
+      category: storefrontCategoryDetailSchema.omit({ updatedAt: true }),
+      products: z.array(storefrontCategoryProductSchema),
+      shelfProducts: z.array(storefrontCategoryProductSchema).max(52),
+      pagination: listingPaginationSchema,
+      pageInfo: listingPageInfoSchema,
+      priceRange: z.object({
+        min: z.number().min(0),
+        max: z.number().min(0),
+      }),
+      facets: z.array(productFacetSchema),
+      ratingFacet: ratingFacetSchema,
+      appliedFilters: appliedCategoryFiltersSchema,
+      ...listingReadSortField,
+    }))),
     400: errorResponses[400],
     404: errorResponses[404],
     500: errorResponses[500],
@@ -608,37 +623,33 @@ const getCategoryProductSummariesRoute = createRoute({
   method: "get",
   path: "/{slug}/product-summaries",
   operationId: "storefront.categories.list_product_summaries",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when browsing the products of one category.",
   tags: ["Categories"],
   summary: "Get a bounded page of products in a category",
-  request: {
-    params: z.object({ slug: publicCategorySlugSchema }),
-    query: agentCategoryProductFilterSchema,
-  },
+  request: { params: z.object({ slug: publicCategorySlugSchema }), query: agentCategoryProductFilterSchema },
   responses: {
-    200: {
-      description: "Bounded category product summaries",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        category: z.object({
-          id: z.string(),
-          name: z.string(),
-          slug: z.string(),
-          imageUrl: z.string().nullable(),
-          canonicalPath: z.string().nullable(),
-          noIndex: z.boolean(),
-          excludeFromSitemap: z.boolean(),
-          descriptionCharacters: z.number().int().min(0),
-          contentCharacters: z.number().int().min(0),
-        }),
-        products: z.array(storefrontCategoryProductSchema).max(20),
-        pagination: listingPaginationSchema,
-        pageInfo: listingPageInfoSchema,
-        priceRange: z.object({ min: z.number().min(0), max: z.number().min(0) }),
-        facets: z.array(productFacetSchema),
-        ratingFacet: ratingFacetSchema,
-        appliedFilters: appliedCategoryFiltersSchema,
-        ...listingReadSortField,
-      })) } },
-    },
+    200: jsonResponse("Bounded category product summaries", successEnvelope(z.object({
+      category: z.object({
+        id: z.string(),
+        name: z.string(),
+        slug: z.string(),
+        imageUrl: z.string().nullable(),
+        canonicalPath: z.string().nullable(),
+        noIndex: z.boolean(),
+        excludeFromSitemap: z.boolean(),
+        descriptionCharacters: z.number().int().min(0),
+        contentCharacters: z.number().int().min(0),
+      }),
+      products: z.array(storefrontCategoryProductSchema).max(20),
+      pagination: listingPaginationSchema,
+      pageInfo: listingPageInfoSchema,
+      priceRange: z.object({ min: z.number().min(0), max: z.number().min(0) }),
+      facets: z.array(productFacetSchema),
+      ratingFacet: ratingFacetSchema,
+      appliedFilters: appliedCategoryFiltersSchema,
+      ...listingReadSortField,
+    }))),
     400: errorResponses[400],
     404: errorResponses[404],
     500: errorResponses[500],

@@ -15,7 +15,8 @@
 // `sign_in_error` value. The URL never carries provider messages, codes,
 // emails or tokens; logs carry the provider id and a failure code only.
 
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import {
   SESSION_TTL_SECONDS,
@@ -68,14 +69,9 @@ function callbackUrl(base: URL, providerId: string): string | null {
   return new URL(`/api/customer-auth/identity/${providerId}/callback`, base).toString();
 }
 
-function noStore(c: IdentityContext) {
-  c.header("Cache-Control", "private, no-store");
-}
-
 /** Ends the flow on the account page with a fixed error; the cookie is cleared. */
 function failure(c: IdentityContext, base: URL, error: "identity" | "needs_details", code: string, providerId: string | null) {
   console.warn("[CustomerAuth] Identity sign-in did not complete", { provider: providerId, code });
-  noStore(c);
   c.header("Set-Cookie", clearIdentityStateCookie(), { append: true });
   const target = new URL("/account", base);
   target.searchParams.set("sign_in_error", error);
@@ -92,6 +88,13 @@ app.openapi(createRoute({
   method: "get",
   path: "/identity/{providerId}/start",
   operationId: "storefront.customer_auth_identity.start",
+  // "Continue with <app>": browser redirects that carry the buyer to an app's sign-in page and back.
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    sensitive: true,
+    reason: "A browser redirect to the identity provider's sign-in page; the buyer signs in there, never an agent.",
+  },
   tags: ["Customer Auth"],
   summary: "Start Continue with an app (browser redirect to the provider)",
   request: {
@@ -144,7 +147,6 @@ app.openapi(createRoute({
     return failure(c, base, "identity", providerErrorOf(error)?.code ?? "authorize_failed", providerId);
   }
 
-  noStore(c);
   c.header("Set-Cookie", identityStateCookie(sealed), { append: true });
   return c.redirect(authorizeUrl, 302);
 });
@@ -155,6 +157,12 @@ app.openapi(createRoute({
   method: "get",
   path: "/identity/{providerId}/callback",
   operationId: "storefront.customer_auth_identity.callback",
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    sensitive: true,
+    reason: "The identity provider's browser redirect back to the store: it consumes a single-use code, issues the customer session cookie and redirects.",
+  },
   tags: ["Customer Auth"],
   summary: "Finish Continue with an app (the provider returns here; signs the buyer in)",
   request: {
@@ -208,7 +216,6 @@ app.openapi(createRoute({
       c.env.STOREFRONT_URL as string | undefined,
       c.env.CUSTOMER_AUTH_COOKIE_DOMAIN as string | undefined,
     );
-    noStore(c);
     c.header("Set-Cookie", buildSetCookieHeader(result.session.token, SESSION_TTL_SECONDS, domainAttr, sameSite), { append: true });
     c.header("Set-Cookie", `cs_auth=1; Max-Age=${SESSION_TTL_SECONDS}; Path=/${domainAttr}; SameSite=${sameSite}; Secure`, { append: true });
     c.header("Set-Cookie", clearIdentityStateCookie(), { append: true });

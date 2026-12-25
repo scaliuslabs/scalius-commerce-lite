@@ -1327,7 +1327,7 @@ const compiledSqliteText = textMemo(2_000_000, (compiled: CompiledPostgresStatem
     // true, PostgreSQL wants a boolean.
     if ((character === "0" || character === "1") && NUMERIC_PREDICATE_WORDS.has(previousWord)) {
       const rest = source.slice(cursor + 1);
-      if (/^(?:\s*$|\s*[);]|\s+(?:and|or|order|group|limit|returning)\b)/i.test(rest)) {
+      if (/^(?:\s*$|\s*[);]|\s+(?:and|or|order|group|limit|returning|on|union|except|intersect)\b)/i.test(rest)) {
         output += character === "1" ? "(1 = 1)" : "(1 = 0)";
         cursor += 1;
         previousWord = "";

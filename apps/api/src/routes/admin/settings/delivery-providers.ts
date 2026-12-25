@@ -2,7 +2,8 @@
 // row names it as `<plugin id>:<provider id>` and keeps no keys, its
 // settings live in the app (GET/POST /admin/settings/providers lists and
 // tests them). Readiness, activation and tests go through the courier port.
-import { createRoute, z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { z, type RouteConfig, type RouteHandler } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
     courierFor,
@@ -20,9 +21,16 @@ import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { requestCourierProviders } from "../../../plugins/providers/courier";
 
 import { ok, created } from "../../../utils/api-response";
-import { successEnvelope, errorResponses, serviceUnavailableResponse } from "../../../schemas/responses";
+import {
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
 import { providerConnectionSchema } from "../../../schemas/app-settings";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 
 const PROVIDER_TYPE_MAX = 160;
@@ -122,6 +130,8 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.delivery_providers.list",
+    permission: { anyOf: [PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_VIEW, PERMISSIONS.ORDERS_MANAGE_SHIPMENTS] },
+    when: "Use when asked which couriers or delivery providers are connected.",
     tags: ["Admin - Delivery Providers"],
     summary: "List all delivery providers",
     request: {
@@ -131,14 +141,14 @@ const listRoute = createRoute({
         }),
     },
     responses: {
-        200: { description: "Provider list", content: { "application/json": { schema: successEnvelope(z.object({
+        200: jsonResponse("Provider list", successEnvelope(z.object({
             providers: z.array(deliveryProviderSchema).max(DELIVERY_PROVIDER_PAGE_LIMIT),
             pagination: z.object({
                 page: z.number().int().min(1),
                 limit: z.number().int().min(1).max(DELIVERY_PROVIDER_PAGE_LIMIT),
                 hasMore: z.boolean(),
             }),
-        })) } } },
+        }))),
         ...errorResponses,
     }
 });
@@ -175,16 +185,13 @@ const createProviderRoute = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.delivery_providers.create",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_EDIT,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when connecting a courier or delivery provider account (Pathao, Steadfast, RedX...).",
     tags: ["Admin - Delivery Providers"],
     summary: "Create a delivery provider",
-    request: {
-        body: { content: { "application/json": { schema: createDeliveryProviderSchema } } }
-    },
-    responses: {
-        201: { description: "Provider created", content: { "application/json": { schema: successEnvelope(deliveryProviderSchema) } } },
-        ...errorResponses,
-        503: serviceUnavailableResponse,
-    }
+    request: { body: jsonBody(createDeliveryProviderSchema) },
+    responses: { 201: jsonResponse("Provider created", successEnvelope(deliveryProviderSchema)), ...errorResponses, 503: serviceUnavailableResponse }
 });
 
 app.openapi(createProviderRoute, (async (c: AppRouteContext<typeof createProviderRoute>) => {
@@ -216,14 +223,15 @@ const updateProviderRoute = createRoute({
     method: "put",
     path: "/",
     operationId: "dashboard.delivery_providers.update",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_EDIT,
+    agent: { risk: "security", batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when changing a courier provider's credentials or options.",
     tags: ["Admin - Delivery Providers"],
     summary: "Update a delivery provider",
-    request: {
-        body: { content: { "application/json": { schema: updateDeliveryProviderSchema } } }
-    },
+    request: { body: jsonBody(updateDeliveryProviderSchema) },
     responses: {
-        200: { description: "Provider updated", content: { "application/json": { schema: successEnvelope(deliveryProviderSchema) } } },
-        201: { description: "Provider created", content: { "application/json": { schema: successEnvelope(deliveryProviderSchema) } } },
+        200: jsonResponse("Provider updated", successEnvelope(deliveryProviderSchema)),
+        201: jsonResponse("Provider created", successEnvelope(deliveryProviderSchema)),
         ...errorResponses,
         503: serviceUnavailableResponse,
     }
@@ -258,15 +266,13 @@ const getProviderRoute = createRoute({
     method: "get",
     path: "/{id}",
     operationId: "dashboard.delivery_providers.get",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_VIEW,
+    agent: { limits: { response: 16_384 } },
+    when: "Use when reading one courier provider's settings.",
     tags: ["Admin - Delivery Providers"],
     summary: "Get a delivery provider by ID",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Provider details", content: { "application/json": { schema: successEnvelope(deliveryProviderSchema) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Provider details", successEnvelope(deliveryProviderSchema)), ...errorResponses }
 });
 
 app.openapi(getProviderRoute, async (c) => {
@@ -283,15 +289,13 @@ const testExistingRoute = createRoute({
     method: "post",
     path: "/{id}",
     operationId: "dashboard.delivery_providers.test",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_EDIT,
+    agent: { risk: "security", openWorld: true, batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when checking that a connected courier's credentials work.",
     tags: ["Admin - Delivery Providers"],
     summary: "Test an existing provider connection",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Test result", content: { "application/json": { schema: successEnvelope(testResultSchema) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Test result", successEnvelope(testResultSchema)), ...errorResponses }
 });
 
 app.openapi(testExistingRoute, async (c) => {
@@ -310,15 +314,13 @@ const deleteProviderRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.delivery_providers.delete",
+    permission: PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_EDIT,
+    agent: { risk: "destructive", limits: { response: 16_384 } },
+    when: "Use when disconnecting a courier or delivery provider.",
     tags: ["Admin - Delivery Providers"],
     summary: "Delete a delivery provider",
-    request: {
-        params: z.object({ id: z.string() }),
-    },
-    responses: {
-        200: { description: "Provider deleted", content: { "application/json": { schema: successEnvelope(z.object({})) } } },
-        ...errorResponses,
-    }
+    request: { params: z.object({ id: z.string() }) },
+    responses: { 200: jsonResponse("Provider deleted", successEnvelope(z.object({}))), ...errorResponses }
 });
 
 app.openapi(deleteProviderRoute, async (c) => {

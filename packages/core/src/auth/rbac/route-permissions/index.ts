@@ -1,150 +1,85 @@
-// Maps admin API routes to the permissions they require. Each domain keeps its
-// routes in its own file beside this one; this file merges them and resolves a
-// request path to its rule.
+// Which permission each dashboard API request needs. A route says its own in
+// its `createRoute` config (`permission`, apps/api/src/openapi/route.ts); the
+// contract generator writes them here by path (routes.gen.ts), so the admin
+// boundary, the dashboard's page tests and the agent contract read one answer.
 
-import { AGENT_ACCESS_ROUTE_PERMISSIONS } from "./agent-access";
-import { PRODUCT_ROUTE_PERMISSIONS } from "./products";
-import { CATALOG_ROUTE_PERMISSIONS } from "./catalog";
-import { ORDER_ROUTE_PERMISSIONS } from "./orders";
-import { CUSTOMER_ROUTE_PERMISSIONS } from "./customers";
-import { DISCOUNT_ROUTE_PERMISSIONS } from "./discounts";
-import { CONTENT_ROUTE_PERMISSIONS } from "./content";
-import { DASHBOARD_ROUTE_PERMISSIONS } from "./dashboard";
-import { SETTINGS_ROUTE_PERMISSIONS } from "./settings";
-import { INVENTORY_ROUTE_PERMISSIONS } from "./inventory";
-import { STAFF_ROUTE_PERMISSIONS } from "./staff";
-import { CONVERSATION_ROUTE_PERMISSIONS } from "./conversations";
-import { BRAND_ROUTE_PERMISSIONS } from "./brands";
-import { CATALOG_PROJECTION_ROUTE_PERMISSIONS } from "./catalog-projections";
-import { MERCHANDISING_ROUTE_PERMISSIONS } from "./merchandising";
-import { ATTRIBUTE_TYPED_ROUTE_PERMISSIONS } from "./attributes-typed";
-import { REVIEW_ROUTE_PERMISSIONS } from "./reviews";
-import { GIFT_CARD_ROUTE_PERMISSIONS } from "./gift-cards";
-import { DIGITAL_ROUTE_PERMISSIONS } from "./digital";
-import { WARRANTY_ROUTE_PERMISSIONS } from "./warranty";
-import { WEBHOOK_ROUTE_PERMISSIONS } from "./webhooks";
-import { CUSTOM_FIELD_ROUTE_PERMISSIONS } from "./custom-fields";
-import { APP_ROUTE_PERMISSIONS } from "./apps";
-import { STORE_TRANSFER_ROUTE_PERMISSIONS } from "./store-transfer";
-import { OBJECT_ROUTE_PERMISSIONS } from "./objects";
-import { RESOURCE_ROUTE_PERMISSIONS } from "./resources";
 import { MethodNotAllowedError, NotFoundError } from "../../../errors";
-import type { HttpMethod, RoutePermission, RoutePermissionMap } from "./shared";
+import { PERMISSIONS } from "../permissions";
+import { ROUTE_PERMISSIONS } from "./routes.gen";
+import type { HttpMethod, RoutePermission, RoutePermissionTable } from "./shared";
 
 const HTTP_METHODS: readonly HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 
 /**
- * Every domain's route map. A path pattern belongs to exactly one map
- * (route-permissions.test.ts); the merged key order is the lookup tie-break
- * order, so append new maps rather than reordering.
+ * An app's own dashboard routes (`/api/v1/plugins/<id>/admin/<route>/...`), at
+ * any depth: apps declare them, so the contract does not. Reading an app's
+ * pages needs apps.view; its mutating actions also need apps.use.
  */
-export const ROUTE_PERMISSION_MAPS: readonly RoutePermissionMap[] = [
-  AGENT_ACCESS_ROUTE_PERMISSIONS,
-  PRODUCT_ROUTE_PERMISSIONS,
-  CATALOG_ROUTE_PERMISSIONS,
-  ORDER_ROUTE_PERMISSIONS,
-  CUSTOMER_ROUTE_PERMISSIONS,
-  DISCOUNT_ROUTE_PERMISSIONS,
-  CONTENT_ROUTE_PERMISSIONS,
-  DASHBOARD_ROUTE_PERMISSIONS,
-  SETTINGS_ROUTE_PERMISSIONS,
-  INVENTORY_ROUTE_PERMISSIONS,
-  STAFF_ROUTE_PERMISSIONS,
-  CONVERSATION_ROUTE_PERMISSIONS,
-  BRAND_ROUTE_PERMISSIONS,
-  CATALOG_PROJECTION_ROUTE_PERMISSIONS,
-  MERCHANDISING_ROUTE_PERMISSIONS,
-  ATTRIBUTE_TYPED_ROUTE_PERMISSIONS,
-  REVIEW_ROUTE_PERMISSIONS,
-  GIFT_CARD_ROUTE_PERMISSIONS,
-  DIGITAL_ROUTE_PERMISSIONS,
-  WARRANTY_ROUTE_PERMISSIONS,
-  WEBHOOK_ROUTE_PERMISSIONS,
-  CUSTOM_FIELD_ROUTE_PERMISSIONS,
-  APP_ROUTE_PERMISSIONS,
-  STORE_TRANSFER_ROUTE_PERMISSIONS,
-  OBJECT_ROUTE_PERMISSIONS,
-  RESOURCE_ROUTE_PERMISSIONS,
-];
+const APP_ADMIN_ROUTE = /^\/api\/v1\/plugins\/[^/]+\/admin\/./;
+const APP_ADMIN_READ: RoutePermission = { permission: PERMISSIONS.APPS_VIEW };
+const APP_ADMIN_WRITE: RoutePermission = { allOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.APPS_USE] };
 
-/**
- * Route permission mapping
- * Keys are URL patterns (glob-like)
- * Values define required permissions per HTTP method
- */
-export const ROUTE_PERMISSIONS: RoutePermissionMap = Object.assign({}, ...ROUTE_PERMISSION_MAPS);
-
-interface WildcardRoute {
-  readonly pattern: string;
-  readonly regex: RegExp;
+/** One path segment of the route table: its literal children, its `{parameter}` child, and the rules of a route ending here. */
+interface RouteNode {
+  literals: Map<string, RouteNode>;
+  parameter?: RouteNode;
+  rules?: RoutePermissionTable[string];
 }
 
-/**
- * A resolver over these maps, merged pattern by pattern and method by method
- * (the API adds the permissions its declared operations carry,
- * apps/api/src/openapi/operation-registry/define.ts). Wildcard patterns are
- * tried most specific first (more path segments, then fewer wildcards; ties
- * keep merged key order), each compiled once; a pattern without a wildcard
- * only matches its own path, which the exact lookup already answered.
- */
-export function createRoutePermissionResolver(maps: readonly RoutePermissionMap[]) {
-  const merged: RoutePermissionMap = {};
-  for (const map of maps) {
-    for (const [pattern, methods] of Object.entries(map)) merged[pattern] = { ...merged[pattern], ...methods };
-  }
-  const wildcards: readonly WildcardRoute[] = Object.keys(merged)
-    .filter((pattern) => pattern.includes("*"))
-    .sort((a, b) => {
-      const aSegments = a.split("/").length;
-      const bSegments = b.split("/").length;
-      if (aSegments !== bSegments) return bSegments - aSegments;
-      return (a.match(/\*/g) || []).length - (b.match(/\*/g) || []).length;
-    })
-    .map((pattern) => ({ pattern, regex: compilePattern(pattern) }));
+let table: RouteNode | undefined;
 
-  function getRoutePermission(pathname: string, method: HttpMethod): RoutePermission | null {
-    const normalizedPathname = normalizePathname(pathname);
-    const exactMatch = merged[normalizedPathname]?.[method];
-    if (exactMatch) return exactMatch;
-    for (const { pattern, regex } of wildcards) {
-      if (regex.test(normalizedPathname)) {
-        const rule = merged[pattern]?.[method];
-        if (rule) return rule;
+function routeTable(): RouteNode {
+  if (table) return table;
+  table = { literals: new Map() };
+  for (const [template, rules] of Object.entries(ROUTE_PERMISSIONS)) {
+    let node = table;
+    for (const segment of template.split("/").slice(1)) {
+      let next = segment === "*" ? node.parameter : node.literals.get(segment);
+      if (!next) {
+        next = { literals: new Map() };
+        if (segment === "*") node.parameter = next;
+        else node.literals.set(segment, next);
       }
+      node = next;
     }
-    return null;
+    node.rules = rules;
   }
+  return table;
+}
 
-  /** The methods the dashboard API maps at this path, in a fixed order. */
-  function getRouteMethods(pathname: string): HttpMethod[] {
-    return HTTP_METHODS.filter((method) => getRoutePermission(pathname, method) !== null);
+/** The rule of the most specific route taking this path and method: at each segment a literal wins over a parameter. */
+function find(node: RouteNode, segments: readonly string[], index: number, method: HttpMethod): RoutePermission | null {
+  if (index === segments.length) {
+    const rule = node.rules?.[method];
+    return typeof rule === "string" ? { permission: rule } : rule ?? null;
   }
+  const segment = segments[index]!;
+  const literal = node.literals.get(segment);
+  return (literal && find(literal, segments, index + 1, method))
+    ?? (node.parameter && segment !== "" ? find(node.parameter, segments, index + 1, method) : null);
+}
 
-  /**
-   * The rule for a request, or the refusal for a request no rule names: 405
-   * with the methods the path takes (sent as Allow), or 404. Every admin lane
-   * asks this first, so a wrong method is never reported as a permission problem.
-   */
-  function requireRoutePermission(pathname: string, method: string): RoutePermission {
-    const upper = method.toUpperCase();
-    const permission = (HTTP_METHODS as readonly string[]).includes(upper)
-      ? getRoutePermission(pathname, upper as HttpMethod)
-      : null;
-    if (permission) return permission;
-    const allow = getRouteMethods(pathname);
-    if (allow.length > 0) throw new MethodNotAllowedError(allow);
-    throw new NotFoundError("No dashboard API endpoint has this path");
-  }
-
-  return { getRoutePermission, getRouteMethods, requireRoutePermission };
+export function getRoutePermission(pathname: string, method: HttpMethod): RoutePermission | null {
+  const path = `/${pathname.replace(/^\//, "").replace(/\/+$/, "")}`;
+  if (APP_ADMIN_ROUTE.test(path)) return HTTP_METHODS.includes(method) ? (method === "GET" ? APP_ADMIN_READ : APP_ADMIN_WRITE) : null;
+  return find(routeTable(), path.split("/").slice(1), 0, method);
 }
 
 /**
- * Core's own maps. The API resolves with these plus its declared operations
- * (apps/api/src/openapi/operation-registry/route-permissions.ts): a request
- * there never asks this one directly.
+ * The rule for a request, or the refusal for a request no rule names: 405
+ * with the methods the path takes (sent as Allow), or 404. Every admin lane
+ * asks this first, so a wrong method is never reported as a permission problem.
  */
-export const { getRoutePermission, getRouteMethods, requireRoutePermission } = createRoutePermissionResolver(ROUTE_PERMISSION_MAPS);
+export function requireRoutePermission(pathname: string, method: string): RoutePermission {
+  const upper = method.toUpperCase();
+  const permission = (HTTP_METHODS as readonly string[]).includes(upper)
+    ? getRoutePermission(pathname, upper as HttpMethod)
+    : null;
+  if (permission) return permission;
+  const allow = HTTP_METHODS.filter((each) => getRoutePermission(pathname, each) !== null);
+  if (allow.length > 0) throw new MethodNotAllowedError(allow);
+  throw new NotFoundError("No dashboard API endpoint has this path");
+}
 
 /**
  * Whether these permissions satisfy a route's rule: the one permission check
@@ -163,27 +98,4 @@ export function routeRuleAllows(
   if (rule.anyOf) return rule.anyOf.some((permission) => permissions.has(permission));
   if (rule.allOf) return rule.allOf.every((permission) => permissions.has(permission));
   return false;
-}
-
-function normalizePathname(pathname: string): string {
-  const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`;
-  let end = normalized.length;
-  while (end > 1 && normalized[end - 1] === "/") end -= 1;
-  return normalized.slice(0, end);
-}
-
-/**
- * Compiles a wildcard pattern: `*` is one path segment, `**` one or more (only
- * plugin route families use it, whose sub-paths belong to the plugin).
- */
-function compilePattern(pattern: string): RegExp {
-  // Escape special regex chars (including backslash) before converting globs
-  const regexPattern = pattern
-    .replace(/[\\^$.|?+()[\]{}]/g, "\\$&") // Escape regex special chars
-    .replace(/\*\*/g, "\uE000") // ** (one or more segments), expanded below
-    .replace(/\*/g, "[^/]+") // * matches anything except /
-    .replace(/\uE000/g, "[^/]+(?:/[^/]+)*")
-    .replace(/\//g, "\\/"); // Escape forward slashes
-
-  return new RegExp(`^${regexPattern}$`);
 }
