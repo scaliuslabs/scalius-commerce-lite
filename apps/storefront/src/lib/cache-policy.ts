@@ -22,6 +22,7 @@ export const PRIVATE_STOREFRONT_ROOTS = [
   "newsletter",
   "order-success",
   "pay",
+  "payment-recovery",
   "theme-preview",
   "track-order",
   "warranty-claims",

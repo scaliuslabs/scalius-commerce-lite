@@ -18,6 +18,7 @@ const DISALLOWED_PATHS = [
   "/pay$",
   "/pay?",
   "/pay/",
+  "/payment-recovery",
   "/track-order",
   "/theme-preview",
   "/agent/",
