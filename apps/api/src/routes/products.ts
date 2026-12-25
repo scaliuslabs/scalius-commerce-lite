@@ -450,7 +450,7 @@ const productDetailVariantSchema = z.object({
 });
 
 /** The listing's own card; its facts and fields are there when the read asked for them. */
-const recommendedProductSchema = storefrontProductSchema.omit({ category: true, createdAt: true });
+const recommendedProductSchema = storefrontProductSchema.omit({ category: true });
 
 const productRecommendationsSchema = z.object({
   reason: z.enum(["also_bought", "similar", "popular", "new_arrivals"]).openapi({
@@ -982,7 +982,7 @@ const productCardsBySlugsRoute = createRoute({
   },
   responses: {
     200: jsonResponse("The named products' cards", successEnvelope(z.object({
-      products: z.array(storefrontProductSchema.omit({ category: true, createdAt: true, fields: true }).extend({
+      products: z.array(storefrontProductSchema.omit({ category: true, fields: true }).extend({
         reference: z.string().openapi({ description: "The handle the request named." }),
       })).max(MAX_PRODUCT_CARDS_BY_SLUG),
     }))),

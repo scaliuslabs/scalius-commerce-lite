@@ -1,4 +1,5 @@
-// Product cards named by handle (`GET /products/by-slugs?slugs=`): the
+// The one reader of cards a list names by id or handle: the recommendations
+// (recommendations.ts picks the ids), and cards by handle (`GET /products/by-slugs?slugs=`): the
 // listing's own card for each product a CMS page, an article or rich text
 // names with a `[product slug="..."]` (or `id="..."`) shortcode, up to 50 per
 // read. One statement resolves every handle the way the product page resolves
@@ -28,6 +29,7 @@ import {
 } from "./buyer-state";
 import { declareProductCards, deps } from "./declare-deps";
 import type { ProductCondition } from "@scalius/shared/product-condition";
+import { unixToDate } from "@scalius/shared/utils";
 import type { ProductCardImages } from "../products";
 
 /** Products one read names: the shortcode bound of one document. */
@@ -59,6 +61,7 @@ export interface StorefrontProductCard extends ProductCardImages {
     hasVariants: boolean;
     availableForSale: boolean;
     quickAddEligible: boolean;
+    createdAt: string | null;
     rating: CardRating;
     /** Absent where the list did not read them: neither the store's card nor a card skin shows any. */
     cardFacts?: ProductCardFacts;
@@ -89,6 +92,7 @@ const cardColumns = (cardSku: ReturnType<typeof buyerStateCardSku>, translation:
     }).as("card_quick_add_eligible"),
     ratingAvgCenti: reviewStats.ratingAvgCenti,
     reviewCount: reviewStats.reviewCount,
+    createdAt: sql<number>`CAST(${products.createdAt} AS INTEGER)`.as("card_created_at"),
     storeCurrencyCode: storeCurrencyCodeSql().as("card_store_currency_code"),
 });
 
@@ -104,6 +108,7 @@ type CardColumnsRow = BuyerPricingMinor & TranslatedRowColumns & {
     quickAddEligible: boolean | number;
     ratingAvgCenti: number | null;
     reviewCount: number | null;
+    createdAt: number;
     storeCurrencyCode: string | null;
 };
 
@@ -119,6 +124,7 @@ function presentCards<Row extends CardColumnsRow>(
     }) => ({
         ...presentBuyerPricing(product, decimalPlaces),
         freeDelivery: Boolean(product.freeDelivery),
+        createdAt: unixToDate(product.createdAt)?.toISOString() ?? null,
         hasVariants: Boolean(hasCustomerOptions),
         availableForSale: Boolean(availableForSale),
         quickAddEligible: Boolean(quickAddEligible),
