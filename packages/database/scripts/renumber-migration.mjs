@@ -8,7 +8,7 @@
 // the merged schema, since the branch's own lacks what main added. A conflict in
 // a snapshot or a generated file needs no care: take either side.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -23,23 +23,16 @@ function git(root, ...args) {
 
 const snapshots = (root) => readdirSync(join(root, "migrations/meta")).filter((file) => /^\d{4}_snapshot\.json$/.test(file)).sort();
 
-/** The merged schema as Drizzle Kit's next snapshot, or null when the newest one already describes it. */
+/** The merged schema as a Drizzle Kit snapshot, described from nothing: against an older one Drizzle Kit asks whether a column was renamed, and exits 0 unanswered. */
 function drizzleSnapshot(root) {
   const out = join(root, "node_modules/.cache/renumber");
   rmSync(out, { recursive: true, force: true });
-  mkdirSync(join(out, "meta"), { recursive: true });
-  const newest = snapshots(root).at(-1);
-  if (!newest) throw new Error("migrations/meta has no snapshot; take main's.");
-  copyFileSync(join(root, "migrations/meta", newest), join(out, "meta/0000_snapshot.json"));
-  writeFileSync(join(out, "meta/_journal.json"), JSON.stringify({
-    version: "7", dialect: "sqlite", entries: [{ idx: 0, version: "6", when: 1, tag: "0000_newest", breakpoints: true }],
-  }));
   const run = spawnSync("pnpm", ["exec", "drizzle-kit", "generate", "--dialect", "sqlite", "--schema", "src/schema/index.ts", "--out", relative(root, out), "--name", "merged"], {
     cwd: root, stdio: "inherit",
   });
-  if (run.status !== 0) throw new Error("Drizzle Kit could not describe the merged schema; nothing was moved.");
-  const next = join(out, "meta/0001_snapshot.json");
-  return existsSync(next) ? readFileSync(next, "utf8") : null;
+  const described = join(out, "meta/0000_snapshot.json");
+  if (run.status !== 0 || !existsSync(described)) throw new Error("Drizzle Kit could not describe the merged schema; nothing was moved.");
+  return readFileSync(described, "utf8");
 }
 
 /** Moves one migration and returns its new name. Refuses before it changes anything. */
@@ -62,8 +55,7 @@ export function renumberMigration(root, from, to, snapshot = drizzleSnapshot) {
     if (!existsSync(join(root, directory, matches[0]))) throw new Error(`${directory}/${matches[0]} is missing.`);
   }
 
-  // The newest one moves along when it already describes the merged schema.
-  const merged = snapshot(root) ?? readFileSync(join(root, "migrations/meta", snapshots(root).at(-1)), "utf8");
+  const merged = snapshot(root);
   const newName = `${number}${oldName.slice(4)}`;
   const top = git(root, "rev-parse", "--show-toplevel").stdout.trim();
   for (const file of git(top, "grep", "-lzF", "--untracked", oldName).stdout.split("\0").filter(Boolean)) {
