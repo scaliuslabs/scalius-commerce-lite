@@ -14,6 +14,7 @@
 // names units still with the buyer; and the delivery given back with items.
 // What a bank took back and what staff kept settle goods first.
 import { eq, sql, type SQL } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import {
   orderEvents,
   orderItems,
@@ -69,9 +70,14 @@ export const loweredMinorSql = () => overRefundLinesSql(qualifiedColumn(orderIte
 export const loweredUnitsSql = () => overRefundLinesSql(qualifiedColumn(orderItems.id), sql`CASE WHEN ${allMoneyBackSql()} THEN 0 ELSE ${qualifiedColumn(orderRefundLines.quantity)} - ${UNITS_TAKEN_OFF} END`);
 
 /** Units of an order line that came back. */
-export function receivedUnitsSql(itemId: SQL): SQL<number> {
+export const receivedUnitsSql = (itemId: SQL) => overReturnLinesSql(itemId, orderReturnLines.receivedQuantity);
+
+/** Of them, those on the shelf again. */
+export const restockedUnitsSql = (itemId: SQL) => overReturnLinesSql(itemId, orderReturnLines.restockQuantity);
+
+function overReturnLinesSql(itemId: SQL, units: SQLiteColumn): SQL<number> {
   return sql<number>`COALESCE((
-    SELECT CAST(SUM(${qualifiedColumn(orderReturnLines.receivedQuantity)}) AS BIGINT) FROM ${orderReturnLines}
+    SELECT CAST(SUM(${qualifiedColumn(units)}) AS BIGINT) FROM ${orderReturnLines}
     INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
     WHERE ${qualifiedColumn(orderReturnLines.orderItemId)} = ${itemId}
       AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')
