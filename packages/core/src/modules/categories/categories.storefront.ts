@@ -29,6 +29,7 @@ import {
     translationColumns,
     type TranslationScope,
 } from "../translations";
+import { textChunk, textChunkColumns } from "../../utils/text-chunk";
 
 /** A category's translated text (MARKETS-DESIGN D9). */
 const CATEGORY_FIELDS = { name: "name", description: "description", content: "content", metaTitle: "metaTitle", metaDescription: "metaDescription" } as const;
@@ -298,27 +299,12 @@ export async function getPublicCategorySection(
     const offset = options.offset ?? 0;
     const column = field === "content" ? categories.content : categories.description;
     const category = await db
-        .select({
-            value: sql<string>`substr(coalesce(${column}, ''), ${offset + 1}, ${STOREFRONT_CATEGORY_TEXT_CHUNK})`,
-            totalCharacters: sql<number>`length(coalesce(${column}, ''))`,
-            isNull: sql<number>`CASE WHEN ${column} IS NULL THEN 1 ELSE 0 END`,
-        })
+        .select(textChunkColumns(column, offset, STOREFRONT_CATEGORY_TEXT_CHUNK))
         .from(categories)
         .where(and(sql`${categories.id} = ${categoryId}`, ...publicCategoryConditions()))
         .get();
     if (!category) return null;
-    const totalCharacters = Number(category.totalCharacters ?? 0);
-    const value = category.value ?? "";
-    const nextOffset = offset + value.length < totalCharacters ? offset + value.length : null;
-    return {
-        section,
-        field,
-        value,
-        totalCharacters,
-        offset,
-        nextOffset,
-        isNull: Boolean(category.isNull),
-    };
+    return { section, field, ...textChunk(category, offset) };
 }
 
 /**

@@ -11,6 +11,7 @@ export const notificationEventMessages = defineMessages({
     groupDigital: "Digital items",
     groupDigitalGiftCards: "Digital items and gift cards",
     groupDisputes: "Disputes",
+    groupAssistants: "AI assistants",
     order_created: "Order placed",
     order_confirmed: "Order confirmed",
     order_processing: "Order processing",
@@ -39,6 +40,7 @@ export const notificationEventMessages = defineMessages({
     review_pending: "Review waiting for approval",
     digital_keys_exhausted: "Automatic delivery waiting",
     payment_disputed: "Payment disputed",
+    agent_approval_waiting: "Change waiting for your approval",
   },
   bn: {
     groupOrders: "অর্ডার",
@@ -49,6 +51,7 @@ export const notificationEventMessages = defineMessages({
     groupDigital: "ডিজিটাল পণ্য",
     groupDigitalGiftCards: "ডিজিটাল পণ্য ও গিফট কার্ড",
     groupDisputes: "পেমেন্ট বিরোধ",
+    groupAssistants: "এআই অ্যাসিস্ট্যান্ট",
     order_created: "অর্ডার দেওয়া হয়েছে",
     order_confirmed: "অর্ডার কনফার্ম",
     order_processing: "অর্ডার প্রসেসিং",
@@ -77,5 +80,6 @@ export const notificationEventMessages = defineMessages({
     review_pending: "অনুমোদনের অপেক্ষায় রিভিউ",
     digital_keys_exhausted: "স্বয়ংক্রিয় ডেলিভারি অপেক্ষায়",
     payment_disputed: "পেমেন্ট নিয়ে বিরোধ",
+    agent_approval_waiting: "আপনার অনুমোদনের অপেক্ষায় পরিবর্তন",
   },
 });
