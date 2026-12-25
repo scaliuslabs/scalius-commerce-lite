@@ -74735,6 +74735,7 @@ export type GetApiV1AdminSettingsNotificationChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
@@ -74886,6 +74887,7 @@ export type PutApiV1AdminSettingsNotificationChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
@@ -75035,6 +75037,7 @@ export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
