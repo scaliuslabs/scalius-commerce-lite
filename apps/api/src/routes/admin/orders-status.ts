@@ -27,9 +27,9 @@ import {
     deleteShipmentRecord,
     getLatestShipment,
 } from "@scalius/core/modules/delivery";
-import { deliveryShipments, codTracking, orders } from "@scalius/database/schema";
+import { deliveryShipments, codTracking, notificationOutbox, orders } from "@scalius/database/schema";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { NotFoundError, ForbiddenError, ValidationError } from "../../utils/api-error";
 import { ok, created } from "../../utils/api-response";
@@ -44,7 +44,7 @@ import { deliveryShipmentSchema } from "../../schemas/entities";
 import { nullableTimestampSchema } from "../../schemas/timestamps";
 
 import { autoFulfilAfterResponse } from "../../background/auto-fulfil";
-import { sendOrderNotificationsForStatus } from "../../utils/order-notifications";
+import { getOrderNotificationTypeForStatus, sendOrderNotificationsForStatus } from "../../utils/order-notifications";
 import { checkAndSyncShipmentStatus } from "./shipment-status-sync";
 import { requestCourierProviders } from "../../plugins/providers/courier";
 import { notificationSender } from "../../background/notification-sender";
@@ -130,6 +130,36 @@ const unknownShipmentResolutionResponseSchema = successEnvelope(z.discriminatedU
 ]));
 
 const RECONCILE_NOTIFICATION_STATUSES = new Set(["shipped", "delivered", "returned", "cancelled"]);
+
+/**
+ * The buyer hears what a repair changed. One that finds the order there already
+ * sends only what an earlier run left unsaid (it died before its message).
+ */
+async function notifyRepairedOrder(
+    c: Context<{ Bindings: Env }>,
+    orderId: string,
+    shipmentId: string,
+    result: { orderStatus: string; orderStatusChanged: boolean; trackingId?: string | null },
+    source: string,
+) {
+    const notificationType = RECONCILE_NOTIFICATION_STATUSES.has(result.orderStatus) ? getOrderNotificationTypeForStatus(result.orderStatus) : null;
+    if (!notificationType) return;
+    const db = c.get("db");
+    if (!result.orderStatusChanged) {
+        const told = await db.select({ id: notificationOutbox.id }).from(notificationOutbox)
+            .where(and(eq(notificationOutbox.orderId, orderId), eq(notificationOutbox.notificationType, notificationType)))
+            .limit(1).get();
+        if (told) return;
+    }
+    await sendOrderNotificationsForStatus({
+        db,
+        send: notificationSender(c),
+        orderIds: [orderId],
+        newStatus: result.orderStatus,
+        parcelByOrderId: { [orderId]: { shipmentId, trackingId: result.trackingId } },
+        source,
+    });
+}
 
 // ─── PUT /:id/status ─────────────────────────────────────────────────────────
 
@@ -613,16 +643,7 @@ app.openapi(reconcileShipmentRoute, async (c) => {
         : await reconcileOrderShipment(db, orderId, shipmentId);
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, ...responseData } = result;
 
-    if (RECONCILE_NOTIFICATION_STATUSES.has(result.orderStatus)) {
-        await sendOrderNotificationsForStatus({
-            db,
-            send: notificationSender(c),
-            orderIds: [orderId],
-            newStatus: result.orderStatus,
-            parcelByOrderId: { [orderId]: { shipmentId, trackingId: result.trackingId } },
-            source: "orders-shipment-reconcile",
-        });
-    }
+    await notifyRepairedOrder(c, orderId, shipmentId, result, "orders-shipment-reconcile");
 
     return ok(c, responseData);
 });
@@ -663,16 +684,7 @@ app.openapi(unknownShipmentLookupRoute, async (c) => {
     });
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, ...responseData } = result;
 
-    if (result.status === "repaired" && RECONCILE_NOTIFICATION_STATUSES.has(result.orderStatus)) {
-        await sendOrderNotificationsForStatus({
-            db,
-            send: notificationSender(c),
-            orderIds: [orderId],
-            newStatus: result.orderStatus,
-            parcelByOrderId: { [orderId]: { shipmentId, trackingId: result.trackingId } },
-            source: "orders-shipment-unknown-lookup",
-        });
-    }
+    await notifyRepairedOrder(c, orderId, shipmentId, result, "orders-shipment-unknown-lookup");
     return ok(c, responseData);
 });
 
@@ -707,16 +719,7 @@ app.openapi(resolveUnknownShipmentRoute, async (c) => {
 
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, ...responseData } = result;
 
-    if (RECONCILE_NOTIFICATION_STATUSES.has(result.orderStatus)) {
-        await sendOrderNotificationsForStatus({
-            db,
-            send: notificationSender(c),
-            orderIds: [orderId],
-            newStatus: result.orderStatus,
-            parcelByOrderId: { [orderId]: { shipmentId, trackingId: result.trackingId } },
-            source: "orders-shipment-unknown-resolution",
-        });
-    }
+    await notifyRepairedOrder(c, orderId, shipmentId, result, "orders-shipment-unknown-resolution");
     return ok(c, responseData);
 });
 

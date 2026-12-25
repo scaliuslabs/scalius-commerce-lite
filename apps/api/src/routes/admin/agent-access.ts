@@ -859,6 +859,8 @@ const approvalSchema = z.object({
     record: z.union([z.enum(CONFIRM_TARGET_KINDS), z.literal("part")]).optional(),
     /** A list's rows (an order's items): each value's entry, so the page shows one row per entry. */
     entries: z.array(z.number().int().min(0)).optional(),
+    /** A price row: of each id in `values`, its price before (null: none), after, and from how many units, in `currency`. */
+    prices: z.array(z.tuple([z.string().nullable(), z.string(), z.number().int().min(1)])).optional(),
   })),
   operationIds: z.array(z.string()),
   expiresAt: z.string(),

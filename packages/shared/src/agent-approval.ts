@@ -307,3 +307,24 @@ export function isApprovalIdField(field: string): boolean {
 
 /** The dashboard languages the approval vocabulary is written in (the dashboard's `Locale`). */
 export type ApprovalLocale = "en" | "bn";
+
+/** What an approval row says for its sentence: the field and the values bound to it. */
+interface ActionRow {
+  field: string | null;
+  operationId: string;
+  values?: readonly unknown[];
+}
+
+/**
+ * The sentence for an operation, from the values this request binds: the one
+ * for the state it asks for ("run it on your shop") when the vocabulary has
+ * one, else the plain one, which claims no state.
+ */
+export function approvalAction(actions: Readonly<Record<string, string>>, operationId: string, rows: readonly ActionRow[]): string | undefined {
+  for (const row of rows) {
+    if (row.operationId !== operationId || !row.field || row.values?.length !== 1) continue;
+    const stated = `${operationId} ${row.field}=${String(row.values[0])}`;
+    if (Object.hasOwn(actions, stated)) return actions[stated];
+  }
+  return Object.hasOwn(actions, operationId) ? actions[operationId] : undefined;
+}

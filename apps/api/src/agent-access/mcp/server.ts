@@ -31,6 +31,7 @@ import type { AgentOAuthProps, AgentPrincipal, AgentResource } from "../types";
 import { isAgentOAuthProps } from "./auth";
 import { createAgentBrowserHandoff } from "../browser-handoffs";
 import {
+  AgentApprovalOutdatedError,
   AgentApprovalPendingError,
   APPROVAL_ID_PATTERN,
   approvalPreview,
@@ -57,6 +58,7 @@ import {
 import { confirmSummaryRows } from "./confirm-summary";
 import { summaryCurrencies } from "../summary-currencies";
 import { loadStoreContext, storeContextLine } from "./context";
+import { settleLateNames, type LateRow } from "../late-names";
 import { changedMoneyFields } from "../money-change";
 import { describeForAgent, describeOperationBrief, dryRunSupportOf, filledRepeatKey } from "./describe";
 import {
@@ -529,6 +531,10 @@ interface PreparedStep {
   /** For a `money_fields` write: the money fields this request changes. */
   changedMoneyFields?: string[];
   storedMoney?: Record<string, unknown>;
+  /** The input as sent, when a name in it was settled (../late-names.ts), and the records those names meant. */
+  asked?: AgentOperationInput;
+  lateRows?: readonly LateRow[];
+  lateCovers?: readonly string[];
 }
 
 /** Whether this step needs a person's approval (the operation's class, or a money field it changes). */
@@ -846,10 +852,33 @@ async function resolveConfirmation(
   // Why it asks, machine-readable: the class, the money fields that set it
   // off, and that this grant has no standing pre-approval.
   const reason = approvalReason(principal, steps);
+  /** Asks the owner for exactly these steps as they read now; `why` when an earlier approval no longer fits. */
+  const askOwner = async (why?: string): Promise<ConfirmOutcome> => {
+    await chargeRateLimit(deps, principal);
+    await tracePhase("approval.audit_denied", () => auditConfirmationRequired(deps, principal, steps));
+    const link = await tracePhase("approval.request", () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
+      binding,
+      rows,
+      operationIds: steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
+    }, deps.ctx));
+    return {
+      kind: "respond",
+      result: agentErrorResult(
+        buildAgentToolError({
+          code: "confirmation_required",
+          status: 428,
+          message: `${why ? `${why} ` : ""}Nothing ran: a staff member must approve this in the Scalius dashboard. Send the owner confirmation.approvalUrl, then repeat the same call with approvalId; it waits up to 20 s and answers confirmation_required again while pending.`,
+        }),
+        { confirmation: { ...link, ...reason } },
+      ),
+    };
+  };
   if (approvalId) {
     try {
-      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding));
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, rows));
+      return { kind: "confirmed", by: "approval", token: approvalId };
     } catch (error) {
+      if (error instanceof AgentApprovalOutdatedError) return askOwner(error.message);
       if (!(error instanceof AgentApprovalPendingError)) throw error;
       return {
         kind: "respond",
@@ -859,13 +888,17 @@ async function resolveConfirmation(
         ),
       };
     }
-    return { kind: "confirmed", by: "approval", token: approvalId };
   }
   // The owner already approved exactly this change (the agent repeated it without the id): run it on that approval.
   const given = await tracePhase("approval.find_given", () => findApprovedAgentApproval(getDb(deps.env), deps.env, principal, binding));
   if (given) {
-    await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding));
-    return { kind: "confirmed", by: "approval", token: given };
+    try {
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding, rows));
+      return { kind: "confirmed", by: "approval", token: given };
+    } catch (error) {
+      if (!(error instanceof AgentApprovalOutdatedError)) throw error;
+      return askOwner(error.message);
+    }
   }
   const trustsClientDialog =
     approvalProofFor(principal.grantKind, steps) === "dashboard_or_client_dialog" &&
@@ -908,24 +941,7 @@ async function resolveConfirmation(
       }),
     };
   }
-  await chargeRateLimit(deps, principal);
-  await tracePhase("approval.audit_denied", () => auditConfirmationRequired(deps, principal, steps));
-  const link = await tracePhase("approval.request", () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
-    binding,
-    rows,
-    operationIds: steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
-  }, deps.ctx));
-  return {
-    kind: "respond",
-    result: agentErrorResult(
-      buildAgentToolError({
-        code: "confirmation_required",
-        status: 428,
-        message: "Nothing ran: a staff member must approve this in the Scalius dashboard. Send the owner confirmation.approvalUrl, then repeat the same call with approvalId; it waits up to 20 s and answers confirmation_required again while pending.",
-      }),
-      { confirmation: { ...link, ...reason } },
-    ),
-  };
+  return askOwner();
 }
 
 // ─── Dry run ─────────────────────────────────────────────────────────────────
@@ -1194,6 +1210,18 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       if (Object.keys(stored).length > 0) step.storedMoney = stored;
     }
   }
+  // A gated change that names records by a code, "all" or "the balance" is settled to what they are now: that is what the owner reads, and what runs.
+  for (const step of prepared) {
+    if (!stepGated(step) || containsStepReference(step.input) || filterSelectionOf(step.input) !== null) continue;
+    try {
+      const settled = await tracePhase("write.late_names", () => settleLateNames(getDb(deps.env), step.operation.operationId, step.input), { step: step.id, operationId: step.operation.operationId });
+      if (settled.input !== step.input) Object.assign(step, { asked: step.input, input: settled.input });
+      if (settled.rows) step.lateRows = settled.rows;
+      if (settled.covers) step.lateCovers = settled.covers;
+    } catch (error) {
+      return agentErrorResult(errorFromUnknown(error, step.operation.operationId));
+    }
+  }
   const gated = prepared.some(stepGated);
   // A grant's policy may waive an approval, never a security one.
   const waived = !gated || confirmPolicyWaives(await tracePhase("write.confirm_policy", () => readAgentConfirmPolicy(deps.env, principal)), prepared);
@@ -1215,11 +1243,14 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
       return agentErrorResult(errorFromUnknown(filterSelectionRefusal(filtered.operation.operationId, filterSelectionOf(filtered.input)!), filtered.operation.operationId));
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney }) => ({
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
     ...(storedMoney ? { storedMoney } : {}),
+    ...(asked ? { asked } : {}),
+    ...(lateRows ? { lateRows } : {}),
+    ...(lateCovers ? { lateCovers } : {}),
   }));
 
   if (args.dryRun) {

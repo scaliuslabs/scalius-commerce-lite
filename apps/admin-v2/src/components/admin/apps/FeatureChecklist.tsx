@@ -15,7 +15,8 @@ import { appFeaturesMessages } from "~/i18n/app-features";
 import { type AppDetail } from "~/lib/api-query-options/apps";
 import { enableAppFeature } from "~/lib/api-mutations/apps";
 import { queryKeys } from "~/lib/query-keys";
-import { serviceGroups } from "./app-services";
+import { providerConfigured } from "./app-settings-draft";
+import { featureProviders, serviceGroups } from "./app-services";
 import { useAppMutationResult } from "./AppDialogs";
 import { FeatureAccess, hasFeatureAccess } from "./AppFeatures";
 import { useCommand } from "~/lib/use-command";
@@ -30,6 +31,8 @@ export function FeatureChecklist({ app, canTurnOn }: { app: AppDetail; canTurnOn
   // The review agrees to a list only when one is there.
   const asks = chosen.some(hasFeatureAccess);
   const groups = serviceGroups({ features: app.features, providers: [] });
+  // A service is only called on once it can do its job.
+  const works = (feature: AppDetail["features"][number]) => featureProviders(app, feature).every((provider) => providerConfigured(app, provider));
   const turnOn = useCommand({
     mutationFn: async () => {
       let current = app;
@@ -76,7 +79,7 @@ export function FeatureChecklist({ app, canTurnOn }: { app: AppDetail; canTurnOn
                   label={(
                     <span className="flex flex-wrap items-center gap-x-2">
                       {feature.name}
-                      {feature.enabled ? <span className="font-normal text-muted-foreground">{t("alreadyOn")}</span> : feature.recommended ? <span className="font-normal text-muted-foreground">{t("recommendedNote")}</span> : null}
+                      {feature.enabled ? <span className="font-normal text-muted-foreground">{t(works(feature) ? "alreadyOn" : "waitsForKeys")}</span> : feature.recommended ? <span className="font-normal text-muted-foreground">{t("recommendedNote")}</span> : null}
                     </span>
                   )}
                   help={feature.description}

@@ -71,9 +71,10 @@ const updateSupportRequestStatusHandler: AdminRouteHandler<
     const actingStaffId = requestStaffId(c);
     let linkedReturnId: string | null = null;
     let targetStatus = body.status;
-    // Accepting a cancellation sends the buyer one "Order cancelled" message,
-    // not that plus a request update (R2-ORD-08).
-    let cancelledForRequest = false;
+    // The buyer gets one message about one decision (R2-ORD-08): "Order
+    // cancelled" for an accepted cancellation, and for an accepted return the
+    // approval of its items, which says to send them back.
+    let toldOtherwise = false;
     if (body.status === "approved") {
         const supportRequest = (await listOrderSupportRequests(db, orderId)).find(
             (request) => request.id === requestId,
@@ -87,9 +88,10 @@ const updateSupportRequestStatusHandler: AdminRouteHandler<
             // was paid, or it already shipped) the request stays open (ORD-08).
             await cancelOrderForRequest(c, orderId, actingStaffId);
             targetStatus = "completed";
-            cancelledForRequest = true;
+            toldOtherwise = true;
         }
         if (supportRequest.type === "return") {
+            toldOtherwise = true;
             linkedReturnId = supportRequest.returnId
                 ?? (await listOrderReturns(db, orderId)).find(
                     (candidate) => candidate.source === "support_request"
@@ -128,7 +130,7 @@ const updateSupportRequestStatusHandler: AdminRouteHandler<
             data: { type: result.request.type, status: result.newStatus },
         });
     }
-    if (result.statusChanged && !cancelledForRequest) {
+    if (result.statusChanged && !toldOtherwise) {
         await sendOrderSupportRequestNotification({
             db,
             send: notificationSender(c),

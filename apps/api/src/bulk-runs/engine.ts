@@ -23,7 +23,7 @@
 // lease and drain: the drain hands them to `advanceAppJob` with the Worker
 // runtime it was given. A drain without one (tests, scripts) leaves them
 // for a drain that has one; staff reads never show them.
-import { and, asc, desc, eq, gt, gte, isNull, lt, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lt, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { buildBatchGuard, isBatchGuardError, safeBatch, withCoarseCacheClock, type Database } from "@scalius/database/client";
 import { isDatabaseError } from "@scalius/database/errors";
@@ -364,6 +364,14 @@ function newPriceMinor(before: number, change: BulkSetPricesInput["change"], own
   }
 }
 
+/** What a price request does to each SKU it names, as the run would compute it now. A SKU that is gone is not in it. */
+export async function plannedPriceChanges(db: Database, input: BulkSetPricesInput): Promise<Array<{ id: string; beforeMinor: number; afterMinor: number }>> {
+  const { priceIncrementMinor } = await readStoreCurrency(db);
+  const named = new Map((input.variants ?? []).map((variant) => [variant.id, variant]));
+  const rows = await pricePage(db, input, null, named.size);
+  return rows.map((row) => ({ id: row.id, beforeMinor: row.priceMinor, afterMinor: newPriceMinor(row.priceMinor, input.change, named.get(row.id)?.amountMinor, priceIncrementMinor) }));
+}
+
 function planPrices(rows: readonly PriceRow[], input: BulkSetPricesInput, increment: number) {
   const named = new Map((input.variants ?? []).map((variant) => [variant.id, variant]));
   const items: PricePlanItem[] = [];
@@ -544,8 +552,8 @@ export function isStaffBulkRun(row: BulkRunRow): row is BulkRunRow & { kind: Bul
   return row.kind !== APP_JOB_RUN_KIND;
 }
 
-/** Staff bulk runs only, for the bulk-run reads. */
-const staffBulkRunCondition = (): SQL => ne(bulkRuns.kind, APP_JOB_RUN_KIND);
+/** Staff bulk runs only, for the bulk-run reads. The kind is inline, as the partial index `bulk_runs_staff_created_idx` spells it. */
+export const staffBulkRunCondition = (): SQL => sql`${bulkRuns.kind} <> ${sql.raw(`'${APP_JOB_RUN_KIND}'`)}`;
 
 export function presentBulkRun(row: BulkRunRow & { kind: BulkRunKind }, currency: string | null): BulkRunView {
   const results = readResults(row);
