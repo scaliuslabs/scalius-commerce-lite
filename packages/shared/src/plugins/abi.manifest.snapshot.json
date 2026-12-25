@@ -2104,6 +2104,10 @@
           "write_seo",
           "write_notification_templates"
          ]
+        },
+        "external": {
+         "default": false,
+         "type": "boolean"
         }
        },
        "required": [

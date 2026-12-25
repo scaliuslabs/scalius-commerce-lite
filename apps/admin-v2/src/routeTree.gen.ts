@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ConnectRouteImport } from './routes/connect'
+import { Route as DeviceRouteImport } from './routes/device'
 import { Route as InvoicesRouteImport } from './routes/invoices'
 import { Route as ScannerRouteImport } from './routes/scanner'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
@@ -153,6 +154,11 @@ const AuthRoute = AuthRouteImport.update({
 const ConnectRoute = ConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeviceRoute = DeviceRouteImport.update({
+  id: '/device',
+  path: '/device',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InvoicesRoute = InvoicesRouteImport.update({
@@ -815,6 +821,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
   '/connect': typeof ConnectRoute
+  '/device': typeof DeviceRoute
   '/invoices': typeof InvoicesRoute
   '/scanner': typeof ScannerRoute
   '/admin/settings': typeof AdminSettingsRouteRouteWithChildren
@@ -941,6 +948,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRouteWithChildren
   '/connect': typeof ConnectRoute
+  '/device': typeof DeviceRoute
   '/invoices': typeof InvoicesRoute
   '/scanner': typeof ScannerRoute
   '/admin/access-denied': typeof AdminAccessDeniedRoute
@@ -1067,6 +1075,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/auth': typeof AuthRouteWithChildren
   '/connect': typeof ConnectRoute
+  '/device': typeof DeviceRoute
   '/invoices': typeof InvoicesRoute
   '/scanner': typeof ScannerRoute
   '/admin/settings': typeof AdminSettingsRouteRouteWithChildren
@@ -1196,6 +1205,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/connect'
+    | '/device'
     | '/invoices'
     | '/scanner'
     | '/admin/settings'
@@ -1322,6 +1332,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/connect'
+    | '/device'
     | '/invoices'
     | '/scanner'
     | '/admin/access-denied'
@@ -1447,6 +1458,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/connect'
+    | '/device'
     | '/invoices'
     | '/scanner'
     | '/admin/settings'
@@ -1575,6 +1587,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   AuthRoute: typeof AuthRouteWithChildren
   ConnectRoute: typeof ConnectRoute
+  DeviceRoute: typeof DeviceRoute
   InvoicesRoute: typeof InvoicesRoute
   ScannerRoute: typeof ScannerRoute
   InvoiceOrderIdRoute: typeof InvoiceOrderIdRoute
@@ -1608,6 +1621,13 @@ declare module '@tanstack/react-router' {
       path: '/connect'
       fullPath: '/connect'
       preLoaderRoute: typeof ConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/device': {
+      id: '/device'
+      path: '/device'
+      fullPath: '/device'
+      preLoaderRoute: typeof DeviceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/invoices': {
@@ -2758,6 +2778,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   AuthRoute: AuthRouteWithChildren,
   ConnectRoute: ConnectRoute,
+  DeviceRoute: DeviceRoute,
   InvoicesRoute: InvoicesRoute,
   ScannerRoute: ScannerRoute,
   InvoiceOrderIdRoute: InvoiceOrderIdRoute,

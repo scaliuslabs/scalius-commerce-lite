@@ -35,6 +35,7 @@ import {
 } from "@scalius/core/auth";
 import { dueHoldReleases, dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { storeLimits } from "@scalius/shared/capacity";
+import { cleanupExpiredAppSignIns } from "@scalius/core/auth/app-sign-ins";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
 import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
@@ -676,7 +677,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   },
   {
     name: "scanner_token_claim_cleanup",
-    cost: { own: 3 },
+    cost: { own: 5 },
     async run({ db, timed, share }) {
       const scannerTokenClaimsCleanup = await timed("scanner_token_claim_cleanup", () =>
         cleanupExpiredScannerTokenClaims(db, {
@@ -690,6 +691,13 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             `deleted=${scannerTokenClaimsCleanup.deleted}, limit=${scannerTokenClaimsCleanup.limit}, ` +
             `hasMore=${scannerTokenClaimsCleanup.hasMore}`,
         );
+      }
+      // Codes nobody allowed and devices whose sign-in to an app is past its end: the other paired devices, in the same job.
+      const appSignInCleanup = await timed("app_sign_in_cleanup", () =>
+        cleanupExpiredAppSignIns(db, { limit: share.scaled(SCANNER_TOKEN_CLAIM_SWEEP_LIMIT) }),
+      );
+      if (appSignInCleanup.scanned > 0 || appSignInCleanup.hasMore) {
+        console.log(`[scheduled] App sign-in cleanup: deleted=${appSignInCleanup.deleted}, limit=${appSignInCleanup.limit}, hasMore=${appSignInCleanup.hasMore}`);
       }
     },
   },

@@ -93,7 +93,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | `checkout.purchaseOptions` | 10 | `{ key, title, description? }`. Needs a checkout function, a storefront extension or a payment provider. |
 | `checkout.lineInputs` | 10 | `{ key, label, labelSetting?, help?, helpSetting?, type, maxLength?, digits?, options?, accept?, maxBytes?, maxFiles?, products?, variants?, bulk?, decision?, surfaces? }`: per-line buyer inputs under `<app id>.<key>` (`surfaces`: where the store draws it, the buy form and/or the cart) (`file` takes [buyer uploads](commerce-hooks.md#buyer-uploads)), never required; `products` and `variants` name your own storefront-visible boolean product and variant fields that show it, a SKU's value over its product's ([Line inputs](commerce-hooks.md#line-inputs)). Needs a checkout function, a storefront extension or a payment provider. |
 | `providers` | 24 in all | Grouped by port. |
-| `routes.admin`, `routes.public`, `routes.webhooks` | 40, 20, 10 | `{ name, methods?, description? }`. |
+| `routes.admin`, `routes.public`, `routes.webhooks` | 40, 20, 10 | `{ name, methods?, description? }`. An admin route also takes `scope?` and `external?` ([Devices outside the dashboard](#devices-outside-the-dashboard)). |
 | `cron` | 10 | `{ name, schedule }`. |
 | `jobs` | 10 | `{ name, title }`. Declaring a job asks for no access. |
 | `objects` | 20 types | Typed records in your namespace. |
@@ -367,7 +367,7 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 
 | Surface | URL | Who may call | Default methods | Body limit |
 | --- | --- | --- | --- | --- |
-| `routes.admin` | `/api/v1/plugins/<id>/admin/<name>` | Signed-in staff: app access to read, app use to change | `["GET"]` | 1 MiB |
+| `routes.admin` | `/api/v1/plugins/<id>/admin/<name>` | Signed-in staff: app access to read, app use to change; with `external: true`, also a device a staff member signed in | `["GET"]` | 1 MiB |
 | `routes.public` | `/api/v1/plugins/<id>/public/<name>` | Anyone; 60 requests a minute per client and app | `["GET"]` | 256 KiB |
 | `routes.webhooks` | `/api/v1/plugins/<id>/webhooks/<name>` | Anyone; 60 requests a minute per client and route | `["POST"]` | 1 MiB |
 
@@ -377,6 +377,36 @@ Declare versioned updates of your own data in `manifest.migrations` and one hand
 - Responses are JSON. An app cannot set cookies, CSP, CORS, `content-type` or redirect headers. A public or webhook response is `no-store` unless it sets exactly `cache-control: public, max-age=N` with N at most 300.
 
 **Storefront proxy.** With `storefront.proxy`, `/apps/<id>/*` on the store's origin reaches your public routes. `request.customer` holds the signed-in customer's id and the roles your app gave them, never a session cookie, and only for a navigation or a script's fetch: an image, stylesheet, font or other subresource request (its `Sec-Fetch-Dest`) arrives with no customer, and one from a buyer's own page (account, receipt, checkout, …) never arrives. So a personalised `<img src="/apps/<your app>/…">` cannot show a signed-in buyer's own picture or count: fetch personal data from an island (`fetchApp`) instead. For a page navigation, answer `{ page: { title, description?, component, props, index? } }` (the store draws your `page` component from `props`, at most 64 KiB) or `{ redirect: "/a/store/path" }`. Proxy pages are `noindex` unless `index: true`.
+
+### Devices outside the dashboard
+
+Your app's phone app, card reader or till calls your admin routes as a staff member. Mark each route it needs `external: true`; every other route answers it 403. The merchant approves each such route by name, when they install the app and when an update opens another: until then it answers the dashboard only.
+
+1. The device asks for a code: `POST /api/v1/app-sign-in/start` with `{ "appId": "acme.pos", "deviceName": "Till 2" }`. The answer has `userCode`, `verificationUri`, `deviceCode`, `intervalSeconds` and `expiresInSeconds`.
+2. It shows (or prints) `userCode` and `verificationUri`. A staff member opens that page of their dashboard and types the code; within seconds, once your device asked again, they read your app's name and the device's, and allow it. Keep asking while the code shows. Do not put the code in the link: the page never reads one, so that a link someone is sent can sign nothing in. They need two-step verification, as for giving an agent access.
+3. Meanwhile it asks every `intervalSeconds`: `POST /api/v1/app-sign-in/token` with `{ "deviceCode": "…" }`. 202 means nobody typed it or decided yet. 200 has `token`: store it where the device keeps its secrets. A lost answer is asked again, within ten minutes, and gets the same token. 410 (`sign_in_over`) means the code was refused or its ten minutes are over: start again.
+4. It calls your route with `Authorization: Bearer <token>`: `/api/v1/plugins/acme.pos/admin/<name>`. `request.staffId` is the person, and every call acts within their permissions, as from the dashboard.
+
+```ts fragment
+const ask = (path: string, body: object) => fetch(`${store}/api/v1/app-sign-in/${path}`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+const { userCode, verificationUri, deviceCode, intervalSeconds } = await (await ask("start", { appId: "acme.pos", deviceName: "Till 2" })).json();
+show(userCode, verificationUri);
+let answer = await ask("token", { deviceCode });
+while (answer.status === 202) {
+  await wait(intervalSeconds * 1000);
+  answer = await ask("token", { deviceCode });
+}
+if (answer.status === 200) save((await answer.json()).token);
+```
+
+- The token opens this app's `external` routes and nothing else: no store operation, no other app, no MCP. It works from a device or a server, not from a web page on another site.
+- It ends after 90 days without use, after a year in any case, when the person or whoever manages apps signs the device out, when the person changes their password, signs out everywhere, is suspended or removed, and with the app. Your routes then answer 401: ask for a new code. 403 means the person may not do this.
+- `POST /api/v1/app-sign-in/end` with the token signs the device out: call it from your app's own "Sign out".
+- Codes are limited to 10 a minute per address and 60 per store, and calls with a token to 600 a minute per address; past it the answer is 429 with `Retry-After`.
 
 ## Admin UI
 

@@ -82,6 +82,7 @@
     "./modules/warranty/browser": "./src/modules/warranty/browser.ts",
     "./auth": "./src/auth/index.ts",
     "./auth/admin-setup": "./src/auth/admin-setup.ts",
+    "./auth/app-sign-ins": "./src/auth/app-sign-ins.ts",
     "./auth/reset-token-markers": "./src/auth/reset-token-markers.ts",
     "./auth/scanner-token-claims": "./src/auth/scanner-token-claims.ts",
     "./auth/staff-attempts": "./src/auth/staff-attempts.ts",

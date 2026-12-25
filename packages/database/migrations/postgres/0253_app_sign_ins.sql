@@ -1,0 +1,31 @@
+-- See ../0253_app_sign_ins.sql.
+CREATE TABLE "app_sign_ins" (
+	"id" text PRIMARY KEY NOT NULL,
+	"user_id" text NOT NULL,
+	"user_code_hash" text NOT NULL,
+	"plugin_id" text,
+	"device_name" text,
+	"device_code_hash" text,
+	"token_hash" text,
+	"expires_at" bigint NOT NULL,
+	"allowed_at" bigint,
+	"refused_at" bigint,
+	"last_used_at" bigint,
+	"created_at" bigint DEFAULT (cast(strftime('%s','now') as bigint)) NOT NULL,
+	FOREIGN KEY ("user_id") REFERENCES "user"("id") ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY ("plugin_id") REFERENCES "plugin_installations"("plugin_id") ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "app_sign_ins_device_name_length" CHECK(length("app_sign_ins"."device_name") BETWEEN 1 AND 80),
+	CONSTRAINT "app_sign_ins_state" CHECK(("app_sign_ins"."plugin_id" IS NULL) = ("app_sign_ins"."device_code_hash" IS NULL) AND ("app_sign_ins"."plugin_id" IS NULL) = ("app_sign_ins"."device_name" IS NULL) AND ("app_sign_ins"."allowed_at" IS NULL OR ("app_sign_ins"."plugin_id" IS NOT NULL AND "app_sign_ins"."refused_at" IS NULL)) AND ("app_sign_ins"."token_hash" IS NULL OR "app_sign_ins"."allowed_at" IS NOT NULL))
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX "app_sign_ins_user_code_uq" ON "app_sign_ins" ("user_code_hash");
+--> statement-breakpoint
+CREATE UNIQUE INDEX "app_sign_ins_token_uq" ON "app_sign_ins" ("token_hash");
+--> statement-breakpoint
+CREATE INDEX "app_sign_ins_user_idx" ON "app_sign_ins" ("user_id");
+--> statement-breakpoint
+CREATE INDEX "app_sign_ins_plugin_idx" ON "app_sign_ins" ("plugin_id");
+--> statement-breakpoint
+CREATE INDEX "app_sign_ins_expires_idx" ON "app_sign_ins" ("expires_at");
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (253, '0253_app_sign_ins', '70727ac9a6fadbc1a366d892a3682701adf659b85ff3630894294e9acce80e3e');
