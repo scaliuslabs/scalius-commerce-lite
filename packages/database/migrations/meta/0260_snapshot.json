@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "50f2453e-6bcc-4fbb-9d5a-9fcd0905c8fb",
-  "prevId": "55efd375-cf84-46cd-abf3-e8045c7909b3",
+  "id": "55e04a0f-b55e-4594-995f-cf577a8e5466",
+  "prevId": "50f2453e-6bcc-4fbb-9d5a-9fcd0905c8fb",
   "tables": {
     "account": {
       "name": "account",
@@ -11702,6 +11702,14 @@
           "autoincrement": false,
           "default": false
         },
+        "owes_rest": {
+          "name": "owes_rest",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -11735,6 +11743,14 @@
           ],
           "isUnique": false,
           "where": "\"order_refunds\".\"status\" IN ('failed', 'partial')"
+        },
+        "order_refunds_owes_rest_idx": {
+          "name": "order_refunds_owes_rest_idx",
+          "columns": [
+            "order_id"
+          ],
+          "isUnique": false,
+          "where": "\"order_refunds\".\"owes_rest\" = 1"
         }
       },
       "foreignKeys": {
