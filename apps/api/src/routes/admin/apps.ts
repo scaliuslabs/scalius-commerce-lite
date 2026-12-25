@@ -110,6 +110,7 @@ import { providerConnections } from "../../plugins/provider-connection";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { storeLimits } from "@scalius/shared/capacity";
+import { resolveMediaUrl } from "@scalius/shared/media-url";
 import { storefrontAppThemeProblems } from "@scalius/shared/storefront-theme/app-templates";
 import { STOREFRONT_PAGE_TEMPLATES } from "@scalius/shared/storefront-theme/pages";
 import { STOREFRONT_THEME_APP_PARTS_MAX, storefrontThemeAppParts, storefrontThemeAppReferences } from "@scalius/shared/storefront-theme/app-references";
@@ -1028,6 +1029,7 @@ const appAdminSurfacesSchema = z.object({
   routes: z.array(surfaceRouteSchema),
   /** Its providers: dashboard search opens each one's setup where its capability lives. */
   providers: z.array(appProviderEntrySchema),
+  imageHosts: z.array(z.string()).openapi({ description: "Hosts whose images the app's pages may draw: its approved outside hosts and the store's media." }),
   translations: appTranslationsSchema.optional(),
 }).openapi("AppAdminSurfaces");
 
@@ -1050,6 +1052,8 @@ const surfacesRoute = createRoute({
 
 app.openapi(surfacesRoute, async (c) => {
   const installations = await listPluginInstallations(c.get("db"));
+  const media = resolveMediaUrl("image", c.env.CDN_DOMAIN_URL);
+  const mediaHosts = URL.canParse(media) ? [new URL(media).host] : [];
   const apps = installations
     .filter((installation) => installation.status === "active" && installation.grant !== null)
     .map((installation) => {
@@ -1078,6 +1082,7 @@ app.openapi(surfacesRoute, async (c) => {
         })),
         routes: routes.admin.map((route) => ({ name: route.name, methods: [...route.methods] })),
         providers: installation.manifest.providers.map((provider) => providerEntry(installation, provider)),
+        imageHosts: [...installation.manifest.allowedHosts, ...mediaHosts],
         translations: translations ?? null,
       };
     })

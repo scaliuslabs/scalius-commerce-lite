@@ -86,7 +86,7 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 | --- | --- | --- |
 | `id`, `name`, `version`, `apiVersion`, `description`, `author` | | Identity. `version` is semver. `apiVersion` is `PLUGIN_API_VERSION`. |
 | `scopes` | | Access scopes (see [Access](#access-and-consent)). |
-| `allowedHosts` | 20 | Hosts `ctx.http` may reach: exact, or `*.example.com`. `host:port` names one non-default port. No IP literals, no localhost. Empty means no network. |
+| `allowedHosts` | 20 | Hosts `ctx.http` may reach and an admin page may load an image from: exact, or `*.example.com`. `host:port` names one non-default port. No IP literals, no localhost. Empty means no network. |
 | `events` | 40 | Topics, `<resource>.*` or `*`. |
 | `functions` | one per point | `{ point, priority (0 to 1000, default 100), onError, reads }`. |
 | `checkout.attributes` | 10 | Typed buyer inputs (`text`, `multiline`, `number`, `boolean`, `date`, `choice`, `file`). All of an order's attributes together are at most 8 KiB. A `file` takes `accept?`, `maxBytes?`, `maxFiles?` ([buyer uploads](commerce-hooks.md#buyer-uploads)). |
@@ -375,6 +375,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - **The dashboard's language.** `adminLocale(request)` is `en` or `bn`; write your words for both, and numbers in your text with `adminNumber(value, locale)` ("1,250", "১,২৫০"), never `Intl` directly. Money and date cells of a `ui.table` are formatted by the dashboard.
 - **List columns** add a column (and optional filter) to the orders, products or customers list from an object record or your custom field.
 - Answer pages, cards and widgets with `ui.page(...)` or `ui.view(...)`, and buttons and forms with `ui.result(...)`. The builder covers layout (`stack`, `columns`, `section`, `card`, `divider`), text (`heading`, `text`, `badge`, `banner`, `richText`; `ui.text([{ text: "Synced. " }, { text: "Open the log", to: ui.to.page("log") }])` draws a link inside a sentence, underlined), data (`keyValue`, `stat`, `table`, `chart`, `progress`, `empty`, `image`, `link`), and forms (`form`, `textField`, `textarea`, `numberField`, `moneyField`, `select`, `multiSelect`, `checkbox`, `dateField`, `colorField`, `resourcePicker`, `fileField`, `button`). `adminContext(request)` reads the request, including the dashboard language.
+- An `image` on an admin page loads only from your approved `allowedHosts` and the store's own media (a product's image address as `products.get` answers it). One from any other host shows its `alt` text: an address your app writes could otherwise carry a buyer's details to a host the merchant never approved.
 - **Links** (`ui.to.resource(resource, id)`) open every resource a card or action attaches to: `product`, `variant` (its product's page), `order`, `customer`, `category`, `collection`, `brand`, `page` and `return` (its order's page). `ui.to.page(id)` opens one of your pages; `ui.to.external(url)` an https site in a new tab.
 
 ### Charts, rich text and tables

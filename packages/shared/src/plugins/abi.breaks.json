@@ -4618,5 +4618,12 @@
   "change": "sdk.packages/shared/src/plugins/jobs.d.ts#InterfaceDeclaration:PluginJobStepInput: an existing signature changed or gained a required member.",
   "reason": "Pre-release (timed jobs, Dec 25, 2026): a step is told the time it was set for in `dueAt` (null for a step that ran at once), so a late run can be told from one on time. An app reads it; only a test that builds a step input by hand adds it.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "c58a0c130a270414",
+  "change": "behaviour: an image on an app's admin page loads only from the app's approved allowedHosts or the store's media; one from any other host shows its alt text.",
+  "reason": "Pre-release (outside images, Dec 25, 2026): the dashboard loaded an image from any https address the app wrote, so a page could carry a buyer's details in that address to a host nobody approved as soon as staff opened it. The consent screen lists every host the app reaches; an image host is now one of them. Add the host you draw from to `allowedHosts`, or draw the store's own media.",
+  "type": "break"
  }
 ]
