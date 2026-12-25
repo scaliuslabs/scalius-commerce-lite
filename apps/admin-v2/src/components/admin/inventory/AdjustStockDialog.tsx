@@ -225,7 +225,7 @@ export function AdjustStockDialog({
         setMoved({ locationId, onHand: refusal.onHand });
         setServerErrors({ quantity: t("countChanged", { count: refusal.onHand }) });
         fieldRefs.quantity.current?.focus();
-        onSaved();
+        void Promise.resolve(onSaved()).catch(() => undefined);
         return;
       }
       // Never show server text: name the field the merchant can fix, else say nothing changed.

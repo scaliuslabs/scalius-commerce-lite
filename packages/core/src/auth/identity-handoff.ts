@@ -38,6 +38,7 @@ import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT, type JWTPayload } 
 import * as z from "zod";
 
 import { safeBatch, type Database } from "@scalius/database/client";
+import { accessMoved } from "./rbac/access-step";
 import {
   account,
   adminIdentityHandoffEvents,
@@ -418,6 +419,7 @@ export async function performIdentityHandoff(
         throw new IdentityHandoffError("FORBIDDEN", "HANDOFF_USER_SUSPENDED", "This administrator is suspended.");
       }
       const statements: SqliteBatchItem[] = [
+        accessMoved(db),
         db
           .update(user)
           .set({
@@ -451,6 +453,7 @@ export async function performIdentityHandoff(
 
     const userId = crypto.randomUUID();
     const statements: SqliteBatchItem[] = [
+      accessMoved(db),
       db.insert(user).values({
         id: userId,
         name: claims.name ?? claims.email,
@@ -541,15 +544,18 @@ export async function performIdentityRevocation(
       if (target.isSuperAdmin) {
         suspensionRefused = "store_owner";
       } else {
-        await db
-          .update(user)
-          .set({
-            banned: true,
-            banReason: "Suspended by the identity provider",
-            banExpires: null,
-            updatedAt: now,
-          })
-          .where(and(eq(user.id, target.id), eq(user.isSuperAdmin, false)));
+        await safeBatch(db, [
+          accessMoved(db),
+          db
+            .update(user)
+            .set({
+              banned: true,
+              banReason: "Suspended by the identity provider",
+              banExpires: null,
+              updatedAt: now,
+            })
+            .where(and(eq(user.id, target.id), eq(user.isSuperAdmin, false))),
+        ]);
         suspended = true;
       }
     }

@@ -105,6 +105,7 @@ export const queryKeys = {
     returns: (orderId: string) => ["orders", "returns", orderId] as const,
     cod: (orderId: string) => ["orders", "cod", orderId] as const,
     shipments: (orderId: string) => ["orders", "shipments", orderId] as const,
+    locationCover: (orderId: string) => ["orders", "location-cover", orderId] as const,
   },
 
   // ── Addresses ────────────────────────────────────────────────────

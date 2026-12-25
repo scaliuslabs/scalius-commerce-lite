@@ -1,18 +1,31 @@
 /** Library choices are read-only render inputs, never URLs to fetch or draft writes. */
 import { presenceOfPath, stripPresencePath } from "@scalius/shared/markets";
 import { parsePluginSurfaceKey } from "@scalius/shared/plugins/storefront";
-import { STOREFRONT_SECTION_RENDERERS, storefrontSectionDefault, type StorefrontPreviewScope, type StorefrontSection, type StorefrontSectionType } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_SECTION_RENDERERS, storefrontSectionSample, type StorefrontPreviewScope, type StorefrontSection, type StorefrontSectionType } from "@scalius/shared/storefront-theme";
 import { isPrivateStorefrontPathname } from "./cache-policy";
 import { normalizeThemePreviewRoutePath } from "./theme-preview-route";
 
+/** The store's own records the editor's sample names; the same ones "Add" puts in the draft. */
+const SAMPLE_LISTS = ["images", "categories", "collections"] as const;
+const SAMPLE_IDS = /^[A-Za-z0-9_-]{1,64}(,[A-Za-z0-9_-]{1,64}){0,11}$/;
+
 export function readLibrarySelection(url: URL): { section: StorefrontSection; scope: StorefrontPreviewScope; path: string; presence: string | null; nonce: string } | null {
-  if ([...url.searchParams.keys()].some((key) => !["section", "page", "v"].includes(key))
+  if ([...url.searchParams.keys()].some((key) => !["section", "page", "v", "lang", ...SAMPLE_LISTS].includes(key))
     || [...new Set(url.searchParams.keys())].some((key) => url.searchParams.getAll(key).length !== 1)) return null;
   const key = url.searchParams.get("section") ?? "";
   const raw = url.searchParams.get("page") ?? "";
   const nonce = url.searchParams.get("v") ?? "";
   if (!/^[a-zA-Z0-9-]{1,64}$/.test(nonce) || !raw || raw.includes("?")
     || normalizeThemePreviewRoutePath(raw) !== raw) return null;
+  const language = url.searchParams.get("lang") ?? "en";
+  if (!/^[A-Za-z-]{2,16}$/.test(language)) return null;
+  const records = { language, images: [] as string[], categories: [] as string[], collections: [] as string[] };
+  for (const list of SAMPLE_LISTS) {
+    const ids = url.searchParams.get(list);
+    if (ids === null) continue;
+    if (!SAMPLE_IDS.test(ids)) return null;
+    records[list] = ids.split(",");
+  }
   const presence = presenceOfPath(raw);
   const path = presence ? stripPresencePath(raw, presence) : raw;
   // The page's own editable part, by its exact shape: a page with none (a
@@ -29,7 +42,7 @@ export function readLibrarySelection(url: URL): { section: StorefrontSection; sc
   else if (first && !second && /^[A-Za-z0-9_-]+$/.test(first) && !["search", "products", "categories", "collections", "blog", "compare"].includes(first)) scope = { kind: "template", template: "page", main: 0 };
   else return null;
   const section: StorefrontSection | null = key !== "app" && (STOREFRONT_SECTION_RENDERERS as readonly string[]).includes(key)
-    ? storefrontSectionDefault(key as StorefrontSectionType, "library-section")
+    ? storefrontSectionSample(key as StorefrontSectionType, "library-section", { language, images: records.images, categoryIds: records.categories, collectionIds: records.collections })
     : parsePluginSurfaceKey(key)
       // The preview API resolves these through resolvePluginSettingValues,
       // exactly the defaults the dashboard inserts, including media/lists.
