@@ -5,15 +5,15 @@
  * (`locale_code`, the language form), else the one the buyer reads now
  * (`return_to`'s own), else their browser's, else the market's first
  * (`presenceInLanguage`): a buyer who changes country never lands in a
- * language because of the country. It saves the country and the presence in the `localization` cookie
+ * language because of the country. It saves the country, the presence and a stamp of this press in the `localization` cookie
  * and answers 303 to the same page under that presence. The gateway then keeps later navigations there
  * (lib/market-presence.ts). Never cached; never a geo decision.
  */
 import type { APIRoute } from "astro";
+import { formatMarketSelection, readMarketSelectionCookie } from "@scalius/shared/market-selection";
 import {
   acceptedLanguages,
   backupMarket,
-  formatMarketSelection,
   marketOfCountry,
   normalizeMarketCountry,
   presenceInLanguage,
@@ -22,7 +22,7 @@ import {
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { getLayoutData } from "@/lib/api/storefront";
 import { marketSelectionCookieHeader } from "@/lib/market-presence";
-import { returnPathLanguage, safeReturnPath } from "@/lib/market-selector";
+import { returnPathLanguage, returnPathPresence, safeReturnPath } from "@/lib/market-selector";
 import { readBoundedForm } from "@/lib/bounded-body";
 
 export const prerender = false;
@@ -57,8 +57,13 @@ export const POST: APIRoute = async ({ request, url }) => {
     ])
     : null;
   if (!presence) return seeOther(returnTo);
+  // A language of the market the buyer is in is no choice of a country: the country he picked, and that press, stand.
+  const onlyLanguage = typeof locale === "string" && market!.presences.some((own) => own.value === returnPathPresence(form.get("return_to")));
+  const before = onlyLanguage ? readMarketSelectionCookie(request.headers.get("Cookie")) : null;
+  const picked = !onlyLanguage ? { country, stamp: Date.now().toString(36) }
+    : before && market!.countries.includes(before.country) ? before : { country };
   const cookie = marketSelectionCookieHeader(
-    formatMarketSelection({ country, presence: presence.value }),
+    formatMarketSelection({ ...picked, presence: presence.value }),
     url.protocol === "https:",
   );
   return seeOther(presencePath(presence.value, returnTo), cookie);

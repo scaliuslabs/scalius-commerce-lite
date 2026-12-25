@@ -51,10 +51,10 @@ import {
   checkoutTransferPath,
   readCheckoutDeliveryMode,
 } from "../checkout/delivery-mode";
-import {
-  enhanceLocationSelects,
-  fetchLocationOptions,
-} from "../checkout/location-select";
+import * as accountAddress from "../checkout/account-address";
+import * as addressAutocomplete from "../checkout/address-autocomplete";
+import * as locationSelect from "../checkout/location-select";
+import * as whatsappCountry from "../checkout/whatsapp-country";
 import {
   checkoutPhoneResult,
   initCheckoutPhoneField,
@@ -81,7 +81,8 @@ import { rememberSubmittedCart } from "../checkout/submitted-cart";
 import { readStoredGiftCards } from "../checkout/gift-card-storage";
 import { codPaymentStep } from "../checkout/payment-step";
 import { findNamedCheckoutControl } from "../checkout/form-controls";
-import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryOf } from "../checkout/shipping-country";
+import { LOCATION_COUNTRY } from "../checkout/shipping-country";
+import { ADDRESS_FIELDS, checkoutAddressForm } from "../checkout/address-form";
 import { ADDRESS_RULES_EVENT, enhanceShippingCountry, missingAddressRules } from "../checkout/country-address";
 import {
   checkoutInformationFields,
@@ -126,13 +127,11 @@ const realImports: Record<string, unknown> = {
   discardCheckoutFormDraftOfOtherOwner,
   enhanceCheckoutFields,
   enhanceBillingAddress,
-  enhanceLocationSelects,
   ADDRESS_RULES_EVENT,
   enhanceShippingCountry,
   missingAddressRules,
   enhanceShippingMethods,
   fetchDeliveryRates,
-  fetchLocationOptions,
   findNamedCheckoutControl,
   checkoutText,
   buyerUiDrawn,
@@ -164,17 +163,28 @@ const realImports: Record<string, unknown> = {
   resumeCartPageFromHistory,
   setFieldError,
   typedWhatsapp,
-  FOREIGN_ADDRESS_FIELDS,
-  FOREIGN_FIELD_RULE,
+  ADDRESS_FIELDS,
+  checkoutAddressForm,
   LOCATION_COUNTRY,
-  savedAddressCountry,
   countryName,
-  shippingCountryOf,
   syncCheckoutTransferSession,
   updateCheckoutButtonState,
   updateTotals,
   writeCheckoutFormDraft,
   writeCheckoutTransferSession,
+};
+
+/** The parts the page script loads later, by the path it names: here already, and a test's overrides are in them too. */
+const laterParts: Record<string, Record<string, unknown>> = {
+  "@/lib/checkout/account-address": accountAddress,
+  "@/lib/checkout/address-autocomplete": addressAutocomplete,
+  "@/lib/checkout/location-select": locationSelect,
+  "@/lib/checkout/whatsapp-country": whatsappCountry,
+};
+const loadLater = (overrides: Record<string, unknown>) => async (path: string) => {
+  const part = laterParts[path];
+  if (!part) throw new Error(`cart-page-harness: pages/cart.astro loads ${path} later; add it to laterParts.`);
+  return Object.fromEntries(Object.entries(part).map(([name, value]) => [name, name in overrides ? overrides[name] : value]));
 };
 
 const pageSource = readFileSync(storefrontSourcePath("pages", "cart.astro"), "utf8");
@@ -205,7 +215,7 @@ function cartPageScript(stopBefore?: string): string {
     .filter((statement) => !ts.isImportDeclaration(statement))
     .map((statement) => statement.getFullText(parsed))
     .join("\n");
-  return ts.transpileModule(code, {
+  return ts.transpileModule(code.replace(/\bimport\(/g, "loadLater("), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText;
 }
@@ -239,5 +249,5 @@ export function runCartPageScript(
   const body = options.returning
     ? `${cartPageScript(options.stopBefore)}\nreturn ${options.returning};`
     : cartPageScript(options.stopBefore);
-  return new Function(...Object.keys(dependencies), body)(...Object.values(dependencies));
+  return new Function("loadLater", ...Object.keys(dependencies), body)(loadLater(overrides), ...Object.values(dependencies));
 }

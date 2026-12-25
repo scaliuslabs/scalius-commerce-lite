@@ -1,11 +1,9 @@
 // What the checkout phone field (./phone-field.ts) does only where the page's
-// market sells to several countries, and only such a page loads: none of them
-// is the buyer's by itself, so the visitor's own begins, digits that are a
-// number in both the shown and the address's country are the address's, and an
-// order without an address has no country until one is known or picked.
-import { compactPhone } from "@scalius/shared/phone-input";
+// market sells to several countries, and only such a page loads: until the
+// buyer, his draft or his account decides one, none of them is his by itself.
+// So the visitor's own begins, and an order without an address has no country
+// until one is known or picked.
 import { phoneCountryChoices, visitorCountry } from "@/lib/phone-countries";
-import type { CheckoutPhoneResult } from "./phone-field";
 
 export interface SeveralCountriesField {
   root: HTMLElement;
@@ -13,66 +11,38 @@ export interface SeveralCountriesField {
   signal: AbortSignal | undefined;
   /** The country the server put first. */
   first: string;
-  /** The country shown; "" while none is known. */
-  country(): string;
-  chosen(): "phone" | "address" | null;
-  show(country: string): void;
-  /** Moves to an address's country as the field's own rules allow. */
-  follow(country: string): void;
-  readIn(country: string): CheckoutPhoneResult;
-  /** Loads the international rules; null when they did not come. */
-  loadRules(): Promise<unknown>;
+  /** Whether somebody chose the address's country. */
+  decided(): boolean;
+  /** The country the address form shows. */
+  address(): string | undefined;
+  /** The country a new number is read in may have changed. */
+  follow(): void;
 }
 
 export type SeveralCountries = ReturnType<typeof severalCountries>;
 
 export function severalCountries(field: SeveralCountriesField) {
   const { root, input, signal } = field;
-  // Nothing yet says which one: only an address's country may stand in.
-  let guessed = true;
   const page = root.closest<HTMLElement>("[data-delivery-need]");
-  /** The address's country; pickup and services have no address whose country a number could be of. */
-  const addressCountry = () => page?.dataset.deliveryNeed === "none" || page?.dataset.deliveryMode === "pickup" ? undefined
-    : document.querySelector<HTMLSelectElement>("select[data-shipping-country]")?.value;
+  /** Pickup and services have no address whose country a number could be of. */
+  const ships = () => page?.dataset.deliveryNeed !== "none" && page?.dataset.deliveryMode !== "pickup";
+  let visitor: string | null = null;
 
+  void visitorCountry().then((own) => {
+    if (!own || signal?.aborted || input.value.trim() || !phoneCountryChoices().some((choice) => choice.country === own)) return;
+    visitor = own;
+    field.follow();
+  });
   // Decided as the order changes, never when the field is used: a browser fills a phone without focusing it.
-  const settleGuess = () => {
-    if (!guessed || field.chosen() === "phone") return;
-    const address = addressCountry();
-    if (address === undefined) {
-      if (field.country()) field.show("");
-    } else if (!field.country()) field.follow(address);
-  };
+  if (page) {
+    const order = new MutationObserver(() => field.follow());
+    order.observe(page, { attributes: true, attributeFilter: ["data-delivery-need", "data-delivery-mode"] });
+    signal?.addEventListener("abort", () => order.disconnect());
+  }
 
   return {
-    begin() {
-      if (field.chosen() !== "phone") field.show(field.first);
-      settleGuess();
-      // A browser may restore the country select before the page's script runs.
-      const address = addressCountry();
-      if (address !== undefined) field.follow(address);
-      void visitorCountry().then((own) => {
-        if (!own || field.chosen() || signal?.aborted || !phoneCountryChoices().some((choice) => choice.country === own)) return;
-        if (input.value.trim()) return;
-        guessed = false;
-        field.follow(own);
-      });
-      if (!page) return;
-      const order = new MutationObserver(settleGuess);
-      order.observe(page, { attributes: true, attributeFilter: ["data-delivery-need", "data-delivery-mode"] });
-      signal?.addEventListener("abort", () => order.disconnect());
-    },
-    /** Whether the digits typed, a number in the country shown, are one in `next` too: then they are that one's. */
-    isNumberIn(next: string, typed: CheckoutPhoneResult): boolean {
-      if (compactPhone(input.value).startsWith("+")) return false;
-      const there = field.readIn(next);
-      if (typed.pending || there.pending) {
-        void field.loadRules().then((ready) => {
-          if (ready && !signal?.aborted) field.follow(next);
-        });
-        return false;
-      }
-      return there.ok;
-    },
+    /** The country a new number is read in: the one decided, else the visitor's own, else the page's; "" without an address. */
+    begins: (): string => field.decided() && field.address() ? field.address()!
+      : visitor ?? (ships() ? field.address() ?? field.first : ""),
   };
 }

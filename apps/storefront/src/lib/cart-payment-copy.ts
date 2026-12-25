@@ -13,6 +13,8 @@ import { pageLanguage } from "./store-time-zone";
 export interface CartPaymentCopy {
   /** Cash on delivery is the store's only way to pay and does not serve the delivery country. */
   codCountry: (country: string) => string;
+  /** The buyer chose another country: the lines have its prices now. */
+  pricesForCountry: (country: string) => string;
   /** No payment method can take the order, for another reason. */
   noPaymentMethods: string;
   /** The order's currency (its delivery country's market) is one no method charges. */
@@ -28,6 +30,7 @@ export interface CartPaymentCopy {
 
 const EN: CartPaymentCopy = {
   codCountry: (country) => `Cash on delivery isn't available for ${country}. Choose another delivery address.`,
+  pricesForCountry: (country) => `These are the prices for ${country}.`,
   noPaymentMethods: "No payment method can take this order. Change the items or the delivery address.",
   noMethodForCurrency: (currency) => `This store takes no payment in ${currency}. Choose a delivery address in another country, or contact the store.`,
   tooSmallToPay: (least) => `The smallest payment this store can take is ${least}. Add more to your order.`,
@@ -38,6 +41,7 @@ const EN: CartPaymentCopy = {
 
 const BN: CartPaymentCopy = {
   codCountry: (country) => `${country}-এ ক্যাশ অন ডেলিভারি নেই। অন্য ডেলিভারি ঠিকানা বেছে নিন।`,
+  pricesForCountry: (country) => `এগুলো ${country}-এর জন্য দাম।`,
   noPaymentMethods: "কোনো পেমেন্ট পদ্ধতিতে এই অর্ডারটি নেওয়া যাচ্ছে না। পণ্য বা ডেলিভারি ঠিকানা বদলান।",
   noMethodForCurrency: (currency) => `এই স্টোর ${currency}-এ পেমেন্ট নেয় না। অন্য দেশের ডেলিভারি ঠিকানা বেছে নিন, অথবা স্টোরের সাথে যোগাযোগ করুন।`,
   tooSmallToPay: (least) => `এই স্টোর কমপক্ষে ${least} পেমেন্ট নিতে পারে। অর্ডারে আরও পণ্য যোগ করুন।`,

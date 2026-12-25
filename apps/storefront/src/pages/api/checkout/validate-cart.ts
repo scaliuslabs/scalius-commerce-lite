@@ -7,7 +7,7 @@ import {
   type CartValidationRequestItem,
 } from "@/lib/api/orders";
 import { parseCheckoutAttributes, parseRequestProperties, parseRequestPurchaseOptions } from "@/lib/checkout/tax-quote-contract";
-import { isMarketSubfolder } from "@scalius/shared/markets";
+import { cartCheckOptions } from "@/lib/cart/check-options";
 import { CART_REQUEST_MAX_BYTES, payloadTooLargeResponse, readBoundedJson } from "@/lib/bounded-body";
 import { withRateLimitWait } from "@/lib/rate-limited";
 import { CART_LINE_INPUT_LIMITS } from "@scalius/shared/line-identity";
@@ -48,56 +48,6 @@ function normalizeItem(value: unknown): CartValidationRequestItem | null {
     ...(properties ? { properties } : {}),
     ...(purchaseOptions ? { purchaseOptions } : {}),
   };
-}
-
-function optionalString(payload: Record<string, unknown>, key: string): string | null {
-  const value = payload[key];
-  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
-}
-
-/**
- * A delivery rate is checked with its address; a pickup rate on its own
- * (it needs no address). Without a rate only the items are checked.
- */
-function normalizeOptions(payload: unknown): CartValidationOptions {
-  if (!isRecord(payload)) return {};
-  const city = optionalString(payload, "city");
-  const zone = optionalString(payload, "zone");
-  const shippingMethodId = optionalString(payload, "shippingMethodId");
-  const token = optionalString(payload, "shippingRateToken");
-  const rateQuote = {
-    ...(token && token.length <= 2048 ? { shippingRateToken: token } : {}),
-    ...(typeof payload.cod === "boolean" ? { cod: payload.cod } : {}),
-  };
-  // The page's presence (`en-in`): its market prices the cart before an address.
-  const presenceValue = optionalString(payload, "presence");
-  const presence = isMarketSubfolder(presenceValue) ? { presence: presenceValue } : {};
-  // A cart that ships nothing is priced in its billing country's market.
-  const billingCountry = optionalString(payload, "billingCountryCode")?.toUpperCase() ?? "";
-  if (/^[A-Z]{2}$/.test(billingCountry)) return { billingCountryCode: billingCountry, ...presence };
-  // Another country's delivery: its rate is checked against its region and postal code, never a Bangladesh City/Thana.
-  const country = optionalString(payload, "shippingCountryCode")?.toUpperCase() ?? null;
-  if (country && country !== "BD" && /^[A-Z]{2}$/.test(country)) {
-    return {
-      shippingCountryCode: country,
-      shippingAdminArea: optionalString(payload, "shippingAdminArea"),
-      shippingPostalCode: optionalString(payload, "shippingPostalCode"),
-      shippingMethodId,
-      ...rateQuote,
-      ...presence,
-    };
-  }
-  if (city && zone) {
-    return {
-      city,
-      zone,
-      area: optionalString(payload, "area"),
-      shippingMethodId,
-      ...rateQuote,
-      ...presence,
-    };
-  }
-  return shippingMethodId ? { shippingMethodId, ...rateQuote, ...presence } : presence;
 }
 
 /**
@@ -176,7 +126,7 @@ export const POST: APIRoute = async ({ request }) => {
     }
     // The signed-in buyer's session goes with the check: segment discounts and per-customer limits price as checkout will.
     const result = await validateCartItems(items, {
-      ...normalizeOptions(payload),
+      ...cartCheckOptions(payload),
       ...(attributes ? { attributes } : {}),
       ...discount,
     }, getCustomerSessionTokenFromCookie(request.headers.get("cookie")), request.headers);

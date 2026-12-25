@@ -24,7 +24,7 @@ export interface LocationSelection {
   areaName: string;
 }
 
-export interface LocationPrefillDetail {
+interface LocationPrefillDetail {
   city?: string | null;
   cityName?: string | null;
   zone?: string | null;

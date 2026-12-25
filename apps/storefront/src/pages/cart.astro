@@ -367,6 +367,7 @@ if (Astro.request.method === "POST" && codPlaceable) {
 const shippingCountries = storeShippingCountries(layoutData?.markets);
 const shipsAbroad = shippingCountries.some((country) => country !== LOCATION_COUNTRY);
 const shipsToBangladesh = shippingCountries.includes(LOCATION_COUNTRY);
+// One page for every buyer (it is stored without a cookie): the script starts the form in the country picked in the market selector.
 const shippingCountry = defaultShippingCountry(layoutData?.markets, getRuntimePresence(), shippingCountries);
 
 // Determine submit button label
@@ -1279,12 +1280,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   import { formatMoney } from "@/lib/currency";
   import { formatCount } from "@/lib/store-time-zone";
   import { browserApiUrl } from "@/lib/api/browser-url";
-  import {
-    enhanceLocationSelects,
-    fetchLocationOptions,
-    type LocationPrefillDetail,
-    type LocationSelection,
-  } from "@/lib/checkout/location-select";
+  import type { LocationSelectsController } from "@/lib/checkout/location-select";
   import {
     checkoutPhoneResult,
     initCheckoutPhoneField,
@@ -1314,7 +1310,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   import { findNamedCheckoutControl } from "@/lib/checkout/form-controls";
   
   import { countryName } from "@/lib/country-name";
-  import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryOf } from "@/lib/checkout/shipping-country";
+  import { LOCATION_COUNTRY } from "@/lib/checkout/shipping-country";
+  import { ADDRESS_FIELDS, checkoutAddressForm } from "@/lib/checkout/address-form";
   import { ADDRESS_RULES_EVENT, enhanceShippingCountry, missingAddressRules } from "@/lib/checkout/country-address";
   import { addressAutocompleteService, pageLocale } from "@/lib/app-services";
   import {
@@ -1376,28 +1373,54 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       }
     };
   })();
-  /** The country the form posts: Bangladesh unless the store sells elsewhere and the buyer chose it. */
-  const chosenShippingCountry = () =>
-    shippingCountryOf(findNamedCheckoutControl(document, "shippingCountryCode")?.value);
-  /** The countries the page's market sells to and delivers to: where a saved address fills the form. */
+  /** The countries the page's market sells to and delivers to: where an account's address may move the form. */
   const marketCountries = () => {
     const served = zoneCountries();
     return (document.getElementById("checkout-meta")?.dataset.marketCountries ?? "").split(" ")
       .filter((country) => country === LOCATION_COUNTRY || !served || served.has(country));
   };
-  /** Chooses a country the store sells to, as if the buyer had (the address blocks and options follow). */
-  const chooseShippingCountry = (countryCode: string | null | undefined) => {
-    const select = countrySelect();
-    if (!select || !countryCode || select.value === countryCode) return;
-    if (![...select.options].some((option) => option.value === countryCode)) return;
-    select.value = countryCode;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  };
-
   window.__scaliusCartPageAbortController?.abort();
   const cartPageAbortController = new AbortController();
   window.__scaliusCartPageAbortController = cartPageAbortController;
   const cartPageSignal = cartPageAbortController.signal;
+
+  // One country at a time: the form's. The page's own is where it starts, the market selector above says the
+  // same one, and choosing there chooses here; leaving a country leaves its part of the address behind.
+  const marketSelects = () => document.querySelectorAll<HTMLSelectElement>('select[name="country_code"]');
+  const showChosenCountry = () => {
+    const country = countrySelect()?.value;
+    for (const select of country ? marketSelects() : []) {
+      if ([...select.options].some((option) => option.value === country)) select.value = country!;
+    }
+  };
+  let leaving = false;
+  const buyerEditedFields = new Set<string>();
+  // The one writer of the delivery address, whichever way it comes in.
+  const addressForm = checkoutAddressForm({
+    edited: buyerEditedFields,
+    locations: () => locationSelects,
+    market: marketCountries,
+    onCountry: () => {
+      showChosenCountry();
+      needLocations();
+      // In this order, here and in one go: the delivery options let go of the old country's first. A second listener of the
+      // change would come too late, for a browser runs what waits (microtasks) after each one.
+      tellAddress();
+      // The new country's prices, before its address is whole; a page on its way out leaves them to the next, which says so.
+      if (!leaving) void window.validateCartSnapshot?.();
+    },
+    onAddress: tellAddress,
+    onPutBack: () => { showChosenCountry(); restoreCheckoutFormDraft(); },
+    signal: cartPageSignal,
+  });
+  // Back to a page the browser kept alive: it is not on its way out any more.
+  window.addEventListener("pageshow", () => { leaving = false; }, { signal: cartPageSignal });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.querySelector('[name="country_code"]') || form.querySelector('[name="locale_code"]')) return;
+    leaving = true;
+    addressForm.choose(form.querySelector<HTMLInputElement | HTMLSelectElement>('[name="country_code"]')!.value);
+  }, { signal: cartPageSignal });
 
   const meta = document.getElementById("checkout-meta");
   // A cash-on-delivery-only store places the order from this page, unless the
@@ -1434,6 +1457,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   // A draft written by a guest (or another account) never follows a signed-in
   // buyer, and a signed-in buyer's draft never outlives their sign-out.
   if (!isSignedIn()) discardCheckoutFormDraftOfOtherOwner("guest");
+  // Before anything reads the country: the phone, the delivery options, the prices.
+  addressForm.begin();
+  showChosenCountry();
 
   initCheckoutPhoneField(cartPageSignal, { copy: phoneHintCopy(checkoutCopy) });
 
@@ -1452,7 +1478,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     readMode: () => readCheckoutDeliveryMode(),
     // A country no shipping zone serves says so by name (MARKETS-DESIGN step 3b).
     readNoDeliveryReason: () => {
-      const countryCode = chosenShippingCountry();
+      const countryCode = addressForm.country();
       const served = zoneCountries();
       return countryCode === "BD" || !served || served.has(countryCode)
         ? null
@@ -1493,6 +1519,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     const need = Object.keys(items).length === 0 || cartNeedsDeliveryMethod(items) ? "method" : "none";
     if (root && root.dataset.deliveryNeed !== need) root.dataset.deliveryNeed = need;
     void shippingMethods?.setMode(applyCheckoutDeliveryMode(document));
+    addressForm.syncBilling();
     // An option these items couldn't take is offered again once the items change.
     void shippingMethods?.cartChanged();
     syncContactNeeds();
@@ -1546,57 +1573,52 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     { signal: cartPageSignal },
   );
   const locationRoot = document.querySelector<HTMLElement>("[data-location-fields]");
-  const locationSelects = locationRoot
-    ? enhanceLocationSelects(locationRoot, {
+  let locationSelects: LocationSelectsController | null = null;
+  let locationsAsked = false;
+  /** Bangladesh's city, thana and area lists: loaded once the form stands there, for nobody else sees them. */
+  function needLocations(): void {
+    if (!locationRoot || locationsAsked || addressForm.country() !== LOCATION_COUNTRY) return;
+    locationsAsked = true;
+    void loadLazyScript(() => import("@/lib/checkout/location-select"), { draftRestores: true }).then(({ enhanceLocationSelects, fetchLocationOptions }) => {
+      if (cartPageSignal.aborted) return;
+      locationSelects = enhanceLocationSelects(locationRoot, {
         load: (level, parentId) =>
           fetchLocationOptions(browserApiUrl(""), level, parentId),
         onChange: (detail) => {
           window.dispatchEvent(
             new CustomEvent("checkout-location-change", { detail }),
           );
-          void shippingMethods?.setAddress(detail);
+          tellAddress();
         },
         signal: cartPageSignal,
-      })
-    : null;
+      });
+      addressForm.locationsReady();
+    }, () => { locationsAsked = false; });
+  }
+  /** The one place that tells the delivery options where the order goes. */
+  function tellAddress(): void {
+    void shippingMethods?.setAddress(addressForm.destination());
+  }
   // An address already in the form (restored by the browser) gets its rates too.
-  const formLocation = (name: string) => findNamedCheckoutControl(document, name)?.value ?? "";
-  // Another country's shipping zone matches on its region and postal code.
-  const formAddress = () => chosenShippingCountry() === "BD"
-    ? { cityId: formLocation("city"), zoneId: formLocation("zone"), areaId: formLocation("area") }
-    : {
-        countryCode: chosenShippingCountry(),
-        cityId: "",
-        zoneId: "",
-        areaId: "",
-        adminArea: formLocation("shippingAdminArea").trim(),
-        postalCode: formLocation("shippingPostalCode").trim(),
-      };
-  void shippingMethods?.setAddress(formAddress());
-  countrySelect()?.addEventListener(
-    "change",
-    () => void shippingMethods?.setAddress(formAddress()),
-    { signal: cartPageSignal },
-  );
+  tellAddress();
+  needLocations();
   // A region or postal code entered: re-read the zone's options once the field is left.
   for (const name of ["shippingAdminArea", "shippingPostalCode"]) {
     const field = findNamedCheckoutControl(document, name);
     field?.addEventListener(
       "change",
-      () => void shippingMethods?.setAddress(formAddress()),
+      tellAddress,
       { signal: cartPageSignal },
     );
     // A place the store refused is being corrected: the button takes the press, which reads the new one.
     if (field) onTextEdit(field, () => shippingMethods?.addressEdited(), { signal: cartPageSignal });
   }
-  window.addEventListener(
-    "location-prefill",
-    (event) =>
-      void locationSelects?.prefill(
-        (event as CustomEvent<LocationPrefillDetail>).detail ?? {},
-      ),
-    { signal: cartPageSignal },
-  );
+  if (document.querySelector('[name="customerWhatsapp"]')) {
+    void loadLazyScript(() => import("@/lib/checkout/whatsapp-country"), { needed: false }).then(
+      ({ keepWhatsappCountry }) => keepWhatsappCountry(document, readCheckoutDeliveryMode, cartPageSignal),
+      () => undefined,
+    );
+  }
   // The merchant removed the city, thana or area the buyer chose: clear it,
   // list the level again without it, and say so once, at that field. The
   // totals follow the cleared address like any other change.
@@ -1629,10 +1651,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
   // ── Draft and account prefill ─────────────────────────────────────────────
 
-  const buyerEditedFields = new Set<string>();
-  /** The fields of a person: restored from their draft, and emptied for the next one. */
-  const personFields = ["customerName", "customerEmail", "shippingAddress", "notes", ...FOREIGN_ADDRESS_FIELDS] as const;
-  const locationFields = ["city", "cityName", "zone", "zoneName", "area", "areaName"] as const;
+  /** The fields of a person beside the address: restored from their draft, and emptied for the next one. */
+  const personFields = ["customerName", "customerEmail", "notes"] as const;
 
   const setFieldValue = (name: string, value: string | null | undefined, overwrite: boolean) => {
     const el = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`);
@@ -1647,19 +1667,11 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     if (!buyerEditedFields.has("customerName")) setFieldValue("customerName", pick("customerName", customer.name), overwrite);
     if (!buyerEditedFields.has("customerEmail")) setFieldValue("customerEmail", pick("customerEmail", customer.email), overwrite);
     const saved = customer.defaultAddress ?? null;
-    // The page the buyer opened is the stronger wish: an address elsewhere is only offered.
-    const savedCountry = savedAddressCountry(saved, marketCountries());
-    if (savedCountry && !buyerEditedFields.has("shippingCountryCode") && !(draft && "shippingCountryCode" in draft)) {
-      chooseShippingCountry(savedCountry);
-    }
-    if (!buyerEditedFields.has("shippingAddress")) setFieldValue("shippingAddress", pick("shippingAddress", savedCountry ? saved?.line1 : null), overwrite);
-    if (savedCountry && savedCountry !== LOCATION_COUNTRY) {
-      for (const field of FOREIGN_ADDRESS_FIELDS) {
-        if (!buyerEditedFields.has(field)) setFieldValue(field, pick(field, saved?.[FOREIGN_FIELD_RULE[field]]), overwrite);
-      }
-    } else if (saved && !savedCountry) {
-      void loadLazyScript(() => import("@/lib/checkout/saved-address-offer"), { needed: false }).then(
-        ({ offerSavedAddress }) => offerSavedAddress(saved, buyerEditedFields, persistCheckoutFormDraftNow),
+    // Signing in, the account's address comes in place of what was typed.
+    if (overwrite) addressForm.clear();
+    if (saved) {
+      void loadLazyScript(() => import("@/lib/checkout/account-address"), { needed: false }).then(
+        ({ fillFromAccount }) => { if (!cartPageSignal.aborted) fillFromAccount(addressForm, saved, persistCheckoutFormDraftNow); },
         () => undefined,
       );
     }
@@ -1676,23 +1688,13 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     "customerEmail",
     "deliveryMode",
     "shippingCountryCode",
-    "shippingAddress",
-    ...FOREIGN_ADDRESS_FIELDS,
-    ...locationFields,
+    ...ADDRESS_FIELDS,
     "shippingLocation",
     "notes",
   ] as const;
 
-  let latestDraftLocation: {
-    city?: string;
-    cityName?: string;
-    zone?: string;
-    zoneName?: string;
-    area?: string;
-    areaName?: string;
-  } = {};
   const readCheckoutFormValues = (captureAllFields = false) => {
-    const draft = readCheckoutFormDraft();
+    const draft = addressForm.own(readCheckoutFormDraft());
     const values: Record<string, string> = {};
     for (const field of checkoutDraftFields) {
       const input = findNamedCheckoutControl(document, field);
@@ -1716,7 +1718,11 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       } else if (input) values[field] = inputValue ?? "";
       else if (draft && field in draft) values[field] = draft[field] ?? "";
     }
-    Object.assign(values, latestDraftLocation);
+    Object.assign(values, addressForm.place());
+    if (addressForm.unchosen(values)) delete values.shippingCountryCode;
+    if (draft?.customerPhoneTyped && !values.customerPhone) values.customerPhoneTyped = draft.customerPhoneTyped;
+    const standsAt = addressForm.standsAt();
+    if (standsAt) values.shippingCountryPage = standsAt;
     return values;
   };
 
@@ -1737,7 +1743,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     // submit: a cart with nothing physical keeps no address and no rate,
     // whatever a hidden Delivery radio or a saved draft still holds.
     const mode = readCheckoutDeliveryMode();
-    const path = checkoutTransferPath(mode, { ...values, shippingCountryCode: chosenShippingCountry() });
+    const path = checkoutTransferPath(mode, { ...values, shippingCountryCode: addressForm.posted() });
     const shippingMethodId = window.lastShippingEventDetail?.id;
     const shippingMethodName = window.lastShippingEventDetail?.name;
     let shippingCharge = "";
@@ -1804,7 +1810,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   const restoreCheckoutFormDraft = (ownerVerified = !isSignedIn()) => {
     const draft = ownerVerified ? readCheckoutFormDraft() : null;
     if (!draft) return;
-    chooseShippingCountry(draft.shippingCountryCode);
+    addressForm.restoreDraft();
     for (const field of personFields) setFieldValue(field, draft[field], false);
     if (draft.customerPhone) {
       window.dispatchEvent(
@@ -1816,8 +1822,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   /** Clears every contact and address field (another person's draft, or sign-out). */
   const clearCustomerFields = () => {
     for (const field of personFields) setFieldValue(field, "", true);
-    const phone = document.getElementById("customerPhone-input") as HTMLInputElement | null;
-    if (phone) phone.value = "";
+    addressForm.clear();
+    window.dispatchEvent(new CustomEvent("phone-clear"));
     buyerEditedFields.clear();
   };
 
@@ -1843,11 +1849,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     });
     window.addEventListener(
       "checkout-location-change",
-      (event) => {
-        const { cityId: city, cityName, zoneId: zone, zoneName, areaId: area, areaName } = (event as CustomEvent<LocationSelection>).detail;
-        latestDraftLocation = { city, cityName, zone, zoneName, area, areaName };
-        persistCheckoutFormDraft();
-      },
+      persistCheckoutFormDraft,
       { signal: cartPageSignal },
     );
     window.addEventListener("shippingLocationChange", persistCheckoutFormDraft, {
@@ -1862,45 +1864,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       signal: cartPageSignal,
     });
 
-    const draft = isSignedIn() ? null : readCheckoutFormDraft();
-    if (draft?.city || draft?.cityName) {
-      void locationSelects?.prefill({
-        city: draft.city,
-        cityName: draft.cityName,
-        zone: draft.zone,
-        zoneName: draft.zoneName,
-        area: draft.area,
-        areaName: draft.areaName,
-      });
-    }
   });
-
-  // City/Zone/Area for a signed-in customer.
-  const fillLocationDropdowns = (customer: CustomerAutofillProfile, overwrite = false) => {
-    try {
-      if (!overwrite && (latestDraftLocation.city || latestDraftLocation.cityName)) return;
-      const draft = overwrite ? null : readCheckoutFormDraft();
-      const preferred: LocationPrefillDetail | null | undefined = draft && locationFields.some((field) => field in draft)
-        ? draft
-        // The default address fills City/Thana/Area only when it is in Bangladesh.
-        : savedAddressCountry(customer.defaultAddress, marketCountries()) === LOCATION_COUNTRY ? customer.defaultAddress : null;
-      if (!preferred?.cityName && !preferred?.city) return;
-      if (!overwrite) {
-        const existingCity =
-          document.querySelector<HTMLSelectElement>('select[name="city"]')?.value;
-        const existingZone =
-          document.querySelector<HTMLSelectElement>('select[name="zone"]')?.value;
-        if (existingCity || existingZone) return;
-      }
-      window.dispatchEvent(
-        new CustomEvent("location-prefill", {
-          detail: Object.fromEntries(locationFields.map((field) => [field, preferred[field]])),
-        }),
-      );
-    } catch (err: unknown) {
-      console.error("Cart autofill location err:", err);
-    }
-  };
 
   // The cash order was refused for a session that ended during the press:
   // sign in here, then press again on this cart (the auth modal loads on the event).
@@ -1930,7 +1894,6 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       discardCheckoutFormDraftOfOtherOwner(ownerOf(session.customer));
       restoreCheckoutFormDraft(true);
       fillBasicCustomerFields(session.customer);
-      fillLocationDropdowns(session.customer);
       revealCheckoutFormForCustomer();
     } else if (discardCheckoutFormDraftOfOtherOwner("guest")) {
       clearCustomerFields();
@@ -1948,7 +1911,6 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       discardCheckoutFormDraftOfOtherOwner(ownerOf(customer));
       buyerEditedFields.clear();
       fillBasicCustomerFields(customer, true);
-      fillLocationDropdowns(customer, true);
       revealCheckoutFormForCustomer();
       persistCheckoutFormDraftNow();
     }) as EventListener,
@@ -2124,6 +2086,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
     onHistoryRestore(() => {
       currentPress = null;
+      form.inert = false;
       submit.move("reset");
       return resumeCartPageFromHistory();
     }, cartPageSignal);
@@ -2191,7 +2154,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
      * changes how this buyer pays stops the press, and the buyer presses again
      * on the screen that shows it.
      */
-    type Press = { total: string; placesCash: boolean; accountChecked: boolean; cartChecked: boolean; choiceGone?: boolean };
+    type Press = { total: string; country: string; placesCash: boolean; accountChecked: boolean; cartChecked: boolean; choiceGone?: boolean };
 
     // The press whose checks may still act: a later press, or Back/Forward, ends an earlier one.
     let currentPress: Press | null = null;
@@ -2357,7 +2320,13 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       }
 
       // The payment step's handoff waits for a total still on its way (cash posts only once quoted).
-      if (!codOnly) await answer(press, window.cartTotalsSettled?.());
+      if (!codOnly) {
+        // Its options first: a country or a postal code changed during the press asks for others, and no total speaks for them yet.
+        await answer(press, shippingMethods?.settled());
+        await answer(press, window.cartTotalsSettled?.());
+      }
+      // The buyer pressed for another country: he sees this one's delivery and total, and presses for them.
+      if (addressForm.country() !== press.country) return fail("total_changed", checkoutCopy.totalChangedReviewText);
       if (paymentChanged(press)) return false;
       if (press.choiceGone) return fail("delivery_option_gone");
       syncOrderTotal();
@@ -2386,7 +2355,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         const deliveryMode = readCheckoutDeliveryMode();
         const locationValue = (name: string) => findNamedCheckoutControl(document, name)?.value;
         Object.assign(checkoutData, checkoutTransferPath(deliveryMode, {
-          shippingCountryCode: chosenShippingCountry(),
+          shippingCountryCode: addressForm.posted(),
           shippingAddressLine2: locationValue("shippingAddressLine2"),
           shippingDependentLocality: locationValue("shippingDependentLocality"),
           shippingLocality: locationValue("shippingLocality"),
@@ -2447,6 +2416,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         submit.move("redirect", {
           overlay: { title: checkoutCopy.openingPaymentOptionsTitle, message: checkoutCopy.openingPaymentOptionsMessage },
         });
+        // What was handed over stands: nothing is changed any more while the page leaves.
+        form.inert = true;
         window.location.href = pagePath("/checkout");
         return false;
       }
@@ -2474,7 +2445,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         if (submit.state.status === "placing") return;
         e.preventDefault();
         syncOrderTotal();
-        const press: Press = { total: lastShownTotal, placesCash: codOnly, accountChecked: false, cartChecked: false };
+        const press: Press = { total: lastShownTotal, country: addressForm.country(), placesCash: codOnly, accountChecked: false, cartChecked: false };
         if (!submit.move("press", { step: "start" })) return;
         currentPress = press;
         void (async () => {
