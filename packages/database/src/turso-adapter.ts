@@ -4,7 +4,7 @@ import {
   type Config as TursoConnectionConfig,
 } from "@tursodatabase/serverless";
 import type { AsyncBatchRemoteCallback, AsyncRemoteCallback } from "drizzle-orm/sqlite-proxy";
-import { countDatabaseCall, observeStatement, WRITE_STATEMENT } from "./read-observer";
+import { countDatabaseCall, observeStatement, savesChange } from "./read-observer";
 import { remoteDatabase, type RemoteDatabaseCallbacks } from "./remote-raw-rows";
 import type { Database } from "./types";
 import { databaseError, type DatabaseError, expressionIndexKey, indexNamed, refuseNulValues, sqliteDatabaseError, withConstraint } from "./errors";
@@ -201,7 +201,7 @@ export function tursoCallbacks(
     statements: BatchStatement[],
     batchOptions: { mode?: string; raw?: boolean },
     kind: "statement" | "batch",
-  ): Promise<TursoBatchResult[]> => countDatabaseCall(statements.some((statement) => WRITE_STATEMENT.test(typeof statement === "string" ? statement : statement.sql)), async () => {
+  ): Promise<TursoBatchResult[]> => countDatabaseCall(statements.some((statement) => savesChange(typeof statement === "string" ? statement : statement.sql)), async () => {
     if (!options.onOperation) {
       try {
         return await connection.batch(statements, batchOptions);
