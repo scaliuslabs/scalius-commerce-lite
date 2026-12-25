@@ -37,6 +37,7 @@ import { orderEventData } from "../../utils/agent-attribution";
 import { unitsLeftSql } from "../order-kernel";
 import { shipmentMove } from "./shipment-move";
 import { COURIER_REPORT_HELD } from "./types";
+import { timeId } from "../../utils/time-id";
 
 type ShipmentColumns = typeof deliveryShipments.$inferInsert;
 
@@ -80,7 +81,7 @@ function record(value: unknown): Record<string, unknown> {
 
 /** The id of a new timeline line. */
 function lineId(): string {
-  return `oev_${Date.now().toString(36).padStart(9, "0")}${nanoid(8)}`;
+  return timeId("oev", nanoid(8));
 }
 
 /**

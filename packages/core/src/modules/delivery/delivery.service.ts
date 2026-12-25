@@ -797,7 +797,7 @@ export async function getLatestShipment(db: Database, orderId: string): Promise<
     .from(deliveryShipments)
     .innerJoin(orders, eq(orders.id, deliveryShipments.orderId))
     .where(eq(deliveryShipments.orderId, orderId))
-    .orderBy(desc(deliveryShipments.createdAt))
+    .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
     .limit(1);
 
   return shipment ? presentShipment(shipment) : undefined;

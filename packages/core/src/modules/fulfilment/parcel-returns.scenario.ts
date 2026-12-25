@@ -45,8 +45,18 @@ async function wallet(db: Database, id: string): Promise<number> {
 }
 const units = (order: Awaited<ReturnType<typeof readOrder>>, pick: "sent" | "back" | "left") => Object.values(order.lines).reduce((sum, line) => sum + line[pick], 0);
 
-/** One order through `steps` random moves of the courier, staff and the buyer. Answers what was met. */
-export async function walkOrder(db: Database, id: string, seed: number, steps: number, seen: Set<string>): Promise<void> {
+/**
+ * A clock for the walk: every look at it is a millisecond later. Parcels and
+ * returns of one second then stand in the order they were made (`timeId`), so
+ * one seed is one history at every run.
+ */
+export function walkClock(): () => number {
+  let now = Date.now();
+  return () => now += 1;
+}
+
+/** One order through `steps` random moves of the courier, staff and the buyer. Answers its history, what was met goes to `seen`. */
+export async function walkOrder(db: Database, id: string, seed: number, steps: number, seen: Set<string>): Promise<string[]> {
   const random = randomOf(seed);
   const pick = <T>(items: readonly T[]): T => items[random(items.length)]!;
   const log: string[] = [];
@@ -54,7 +64,8 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
   const tried = async (what: string, act: () => Promise<unknown>): Promise<boolean> => {
     try {
       const answer = await act();
-      log.push(`${what}: ${typeof answer === "string" ? answer : "done"}`);
+      // An id says nothing of the history.
+      log.push(`${what}: ${typeof answer === "string" ? answer.replace(/^shp_\w+$/, "done") : "done"}`);
       seen.add(what.split(",")[0]!);
       return true;
     } catch (error) {
@@ -166,6 +177,7 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
   }
   const status = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, id)).get();
   seen.add(`ends ${status!.status}`);
+  return [...log, status!.status];
 }
 
 /** Everything a long enough run must have met. */

@@ -40,7 +40,7 @@ export async function readCarried(db: Database, orderId: string, shipmentId: str
             orderItemId: orderReturnLines.orderItemId, status: orderReturns.status, source: orderReturns.source, parcel: orderReturns.sourceReferenceId,
             returnId: orderReturns.id, requestedAt: orderReturns.requestedAt, requested: orderReturnLines.requestedQuantity, approved: orderReturnLines.approvedQuantity, received: orderReturnLines.receivedQuantity,
         }).from(orderReturnLines).innerJoin(orderReturns, eq(orderReturns.id, orderReturnLines.returnId))
-            .where(and(eq(orderReturns.orderId, orderId), notInArray(orderReturns.status, ["cancelled", "rejected"]))).all(),
+            .where(and(eq(orderReturns.orderId, orderId), notInArray(orderReturns.status, ["cancelled", "rejected"]))).orderBy(orderReturns.requestedAt, orderReturns.id).all(),
     ]);
     let openReturn: { id: string; requestedAt: Date } | null = null;
     const lines = rows.map((row) => {

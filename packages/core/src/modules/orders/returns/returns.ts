@@ -51,6 +51,7 @@ import type {
 import { receiveOrderReturnSchema } from "./validation";
 import { sha256Hex } from "@scalius/shared/hash";
 import type { RETURN_SOURCES } from "@scalius/shared/resource-states";
+import { timeId } from "../../../utils/time-id";
 
 export const ORDER_RETURN_STATUSES = RETURN_LIFECYCLE.machine.states;
 
@@ -548,7 +549,7 @@ export async function createOrderReturn(
 ): Promise<OrderReturnCommandResult> {
   uniqueIds(input.lines.map((line) => line.orderItemId), "Return lines");
   const source = options.source ?? "admin";
-  const returnId = `ret_${nanoid(20)}`;
+  const returnId = timeId("ret", nanoid(12));
   const identity = await buildCommandIdentity(
     orderId,
     "new",
@@ -1044,7 +1045,7 @@ export async function receivedParcelReturn(
   input: { orderId: string; shipmentId: string; commandKey: string; heldPaymentId: string | null; notes: string | null; actorId: string | null; lines: readonly ReceivedParcelLine[] },
 ) {
   const { orderId, shipmentId, commandKey } = input;
-  const returnId = `ret_${nanoid(20)}`;
+  const returnId = timeId("ret", nanoid(12));
   const actor = { actorType: input.actorId ? "admin" as const : "system" as const, actorId: input.actorId };
   const identity = await buildCommandIdentity(orderId, returnId, "receive", commandKey, input.lines);
   const now = sql`unixepoch()`;

@@ -63,6 +63,7 @@ import {
 } from "../inventory";
 import { type BookedParcel, parcelWhereabouts, shipmentMove, shipmentMoveSources } from "../delivery";
 import { COURIER_HAS_PARCEL_STATUSES, isSettledShipment } from "@scalius/shared/shipment-state";
+import { timeId } from "../../utils/time-id";
 
 type Statement = BatchItem<"sqlite">;
 
@@ -175,7 +176,12 @@ export function resolveFulfilmentLines(
 // ─────────────────────────────────────────
 
 function createFulfilmentId(): string {
-    return `ful_${nanoid(16)}`;
+    return timeId("ful", nanoid(8));
+}
+
+/** The id of a new parcel, booked or handed to the shop's own rider. */
+export function newShipmentId(): string {
+    return timeId("shp", crypto.randomUUID().replace(/-/g, "").slice(0, 8));
 }
 
 /** The fulfilment row plus its lines, ⌈lines / 19⌉ line statements. */
@@ -555,7 +561,7 @@ export async function recordOrderFulfilment(
 
     const fulfillmentId = createFulfilmentId();
     const shipmentId = input.kind === "ship"
-        ? `shp_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`
+        ? newShipmentId()
         : null;
     const prepareWrites = async () => {
         // The cash comes first, prepared from the order this hand-over read; the hand-over follows on its version.
@@ -1035,7 +1041,7 @@ async function resolveCourierParcelId(
             ne(deliveryShipments.providerType, "manual"),
             notInArray(deliveryShipments.status, [ShipmentStatus.CANCELLED, ShipmentStatus.FAILED]),
         ))
-        .orderBy(desc(deliveryShipments.createdAt))
+        .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
         .get();
     return latest?.id ?? null;
 }
