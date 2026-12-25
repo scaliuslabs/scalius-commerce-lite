@@ -98,17 +98,17 @@ export function defaultShippingCountry(
 }
 
 /**
- * The country a buyer's saved address chooses on a checkout form, of the ones
- * the form offers: null without a saved address (the page's own country
- * stays) and for one in a country the store does not sell to.
+ * The country a buyer's saved address chooses on a checkout form: null (the
+ * page's own country stays) without a saved address, and for one outside the
+ * countries the page's market delivers to.
  */
 export function savedAddressCountry(
   saved: { countryCode?: string | null } | null | undefined,
-  offered: readonly string[],
+  delivered: readonly string[],
 ): string | null {
   if (!saved) return null;
   const country = addressCountry(saved.countryCode);
-  return offered.includes(country) ? country : null;
+  return delivered.includes(country) ? country : null;
 }
 
 /** A country's name in a language (`Intl.DisplayNames`), else its code. */
