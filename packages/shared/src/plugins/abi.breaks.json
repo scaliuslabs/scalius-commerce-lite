@@ -5073,5 +5073,12 @@
   "change": "providers.courier.cancelShipment output outcome: a new required field.",
   "reason": "Pre-release (the store cancels a booking, Dec 25, 2026): the store calls `cancelShipment` now, for the first time, and a yes or no could not say \"I decide later\". Answer `{ outcome: \"cancelled\" | \"refused\" | \"requested\", message? }`. An app built with `{ cancelled, message }` goes on working: true reads as cancelled, false as refused.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/storefront-protocol.d.ts#InterfaceDeclaration:StorefrontProductCard: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (one card shape, Dec 25, 2026): the text list `facts` left the type. Read `keySpecs` (now with the attribute's `key`) and `cardFacts`, which say the same, typed. A released theme is still handed the list.",
+  "type": "break"
  }
 ]

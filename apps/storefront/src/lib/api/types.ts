@@ -190,7 +190,7 @@ interface SelectedProductOption {
 interface ProductCardFacts {
   brand: { name: string; slug: string } | null;
   /** Up to CARD_KEY_SPECS_MAX key specs in spec-table order: name, display value (a number carries its unit) and unit. */
-  keySpecRows: Array<{ label: string; value: string; unit: string | null; number?: number | null }>;
+  keySpecRows: Array<{ key: string; label: string; value: string; unit: string | null; number?: number | null }>;
   /** Option axes with two or more values sold on a live SKU. */
   options: Array<{
     name: string;
