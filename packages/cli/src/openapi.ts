@@ -172,11 +172,9 @@ export function indexOperations(document: OpenApiDocument): IndexedOperation[] {
       if (!isObject(raw)) continue;
       const operation = raw as OpenApiOperation;
       const id = operation.operationId;
-      const rawMetadata = operation["x-scalius-agent"];
-      const hasRunnableExposure = isObject(rawMetadata) &&
-        (rawMetadata.exposure === "execute" || rawMetadata.exposure === "continuation");
-      if (!id || !(OPERATION_ID.test(id) || isObjectOperationId(id)) || !hasRunnableExposure) continue;
-      const agent = runnableMetadata(id, rawMetadata)!;
+      if (!id || !(OPERATION_ID.test(id) || isObjectOperationId(id))) continue;
+      const agent = runnableMetadata(id, operation["x-scalius-agent"]);
+      if (!agent) continue;
       const fullPath = path.startsWith("/api/v1/") ? path : `/api/v1${path.startsWith("/") ? path : `/${path}`}`;
       if (!fullPath.startsWith("/api/v1/") || fullPath.includes("\\") || (isObjectOperationId(id) && !fullPath.startsWith("/api/v1/admin/objects/"))) {
         throw new CliError(8, "invalid_openapi", `Operation '${id}' contains an invalid API path.`);

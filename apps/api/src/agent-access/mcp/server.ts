@@ -1470,7 +1470,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   }));
 
   server.registerTool("scalius_answer", {
-    description: "Run a reviewed read in one call by its id or title, such as \"daily operations snapshot\" (today's sales, orders, stock and checkout). Any other question comes back with the reads that can answer it.",
+    description: "Run a reviewed read by its id or title, such as \"daily operations snapshot\" (today's sales, orders, stock and checkout). Any other question comes back with the reads that can answer it.",
     inputSchema: listed(z.object({ question: z.string().trim().min(1).max(4_000) }), {
       type: "object",
       required: ["question"],
