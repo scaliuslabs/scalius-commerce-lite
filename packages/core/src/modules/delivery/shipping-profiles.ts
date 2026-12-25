@@ -27,6 +27,7 @@ import { fromMinor, isIncrementMultipleMinor, priceIncrementMessage, toMinor } f
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { SettingsRevisionConflictError } from "../../settings-store";
 import type { StoreCurrency } from "../settings";
+import { leftOutLimit, leftOutLimitMessage } from "../../utils/list-limits";
 import { MAX_DELIVERY_AMOUNT } from "./zones";
 
 type Statement = BatchItem<"sqlite">;
@@ -265,6 +266,25 @@ export async function createShippingProfile(
     return { id, revision: 1 };
 }
 
+/** What holds a profile rate back: without one it serves a parcel or an order it did not. */
+export const PROFILE_RATE_LIMITS = ["minWeightGrams", "maxWeightGrams", "minSubtotal", "maxSubtotal", "freeOver"] as const satisfies readonly (keyof ShippingProfileRateInput)[];
+
+/** Refuses a sent rate list that leaves out a bound a stored rate of the same delivery option has. */
+async function assertRateLimitsNamed(db: Database, profileId: string, rates: readonly ShippingProfileRateInput[]): Promise<void> {
+    const stored = await db.select({
+        methodId: shippingProfileRates.methodId,
+        minWeightGrams: shippingProfileRates.minWeightGrams,
+        maxWeightGrams: shippingProfileRates.maxWeightGrams,
+        minSubtotal: shippingProfileRates.minSubtotalMinor,
+        maxSubtotal: shippingProfileRates.maxSubtotalMinor,
+        freeOver: shippingProfileRates.freeOverMinor,
+    }).from(shippingProfileRates).where(eq(shippingProfileRates.profileId, profileId));
+    const left = leftOutLimit(stored, rates.map((rate) => ({ ...rate })), (rate) => String(rate.methodId), () => PROFILE_RATE_LIMITS);
+    if (!left) return;
+    const message = leftOutLimitMessage(left.field);
+    throw new ValidationError(message, { issues: [{ path: ["rates", left.index, left.field], message }] });
+}
+
 /** Replaces a profile's name, default weight and rates against the revision the editor loaded. */
 export async function updateShippingProfile(
     db: Database,
@@ -287,6 +307,7 @@ export async function updateShippingProfile(
     }
     throwIssues(issues);
     await assertLiveMethods(db, rates.map((rate) => rate.methodId));
+    if (input.rates) await assertRateLimitsNamed(db, id, input.rates);
     try {
         await safeBatch(db, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM shipping_profiles WHERE id = ${id} AND revision = ${expectedRevision})`, PROFILE_REVISION_GUARD),

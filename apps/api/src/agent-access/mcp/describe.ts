@@ -43,6 +43,12 @@ function node(value: unknown): unknown {
 const bytes = (value: unknown) => utf8ByteLength(JSON.stringify(value));
 /** A one-of body listed shape by shape with types up to this size; past it, by field names. */
 const ONE_OF_FULL_BYTES = 400;
+/** A body field shows its nested objects as deep as fits: deepest first, within this many bytes over the plain list. */
+const NESTED_LEVELS = [5, 4, 3] as const;
+const NESTED_EXTRA_BYTES = 900;
+/** The schema's own words for its fields, required ones first, up to this many bytes in all. */
+const NOTES_MAX_BYTES = 700;
+const NOTE_CHARS = 180;
 
 /**
  * How a dry run works for an operation. The registry's `dryRun` field
@@ -70,10 +76,20 @@ function alternativesOf(schema: Record<string, unknown>): unknown[] | null {
   return Array.isArray(schema.oneOf) ? schema.oneOf : Array.isArray(schema.anyOf) ? schema.anyOf : null;
 }
 
-function fieldType(value: unknown, depth: number): string {
+/** What a named field of a shown shape holds, when it holds a shape of its own: `values!:{value!}[]`. */
+function nestedShape(value: unknown, depth: number, levels: number): string {
+  if (depth + 1 >= levels) return "";
+  const schema = node(value);
+  const items = isRecord(schema) && schemaType(schema) === "array" ? node(schema.items) : schema;
+  return isRecord(items) && isRecord(items.properties) ? `:${fieldType(value, depth + 1, levels)}` : "";
+}
+
+function fieldType(value: unknown, depth: number, levels = 2): string {
   const schema = node(value);
   if (!isRecord(schema)) return "any";
   if (Array.isArray(schema.enum)) {
+    // A flag or number of fixed values, as JSON writes it: `true`, never a word that reads as the string "true".
+    if (schema.enum.every((value) => typeof value === "boolean" || typeof value === "number")) return schema.enum.slice(0, MAX_ENUM_INLINE).map(String).join("|");
     // A cut list says how many values it hides and where they are, so no accepted value goes unseen.
     const values = schema.enum.slice(0, MAX_ENUM_INLINE).map(String).join("|");
     const hidden = schema.enum.length - MAX_ENUM_INLINE;
@@ -84,13 +100,13 @@ function fieldType(value: unknown, depth: number): string {
   const alternatives = alternativesOf(schema);
   if (alternatives) {
     // Every shape up to six, so none an agent needs (a menu link's external_url, its fourth) is hidden.
-    const shown = alternatives.slice(0, 6).map((candidate) => fieldType(candidate, depth + 1)).join("|");
+    const shown = alternatives.slice(0, 6).map((candidate) => fieldType(candidate, depth + 1, levels)).join("|");
     const joined = alternatives.length > 6 ? `${shown}|+${alternatives.length - 6} more: detail full` : shown;
     return money ? `${joined}(${money.unit} ${money.currency} currency)` : joined;
   }
   const type = schemaType(schema);
-  if (type === "array") return `${fieldType(schema.items, depth + 1)}[]`;
-  if (type === "object" && isRecord(schema.properties) && depth >= 2) {
+  if (type === "array") return `${fieldType(schema.items, depth + 1, levels)}[]`;
+  if (type === "object" && isRecord(schema.properties) && depth >= levels) {
     // Deep in a union (a homepage section), the value that names the shape is what tells shapes apart.
     const tags = Object.entries(schema.properties).flatMap(([name, value]) => {
       const field = node(value);
@@ -99,7 +115,7 @@ function fieldType(value: unknown, depth: number): string {
     });
     if (tags.length > 0) return `{${tags[0]},...}`;
   }
-  if (type === "object" && isRecord(schema.properties) && depth < 2) {
+  if (type === "object" && isRecord(schema.properties) && depth < levels) {
     const required = new Set(Array.isArray(schema.required) ? schema.required : []);
     const names = Object.keys(schema.properties);
     // A field fixed to one value (a union's `type: "external_url"`) shows it: that value picks the shape.
@@ -109,7 +125,7 @@ function fieldType(value: unknown, depth: number): string {
       const only = field.const ?? (Array.isArray(field.enum) && field.enum.length === 1 ? field.enum[0] : undefined);
       return only === undefined ? "" : `=${String(only)}`;
     };
-    return `{${names.slice(0, 12).map((name) => `${name}${required.has(name) ? "!" : ""}${fixed(name)}`).join(",")}${names.length > 12 ? ",..." : ""}}`;
+    return `{${names.slice(0, 12).map((name) => `${name}${required.has(name) ? "!" : ""}${fixed(name) || nestedShape((schema.properties as Record<string, unknown>)[name], depth, levels)}`).join(",")}${names.length > 12 ? ",..." : ""}}`;
   }
   const notes: string[] = [];
   if (money) notes.push(`${money.unit} ${money.currency} currency`);
@@ -143,7 +159,7 @@ function oneOfCompact(alternatives: unknown[]): string[] {
 }
 
 /** `name!:type` (`!` marks required), required fields first; a body that is one of several shapes lists each. */
-function fieldList(value: unknown, depth = 0): string[] {
+function fieldList(value: unknown, depth = 0, levels = 2): string[] {
   const schema = node(value);
   if (!isRecord(schema)) return [];
   const alternatives = alternativesOf(schema);
@@ -151,7 +167,7 @@ function fieldList(value: unknown, depth = 0): string[] {
     // `action: collected | failed | returned`: each shape with its own fields, so none is hidden behind the first.
     const label = (index: number) => (index === 0 ? "one of: " : "or: ");
     const more = alternatives.length > 6 ? [`+${alternatives.length - 6} more: detail full`] : [];
-    const full = alternatives.slice(0, 6).map((alternative, index) => `${label(index)}{${fieldList(alternative, depth + 1).join(", ")}}`);
+    const full = alternatives.slice(0, 6).map((alternative, index) => `${label(index)}{${fieldList(alternative, depth + 1, levels).join(", ")}}`);
     if (bytes(full) <= ONE_OF_FULL_BYTES) return [...full, ...more];
     // Long shapes (a product's sections): the fields all share once, then each shape by the value
     // that picks it and its own field names.
@@ -162,7 +178,50 @@ function fieldList(value: unknown, depth = 0): string[] {
   return Object.entries(schema.properties)
     .sort(([left], [right]) => Number(required.has(right)) - Number(required.has(left)))
     .slice(0, MAX_FIELDS)
-    .map(([name, field]) => `${name}${required.has(name) ? "!" : ""}:${fieldType(field, 0)}`);
+    .map(([name, field]) => `${name}${required.has(name) ? "!" : ""}:${fieldType(field, 0, levels)}`);
+}
+
+/** The body's fields with the nested shapes the size allows, so a write can be built without the full schema. */
+function bodyFields(schema: unknown): string[] {
+  const plain = fieldList(schema);
+  const deeper = NESTED_LEVELS.map((levels) => fieldList(schema, 0, levels));
+  let left = NESTED_EXTRA_BYTES;
+  return plain.map((field, index) => {
+    const chosen = deeper.map((fields) => fields[index]).find((candidate) => candidate !== undefined && bytes(candidate) - bytes(field) <= left) ?? field;
+    left -= Math.max(0, bytes(chosen) - bytes(field));
+    return chosen;
+  });
+}
+
+/** What the schema says of its fields beyond their types ("Lines never set it"), by path, required fields first. */
+function fieldNotes(operation: AgentOperationManifestEntry): Record<string, string> {
+  const { parameters, bodySchema } = inputParts(operation);
+  const found: Array<{ path: string; note: string; rank: number }> = [];
+  const visit = (value: unknown, path: string, depth: number, required: boolean) => {
+    const own = isRecord(value) && typeof value.description === "string" ? value.description : undefined;
+    const schema = node(value);
+    if (!isRecord(schema)) return;
+    const note = own ?? (typeof schema.description === "string" ? schema.description : undefined);
+    // The unit of an amount is in its type already.
+    if (note && path && !note.startsWith("Decimal major units")) found.push({ path, note: note.length > NOTE_CHARS ? `${note.slice(0, NOTE_CHARS - 3)}...` : note, rank: depth * 2 + (required ? 0 : 1) });
+    const shape = schemaType(schema) === "array" ? node(schema.items) : schema;
+    if (depth >= 3 || !isRecord(shape) || !isRecord(shape.properties)) return;
+    const needs = new Set(Array.isArray(shape.required) ? shape.required : []);
+    const at = path && shape !== schema ? `${path}.*` : path;
+    for (const [name, field] of Object.entries(shape.properties)) visit(field, at ? `${at}.${name}` : name, depth + 1, needs.has(name));
+  };
+  visit(bodySchema, "", 0, true);
+  for (const parameter of parameters) {
+    const schema = node(parameter.schema);
+    const note = typeof parameter.description === "string" ? parameter.description : isRecord(schema) && typeof schema.description === "string" ? schema.description : undefined;
+    if (note && parameter.in !== "header") found.push({ path: `${String(parameter.in)}.${String(parameter.name)}`, note: note.slice(0, NOTE_CHARS), rank: parameter.required === true ? 2 : 3 });
+  }
+  const notes: Record<string, string> = {};
+  for (const { path, note } of found.sort((left, right) => left.rank - right.rank)) {
+    if (bytes({ ...notes, [path]: note }) > NOTES_MAX_BYTES) continue;
+    notes[path] = note;
+  }
+  return notes;
 }
 
 function inputParts(operation: AgentOperationManifestEntry) {
@@ -172,6 +231,17 @@ function inputParts(operation: AgentOperationManifestEntry) {
   const content = requestBody && isRecord(requestBody.content) ? requestBody.content : null;
   const json = content && isRecord(content["application/json"]) ? content["application/json"] : null;
   return { parameters, bodySchema: json?.schema };
+}
+
+/** The names a write body gives its own repeat key, beside the Idempotency-Key header. */
+const REPEAT_KEYS = ["requestKey", "operationKey"] as const;
+
+/** The repeat key a body requires: a value nobody chooses, so scalius_write fills it and the description leaves it out. */
+export function filledRepeatKey(operation: AgentOperationManifestEntry): string | null {
+  if (operation.idempotency === "none") return null;
+  const schema = node(inputParts(operation).bodySchema);
+  if (!isRecord(schema) || !Array.isArray(schema.required)) return null;
+  return REPEAT_KEYS.find((name) => (schema.required as unknown[]).includes(name)) ?? null;
 }
 
 function parameterList(operation: AgentOperationManifestEntry, location: "path" | "query"): string[] {
@@ -200,7 +270,7 @@ function placeholder(name: string, schema: Record<string, unknown>): string {
 
 function exampleValue(name: string, value: unknown, depth: number, optional: boolean): unknown {
   const schema = node(value);
-  if (!isRecord(schema) || depth > 5) return null;
+  if (!isRecord(schema) || depth > 9) return null;
   if (schema.example !== undefined) return schema.example;
   if (schema.default !== undefined) return schema.default;
   if (schema.const !== undefined) return schema.const;
@@ -240,6 +310,8 @@ export function exampleInput(operation: AgentOperationManifestEntry, optional = 
     if (Object.keys(values).length > 0) example[location] = values;
   }
   if (bodySchema !== undefined) example.body = exampleValue("body", bodySchema, 0, optional);
+  const filled = filledRepeatKey(operation);
+  if (filled && isRecord(example.body)) delete example.body[filled];
   if (bytes(example) <= (optional ? FULL_EXAMPLE_MAX_BYTES : EXAMPLE_MAX_BYTES)) return example;
   return optional ? exampleInput(operation, false) : { ...example, body: "<too large: see detail full>" };
 }
@@ -282,7 +354,7 @@ function responseFields(operation: AgentOperationManifestEntry): string[] {
 function writeRules(operation: AgentOperationManifestEntry): string[] {
   const rules: string[] = [];
   if (operation.revision === "required") rules.push("Send the revision from a fresh read; a stale one is a 409 carrying current.");
-  if (operation.idempotency !== "none") rules.push("scalius_write adds an idempotency key; retry with meta.idempotencyKey.");
+  if (operation.idempotency !== "none") rules.push(`scalius_write adds an idempotency key${filledRepeatKey(operation) ? ` and body.${filledRepeatKey(operation)}` : ""}; retry with meta.idempotencyKey.`);
   if (isConfirmGated(operation)) rules.push("Needs the merchant's approval: they open confirmation.approvalUrl, then repeat the call with approvalId.");
   else if (operation.impact === "money_fields" && operation.moneyFields) {
     const field = (pointer: string) => pointer.replace(/^\/(?:body|query|path)\//, "").replace(/\//g, ".");
@@ -315,7 +387,10 @@ function writeRules(operation: AgentOperationManifestEntry): string[] {
 export function describeOperationBrief(operation: AgentOperationManifestEntry, detail: "compact" | "examples" = "compact") {
   const path = parameterList(operation, "path");
   const query = parameterList(operation, "query");
-  const body = fieldList(inputParts(operation).bodySchema);
+  const filled = filledRepeatKey(operation);
+  const body = bodyFields(inputParts(operation).bodySchema).filter((field) => filled === null || !field.startsWith(`${filled}!:`));
+  const notes = fieldNotes(operation);
+  if (filled) delete notes[filled];
   const rules = writeRules(operation);
   return {
     operationId: operation.operationId,
@@ -327,6 +402,7 @@ export function describeOperationBrief(operation: AgentOperationManifestEntry, d
       ...(path.length > 0 ? { path } : {}),
       ...(query.length > 0 ? { query } : {}),
       ...(body.length > 0 ? { body } : {}),
+      ...(Object.keys(notes).length > 0 ? { notes } : {}),
     },
     revision: operation.revision,
     idempotency: operation.idempotency,
@@ -343,9 +419,11 @@ export type AgentOperationDescription =
 
 /** One operation at the requested detail. A full schema over 32 KiB becomes a resource reference. */
 export function describeForAgent(operation: AgentOperationManifestEntry, detail: AgentDescribeDetail): AgentOperationDescription {
+  const rules = writeRules(operation);
   const full = {
-    ...describeOperation(operation, true),
+    ...describeOperation(operation),
     dryRun: dryRunSupportOf(operation),
+    ...(rules.length > 0 ? { rules } : {}),
     example: exampleInput(operation, false),
   };
   const fullBytes = bytes(full);

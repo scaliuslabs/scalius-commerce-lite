@@ -251,10 +251,12 @@ const dateFilter = /* @__PURE__ */ (() => z.discriminatedUnion("op", [
 
 const MONEY_MINOR_MAX = 1_000_000_000_000;
 
+const orderCount = /* @__PURE__ */ (() => z.number().int().min(0).max(1_000_000))();
+
 /** Every condition but `amount_spent`, whose money each contract spells its own way. */
-function moneylessConditions() {
+function moneylessConditions<Count extends z.ZodType<number | null | undefined>>(count: Count) {
   return [
-    z.object({ field: z.literal("orders_count"), min: z.number().int().min(0).max(1_000_000).optional(), max: z.number().int().min(0).max(1_000_000).optional() }).strict(),
+    z.object({ field: z.literal("orders_count"), min: count, max: count }).strict(),
     z.object({ field: z.literal("last_order_date"), filter: dateFilter }).strict(),
     z.object({ field: z.literal("first_order_date"), filter: dateFilter }).strict(),
     z.object({ field: z.literal("customer_since"), filter: dateFilter }).strict(),
@@ -272,10 +274,10 @@ function moneylessConditions() {
   ] as const;
 }
 
-function checkRange(min: number | undefined, max: number | undefined, context: z.RefinementCtx): void {
-  if (min === undefined && max === undefined) {
+function checkRange(min: number | null | undefined, max: number | null | undefined, context: z.RefinementCtx): void {
+  if (min == null && max == null) {
     context.addIssue({ code: "custom", message: "Give a minimum, a maximum or both." });
-  } else if (min !== undefined && max !== undefined && min > max) {
+  } else if (min != null && max != null && min > max) {
     context.addIssue({ code: "custom", message: "The minimum is above the maximum." });
   }
 }
@@ -286,10 +288,10 @@ function checkCustomField(condition: { field: string; op?: string; value?: strin
   }
 }
 
-function conditionSchema(money: z.ZodNumber) {
+function conditionSchema<Money extends z.ZodType<number | null | undefined>, Count extends z.ZodType<number | null | undefined>>(money: Money, count: Count) {
   return z.discriminatedUnion("field", [
-    z.object({ field: z.literal("amount_spent"), min: money.optional(), max: money.optional() }).strict(),
-    ...moneylessConditions(),
+    z.object({ field: z.literal("amount_spent"), min: money, max: money }).strict(),
+    ...moneylessConditions(count),
   ]).superRefine((condition, context) => {
     checkCustomField(condition, context);
     if (condition.field === "amount_spent" || condition.field === "orders_count") checkRange(condition.min, condition.max, context);
@@ -297,13 +299,13 @@ function conditionSchema(money: z.ZodNumber) {
 }
 
 /** Segment conditions as stored (money in integer minor units). */
-export const customerSegmentConditionSchema = /* @__PURE__ */ (() => conditionSchema(z.number().int().min(0).max(MONEY_MINOR_MAX)))();
+export const customerSegmentConditionSchema = /* @__PURE__ */ (() => conditionSchema(z.number().int().min(0).max(MONEY_MINOR_MAX).optional(), orderCount.optional()))();
 
 /**
  * Segment conditions in the HTTP contract: money in decimal major units
  * (converted once at the edge with the store currency, `mapSegmentMoney`).
  */
-export const customerSegmentConditionInputSchema = /* @__PURE__ */ (() => conditionSchema(z.number().min(0).max(MONEY_MINOR_MAX)))();
+export const customerSegmentConditionInputSchema = /* @__PURE__ */ (() => conditionSchema(z.number().min(0).max(MONEY_MINOR_MAX).optional(), orderCount.optional()))();
 
 export type CustomerSegmentCondition = z.infer<typeof customerSegmentConditionSchema>;
 export type CustomerSegmentField = CustomerSegmentCondition["field"];
@@ -336,6 +338,13 @@ export const customerSegmentDefinitionSchema = /* @__PURE__ */ (() => definition
 /** The definition as the HTTP contract carries it (money in major units). */
 export const customerSegmentDefinitionInputSchema = /* @__PURE__ */ (() => definitionSchema(customerSegmentConditionInputSchema))();
 
+/** `match` in an edit: left out, the segment keeps its own. */
+const editedMatch = /* @__PURE__ */ (() => z.enum(["all", "any"]).optional())();
+/** The definition an edit sends: an end of a range is taken off with null, never by leaving it out. */
+export const customerSegmentDefinitionEditSchema = /* @__PURE__ */ (() => definitionSchema(
+  conditionSchema(z.number().min(0).max(MONEY_MINOR_MAX).nullable().optional(), orderCount.nullable().optional()),
+).extend({ match: editedMatch }))();
+
 export type CustomerSegmentDefinition = z.infer<typeof customerSegmentDefinitionSchema>;
 export type CustomerSegmentDefinitionInput = z.infer<typeof customerSegmentDefinitionInputSchema>;
 
@@ -364,28 +373,28 @@ export function mapSegmentMoney<T extends CustomerSegmentDefinition | CustomerSe
  * `minMinor`/`maxMinor`, integer minor units of the store currency (the
  * segment's `currency`); every other condition is as stored.
  */
-export const customerSegmentConditionAppSchema = /* @__PURE__ */ (() => z.discriminatedUnion("field", [
-  z.object({
-    field: z.literal("amount_spent"),
-    minMinor: minorMoney(z.number().int().min(0).max(MONEY_MINOR_MAX)).optional(),
-    maxMinor: minorMoney(z.number().int().min(0).max(MONEY_MINOR_MAX)).optional(),
-  }).strict(),
-  ...moneylessConditions(),
-]).superRefine((condition, context) => {
-  checkCustomField(condition, context);
-  if (condition.field === "amount_spent") checkRange(condition.minMinor, condition.maxMinor, context);
-  if (condition.field === "orders_count") checkRange(condition.min, condition.max, context);
-}))();
+function appConditionSchema<Money extends z.ZodType<number | null | undefined>, Count extends z.ZodType<number | null | undefined>>(money: Money, count: Count) {
+  return z.discriminatedUnion("field", [
+    z.object({ field: z.literal("amount_spent"), minMinor: money, maxMinor: money }).strict(),
+    ...moneylessConditions(count),
+  ]).superRefine((condition, context) => {
+    checkCustomField(condition, context);
+    if (condition.field === "amount_spent") checkRange(condition.minMinor, condition.maxMinor, context);
+    if (condition.field === "orders_count") checkRange(condition.min, condition.max, context);
+  });
+}
+const spentMinor = /* @__PURE__ */ (() => minorMoney(z.number().int().min(0).max(MONEY_MINOR_MAX)))();
+export const customerSegmentConditionAppSchema = /* @__PURE__ */ (() => appConditionSchema(spentMinor.optional(), orderCount.optional()))();
 
 /**
  * A segment's definition in the stable app API (money in minor units). It has
  * no `version`: the stored definition's format version is the store's own.
  */
-export const customerSegmentDefinitionAppSchema = /* @__PURE__ */ (() => z.object({
-  /** `all`: every condition (AND); `any`: at least one (OR). */
-  match: z.enum(["all", "any"]).default("all"),
-  conditions: z.array(customerSegmentConditionAppSchema).min(1).max(CUSTOMER_SEGMENT_CONDITIONS_MAX),
-}).strict())();
+export const customerSegmentDefinitionAppSchema = /* @__PURE__ */ (() => definitionSchema(customerSegmentConditionAppSchema).omit({ version: true }))();
+/** The same as an edit sends it: an end of a range is taken off with null, never by leaving it out. */
+export const customerSegmentDefinitionAppEditSchema = /* @__PURE__ */ (() => definitionSchema(
+  appConditionSchema(spentMinor.nullable().optional(), orderCount.nullable().optional()),
+).omit({ version: true }).extend({ match: editedMatch }))();
 
 export type CustomerSegmentDefinitionApp = z.infer<typeof customerSegmentDefinitionAppSchema>;
 

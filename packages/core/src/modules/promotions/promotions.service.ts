@@ -17,11 +17,15 @@ import { containsText } from "../../utils/text-match";
 import { COUNT_PROBE_COLUMN, cappedCountQuery, cappedPagination, tooDeepPage } from "../../utils/keyset";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
+import { z } from "zod";
 
+import { leftOutLimit, leftOutLimitMessage } from "../../utils/list-limits";
 import { matchCustomerSegments, readSegmentDefinitions } from "../customers";
 import { priceIncrementForCurrency } from "../settings";
 import { readStoreCurrency } from "../markets";
 import {
+    PROMOTION_BUY_LIMIT_FIELDS,
+    PROMOTION_LIMIT_FIELDS,
     evaluatePromotionCandidates,
     promotionCandidateSchema,
     type PromotionCandidate,
@@ -602,6 +606,37 @@ function storedRule(promotion: PromotionAggregate): CreatePromotionDraftInput {
     } as CreatePromotionDraftInput;
 }
 
+interface RulePart {
+    kind: keyof typeof PROMOTION_LIMIT_FIELDS;
+    target?: string;
+    config: Readonly<Record<string, unknown>>;
+}
+
+/** Refuses a sent list of conditions or effects that leaves out a limit the stored one has. */
+function assertLimitsNamed(list: "conditions" | "effects", stored: readonly RulePart[], sent: readonly RulePart[] | undefined): void {
+    if (!sent) return;
+    const buyFields = PROMOTION_BUY_LIMIT_FIELDS.map((field) => `buy.${field}`);
+    const flat = (parts: readonly RulePart[]) => parts.map(({ kind, target, config }) => ({
+        ...config,
+        ...(config.buy ? Object.fromEntries(PROMOTION_BUY_LIMIT_FIELDS.map((field) => [`buy.${field}`, (config.buy as Record<string, unknown>)[field]])) : {}),
+        kind,
+        target,
+    }));
+    const left = leftOutLimit(flat(stored), flat(sent),
+        (part) => String(part.target ?? part.kind),
+        (part) => [...PROMOTION_LIMIT_FIELDS[part.kind as RulePart["kind"]], ...(part.buy ? buyFields : [])]);
+    if (!left) return;
+    throw new z.ZodError([{ code: "custom", path: [list, left.index, "config", ...left.field.split(".")], message: leftOutLimitMessage(left.field) }]);
+}
+
+/** Conditions or effects as they are stored: a limit sent as null is no limit. */
+export function withoutNullLimits<Part extends { config: object }>(parts: readonly Part[]): Part[] {
+    const named = (config: object): object => Object.fromEntries(Object.entries(config)
+        .filter(([, value]) => value !== null)
+        .map(([key, value]) => [key, key === "buy" && value ? named(value as object) : value]));
+    return parts.map((part) => ({ ...part, config: named(part.config) }) as Part);
+}
+
 /** Every read and refusal of a discount edit, writing nothing: the whole rule the edit leaves is checked. */
 export async function prepareUpdatePromotion(db: Database, promotionId: string, rawInput: UpdatePromotionDraftInput) {
     const current = await getPromotionAggregate(db, promotionId);
@@ -609,8 +644,23 @@ export async function prepareUpdatePromotion(db: Database, promotionId: string, 
     if (current.status === "archived") {
         throw new ConflictError("Archived promotions cannot be edited.");
     }
+    if (current.revision !== rawInput.expectedRevision) {
+        throw new PromotionRevisionConflictError(promotionId, rawInput.expectedRevision, current.revision);
+    }
+    assertLimitsNamed("conditions", current.conditions as unknown as RulePart[], rawInput.conditions as unknown as RulePart[] | undefined);
+    assertLimitsNamed("effects", current.effects as unknown as RulePart[], rawInput.effects as unknown as RulePart[] | undefined);
     const named = Object.fromEntries(Object.entries(rawInput).filter(([, value]) => value !== undefined));
-    const input = updatePromotionDraftSchema.parse({ ...storedRule(current), ...named });
+    const input = updatePromotionDraftSchema.parse({
+        ...storedRule(current),
+        ...named,
+        ...(rawInput.conditions ? { conditions: withoutNullLimits(rawInput.conditions) } : {}),
+        ...(rawInput.effects ? { effects: withoutNullLimits(rawInput.effects) } : {}),
+        // A code sent without its switch keeps the one it has: a code turned off is never turned on in silence.
+        ...(rawInput.codes ? { codes: rawInput.codes.map((entry) => ({
+            ...entry,
+            isActive: entry.isActive ?? current.codes.find(({ code }) => code === entry.code.trim().toUpperCase())?.isActive,
+        })) } : {}),
+    });
     await assertPromotionAmountsOnIncrement(db, input);
     const codesNamed = rawInput.codes !== undefined;
     if (codesNamed) {
@@ -621,9 +671,6 @@ export async function prepareUpdatePromotion(db: Database, promotionId: string, 
         );
     }
     await assertCustomerSegmentsUsable(db, input.customerSegmentIds);
-    if (current.revision !== input.expectedRevision) {
-        throw new PromotionRevisionConflictError(promotionId, input.expectedRevision, current.revision);
-    }
     return { input, codesNamed, status: current.status };
 }
 

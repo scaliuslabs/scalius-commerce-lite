@@ -401,7 +401,7 @@ app.openapi(postCodRoute, async (c) => {
 const getShipmentsRoute = createRoute({
     operationId: "dashboard.orders.shipments",
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when listing an order's courier shipments and tracking.",
+    when: "Use when asked where an order's parcel is: its courier shipments and tracking.",
     method: "get",
     path: "/{id}/shipments",
     tags: ["Admin - Orders"],

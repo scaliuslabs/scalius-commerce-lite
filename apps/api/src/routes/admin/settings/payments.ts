@@ -20,6 +20,7 @@ import {
     getPaymentGatewaySettingsSnapshot,
     getActivePaymentMethods,
     getPaymentMethodPreferences,
+    checkStripeKeys,
     getStripeSettings,
     getStripeCheckoutReadiness,
     COD_COUNTRIES,
@@ -358,7 +359,7 @@ const savePaymentMethodsRoute = createRoute({
     operationId: "dashboard.payments.methods_update",
     permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
     agent: { impact: "money", revision: "required" },
-    when: "Use when turning payment methods on or off, such as enabling cash on delivery (COD) for one country.",
+    when: "Use when adding or turning off a way to pay at checkout: cash when it arrives (COD), bKash, cards, also per country.",
     tags: ["Admin - Settings"],
     summary: "Save payment methods configuration",
     request: { body: jsonBody(updateMethodsSchema) },
@@ -492,7 +493,7 @@ const saveStripeRoute = createRoute({
     operationId: "dashboard.payments.stripe_update",
     permission: PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT,
     agent: { revision: "required", risk: "security", batch: "forbidden" },
-    when: "Use when connecting or changing Stripe card payments (keys, webhook).",
+    when: "Use when connecting or changing Stripe card payments (keys, webhook); then check them with dashboard.payments.stripe_test.",
     tags: ["Admin - Settings"],
     summary: "Save Stripe settings",
     request: { body: jsonBody(saveStripeSchema) },
@@ -560,6 +561,26 @@ app.openapi(saveStripeRoute, async (c) => {
 
         return ok(c, { message: "Stripe settings saved successfully", revision: written!.revision });
 });
+
+app.openapi(createRoute({
+    method: "post",
+    path: "/stripe/test",
+    operationId: "dashboard.payments.stripe_test",
+    permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+    agent: { openWorld: true, limits: { request: 16_384, response: 8_192 } },
+    when: "Use when checking that the saved Stripe keys work, and whether they are test or live keys, before or after offering card payments.",
+    tags: ["Admin - Settings"],
+    summary: "Check the saved Stripe keys with Stripe",
+    description: "Asks Stripe whether it knows the saved secret key, and says whether the keys are test or live ones. Nothing is charged or changed.",
+    responses: {
+        200: jsonResponse("What Stripe answered", successEnvelope(z.object({
+            success: z.boolean(),
+            mode: z.enum(["test", "live"]).nullable().openapi({ description: "test: no real money moves. null while the keys are missing or do not belong together." }),
+            message: z.string(),
+        }))),
+        ...errorResponses,
+    },
+}), async (c) => ok(c, await checkStripeKeys(await getStripeSettings(c.get("db"), getCredentialEncryptionKey(c.env as Record<string, unknown>)))));
 
 // ─────────────────────────────────────────
 // REMOVE KEYS (Shopify/Stripe apps: Disconnect)

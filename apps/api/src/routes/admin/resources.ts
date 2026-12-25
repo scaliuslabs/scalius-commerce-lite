@@ -955,7 +955,7 @@ app.openapi(createRoute({
   operationId: "dashboard.resources.products.list",
   // PIM sync creates and edits products as the editor does; stock stays with inventory.
   permission: PERMISSIONS.PRODUCTS_VIEW,
-  when: "Use when syncing products page by page by updatedAt, with SKU prices.",
+  when: "Use when listing products by status (draft, active), SKU, barcode, category or brand, or syncing them by updatedAt, with SKU prices.",
   method: "get",
   path: "/products",
   tags: ["App API - Products"],
@@ -1364,7 +1364,7 @@ const PRICE_LIST_CURSOR: ListCursorShape = { sort: "productName", direction: "as
 const priceTierMinor = z.object({
   amountMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT), "market").openapi({ description: "The price of one unit, in minor units of the list's currency, at its price increment." }),
   compareAtMinor: minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT), "market").nullable().optional().openapi({ description: "The struck-through price, above the amount; null for none." }),
-  minQuantity: z.number().int().min(1).max(PRICE_LIST_MIN_QUANTITY_MAX).default(1).openapi({ description: "1 is the list's price; a larger value is a quantity break from that many units." }),
+  minQuantity: z.number().int().min(1).max(PRICE_LIST_MIN_QUANTITY_MAX).optional().openapi({ description: "1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said." }),
 });
 
 app.openapi(createRoute({

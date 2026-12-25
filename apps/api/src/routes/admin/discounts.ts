@@ -166,7 +166,7 @@ app.openapi(createRoute({
     operationId: "dashboard.discounts.create",
     permission: PERMISSIONS.DISCOUNTS_CREATE,
     agent: { impact: "money" },
-    when: "Use when creating a coupon or automatic discount. Code: method code, codes [{code}], effects [{target order, allocation once, kind percentage_off {basisPoints} | fixed_amount_off {amountMinor,currency}}]; minimum_merchandise_subtotal.",
+    when: "Use when running a sale, percent off, a coupon or automatic discount until a date. effects [{target order, allocation once, kind percentage_off {basisPoints} | fixed_amount_off {amountMinor,currency}}]; code: method code, codes [{code}].",
     method: "post",
     path: "/",
     tags: [TAG],

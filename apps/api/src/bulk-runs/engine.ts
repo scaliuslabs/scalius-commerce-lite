@@ -53,6 +53,7 @@ import {
   type BulkPublishProductsInput,
   type BulkRunInput,
   type BulkSetPricesInput,
+  type BulkSetPricesRequest,
   type BulkSetProductStatusInput,
   type BulkSetStockInput,
   type BulkTagCustomersInput,
@@ -113,6 +114,25 @@ async function productConditions(db: Database, filter: BulkProductFilter): Promi
     salesChannelId: filter.salesChannel,
     leadWithMatches: await productListLeads(db, { search: filter.search }),
   }).conditions;
+}
+
+/** A price request with every SKU named by its id: a price list names the codes. Refuses a code no live SKU has, and a SKU named twice. */
+export async function resolvePriceRequest(db: Database, request: BulkSetPricesRequest): Promise<BulkSetPricesInput> {
+  const { variants, ...rest } = request;
+  if (!variants) return rest;
+  const identity = (sku: string) => sku.trim().toLowerCase();
+  const codes = variants.flatMap((variant) => variant.sku === undefined ? [] : [identity(variant.sku)]);
+  const found = codes.length === 0 ? [] : await db.select({ id: productVariants.id, sku: productVariants.sku })
+    .from(productVariants)
+    .where(and(inJson(sql`lower(trim(${productVariants.sku}))`, codes), isNull(productVariants.deletedAt)));
+  const byCode = new Map(found.map((row) => [identity(row.sku), row.id]));
+  const unknown = variants.flatMap((variant) => variant.sku !== undefined && !byCode.has(identity(variant.sku)) ? [variant.sku] : []);
+  if (unknown.length > 0) {
+    throw new ValidationError(`No SKU for sale has the code ${unknown.slice(0, 20).join(", ")}${unknown.length > 20 ? ` (and ${unknown.length - 20} more)` : ""}. Nothing was changed.`, { field: "variants" });
+  }
+  const named = variants.map(({ id, sku, ...own }) => ({ ...own, id: id ?? byCode.get(identity(sku!))! }));
+  if (new Set(named.map((variant) => variant.id)).size !== named.length) throw new ValidationError("Each SKU appears once.", { field: "variants" });
+  return { ...rest, variants: named };
 }
 
 type PriceRow = { id: string; productId: string; sku: string; priceMinor: number };
@@ -265,6 +285,35 @@ async function productPage(
     .limit(limit);
 }
 
+/** The ids a request names, each once; null for a filter. */
+function namedIds(run: BulkRunInput): string[] | null {
+  const ids = run.kind === "variants.set_prices" ? run.input.variants?.map((variant) => variant.id)
+    : run.kind === "customers.tag" ? run.input.customerIds
+      : run.kind === "products.set_status" ? run.input.products?.map((product) => product.id)
+        : run.kind === "products.publish" ? run.input.productIds : undefined;
+  return ids ? [...new Set(ids)] : null;
+}
+
+/**
+ * What the run starts with: how many items it was asked for, and the ids
+ * it names that no live record has. Those are refused and listed, as a stock
+ * count lists them: "42 changed" must never hide the 3 that were not found.
+ */
+async function openSelection(db: Database, run: BulkRunInput): Promise<{ total: number; gone: BulkFailure[] }> {
+  const held = await countSelection(db, run);
+  const named = namedIds(run);
+  assertSelectionSize(Math.max(held, named?.length ?? 0));
+  if (!named || named.length === held) return { total: held, gone: [] };
+  const rows: Array<{ id: string }> = run.kind === "variants.set_prices"
+    ? await db.select({ id: productVariants.id }).from(productVariants).innerJoin(products, eq(products.id, productVariants.productId)).where(await priceWhere(db, run.input, null))
+    : run.kind === "customers.tag"
+      ? await db.select({ id: customers.id }).from(customers).where(customerWhere(run.input, null))
+      : run.kind === "variants.set_stock" ? []
+        : await db.select({ id: products.id }).from(products).where(await productWhere(db, run.input, null));
+  const found = new Set(rows.map((row) => row.id));
+  return { total: named.length, gone: named.filter((id) => !found.has(id)).map((id) => ({ id, code: "not_found" })) };
+}
+
 /** How many items the run's selection holds now. */
 async function countSelection(db: Database, run: BulkRunInput): Promise<number> {
   const count = sql<number>`count(*)`;
@@ -293,8 +342,10 @@ async function countSelection(db: Database, run: BulkRunInput): Promise<number> 
 
 type PricePlanItem = { row: PriceRow; afterMinor: number };
 
-function newPriceMinor(before: number, change: BulkSetPricesInput["change"], increment: number): number {
+function newPriceMinor(before: number, change: BulkSetPricesInput["change"], own: number | undefined, increment: number): number {
   switch (change.mode) {
+    case "each":
+      return own ?? Number.NaN;
     case "set":
       return change.amountMinor;
     case "percent": {
@@ -309,16 +360,16 @@ function newPriceMinor(before: number, change: BulkSetPricesInput["change"], inc
 }
 
 function planPrices(rows: readonly PriceRow[], input: BulkSetPricesInput, increment: number) {
-  const expected = new Map((input.variants ?? []).map((variant) => [variant.id, variant.expectedPriceMinor]));
+  const named = new Map((input.variants ?? []).map((variant) => [variant.id, variant]));
   const items: PricePlanItem[] = [];
   const plan: ChunkPlan = { ids: rows.map((row) => row.id), sample: [], failures: [], changed: 0, unchanged: 0 };
   for (const row of rows) {
-    const wanted = expected.get(row.id);
+    const wanted = named.get(row.id)?.expectedPriceMinor;
     if (wanted !== undefined && wanted !== row.priceMinor) {
       plan.failures.push({ id: row.id, code: "price_changed" });
       continue;
     }
-    const afterMinor = newPriceMinor(row.priceMinor, input.change, increment);
+    const afterMinor = newPriceMinor(row.priceMinor, input.change, named.get(row.id)?.amountMinor, increment);
     if (!Number.isSafeInteger(afterMinor) || afterMinor <= 0) {
       plan.failures.push({ id: row.id, code: "price_not_positive" });
       continue;
@@ -424,11 +475,11 @@ function absorb(view: BulkRunView, plan: ChunkPlan): void {
 
 /** Plans every item of the selection (at most BULK_RUN_MAX_ITEMS) and writes nothing. */
 export async function previewBulkRun(db: Database, run: BulkRunInput): Promise<BulkRunView> {
-  const total = await countSelection(db, run);
-  assertSelectionSize(total);
+  const { total, gone } = await openSelection(db, run);
   const currency = run.kind === "variants.set_prices" ? await readStoreCurrency(db) : null;
   const view = emptyView(run.kind, currency?.code ?? null);
   view.total = total;
+  absorb(view, { ids: gone.map(({ id }) => id), sample: [], failures: gone, changed: 0, unchanged: 0 });
   const location = run.kind === "variants.set_stock" ? await resolveActiveInventoryLocation(db, run.input.locationId) : null;
   let cursor: string | null = null;
   for (let read = 0; read * PREVIEW_PAGE < BULK_RUN_MAX_ITEMS; read += 1) {
@@ -531,7 +582,7 @@ async function refuseBesideUnfinishedRun(db: Database, run: BulkRunInput, hash: 
       gt(bulkRuns.createdAt, sql`unixepoch() - ${UNFINISHED_RUN_DAYS * 86_400}`),
       eq(bulkRuns.kind, run.kind),
       eq(bulkRuns.requestHash, hash),
-      gt(bulkRuns.processed, 0),
+      gt(bulkRuns.chunks, 0),
     ))
     .orderBy(desc(bulkRuns.createdAt))
     .limit(1)
@@ -583,8 +634,7 @@ export async function createBulkRun(
     return { row: existing, created: false };
   }
   await refuseBesideUnfinishedRun(db, run, hash);
-  const total = await countSelection(db, run);
-  assertSelectionSize(total);
+  const { total, gone } = await openSelection(db, run);
   const id = `bulk_${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
   const [row] = await db.insert(bulkRuns).values({
     id,
@@ -593,6 +643,9 @@ export async function createBulkRun(
     requestHash: hash,
     input: json(run.input),
     total,
+    processed: gone.length,
+    failed: gone.length,
+    ...(gone.length > 0 ? { results: json({ sample: [], failures: gone.slice(0, BULK_SAMPLE_MAX) }) } : {}),
     createdBy: options.createdBy,
     leaseUntil: options.lease ? nowSeconds() + LEASE_SECONDS : null,
   }).onConflictDoNothing().returning();

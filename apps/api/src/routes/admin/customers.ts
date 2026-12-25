@@ -82,7 +82,7 @@ const listRoute = createRoute({
     // Customers API
     // =============================================
     permission: PERMISSIONS.CUSTOMERS_VIEW,
-    when: "Use when finding customers by name, phone or email to get a customer id, or listing recent ones.",
+    when: "Use when finding customers by name, phone or email to get a customer id, or listing recent or best ones.",
     method: "get",
     path: "/",
     tags: ["Admin - Customers"],
@@ -751,7 +751,7 @@ const getHistoryRoute = createRoute({
     operationId: "dashboard.customers.history",
     // Orders, spend and edits, beside the contact the customer view already shows.
     permission: { allOf: [PERMISSIONS.CUSTOMERS_VIEW, PERMISSIONS.CUSTOMERS_VIEW_HISTORY] },
-    when: "Use when asked about one customer's order history, lifetime spend and recent orders.",
+    when: "Use when asked what one customer bought before: their orders, lifetime spend and recent orders.",
     method: "get",
     path: "/{id}/history",
     tags: ["Admin - Customers"],
