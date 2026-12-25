@@ -18,4 +18,4 @@ FOR EACH ROW
 WHEN ((OLD."status" = 'incomplete' AND NEW."status" = 'cancelled'))
 EXECUTE FUNCTION scalius_compat."evt_orders_expired_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (254, '0254_order_expired', 'ee3bac4e614cfac8b6b633e2b50253010f07307bb0ebba981505fe59067a2c17');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (255, '0255_order_expired', 'ee3bac4e614cfac8b6b633e2b50253010f07307bb0ebba981505fe59067a2c17');

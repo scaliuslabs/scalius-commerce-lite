@@ -1078,9 +1078,9 @@ const INSTALLED_IN_0215: ReadonlySet<string> = new Set(WARRANTY_EVENT_TRIGGER_SP
 export const LINE_CHANGE_EVENT_MIGRATION = "0240_line_change_event";
 const INSTALLED_IN_0240: ReadonlySet<string> = new Set(LINE_CHANGE_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
-/** 0253 stopped `order.paid` for a cancelled order; the guard before it. */
-export const ORDER_PAID_MIGRATION = "0253_order_paid_never_cancelled";
-export const EVENT_WHEN_BEFORE_0253: Readonly<Record<string, EventCondition>> = {
+/** 0254 stopped `order.paid` for a cancelled order; the guard before it. */
+export const ORDER_PAID_MIGRATION = "0254_order_paid_never_cancelled";
+export const EVENT_WHEN_BEFORE_0254: Readonly<Record<string, EventCondition>> = {
   orders_paid: and(
     eq(NEW("payment_status"), text("paid")),
     { kind: "distinct", left: OLD("payment_status"), right: text("paid") },
@@ -1088,14 +1088,14 @@ export const EVENT_WHEN_BEFORE_0253: Readonly<Record<string, EventCondition>> = 
   ),
 };
 
-/** 0254 installed the event of a checkout that ended before its order was placed (no earlier form exists). */
-export const ORDER_EXPIRED_MIGRATION = "0254_order_expired";
-const INSTALLED_IN_0254: ReadonlySet<string> = new Set(ORDER_EXPIRED_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
+/** 0255 installed the event of a checkout that ended before its order was placed (no earlier form exists). */
+export const ORDER_EXPIRED_MIGRATION = "0255_order_expired";
+const INSTALLED_IN_0255: ReadonlySet<string> = new Set(ORDER_EXPIRED_EVENT_TRIGGER_SPECS.map((spec) => spec.name));
 
 const current = (spec: EventTriggerSpec): RenderedSpec => ({ ...spec, resourceType: EVENT_TOPIC_RESOURCE[spec.topic] });
-/** A spec as the migrations before 0179 (and before 0253) installed it: with its earlier guard. */
+/** A spec as the migrations before 0179 (and before 0254) installed it: with its earlier guard. */
 const before0179 = (spec: EventTriggerSpec): EventTriggerSpec => {
-  const when = EVENT_WHEN_BEFORE_0179[spec.name] ?? EVENT_WHEN_BEFORE_0253[spec.name];
+  const when = EVENT_WHEN_BEFORE_0179[spec.name] ?? EVENT_WHEN_BEFORE_0254[spec.name];
   return when ? { ...spec, when } : spec;
 };
 /** A spec as the migrations before 0172 installed it: without the facts 0172 added. */
@@ -1115,8 +1115,8 @@ export const EVENT_TRIGGER_MIGRATIONS: Readonly<Record<string, string>> = Object
 
 /** The migration file name (without `.sql`) that installs the current trigger. */
 export function eventTriggerMigration(spec: Pick<EventTriggerSpec, "name">): string {
-  if (INSTALLED_IN_0254.has(spec.name)) return ORDER_EXPIRED_MIGRATION;
-  if (EVENT_WHEN_BEFORE_0253[spec.name]) return ORDER_PAID_MIGRATION;
+  if (INSTALLED_IN_0255.has(spec.name)) return ORDER_EXPIRED_MIGRATION;
+  if (EVENT_WHEN_BEFORE_0254[spec.name]) return ORDER_PAID_MIGRATION;
   if (INSTALLED_IN_0240.has(spec.name)) return LINE_CHANGE_EVENT_MIGRATION;
   if (INSTALLED_IN_0215.has(spec.name)) return APP_WARRANTY_COVERAGE_MIGRATION;
   if (INSTALLED_IN_0208.has(spec.name)) return PAYOUT_REVERSALS_MIGRATION;
@@ -1469,8 +1469,8 @@ const superseded = [
     spec: current(before0172(spec)),
     demandGated: true,
   })),
-  // The demand-gated forms 0155 installed for the triggers 0179 and 0253 re-created.
-  ...EVENT_TRIGGER_SPECS.filter((spec) => (EVENT_WHEN_BEFORE_0179[spec.name] ?? EVENT_WHEN_BEFORE_0253[spec.name]) !== undefined).map((spec) => ({
+  // The demand-gated forms 0155 installed for the triggers 0179 and 0254 re-created.
+  ...EVENT_TRIGGER_SPECS.filter((spec) => (EVENT_WHEN_BEFORE_0179[spec.name] ?? EVENT_WHEN_BEFORE_0254[spec.name]) !== undefined).map((spec) => ({
     migration: EVENT_DEMAND_MIGRATION,
     spec: current(before0179(spec)),
     demandGated: true,

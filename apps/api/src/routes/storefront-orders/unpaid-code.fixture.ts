@@ -47,7 +47,7 @@ interface Tried { status: number; discountMinor: number; orderId?: string; said?
 type Limits = { maxRedemptions?: number; maxRedemptionsPerCustomer?: number; maxDiscountSpendMinor?: number; budgetCurrencyCode?: string };
 
 /** The migration's own statement for the checkouts cleaned up before it. */
-const PAST_RELEASES = readFileSync(new URL("../../../../../packages/database/migrations/0252_unpaid_code_release.sql", import.meta.url), "utf8")
+const PAST_RELEASES = readFileSync(new URL("../../../../../packages/database/migrations/0253_unpaid_code_release.sql", import.meta.url), "utf8")
   .split("--> statement-breakpoint").find((statement) => statement.trim().startsWith("INSERT INTO promotion_redemption_releases"))!;
 
 const RINA = "+8801711000001";

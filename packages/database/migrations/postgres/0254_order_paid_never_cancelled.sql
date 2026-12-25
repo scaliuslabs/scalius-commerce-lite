@@ -20,4 +20,4 @@ FOR EACH ROW
 WHEN ((NEW."payment_status" = 'paid' AND OLD."payment_status" IS DISTINCT FROM 'paid' AND NEW."status" NOT IN ('incomplete', 'cancelled')))
 EXECUTE FUNCTION scalius_compat."evt_orders_paid_fn"();
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (253, '0253_order_paid_never_cancelled', '3181efe5c9134bc1d74cc9fa9f698c546fdf03183d8f6014d7af2cba192a9f02');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (254, '0254_order_paid_never_cancelled', '3181efe5c9134bc1d74cc9fa9f698c546fdf03183d8f6014d7af2cba192a9f02');

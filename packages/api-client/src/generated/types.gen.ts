@@ -70172,6 +70172,10 @@ export type PostApiV1AdminSettingsStoreSetupData = {
          * The unit the dashboard shows and accepts weights in: kg or g for metric, lb or oz for imperial. Weights are stored in grams.
          */
         weightUnit?: 'g' | 'kg' | 'oz' | 'lb';
+        /**
+         * Whether the signed-in person gets each new order by email (Settings → Notifications).
+         */
+        emailNewOrders?: boolean;
     };
     path?: never;
     query?: never;
@@ -70970,7 +70974,7 @@ export type PutApiV1AdminSettingsShippingMethodsTemplateData = {
     body: {
         template: 'dhaka_two_zone' | 'dhaka_three_zone';
         /**
-         * The language of the zone names and delivery promises; default the store's default language (English when it is neither).
+         * The language of the zone names; default the store's default language (English when it is neither).
          */
         language?: 'en' | 'bn';
         /**
@@ -70989,6 +70993,14 @@ export type PutApiV1AdminSettingsShippingMethodsTemplateData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             outside?: number;
+        };
+        /**
+         * How long delivery takes, in the merchant's words ("1–2 days"): buyers read it at checkout and in their messages. Left out, nothing is promised.
+         */
+        deliveryTimes?: {
+            inside?: string;
+            near?: string;
+            outside?: string;
         };
     };
     path?: never;
@@ -94369,7 +94381,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
             approvals: Array<{
                 approvalId: string;
                 rows: Array<{
-                    kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                    kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                     operationId: string;
                     field: string | null;
                     text: string;
@@ -94382,6 +94394,11 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                     entries?: Array<number>;
+                    prices?: Array<[
+                        string | null | string | number,
+                        string | null | string | number,
+                        string | null | string | number
+                    ]>;
                 }>;
                 operationIds: Array<string>;
                 expiresAt: string;
@@ -94446,7 +94463,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             status: 'pending' | 'approved';
             summary: string;
             rows: Array<{
-                kind: 'change' | 'money' | 'target' | 'setting' | 'words' | 'note';
+                kind: 'change' | 'price' | 'money' | 'target' | 'setting' | 'words' | 'note';
                 operationId: string;
                 field: string | null;
                 text: string;
@@ -94459,6 +94476,11 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                 entries?: Array<number>;
+                prices?: Array<[
+                    string | null | string | number,
+                    string | null | string | number,
+                    string | null | string | number
+                ]>;
             }>;
             operationIds: Array<string>;
             expiresAt: string;

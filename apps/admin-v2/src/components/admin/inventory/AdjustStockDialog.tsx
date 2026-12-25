@@ -5,7 +5,6 @@ import { Minus, Plus } from "lucide-react";
 import {
   postApiV1AdminInventoryByVariantIdAdjust,
   postApiV1AdminInventoryStockSet,
-  putApiV1AdminInventoryByVariantIdAlertLevel,
 } from "@scalius/api-client/sdk";
 import {
   Dialog,
@@ -33,17 +32,15 @@ import { Field } from "~/components/ui/field";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 type AdjustmentMode = "relative" | "stocktake";
-type ProblemField = "quantity" | "reason" | "alertLevel" | "location";
+type ProblemField = "quantity" | "reason" | "location";
 
 const INCREASE_REASONS: readonly InventoryAdjustmentReason[] = ["received", "return", "correction", "other"];
 const DECREASE_REASONS: readonly InventoryAdjustmentReason[] = ["damage", "theft", "correction", "other"];
-const ALERT_LEVEL_MAX = 1_000_000;
 // API body paths → the field that shows the problem.
 const FIELD_BY_PATH: Record<string, ProblemField> = {
   delta: "quantity",
   newStock: "quantity",
   reason: "reason",
-  lowStockThreshold: "alertLevel",
   locationId: "location",
 };
 
@@ -51,8 +48,6 @@ const isWhole = (value: number | null): value is number => value !== null && Num
 
 interface AdjustStockDialogProps {
   variant: InventoryVariant | null;
-  /** The store-wide alert level an empty field falls back to. */
-  storeLevel?: number | null;
   /**
    * The store's active locations. With more than one, stock changes at a
    * chosen location (the location select shows); with one, every number is
@@ -71,8 +66,7 @@ interface AdjustStockDialogProps {
 }
 
 /**
- * Ledger-backed stock change plus the SKU's alert level: explicit apply, one
- * operation key per stock intent. Always mounted; the parent re-keys it per
+ * Ledger-backed stock change: explicit apply, one operation key per stock intent. Always mounted; the parent re-keys it per
  * opening so every opening starts clean.
  */
 type StockIntent =
@@ -81,7 +75,6 @@ type StockIntent =
 
 export function AdjustStockDialog({
   variant,
-  storeLevel = null,
   locations = [],
   levels,
   initialLocationId = null,
@@ -110,7 +103,6 @@ export function AdjustStockDialog({
   const [delta, setDelta] = useState<number | null>(0);
   const [counted, setCounted] = useState<number | null>(variant?.stock ?? 0);
   const [reasonChoice, setReasonChoice] = useState<InventoryAdjustmentReason>("received");
-  const [alertLevel, setAlertLevel] = useState<number | null>(variant?.lowStockThreshold ?? null);
   const [notes, setNotes] = useState("");
   // The on-hand a refused count met: the next save counts against it.
   const [moved, setMoved] = useState<{ locationId: string; onHand: number } | null>(null);
@@ -135,7 +127,6 @@ export function AdjustStockDialog({
     location: useRef<HTMLButtonElement>(null),
     quantity: useRef<HTMLInputElement>(null),
     reason: useRef<HTMLButtonElement>(null),
-    alertLevel: useRef<HTMLInputElement>(null),
   };
 
   // The on-hand being changed: the chosen location's, or the SKU's with one location.
@@ -153,25 +144,21 @@ export function AdjustStockDialog({
   // The reason always fits the direction: flipping the sign picks that direction's first reason.
   const reasonOptions = effectiveDelta < 0 ? DECREASE_REASONS : INCREASE_REASONS;
   const reason = reasonOptions.includes(reasonChoice) ? reasonChoice : reasonOptions[0]!;
-  const alertLevelValid = alertLevel === null || (isWhole(alertLevel) && alertLevel >= 0 && alertLevel <= ALERT_LEVEL_MAX);
-  const alertLevelChanged = alertLevel !== (variant?.lowStockThreshold ?? null);
 
   const localErrors: Partial<Record<ProblemField, string>> = {
     ...(touched && !isWhole(entered) ? { quantity: t("wholeNumber") } : {}),
     ...(targetStock !== null && targetStock < 0 ? { quantity: t("belowZero") } : takesCommitted && variant ? { quantity: t("belowCommitted", {
       count: variant.reservedStock, max: formatNumber(Math.max(variant.stock + movedBy - variant.reservedStock, 0)),
     }) } : {}),
-    ...(!alertLevelValid ? { alertLevel: t("alertLevelInvalid") } : {}),
   };
   const errors = { ...serverErrors, ...localErrors };
   const canSubmit = Boolean(
     variant &&
     !submitting &&
-    (levelsReady || effectiveDelta === 0) &&
+    levelsReady &&
     isWhole(entered) &&
     targetStock !== null && targetStock >= 0 && !takesCommitted &&
-    alertLevelValid &&
-    (effectiveDelta !== 0 || alertLevelChanged),
+    effectiveDelta !== 0,
   );
 
   const clearServerError = (field: ProblemField) =>
@@ -194,24 +181,12 @@ export function AdjustStockDialog({
 
   const save = async (variant: InventoryVariant) => {
     setServerErrors({});
-    const saved = { alertLevel: false, stock: false };
     try {
-      if (alertLevelChanged) {
-        await apiData(putApiV1AdminInventoryByVariantIdAlertLevel({
-          path: { variantId: variant.id },
-          body: { lowStockThreshold: alertLevel },
-        }));
-        saved.alertLevel = true;
-      }
-      if (effectiveDelta !== 0) {
-        await saveStock(variant);
-        saved.stock = true;
-      }
+      await saveStock(variant);
       await Promise.resolve(onSaved()).catch(() => undefined);
-      toast.success(t(saved.stock && saved.alertLevel ? "stockAndAlertSaved" : saved.stock ? "stockUpdated" : "alertLevelSaved"));
+      toast.success(t("stockUpdated"));
       onClose();
     } catch (error) {
-      if (saved.alertLevel) void Promise.resolve(onSaved()).catch(() => undefined);
       // A bundle holds no stock: the dashboard's sentence under the count, never the server's text.
       const bundle = readKitLineRefusal(error);
       if (bundle?.reason === "kit_stock_movement") {
@@ -237,18 +212,14 @@ export function AdjustStockDialog({
         const messages = {
           quantity: t("wholeNumber"),
           reason: t("chooseReason"),
-          alertLevel: t("alertLevelInvalid"),
           location: t("chooseLocation"),
         };
         setServerErrors(Object.fromEntries(fields.map((field) => [field, messages[field]])));
-        const first = (["location", "quantity", "reason", "alertLevel"] as const).find((field) => fields.includes(field))!;
+        const first = (["location", "quantity", "reason"] as const).find((field) => fields.includes(field))!;
         fieldRefs[first].current?.focus();
       } else {
         // A stock change whose outcome is open, or that the server says landed, is the notice's to word: never "nothing changed".
-        const stockSent = saved.alertLevel || !alertLevelChanged;
-        if (!(stockSent && stockChange.notice({ variantId: variant.id }))) {
-          toast.error(t(saved.alertLevel ? "stockNotUpdated" : alertLevelChanged ? "alertLevelFailed" : "adjustFailed"));
-        }
+        if (!stockChange.notice({ variantId: variant.id })) toast.error(t("adjustFailed"));
       }
     }
   };
@@ -435,32 +406,6 @@ export function AdjustStockDialog({
                 onChange={(event) => setNotes(event.target.value)}
               />
             </Field>
-
-            <div className="border-t pt-4">
-              <Field
-                id="inventory-alert-level"
-                label={t("alertLevel")}
-                error={errors.alertLevel}
-                help={storeLevel ? t("alertLevelDefaultHelp", { level: storeLevel }) : t("alertLevelHelp")}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="shrink-0 text-body">{t("alertWhen")}</span>
-                  <NumberInput
-                    ref={fieldRefs.alertLevel}
-                    id="inventory-alert-level"
-                    integer
-                    className="w-24"
-                    value={alertLevel}
-                    placeholder={storeLevel ? formatNumber(storeLevel) : undefined}
-                    onValueChange={(next) => {
-                      clearServerError("alertLevel");
-                      setAlertLevel(next);
-                    }}
-                  />
-                  <span className="text-body">{t("alertOrFewer")}</span>
-                </div>
-              </Field>
-            </div>
           </form>
         ) : null}
 
