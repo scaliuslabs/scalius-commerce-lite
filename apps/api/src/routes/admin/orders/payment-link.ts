@@ -6,10 +6,10 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { PAYMENT_REFUSAL_CODES } from "@scalius/shared/buyer-order-view";
-import { and, eq, isNotNull, notInArray } from "drizzle-orm";
+import { and, eq, exists, isNotNull, notInArray, or } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Database } from "@scalius/database/client";
-import { deliveryShipments, orders } from "@scalius/database/schema";
+import { codTracking, deliveryShipments, orders, paymentPlans } from "@scalius/database/schema";
 import { getEmailProviderReadiness } from "@scalius/core/integrations/email";
 import { getSmsProviderReadiness } from "@scalius/core/integrations/sms";
 import { buyerStorefrontLink, getNotificationChannels, maskEmail, maskPhone, recordAndSendNotification } from "@scalius/core/modules/notifications";
@@ -61,14 +61,21 @@ const response = (description: string) => ({
 
 type LinkContext = Parameters<typeof resolvePaymentSessionRecovery>[0];
 
-/** The courier holding an open parcel of the order, by name. */
-async function openCourier(db: Database, orderId: string): Promise<string | null> {
+/**
+ * The courier holding an open parcel of the order it was told to collect cash
+ * for, by name: a cash order, or the rest of a plan whose deposit is paid.
+ */
+async function courierCollecting(db: Database, orderId: string): Promise<string | null> {
   const parcel = await db.select({ courierName: deliveryShipments.courierName, providerType: deliveryShipments.providerType })
     .from(deliveryShipments)
     .where(and(
       eq(deliveryShipments.orderId, orderId),
       isNotNull(deliveryShipments.providerId),
       notInArray(deliveryShipments.status, [...SETTLED_SHIPMENT_STATUSES]),
+      or(
+        exists(db.select({ id: codTracking.orderId }).from(codTracking).where(eq(codTracking.orderId, orderId))),
+        exists(db.select({ id: paymentPlans.id }).from(paymentPlans).where(and(eq(paymentPlans.orderId, orderId), eq(paymentPlans.status, "deposit_paid")))),
+      ),
     ))
     .limit(1).get();
   return parcel ? parcel.courierName ?? parcel.providerType : null;
@@ -95,7 +102,7 @@ async function readPaymentLink(c: LinkContext, orderId: string): Promise<{ link:
     order.email && rule.includes("email") ? getEmailProviderReadiness({ db, encryptionKey, env, appProviders }).then(isReady) : false,
     order.phone && rule.includes("sms") ? getSmsProviderReadiness(db, encryptionKey, appProviders).then(isReady) : false,
     activePayLinks(db, orderId),
-    order.paymentTermsDays ? null : openCourier(db, orderId),
+    order.paymentTermsDays ? null : courierCollecting(db, orderId),
   ]);
   return {
     presence: order.presence,

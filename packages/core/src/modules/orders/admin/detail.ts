@@ -338,6 +338,7 @@ async function getOrderDetailsOnce(
 
     return {
         ...publicOrder,
+        cashAtDoor: order.codStatus !== null || Boolean(order.hasPaymentPlan),
         // An invoice's terms, due date and whether it is overdue (null when not paid by invoice).
         paymentTerms: presentBuyerPaymentTerms(order),
         attributes: readCheckoutAttributes(order.attributes),

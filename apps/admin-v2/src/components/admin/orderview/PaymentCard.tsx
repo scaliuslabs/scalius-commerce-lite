@@ -218,7 +218,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const badge = paymentBadge(order);
   // Whether a link would work now, and why not, is the server's answer when the dialog opens.
   const canSendPaymentLink = orderActions.canEditOrders && !presentation.collectionClosed && presentation.amountDue > 0;
-  const courierToTell = terms ? null : courierToldCashBefore(order, payments);
+  const courierToTell = order.cashAtDoor && !terms ? courierToldCashBefore(order, payments) : null;
 
   const openCod = (action: CodAction) => {
     // Usually the rider who took the parcel collected the cash (R3-ORD-08); still editable.
