@@ -4,6 +4,7 @@ import {
   exists,
   inArray,
   isNotNull,
+  isNull,
   notExists,
   sql,
 } from "drizzle-orm";
@@ -13,6 +14,7 @@ import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, CONSTRA
 import {
   OrderStatus,
   orderItems,
+  orderItemWarranties,
   orderReturnCommands,
   orderReturnLines,
   orderReturnReceiptLines,
@@ -30,6 +32,7 @@ import { commandRefusal, commandSources } from "@scalius/shared/record-commands"
 import { RETURN_LIFECYCLE, returnActions, type ReturnActions, type ReturnCommand } from "@scalius/shared/record-lifecycles";
 import { applyClaimedInventoryEntryBatchWithImpact } from "../../inventory";
 import { inJsonArray } from "../../../utils/in-json-array";
+import { qualifiedColumn } from "../../../utils/qualified-column";
 import type {
   ApproveOrderReturnInput,
   CancelOrderReturnInput,
@@ -348,12 +351,14 @@ const returnableLineColumns = {
   quantity: orderItems.quantity,
 };
 
+/** Goods can come back; a service, a download or a gift card can't. */
+const comesBack = (item: { fulfillmentType: string }) => item.fulfillmentType === "ship" || item.fulfillmentType === "pickup";
+
 function handedOverQuantity(item: {
   fulfilledQuantity: number;
   fulfillmentType: string;
 }): number {
-  if (item.fulfillmentType !== "ship" && item.fulfillmentType !== "pickup") return 0;
-  return item.fulfilledQuantity;
+  return comesBack(item) ? item.fulfilledQuantity : 0;
 }
 
 /** What is still returnable per order item, and whether a receipt on one of the order's returns is claimed. */
@@ -581,7 +586,7 @@ export async function createOrderReturn(
   for (const line of input.lines) {
     const item = itemById.get(line.orderItemId)!;
     if (handedOverQuantity(item) <= 0) {
-      throw new ValidationError(item.fulfillmentType === "ship" || item.fulfillmentType === "pickup"
+      throw new ValidationError(comesBack(item)
         ? "Only items that were sent or picked up can be returned."
         : "Services and digital items can't be returned; refund them instead.", {
         orderItemId: item.id,
@@ -903,17 +908,20 @@ export async function approveOrderReturn(
   return resultWithOrderStatus(db, baseResult);
 }
 
+/** A download, a service or a gift card stays with the buyer: an order that has one is never returned as a whole. */
 async function shouldMarkWholeOrderReturned(
   db: Database,
   orderId: string,
   returnId: string,
   nextReceivedByLineId: ReadonlyMap<string, number>,
 ): Promise<boolean> {
-  const fulfilledItems = (await db
+  const items = await db
     .select({ id: orderItems.id, ...returnableLineColumns })
     .from(orderItems)
     .where(eq(orderItems.orderId, orderId))
-    .all())
+    .all();
+  if (!items.every((item) => comesBack(item))) return false;
+  const fulfilledItems = items
     .map((item) => ({ id: item.id, handedOver: handedOverQuantity(item) }))
     .filter((item) => item.handedOver > 0);
   if (fulfilledItems.length === 0) return false;
@@ -941,6 +949,21 @@ async function shouldMarkWholeOrderReturned(
     );
   }
   return fulfilledItems.every((item) => (receivedByItem.get(item.id) ?? 0) === item.handedOver);
+}
+
+/**
+ * The store's own warranties end with the goods: once every unit of a line that was handed over is
+ * back. An app ends its own coverage unit by unit (`voidAppWarranties`).
+ */
+function endReturnedWarranties(db: Database, orderId: string) {
+  const itemId = qualifiedColumn(orderItemWarranties.orderItemId);
+  return db.update(orderItemWarranties).set({ voidedAt: sql`unixepoch()` }).where(and(
+    eq(orderItemWarranties.orderId, orderId),
+    isNull(orderItemWarranties.appId),
+    isNull(orderItemWarranties.voidedAt),
+    sql`(SELECT sum(back.received_quantity) FROM ${orderReturnLines} AS back WHERE back.order_item_id = ${itemId})
+      >= (SELECT sold.fulfilled_quantity FROM ${orderItems} AS sold WHERE sold.id = ${itemId})`,
+  ));
 }
 
 /** An untracked item's received units that are neither restocked nor marked damaged. */
@@ -1208,6 +1231,7 @@ export async function receiveOrderReturn(
     ...receiptInserts,
     headerFinalize,
     commandFinalize,
+    endReturnedWarranties(db, orderId),
     ...(wholeOrderReturned
       ? [
           buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orderStillReturnable})`, RETURN_ORDER_MOVED),

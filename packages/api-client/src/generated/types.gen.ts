@@ -9904,9 +9904,16 @@ export type ModerateReviewsResult = {
         version: number;
     }>;
     /**
-     * Not moved: not in a status the action applies to, changed since staff saw it, or missing.
+     * Not moved: not in a status the action applies to, changed since staff saw it, or missing; on a restore, also a review whose buyer has a newer live one (`replaced`).
      */
     skipped: Array<string>;
+    /**
+     * The skipped reviews a restore left rejected because their buyer has a newer live review of the product, each with that review. Empty for the other actions.
+     */
+    replaced: Array<{
+        id: string;
+        liveReviewId: string;
+    }>;
 };
 
 export type ModerateReviewsBody = {
@@ -11441,10 +11448,6 @@ export type GetApiV1SearchResponses = {
                 id: string;
                 title: string;
                 slug: string;
-                /**
-                 * An article's address is /blog/<slug>, a page's /<slug>.
-                 */
-                contentType: 'page' | 'article';
             }>;
             categories: Array<{
                 id: string;
@@ -63131,6 +63134,10 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
         success: true;
         data: {
             stats: {
+                totalProducts: number;
+                totalProductsIsCapped: boolean;
+                totalCustomers: number;
+                totalCustomersIsCapped: boolean;
                 currentMonth: {
                     orders: number | null;
                     revenue: number | null;
