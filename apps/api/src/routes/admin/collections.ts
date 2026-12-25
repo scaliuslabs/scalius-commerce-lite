@@ -329,6 +329,7 @@ const bulkDeleteRoute = createRoute({
     path: "/bulk-delete",
     operationId: "dashboard.collections.bulk_delete",
     permission: PERMISSIONS.COLLECTIONS_DELETE,
+    optionPermissions: { permanent: PERMISSIONS.COLLECTIONS_DELETE },
     agent: { risk: "destructive" },
     when: "Use when moving several collections to trash at once.",
     tags: ["Admin - Collections"],

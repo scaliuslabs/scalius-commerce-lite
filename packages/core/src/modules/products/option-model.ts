@@ -321,3 +321,14 @@ export function variantOptionLabelSql(column: SQLWrapper): SQL<string | null> {
         ) AS option_label
     )`;
 }
+
+/** A variant's place in its product's own option order (first option first), for sorting one product's variants. */
+export function variantOptionRankSql(column: SQLWrapper): SQL<number | null> {
+    return sql<number | null>`(
+        SELECT sum(pov.position * CASE pod.position WHEN 0 THEN 1000000 WHEN 1 THEN 1000 ELSE 1 END)
+        FROM product_variant_option_values pvov
+        JOIN product_option_definitions pod ON pod.id = pvov.option_definition_id
+        JOIN product_option_values pov ON pov.id = pvov.option_value_id
+        WHERE pvov.variant_id = ${qualifiedReference(column)}
+    )`;
+}

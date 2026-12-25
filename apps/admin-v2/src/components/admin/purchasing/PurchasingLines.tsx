@@ -8,7 +8,7 @@ import { useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
 import { resourceMessages } from "~/i18n/resource";
 
-interface PurchasingLine {
+export interface PurchasingLine {
   variantId: string;
   productName: string | null;
   optionLabel: string | null;

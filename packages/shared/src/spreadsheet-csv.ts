@@ -6,7 +6,9 @@
 /**
  * A quoted CSV cell: text whose first non-blank character is = + - or @ gets
  * a leading apostrophe, except an international phone number
- * ("+8801712345678"), which is data, not a formula. Dates are ISO strings.
+ * ("+8801712345678") and a plain negative number ("-12.50"), which are data,
+ * not formulas: an apostrophe turns an amount into text no column adds up.
+ * Dates are ISO strings.
  */
 export function spreadsheetSafeCsvCell(value: unknown): string {
   const normalized = value == null
@@ -14,7 +16,7 @@ export function spreadsheetSafeCsvCell(value: unknown): string {
     : value instanceof Date
       ? value.toISOString()
       : String(value);
-  const safe = /^[\t\r\n ]*[=+\-@]/.test(normalized) && !/^\+\d{6,15}$/.test(normalized)
+  const safe = /^[\t\r\n ]*[=+\-@]/.test(normalized) && !/^(\+\d{6,15}|-\d+(\.\d+)?)$/.test(normalized)
     ? `'${normalized}`
     : normalized;
   return `"${safe.replaceAll('"', '""')}"`;

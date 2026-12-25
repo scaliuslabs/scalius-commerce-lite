@@ -111,7 +111,7 @@ export function planStorefrontObjects(db: Database, requests: readonly Storefron
         ([objectRecords.k1, objectRecords.k2, objectRecords.k3, objectRecords.k4] as const).map((slot, index) => sql`(
           ${objectIndexFieldSql(sql`${objectTypes.indexesJson}`, index)} = json_extract(object_filter.value, '$.key')
           AND ${slot} >= json_extract(object_filter.value, '$.lower') AND ${slot} < json_extract(object_filter.value, '$.upper'))`), sql` OR `,
-      )}), 0)))`;
+      )}), 1 = 0)))`;
     return db.select({
     id: objectTypes.id, namespace: objectTypes.namespace, type: objectTypes.type, name: objectTypes.name,
     fields: objectTypes.fieldsJson, displayField: objectTypes.displayField, currencyCode: storeCurrencyCodeSql(),

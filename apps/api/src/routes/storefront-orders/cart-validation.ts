@@ -102,7 +102,10 @@ const cartIssueSchema = z.object({
   productName: z.string().nullable(),
   variantLabel: z.string().nullable(),
   requestedQuantity: z.number(),
+  /** On a stock issue: the units left for this line, after the cart lines before it. */
   availableQuantity: z.number().optional(),
+  /** On a stock issue: the cart's other lines hold units of this SKU. */
+  heldInCart: z.boolean().optional(),
   submittedPrice: z.number().optional(),
   currentPrice: z.number().optional(),
   /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
