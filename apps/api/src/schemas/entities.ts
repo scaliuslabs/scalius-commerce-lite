@@ -621,7 +621,7 @@ export const orderSupportRequestSchema = z.object({
 export const orderDetailSchema = z.object({
   id: z.string(),
   customerName: pii("name", z.string()),
-  customerPhone: pii("phone", z.string().nullable().openapi({ description: "E.164; null for an order placed without a phone (only digital or service lines, Customer accounts opt-in)." })),
+  customerPhone: pii("phone", z.string().nullable().openapi({ description: "E.164; null for an order placed without a phone." })),
   customerEmail: pii("email", z.string().nullable()),
   /** A separate WhatsApp number when Customer accounts collects one; null means the phone. */
   customerWhatsapp: pii("phone", z.string().nullable()),
@@ -638,7 +638,7 @@ export const orderDetailSchema = z.object({
   discountAmount: z.number(),
   currencyCode: z.string(),
   currencyDecimalPlaces: z.number().int(),
-  cashAtDoor: z.boolean().optional().openapi({ description: "Placed to be paid at the door or by a plan: a courier may have been told to collect its balance." }),
+  cashAtDoor: z.boolean().optional().openapi({ description: "Placed to be paid at the door or by a plan: a courier may collect its balance." }),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -747,7 +747,7 @@ export const orderDetailSchema = z.object({
   ...orderListFactsShape,
   returnDeliveryShare: z.number().optional().openapi({ description: "The returned items' share of the delivery charge, suggested with refundDue." }),
   overpaid: z.number().optional().openapi({ description: "To give back beside `refundDue`: held beyond the total." }),
-  returnedNotCharged: z.number().optional().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays, so `balanceDue` is that much less." }),
+  returnedNotCharged: z.number().optional().openapi({ description: "Worth of items that came back unpaid for: `balanceDue` is that much less." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */
   fulfillmentLocationId: z.string().nullable(),
