@@ -1,14 +1,25 @@
 // A kit's stored buyer state (its card's band and availability) follows its
 // items, after the write that moved them. A write refreshes only its own
 // products: an order for a SKU held by 200 kits pays for that SKU alone.
-// 0224's queue triggers note the item SKU (`system_kv` key
+// Queue triggers (0224, 0229, 0285) note the item SKU (`system_kv` key
 // `catalog:kit-items:<sku>`, value `<version>|<last kit product refreshed>`:
-// every note bumps the version and resets the cursor) when its stock, tracking, deletion or its product's public state
-// moves; `refreshQueuedKitItems` refreshes the kits in bounded chunks, run by
-// the projection drain (apps/api background/catalog.ts). Display may lag by
-// that drain; checkout always validates a kit's items, so nothing oversells.
+// every note bumps the version and resets the cursor) when what it allows a
+// kit moves: its stock crosses a kit's band, or its tracking, deletion, kind
+// or its product's public state changes. `refreshQueuedKitItems` refreshes the
+// kits in bounded chunks, run by the projection drain (apps/api
+// background/catalog.ts). Display may lag by that drain; checkout always
+// validates a kit's items, so nothing oversells.
+//
+// The refresh advances each kit product's cache key, whether its stored row
+// moved or not. Pages, sections and feeds work a kit's stock out from its items
+// as they render, and the row cannot say what they read: it holds the
+// product's card alone (a pack among other SKUs may be another one), and an
+// item that sold out and came back since the last refresh leaves it as it was,
+// with a page cached in between.
 import { productVariants, systemKv, variantComponents } from "@scalius/database/schema";
 import { type Database, safeBatch } from "@scalius/database/client";
+import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
+import { cacheDep } from "@scalius/shared/cache-deps";
 import { and, asc, eq, gt, lt, or, sql } from "drizzle-orm";
 import { catalogProjectionRefreshStatements } from "./catalog-projections";
 
@@ -24,7 +35,7 @@ export function kitItemsQueued() {
 
 /**
  * One chunk: the next `kits` kit products of the queued items, in key then
- * product order, refreshed (buyer state only) in one batch that also removes
+ * product order, refreshed (buyer state and cache key) in one batch that also removes
  * the items whose kits are all done and moves the last one's cursor. Each
  * removal and cursor move is a compare-and-set on the value read (its version
  * included), so an item noted again meanwhile stays queued, on every engine.
@@ -32,8 +43,6 @@ export function kitItemsQueued() {
 export async function refreshQueuedKitItems(
     db: Database,
     kits: number,
-    /** Kits this drain run already refreshed: an item's kit refreshed for another item is not refreshed again. */
-    seen: Set<string> = new Set(),
 ): Promise<{ processed: number; done: boolean }> {
     const heldKit = db
         .select({ itemId: sql<string>`${variantComponents.componentVariantId}`.as("held_item_id"), productId: sql<string>`${productVariants.productId}`.as("held_product_id") })
@@ -53,12 +62,12 @@ export async function refreshQueuedKitItems(
         .orderBy(asc(systemKv.key), asc(heldKit.productId))
         .limit(readLimit + 1);
     if (rows.length === 0) return { processed: 0, done: true };
-    // Take rows until the chunk holds `kits` kits not refreshed yet this run.
+    // Take rows until the chunk holds `kits` kits: one held by several queued items is refreshed once.
     const fresh = new Set<string>();
     let cut = Math.min(rows.length, readLimit);
     for (let index = 0; index < cut; index += 1) {
         const id = rows[index]!.productId;
-        if (!id || seen.has(id) || fresh.has(id)) continue;
+        if (!id || fresh.has(id)) continue;
         if (fresh.size === kits) { cut = index; break; }
         fresh.add(id);
     }
@@ -69,9 +78,9 @@ export async function refreshQueuedKitItems(
     const done = new Map<string, string>();
     for (const row of taken) if (row.key !== partial?.key) done.set(row.key, row.cursor);
     const productIds = [...fresh];
-    for (const id of fresh) seen.add(id);
     const statements = [
         ...catalogProjectionRefreshStatements(db, productIds, { facets: false }),
+        ...(productIds.length > 0 ? [advanceCacheDeps(db, productIds.map((id) => cacheDep.product(id)))] : []),
         ...(done.size > 0
             ? [db.delete(systemKv).where(or(...[...done].map(([key, cursor]) => and(eq(systemKv.key, key), eq(systemKv.value, cursor))))!)]
             : []),

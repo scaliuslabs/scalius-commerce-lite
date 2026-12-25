@@ -1996,6 +1996,13 @@
       "when": 1798149600008,
       "tag": "0284_all_money_back_all_units_off",
       "breakpoints": true
+    },
+    {
+      "idx": 285,
+      "version": "6",
+      "when": 1798149600009,
+      "tag": "0285_kit_items_queue_by_band",
+      "breakpoints": true
     }
   ]
 }

@@ -52,7 +52,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `checkout-20-commit` | 12 | 59 | 173 | 155 | 19 | - |
 | `checkout-99-quote` | 15 | 22 | 2 | 210 | 3 | - |
 | `checkout-99-commit` | 12 | 60 | 726 | 639 | 29 | - |
-| `checkout-kit-commit` | 12 | 59 | 71 | 69 | 19 | - |
+| `checkout-kit-commit` | 12 | 59 | 68 | 69 | 19 | - |
 | `admin-order-list` | 3 | 7 | 0 | 54 | 0 | - |
 | `admin-tax-open` | 2 | 5 | 0 | 23 | 2 | - |
 | `admin-tax-settings` | 5 | 6 | 5 | 15 | 1 | - |
