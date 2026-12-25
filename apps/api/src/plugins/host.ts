@@ -76,7 +76,7 @@ const ROUTE_FORBIDDEN_HEADERS = /^(?:set-cookie|content-length|transfer-encoding
  */
 export type PluginInvocationFailure =
   | "inactive" | "outdated" | "unavailable" | "load_failed" | "timeout" | "error" | "invalid" | "settings_unreadable"
-  /** Over its runs a minute (quota); a delivery retries later. */
+  /** Over its runs a minute (quota), or a job's step stopped by its messages or requests a minute before it sent any; it runs again later. */
   | "limited"
   /** A data update failed; the app is now failed. */
   | "migration_failed"
@@ -646,10 +646,12 @@ export class PluginHost {
             code: result.error.code,
             message: maskPluginLogText(result.error.message, secrets),
           };
+        } else if (invocation.kind === "job" && result.error?.code === "rate_limited" && !result.error.uncertain) {
+          failure = "limited";
         }
       }
     }
-    if (error) lines.push({ level: failure === "outdated" ? "info" : failure === "budget" ? "warn" : "error", source: "host", message: `${source}: ${error}` });
+    if (error) lines.push({ level: failure === "outdated" ? "info" : failure === "budget" || failure === "limited" ? "warn" : "error", source: "host", message: `${source}: ${error}` });
     await this.writeLogs(installation, lines, secrets);
     if (!error) return { ok: true, value: result?.value ?? null, error: null };
     return { ok: false, value: null, error: maskPluginLogText(error, secrets), failure, ...(provider ? { provider } : {}) };
@@ -685,12 +687,12 @@ export class PluginHost {
   }
 
   /**
-   * A staff notice about one app's function point, through the one notice
-   * limit (`writePluginNotices`): after the request, at most once per
-   * `PLUGIN_NOTICE_REPEAT_MS` per app and line. The app's log line it writes
+   * A staff notice about one app's function point (or its `jobs`), through the
+   * one notice limit (`writePluginNotices`): after the request, at most once per
+   * `repeatMs` (`PLUGIN_NOTICE_REPEAT_MS`) per app and line. The app's log line it writes
    * is the record the limit reads across isolates; the push follows it.
    */
-  noticeStaff(installation: PluginInstallation, point: string, notice: { title: string; body: string }, now = Date.now()): void {
+  noticeStaff(installation: PluginInstallation, point: string, notice: { title: string; body: string; repeatMs?: number }, now = Date.now()): void {
     writePluginNotices({
       db: this.db,
       pluginId: installation.pluginId,
@@ -707,6 +709,7 @@ export class PluginHost {
         });
       },
       now,
+      repeatMs: notice.repeatMs,
     });
   }
 
@@ -743,12 +746,14 @@ export function writePluginNotices(input: {
   waitUntil: (work: Promise<unknown>) => void;
   write: (lines: PluginLogInput[]) => Promise<void>;
   now?: number;
+  repeatMs?: number;
 }): void {
   const now = input.now ?? Date.now();
+  const repeatMs = input.repeatMs ?? PLUGIN_NOTICE_REPEAT_MS;
   const lines = input.lines.map((line) => ({ ...line, message: line.message.slice(0, 500) })).filter((line) => {
     const key = `${input.pluginId}\n${line.source}\n${line.message}`;
     const last = recentNotices.get(key);
-    if (last !== undefined && now - last < PLUGIN_NOTICE_REPEAT_MS) return false;
+    if (last !== undefined && now - last < repeatMs) return false;
     if (recentNotices.size >= PLUGIN_NOTICES_REMEMBERED) recentNotices.clear();
     recentNotices.set(key, now);
     return true;
@@ -756,7 +761,7 @@ export function writePluginNotices(input: {
   if (lines.length === 0) return;
   input.waitUntil((async () => {
     const fresh: PluginLogInput[] = [];
-    for (const line of lines) if (!(await hasRecentPluginLogLine(input.db, input.pluginId, line, now - PLUGIN_NOTICE_REPEAT_MS))) fresh.push(line);
+    for (const line of lines) if (!(await hasRecentPluginLogLine(input.db, input.pluginId, line, now - repeatMs))) fresh.push(line);
     if (fresh.length > 0) await input.write(fresh);
   })().catch(() => console.warn(`[plugins] ${input.pluginId} notice write failed`)));
 }
