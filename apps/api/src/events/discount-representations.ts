@@ -1,14 +1,14 @@
 // Discounts as their webhooks carry them (`EVENT_REPRESENTATION_SCHEMAS.discount`),
 // read for a page of ids in one batch: the promotions, then their code and
-// redemption counts grouped by discount, every id list bound as one JSON
+// use counts grouped by discount, every id list bound as one JSON
 // value. The stable `discounts.list` reads them here; its truncated delivery
 // points at `discounts.get` for the rules.
 import type { Database } from "@scalius/database/client";
-import { promotionCodes, promotionRedemptions, promotions } from "@scalius/database/schema";
+import { promotionCodes, promotions, promotionUsage } from "@scalius/database/schema";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { buildEventRepresentation, type EventRepresentation } from "@scalius/shared/events";
 import { allProtectedData } from "@scalius/shared/plugins/protected-data";
-import { count } from "drizzle-orm";
+import { count, sum } from "drizzle-orm";
 
 /** Discounts one read takes: a page of a list (D1 binds the list as one value). */
 const DISCOUNT_REPRESENTATIONS_MAX = 90;
@@ -24,8 +24,8 @@ export async function readDiscountRepresentations(db: Database, ids: readonly st
     db.select().from(promotions).where(inJsonArray(promotions.id, unique)),
     db.select({ id: promotionCodes.promotionId, count: count() }).from(promotionCodes)
       .where(inJsonArray(promotionCodes.promotionId, unique)).groupBy(promotionCodes.promotionId),
-    db.select({ id: promotionRedemptions.promotionId, count: count() }).from(promotionRedemptions)
-      .where(inJsonArray(promotionRedemptions.promotionId, unique)).groupBy(promotionRedemptions.promotionId),
+    db.select({ id: promotionUsage.promotionId, count: sum(promotionUsage.uses) }).from(promotionUsage)
+      .where(inJsonArray(promotionUsage.promotionId, unique)).groupBy(promotionUsage.promotionId),
   ]);
   const codeCount = new Map(codes.map((row) => [row.id, Number(row.count)]));
   const redemptionCount = new Map(redemptions.map((row) => [row.id, Number(row.count)]));

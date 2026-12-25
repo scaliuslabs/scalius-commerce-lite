@@ -21,6 +21,7 @@ export function accountFailureMessage(
   if (failure.offline) return { key: "offline" };
   if (failure.code === "TWO_FACTOR_LOCKED" || failure.code === "ACCOUNT_TEMPORARILY_LOCKED") return { key: "locked" };
   if (failure.status === 429) return rateLimitWait(failure.retryAfterSeconds);
+  if (failure.code === "CODE_NOT_SENT") return { key: "codeNotSent" };
   if (failure.status !== null && failure.status >= 500) return { key: "unavailable" };
   return { key: pick(failure) ?? "unavailable" };
 }

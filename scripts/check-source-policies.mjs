@@ -74,6 +74,13 @@ const JSON_MEMBER_PATH_LITERAL = {
 
 export const policies = [
   {
+    rule: "what a write changed is read from the rows it returns, never from the driver's count",
+    why: "each provider reports its own number of changed rows under its own name, or none; RETURNING answers the same on all of them",
+    paths: ["apps/api/src", "packages/core/src"],
+    forbid: [/\bmeta\s*\??\.\s*changes\b/, /\.rowsAffected\b/],
+    sample: "const voided = result.meta?.changes ?? 0;",
+  },
+  {
     rule: "a dashboard route writes roles, who holds them, and a person's grants and denials only through apps/api/src/routes/admin/access-changes.ts (changeAccess)",
     why: "it alone works out what everyone may do before and after and refuses a change that moves a right the caller lacks; a write beside it lets a lead give or take what they do not hold",
     paths: ["apps/api/src"],
@@ -1245,8 +1252,7 @@ export const CUSTOMER_UPDATE_ALLOW = {
   "packages/core/src/modules/customers/customer-auth.service.ts": "the buyer's own name and WhatsApp number on their profile",
   "packages/core/src/modules/customers/customer-identity.ts": "retires the guest records a proven contact merges into an account",
   "packages/core/src/modules/customers/customers.service.ts": "restores a trashed customer and deletes one with no orders for good",
-  "packages/core/src/modules/orders/admin/shared.ts": "a customer's order count and last order time",
-  "packages/core/src/modules/orders/commit-order.ts": "a customer's order count and last order time",
+  "packages/core/src/modules/orders/commit-order.ts": "the time a customer last changed, when an order is placed",
 };
 /** Test-only seeders that write customers straight into a test database, each with why. */
 export const SIGN_IN_TEST_SEEDERS = {

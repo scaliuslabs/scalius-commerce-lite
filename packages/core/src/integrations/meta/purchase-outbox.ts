@@ -6,15 +6,14 @@ import {
     orders,
     OrderStatus,
 } from "@scalius/database/schema";
-import { asc, eq, or } from "drizzle-orm";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { fromMinor } from "@scalius/shared/money";
 import { phoneOrNull } from "@scalius/shared/customer-auth-policy";
 
 import { sendCapiEvent, type SendCapiEventResult } from "./conversions-api";
-import { DEFAULT_TRACKING_CONSENT_SETTINGS } from "@scalius/shared/tracking-consent";
 import { orderConsent, type OrderTrackingSignalsRow } from "../tracking/signals";
-import { trackingConsentDocument } from "../tracking/settings";
+import { AD_PURCHASE_MAX_AGE_SECONDS, heldForSettings, heldPurchaseError } from "../tracking/held-purchases";
 import { leasedQueue } from "../../utils/leased-queue";
 
 /** The skip reason of a purchase the buyer's consent does not allow (tracking_health counts it). */
@@ -33,6 +32,7 @@ type PurchaseOrder = Pick<
     | "city"
     | "cityName"
     | "shippingCountryCode"
+    | "billingCountryCode"
     | "shippingLocality"
     | "shippingPostalCode"
     | "currencyCode"
@@ -71,9 +71,6 @@ interface BuildMetaPurchaseEventOptions {
     limitedDataUse?: boolean;
 }
 
-/** Meta accepts an event up to 7 days after it happened. */
-export const META_MAX_EVENT_AGE_SECONDS = 7 * 24 * 60 * 60;
-
 interface ProcessMetaPurchaseOptions {
     storefrontUrl?: string | null;
     encryptionKey?: string;
@@ -104,7 +101,18 @@ export const META_PURCHASE_QUEUE = leasedQueue(metaCapiPurchaseOutbox, {
     errorLength: 500,
     capReason: "attempt_limit",
     clearErrorOnClaim: true,
+    // A purchase waits while Meta refuses the store's settings.
+    holds: true,
+    requeues: true,
 });
+
+/** Makes the purchases that wait for Meta's settings (or the one `only` names) due, oldest first; the settings save runs it in its batch. */
+export function releaseHeldMetaPurchases(db: Database, only?: string): SQLiteBatchItem {
+    const held = heldForSettings(metaCapiPurchaseOutbox);
+    return META_PURCHASE_QUEUE.requeue(db, only ? and(eq(metaCapiPurchaseOutbox.id, only), held) : held, {
+        nextAttemptAt: sql`${metaCapiPurchaseOutbox.createdAt}`,
+    }) as SQLiteBatchItem;
+}
 
 export function createMetaPurchaseEventId(orderId: string): string {
     return `Purchase:${orderId}`;
@@ -129,13 +137,12 @@ export function buildMetaPurchaseEvent(options: BuildMetaPurchaseEventOptions) {
     const toAmount = (minor: number) => fromMinor(minor, order.currencyDecimalPlaces);
     // Product ids: the catalog feed's `item_group_id`, as the browser's events name them (storefront analytics.ts).
     const contentIds = [...new Set(items.map((item) => item.productId))];
-    // The buyer's country is the order's shipping country (Bangladesh when
-    // nothing ships, as before country-aware addresses).
     // An order placed without a phone sends none.
     const phone = phoneOrNull(order.customerPhone);
+    const country = order.shippingCountryCode ?? order.billingCountryCode;
     const userData: Record<string, unknown> = {
         ...(phone ? { ph: phone } : {}),
-        country: (order.shippingCountryCode ?? "BD").toLowerCase(),
+        ...(country ? { country: country.toLowerCase() } : {}),
     };
 
     if (order.customerEmail) userData.em = order.customerEmail;
@@ -211,6 +218,26 @@ export function buildMetaPurchaseOutboxClaimInsert(
         .onConflictDoNothing() as SQLiteBatchItem;
 }
 
+/**
+ * The purchase of an order whose online payment landed, written with the
+ * payment. Only for a sale of the storefront (its checkout left the buyer's
+ * consent and page signals) in a store that sends to Meta: an order staff
+ * took is no website sale, and nobody asked its buyer about ads.
+ */
+export function buildPaidOrderMetaPurchaseInsert(db: Database, input: { orderId: string; source: string }): SQLiteBatchItem {
+    // Columns in the table's order (an INSERT ... SELECT names none).
+    return db.insert(metaCapiPurchaseOutbox).select(sql`
+        SELECT ${createOutboxId()}, visit.order_id, ${createMetaPurchaseEventId(input.orderId)}, ${input.source}, 'pending', 0,
+            unixepoch() - 1, NULL, NULL, NULL, NULL, NULL, unixepoch(), unixepoch()
+        FROM order_tracking_signals AS visit
+        WHERE visit.order_id = ${input.orderId}
+            AND EXISTS (
+                SELECT 1 FROM settings AS meta
+                WHERE meta.key = 'document' AND meta.category = 'meta_conversions' AND json_type(meta.value, '$.isEnabled') = 'true'
+            )
+    `).onConflictDoNothing() as unknown as SQLiteBatchItem;
+}
+
 export async function processExistingMetaPurchaseOutboxForOrder(options: {
     db: Database;
     orderId: string;
@@ -270,7 +297,7 @@ export async function flushPendingMetaPurchaseOutbox(options: {
      * GA4/TikTok sweep), so an idle tick pays one D1 call for both.
      */
     batchWith?: SQLiteBatchItem[];
-}): Promise<{ scanned: number; sent: number; failed: number; skipped: number; busy: number; batchedResults: unknown[] }> {
+}): Promise<{ scanned: number; sent: number; failed: number; skipped: number; held: number; busy: number; batchedResults: unknown[] }> {
     const limit = Math.max(1, Math.min(options.limit ?? 10, MAX_FLUSH_LIMIT));
     const dueQuery = options.db
         .select({ id: metaCapiPurchaseOutbox.id })
@@ -291,6 +318,7 @@ export async function flushPendingMetaPurchaseOutbox(options: {
     let sent = 0;
     let failed = 0;
     let skipped = 0;
+    let held = 0;
     let busy = 0;
 
     for (const row of dueRows) {
@@ -301,10 +329,14 @@ export async function flushPendingMetaPurchaseOutbox(options: {
         if (result.status === "sent") sent += 1;
         else if (result.status === "failed") failed += 1;
         else if (result.status === "skipped") skipped += 1;
+        else if (result.status === "pending") held += 1;
         else busy += 1;
     }
 
-    return { scanned: dueRows.length, sent, failed, skipped, busy, batchedResults };
+    // Meta took a retried purchase: those that waited for its settings go next.
+    if (sent > 0) await options.db.batch([releaseHeldMetaPurchases(options.db)]);
+
+    return { scanned: dueRows.length, sent, failed, skipped, held, busy, batchedResults };
 }
 
 async function processMetaPurchaseOutboxById(
@@ -332,7 +364,7 @@ async function processMetaPurchaseOutboxById(
             // A purchase per order: every success is logged.
             successLog: "every",
         });
-        return { processed: true, status: await markMetaPurchaseOutboxAfterSend(db, claim.row.id, claim.claimId, claim.row.attempts, result) };
+        return { processed: true, status: await markMetaPurchaseOutboxAfterSend(db, claim.row.id, claim.claimId, claim.row.attempts, result, payload.event.event_time) };
     } catch (error) {
         return { processed: true, status: await markMetaPurchaseOutboxFailed(db, claim.row.id, claim.claimId, claim.row.attempts, error) };
     }
@@ -369,20 +401,18 @@ async function buildMetaPurchasePayloadForOutbox(
         return { sendable: false, reason: "Order has no items." };
     }
 
-    // The consent the buyer gave at checkout; an order without a snapshot
-    // follows its country's default (opt-in in the EEA, the UK and CH).
-    const consent = orderConsent(
-        signals,
-        order.shippingCountryCode ?? order.billingCountryCode ?? null,
-        signals ? DEFAULT_TRACKING_CONSENT_SETTINGS : await trackingConsentDocument.read(db),
-    );
+    // An order without a snapshot is no sale of the storefront: nobody asked its buyer.
+    if (!signals) {
+        return { sendable: false, reason: "not_a_store_visit: the order was not placed on the storefront." };
+    }
+    const consent = orderConsent(signals);
     if (!consent.marketing) {
         return { sendable: false, reason: CONSENT_DENIED_REASON };
     }
 
     // event_time is the commit time, not the send time.
-    const eventTime = signals?.createdAt ?? Math.floor(order.createdAt.getTime() / 1000);
-    if (Math.floor(Date.now() / 1000) - eventTime > META_MAX_EVENT_AGE_SECONDS) {
+    const eventTime = signals.createdAt;
+    if (Math.floor(Date.now() / 1000) - eventTime > AD_PURCHASE_MAX_AGE_SECONDS.meta) {
         return { sendable: false, reason: "event_too_old: Meta accepts purchases up to 7 days old." };
     }
 
@@ -435,10 +465,20 @@ async function markMetaPurchaseOutboxAfterSend(
     claimId: string,
     attempts: number,
     result: SendCapiEventResult,
-): Promise<"sent" | "failed" | "skipped"> {
+    eventTime: number,
+): Promise<"sent" | "failed" | "skipped" | "pending"> {
+    const row = eq(metaCapiPurchaseOutbox.id, outboxId);
+    const claimed = META_PURCHASE_QUEUE.heldBy(claimId);
     if (result.success) {
-        await META_PURCHASE_QUEUE.finish(db, eq(metaCapiPurchaseOutbox.id, outboxId), META_PURCHASE_QUEUE.heldBy(claimId));
+        await META_PURCHASE_QUEUE.finish(db, row, claimed);
         return "sent";
+    }
+
+    if (result.setup && !result.skipped) {
+        // Due again once Meta would no longer take it, which gives it up.
+        const delaySeconds = eventTime + AD_PURCHASE_MAX_AGE_SECONDS.meta + 1 - Math.floor(Date.now() / 1000);
+        await META_PURCHASE_QUEUE.release(db, row, claimed, heldPurchaseError(result.error ?? "Meta refused the saved settings."), { delaySeconds, waiting: true });
+        return "pending";
     }
 
     if (result.retryable === false) {

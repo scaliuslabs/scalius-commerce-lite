@@ -54,3 +54,4 @@ apps/storefront/wrangler.dev.gen.json
 audit/doc-drift/
 # agent eval trend (internal/agent-eval default --trend file)
 internal/agent-eval/trend.jsonl
+/.lab-shots/

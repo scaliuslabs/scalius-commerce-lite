@@ -47,8 +47,13 @@ export const customers = sqliteTable("customers", {
      */
     signInVersion: integer("sign_in_version").notNull().default(0),
     lastAuthenticatedAt: integer("last_authenticated_at", { mode: "timestamp" }),
-    totalOrders: integer("total_orders").notNull().default(0),
-    lastOrderAt: integer("last_order_at", { mode: "timestamp" }),
+    /**
+     * Retired: nothing reads or writes these. A customer's order count and
+     * last order are `customer_order_stats`, which the database keeps. Dropping
+     * a column writes every customer's row once, too much for one migration.
+     */
+    retiredTotalOrders: integer("total_orders").notNull().default(0),
+    retiredLastOrderAt: integer("last_order_at", { mode: "timestamp" }),
     /**
      * Who made this record: "order" (checkout or a dashboard order filed by
      * phone, so it can hold different people's orders and is titled by its

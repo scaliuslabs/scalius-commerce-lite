@@ -22,8 +22,7 @@ import { getCheckoutConfig } from "@scalius/core/modules/checkout";
 import { getSetupGuideFacts, getStoreSetupStatus } from "@scalius/core/modules/onboarding";
 import { getPaymentGatewaySettingsSnapshot } from "@scalius/core/modules/payments";
 import { FUNCTION_FAILURES, getPluginInstallation, listRefusingFunctions, pluginNeedsApproval, type FunctionFailure } from "@scalius/core/modules/plugins";
-import { getPlatformSettings } from "@scalius/core/modules/platform";
-import { dismissSetupGuide, getCurrencySettings, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
+import { dismissSetupGuide, readSetupGuideDismissed, showSetupGuide } from "@scalius/core/modules/settings";
 
 import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
 import { PLUGIN_CATALOG } from "../../plugins/catalog.gen";
@@ -315,11 +314,10 @@ const setupGuideRoute = createRoute({
 async function readSetupSteps(c: Context<{ Bindings: Env }>) {
     const db = c.get("db");
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
-    const [facts, setup, platform, currency, providers, pack] = await Promise.all([
+    // The store's setup carries its currency and web address: no read of their own.
+    const [facts, setup, providers, pack] = await Promise.all([
         getSetupGuideFacts(db),
         getStoreSetupStatus(db),
-        getPlatformSettings(db),
-        getCurrencySettings(db),
         requestPaymentProviders(c),
         getPluginInstallation(db, BANGLADESH_PACK_ID),
     ]);
@@ -337,11 +335,11 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
         : openPaymentMethods(checkout.gateways).some((gateway) => gateway.id !== "cod" && gateway.flow !== "cod");
     // Ready means an ordinary buyer at home can pay: an invoice for chosen customers doesn't open the shop.
     const open = openPaymentMethods(
-        providers.filterForCurrency(snapshot.activePaymentMethods.enabledMethods, currency.currencyCode)
+        providers.filterForCurrency(snapshot.activePaymentMethods.enabledMethods, setup.current.currencyCode)
             .map((id) => ({ id, flow: providers.get(id)?.flow, countries: providers.countries(id) })),
         setup.current.countryCode,
     );
-    const storefrontOrigin = trimTrailingCharacter(platform.storefrontUrl.trim(), "/");
+    const storefrontOrigin = trimTrailingCharacter(setup.storefrontUrl, "/");
     return {
         countryCode,
         setupNeeded: setup.needed,
@@ -356,7 +354,7 @@ async function readSetupSteps(c: Context<{ Bindings: Env }>) {
             theme: facts.themePublished,
             payments: open.length > 0,
             shipping: facts.shippingReady,
-            domain: platform.storefrontUrl.trim() !== "",
+            domain: setup.storefrontUrl !== "",
             order: facts.hasOrders,
         },
         shippingNeedsPlaces: facts.shippingNeedsPlaces,
