@@ -33,8 +33,9 @@ on:
   schedule:
     - cron: "47 4 * * 2"
 
+# A push ends the check of the push before it, never the whole run a schedule or a person started.
 concurrency:
-  group: private-pages-${{ github.ref }}
+  group: private-pages-${{ github.ref }}-${{ contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event_name) && 'whole' || 'change' }}
   cancel-in-progress: true
 
 permissions:
