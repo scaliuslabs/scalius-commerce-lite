@@ -63587,9 +63587,17 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  */
                 capBytes: number;
                 /**
-                 * warning from 70% of the cap, critical from 90%. At the cap D1 refuses writes, orders included.
+                 * warning from 70% of the cap or with less than six months of room, critical from 90%. At the cap D1 refuses writes, orders included.
                  */
                 state: 'ok' | 'warning' | 'critical';
+                /**
+                 * The day (YYYY-MM-DD) the cap is reached at the last month's pace; null when that is over ten years away or the pace is not known yet.
+                 */
+                roomUntil: string | null;
+                /**
+                 * Whether the size was saved on enough days (14) to know the pace.
+                 */
+                paceKnown: boolean;
             } | null;
         };
     };
@@ -80722,6 +80730,44 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
 };
 
 export type PutApiV1AdminOrdersByIdDetailsResponse = PutApiV1AdminOrdersByIdDetailsResponses[keyof PutApiV1AdminOrdersByIdDetailsResponses];
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/fulfillment-location';
+};
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationErrors = {
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+};
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationError = GetApiV1AdminOrdersByIdFulfillmentLocationErrors[keyof GetApiV1AdminOrdersByIdFulfillmentLocationErrors];
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationResponses = {
+    /**
+     * Locations
+     */
+    200: {
+        success: true;
+        data: {
+            needed: number;
+            locations: Array<{
+                id: string;
+                name: string;
+                isDefault: boolean;
+                units: number;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminOrdersByIdFulfillmentLocationResponse = GetApiV1AdminOrdersByIdFulfillmentLocationResponses[keyof GetApiV1AdminOrdersByIdFulfillmentLocationResponses];
 
 export type PutApiV1AdminOrdersByIdFulfillmentLocationData = {
     body: {
