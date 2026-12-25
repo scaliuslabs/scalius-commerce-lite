@@ -79,7 +79,7 @@ export function buildOrderEditReadiness(order: OrderEditSource): OrderEditReadin
                 || Boolean(order.hasPaymentPlan)
                 || !order.hasCleanCodTracking
                 ? "paid"
-                : Boolean(order.hasPaymentUnderway)
+                : order.hasPaymentUnderway
                     ? "paying"
                 : Boolean(order.hasRefundHistory)
                     || Boolean(order.hasReturnHistory)
