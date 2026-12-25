@@ -1124,6 +1124,21 @@ async function rethrowZoneRevisionGuard(db: Database, id: string, expectedRevisi
     throw new SettingsRevisionConflictError("delivery_zone", expectedRevision, latest?.revision ?? 0);
 }
 
+/** The edit with the places it leaves out as they are stored: only an empty list takes them away. */
+async function withStoredDestinations(db: Database, id: string, input: DeliveryZoneInput): Promise<DeliveryZoneInput> {
+    if (input.regions !== undefined && input.locationIds !== undefined) return input;
+    const [regions, locations] = await db.batch([
+        db.select({
+            countryCode: deliveryZoneRegions.countryCode,
+            adminArea: deliveryZoneRegions.adminArea,
+            postalPrefix: deliveryZoneRegions.postalPrefix,
+        }).from(deliveryZoneRegions).where(eq(deliveryZoneRegions.zoneId, id)),
+        db.select({ id: deliveryZoneLocations.locationId }).from(deliveryZoneLocations).where(eq(deliveryZoneLocations.zoneId, id)),
+    ]);
+    return { ...input, regions: input.regions ?? regions, locationIds: input.locationIds ?? locations.map((row) => row.id) };
+}
+
+/** Replaces a zone's name and rates against the revision read; its regions and areas too when the edit sends them. */
 export async function updateDeliveryZone(
     db: Database,
     id: string,
@@ -1132,7 +1147,7 @@ export async function updateDeliveryZone(
     currency: StoreCurrency,
 ): Promise<{ id: string; revision: number }> {
     await assertZoneRevision(db, id, expectedRevision);
-    const zone = parseZone(input, currency);
+    const zone = parseZone(await withStoredDestinations(db, id, input), currency);
     const currentRateIds = await liveRateIds(db, id);
     assertKnownRateIds(zone.rates, currentRateIds);
     await assertLocationsAssignable(db, id, zone.locationIds);

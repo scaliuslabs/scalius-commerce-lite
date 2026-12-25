@@ -571,23 +571,57 @@ export async function getPromotionOrderUsage(
     };
 }
 
+/** A stored rule as an edit's input takes it, so an edit names only what it changes. */
+function storedRule(promotion: PromotionAggregate): CreatePromotionDraftInput {
+    const isoOf = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1_000).toISOString());
+    return {
+        name: promotion.name,
+        title: promotion.title,
+        method: promotion.method,
+        priority: promotion.priority,
+        conflictPolicy: promotion.conflictPolicy,
+        combinesWith: promotion.combinesWith,
+        startsAt: isoOf(promotion.startsAtEpochSeconds),
+        endsAt: isoOf(promotion.endsAtEpochSeconds),
+        timezone: promotion.timezone,
+        maxRedemptions: promotion.maxRedemptions,
+        maxRedemptionsPerCustomer: promotion.maxRedemptionsPerCustomer,
+        maxDiscountSpendMinor: promotion.maxDiscountSpendMinor,
+        budgetCurrencyCode: promotion.budgetCurrencyCode,
+        // A bulk-generated discount holds more codes than one request names: the first stands for them in the rule's check.
+        codes: promotion.codes.slice(0, 1).map(({ code, isActive }) => ({ code, isActive })),
+        conditions: promotion.conditions.map(({ kind, config }) => ({ kind, config })),
+        effects: promotion.effects.map(({ kind, target, allocation, config }) => ({ kind, target, allocation, config })),
+        customerSegmentIds: promotion.customerSegmentIds,
+    } as CreatePromotionDraftInput;
+}
+
+/**
+ * Edits a discount under the revision read. A field left out stays as it is
+ * (its codes are not even rewritten); null or an empty list clears it. The
+ * rule the edit leaves is checked whole.
+ */
 export async function updatePromotionDraft(
     db: Database,
     promotionId: string,
     rawInput: UpdatePromotionDraftInput,
 ): Promise<{ id: string; revision: number; status: PromotionStatus }> {
-    const input = updatePromotionDraftSchema.parse(rawInput);
-    await assertPromotionAmountsOnIncrement(db, input);
     const current = await getPromotionAggregate(db, promotionId);
     if (!current) throw new NotFoundError("Promotion not found");
     if (current.status === "archived") {
         throw new ConflictError("Archived promotions cannot be edited.");
     }
-    await assertCodeIdentitiesAvailable(
-        db,
-        input.codes.map(({ code }) => code),
-        promotionId,
-    );
+    const named = Object.fromEntries(Object.entries(rawInput).filter(([, value]) => value !== undefined));
+    const input = updatePromotionDraftSchema.parse({ ...storedRule(current), ...named });
+    await assertPromotionAmountsOnIncrement(db, input);
+    const codesNamed = rawInput.codes !== undefined;
+    if (codesNamed) {
+        await assertCodeIdentitiesAvailable(
+            db,
+            input.codes.map(({ code }) => code),
+            promotionId,
+        );
+    }
     await assertCustomerSegmentsUsable(db, input.customerSegmentIds);
 
     const allEffectRows = await db.select({
@@ -597,7 +631,7 @@ export async function updatePromotionDraft(
     const existingEffectByTarget = new Map(allEffectRows.map((row) => [row.target, row]));
 
     const statements: BatchItem<"sqlite">[] = [
-        db.delete(promotionCodes).where(eq(promotionCodes.promotionId, promotionId)),
+        ...(codesNamed ? [db.delete(promotionCodes).where(eq(promotionCodes.promotionId, promotionId))] : []),
         db.delete(promotionConditions).where(eq(promotionConditions.promotionId, promotionId)),
         db.delete(promotionCustomerSegments).where(eq(promotionCustomerSegments.promotionId, promotionId)),
         db.update(promotionEffects)
@@ -624,7 +658,7 @@ export async function updatePromotionDraft(
         }).where(eq(promotions.id, promotionId)),
     ];
 
-    for (const rows of chunkForD1(buildCodeRows(promotionId, input), CHILD_INSERT_CHUNK_SIZE)) {
+    for (const rows of chunkForD1(codesNamed ? buildCodeRows(promotionId, input) : [], CHILD_INSERT_CHUNK_SIZE)) {
         if (rows.length > 0) statements.push(db.insert(promotionCodes).values(rows));
     }
     for (const rows of chunkForD1(buildConditionRows(promotionId, input), CHILD_INSERT_CHUNK_SIZE)) {

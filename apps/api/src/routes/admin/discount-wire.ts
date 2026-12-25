@@ -10,7 +10,6 @@ import {
   PROMOTION_CUSTOMER_SEGMENT_LIMIT,
   PROMOTION_SCOPE_LIMIT,
   createPromotionDraftSchema,
-  updatePromotionDraftSchema,
   type CreatePromotionDraftInput,
   type UpdatePromotionDraftInput,
 } from "@scalius/core/modules/promotions";
@@ -103,27 +102,35 @@ const ruleShape = {
     product: z.boolean(),
     order: z.boolean(),
     shipping: z.boolean(),
-  }).strict().default({ product: false, order: false, shipping: false })
-    .openapi({ description: "Which other discount classes may apply to the same order (both sides must allow it)." }),
-  startsAt: z.iso.datetime({ offset: true }).nullable().default(null).openapi({ description: "When it starts; null: now." }),
-  endsAt: z.iso.datetime({ offset: true }).nullable().default(null).openapi({ description: "When it ends; null: never." }),
+  }).strict()
+    .openapi({ description: "Which other discount classes may apply to the same order (both sides must allow it)." }).default({ product: false, order: false, shipping: false }),
+  startsAt: z.iso.datetime({ offset: true }).nullable().openapi({ description: "When it starts; null: now." }).default(null),
+  endsAt: z.iso.datetime({ offset: true }).nullable().openapi({ description: "When it ends; null: never." }).default(null),
   timeZone: z.string().trim().min(1).max(80).optional()
-    .openapi({ description: "The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details)." }),
+    .openapi({ description: "The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details)." }),
   maxRedemptions: z.number().int().positive().nullable().default(null),
   maxRedemptionsPerCustomer: z.number().int().positive().nullable().default(null),
   maxDiscountSpendMinor: positiveMinorSchema.nullable().default(null),
-  budgetCurrency: currencySchema.nullable().default(null).openapi({ description: "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor." }),
+  budgetCurrency: currencySchema.nullable().openapi({ description: "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor." }).default(null),
   codes: z.array(codeInput).max(90).default([]),
   conditions: z.array(conditionInput).max(20).default([]),
   effects: z.array(effectInput).min(1).max(2).openapi({ description: "One value; a product or order value may add free shipping as a second effect." }),
-  customerSegmentIds: z.array(z.string().trim().min(1).max(40)).max(PROMOTION_CUSTOMER_SEGMENT_LIMIT).default([])
-    .openapi({ description: "Only signed-in customers in any of these customer segments get this discount; empty means every customer." }),
+  customerSegmentIds: z.array(z.string().trim().min(1).max(40)).max(PROMOTION_CUSTOMER_SEGMENT_LIMIT)
+    .openapi({ description: "Only signed-in customers in any of these customer segments get this discount; empty means every customer." }).default([]),
 };
 
+/** The same fields for an edit: every one optional, and none with a default to fall back to. */
+type Edited<Shape extends z.ZodRawShape> = { [Key in keyof Shape]: z.ZodOptional<Shape[Key] extends z.ZodDefault<infer Inner> ? Inner : Shape[Key]> };
+function edited<Shape extends z.ZodRawShape>(shape: Shape): Edited<Shape> {
+  return Object.fromEntries(Object.entries(shape).map(([key, field]) =>
+    [key, (field instanceof z.ZodDefault ? field.unwrap() as z.ZodType : field as z.ZodType).optional()])) as unknown as Edited<Shape>;
+}
+
 export const createDiscountBody = z.object(ruleShape).strict();
+/** An edit names what it changes: a field left out stays as stored; null or an empty list clears it. */
 export const updateDiscountBody = z.object({
   expectedRevision: z.number().int().positive().openapi({ description: "The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes." }),
-  ...ruleShape,
+  ...edited(ruleShape),
 }).strict();
 
 type WireRule = z.output<typeof createDiscountBody>;
@@ -147,16 +154,16 @@ function renameRuleParts<T extends { config: unknown }>(parts: readonly T[], fro
   return parts.map((part) => ({ ...part, config: renameConfigCurrency(part.config, from, to) }));
 }
 
-/** A wire rule renamed to the promotions service's fields. */
-function renamedRule(rule: WireRule): CreatePromotionDraftInput {
+/** A wire rule, whole or the part an edit names, renamed to the promotions service's fields. */
+function renamedRule(rule: Partial<WireRule>): Partial<CreatePromotionDraftInput> {
   const { timeZone, budgetCurrency, conditions, effects, ...rest } = rule;
   return {
     ...rest,
     ...(timeZone === undefined ? {} : { timezone: timeZone }),
-    budgetCurrencyCode: budgetCurrency,
-    conditions: renameRuleParts(conditions, "currency", "currencyCode"),
-    effects: renameRuleParts(effects, "currency", "currencyCode"),
-  } as CreatePromotionDraftInput;
+    ...(budgetCurrency === undefined ? {} : { budgetCurrencyCode: budgetCurrency }),
+    ...(conditions === undefined ? {} : { conditions: renameRuleParts(conditions, "currency", "currencyCode") }),
+    ...(effects === undefined ? {} : { effects: renameRuleParts(effects, "currency", "currencyCode") }),
+  } as Partial<CreatePromotionDraftInput>;
 }
 
 /**
@@ -171,12 +178,10 @@ export function serviceRule(body: WireRule): CreatePromotionDraftInput {
   return parsed.data;
 }
 
-/** An update body as the promotions service takes it (see {@link serviceRule}). */
+/** An update body as the promotions service takes it; the service checks the whole rule the edit leaves (`withWireRefusals` words a refusal). */
 export function serviceUpdate(body: z.output<typeof updateDiscountBody>): UpdatePromotionDraftInput {
   const { expectedRevision, ...rule } = body;
-  const parsed = updatePromotionDraftSchema.safeParse({ expectedRevision, ...renamedRule(rule) });
-  if (!parsed.success) throw wireRefusal(parsed.error);
-  return parsed.data;
+  return { expectedRevision, ...renamedRule(rule as Partial<WireRule>) };
 }
 
 /** A stored discount's rule fields as the wire names them. */

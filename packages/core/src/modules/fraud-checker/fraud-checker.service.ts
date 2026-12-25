@@ -111,7 +111,7 @@ export async function getFraudProvider(
  */
 export async function saveFraudProvider(
   db: Database,
-  provider: { id?: string; name: string; isActive: boolean; providerType: string },
+  provider: { id?: string; name: string; /** Omitted: on for a new one, kept on an edit. */ isActive?: boolean; providerType: string },
   encryptionKey: string,
 ): Promise<FraudCheckerProvider> {
   if (!encryptionKey) {
@@ -123,7 +123,7 @@ export async function saveFraudProvider(
   }
   const providerId = provider.id || nanoid();
   const existing = await getFraudProvider(db, providerId, encryptionKey);
-  const stored: StoredRow = { name: provider.name, isActive: provider.isActive, providerType: provider.providerType };
+  const stored: StoredRow = { name: provider.name, isActive: provider.isActive ?? existing?.isActive ?? true, providerType: provider.providerType };
   const storedValue = await encryptCredential(JSON.stringify(stored), encryptionKey, rowOwner(providerId));
 
   if (existing) {

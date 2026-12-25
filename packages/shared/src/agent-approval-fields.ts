@@ -95,6 +95,8 @@ export const APPROVAL_FIELDS: Readonly<Record<ApprovalLocale, Readonly<Record<st
     providerId: "Payout service", payeeRef: "Payee", payeeAccountRef: "Payee account", compareAtMinor: "Compare-at price",
     swatches: "Swatches", priceMinor: "Price", mediaIds: "Images", template: "Template", percent: "Change by",
     topics: "Events", messageTopics: "Message topics", labels: "Names in other languages", customerData: "Customer data it gets", locationIds: "Locations", cspAllowedDomains: "Allowed script sources", imageSources: "Image hosts",
+    emailRecipients: "New orders, with the customer's name, phone and address, are emailed to", pushProvider: "Push notification service",
+    templateName: "WhatsApp template", languageCode: "WhatsApp template language",
     provider: "Bank or card", months: "Months", feePercentage: "Fee", minAmount: "From price", activeProvider: "SMS service",
     currencySymbol: "Currency symbol", whatsapp: "WhatsApp number", channels: "Sign-in codes by",
     phoneOptionalForDigital: "Phone optional for digital-only orders", whatsappPhoneNumberId: "WhatsApp number ID",
@@ -125,6 +127,8 @@ export const APPROVAL_FIELDS: Readonly<Record<ApprovalLocale, Readonly<Record<st
     resourceType: "Type", resourceId: "Record",
   },
   bn: {
+    emailRecipients: "নতুন অর্ডার (কাস্টমারের নাম, ফোন ও ঠিকানাসহ) ইমেইলে যাবে", pushProvider: "পুশ নোটিফিকেশন সার্ভিস",
+    templateName: "WhatsApp টেমপ্লেট", languageCode: "WhatsApp টেমপ্লেটের ভাষা",
     ids: "রেকর্ড", name: "নাম", image: "ছবি", grantId: "সংযোগ", reason: "কারণ", label: "নাম",
     permissions: "অনুমতি", riskCeiling: "সর্বোচ্চ যা করতে পারবে", expiresAt: "মেয়াদ শেষ", preset: "অ্যাক্সেস",
     expiresInDays: "মেয়াদ (দিন)", resource: "যেখানে কাজ করে", confirmPolicy: "টাকা, মোছা ও নিরাপত্তার পরিবর্তনের আগে আপনাকে জিজ্ঞেস করে",

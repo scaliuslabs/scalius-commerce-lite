@@ -940,8 +940,8 @@ app.openapi(createThemePreviewRoute, async (c) => {
 const MEDIA_HOST_MAX_LENGTH = 253;
 const MEDIA_HOST_LIST_MAX_COUNT = 24;
 
-const mediaOptimizationSchema = z.object({
-  canonicalCdnUrl: z.string().max(MEDIA_HOST_MAX_LENGTH).default("").refine(isValidMediaHostInput, {
+const mediaHostFields = {
+  canonicalCdnUrl: z.string().max(MEDIA_HOST_MAX_LENGTH).refine(isValidMediaHostInput, {
     message:
       "Use a hostname only, without paths, queries, wildcards, or credentials.",
   }),
@@ -951,9 +951,9 @@ const mediaOptimizationSchema = z.object({
         message:
           "Use hostnames only, without paths, queries, wildcards, or credentials.",
       }),
-    ).max(MEDIA_HOST_LIST_MAX_COUNT)
-    .default([]),
-});
+    ).max(MEDIA_HOST_LIST_MAX_COUNT),
+};
+const mediaOptimizationSchema = z.object(mediaHostFields);
 
 function projectMediaOptimizationSettings(
   settings: { canonicalCdnUrl: string; canonicalHostAliases: string[] },
@@ -999,7 +999,10 @@ const saveMediaOptimizationRoute = createRoute({
   permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
   agent: { revision: "required", limits: { request: 16_384, response: 16_384 } },
   when: "Use when changing the media delivery host.",
-  request: { body: jsonBody(mediaOptimizationSchema.partial().extend({ expectedRevision: revisionSchema })) },
+  request: {
+    // A field left out stays as it is: neither may fall back to a default (`.partial()` would keep one).
+    body: jsonBody(z.object({ ...mediaHostFields, expectedRevision: revisionSchema }).partial({ canonicalCdnUrl: true, canonicalHostAliases: true })),
+  },
   responses: {
     200: jsonResponse("Media settings saved", successEnvelope(mediaOptimizationSaveResponseSchema)),
     ...errorResponses,
@@ -1510,7 +1513,7 @@ const saveAllowedCountriesRoute = createRoute({
       allowedCountries: z
         .array(countryCodeSchema)
         .max(COUNTRY_CODE_MAX_COUNT),
-      mode: z.enum(["include", "exclude"]).optional().default("include"),
+      mode: z.enum(["include", "exclude"]).openapi({ description: "include: only these countries; exclude: every country but these." }),
       expectedRevision: revisionSchema,
     })),
   },

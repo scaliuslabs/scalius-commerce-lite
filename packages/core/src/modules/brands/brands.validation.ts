@@ -31,6 +31,10 @@ export const brandIdSchema = z.string().trim().min(1).max(68);
 const nullableText = (max: number) =>
     z.string().trim().max(max).nullable().optional().transform((value) => value || null);
 
+/** The same text on an edit: left out, it stays as stored. */
+const keptText = (max: number) =>
+    z.string().trim().max(max).nullable().optional().transform((value) => (value === undefined ? undefined : value || null));
+
 const canonicalPathSchema = z
     .string()
     .nullable()
@@ -51,8 +55,9 @@ const brandFields = z.object({
     metaTitle: nullableText(70),
     metaDescription: nullableText(200),
     canonicalPath: canonicalPathSchema,
-    noIndex: z.boolean().optional().default(false),
-    excludeFromSitemap: z.boolean().optional().default(false),
+    /** Omitted: off on a new one, kept on an edit. */
+    noIndex: z.boolean().optional(),
+    excludeFromSitemap: z.boolean().optional(),
     listingTemplate: templateAssignmentSchema.optional()
         .describe("A listing template id from the theme, or null for the theme's default brand listing."),
 });
@@ -79,7 +84,12 @@ export const createBrandSchema = brandFields.extend({
     status: brandStatusSchema.optional().default("draft"),
 }).superRefine(requireCanonicalBrandHandle);
 
+/** An edit keeps what it leaves out; null (or blank) clears a text. */
 export const updateBrandSchema = brandFields.extend({
+    description: keptText(BRAND_DESCRIPTION_MAX_LENGTH)
+        .describe("Buyer-facing brand story shown on the brand page (sanitised rich text). Omit to keep it."),
+    metaTitle: keptText(70),
+    metaDescription: keptText(200),
     slug: brandSlugSchema,
     status: brandStatusSchema,
     expectedRevision: expectedRevisionSchema,

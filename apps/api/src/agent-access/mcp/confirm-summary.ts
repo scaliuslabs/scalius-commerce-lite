@@ -23,13 +23,22 @@ import { containsStepReference } from "./references";
 import { cleanSummaryText, summaryText, type SummaryNoteCode, type SummaryRow, type SummaryRowKind, type SummaryValueType } from "../summary-rows";
 import { APPROVAL_LEFT_OUT_MEANS_ALL, approvalFieldDisposition, approvalIdRole, approvalInputFields, isApprovalIdField, secretTail, type ApprovalIdRole, type ApprovalInputField } from "@scalius/shared/agent-approval";
 
-/** The currencies an approval needs that the input alone does not name. */
+/** What one step's own record says about its money. */
+export interface StepMoney {
+  /** The order's or market's currency the change is in. */
+  currency: string | null;
+  /** What the order it changes still has paid, less what was refunded, in minor units. */
+  paidMinor?: number;
+}
+
+/**
+ * The currencies an approval needs that the input alone does not name. Kept
+ * per step: one request can change two price lists in two currencies with the
+ * same operation.
+ */
 export interface SummaryCurrencies {
   store?: string;
-  /** Keyed by operation id: the order's or market's currency the change is in. */
-  byOperation?: Readonly<Record<string, string>>;
-  /** Keyed by operation id: what the order it changes still has paid, less what was refunded, in minor units. */
-  paidMinor?: Readonly<Record<string, number>>;
+  byStep?: ReadonlyMap<ConfirmStep, StepMoney>;
 }
 
 /** The writes that give an order's money back: the page says whether it is all of it. */
@@ -96,10 +105,10 @@ function decimalsOf(code: string | null): number {
   }
 }
 
-function currencyOf(marker: MoneyFieldMarker, parent: Record<string, unknown> | null, operationId: string, currencies: SummaryCurrencies): string | null {
+function currencyOf(marker: MoneyFieldMarker, parent: Record<string, unknown> | null, step: ConfirmStep, currencies: SummaryCurrencies): string | null {
   if (marker.currency === "named") return namedCurrency(parent);
   if (marker.currency === "store") return currencies.store ?? null;
-  return currencies.byOperation?.[operationId] ?? null;
+  return currencies.byStep?.get(step)?.currency ?? null;
 }
 
 /** An amount in major units, formatted at its currency's decimals. */
@@ -186,6 +195,30 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     rows.push(noteRow(operationId, "money_field", pointer.replace(/^\/(?:body|query|path)\//, "").replace(/\//g, ".")));
   }
 
+  const moneyRows = (path: string, label: string, marker: MoneyFieldMarker, code: string | null, found: readonly Leaf[], alone: boolean) => {
+    const numbers = found.map((leaf) => leaf.value).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+    if (numbers.length !== found.length) {
+      // Not an amount: shown as such, and the change cannot be approved (no amount to read).
+      rows.push(row("money", label, `not a number: ${found.map((leaf) => scalarText(leaf.value)).join(", ")}`, { currency: code }));
+      return;
+    }
+    if (found.length <= LIST_SHOWN) {
+      // The stored amount it replaces, read by the money-field comparison: shown "from → to".
+      const stored = step.storedMoney?.[`/${path.replace(/\./g, "/")}`];
+      found.forEach((leaf, index) => rows.push(row("money", label, "", {
+        amount: majorText(numbers[index]!, marker.unit, code),
+        currency: code,
+        ...(alone && leaf.entry === undefined && typeof stored === "number" && Number.isFinite(stored)
+          ? { before: majorText(stored, marker.unit, code) }
+          : {}),
+        ...(leaf.entry !== undefined ? { entries: [leaf.entry] } : {}),
+      })));
+      return;
+    }
+    const total = numbers.reduce((sum, value) => sum + value, 0);
+    const text = `${numbers.length} amounts, lowest ${majorText(Math.min(...numbers), marker.unit, code)}, highest ${majorText(Math.max(...numbers), marker.unit, code)}`;
+    rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
+  };
   // Money first, every field the schema declares, whoever ordered the body.
   const shown = new Set<Leaf>();
   const seen = new Set<string>();
@@ -198,43 +231,30 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     if (found.length === 0) continue;
     found.forEach((leaf) => shown.add(leaf));
     const label = fieldLabel(field.path);
-    const code = currencyOf(marker, found[0]!.parent, operationId, currencies);
-    const numbers = found.map((leaf) => leaf.value).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-    if (numbers.length !== found.length) {
-      // Not an amount: shown as such, and the change cannot be approved (no amount to read).
-      rows.push(row("money", label, `not a number: ${found.map((leaf) => scalarText(leaf.value)).join(", ")}`, { currency: code }));
-      continue;
+    // Amounts beside different currencies are never one total, nor all in the first one's.
+    const byCurrency = new Map<string | null, Leaf[]>();
+    for (const leaf of found) {
+      const code = currencyOf(marker, leaf.parent, step, currencies);
+      byCurrency.set(code, [...(byCurrency.get(code) ?? []), leaf]);
     }
-    if (found.length <= LIST_SHOWN) {
-      // The stored amount it replaces, read by the money-field comparison: shown "from → to".
-      const stored = step.storedMoney?.[`/${field.path.replace(/\./g, "/")}`];
-      found.forEach((leaf, index) => rows.push(row("money", label, "", {
-        amount: majorText(numbers[index]!, marker.unit, code),
-        currency: code,
-        ...(found.length === 1 && leaf.entry === undefined && typeof stored === "number" && Number.isFinite(stored)
-          ? { before: majorText(stored, marker.unit, code) }
-          : {}),
-        ...(leaf.entry !== undefined ? { entries: [leaf.entry] } : {}),
-      })));
-      continue;
-    }
-    const total = numbers.reduce((sum, value) => sum + value, 0);
-    const text = `${numbers.length} amounts, lowest ${majorText(Math.min(...numbers), marker.unit, code)}, highest ${majorText(Math.max(...numbers), marker.unit, code)}`;
-    rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
+    for (const [code, leavesIn] of byCurrency) moneyRows(field.path, label, marker, code, leavesIn, found.length === 1);
   }
 
   // A money change is never silent about money: its amounts above, or that it names none.
   if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money")) rows.push(noteRow(operationId, "no_amount"));
 
   // Whether a refund is part of what was paid or all of it: the amount alone does not say.
-  const paid = ORDER_REFUNDS.has(operationId) ? currencies.paidMinor?.[operationId] : undefined;
+  const paid = ORDER_REFUNDS.has(operationId) ? currencies.byStep?.get(step)?.paidMinor : undefined;
   const refund = all.find((leaf) => leaf.path === "body.amountMinor")?.value;
   if (paid !== undefined && typeof refund === "number") {
-    const code = currencies.byOperation?.[operationId] ?? null;
+    const code = currencies.byStep?.get(step)?.currency ?? null;
     rows.push({ ...noteRow(operationId, refund >= paid ? "refund_all" : "refund_part"), amount: majorText(paid, "minor", code), currency: code });
   }
   // What the request leaves out and so covers whole: nothing it carries would show it.
   for (const group of APPROVAL_LEFT_OUT_MEANS_ALL[operationId] ?? []) {
+    // A field inside a list (`effects.*.config.productIds`) says nothing when the list itself was not sent.
+    const [list] = group[0]!.split(".*.");
+    if (list !== group[0] && !all.some((leaf) => leaf.path.startsWith(`body.${list}.`))) continue;
     const named = all.some((leaf) => group.some((field) => leaf.path === `body.${field}` || leaf.path.startsWith(`body.${field}.`)) &&
       leaf.value !== null && leaf.value !== undefined && !(Array.isArray(leaf.value) && leaf.value.length === 0));
     if (!named) rows.push(noteRow(operationId, "left_out_all", group[0]!));

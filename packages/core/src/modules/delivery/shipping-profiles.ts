@@ -291,7 +291,7 @@ export async function updateShippingProfile(
         await safeBatch(db, [
             buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM shipping_profiles WHERE id = ${id} AND revision = ${expectedRevision})`, PROFILE_REVISION_GUARD),
             db.update(shippingProfiles)
-                .set({ name, defaultWeightGrams, revision: expectedRevision + 1, updatedAt: now })
+                .set({ name, ...(input.defaultWeightGrams === undefined ? {} : { defaultWeightGrams }), revision: expectedRevision + 1, updatedAt: now })
                 .where(eq(shippingProfiles.id, id)),
             ...(input.rates !== undefined
                 ? [db.delete(shippingProfileRates).where(eq(shippingProfileRates.profileId, id)), ...rateInsertStatements(db, id, rates)]

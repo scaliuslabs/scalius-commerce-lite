@@ -122,6 +122,16 @@ export function approvalFieldParentKey(path: string): string | null {
   return segments.length >= 2 ? `${segments.at(-2)}.${segments.at(-1)}` : null;
 }
 
+/** The notification event a `channels.<event>` list is for (`channels.order_created`), or null for any other field. */
+export function approvalChannelsEvent(path: string): string | null {
+  return /(?:^|\.)channels\.([a-z_]+)(?:\.\*)?$/.exec(path)?.[1] ?? null;
+}
+
+/** The key a field's listed values are labelled by: its own, and `channels` for an event's channels. */
+export function approvalValueKey(path: string): string {
+  return approvalChannelsEvent(path) ? "channels" : approvalFieldKey(path);
+}
+
 /** One input field: its path, how the page treats it, and what its schema says about its values. */
 export interface ApprovalInputField {
   /** `body.effects.*.config.basisPoints`, `query.view`, `path.id`. */
@@ -341,10 +351,11 @@ export function isApprovalIdField(field: string): boolean {
  * the contract (left-out-means.test.ts) fails a new one that is neither here
  * nor reviewed as harmless; giving money back is never one: it names its amount.
  */
-const DISCOUNT_LEFT_OUT = [["effects.*.config.productIds", "effects.*.config.collectionIds"], ["customerSegmentIds"]] as const;
+const DISCOUNT_PRODUCTS = ["effects.*.config.productIds", "effects.*.config.collectionIds"] as const;
 export const APPROVAL_LEFT_OUT_MEANS_ALL: Readonly<Record<string, ReadonlyArray<readonly string[]>>> = {
-  "dashboard.discounts.create": DISCOUNT_LEFT_OUT,
-  "dashboard.discounts.update": DISCOUNT_LEFT_OUT,
+  "dashboard.discounts.create": [DISCOUNT_PRODUCTS, ["customerSegmentIds"]],
+  // An edit's other fields stay as they are when left out.
+  "dashboard.discounts.update": [DISCOUNT_PRODUCTS],
   "dashboard.resources.fulfillments.create": [["lines"]],
   "dashboard.resources.payments.charge": [["amountMinor"]],
 };

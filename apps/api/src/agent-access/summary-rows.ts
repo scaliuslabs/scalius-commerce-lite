@@ -4,7 +4,7 @@
 // manifest is loaded); reading, cleaning and rendering stored rows needs none,
 // so the approvals runtime never loads the agent manifest.
 
-import { APPROVAL_RECORD_KINDS, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
+import { APPROVAL_RECORD_KINDS, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
 import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
 export const SUMMARY_ROW_KINDS = ["change", "money", "target", "setting", "words", "note"] as const;
@@ -85,6 +85,8 @@ export function cleanSummaryText(value: string, max = SUMMARY_TEXT_MAX): string 
 function fieldWords(field: string | null): string {
   if (!field) return "Note";
   const labels = APPROVAL_VOCABULARY_EN.fields;
+  const event = approvalChannelsEvent(field);
+  if (event) return `${event.charAt(0).toUpperCase()}${event.slice(1).replaceAll("_", " ")}`;
   const parent = approvalFieldParentKey(field);
   if (parent && Object.hasOwn(labels, parent)) return labels[parent]!;
   const key = approvalFieldKey(field);
@@ -105,7 +107,7 @@ function valueWords(field: string | null, value: unknown): string {
     const values = APPROVAL_VOCABULARY_EN.values;
     const parent = approvalFieldParentKey(field);
     if (parent && Object.hasOwn(values, `${parent}=${text}`)) return values[`${parent}=${text}`]!;
-    const key = approvalFieldKey(field);
+    const key = approvalValueKey(field);
     if (Object.hasOwn(values, `${key}=${text}`)) return values[`${key}=${text}`]!;
   }
   return text;

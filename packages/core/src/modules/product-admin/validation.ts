@@ -257,8 +257,9 @@ const productBaseSchema = z.object({
         "Legacy variant-image metadata is not allowed. Assign images directly to SKUs.",
     ),
     canonicalPath: canonicalPathSchema,
-    noIndex: z.boolean().optional().default(false),
-    excludeFromSitemap: z.boolean().optional().default(false),
+    /** Omitted: off on a new one, kept on an edit. */
+    noIndex: z.boolean().optional(),
+    excludeFromSitemap: z.boolean().optional(),
     productCondition: productConditionSchema.nullable(),
     slug: z
         .string()

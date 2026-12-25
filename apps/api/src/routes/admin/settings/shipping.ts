@@ -86,13 +86,13 @@ const regionInputSchema = z.object({
 
 const zoneInputSchema = z.object({
     name: z.string().trim().min(1, "Enter a zone name.").max(100),
-    regions: z.array(regionInputSchema).max(MAX_ZONE_REGIONS).default([]).openapi({
-        description: "Countries, admin areas and postal-code prefixes. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.",
+    regions: z.array(regionInputSchema).max(MAX_ZONE_REGIONS).optional().openapi({
+        description: "Countries, admin areas and postal-code prefixes. Omit to keep an existing zone's; [] removes them. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.",
     }),
     locationIds: z.array(z.string().trim().min(1).max(128))
         .max(MAX_ZONE_LOCATIONS)
-        .default([])
-        .openapi({ description: "Bangladesh delivery areas (cities, thanas, areas). A place belongs to one zone." }),
+        .optional()
+        .openapi({ description: "Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone." }),
     rates: ratesSchema,
 });
 

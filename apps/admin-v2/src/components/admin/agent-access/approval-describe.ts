@@ -6,7 +6,7 @@
 // listed in `undescribed`, and the page does not offer Approve for it
 // (approval-census.test.ts holds every operation that can ask to the
 // vocabulary, in English and Bangla).
-import { approvalFieldKey, approvalFieldParentKey, approvalPercentOf } from "@scalius/shared/agent-approval";
+import { approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey } from "@scalius/shared/agent-approval";
 import { BUILT_IN_ROLE_NAMES } from "@scalius/shared/built-in-roles";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { dateLocale, formatDateTime as formatDateTimeIn, formatNumber as formatNumberIn, numberLocale } from "@scalius/shared/locale-format";
@@ -84,6 +84,8 @@ function displayName(locale: Locale, type: "currency" | "region" | "language", c
 /** The label of a field path, or null when the vocabulary has none. */
 export function approvalFieldLabel(field: string, locale: Locale): string | null {
   const labels = APPROVAL_FIELDS[locale];
+  const event = approvalChannelsEvent(field);
+  if (event) return hasMessage(notificationEventMessages, event) ? translate(notificationEventMessages, event as keyof typeof notificationEventMessages.en, undefined, locale) : null;
   const parent = approvalFieldParentKey(field);
   if (parent && hasOwn(labels, parent)) return labels[parent]!;
   const key = approvalFieldKey(field);
@@ -92,7 +94,7 @@ export function approvalFieldLabel(field: string, locale: Locale): string | null
 
 /** A listed value in words, or null when the vocabulary has none. */
 export function approvalValueLabel(field: string, value: string, locale: Locale): string | null {
-  const key = approvalFieldKey(field);
+  const key = approvalValueKey(field);
   switch (key) {
     case "event":
       return hasMessage(notificationEventMessages, value) ? translate(notificationEventMessages, value as keyof typeof notificationEventMessages.en, undefined, locale) : null;

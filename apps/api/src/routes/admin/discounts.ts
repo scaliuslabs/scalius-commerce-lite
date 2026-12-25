@@ -204,7 +204,8 @@ app.openapi(createRoute({
     method: "put",
     path: "/{id}",
     tags: [TAG],
-    summary: "Replace a discount's rules (revision-checked)",
+    summary: "Change a discount's rules (revision-checked)",
+    description: "Send only what changes: a field left out stays as it is, null or an empty list clears it. A list sent (effects, conditions, codes, segments) replaces the stored one.",
     request: { params: idParam, body: jsonBody(updateDiscountBody) },
     responses: { 200: mutationResponse("The discount as updated"), 409: conflictResponse, ...errorResponses },
 }), async (c) => {

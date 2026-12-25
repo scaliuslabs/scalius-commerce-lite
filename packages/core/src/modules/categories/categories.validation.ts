@@ -48,8 +48,9 @@ const categorySchema = z.object({
     metaTitle: nullableText(70),
     metaDescription: nullableText(200),
     canonicalPath: canonicalPathSchema,
-    noIndex: z.boolean().optional().default(false),
-    excludeFromSitemap: z.boolean().optional().default(false),
+    /** Omitted: off on a new one, kept on an edit. */
+    noIndex: z.boolean().optional(),
+    excludeFromSitemap: z.boolean().optional(),
     image: imageSchema,
 });
 
