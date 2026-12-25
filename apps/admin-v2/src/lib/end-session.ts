@@ -3,7 +3,7 @@ import { clearAdminRouteContextCache, getAdminRouteContext } from "@/lib/admin-r
 import { withDashboardBasePath } from "@/lib/dashboard-base-path";
 
 /** Ends this browser's staff session: its push alerts stop first, then the sign-in. Loads both on use. */
-export async function endSession(): Promise<void> {
+async function endSession(): Promise<void> {
   // A missing or stalled cleanup chunk must not prevent ordinary sign-out.
   let loadTimer: number | undefined;
   const push = await Promise.race([
@@ -17,10 +17,10 @@ export async function endSession(): Promise<void> {
 }
 
 /**
- * Signs out of the dashboard, in its other tabs too, and opens the sign-in
- * page; throws when the session did not end. With work an app's full screen
- * has not sent yet it asks first, and does nothing (false) when the person
- * stays: that work can be sent only by them, from this device.
+ * The dashboard's one way to sign out, in its other tabs too; then it opens
+ * the sign-in page. Throws when the session did not end. With work an app's
+ * full screen has not sent yet it asks first, and does nothing (false) when
+ * the person stays: that work can be sent only by them, from this device.
  */
 export async function signOutOfDashboard(): Promise<boolean> {
   // Neither a session that is already over nor a chunk that does not load prevents signing out.

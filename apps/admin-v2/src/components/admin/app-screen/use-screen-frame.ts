@@ -18,13 +18,13 @@ const OPEN_MS = 20_000;
 const CALL_MS = 60_000;
 
 export type ScreenState = "opening" | "running" | "failed" | "stopped";
-export type Scanned = { code: string; format: string };
+export type Scanned = { code: string };
 
 /** One of the app's admin routes, called as the person who opened the screen. */
-function appRequest(appId: string, personId: string): ScreenHostOptions["request"] {
+export function appScreenRequest(appId: string, personId: string): ScreenHostOptions["request"] {
   return async (route, call) => {
     try {
-      return await fetchAppRoute(appId, route, { ...call, personId, signal: AbortSignal.timeout(CALL_MS) });
+      return await fetchAppRoute(appId, route, { ...call, screenPersonId: personId, signal: AbortSignal.timeout(CALL_MS) });
     } catch (error) {
       // Someone else signed in beside the screen: it opens again as theirs. What waits is kept for its own person.
       if (error instanceof AdminApiResponseError && error.code === "other_person") window.location.reload();
@@ -75,7 +75,7 @@ export function useScreenFrame({ app, screenId, person, onClose }: {
     const opened = createScreenHost({
       routes: app.routes,
       store: appScreenStore(person.id, app.id),
-      request: appRequest(app.id, person.id),
+      request: appScreenRequest(app.id, person.id),
       print: (html) => printAppPage(html, app.imageHosts),
       scan: () => new Promise((resolve) => {
         scanned.current = resolve;
@@ -131,5 +131,7 @@ export function useScreenFrame({ app, screenId, person, onClose }: {
     setAttempt((count) => count + 1);
   };
 
-  return { state, queue, scanning, endScan, connect, retry, attempt };
+  const retryRefused = () => void host.current?.retryRefused().catch(() => undefined);
+
+  return { state, queue, scanning, endScan, connect, retry, retryRefused, attempt };
 }

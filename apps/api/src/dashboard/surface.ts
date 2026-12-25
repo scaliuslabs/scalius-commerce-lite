@@ -30,6 +30,7 @@ import {
   dashboardDocumentCsp,
 } from "@scalius/shared/http-security";
 import { bufferRequestBody, PayloadTooLargeError } from "@scalius/shared/request-body-limit";
+import { strayScreenCall } from "../plugins/screen-call";
 import { apiNotFoundResponse } from "../runtime/not-found";
 import { handleDashboardAuthRequest } from "./auth";
 import { handleScannerSessionRequest } from "./scanner-session";
@@ -153,6 +154,8 @@ export async function routeDashboardRequest(
     });
   }
 
+  const stray = strayScreenCall(request, path);
+  if (stray) return stray;
   if (path.startsWith("/api/v1/")) {
     const target = new URL(url);
     target.pathname = path;

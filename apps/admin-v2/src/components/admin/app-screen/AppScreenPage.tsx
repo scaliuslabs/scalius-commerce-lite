@@ -86,7 +86,12 @@ function OpenScreen({ app, screen, person }: { app: AppAdminSurfaces; screen: Ap
         <div className="ms-auto flex shrink-0 items-center gap-2" role="status">
           {online ? null : <Badge variant="warning"><WifiOff aria-hidden />{t("offline")}</Badge>}
           {view.queue.waiting > 0 ? <Badge variant="info">{t("waiting", { count: view.queue.waiting })}</Badge> : null}
-          {view.queue.refused > 0 ? <Badge variant="destructive" title={t("refusedHelp", names)}>{t("refused", { count: view.queue.refused })}</Badge> : null}
+          {view.queue.refused > 0 ? (
+            <>
+              <Badge variant="destructive" title={t("refusedHelp", names)}>{t("refused", { count: view.queue.refused })}</Badge>
+              <Button type="button" variant="ghost" size="sm" className="hover:bg-sidebar-hover hover:text-sidebar-foreground" title={t("refusedHelp", names)} onClick={view.retryRefused}>{t("tryAgain")}</Button>
+            </>
+          ) : null}
         </div>
         <span className="hidden max-w-48 truncate text-body text-sidebar-muted-foreground sm:inline" title={t("signedInAs", { name: person.name })}>{person.name}</span>
         <Button type="button" variant="ghost" size="sm" className="hover:bg-sidebar-hover hover:text-sidebar-foreground" onClick={leaveScreen}>

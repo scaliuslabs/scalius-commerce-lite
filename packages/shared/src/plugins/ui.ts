@@ -22,6 +22,7 @@
 import { z } from "zod";
 import { STOREFRONT_STORE_PATH_RESERVED, storefrontStorePathSchema } from "../storefront-theme/links";
 import { PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE, PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE } from "./manifest-patterns";
+import { APP_ROUTE_SUBPATH_MAX, APP_ROUTE_SUBPATH_PATTERN } from "./route-path";
 import { PURCHASE_OPTION_ID_MAX_LENGTH, PURCHASE_OPTION_ID_PATTERN } from "./ids";
 import { ADMIN_UPLOAD_TYPES, BUYER_UPLOAD_DECLARATION_LIMITS } from "../buyer-uploads";
 import { LINE_INPUT_CHANGE_KEY_PATTERN, LINE_INPUT_CHANGE_LIMITS } from "./line-input-change";
@@ -177,7 +178,7 @@ const recordId = z.string().trim().min(1).max(128);
 const routeName = z.string().regex(PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE);
 const attributeKey = z.string().regex(PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE);
 /** Path segments after a route name: letters, digits and `-_.~`, never dot segments. */
-const subpath = z.string().max(256).regex(/^(?:[A-Za-z0-9_~-][A-Za-z0-9._~-]*)(?:\/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)*$/, "Use plain path segments.");
+const subpath = z.string().max(APP_ROUTE_SUBPATH_MAX).regex(APP_ROUTE_SUBPATH_PATTERN, "Use plain path segments.");
 const queryValue = z.string().max(512);
 const query = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/), queryValue)
   .refine((value) => Object.keys(value).length <= 20, "At most 20 query values.");

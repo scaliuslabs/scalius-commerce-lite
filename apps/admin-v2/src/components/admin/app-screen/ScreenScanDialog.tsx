@@ -18,7 +18,7 @@ export function ScreenScanDialog({ open, onResult }: { open: boolean; onResult: 
           <DialogDescription>{t("scanHelp")}</DialogDescription>
         </DialogHeader>
         <Suspense fallback={<div className="aspect-video" />}>
-          {open ? <BarcodeScanner isActive onScan={(code, format) => onResult({ code, format })} /> : null}
+          {open ? <BarcodeScanner isActive onScan={(code) => onResult({ code })} /> : null}
         </Suspense>
       </DialogContent>
     </Dialog>

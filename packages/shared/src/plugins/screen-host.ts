@@ -13,6 +13,7 @@ import {
   type ScreenNotice,
   type ScreenQueuedCall,
 } from "./screens";
+import { isAppRouteSubpath } from "./route-path";
 import type { PLUGIN_HTTP_METHODS } from "./manifest";
 
 /** A request the screen's promise rejects with; `status` when the store answered. */
@@ -30,8 +31,10 @@ export interface ScreenDeviceStore {
   set(key: string, json: string): Promise<void>;
   remove(key: string): Promise<void>;
   keys(): Promise<string[]>;
-  /** Resolves once the call is safely written. */
-  putCall(call: ScreenQueuedCall): Promise<void>;
+  /** Puts a new call last; resolves once it is safely written. */
+  addCall(call: ScreenQueuedCall): Promise<void>;
+  /** Writes a waiting call again, in its place; false, and nothing is written, once it was removed. */
+  updateCall(call: ScreenQueuedCall): Promise<boolean>;
   /** In the order they were queued. */
   calls(): Promise<ScreenQueuedCall[]>;
   removeCall(id: string): Promise<void>;
@@ -44,7 +47,7 @@ export interface ScreenHostOptions {
   request(route: string, options: ScreenCallOptions & { method: (typeof PLUGIN_HTTP_METHODS)[number] }): Promise<ScreenAnswer>;
   store: ScreenDeviceStore;
   print(html: string): Promise<void>;
-  scan(): Promise<{ code: string; format: string } | null>;
+  scan(): Promise<{ code: string } | null>;
   close(): void;
   /** The screen's code runs, or its `setup` failed. */
   state(state: "started" | "failed"): void;
@@ -55,7 +58,7 @@ export interface ScreenHostOptions {
   exclusive?<T>(task: () => Promise<T>): Promise<T>;
 }
 
-/** Times an app may fail at a queued call before the call is set aside. */
+/** Times an app may answer a queued call with a 5xx before the call is set aside; also times the store may fail at one before others go past it. */
 const MAX_FAILURES = 5;
 /** Waits between tries while calls cannot be sent. */
 const RETRY_MS = [5_000, 15_000, 60_000] as const;
@@ -98,6 +101,9 @@ export function createScreenHost(options: ScreenHostOptions) {
   let stopped = false;
   let printing = false;
   let scanning = false;
+  /** Calls the app answered, and the calls the store itself failed at: how often, and how many the app had answered by then. */
+  let answered = 0;
+  const failedAt = new Map<string, { times: number; answered: number }>();
 
   /** A declared route and plain options, or a refusal before anything is sent. */
   function checked(route: unknown, given: unknown): { route: string; options: ScreenCallOptions } {
@@ -115,6 +121,9 @@ export function createScreenHost(options: ScreenHostOptions) {
       throw new ScreenHostError("not_declared", `The app declares no admin route ${route} with ${method}.`);
     }
     const { subpath, query, body, id } = call;
+    if (subpath !== undefined && !isAppRouteSubpath(subpath)) {
+      throw new ScreenHostError("invalid", "A subpath is plain parts after the route's name, such as orders/17: letters, digits, dots, dashes, underscores and ~, none starting with a dot.");
+    }
     if (body !== undefined) json(body, "A call's body", SCREEN_LIMITS.bodyBytes);
     return { route, options: { method, ...(subpath === undefined ? {} : { subpath }), ...(query === undefined ? {} : { query }), ...(body === undefined ? {} : { body }), ...(id === undefined ? {} : { id }) } };
   }
@@ -126,34 +135,69 @@ export function createScreenHost(options: ScreenHostOptions) {
     options.onQueue({ waiting: calls.length - refused, refused });
   }
 
-  /** The answer to a queued call; a platform failure reads as one, with its code in the body. */
-  async function answerTo(call: ScreenQueuedCall): Promise<ScreenAnswer | null> {
+  /** What came of sending a queued call: the app's own answer, the platform's failure in its place (`own` false), or null when nothing answered. */
+  async function answerTo(call: ScreenQueuedCall): Promise<{ answer: ScreenAnswer; own: boolean } | null> {
     try {
-      return await options.request(call.route, { ...callOptions(call), method: screenCallMethod(call) });
+      return { answer: await options.request(call.route, { ...callOptions(call), method: screenCallMethod(call) }), own: true };
     } catch (error) {
       if (!(error instanceof ScreenHostError) || error.status === null) return null;
-      return { status: error.status, ok: false, body: { error: { code: error.code, message: error.message } } };
+      return { answer: { status: error.status, ok: false, body: { error: { code: error.code, message: error.message } } }, own: false };
     }
+  }
+
+  /** The first call that waits, in order; one the store keeps failing at lets the others past it, the least tried first. */
+  function nextOf(calls: readonly ScreenQueuedCall[]): ScreenQueuedCall | undefined {
+    const tried = (call: ScreenQueuedCall) => Math.max(MAX_FAILURES - 1, failedAt.get(call.id)?.times ?? 0);
+    return calls.filter((call) => !call.refused).reduce<ScreenQueuedCall | undefined>((first, call) => (first && tried(first) <= tried(call) ? first : call), undefined);
+  }
+
+  /**
+   * The store failed at a call: the app is off or down, or this call breaks
+   * it. The call waits, and is to blame only once the app answered another
+   * one since the store last failed at it, and it failed often enough.
+   */
+  function isToBlame(call: ScreenQueuedCall): boolean {
+    const before = failedAt.get(call.id);
+    failedAt.set(call.id, { times: (before?.times ?? 0) + 1, answered });
+    return before !== undefined && before.times >= MAX_FAILURES && answered > before.answered;
   }
 
   /** Sends what waits, in order; false when the next one has to wait. */
   async function sendWaiting(): Promise<boolean> {
     for (;;) {
-      const next = (await store.calls()).find((call) => !call.refused);
+      const next = nextOf(await store.calls());
       if (!next || stopped) return true;
-      const answer = await answerTo(next);
-      if (!answer || NOT_NOW.has(answer.status)) return false;
+      const outcome = await answerTo(next);
+      if (!outcome || NOT_NOW.has(outcome.answer.status)) return false;
+      const { answer, own } = outcome;
+      if (own) answered += 1;
+      else if ((answer.status === 404 || answer.status >= 500) && !isToBlame(next)) return false;
       if (answer.ok) {
         await store.removeCall(next.id);
-      } else if (answer.status >= 500 && next.failures + 1 < MAX_FAILURES) {
-        await store.putCall({ ...next, failures: next.failures + 1 });
+      } else if (own && answer.status >= 500 && next.failures + 1 < MAX_FAILURES) {
+        await store.updateCall({ ...next, failures: next.failures + 1 });
         return false;
       } else {
-        await store.putCall({ ...next, failures: 0, refused: answer });
+        await store.updateCall({ ...next, failures: 0, refused: answer });
       }
+      failedAt.delete(next.id);
       await changed();
       options.notify({ type: "event", event: "answered", data: { id: next.id, route: next.route, answer } });
     }
+  }
+
+  /** Lets refused calls wait again: one, or all of them. */
+  async function retry(which: (call: ScreenQueuedCall) => boolean): Promise<number> {
+    let found = 0;
+    for (const call of (await store.calls()).filter((entry) => entry.refused && which(entry))) {
+      failedAt.delete(call.id);
+      if (await store.updateCall({ ...call, failures: 0, refused: null })) found += 1;
+    }
+    if (found > 0) {
+      await changed();
+      void send();
+    }
+    return found;
   }
 
   /** Starts sending the queue unless it is being sent; when the device or the store is away, it tries again later. */
@@ -202,7 +246,7 @@ export function createScreenHost(options: ScreenHostOptions) {
       const calls = await store.calls();
       if (!calls.some((waiting) => waiting.id === id)) {
         if (calls.length >= SCREEN_LIMITS.queued) throw new ScreenHostError("too_large", `${SCREEN_LIMITS.queued} calls are waiting already.`);
-        await kept(store.putCall(entry));
+        await kept(store.addCall(entry));
         await changed();
       }
       void send();
@@ -210,9 +254,8 @@ export function createScreenHost(options: ScreenHostOptions) {
     },
     "queue.list": () => store.calls(),
     async "queue.retry"(id) {
-      await store.putCall({ ...await queued(id), failures: 0, refused: null });
-      await changed();
-      void send();
+      const { id: known } = await queued(id);
+      await retry((call) => call.id === known);
     },
     async "queue.remove"(id) {
       await store.removeCall((await queued(id)).id);
@@ -274,6 +317,8 @@ export function createScreenHost(options: ScreenHostOptions) {
       }
     },
     send,
+    /** Sends everything that was set aside again. */
+    retryRefused: () => retry(() => true),
     /** Reports the queue as it is: when a screen opens. */
     changed,
     /** The connection came or went: what waits is sent at once. */
@@ -303,7 +348,12 @@ export function memoryScreenStore(): ScreenDeviceStore {
     set: async (key, text) => void values.set(key, text),
     remove: async (key) => void values.delete(key),
     keys: async () => [...values.keys()],
-    putCall: async (call) => void calls.set(call.id, structuredClone(call)),
+    addCall: async (call) => void calls.set(call.id, structuredClone(call)),
+    async updateCall(call) {
+      if (!calls.has(call.id)) return false;
+      calls.set(call.id, structuredClone(call));
+      return true;
+    },
     calls: async () => [...calls.values()].map((call) => structuredClone(call)),
     removeCall: async (id) => void calls.delete(id),
   };

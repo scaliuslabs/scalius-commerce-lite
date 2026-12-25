@@ -6,6 +6,9 @@
 export const PLUGIN_ID_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 export const FIRST_PARTY_PLUGIN_VENDOR = "scalius";
 
+/** A name that is also a URL path segment: snake_case or kebab-case, at most 48 characters. */
+export const PLUGIN_URL_NAME_PATTERN = /^[a-z][a-z0-9_-]{0,47}$/;
+
 /**
  * A key an app owns on a store resource: `<plugin id>.<key>`, a snake_case
  * key of at most 48 characters after the app id. Checkout attributes,

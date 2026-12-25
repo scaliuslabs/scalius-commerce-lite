@@ -42,7 +42,7 @@ import { privateNoStore } from "../middleware/private-no-store";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
 import { PayloadTooLargeError, readLimitedText } from "@scalius/shared/request-body-limit";
-import { APP_SCREEN_PERSON_HEADER } from "@scalius/shared/scanner-auth";
+import { APP_SCREEN_HEADER, isAppRouteSubpath, readAppScreenHeader } from "@scalius/shared/plugins/route-path";
 import { appSignInAuth, unlessAppSignIn } from "./app-sign-in";
 import type { PluginHostOptions, PluginInvocationFailure } from "./host";
 import { staffHoldsScope } from "./staff-scope";
@@ -92,6 +92,8 @@ export function parsePluginRoutePath(pathname: string): ParsedTarget | null {
   if (!PLUGIN_ID_PATTERN.test(pluginId!) || !PLUGIN_URL_NAME_PATTERN.test(name!)) return null;
   const subpath = (rest ?? "").replace(/^\/+/, "");
   if (subpath.length > MAX_SUBPATH_LENGTH) return null;
+  // The dashboard builds an admin route's address by one rule: what it would not build is no route.
+  if (surface === "admin" && !isAppRouteSubpath(subpath)) return null;
   // Decoded segments must stay segments: no dot segments or encoded separators.
   for (const segment of subpath.split("/")) {
     if (segment === "." || segment === "..") return null;
@@ -274,8 +276,8 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
     const route = installation.manifest.routes.admin.find((entry) => entry.name === target.name);
     if (c.get("appSignIn") && !route?.external) return jsonError(403, "forbidden", "This route answers only in the dashboard.");
     // A screen left open sends one person's work: never as whoever signed in beside it.
-    const person = c.req.header(APP_SCREEN_PERSON_HEADER);
-    if (person && person !== (c.get("user") as { id?: string } | undefined)?.id) return jsonError(401, "other_person", "Another person is signed in now.");
+    const screen = c.req.header(APP_SCREEN_HEADER);
+    if (screen && readAppScreenHeader(screen)?.personId !== (c.get("user") as { id?: string } | undefined)?.id) return jsonError(401, "other_person", "Another person is signed in now.");
     // The app's approved grant cannot elevate the operator opening its UI: the
     // run acts within their permissions (host.ts, `invokeRoute`), and a
     // scope-gated route needs the scope granted and its staff permission

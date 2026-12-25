@@ -64,9 +64,6 @@ export function isAllowedScannerApiRequest(pathname: string, method: string): bo
 /** Where the dashboard opens an app's full screen, below its base path: `/app-screen/<app id>/<screen id>`. */
 export const APP_SCREEN_PATH = "/app-screen";
 
-/** On a full screen's calls: the person it was opened by. The API refuses them (401 `other_person`) once another one is signed in. */
-export const APP_SCREEN_PERSON_HEADER = "x-scalius-screen-person";
-
 /**
  * The pages below the dashboard base path that scan with the camera: the
  * scanner's own and an app's full screen. Only their documents are allowed it

@@ -42,7 +42,7 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
   const locale = options.locale ?? "en";
   const calls: ScreenTestCall[] = [];
   const prints: string[] = [];
-  const scans: Array<{ code: string; format: string } | null> = [];
+  const scans: Array<{ code: string } | null> = [];
   const listeners = new Map<string, Array<(data: never) => void>>();
   let connected = true;
   let closed = false;
@@ -116,7 +116,7 @@ export function createScreenTestHarness(app: PluginTestHarness, id: string, scre
     /** The pages it printed. */
     prints,
     /** What the scanner reads next; without one, the person closed it. */
-    scan: (code: string, format = "EAN_13"): void => void scans.push({ code, format }),
+    scan: (code: string): void => void scans.push({ code }),
     /** The connection goes: calls fail with `offline`, queued ones wait. */
     offline(): void {
       connected = false;

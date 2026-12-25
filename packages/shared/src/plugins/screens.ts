@@ -43,7 +43,7 @@ export const screenStyleFile = (id: string) => `screens/${id}.css`;
 export interface ScreenCallOptions {
   /** Default: `POST` with a `body`, else `GET`. */
   method?: (typeof PLUGIN_HTTP_METHODS)[number];
-  /** Plain path segments after the route's name (`a/b`). */
+  /** Plain parts after the route's name (`orders/17`): letters, digits, `.`, `_`, `~` and `-`, none starting with a dot; anything else is refused as `invalid`. */
   subpath?: string;
   query?: Readonly<Record<string, string>>;
   /** Sent as JSON. */
@@ -70,7 +70,7 @@ export interface ScreenQueuedCall extends ScreenCallOptions {
   route: string;
   /** ISO time it was queued. */
   queuedAt: string;
-  /** Times the app failed at it (a 5xx answer, a crash). */
+  /** Times the app answered it with a 5xx. */
   failures: number;
   /** The refusal that ended it: it is not sent again until `retry`. */
   refused: ScreenAnswer | null;
@@ -126,8 +126,10 @@ export interface ScreenApi {
    * written to the device before `add` resolves, survives a closed browser,
    * and is sent in order while a screen of this app is open, again under the
    * same id until the app answers. A 2xx answer takes it out. A 4xx answer,
-   * or the fifth time the app fails at it, keeps it as `refused` and the
-   * next goes on. It belongs to the person who queued it: only they send it.
+   * or the app's fifth 5xx, keeps it as `refused` and the next goes on. While
+   * the app is off, crashes or the store has a fault it waits; one call that
+   * keeps crashing the app while others get through is `refused` too. It
+   * belongs to the person who queued it: only they send it.
    */
   readonly queue: {
     /** Resolves with the call's id once it is safe on the device. */
@@ -135,6 +137,7 @@ export interface ScreenApi {
     list(): Promise<ScreenQueuedCall[]>;
     /** Sends a refused call again. */
     retry(id: string): Promise<void>;
+    /** Takes a call out: it is never sent again. One on its way may still reach the app, and `answered` still says what came of it. */
     remove(id: string): Promise<void>;
   };
   /** Values kept on this device for this app and person until they sign out. */
@@ -147,7 +150,7 @@ export interface ScreenApi {
   /** Opens the browser's print dialog on a page of its own. No script in it runs; its pictures are `data:`, the store's media or the app's approved hosts. */
   print(html: string): Promise<void>;
   /** Opens the dashboard's camera scanner; null when the person closes it. */
-  scan(): Promise<{ code: string; format: string } | null>;
+  scan(): Promise<{ code: string } | null>;
   /** Leaves the screen. */
   close(): void;
   /** `connection`: the device went online or offline. `answered`: the app answered a queued call. Returns the way to stop. */

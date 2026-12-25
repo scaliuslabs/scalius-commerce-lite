@@ -66,11 +66,21 @@ export function appScreenStore(person: string, app: string): ScreenDeviceStore {
     async keys() {
       return (await transact("values", "readonly", (store) => store.getAllKeys(under(person, app)))).map((key) => (key as string[])[2]!);
     },
-    async putCall(call) {
-      // A call changed in place keeps its turn; a new one goes last.
+    async addCall(call) {
       const rows = await transact<CallRow[]>("calls", "readonly", (store) => store.getAll(under(person, app)));
-      const order = rows.find((row) => row.id === call.id)?.order ?? Math.max(0, ...rows.map((row) => row.order)) + 1;
+      const order = Math.max(0, ...rows.map((row) => row.order)) + 1;
       await transact("calls", "readwrite", (store) => store.put({ person, app, id: call.id, order, call } satisfies CallRow));
+    },
+    async updateCall(call) {
+      // Read and written in one transaction: a call removed meanwhile, in this window or another, stays removed.
+      const row = await transact<CallRow | undefined>("calls", "readwrite", (store) => {
+        const found: IDBRequest<CallRow | undefined> = store.get([person, app, call.id]);
+        found.addEventListener("success", () => {
+          if (found.result) store.put({ ...found.result, call } satisfies CallRow);
+        });
+        return found;
+      });
+      return row !== undefined;
     },
     async calls() {
       const rows = await transact<CallRow[]>("calls", "readonly", (store) => store.getAll(under(person, app)));
