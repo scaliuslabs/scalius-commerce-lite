@@ -2,7 +2,7 @@ import type { AsyncBatchRemoteCallback, AsyncRemoteCallback } from "drizzle-orm/
 import { neon } from "@neondatabase/serverless";
 import { Client as PgClient } from "pg";
 
-import { observeStatement, reportDatabaseCall } from "./read-observer";
+import { countDatabaseCall, observeStatement } from "./read-observer";
 import { remoteDatabase, type RemoteDatabaseCallbacks } from "./remote-raw-rows";
 import {
   compilePostgresJsonEachRowCounts,
@@ -430,7 +430,7 @@ export function postgresCallbacks(
     const normalizedParams = normalizePostgresParameters(params);
     const mode = statement.readOnly ? "read" : "serializable";
     const execute = async (): Promise<PostgresFullResult> => {
-      reportDatabaseCall();
+      countDatabaseCall();
       let results: PostgresFullResult[];
       try {
         const query = connection.query(statement.sql, normalizedParams);
@@ -463,7 +463,7 @@ export function postgresCallbacks(
     const compiled = compileBatchStatements(statements);
     const readOnly = compiled.every((statement) => statement.readOnly);
     const execute = async (): Promise<PostgresFullResult[]> => {
-      reportDatabaseCall();
+      countDatabaseCall();
       try {
         return await connection.transaction(
           compiled.map((statement) => connection.query(statement.sql, statement.params)),

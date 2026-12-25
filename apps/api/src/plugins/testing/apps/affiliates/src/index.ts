@@ -54,6 +54,7 @@ async function createCode(ctx: PluginContext, affiliateId: string, percentOff: n
       method: "code",
       codes: [{ code }],
       effects: [{ kind: "percentage_off", target: "order", allocation: "once", config: { basisPoints: percentOff * 100 } }],
+      customerSegmentIds: "all",
     },
     idempotencyKey: `acme-affiliates-code-${affiliateId}`,
   });

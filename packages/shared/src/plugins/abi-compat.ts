@@ -147,10 +147,9 @@ export function protocolBreakingChanges(before: unknown, after: unknown): string
     }
   }
 
-  // These are the keys emitted by abi.snapshot.test.ts. Legacy adminUi
-  // snapshots remain understood; current UI documents and extension hooks
-  // must not disappear from the semantic check while their snapshot moves.
-  if ("adminUi" in was) problems.push(...schemaBreaks("adminUi", was.adminUi, now.adminUi, "request"));
+  // These are the keys emitted by abi.snapshot.test.ts: UI documents and
+  // extension hooks must not disappear from the semantic check while their
+  // snapshot moves.
   if ("extensions" in was) problems.push(...portBreaks("extensions", was.extensions, now.extensions));
   if ("ui" in was) {
     const ui = record(was.ui);

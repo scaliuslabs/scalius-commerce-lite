@@ -124,7 +124,7 @@ export type PluginUiNodeType = (typeof NODE_TYPES)[number];
  * `disclosure` and `mark` (`progress`, `chart`, `rich-text` and every input
  * only here), and no toned `stack`;
  * route and navigate actions, links to app pages, resources and https
- * sites, https images. `buyer`: content nodes, buttons, checkout `field`s,
+ * sites, images by https URL. `buyer`: content nodes, buttons, checkout `field`s,
  * `disclosure`s, `mark`s and toned stacks (no pages, forms or tables),
  * route, cart and navigate actions, links to store paths,
  * images from the store's media or the app's public files. A tree is also
@@ -294,7 +294,7 @@ export const pluginUiConfirmSchema = z.object({
   destructive: z.boolean().optional(),
 }).strict();
 
-/** An image: an https URL (admin), or the store's media by id or one of the app's public files (buyer). */
+/** An image: an https URL on one of the app's approved hosts (`allowedHosts`) or the store's media (admin), or the store's media by id or one of the app's public files (buyer). */
 export type PluginUiImageSource = string | { media: string } | { app: string };
 
 // ── Node types ────────────────────────────────────────────────────────────
