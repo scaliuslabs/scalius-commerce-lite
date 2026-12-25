@@ -310,8 +310,12 @@ function themeAppCardFields(installations: PluginInstallations): string[] {
     .flatMap((installation) => installation.manifest.storefront.templates.flatMap((template) => storefrontAppTemplateCardFields(template.theme)));
 }
 
+/** Whether an app's parts show in a theme now: it runs, and its approved grant covers storefront code. */
+const drawsInThemes = ({ status, grant }: PluginInstallations[number]) =>
+  status === "active" && grant?.storefrontSurfaces === true && grant.storefrontCode === true;
+
 /**
- * Active apps whose approved grant covers storefront surfaces, with what they
+ * Active apps whose approved grant covers storefront code, with what they
  * offer the theme. A template keeps only the card fields in `cardFields`
  * (this store's storefront-visible product fields). What the editor says
  * about a part comes in the staff member's language (`reader`); a text
@@ -328,28 +332,26 @@ function themeAppSurfaces(
   const named = (part: { name: AppWords; description?: AppWords | undefined }) => ({ name: said(part.name), description: part.description ? said(part.description) : null });
   const settingsOf = (settings: StorefrontSettingsSchema) => storefrontSettingsIn(settings, [languages.defaultLocale], reader).map(appSettingField);
   return installations
-    .filter((installation) => installation.status === "active" && installation.grant?.storefrontSurfaces === true)
+    .filter(drawsInThemes)
     .map((installation) => {
       const { storefront, name } = installation.manifest;
-      // Component sections and slots need the approved grant to cover storefront code.
-      const code = installation.grant?.storefrontCode === true;
       return {
         id: installation.pluginId,
         name,
-        sections: code ? storefront.sections.map((section) => ({
+        sections: storefront.sections.map((section) => ({
           key: pluginSurfaceKey(installation.pluginId, section.type),
           type: section.type,
           ...named(section),
           settings: settingsOf(section.settings),
-        })) : [],
-        skins: code ? storefront.skins.map((skin) => ({
+        })),
+        skins: storefront.skins.map((skin) => ({
           key: pluginSurfaceKey(installation.pluginId, skin.id),
           id: skin.id,
           target: skin.target,
           ...named(skin),
           settings: settingsOf(skin.settings),
-        })) : [],
-        templates: code ? storefront.templates.flatMap((template) => {
+        })),
+        templates: storefront.templates.flatMap((template) => {
           // Catalogue handles resolve against this store; a section naming one it lacks is left out.
           const read = resolveStorefrontAppTemplateTheme(template.theme, template.themeVersion, lookup, installation.pluginId, template.id, languages);
           if (!read.ok) return [];
@@ -362,8 +364,8 @@ function themeAppSurfaces(
             theme: theme as Record<string, unknown>,
             omittedCardFields: omitted,
           }];
-        }) : [],
-        pagePresets: code ? storefront.pagePresets.flatMap((preset) => {
+        }),
+        pagePresets: storefront.pagePresets.flatMap((preset) => {
           const read = resolveStorefrontPagePresetSections(preset.sections, preset.themeVersion, lookup, languages);
           return read.ok ? [{
             key: pluginSurfaceKey(installation.pluginId, preset.id),
@@ -372,15 +374,14 @@ function themeAppSurfaces(
             sections: read.value as unknown as Array<Record<string, unknown>>,
             translations: read.translations,
           }] : [];
-        }) : [],
-        // A component needs the approved grant to cover storefront code.
-        components: code ? storefront.components.map((component) => ({
+        }),
+        components: storefront.components.map((component) => ({
           key: pluginSurfaceKey(installation.pluginId, component.type),
           type: component.type,
           name: said(component.name),
           targets: [...component.targets],
           settings: settingsOf(component.settings),
-        })) : [],
+        })),
       };
     })
     .filter((surfaces) => surfaces.sections.length + surfaces.components.length + surfaces.skins.length + surfaces.templates.length + surfaces.pagePresets.length > 0)
@@ -456,6 +457,8 @@ const getThemeEditorRoute = createRoute({
       })),
       /** Sections and product blocks the store's active apps offer (the editor adds them; the apps draw them). */
       apps: z.array(themeAppSurfacesSchema),
+      /** Installed apps that draw nothing now (turned off, or waiting for approval): their parts in a theme show again once they do. */
+      stoppedApps: z.array(z.object({ id: z.string(), name: z.string() })),
       /** Templates whose last design the store keeps: switching to one brings that design back. */
       templateDesigns: z.array(z.object({ template: z.string().max(200), updatedAt: dateTimeSchema })).max(THEME_TEMPLATE_DESIGN_LIMIT),
       /** Active apps' AI providers (Draft with AI); empty when no app provides one. */
@@ -466,7 +469,7 @@ const getThemeEditorRoute = createRoute({
 app.openapi(getThemeEditorRoute, async (c) => {
   const db = c.get("db");
   const installations = listPluginInstallations(db);
-  const [[workspace, media], storeShape, apps, templateDesigns] = await Promise.all([
+  const [[workspace, media], storeShape, apps, templateDesigns, stoppedApps] = await Promise.all([
     Promise.all([getThemeWorkspace(db), installations]).then(async ([workspace, installed]) =>
       [workspace, await readThemeMedia(db, workspace.draft.theme, themeAppMediaIds(workspace.draft.theme, installed))] as const),
     readStoreShape(db),
@@ -479,6 +482,9 @@ app.openapi(getThemeEditorRoute, async (c) => {
       return themeAppSurfaces(installed, lookup, cardFields, languages, staffLanguage(c.req.raw));
     }),
     listThemeTemplateDesigns(db),
+    installations.then((installed) => installed
+      .filter((installation) => !drawsInThemes(installation))
+      .map((installation) => ({ id: installation.pluginId, name: installation.manifest.name }))),
   ]);
   const { lastPublished } = boundedStatus(themeStatus(workspace));
   const { updatedBy, updatedByName, ...draft } = workspace.draft;
@@ -499,6 +505,7 @@ app.openapi(getThemeEditorRoute, async (c) => {
     storeShape,
     media,
     apps,
+    stoppedApps,
     templateDesigns: templateDesigns.map((design) => ({ template: design.template, updatedAt: iso(design.updatedAt) })),
   });
 });
@@ -766,17 +773,9 @@ app.openapi(createRoute({
   return ok(c, draftReceipt({ revision, basePublishedRevision, updatedAt }));
 });
 
-/**
- * What a publish checks the draft against: the active apps' storefront parts
- * exactly as the storefront's layout read builds them, and every installed
- * app's manifest, which names the apps and parts a refusal lists.
- */
+/** The active apps' storefront parts, exactly as the storefront's layout read builds them. */
 async function themePublishApps(db: Database): Promise<ThemePublishApps> {
-  const [activeRows, installed] = await Promise.all([selectActivePluginInstallations(db), listPluginInstallations(db)]);
-  return {
-    extensions: activePluginStorefrontExtensions(activePluginInstallationsFromRows(activeRows).values()),
-    installed: installed.map((installation) => ({ pluginId: installation.pluginId, manifest: installation.declaredManifest })),
-  };
+  return { extensions: activePluginStorefrontExtensions(activePluginInstallationsFromRows(await selectActivePluginInstallations(db)).values()) };
 }
 
 app.openapi(createRoute({

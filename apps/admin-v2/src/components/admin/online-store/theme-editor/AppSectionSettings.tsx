@@ -1,7 +1,7 @@
 /**
  * An app section's settings in the theme editor: the form drawn from the
- * fields its app declares, or, while the app is not active, why the store
- * does not show it (the section keeps its values for when the app is back).
+ * fields its app declares, or why the store does not show it (its app is off,
+ * or no longer has the section) with the words it keeps.
  */
 import type { StorefrontAppSection } from "@scalius/shared/storefront-theme";
 import { useMessages } from "~/i18n";
@@ -9,6 +9,7 @@ import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { appSectionFieldPrefix, themeAppFields, type AppSettingValues } from "../schema-form/app-settings";
 import { AppSettingFields } from "../schema-form/AppSettingFields";
 import type { MediaPreviews } from "../schema-form/media-previews";
+import { KeptWords } from "./KeptWords";
 import type { AppSectionEntry } from "./section-names";
 import { StorefrontProblemNotice } from "~/components/admin/apps/StorefrontProblemNotice";
 
@@ -30,16 +31,25 @@ function issuesByKey(issues: ReadonlyMap<string, string> | undefined): { fields:
   return { fields, other };
 }
 
-export function AppSectionSettings({ section, entry, issues, media, onChange }: {
+export function AppSectionSettings({ section, entry, goneFrom, issues, media, onChange }: {
   section: StorefrontAppSection;
-  /** The app's section as the workspace offers it; absent while the app is not active. */
+  /** The app's section as the workspace offers it; absent while the app is not active or no longer has it. */
   entry: AppSectionEntry | undefined;
+  /** The running app that no longer has the section. */
+  goneFrom: string | null;
   issues?: ReadonlyMap<string, string>;
   media: MediaPreviews;
   onChange: (values: AppSettingValues) => void;
 }) {
   const t = useMessages(themeEditorFull);
-  if (!entry) return <p role="status" className="text-body text-muted-foreground">{t("appInactiveHelp")}</p>;
+  if (!entry) {
+    return (
+      <div className="space-y-4">
+        <p role="status" className="text-body text-muted-foreground">{goneFrom ? t("partGoneHelp", { app: goneFrom }) : t("appInactiveHelp")}</p>
+        <KeptWords values={section.settings.values} />
+      </div>
+    );
+  }
   const { fields, other } = issuesByKey(issues);
   const [pluginId = "", type = ""] = section.settings.app.split("/");
   const description = entry.section.description;

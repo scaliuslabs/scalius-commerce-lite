@@ -61,8 +61,6 @@ import {
   upgradeStorefrontThemeDocument,
   withHeldRefusals,
   storefrontRenderPrivatePages,
-  storefrontThemeAppIssues,
-  storefrontThemeAppProblems,
   storefrontThemeAppReferences,
   storefrontThemeTemplateKey,
   storefrontThemeMediaIds,
@@ -88,7 +86,6 @@ import {
   type StorefrontSection,
   type StorefrontTemplateChoice,
   type StorefrontTemplateSwitchPlan,
-  type StorefrontThemeAppManifest,
   type StorefrontThemeDocument,
   type StorefrontThemeSaveIssue,
   type StorefrontThemeSaveReason,
@@ -97,7 +94,6 @@ import {
 } from "@scalius/shared/storefront-theme";
 import type { StorefrontExtension } from "@scalius/shared/plugins/storefront-components";
 import type { PluginSettingsSchema } from "@scalius/shared/plugins/settings-schema";
-import { STOREFRONT_PRODUCT_SLOTS } from "@scalius/shared/plugins/storefront-protocol";
 import { mergeSeoDiscoverySettings, type SeoDiscoverySettings } from "@scalius/shared/seo-discovery";
 import { mergeSeoReturnPolicySettings, type SeoReturnPolicySettings } from "@scalius/shared/seo-return-policy";
 import {
@@ -641,48 +637,9 @@ async function readMissingThemeImages(db: Database, theme: StorefrontThemeDocume
 /** A restore refused because the version names images deleted from Files since (`details.missingImages`: how many). */
 export const THEME_VERSION_IMAGES_MISSING = "theme_version_images_missing";
 
-/**
- * A publish refused because the draft draws with apps that would fall back
- * to the store's own design (`details.apps`: each app's id, name, reason and
- * parts; `details.moreParts`: parts left out of the list).
- */
-export const THEME_APPS_UNAVAILABLE = "theme_apps_unavailable" satisfies StorefrontThemeSaveReason;
-
-/**
- * What the store's apps draw, as the publishing route reads it: the active
- * apps' storefront parts (the layout's `appExtensions`) and every installed
- * app's manifest, for names.
- */
+/** What the store's active apps draw, as the publishing route reads it: the layout's `appExtensions`. */
 export interface ThemePublishApps {
   extensions: readonly StorefrontExtension[];
-  installed?: Iterable<StorefrontThemeAppManifest>;
-}
-
-function englishList(names: readonly string[]): string {
-  return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-
-/**
- * A theme going live draws only with apps that draw it: every app part it
- * names (sections, skins, product blocks) belongs to an active app that
- * still declares it. Otherwise the storefront would silently show the
- * store's own design there, so publishing refuses and names the apps.
- */
-function assertThemeApps(theme: StorefrontThemeDocument, apps: ThemePublishApps): void {
-  const issues = storefrontThemeAppIssues(theme, apps.extensions);
-  if (issues.length === 0) return;
-  const problems = storefrontThemeAppProblems(issues, apps.installed ?? []);
-  const named = (reason: string) => problems.apps.filter((app) => app.reason === reason).map((app) => app.name ?? app.pluginId);
-  const inactive = named("app_inactive");
-  const outdated = named("not_declared");
-  const sentences = [
-    ...(inactive.length > 0 ? [`This theme uses parts of ${englishList(inactive)}, which ${inactive.length === 1 ? "is" : "are"} not active. Activate ${englishList(inactive)} in Apps, or remove ${inactive.length === 1 ? "its" : "their"} parts from the theme.`] : []),
-    ...(outdated.length > 0 ? [`${englishList(outdated)} no longer ${outdated.length === 1 ? "offers" : "offer"} some parts this theme uses. Remove those parts from the theme.`] : []),
-  ];
-  throw new AppError(400, THEME_APPS_UNAVAILABLE, sentences.join(" "), {
-    ...themeRefusalDetails(problems.apps.map((app) => ({ path: "apps", message: `${app.name ?? app.pluginId}: ${app.reason === "not_declared" ? "no longer offers parts this theme uses" : "not active"}.`, reason: THEME_APPS_UNAVAILABLE }))),
-    ...problems,
-  });
 }
 
 export const THEME_APP_SETTINGS_MISSING = "theme_app_settings_missing" satisfies StorefrontThemeSaveReason;
@@ -718,53 +675,6 @@ function assertThemeAppSettings(theme: StorefrontThemeDocument, apps: ThemePubli
     `${missing.length === 1 ? "An app part in this theme needs a setting" : `${missing.length} app parts in this theme need settings`} before it can go live. Open the theme editor and fix ${missing.length === 1 ? "it" : "them"}, or remove ${missing.length === 1 ? "it" : "them"}.`,
     { ...themeRefusalDetails(missing.map((reference) => ({ path: reference.path, message: "This app part needs a setting before it can go live.", reason: THEME_APP_SETTINGS_MISSING }))), paths: missing.map((reference) => reference.path) },
   );
-}
-
-/** The validated app releases must still be active and approved when the theme commits. */
-function buildThemeAppsGuard(db: Database, theme: StorefrontThemeDocument, apps: ThemePublishApps) {
-  const byId = new Map(apps.extensions.map((app) => [app.pluginId, app]));
-  // One list binding keeps even a theme with many different apps inside D1's limit.
-  const parts = storefrontThemeAppReferences(theme).filter((part) => !part.hidden).map((part) => {
-    const app = byId.get(part.pluginId)!; // assertThemeApps already validated every visible part.
-    return {
-      id: app.pluginId, version: app.version, source: app.source, release: app.release,
-      kind: part.kind, type: part.type, target: part.target,
-      slots: part.kind === "product_block" ? STOREFRONT_PRODUCT_SLOTS : undefined,
-    };
-  });
-  return buildBatchGuard(db, sql`NOT EXISTS (
-    SELECT 1 FROM json_each(${JSON.stringify(parts)}) AS required
-    WHERE NOT EXISTS (
-      SELECT 1 FROM ${pluginInstallations}
-      WHERE ${pluginInstallations.pluginId} = json_extract(required.value, '$.id')
-        AND ${pluginInstallations.status} = 'active'
-        AND ${pluginInstallations.version} = json_extract(required.value, '$.version')
-        AND ${pluginInstallations.source} = json_extract(required.value, '$.source')
-        AND ${pluginInstallations.bundleSha256} = json_extract(required.value, '$.release')
-        AND json_type(${pluginInstallations.grantJson}, '$.storefrontCode') = 'true'
-        AND (
-          (json_extract(required.value, '$.kind') = 'section' AND EXISTS (
-            SELECT 1 FROM json_each(json_extract(${pluginInstallations.manifestJson}, '$.storefront.sections')) AS part
-            WHERE json_extract(part.value, '$.type') = json_extract(required.value, '$.type')
-          )) OR
-          (json_extract(required.value, '$.kind') IN ('skin', 'section_skin') AND EXISTS (
-            SELECT 1 FROM json_each(json_extract(${pluginInstallations.manifestJson}, '$.storefront.skins')) AS part
-            WHERE json_extract(part.value, '$.id') = json_extract(required.value, '$.type')
-              AND json_extract(part.value, '$.target') = json_extract(required.value, '$.target')
-          )) OR
-          (json_extract(required.value, '$.kind') = 'product_block' AND EXISTS (
-            SELECT 1 FROM json_each(json_extract(${pluginInstallations.manifestJson}, '$.storefront.components')) AS part
-            WHERE json_extract(part.value, '$.type') = json_extract(required.value, '$.type')
-              AND EXISTS (
-                SELECT 1 FROM json_each(json_extract(part.value, '$.targets')) AS target
-                WHERE CAST(target.value AS TEXT) IN (
-                  SELECT CAST(value AS TEXT) FROM json_each(json_extract(required.value, '$.slots'))
-                )
-              )
-          ))
-        )
-    )
-  )`, THEME_APPS_UNAVAILABLE);
 }
 
 function buildPublishedThemeRevisionGuard(db: Database, expectedRevision: number) {
@@ -1001,9 +911,9 @@ function publishedThemeWriteStatement(db: Database, serialized: string, expected
  * moves the draft onto the new live revision, so the draft is always based
  * on what is live and nothing is half-published. A live look without a
  * version row is kept as one first (source `migration`): the look a store
- * starts with, before its first publish, becomes version 1. A draft drawing with an app
- * that is not active, or no longer declares the part, is refused
- * (`theme_apps_unavailable`); without `apps`, no app is active.
+ * starts with, before its first publish, becomes version 1. A part of an app
+ * that is off, or that no longer has it, goes live as it is: the storefront
+ * shows nothing there and the dashboard lists it (app-references.ts).
  */
 export async function publishThemeDraft(
   db: Database,
@@ -1030,7 +940,6 @@ export async function publishThemeDraft(
   // Publishing changes the live theme from what is live to the draft: what the live theme already held is not refused.
   const normalized = serializeThemeSettings(workspace.draft.theme, workspace.published.theme);
   await assertThemeReferences(db, normalized.theme);
-  assertThemeApps(normalized.theme, apps);
   assertThemeAppSettings(normalized.theme, apps);
   const changes = compareThemeDocuments(workspace.published.theme, normalized.theme);
   const meta: ThemeVersionMeta = {
@@ -1050,7 +959,6 @@ export async function publishThemeDraft(
     const results = await safeBatch(db, [
       buildPublishedThemeRevisionGuard(db, expectedPublishedRevision),
       buildThemeDraftRevisionGuard(db, expectedDraftRevision, expectedPublishedRevision),
-      buildThemeAppsGuard(db, normalized.theme, apps),
       publishedThemeWriteStatement(db, normalized.serialized, expectedPublishedRevision, publishedRevision) as never,
       ...(outgoing === null ? [] : [db.insert(themeSettingsVersions).values({
         id: `themev_${nanoid()}`,
@@ -1081,9 +989,6 @@ export async function publishThemeDraft(
     ]);
     [latestRows, draftRows] = results.slice(-2) as [ThemeVersionSummaryRow[], Array<{ updatedAt: Date }>];
   } catch (error) {
-    if (isBatchGuardError(error, THEME_APPS_UNAVAILABLE)) {
-      throw new AppError(409, THEME_APPS_UNAVAILABLE, "Apps used by this theme changed while publishing. Review the theme and publish again.");
-    }
     if (isThemeRevisionConflict(error)) throw themeConflict();
     throw error;
   }

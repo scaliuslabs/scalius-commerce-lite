@@ -227,11 +227,13 @@ export async function assertThemeBindings(db: Database, theme: StorefrontThemeDo
   }
   for (const site of sites) {
     const settings = site.app ? appSchema(apps.find((app) => app.id === site.app!.id)?.manifest, site.app) : null;
+    // A part its app no longer has, or whose app is gone, is kept as it is until the merchant deletes it.
+    if (site.app && !settings) continue;
     for (const [path, binding] of Object.entries(site.bindings)) {
       const source = parseSettingSource(binding.source);
       const segments = path.split(".");
       const destination = site.app ? null : schemaAt(storefrontThemeDocumentSchema, theme, [...site.settingsPath, ...segments]);
-      const settingType = site.app ? settings && appSettingType(settings, site.values, segments)
+      const settingType = settings ? appSettingType(settings, site.values, segments)
         : destination && bindingSettingType(destination.type, segments.at(-1)!);
       const issuePath = [...site.path, "bindings", path].join(".");
       if (!settingType || segments.includes("bindings")) {
