@@ -71,6 +71,7 @@ export const SDK_ENTRY_TIERS = {
   "./storefront/jsx-dev-runtime": "runtime",
   "./island": "runtime",
   "./pixel": "runtime",
+  "./screen": "runtime",
   "./fixtures": "tooling",
   "./manifest": "tooling",
   "./testing": "tooling",
@@ -84,7 +85,7 @@ export const RUNTIME_DENIED = [
   { pattern: /(^|\/)node_modules\/(esbuild|typescript)\//, what: "a build tool" },
   { pattern: /packages\/shared\/src\/storefront-theme\//, what: "the theme document and its compiler" },
   { pattern: /packages\/shared\/src\/plugins\/manifest\.ts$/, what: "the manifest parser" },
-  { pattern: /packages\/plugin-sdk\/src\/(testing|fixtures|pixel-testing|storefront\/testing)/, what: "the testing harness" },
+  { pattern: /packages\/plugin-sdk\/src\/(testing|fixtures|pixel-testing|screen-testing|storefront\/testing)/, what: "the testing harness" },
 ];
 
 /**
@@ -115,6 +116,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./storefront/jsx-dev-runtime": 7, // 5.9
     "./island": 12.5, // 11.1 (11.1)
     "./pixel": 3.5, // 2.5
+    "./screen": 2, // 1.0
     // Tooling: they run in Node; the ceiling only stops a runaway.
     "./fixtures": 16.5, // 15.0 (15.0)
     "./manifest": 1445, // 1394.0 (1375.7)

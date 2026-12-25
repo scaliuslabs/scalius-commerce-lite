@@ -13,6 +13,7 @@ import { localizedSurfaces } from "../app-text";
 import { appSurfacesQueryOptions, type AppAdminSurfaces } from "~/lib/api-query-options/apps";
 import type { AppRouteMethod } from "~/lib/app-route";
 import type { PluginUiResource, PluginUiTarget } from "@scalius/shared/plugins/ui";
+import { APP_SCREEN_PATH } from "@scalius/shared/scanner-auth";
 
 export type AppSurfaces = AppAdminSurfaces;
 type AppPage = AppSurfaces["pages"][number];
@@ -34,6 +35,11 @@ export function isAppRouteDeclared(app: Pick<AppSurfaces, "routes">, route: stri
 /** The dashboard path of one app page. */
 export function appPagePath(pluginId: string, pageId: string): string {
   return `/admin/apps/${encodeURIComponent(pluginId)}/pages/${encodeURIComponent(pageId)}`;
+}
+
+/** The dashboard path of one of an app's full screens: its own document (`isCameraDocumentPath`). */
+export function appScreenPath(pluginId: string, screenId: string): string {
+  return `${APP_SCREEN_PATH}/${encodeURIComponent(pluginId)}/${encodeURIComponent(screenId)}`;
 }
 
 /**
@@ -149,7 +155,7 @@ export function useAppWidgets(): Array<{ app: AppSurfaces; widget: AppWidget }> 
   );
 }
 
-/** One app page as the navigation lists it. */
+/** One app page or full screen as the navigation lists it. */
 export interface AppNavPage {
   placement: AppPlacement;
   title: string;
@@ -157,7 +163,7 @@ export interface AppNavPage {
 }
 
 /**
- * Active apps' pages for the navigation. The shell calls it above the
+ * Active apps' pages and full screens for the navigation. The shell calls it above the
  * permission context, so it takes the apps.view decision itself.
  */
 export function useAppNavPages(canView: boolean): readonly AppNavPage[] {
@@ -167,7 +173,10 @@ export function useAppNavPages(canView: boolean): readonly AppNavPage[] {
   return useMemo(
     () => (canView && data
       ? data.map((app) => localizedSurfaces(app, locale))
-        .flatMap((app) => app.pages.map((page) => ({ placement: page.placement, title: page.title, to: appPagePath(app.id, page.id) })))
+        .flatMap((app) => [
+          ...app.screens.map((screen) => ({ placement: screen.placement, title: screen.title, to: appScreenPath(app.id, screen.id) })),
+          ...app.pages.map((page) => ({ placement: page.placement, title: page.title, to: appPagePath(app.id, page.id) })),
+        ])
       : []),
     [canView, data, locale],
   );

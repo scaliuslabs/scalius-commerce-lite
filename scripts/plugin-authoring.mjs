@@ -192,7 +192,7 @@ export function releaseToVerify(path) {
 async function verify(target) {
   const path = releaseToVerify(appPath(target));
   const release = await readPackedRelease(path);
-  const parts = [`bundle ${release.sha256.slice(0, 12)}`, `${release.assets.length} listing image(s)`, `${release.storefront.length} storefront file(s)`];
+  const parts = [`bundle ${release.sha256.slice(0, 12)}`, `${release.assets.length} image and screen file(s)`, `${release.storefront.length} storefront file(s)`];
   console.log(`✓ ${shownPath(path)}: ${release.id}@${release.version} (${parts.join(", ")})`);
   console.log(release.signer
     ? `✓ Signed by "${release.signer.name}", key ${release.signer.fingerprint}: the signature matches the code and manifest.`

@@ -31,7 +31,7 @@ export function localizedApp<T extends Pick<AppSummary, "name" | "description"> 
 
 export type { Translation };
 
-/** An app's name and its pages', cards', actions' and widgets' titles (navigation, detail pages, Home). */
+/** An app's name and its pages', screens', cards', actions' and widgets' titles (navigation, detail pages, Home). */
 export function localizedSurfaces(app: AppAdminSurfaces, locale: Locale): AppAdminSurfaces {
   const text = translationFor(app.translations, locale);
   if (!text) return app;
@@ -39,6 +39,7 @@ export function localizedSurfaces(app: AppAdminSurfaces, locale: Locale): AppAdm
     ...app,
     name: text.name ?? app.name,
     pages: app.pages.map((page) => ({ ...page, title: text.pages?.[page.id] ?? page.title })),
+    screens: app.screens.map((screen) => ({ ...screen, title: text.screens?.[screen.id] ?? screen.title })),
     cards: app.cards.map((card) => ({ ...card, title: text.cards?.[card.id] ?? card.title })),
     actions: app.actions.map((action) => ({ ...action, label: text.actions?.[action.id] ?? action.label })),
     widgets: app.widgets.map((widget) => ({ ...widget, title: text.widgets?.[widget.id] ?? widget.title })),

@@ -11,9 +11,10 @@ let checking: Promise<void> | null = null;
  * leave the shell with a full load of the sign-in page, which says why, as a
  * fresh page load would. One check runs at a time.
  *
- * Unsaved edits are never thrown away for it: while the save bar shows, the
- * page stays and the bar offers signing in again in a new tab, after which
- * Save works (`ADMIN_SESSION_LOST_EVENT`, handled by SaveBar).
+ * Unsaved work is never thrown away for it: while the save bar shows or an
+ * app's full screen is open (`data-keep-page`), the page stays and offers
+ * signing in again in a new tab, after which it goes on
+ * (`ADMIN_SESSION_LOST_EVENT`, handled by SaveBar and AppScreenPage).
  */
 export const ADMIN_SESSION_LOST_EVENT = "scalius:admin-session-lost";
 
@@ -24,7 +25,7 @@ export function noticeAdminUnauthorized(): Promise<void> {
       const { session } = await readDashboardSession();
       if (session) return;
       clearAdminRouteContextCache();
-      if (document.querySelector("[data-save-bar]")) {
+      if (document.querySelector("[data-save-bar], [data-keep-page]")) {
         window.dispatchEvent(new Event(ADMIN_SESSION_LOST_EVENT));
         return;
       }

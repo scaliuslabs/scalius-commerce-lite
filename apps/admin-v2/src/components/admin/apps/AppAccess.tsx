@@ -160,6 +160,13 @@ export function AppAccess({ app, consent }: { app: AppDetail; consent?: ReactNod
       </Section>,
     );
   }
+  if (request.adminScreens) {
+    sections.push(
+      <Section key="dashboard" title={t("access_dashboard")}>
+        {row("screens", t("adminScreens"), added?.adminScreens === true, "actsAs")}
+      </Section>,
+    );
+  }
   const connect = request.storefrontConnect ?? [];
   const extensions = request.extensions ?? [];
   if (request.storefrontSurfaces || extensions.length > 0 || request.publicRoutes || request.storefrontScripts.length > 0 || request.storefrontCode || request.storefrontPixel || request.storefrontBuyerPages || request.buyerFiles || connect.length > 0) {

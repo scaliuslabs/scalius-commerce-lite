@@ -1,8 +1,10 @@
-// The checks on a plugin's listing images (icon, screenshots;
-// packages/plugin-sdk/docs/apps.md, "Listing"). The packer runs them before it
-// bundles an image, and the API runs them again before it serves one, so an
-// image that reaches the dashboard is always a real PNG, JPEG or WebP, or an
-// SVG that cannot run code or load anything:
+// The files a release carries for the dashboard, and the checks on them: its
+// listing images (icon, screenshots; packages/plugin-sdk/docs/apps.md,
+// "Listing") and its full screens' script and stylesheet (screens.ts). Their
+// digests are sealed into the bundle. The packer checks a file before it
+// bundles it, and the API again before it serves one, so an image that
+// reaches the dashboard is always a real PNG, JPEG or WebP, or an SVG that
+// cannot run code or load anything:
 //
 // - the bytes must match the declared type (magic numbers), within the size cap;
 // - an SVG is parsed as XML and must use only drawing elements, no event
@@ -20,9 +22,31 @@ import {
   PLUGIN_ICON_TYPES,
   PLUGIN_SCREENSHOT_MAX_BYTES,
   PLUGIN_SCREENSHOT_TYPES,
+  type PluginManifest,
 } from "./manifest";
+import { SCREEN_LIMITS, screenScriptFile, screenStyleFile } from "./screens";
 
-export type PluginAssetRole = "icon" | "screenshot";
+export type PluginAssetRole = "icon" | "screenshot" | "screen-script" | "screen-style";
+
+export interface PluginAssetFile {
+  /** The path in the package. */
+  path: string;
+  role: PluginAssetRole;
+}
+
+/** Every such file a manifest names, each path once: a release holds exactly these. */
+export function pluginAssetFiles(manifest: Pick<PluginManifest, "icon" | "screenshots" | "providers" | "admin">): PluginAssetFile[] {
+  const files: PluginAssetFile[] = [
+    ...(manifest.icon ? [{ path: manifest.icon, role: "icon" as const }] : []),
+    ...manifest.screenshots.map((path) => ({ path, role: "screenshot" as const })),
+    ...manifest.providers.flatMap((provider) => (provider.icon ? [{ path: provider.icon, role: "icon" as const }] : [])),
+    ...manifest.admin.screens.flatMap((screen) => [
+      { path: screenScriptFile(screen.id), role: "screen-script" as const },
+      { path: screenStyleFile(screen.id), role: "screen-style" as const },
+    ]),
+  ];
+  return [...new Map(files.map((file) => [file.path, file])).values()];
+}
 
 const SVG_ELEMENTS = new Set([
   "svg", "g", "defs", "symbol", "use", "title", "desc", "metadata", "style",
@@ -110,11 +134,25 @@ function matchesType(bytes: Uint8Array, contentType: string): boolean {
   }
 }
 
+/** Null when a screen's file is text within its bound; a screen without styles has an empty stylesheet. */
+function checkScreenFile(path: string, bytes: Uint8Array, role: "screen-script" | "screen-style"): string | null {
+  const max = role === "screen-script" ? SCREEN_LIMITS.scriptBytes : SCREEN_LIMITS.styleBytes;
+  if (role === "screen-script" && bytes.byteLength === 0) return `${path} is empty.`;
+  if (bytes.byteLength > max) return `${path} is ${bytes.byteLength} bytes; the limit is ${max}.`;
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return `${path} is not UTF-8 text.`;
+  }
+  return null;
+}
+
 /**
- * Null when the file may be the app's icon or a screenshot, else the reason it
- * is refused. `path` is the manifest's asset path (its extension names the type).
+ * Null when the file may be what its role says, else the reason it is
+ * refused. `path` is its path in the package (an image's extension names the type).
  */
 export function checkPluginAsset(path: string, bytes: Uint8Array, role: PluginAssetRole): string | null {
+  if (role === "screen-script" || role === "screen-style") return checkScreenFile(path, bytes, role);
   const types: Record<string, string> = role === "icon" ? PLUGIN_ICON_TYPES : PLUGIN_SCREENSHOT_TYPES;
   const contentType = types[path.slice(path.lastIndexOf(".") + 1)];
   if (!contentType) return `${path}: the ${role} must be ${Object.keys(types).join(", ")}.`;

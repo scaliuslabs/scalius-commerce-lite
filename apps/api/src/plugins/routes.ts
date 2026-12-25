@@ -23,7 +23,7 @@
 import { Hono, type Context } from "hono";
 import type { Database } from "@scalius/database/client";
 import { getActivePluginInstallation, maskPluginLogText, type PluginInstallation } from "@scalius/core/modules/plugins";
-import { PLUGIN_ID_PATTERN, PLUGIN_SCOPES, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
+import { PLUGIN_ID_PATTERN, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
 import {
   APP_FORM_TOKEN_FIELD,
   APP_FORM_TOKEN_PURPOSE,
@@ -42,8 +42,10 @@ import { privateNoStore } from "../middleware/private-no-store";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { isWithinRateLimit, RATE_LIMIT_WINDOW_SECONDS } from "../utils/rate-limit";
 import { PayloadTooLargeError, readLimitedText } from "@scalius/shared/request-body-limit";
+import { APP_SCREEN_PERSON_HEADER } from "@scalius/shared/scanner-auth";
 import { appSignInAuth, unlessAppSignIn } from "./app-sign-in";
 import type { PluginHostOptions, PluginInvocationFailure } from "./host";
+import { staffHoldsScope } from "./staff-scope";
 
 export type PluginRouteSurface = "admin" | "public" | "webhooks";
 
@@ -65,6 +67,8 @@ const ALLOWED_REQUEST_HEADERS = new Set([
   "accept",
   "accept-language",
   "content-type",
+  // The caller's own id for the work, the same on every try (a full screen's queued call, a device's retry).
+  "idempotency-key",
   "if-none-match",
   "user-agent",
   "x-requested-with",
@@ -269,13 +273,15 @@ export async function handlePluginRoute(c: Context<{ Bindings: Env }>, deps: Plu
   if (target.surface === "admin") {
     const route = installation.manifest.routes.admin.find((entry) => entry.name === target.name);
     if (c.get("appSignIn") && !route?.external) return jsonError(403, "forbidden", "This route answers only in the dashboard.");
-    const scope = route?.scope;
+    // A screen left open sends one person's work: never as whoever signed in beside it.
+    const person = c.req.header(APP_SCREEN_PERSON_HEADER);
+    if (person && person !== (c.get("user") as { id?: string } | undefined)?.id) return jsonError(401, "other_person", "Another person is signed in now.");
     // The app's approved grant cannot elevate the operator opening its UI: the
     // run acts within their permissions (host.ts, `invokeRoute`), and a
     // scope-gated route needs the scope granted and its staff permission
     // before reading the body or invoking either plugin loader.
     const staffPermissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
-    if (scope && (!installation.grant.scopes.includes(scope) || !staffPermissions?.has(PLUGIN_SCOPES[scope].staff))) {
+    if (!staffHoldsScope(installation, route?.scope, staffPermissions)) {
       return jsonError(403, "forbidden", "You do not have permission to perform this action.");
     }
   }

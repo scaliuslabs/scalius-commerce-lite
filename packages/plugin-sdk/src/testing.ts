@@ -119,6 +119,7 @@ export {
 } from "@scalius/shared/plugins/ui-form";
 export { fixtures } from "./fixtures";
 export { createPixelTestHarness, type PixelTestHarnessOptions, type PixelTestRequest } from "./pixel-testing";
+export { createScreenTestHarness, type ScreenTestCall, type ScreenTestHarnessOptions } from "./screen-testing";
 export {
   contractSchemaIssue,
   createContractApi,

@@ -18,6 +18,10 @@
 //   the tenders taken so far: the total, tax, discounts, what is still due and
 //   the change. `sell` sends the quoted total as `expectedTotalMinor`, so a
 //   price that moved in between is refused rather than charged.
+// - The till itself is a full screen of the dashboard (`src/screens/till.ts`):
+//   `item` (GET) finds what a scanned code sells, and `sell` answers with the
+//   store's own status, so the till's queue waits on a busy store and sets a
+//   refused sale aside.
 
 import { definePlugin, PLUGIN_API_VERSION, type OperationData, type PluginContext, type PluginManifestInput, type StableSchemas } from "@scalius/plugin-sdk";
 
@@ -29,11 +33,13 @@ export const manifest = {
   description: "Rings up in-person sales at the store's shops.",
   author: { name: "Acme" },
   scopes: ["read_products", "read_orders", "write_orders", "write_payments", "read_staff"],
+  admin: { screens: [{ id: "till", title: "Till", placement: "orders" }] },
   salesChannels: [{ id: "counter", name: "Shop counter" }],
   routes: {
     admin: [
       { name: "cashiers", methods: ["GET"], description: "Who can ring up a sale." },
       { name: "counters", methods: ["GET"], description: "The shops this till sells from." },
+      { name: "item", methods: ["GET"], description: "What a scanned barcode sells." },
       { name: "quote", methods: ["POST"], description: "Price a basket before taking money." },
       { name: "sell", methods: ["POST"], description: "Ring up an in-person sale and print its receipt." },
     ],
@@ -60,6 +66,14 @@ export type QuoteInput = Pick<SaleInput, "locationId" | "items"> & { cashierId?:
 /** `orders.quote`'s answer. */
 export type SaleQuote = OperationData<"orders.quote">["quote"];
 
+/** What a scanned code sells. */
+export interface TillItem {
+  productId: string;
+  variantId: string;
+  title: string;
+  priceMinor: number;
+}
+
 /** An order as the app reads it. */
 export type SaleOrder = StableSchemas["OrderResource"];
 
@@ -75,6 +89,13 @@ async function counters(ctx: PluginContext) {
   });
   if (!page.ok || !page.data) return { error: page.error?.code ?? `http_${page.status}`, counters: [] };
   return { error: null, counters: page.data.locations.map((location) => ({ id: location.id, name: location.name })) };
+}
+
+async function item(ctx: PluginContext, code: string): Promise<TillItem | null> {
+  const page = await ctx.api.call("products.list", { query: { barcode: code, status: "active", limit: 1 } });
+  const product = page.ok ? page.data?.products[0] : undefined;
+  const variant = product?.variants.find((entry) => entry.barcode?.toLowerCase() === code.toLowerCase());
+  return product && variant ? { productId: product.id, variantId: variant.id, title: product.name, priceMinor: variant.priceMinor } : null;
 }
 
 async function quote(ctx: PluginContext, basket: QuoteInput) {
@@ -102,27 +123,24 @@ async function sell(ctx: PluginContext, sale: SaleInput) {
     },
     idempotencyKey: `acme-pos-sale-${sale.saleId}`,
   });
-  if (!placed.ok || !placed.data) return { error: placed.error?.code ?? `http_${placed.status}`, order: null, receipt: null };
+  if (!placed.ok || !placed.data) return { status: placed.status, body: { error: placed.error?.code ?? `http_${placed.status}`, order: null, receipt: null } };
   const order = placed.data.order;
   let cashier: string | null = null;
   if (order.pointOfSale?.staffMemberId) {
     const member = await ctx.api.call("staff.get", { path: { id: order.pointOfSale.staffMemberId } });
     cashier = member.ok && member.data ? member.data.staffMember.name : null;
   }
-  return {
-    error: null,
-    order,
-    receipt: {
-      orderNumber: order.orderNumber,
-      currency: order.currency,
-      lines: order.lines.map((line) => ({ title: line.title, quantity: line.quantity, unitPriceMinor: line.unitPriceMinor })),
-      taxMinor: order.taxMinor,
-      totalMinor: order.totalMinor,
-      tenders: order.pointOfSale?.tenders ?? [],
-      changeMinor: order.pointOfSale?.changeMinor ?? 0,
-      cashier,
-    },
+  const receipt = {
+    orderNumber: order.orderNumber,
+    currency: order.currency,
+    lines: order.lines.map((line) => ({ title: line.title, quantity: line.quantity, unitPriceMinor: line.unitPriceMinor })),
+    taxMinor: order.taxMinor,
+    totalMinor: order.totalMinor,
+    tenders: order.pointOfSale?.tenders ?? [],
+    changeMinor: order.pointOfSale?.changeMinor ?? 0,
+    cashier,
   };
+  return { body: { error: null, order, receipt } };
 }
 
 export default definePlugin({
@@ -131,6 +149,7 @@ export default definePlugin({
     admin: {
       cashiers: async (_request, ctx) => ({ body: await cashiers(ctx) }),
       counters: async (_request, ctx) => ({ body: await counters(ctx) }),
+      item: async (request, ctx) => ({ body: { item: request.query.code ? await item(ctx, request.query.code) : null } }),
       quote: async (request, ctx) => {
         const body = (request.body ?? {}) as Partial<QuoteInput>;
         if (!body.locationId || !body.items?.length) return { status: 400, body: { error: "locationId and items are required" } };
@@ -141,7 +160,7 @@ export default definePlugin({
         if (!body.saleId || !body.locationId || !body.buyer || !body.items?.length || !body.tenders?.length) {
           return { status: 400, body: { error: "saleId, locationId, buyer, items and tenders are required" } };
         }
-        return { body: await sell(ctx, body as SaleInput) };
+        return sell(ctx, body as SaleInput);
       },
     },
   },

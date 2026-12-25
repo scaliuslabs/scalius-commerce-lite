@@ -17,6 +17,7 @@ import { adminApiReadSignal } from "./admin-api-timeout";
 import { noticeAdminUnauthorized } from "./admin-session-lost";
 import { withDashboardBasePath } from "./dashboard-base-path";
 import { getLocale } from "~/i18n";
+import { APP_SCREEN_PERSON_HEADER } from "@scalius/shared/scanner-auth";
 
 export type AppRouteMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -27,6 +28,10 @@ export interface AppRouteRequest {
   query?: Readonly<Record<string, string>>;
   /** Sent as JSON. */
   body?: unknown;
+  /** The work's own id: the app's route gets it as the `idempotency-key` header, the same on every try. */
+  id?: string;
+  /** Whose work it is: refused (401 `other_person`) when another person is signed in by now. */
+  personId?: string;
   signal?: AbortSignal;
 }
 
@@ -61,6 +66,8 @@ export async function fetchAppRoute(pluginId: string, route: string, request: Ap
   // The dashboard's language: an app writes its screen in it (`adminContext().locale`).
   const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": getLocale() };
   if (request.body !== undefined) headers["Content-Type"] = "application/json";
+  if (request.id !== undefined) headers["Idempotency-Key"] = request.id;
+  if (request.personId !== undefined) headers[APP_SCREEN_PERSON_HEADER] = request.personId;
   const response = await fetch(withDashboardBasePath(appRoutePath(pluginId, route, request.subpath)) + (search ? `?${search}` : ""), {
     method,
     headers,

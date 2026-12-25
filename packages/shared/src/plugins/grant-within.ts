@@ -71,12 +71,13 @@ export function pluginGrantApproving(granted: PluginGrantRequest, before: Plugin
  * - no `publicRoutes`: no public or webhook routes, no storefront proxy;
  * - no `storefrontSurfaces`: no sections, components, skins or head tags;
  * - no `storefrontCode`: no storefront module, islands or stylesheet;
+ * - no `adminScreens`: no full screens in the dashboard;
  * - no `storefrontPixel`: no pixel; no `storefrontBuyerPages`: no skin on the buyer's pages;
  * - no `buyerFiles`: no checkout attribute or line input of type `file`;
  * - a buyer question the grant does not approve as required is asked as an
  *   optional one: it never stops a checkout.
  *
- * Settings, objects, jobs, cron, admin surfaces and theme templates are not
+ * Settings, objects, jobs, cron, the other admin surfaces and theme templates are not
  * grant dimensions: what they reach goes through the scopes above.
  */
 export function pluginManifestWithinGrant(manifest: PluginManifest, grant: PluginGrantRequest): PluginManifest {
@@ -113,6 +114,7 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
     providers: manifest.providers.filter((provider) => providers.has(provider.kind)),
     customFields: manifest.customFields.filter((field) => owners.has(field.ownerType)),
     routes: grant.publicRoutes ? manifest.routes : { ...manifest.routes, public: [], webhooks: [] },
+    admin: grant.adminScreens ? manifest.admin : { ...manifest.admin, screens: [] },
     messaging: { ...manifest.messaging, recipients: manifest.messaging.recipients.filter((recipient) => recipients.has(pluginMessageRecipientKey(recipient))) },
     ...(manifest.checkout
       ? { checkout: {

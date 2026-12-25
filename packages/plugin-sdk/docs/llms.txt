@@ -15,6 +15,7 @@ Rules an AI agent must follow in an app or theme:
 - An app's buyer and staff words have their translations: the manifest's `translations.<tag>` (pages, settings, checkout attributes, line inputs, purchase options, objects, custom fields, jobs), admin screens through `adminContext(request).locale`, and checkout functions answer in `input.language` with `textFor(input.language, { en, bn })`.
 - Money is integer minor units (`amountMinor`) with an ISO `currency`.
 - Admin screens are `ui` data the dashboard draws (no app code runs in the dashboard's own page): layout, text and `ui.richText`, tables (typed columns sort and filter), `ui.chart`, and forms with `ui.moneyField`, `ui.multiSelect`, `ui.colorField`, `ui.resourcePicker` and `visibleWhen` (a hidden input is not sent). See [Apps: Admin UI](apps.md#admin-ui).
+- A till or label station is a full screen: `admin.screens: [{ id, title }]` and `src/screens/<id>.ts` (`defineScreen` from `@scalius/plugin-sdk/screen`), your own browser code in a sealed frame without network. It reaches only your admin routes with `screen.call`; work that must survive a lost connection goes through `screen.queue.add`, and the route does it once per `idempotency-key` header. See [Apps: Full screens](apps.md#full-screens).
 - Before packing: `npm test`, `npx scalius-plugin validate` and `npx scalius-plugin preview` (a sample, an empty and another store); fix every failure and warning.
 
 ## Guides

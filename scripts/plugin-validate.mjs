@@ -4,7 +4,7 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { bundlePlugin, componentJobs, installedSdk, loadPluginContract, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
+import { bundlePlugin, componentJobs, installedSdk, isScreenFile, loadPluginContract, packScreens, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
 import { sdkReference } from "./plugin-host.mjs";
 import { readZip, shownPath } from "./plugin-registry.mjs";
 import { PLUGIN_PACKAGE_FILE_MAX_BYTES } from "../packages/shared/src/plugins/package-limits.ts";
@@ -99,15 +99,10 @@ export async function validatePlugin(directory, options = {}) {
   add("pass", "Scopes", manifest.scopes.length === 0 ? "none requested" : manifest.scopes.join(", "));
 
   const packageDirectory = pluginPackageDir(directory);
-  const declared = [
-    ...(manifest.icon ? [{ path: manifest.icon, role: "icon" }] : []),
-    ...manifest.screenshots.map((path) => ({ path, role: "screenshot" })),
-    ...manifest.providers.flatMap((provider) => (provider.icon ? [{ path: provider.icon, role: "icon" }] : [])),
-  ];
-  const seen = new Set();
+  const declared = contract.pluginAssetFiles(manifest).filter((file) => !isScreenFile(file));
   const assets = [];
   let assetProblems = 0;
-  for (const { path, role } of declared.filter(({ path: candidate }) => !seen.has(candidate) && seen.add(candidate))) {
+  for (const { path, role } of declared) {
     let bytes;
     try {
       bytes = readFileSync(join(packageDirectory, path));
@@ -126,6 +121,17 @@ export async function validatePlugin(directory, options = {}) {
   }
   if (assetProblems === 0) add("pass", "Listing images", declared.length === 0 ? "none declared (an icon helps merchants find the app)" : `${declared.length} checked`);
 
+  // The full screens, exactly as pack builds them.
+  if (manifest.admin.screens.length > 0) {
+    try {
+      const screens = await packScreens(contract, manifest, directory);
+      assets.push(...screens);
+      add("pass", "Full screens", screens.filter((file) => file.role === "screen-script").map((file) => `${file.path} ${Math.ceil(file.bytes.length / 1024)} KiB`).join(", "));
+    } catch (error) {
+      add("fail", "Full screens", buildProblem(error, directory));
+    }
+  }
+
   // The storefront part, exactly as pack builds it: compile the module, islands
   // and stylesheet, check public files and smoke-render every component with
   // its defaults (a skin that breaks its target's embed rule fails here, not at pack).
@@ -134,9 +140,7 @@ export async function validatePlugin(directory, options = {}) {
     files = await packStorefront(contract, manifest, directory);
     add("pass", "Storefront", storefrontSummary(manifest.storefront, files.length));
   } catch (error) {
-    const first = error?.errors?.[0];
-    const message = first ? `${first.text}${first.location ? ` (${first.location.file}:${first.location.line})` : ""}` : String(error?.message ?? error);
-    add("fail", "Storefront", message.startsWith(`${directory}: `) ? message.slice(directory.length + 2) : message);
+    add("fail", "Storefront", buildProblem(error, directory));
   }
 
   // Templates and page presets through the store's own check (the one install, the library and an
@@ -176,6 +180,13 @@ export async function validatePlugin(directory, options = {}) {
   else add("pass", "Bundle size", mib(size));
 
   return result(manifest.id);
+}
+
+/** What stopped a build, in one line: the compiler's first error with its place, or the packer's own words. */
+function buildProblem(error, directory) {
+  const first = error?.errors?.[0];
+  const message = first ? `${first.text}${first.location ? ` (${first.location.file}:${first.location.line})` : ""}` : String(error?.message ?? error);
+  return message.startsWith(`${directory}: `) ? message.slice(directory.length + 2) : message;
 }
 
 /** The manifest of a packed release (the upload ZIP, or a dist folder); null when it has none. */

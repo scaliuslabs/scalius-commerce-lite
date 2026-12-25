@@ -479,8 +479,8 @@ export interface PluginEvent<T extends EventTopic = EventTopic> {
 /**
  * A route request as the plugin sees it: headers are filtered, cookies and
  * auth never pass. Admin and public routes see only `accept`,
- * `accept-language`, `content-type`, `if-none-match`, `user-agent` and
- * `x-requested-with`; webhook routes see every header except credentials and
+ * `accept-language`, `content-type`, `idempotency-key`, `if-none-match`,
+ * `user-agent` and `x-requested-with`; webhook routes see every header except credentials and
  * network headers (so provider signature headers arrive). Bodies are capped:
  * 1 MiB admin and webhooks, 256 KiB public.
  */
@@ -489,7 +489,10 @@ export interface PluginRouteRequest {
   /** The path after the route name. */
   subpath: string;
   query: Record<string, string>;
-  /** Lowercase names. */
+  /**
+   * Lowercase names. `idempotency-key` is the caller's own id for the work,
+   * the same on every try: a full screen's queued call always sends one.
+   */
   headers: Record<string, string>;
   /**
    * Parsed JSON when the body is JSON, an object of fields when it is a form

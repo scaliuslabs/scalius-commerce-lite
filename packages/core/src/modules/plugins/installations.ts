@@ -245,6 +245,7 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
   // Dimensions added later read as their default when a stored grant predates them.
   if (raw.storefrontCode !== undefined && typeof raw.storefrontCode !== "boolean") return null;
   if (raw.storefrontPixel !== undefined && typeof raw.storefrontPixel !== "boolean") return null;
+  if (raw.adminScreens !== undefined && typeof raw.adminScreens !== "boolean") return null;
   if (raw.storefrontBuyerPages !== undefined && typeof raw.storefrontBuyerPages !== "boolean") return null;
   const connect = raw.storefrontConnect === undefined ? [] : stringList(raw.storefrontConnect);
   if (connect === null) return null;
@@ -265,6 +266,7 @@ export function parseStoredPluginGrant(value: string | null, installed: PluginMa
     storefrontCode: raw.storefrontCode === true,
     storefrontConnect: connect,
     storefrontPixel: raw.storefrontPixel === true,
+    adminScreens: raw.adminScreens === true,
     storefrontBuyerPages: raw.storefrontBuyerPages === true,
     buyerFiles: raw.buyerFiles === true,
     features,

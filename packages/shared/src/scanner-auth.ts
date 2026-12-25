@@ -61,12 +61,20 @@ export function isAllowedScannerApiRequest(pathname: string, method: string): bo
     || SCANNER_API_PATTERNS.some(([allowedMethod, path]) => allowedMethod === upperMethod && path.test(normalizedPath));
 }
 
+/** Where the dashboard opens an app's full screen, below its base path: `/app-screen/<app id>/<screen id>`. */
+export const APP_SCREEN_PATH = "/app-screen";
+
+/** On a full screen's calls: the person it was opened by. The API refuses them (401 `other_person`) once another one is signed in. */
+export const APP_SCREEN_PERSON_HEADER = "x-scalius-screen-person";
+
 /**
- * The scanner's page below the dashboard base path: the one document allowed
- * the camera (the API's Permissions-Policy). A document keeps the policy it
- * loaded with, so the dashboard opens it as a document load, never an in-app
- * navigation from a page that has no camera.
+ * The pages below the dashboard base path that scan with the camera: the
+ * scanner's own and an app's full screen. Only their documents are allowed it
+ * (the API's Permissions-Policy); a screen's frame is not, the dashboard's
+ * page around it scans. A document keeps the policy it loaded with, so the
+ * dashboard opens these as a document load, never an in-app navigation from
+ * a page that has no camera.
  */
 export function isCameraDocumentPath(path: string): boolean {
-  return path === "/scanner" || path.startsWith("/scanner/") || path.startsWith("/scanner?") || path.startsWith("/scanner#");
+  return ["/scanner", APP_SCREEN_PATH].some((page) => path === page || path.startsWith(`${page}/`) || path.startsWith(`${page}?`) || path.startsWith(`${page}#`));
 }

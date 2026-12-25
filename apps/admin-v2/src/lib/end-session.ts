@@ -1,5 +1,5 @@
 import { broadcastAdminSignOut } from "@/components/auth/AdminSessionSync";
-import { clearAdminRouteContextCache } from "@/lib/admin-route-context";
+import { clearAdminRouteContextCache, getAdminRouteContext } from "@/lib/admin-route-context";
 import { withDashboardBasePath } from "@/lib/dashboard-base-path";
 
 /** Ends this browser's staff session: its push alerts stop first, then the sign-in. Loads both on use. */
@@ -16,10 +16,27 @@ export async function endSession(): Promise<void> {
   if (result.error) throw new Error(result.error.message);
 }
 
-/** Signs out of the dashboard, in its other tabs too, and opens the sign-in page; throws when the session did not end. */
-export async function signOutOfDashboard(): Promise<void> {
+/**
+ * Signs out of the dashboard, in its other tabs too, and opens the sign-in
+ * page; throws when the session did not end. With work an app's full screen
+ * has not sent yet it asks first, and does nothing (false) when the person
+ * stays: that work can be sent only by them, from this device.
+ */
+export async function signOutOfDashboard(): Promise<boolean> {
+  // Neither a session that is already over nor a chunk that does not load prevents signing out.
+  const [person, screens] = await Promise.all([
+    getAdminRouteContext().then(({ user }) => user.id, () => null),
+    import("@/lib/app-screen-store").catch(() => null),
+  ]);
+  const unsent = person && screens ? await screens.unsentScreenCalls(person) : 0;
+  if (unsent > 0) {
+    const { askToLeaveUnsentWork } = await import("@/components/auth/UnsentWorkDialog");
+    if (!await askToLeaveUnsentWork(unsent)) return false;
+  }
   clearAdminRouteContextCache();
   await endSession();
+  if (person) await screens?.forgetScreenValues(person);
   broadcastAdminSignOut();
   window.location.replace(withDashboardBasePath("/auth/login"));
+  return true;
 }
