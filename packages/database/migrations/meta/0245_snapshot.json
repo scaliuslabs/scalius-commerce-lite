@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3cf9e398-b123-41c0-889d-722374450562",
-  "prevId": "55ff686f-d2ec-469d-a3f4-aeb843627849",
+  "id": "964bc02a-ca5b-4243-ab58-7b42a39ba9b9",
+  "prevId": "3cf9e398-b123-41c0-889d-722374450562",
   "tables": {
     "account": {
       "name": "account",
@@ -7757,6 +7757,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "phone_unconfirmed": {
+          "name": "phone_unconfirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "whatsapp": {
           "name": "whatsapp",
           "type": "text",
@@ -8488,6 +8496,14 @@
             "channel",
             "state",
             "customer_id"
+          ],
+          "isUnique": false
+        },
+        "customer_marketing_consents_contact_idx": {
+          "name": "customer_marketing_consents_contact_idx",
+          "columns": [
+            "contact",
+            "channel"
           ],
           "isUnique": false
         }
@@ -24330,6 +24346,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "consent_type": {
+          "name": "consent_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -24353,6 +24376,10 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
+        "analytics_consent_type_check": {
+          "name": "analytics_consent_type_check",
+          "value": "\"consent_type\" IS NULL OR \"consent_type\" IN ('necessary', 'analytics', 'marketing')"
+        },
         "analytics_revision_positive": {
           "name": "analytics_revision_positive",
           "value": "\"revision\" >= 1"

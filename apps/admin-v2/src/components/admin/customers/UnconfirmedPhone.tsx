@@ -23,9 +23,11 @@ export function UnconfirmedPhone({ customerId }: { customerId: string }) {
   });
   return (
     <Alert variant="warning">
-      <AlertDescription className="flex flex-col items-start gap-2">
-        {t("phoneUnconfirmed")}
-        <Button type="button" variant="outline" size="sm" loading={confirm.isPending} onClick={() => confirm.mutate()}>{t("phoneIsRight")}</Button>
+      <AlertDescription>
+        <div className="flex flex-col items-start gap-2">
+          {t("phoneUnconfirmed")}
+          <Button type="button" variant="outline" size="sm" loading={confirm.isPending} onClick={() => confirm.mutate()}>{t("phoneIsRight")}</Button>
+        </div>
       </AlertDescription>
     </Alert>
   );

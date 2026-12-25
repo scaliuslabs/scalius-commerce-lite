@@ -16,7 +16,7 @@ const line = (id: string, properties: unknown[]) => `
   INSERT INTO order_items (id, order_id, product_id, variant_id, product_name, quantity, unit_price_minor, fulfillment_type, properties, properties_price_minor)
     VALUES ('${id}', 'ord_w', 'prod_w', 'var_w', 'Ring', 1, 100000, 'ship', '${JSON.stringify(properties)}', 500);`;
 
-export const ENTRIES = [
+const ENTRIES = [
   { key: "engraving", type: "text", label: "Engraving", value: "For Ayesha, always yours", displayValue: "For Ayesha, always yours", priceMinor: 500 },
   { key: "size", type: "select", label: "Size", value: "m", displayValue: "Medium", priceMinor: 0 },
   { key: "_gc_recipient_email", type: "text", label: "Recipient", value: "ayesha@example.test", displayValue: "ayesha@example.test", priceMinor: 0 },
