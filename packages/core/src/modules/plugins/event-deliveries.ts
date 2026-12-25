@@ -6,7 +6,7 @@
 //   fan-out ──▶ pending ──drain──▶ processing ──▶ succeeded
 //      │           ▲                  │
 //      │           └─ failed (backoff) ◀┤──▶ exhausted (8 attempts)
-//      │           │                  └──▶ cancelled (uninstalled, topic no longer granted, event pruned)
+//      │           │                  └──▶ cancelled (uninstalled, topic or record no longer granted, event pruned)
 //      └──▶ held ──┘ (the app runs again)
 //
 // Held: an app with an approved grant that is not running (stopped by staff,
@@ -18,7 +18,7 @@
 // bounded by the store's limits (`storeLimits().plugins.heldEventDays`, and
 // `heldEvents` per app, oldest dropped first: `prunePluginEventDeliveries`),
 // and an event a delivery still waits for is never pruned. Only an uninstall
-// or a grant that no longer covers the topic cancels one.
+// or a grant that no longer covers the topic or the record cancels one.
 //
 // Delivery is at least once: a dead Worker or an expired lease redelivers, so the same event can reach a plugin more than once. The
 // event id (`event.id`) is the plugin's idempotency key, stable across every
@@ -41,11 +41,12 @@ import {
   type PluginEventDeliveryRow,
   type PluginEventDeliveryStatus,
 } from "@scalius/database/schema";
-import { eventRecipientApp, topicMatchesAnyFilter } from "@scalius/shared/events";
+import { topicMatchesAnyFilter } from "@scalius/shared/events";
 import { storeLimits } from "@scalius/shared/capacity";
 import { and, asc, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
-import type { EventFanOutTarget, FannedOutDelivery } from "../events";
+import { mayHearOf, type EventFanOutTarget, type FannedOutDelivery } from "../events";
 import { PluginError } from "./errors";
+import { effectivePluginPermissions } from "./grants";
 import { HELD_UNTIL, PLUGIN_DELIVERY_MAX_ATTEMPTS, PLUGIN_DELIVERY_QUEUE } from "./held-deliveries";
 import { jsonChunks } from "../../utils/json-chunks";
 import { hasApprovedEventPlugins, listApprovedEventPluginsForEvents, getActivePluginInstallation } from "./registry";
@@ -78,9 +79,8 @@ export const pluginEventFanOutTarget: EventFanOutTarget = {
       // The approved grant decides, and a plugin first approved after the event never receives it.
       for (const { installation } of subscribers.get(event.id) ?? []) {
         if (installation.grant === null || !topicMatchesAnyFilter(event.topic, installation.grant.events)) continue;
-        // An event addressed to one app (a payout) reaches only that app.
-        const recipient = eventRecipientApp(event.topic, event.facts);
-        if (recipient !== null && recipient !== installation.pluginId) continue;
+        // A record goes only to the apps that may read it (../events/event-readers.ts).
+        if (!mayHearOf({ pluginId: installation.pluginId, permissions: effectivePluginPermissions(installation.grant) }, event)) continue;
         rows.push({
           d: newPluginDeliveryId(nowMs + rows.length),
           p: installation.pluginId,

@@ -24329,14 +24329,6 @@
    "status": 409,
    "meaning": "Purchase orders are still expected from the supplier; receive or cancel them first."
   },
-  "cost_scope_required": {
-   "status": 403,
-   "meaning": "Purchase order events carry costs: the app's endpoint needs read_product_costs to receive them."
-  },
-  "conversation_scope_required": {
-   "status": 403,
-   "meaning": "Conversation events carry buyers' messages: the app's endpoint needs read_conversations to receive them."
-  },
   "menu_in_trash": {
    "status": 409,
    "meaning": "The menu is in the trash."
