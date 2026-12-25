@@ -227,7 +227,7 @@ const previewManualOrderAmendmentRoute = createRoute({
     operationId: "dashboard.orders.amendment_preview",
     permission: PERMISSIONS.ORDERS_EDIT,
     agent: { risk: "read", revision: "required" },
-    when: "Use when changing items or prices of an unshipped COD order: preview the new totals first.",
+    when: "Use when changing what is in a placed, unshipped COD order: swapping a size or item, a quantity or a price. Previews the new totals first.",
     method: "post",
     path: "/{id}/amendments/preview",
     tags: ["Admin - Orders"],

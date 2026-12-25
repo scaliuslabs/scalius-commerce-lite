@@ -45,7 +45,7 @@ import { messagingSendSchema, providerErrorOf, type MessagingChannel } from "@sc
 import { notificationsDocument } from "./documents";
 import { getAdminNotificationChannels, getNotificationChannels } from "./channel-settings";
 import { MESSAGE_COPY, type MessageLanguage } from "./message-copy";
-import { renderEmailTemplate, renderMessageEmail, renderSmsTemplate, storeHeaderHtml, type EmailStore, type NotificationVariableValues } from "./notification-templates";
+import { emailButtonHtml, renderEmailTemplate, renderMessageEmail, renderSmsTemplate, storeHeaderHtml, type EmailStore, type NotificationVariableValues } from "./notification-templates";
 import { getNotificationTemplates } from "./notification-templates.service";
 import {
   NOTIFICATION_TURNED_OFF,
@@ -264,8 +264,6 @@ function buyerThreadLink(storefrontUrl: unknown, thread: ThreadFacts, party: Thr
   return buyerStorefrontLink(url, party.presence, `/track-order?order=${encodeURIComponent(String(party.orderNumberRaw ?? thread.orderId ?? ""))}`);
 }
 
-const BUTTON = "display:inline-block;padding:12px 20px;background:#202124;color:#ffffff;text-decoration:none;border-radius:4px;";
-
 /** The short branded staff email about a buyer's message (never its text). Every value is escaped. */
 export function renderConversationEmail(input: {
   language: MessageLanguage;
@@ -277,7 +275,7 @@ export function renderConversationEmail(input: {
 }): { subject: string; html: string; text: string } {
   const subject = input.subject.replace(/[\r\n]+/g, " ").trim();
   const action = input.action
-    ? `<p style="margin:0 0 24px;"><a href="${escapeHtml(input.action.href)}" style="${BUTTON}">${escapeHtml(input.action.label)}</a></p>`
+    ? `<p style="margin:0 0 24px;">${emailButtonHtml(input.store, input.action)}</p>`
     : "";
   const footer = input.footer ? `<p style="margin:0;color:#5f6368;font-size:14px;">${escapeHtml(input.footer)}</p>` : "";
   const html = `<!doctype html><html lang="${input.language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>

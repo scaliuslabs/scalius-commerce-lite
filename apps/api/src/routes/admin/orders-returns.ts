@@ -186,7 +186,7 @@ function mutationRoute(
 }
 
 const approveRoute = mutationRoute("approve", { when: "Use when approving a requested item return." }, approveOrderReturnRequestSchema);
-const receiveRoute = mutationRoute("receive", { when: "Use when returned items arrived back: receive them and restock." }, receiveOrderReturnRequestSchema);
+const receiveRoute = mutationRoute("receive", { when: "Use when returned items came back: receive them and put them back in stock." }, receiveOrderReturnRequestSchema);
 const cancelRoute = mutationRoute("cancel", { agent: { confirmation: "required" }, when: "Use when cancelling an item return request." }, cancelOrderReturnRequestSchema);
 
 const reconcileRoute = createRoute({

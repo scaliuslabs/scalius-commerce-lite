@@ -1713,8 +1713,13 @@
     {
       "idx": 244,
       "version": "6",
+<<<<<<< HEAD
       "when": 1798149600007,
       "tag": "0244_idle_payment_pages",
+=======
+      "when": 1798171800155,
+      "tag": "0244_card_currencies_dependency",
+>>>>>>> 5a273f08d8
       "breakpoints": true
     },
     {

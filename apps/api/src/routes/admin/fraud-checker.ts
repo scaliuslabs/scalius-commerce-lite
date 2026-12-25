@@ -176,7 +176,10 @@ app.openapi(createProviderRoute, async (c) => {
 
 // ── Update Provider ──
 
-const updateProviderSchema = createProviderSchema.extend({ id: z.string().min(1) }).strict();
+const updateProviderSchema = createProviderSchema.extend({
+    id: z.string().min(1),
+    isActive: z.boolean().optional().openapi({ description: "Whether lookups use it. Omit to keep it as it is." }),
+}).strict();
 
 const updateProviderRoute = createRoute({
     method: "put",

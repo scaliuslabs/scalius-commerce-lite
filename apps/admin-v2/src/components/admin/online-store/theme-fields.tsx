@@ -31,7 +31,7 @@ import { formatNumber, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import { settingErrors } from "./schema-form/errors";
-import { blockLabelScope } from "./schema-form/labels";
+import { blockLabelScope } from "./schema-form/label-keys";
 import { blockSettingSpec, hasSettings } from "./schema-form/registry-forms";
 import type { MediaPreviews } from "./schema-form/resource-fields";
 import { SchemaSettingsForm } from "./schema-form/SchemaSettingsForm";

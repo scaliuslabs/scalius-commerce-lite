@@ -9,7 +9,7 @@ import { themeEditorFull } from "~/i18n/theme-editor-panes";
 import { appSectionFieldPrefix, themeAppFields, type AppSettingValues } from "../schema-form/app-settings";
 import { AppSettingFields } from "../schema-form/AppSettingFields";
 import type { MediaPreviews } from "../schema-form/media-previews";
-import type { AppSectionEntry } from "./editor-state";
+import type { AppSectionEntry } from "./section-names";
 import { StorefrontProblemNotice } from "~/components/admin/apps/StorefrontProblemNotice";
 
 /**

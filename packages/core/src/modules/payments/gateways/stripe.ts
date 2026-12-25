@@ -90,6 +90,44 @@ function providerError(error: unknown, fallback: string): PaymentProviderError {
   return new PaymentProviderError(error instanceof Stripe.errors.StripeError ? error.message : fallback);
 }
 
+export interface StripeKeyCheck {
+  success: boolean;
+  /** Which of Stripe's two worlds the keys belong to; null while that is unclear. */
+  mode: "test" | "live" | null;
+  message: string;
+}
+
+/**
+ * Asks Stripe whether it knows the saved secret key, by reading the account's
+ * balance: nothing is charged or changed, and the amount is not returned.
+ */
+export async function checkStripeKeys(settings: Partial<StripeSettings> | null): Promise<StripeKeyCheck> {
+  const readiness = getStripeCheckoutReadiness(settings);
+  const environment = getStripeCredentialEnvironment(settings);
+  const mode = environment === "test" || environment === "live" ? environment : null;
+  if (!settings?.secretKey || !readiness.configured) {
+    return { success: false, mode, message: readiness.blockedReason ?? "Save the Stripe keys first." };
+  }
+  try {
+    await stripeClient(settings.secretKey).balance.retrieve();
+  } catch (error) {
+    if (error instanceof Stripe.errors.StripeAuthenticationError) {
+      return { success: false, mode, message: "Stripe does not know this secret key. Copy it again from Stripe > Developers > API keys." };
+    }
+    // A restricted key Stripe knows, without the right to read the balance.
+    if (!(error instanceof Stripe.errors.StripePermissionError)) {
+      return { success: false, mode, message: "Stripe did not answer, so the keys are not checked. Try again in a minute." };
+    }
+  }
+  return {
+    success: true,
+    mode,
+    message: mode === "test"
+      ? "Stripe accepted the secret key, in test mode: no real money moves. Place an order with a Stripe test card to try checkout, then save the live keys."
+      : "Stripe accepted the secret key, in live mode: checkout charges real cards.",
+  };
+}
+
 function paymentTypeOf(metadata: Record<string, string> | null | undefined): PaymentType | undefined {
   const value = metadata?.paymentType;
   return value === "full" || value === "deposit" || value === "balance" ? value : undefined;

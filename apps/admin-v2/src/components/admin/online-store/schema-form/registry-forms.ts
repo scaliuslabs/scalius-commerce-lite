@@ -15,7 +15,7 @@ import {
   type StorefrontSectionType,
 } from "@scalius/shared/storefront-theme";
 import { describeSetting, type ObjectSpec, type SettingSpec } from "./introspect";
-import { blockLabelScope, sectionLabelScope, type LabelScope } from "./labels";
+import { blockLabelScope, sectionLabelScope, type LabelScope } from "./label-keys";
 
 const cache = new Map<string, SettingSpec>();
 

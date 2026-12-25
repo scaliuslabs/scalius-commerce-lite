@@ -8,20 +8,31 @@ import { sql, type SQL } from "drizzle-orm";
 import { deps } from "../cache-deps";
 
 /**
- * The countries of the active markets as a comma-separated scalar (NULL
- * without any). A market change advances the `markets` checkout fence, so a
- * quote and its commit read the same list; a public read that carries it
- * declares `mk:selling`, which only a country or status change advances (a
- * market's name or presence edit leaves it alone).
+ * Every market's own currency and, while it is active, its countries, as one
+ * scalar (`GBP:GB,:BD`; NULL without a market): the one scan of the markets a
+ * page's settings read makes. A market change advances the `markets` checkout
+ * fence, so a quote and its commit read the same list; a public read that
+ * carries it declares `mk:selling`, which only a country or status change
+ * advances (a market's name or presence edit leaves it alone). The gift card
+ * field, which uses the currencies, declares `gc`.
  */
 export function sellingCountriesSql(): SQL<string | null> {
     deps.sellingCountries();
-    return sql<string | null>`(SELECT group_concat(selling_country.country_code, ',') FROM market_countries AS selling_country
-        INNER JOIN markets AS selling_market ON selling_market.id = selling_country.market_id
-        WHERE selling_market.status = 'active')`;
+    return sql<string | null>`(SELECT group_concat(COALESCE(selling_market.currency_code, '') || ':' || CASE WHEN selling_market.status = 'active' THEN COALESCE(selling_country.country_code, '') ELSE '' END, ',')
+        FROM markets AS selling_market LEFT JOIN market_countries AS selling_country ON selling_country.market_id = selling_market.id)`;
 }
 
-/** The sorted countries of a `sellingCountriesSql()` value. */
+function part(value: unknown, index: 0 | 1): string[] {
+    if (typeof value !== "string") return [];
+    return [...new Set(value.split(",").map((entry) => entry.split(":")[index] ?? "").filter(Boolean))].sort();
+}
+
+/** The sorted countries the active markets sell to, of a `sellingCountriesSql()` value. */
 export function sellingCountriesFromSql(value: unknown): string[] {
-    return typeof value === "string" && value ? value.split(",").filter(Boolean).sort() : [];
+    return part(value, 1);
+}
+
+/** The sorted currencies markets sell in beside the shop's own, a paused market's included, of the same value. */
+export function marketCurrenciesFromSql(value: unknown): string[] {
+    return part(value, 0);
 }

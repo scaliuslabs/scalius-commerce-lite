@@ -12,13 +12,15 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { approvalClassOf } from "../../shared/src/agent-approval-class.ts";
+
+export { approvalClassOf };
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 export const MANIFEST_PATH = join(packageRoot, "../../apps/api/src/generated/agent-operations.gen.txt");
 export const SOURCE_PATH = join(packageRoot, "scripts/recipes.source.json");
 export const REFERENCE_MAX_BYTES = 6 * 1024;
 
-const GATED_RISKS = new Set(["destructive", "financial"]);
 const REVISION_FIELD = /^expected(?:[A-Z]\w*)?(?:Revision|Version)$/;
 const VERB_WIDTH = 6;
 
@@ -214,10 +216,8 @@ function assertNamedFields(manifest, operation, verb, note, where) {
 }
 
 function markers(operation) {
-  const marks = [];
-  if (GATED_RISKS.has(operation.risk) || operation.confirmation === "required") marks.push("[approval]");
-  else if (operation.risk === "security") marks.push("[ask first]");
-  return marks;
+  if (approvalClassOf(operation, [])) return ["[approval]"];
+  return approvalClassOf(operation) ? ["[may need approval]"] : [];
 }
 
 function available(operations, id) {
@@ -275,7 +275,7 @@ function renderRecipe(manifest, operations, recipe, skill) {
 
 const LEGEND = [
   "Each step is one call. answer = scalius_answer, search = scalius_search, read/verify = scalius_read, write = scalius_write, resource = an MCP resource, cli = the scalius CLI (ask, search, read, write, bulk, export).",
-  "Every write: dryRun first. [approval] = destructive or financial: the write answers with confirmation.approvalUrl: the merchant approves it there in the dashboard, then repeat the write with approvalId (CLI: --approval <id>). [ask first] = a security change: confirm with the merchant before it. rev = send the revision your read returned. key = the write needs a retry key (scalius_write and the CLI add one): retry with the same key, never a new one, or it acts twice. needs = required inputs; scalius_describe gives the exact shape and an example.",
+  "Every write: dryRun first. [approval] = a money, delete or security change: the write answers with confirmation.approvalUrl: the merchant approves it there in the dashboard, then repeat the write with approvalId (CLI: --approval <id>). [may need approval] = only when it changes a price, a contact or another field that moves money. rev = send the revision your read returned. key = the write needs a retry key (scalius_write and the CLI add one): retry with the same key, never a new one, or it acts twice. needs = required inputs; scalius_describe gives the exact shape and an example.",
 ].join("\n");
 
 function catalogVersion(manifest) {
@@ -297,7 +297,7 @@ function routeSkill(route, skills) {
 function renderRoute(operations, route) {
   const steps = route.operationIds.map((id) => {
     const operation = operations.get(id);
-    return operation && (GATED_RISKS.has(operation.risk) || operation.confirmation === "required") ? `${id}[approval]` : id;
+    return `${id}${operation ? markers(operation).join("") : ""}`;
   });
   const rule = route.rules?.[0];
   const clipped = rule && rule.length > 150 ? `${rule.slice(0, 147)}...` : rule;

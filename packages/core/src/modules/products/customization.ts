@@ -16,6 +16,7 @@ import {
 } from "@scalius/shared/line-properties";
 import { fromMinor } from "@scalius/shared/money";
 import { ValidationError } from "@scalius/core/errors";
+import { leftOutLimit, leftOutLimitMessage, type LeftOutLimit } from "../../utils/list-limits";
 import { type StoreCurrency, toStoreMinor } from "../settings";
 import type { CustomizationSchemaInput } from "./customization-schema";
 
@@ -59,6 +60,35 @@ export function toStoredCustomizationSchema(
         });
     }
     return result.schema ? serializeCustomizationSchema(result.schema) : null;
+}
+
+/**
+ * Refuses an edit of the buyer inputs that leaves out the price, the "must
+ * fill" or the "numbers only" an input has: without it the input is free,
+ * optional or takes any text. 0 or false takes it off.
+ */
+export function assertBuyerInputLimitsNamed(stored: string | null, sent: CustomizationSchemaInput): void {
+    const before = parseStoredCustomizationSchema(stored);
+    if (!before.ok || !before.schema) return;
+    const fields = before.schema.fields.map((field) => ({ ...field, price: "priceMinor" in field && field.priceMinor > 0 ? field.priceMinor : null }));
+    const name = (entry: Readonly<Record<string, unknown>>) => `${String(entry.type)}:${String(entry.key)}`;
+    refuse(leftOutLimit(fields, sent.fields.map((field) => ({ ...field })), name, () => ["price", "required", "digits"]), ["fields"]);
+    sent.fields.forEach((field, index) => {
+        const held = before.schema?.fields.find((candidate) => candidate.key === field.key);
+        if (held?.type !== "select" || field.type !== "select") return;
+        refuse(leftOutLimit(
+            held.options.map((option) => ({ ...option, price: option.priceMinor > 0 ? option.priceMinor : null })),
+            (field.options ?? []).map((option) => ({ ...option })),
+            (option) => String(option.value),
+            () => ["price"],
+        ), ["fields", index, "options"]);
+    });
+}
+
+function refuse(left: LeftOutLimit | null, list: Array<string | number>): void {
+    if (!left) return;
+    const message = leftOutLimitMessage(left.field, left.field === "price" ? "0" : "false");
+    throw new ValidationError(message, { issues: [{ path: ["customizationSchema", ...list, left.index, left.field], message }] });
 }
 
 export interface CustomizationOptionView {

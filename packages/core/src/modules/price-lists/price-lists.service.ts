@@ -107,7 +107,7 @@ export interface PriceListVariantPrices {
 export interface PriceTierInput {
     amount: number;
     compareAt?: number | null;
-    /** Default 1 (the list's price); larger values are quantity breaks. */
+    /** 1 is the list's price (the default for a SKU without breaks); larger values are quantity breaks. */
     minQuantity?: number;
 }
 
@@ -589,6 +589,20 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
             ));
         if (Number(kept?.n ?? 0) + tiers.length > MAX_PRICE_LIST_PRICES) {
             throw new ValidationError(`A price list holds at most ${MAX_PRICE_LIST_PRICES} prices.`);
+        }
+    }
+    // A price sent without its quantity is the price of one unit: never by silence where the SKU has quantity breaks.
+    const unsaid = set.filter((entry) => entry.prices.some((tier) => tier.minQuantity === undefined)).map((entry) => entry.variantId);
+    if (unsaid.length > 0) {
+        const broken = await db.select({ variantId: priceListPrices.variantId }).from(priceListPrices).where(and(
+            eq(priceListPrices.priceListId, id),
+            sql`${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(unsaid)}))`,
+            sql`${priceListPrices.minQuantity} > 1`,
+        )).limit(1).get();
+        if (broken) {
+            const index = set.findIndex((entry) => entry.variantId === broken.variantId);
+            const message = "This product has quantity breaks in the list: say which quantity each price is for (`minQuantity`, 1 for one unit).";
+            throw new ValidationError(message, { issues: [{ path: ["set", index, "prices", set[index]!.prices.findIndex((tier) => tier.minQuantity === undefined), "minQuantity"], message }] });
         }
     }
     const touchedJson = JSON.stringify(touched);
