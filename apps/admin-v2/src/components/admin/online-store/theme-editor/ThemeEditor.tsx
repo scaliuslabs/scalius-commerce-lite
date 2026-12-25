@@ -149,6 +149,7 @@ const PartSettings = lazyNamed(() => loadPanes().then((module) => module.PartSet
 const AppSectionSettings = lazyNamed(() => loadPanes().then((module) => module.AppSectionSettings));
 const SectionLeftOutNotice = lazyNamed(() => loadPanes().then((module) => module.SectionLeftOutNotice));
 const ThemeTranslations = lazyNamed(() => loadPanes().then((module) => module.ThemeTranslations));
+const WordsContrastNotice = lazyNamed(() => loadPanes().then((module) => module.WordsContrastNotice));
 const SectionStyleSettings = lazyNamed(() => loadPanes().then((module) => module.SectionStyleSettings));
 const ThemeSettingsPanel = lazyNamed(() => loadPanes().then((module) => module.ThemeSettingsPanel));
 const SectionLibrary = lazyNamed(() => import("./SampledSectionLibrary").then((module) => module.SampledSectionLibrary));
@@ -842,6 +843,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         <Alert variant="info" data-kept-section-notice><AlertDescription>{t("sectionKeptNotice", { theme: templateName(selectedSection.keptFrom) })}</AlertDescription></Alert>
       ) : null}
       {selectedSection && !block ? <Suspense fallback={null}><SectionLeftOutNotice section={selectedSection} sections={sections ?? []} /></Suspense> : null}
+      {selectedSection && preview.wordsContrast[selectedSection.id] !== undefined ? <Suspense fallback={null}><WordsContrastNotice ratio={preview.wordsContrast[selectedSection.id]} /></Suspense> : null}
       {translatable ? (
         <Alert variant="info">
           <AlertDescription>

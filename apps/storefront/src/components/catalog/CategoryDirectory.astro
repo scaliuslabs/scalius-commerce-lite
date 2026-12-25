@@ -1,0 +1,233 @@
+---
+// The /categories directory: each department with its sub-categories and
+// theirs. Departments and their sub-categories show their pictures beside
+// the name (a store of departments alone: over it, as tiles). Where some of a
+// list have one, the others show their first letter in the same box, so the
+// names stay in line; a list without any stays plain words.
+import { navigationChildren } from "@/components/header/navigation-state";
+import CategoryMonogram from "@/components/homepage/CategoryMonogram.astro";
+import type { NavigationItem } from "@/lib/api";
+import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
+
+interface Props {
+  departments: NavigationItem[];
+  /** A department's id, which the page's jump list links. */
+  anchor: (index: number) => string;
+}
+
+const { departments, anchor } = Astro.props;
+const pictured = (items: readonly NavigationItem[]) => items.some((item) => item.imageUrl);
+const pictures = pictured(departments);
+const tiles = pictures && departments.every((department) => navigationChildren(department).length === 0);
+---
+
+<div class="cat-index-grid" data-tiles={tiles ? "" : undefined}>
+  {departments.map((department, index) => {
+    const groups = navigationChildren(department);
+    const groupPictures = pictured(groups);
+    return (
+      <section class="cat-index-department" id={anchor(index)} aria-labelledby={`${anchor(index)}-title`}>
+        <h2 id={`${anchor(index)}-title`}>
+          <a href={department.href}>
+            {pictures && (
+              <span class="cat-index-photo">
+                {department.imageUrl
+                  ? <img src={mediaImageUrl(department.imageUrl, tiles ? 480 : 160)} srcset={tiles ? mediaImageSrcSet(department.imageUrl) : undefined} sizes={tiles ? "(max-width: 639px) 45vw, (max-width: 1023px) 30vw, 280px" : undefined} alt="" width="160" height="160" loading="lazy" decoding="async" />
+                  : <CategoryMonogram name={department.title} />}
+              </span>
+            )}
+            {department.title}
+          </a>
+        </h2>
+        {groups.length > 0 && (
+          <ul class="cat-index-groups">
+            {groups.map((group) => {
+              const leaves = navigationChildren(group);
+              return (
+                <li>
+                  <a class="cat-index-group" href={group.href}>
+                    {groupPictures && (
+                      <span class="cat-index-photo">
+                        {group.imageUrl
+                          ? <img src={mediaImageUrl(group.imageUrl, 160)} alt="" width="160" height="160" loading="lazy" decoding="async" />
+                          : <CategoryMonogram name={group.title} />}
+                      </span>
+                    )}
+                    {group.title}
+                  </a>
+                  {leaves.length > 0 && (
+                    <ul class="cat-index-leaves">
+                      {leaves.map((leaf) => (
+                        <li>
+                          <a href={leaf.href}>{leaf.title}</a>
+                          {navigationChildren(leaf).length > 0 && (
+                            <ul class="cat-index-leaves">
+                              {navigationChildren(leaf).map((deepest) => (
+                                <li>
+                                  <a href={deepest.href}>{deepest.title}</a>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    );
+  })}
+</div>
+
+<style>
+  /* Departments flow in columns (Amazon's directory), each kept whole. */
+  .cat-index-grid {
+    columns: 1;
+    column-gap: 2rem;
+  }
+
+  @media (min-width: 40rem) {
+    .cat-index-grid {
+      columns: 2;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .cat-index-grid {
+      columns: 4;
+    }
+  }
+
+  .cat-index-department {
+    break-inside: avoid;
+    margin-bottom: 1.75rem;
+    scroll-margin-top: 1rem;
+  }
+
+  .cat-index-department h2 {
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .cat-index-department h2 a:has(.cat-index-photo) {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .cat-index-photo {
+    flex: none;
+    overflow: hidden;
+    inline-size: 3.5rem;
+    aspect-ratio: 1;
+    border-radius: var(--radius);
+    background: var(--muted);
+  }
+
+  .cat-index-photo img {
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  .cat-index-group .cat-index-photo {
+    inline-size: 2.5rem;
+    margin-block: 0.25rem;
+    margin-inline-end: 0.625rem;
+    --theme-text-2xl: 1rem;
+  }
+
+  /* Departments alone: a grid of picture tiles, the name under each. */
+  .cat-index-grid[data-tiles] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem 0.75rem;
+  }
+
+  @media (min-width: 40rem) {
+    .cat-index-grid[data-tiles] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.5rem 1rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .cat-index-grid[data-tiles] {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  [data-tiles] .cat-index-department {
+    margin-bottom: 0;
+  }
+
+  [data-tiles] h2 {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .cat-index-grid[data-tiles] h2 a {
+    display: block;
+  }
+
+  [data-tiles] .cat-index-photo {
+    display: block;
+    inline-size: 100%;
+    margin-bottom: 0.625rem;
+    --theme-text-2xl: 3rem;
+  }
+
+  .cat-index-groups {
+    margin-top: 0.5rem;
+  }
+
+  .cat-index-groups a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .cat-index-group {
+    vertical-align: top;
+    font-weight: 600;
+  }
+
+  .cat-index-leaves {
+    margin: 0 0 0.25rem 0.75rem;
+    padding-inline-start: 0.625rem;
+    border-inline-start: 1px solid var(--border);
+  }
+
+  .cat-index-leaves a {
+    color: var(--muted-foreground);
+  }
+
+  .cat-index-department a:hover,
+  .cat-index-leaves a:hover {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .cat-index-department a:focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+
+  @media (pointer: coarse) {
+    .cat-index-groups a {
+      min-height: 2.75rem;
+    }
+  }
+</style>

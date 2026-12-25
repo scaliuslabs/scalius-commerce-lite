@@ -192,6 +192,7 @@ function resolveBlock(
 export const STOREFRONT_NAVIGATION_SOURCE_REQUIRES: Readonly<Record<StorefrontNavigationSource, readonly FitCondition[]>> = {
   menu: [atLeast("menuTopItems", 1)],
   "category-tree": [atLeast("topCategoryCount", 1)],
+  "menu+tree": [atLeast("topCategoryCount", 1)],
   "tree+menu": [atLeast("topCategoryCount", 1)],
 };
 

@@ -1,12 +1,13 @@
 /**
  * Whether the live theme draws the header menu (QA round 1, m2). The theme's
  * "Header links from" setting (`blocks.navigation.source`, Theme editor →
- * Theme settings → Navigation) decides it: published categories draw no menu,
- * "Categories and custom links" draws the menu's links after them (behind
+ * Theme settings → Navigation) decides it: "Your menu, then categories" (what
+ * a new store has) and the menu alone draw it, published categories draw no
+ * menu, "Categories, then your menu" draws the menu's links after them (behind
  * More once the categories fill the header's top links, `maxTopItems`), and a
  * store without a public category draws the menu whatever the setting says
  * (the storefront's own fallback, `resolveNavigation`). The Navigation page says
- * where each menu is drawn from this, and offers to switch the source in one
+ * where each menu is drawn from this, and offers to put the menu first in one
  * click: the change is saved to the theme draft and, when the draft holds
  * nothing else, published at once.
  */
@@ -36,7 +37,7 @@ export type HeaderMenuReach = "drawn" | "afterCategories" | "crowdedOut" | "notD
 export function headerMenuReach(theme: StorefrontThemeDocument, topCategoryCount: number): Exclude<HeaderMenuReach, "unknown"> {
   const { source, maxTopItems } = theme.blocks.navigation;
   // Without a public category the storefront draws the menu (resolveNavigation's fallback).
-  if (source === "menu" || topCategoryCount === 0) return "drawn";
+  if (source === "menu" || source === "menu+tree" || topCategoryCount === 0) return "drawn";
   if (source === "category-tree") return "notDrawn";
   return topCategoryCount >= maxTopItems ? "crowdedOut" : "afterCategories";
 }
@@ -63,7 +64,7 @@ export function HeaderMenuNotice({ reach, canSwitch }: { reach: HeaderMenuReach;
       const draft = workspace.draft.theme as StorefrontThemeDocument;
       const theme: StorefrontThemeDocument = {
         ...draft,
-        blocks: { ...draft.blocks, navigation: { ...draft.blocks.navigation, source: "menu" } },
+        blocks: { ...draft.blocks, navigation: { ...draft.blocks.navigation, source: "menu+tree" } },
       };
       const saved = await apiData(postApiV1AdminSettingsThemeDraft({
         body: { expectedDraftRevision: workspace.draft.revision, basePublishedRevision: workspace.draft.basePublishedRevision, theme },

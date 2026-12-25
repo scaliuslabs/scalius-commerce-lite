@@ -60,6 +60,8 @@ export type ThemePreviewMessage =
   | { source: typeof THEME_PREVIEW_SOURCE; type: "ready"; path: string; marks: string[]; fields?: 1 }
   /** Where each shown mark is, the scroll position and the page height. */
   | { source: typeof THEME_PREVIEW_SOURCE; type: "layout"; rects: Record<string, ThemePreviewRect>; scrollY: number; height: number; field?: ThemePreviewField | null }
+  /** Banner sections whose words stand on the photo without a shade: the contrast they reach there (WCAG ratio), when it changes. */
+  | { source: typeof THEME_PREVIEW_SOURCE; type: "words"; ratios: Record<string, number> }
   | { source: typeof THEME_PREVIEW_SOURCE; type: "hover"; id: string | null }
   /** The merchant clicked a marked part with the inspector on. */
   | { source: typeof THEME_PREVIEW_SOURCE; type: "select"; id: string; field?: ThemeTextField }
@@ -131,6 +133,11 @@ export function readThemePreviewMessage(data: unknown): ThemePreviewMessage | nu
       if (message.field !== undefined && message.field !== null && (!field || !markId(field.id) || !textField(field.field) || !rect(field.rect))) return null;
       return { source, type: "layout", rects: Object.fromEntries(entries) as Record<string, ThemePreviewRect>, scrollY: message.scrollY, height: message.height,
         ...(message.field === undefined ? {} : { field: field ? { id: field.id as string, field: field.field as ThemeTextField, rect: field.rect as ThemePreviewRect } : null }) };
+    }
+    case "words": {
+      const entries = Object.entries(record(message.ratios) ?? {});
+      return entries.length <= THEME_PREVIEW_MARKS_MAX && entries.every(([id, ratio]) => markId(id) && finite(ratio))
+        ? { source, type: "words", ratios: Object.fromEntries(entries) as Record<string, number> } : null;
     }
     case "hover":
       return message.id === null || markId(message.id) ? { source, type: "hover", id: message.id } : null;
