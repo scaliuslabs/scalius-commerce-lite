@@ -20,8 +20,8 @@ import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { allocateProportionalMinor } from "@scalius/shared/money-allocation";
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import { productVariants } from "@scalius/database/schema";
-import { digitalDeliverableSql } from "../digital/deliverable";
 import { channelAvailableStockSql, channelOnHandSql, productPublishedToChannelSql, salesChannelLiteral } from "./channel-publications";
+import { digitalDeliverableSql } from "./digital-deliverable";
 import { KIT_COMPONENTS_MAX, KIT_COMPONENT_QUANTITY_MAX, PRODUCT_PAGE_OFFERS_MAX } from "@scalius/database/schema";
 import { isDatabaseError } from "@scalius/database/client";
 

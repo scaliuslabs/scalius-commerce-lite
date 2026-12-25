@@ -609,7 +609,7 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
                 setWhere: isNull(taxSettings.defaultTaxClassId),
             }),
         ]);
-        return rows[0]!;
+        return (rows as Array<typeof taxRates.$inferSelect>)[0]!;
     } catch (error) {
         if (isTaxClassNameConstraint(error)) throw new ConflictError(TAX_CLASS_NAME_TAKEN);
         throw error;
