@@ -37,7 +37,7 @@ import {
     requireOtpHashKey,
     requireRecoveryDeliveryEncryptionKey,
 } from "./payment-recovery";
-import { createOrderReceiptToken, recordOrderReceipt } from "./receipts";
+import { createOrderReceiptToken, recordOrderReceipt } from "../order-kernel";
 import { otpHmacSha256Hex } from "../../utils/credential-encryption";
 
 const ORDER_LOOKUP_PURPOSE = "order_lookup";

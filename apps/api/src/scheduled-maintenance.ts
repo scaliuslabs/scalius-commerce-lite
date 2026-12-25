@@ -33,7 +33,7 @@ import {
   cleanupExpiredScannerTokenClaims,
   pruneExpiredIdentityHandoffEvents,
 } from "@scalius/core/auth";
-import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
+import { dueHoldReleases, dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
 import { storeLimits } from "@scalius/shared/capacity";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
 import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
@@ -940,8 +940,8 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
   },
   {
     name: "payment_event_drain",
-    cost: { own: 8, limits: ["background.paymentEventsPerDrain"] },
-    due: (db) => [...duePaymentEventProbes(db), ...dueSessionCancelProbes(db), ...dueIdleSessionProbes(db)],
+    cost: { own: 9, limits: ["background.paymentEventsPerDrain"] },
+    due: (db) => [...duePaymentEventProbes(db), ...dueSessionCancelProbes(db), ...dueIdleSessionProbes(db), dueHoldReleases(db, 1)],
     async run({ db, env, executionCtx, share }) {
       const { drainPaymentEvents } = await import("./background/payment-events");
       return drainPaymentEvents(db, env, executionCtx, share.of("background.paymentEventsPerDrain"));

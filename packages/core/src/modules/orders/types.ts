@@ -162,6 +162,8 @@ export type OrderEditLockReason =
     | "closed"
     | "paid"
     | "online_payment"
+    /** A payment is being set up, or its provider is completing it: the page a buyer merely left open is none. */
+    | "paying"
     | "discount"
     | "history"
     | "inventory"
@@ -301,6 +303,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
      * suggestion beside `refundDue` for the refund; 0 without received returns.
      */
     returnDeliveryShare?: number;
+    /** The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance. Stays true once an online payment changes its method. */
+    cashAtDoor?: boolean;
     /** An invoice's terms (pay later): null when the order is not paid by invoice. */
     paymentTerms?: { kind: "net"; days: number; dueAt: string; overdue: boolean } | null;
     /** A cancelled order that still holds its stock (the location refused it back): why, and which SKUs; null otherwise. */

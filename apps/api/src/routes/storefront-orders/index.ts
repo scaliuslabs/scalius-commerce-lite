@@ -4,7 +4,7 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { orderConversationRoutes } from "./conversation";
 import { receiptDownloadRoutes } from "./downloads";
-import { paymentRecoveryRoutes } from "./payment-recovery";
+import { payLinkRoutes } from "./pay-link";
 import { receiptRoutes } from "./receipt";
 import { receiptReviewRoutes } from "./reviews";
 import { checkoutStatusRoutes } from "./status";
@@ -15,7 +15,6 @@ import { buyerUploadRoutes } from "./uploads";
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
 app.route("/", checkoutStatusRoutes);
-app.route("/", paymentRecoveryRoutes);
 app.route("/", receiptRoutes);
 app.route("/", receiptSupportRequestRoutes);
 app.route("/", orderConversationRoutes);
@@ -23,5 +22,6 @@ app.route("/", receiptReviewRoutes);
 app.route("/", receiptDownloadRoutes);
 app.route("/", receiptWarrantyRoutes);
 app.route("/", buyerUploadRoutes);
+app.route("/", payLinkRoutes);
 
 export { app as orderRoutes };

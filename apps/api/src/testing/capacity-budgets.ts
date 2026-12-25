@@ -644,10 +644,12 @@ export const BUYER_ORDER_READ_BUDGETS = {
  * two when the order has one (its lines, for a split kit item's shared message).
  * Both orders read the buyer's reviews as two indexed statements of one batch (2026-12-25): +1 statement, no call.
  * An app's runs are counted on the rate limiter, not in the database (2026-12-25): 2 calls less a run.
+ * The order is cash on delivery: each read that offers a payment takes two more (2026-12-25, pay
+ * links) for the store's online methods, since a placed cash order may be paid online too.
  */
 export const BUYER_ORDER_KIT_APP_READ_BUDGETS = {
-  receiptKitApp: { d1Calls: 21, d1Statements: 24 },
+  receiptKitApp: { d1Calls: 23, d1Statements: 26 },
   receiptKitAppPoll: { d1Calls: 21, d1Statements: 24 },
-  receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 24 },
-  accountKitApp: { d1Calls: 17, d1Statements: 25 },
+  receiptKitAppRetryPoll: { d1Calls: 23, d1Statements: 26 },
+  accountKitApp: { d1Calls: 19, d1Statements: 27 },
 } as const;

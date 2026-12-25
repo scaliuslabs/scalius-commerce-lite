@@ -1,6 +1,4 @@
-// Shared by the two "prove it's your order with a code" pages: Track your
-// order (order number, then a code for full details) and Finish paying
-// (payment-recovery link).
+// Track your order: the order number, then a code for full details.
 // Browser-safe: no transport imports.
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { CODE_REFUSED_REASON, isCodeStillValidRefusal, ORDER_LOOKUP_CODE_ONLY_REASON } from "@scalius/shared/customer-auth-policy";

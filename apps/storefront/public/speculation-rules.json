@@ -20,7 +20,6 @@
                 "{/:presence}?/newsletter{/*}?",
                 "{/:presence}?/order-success{/*}?",
                 "{/:presence}?/pay{/*}?",
-                "{/:presence}?/payment-recovery{/*}?",
                 "{/:presence}?/theme-preview{/*}?",
                 "{/:presence}?/track-order{/*}?",
                 "{/:presence}?/warranty-claims{/*}?",

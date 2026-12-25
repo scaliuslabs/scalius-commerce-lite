@@ -1,18 +1,17 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
-import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
+import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { providerLabel } from "~/i18n/provider-copy";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { InlineError } from "~/components/admin/states/InlineError";
 import { pollWhileOffline } from "~/lib/admin-query-client";
 import { useQuery } from "@tanstack/react-query";
-import { toast } from "~/lib/toast";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentProvider } from "~/hooks/use-app-payment-method-names";
 import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
 import { useOrderMoney } from "~/hooks/use-order-currency";
@@ -27,10 +26,7 @@ import {
   orderPaymentsQueryOptions,
   type OrderPaymentsPayload,
 } from "~/lib/api-query-options/orders";
-import {
-  useIssueOrderPaymentRecoveryLink,
-  useReconcileRefundAttempt,
-} from "~/lib/api-mutations/orders";
+import { useReconcileRefundAttempt } from "~/lib/api-mutations/orders";
 import { ORDER_DETAIL_PREFETCH_STALE_MS } from "~/lib/order-detail-prefetch";
 import { resolveOrderOperationalReadState } from "~/lib/order-operational-read-state";
 import { resolveSavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
@@ -53,6 +49,8 @@ const RefundDialog = lazy(() => import("./RefundDialog"));
 const CodDialogs = lazy(() => import("./CodDialogs").then((module) => ({ default: module.CodDialogs })));
 // And the invoice's record-a-payment dialog.
 const RecordPaymentDialog = lazy(() => import("./RecordPaymentDialog").then((module) => ({ default: module.RecordPaymentDialog })));
+// And the one that sends the customer a payment link.
+const PaymentLinkDialog = lazy(() => import("./PaymentLinkDialog").then((module) => ({ default: module.PaymentLinkDialog })));
 // Gift-card tender rows (and their words) load only for an order a gift card paid.
 const GiftCardTenderRows = lazy(() => import("./GiftCardTenderRows").then((module) => ({ default: module.GiftCardTenderRows })));
 // Late money to return and payment updates that failed or wait (and their words) load only for an order that has one.
@@ -64,30 +62,6 @@ type Payment = OrderPaymentsPayload["payments"][number];
 type SessionAttempt = OrderPaymentsPayload["paymentSessionAttempts"][number];
 
 const MANUAL_REFUND_CHECK_STATUSES = new Set(["processing", "provider_unknown", "provider_processing", "reconcile_required", "pending"]);
-/** A hosted gateway the buyer can be sent back to: any app's (apps are hosted only). */
-function isRecoveryLinkGateway(value: string | null | undefined): boolean {
-  return typeof value === "string" && isQualifiedProviderId(value.trim());
-}
-
-/** Fallback when the server did not decide: only unpaid, failed hosted payments. */
-function inferRecoveryLinkEligibility(order: Order, attempts: SessionAttempt[], payments: Payment[]): boolean {
-  if (!isRecoveryLinkGateway(order.paymentRecovery?.gateway ?? order.paymentMethod)) return false;
-  if (order.status !== "incomplete" || Number(order.paidAmount ?? 0) > 0) return false;
-  if (payments.some((payment) => (PAYMENT_HOLDING_STATUSES as readonly string[]).includes(payment.status))) return false;
-  const hasFailedEvidence = payments.some((payment) => payment.status === "failed")
-    || attempts.some((attempt) => attempt.status === "failed" || attempt.staleProcessing);
-  const recoveryState = order.paymentRecovery?.state;
-  if (recoveryState) {
-    return recoveryState === "awaiting_payment" || (recoveryState === "needs_attention" && hasFailedEvidence);
-  }
-  if (order.paymentStatus === "unpaid") return true;
-  if (order.paymentStatus === "failed" && hasFailedEvidence) return true;
-  return attempts.some((attempt) =>
-    isRecoveryLinkGateway(attempt.gateway)
-    && !attempt.activeProcessing
-    && (attempt.status === "failed" || attempt.staleProcessing));
-}
-
 function sessionAttemptLabel(attempt: SessionAttempt): OrderDetailMessageKey | null {
   if (attempt.activeProcessing) return "session.processing";
   if (attempt.staleProcessing) return "session.unfinished";
@@ -107,7 +81,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const isHydrated = useHydrated();
   const cardRef = useRef<HTMLDivElement>(null);
   const orderActions = useOrderActionPermissions();
-  const canIssueRecoveryLink = orderActions.canEditOrders;
   const canRefund = orderActions.canRefundOrders;
   const canRecordPayment = orderActions.canRecordPayments;
   const savedSummary = resolveSavedOrderMoneySummary(order);
@@ -129,6 +102,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const [recordOpen, setRecordOpen] = useState(false);
   const [recordSession, setRecordSession] = useState(0);
   const recordLoaded = useOpenedOnce(recordOpen);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const linkLoaded = useOpenedOnce(linkOpen);
   const terms = order.paymentTerms ?? null;
 
   // Payment history is optional: a failed read stays inside this card.
@@ -212,19 +187,13 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const hasCashBalanceDueOnDelivery = plan?.status === "deposit_paid"
     && order.paymentStatus === "partial"
     && Number(order.balanceDue ?? 0) > 0;
-  const usesCashCollection = isCOD || hasCashBalanceDueOnDelivery;
-  const cashCollectionAmount = Number(order.balanceDue ?? 0) > 0 ? Number(order.balanceDue) : order.totalAmount;
   const sentUnits = order.items.reduce((sum, item) => sum + item.fulfilledQuantity, 0);
-
-  const recovery = order.paymentRecovery ?? null;
-  const canShowRecoveryLink = canIssueRecoveryLink
-    && isRecoveryLinkGateway(recovery?.gateway ?? order.paymentMethod)
-    && (typeof recovery?.canIssueRecoveryLink === "boolean"
-      ? recovery?.canIssueRecoveryLink === true
-      : inferRecoveryLinkEligibility(order, sessionAttempts, payments));
 
   // The cash actions the server lists for the order (at the door once it is out; at the counter or visit from confirmed on).
   const codActions = listedActions(order).cod;
+  // An order that was to be paid at the door and was paid online meanwhile: its rider may still bring the cash.
+  const wasCash = !isCOD && !hasCashBalanceDueOnDelivery && codActions.collect.available;
+  const usesCashCollection = isCOD || hasCashBalanceDueOnDelivery || wasCash;
   const canRecordCodCollection = canRecordPayment && isOffered(codActions.collect);
   const canRecordCodFailure = orderActions.canEditOrders && isOffered(codActions.fail);
   const canRecordCodReturn = orderActions.canEditOrders && isOffered(codActions.return);
@@ -246,9 +215,11 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const canOpenCollect = codRead.status === "ready" && canRecordPayment && codActions.collect.available;
 
   const refundCheckMutation = useReconcileRefundAttempt();
-  const recoveryLinkMutation = useIssueOrderPaymentRecoveryLink();
   const presentation = buildOrderPaymentPresentation({ orderStatus: order.status, balanceDue: order.balanceDue });
   const badge = paymentBadge(order);
+  // Whether a link would work now, and why not, is the server's answer when the dialog opens.
+  const canSendPaymentLink = orderActions.canEditOrders && !presentation.collectionClosed && presentation.amountDue > 0;
+  const courierToTell = order.cashAtDoor && !terms ? courierToldCashBefore(order, payments) : null;
 
   const openCod = (action: CodAction) => {
     // Usually the rider who took the parcel collected the cash (R3-ORD-08); still editable.
@@ -271,23 +242,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.id]);
 
-  async function handleCopyRecoveryLink() {
-    let link: Awaited<ReturnType<typeof recoveryLinkMutation.mutateAsync>>;
-    try {
-      link = await recoveryLinkMutation.mutateAsync({ orderId: order.id });
-    } catch {
-      return;
-    }
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
-      await navigator.clipboard.writeText(link.url);
-    } catch {
-      return void toast.error(t("recovery.copyFailed"));
-    }
-    toast.success(t("recovery.copied"), { description: link.note || undefined });
-  }
-
-  const collectTitle = t(hasCashBalanceDueOnDelivery ? "cod.recordBalance" : "cod.markCollected");
+  const collectTitle = t(hasCashBalanceDueOnDelivery ? "cod.recordBalance" : presentation.amountDue > 0 ? "cod.markCollected" : "cod.recordBrought");
   // Collecting is the page's next step (header, phone bar) when it's due: it has one place.
   const showCollect = canRecordCodCollection && resolveOrderPrimaryAction(order, orderActions) !== "collectCod";
 
@@ -430,13 +385,20 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           <InlineError title={t("history.failed")} error={paymentsQuery.error} onRetry={refetchPayments} />
         ) : null}
 
-        {canShowRecoveryLink ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-muted-foreground">{t("recovery.help")}</p>
-            <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyRecoveryLink()} loading={recoveryLinkMutation.isPending}>
-              {t("recovery.copy")}
-            </Button>
-          </div>
+        {courierToTell !== null ? (
+          <Alert variant="warning" data-testid="courier-cash-changed">
+            <AlertDescription>
+              {presentation.amountDue > 0
+                ? t("paymentLink.courierCash", { courier: courierToTell || t("paymentLink.yourRider"), amount: money(presentation.amountDue) })
+                : t("paymentLink.courierNothing", { courier: courierToTell || t("paymentLink.yourRider") })}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {canSendPaymentLink ? (
+          <Button type="button" variant="outline" size="sm" disabled={isRefundLocked} onClick={() => setLinkOpen(true)}>
+            {t("paymentLink.send")}
+          </Button>
         ) : null}
 
         {webhookIssues.length > 0 || lateMoney.length > 0 ? (
@@ -613,7 +575,6 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             hasBalanceDue={hasCashBalanceDueOnDelivery}
             delivered={["delivered", "completed"].includes(order.status.toLowerCase())}
             collectTitle={collectTitle}
-            cashAmount={cashCollectionAmount}
             currencyCode={order.currencyCode}
             amountDue={presentation.amountDue}
             sentUnits={sentUnits}
@@ -639,6 +600,9 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
           />
         </Suspense>
       ) : null}
+      {linkLoaded ? (
+        <Suspense fallback={null}><PaymentLinkDialog open={linkOpen} onClose={() => setLinkOpen(false)} orderId={order.id} /></Suspense>
+      ) : null}
       {refundLoaded && refundSources ? (
         <Suspense fallback={null}>
           <RefundDialog
@@ -656,6 +620,21 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
       ) : null}
     </Card>
   );
+}
+
+const momentOf = (value: OrderTimestamp): number => new Date(typeof value === "number" ? value * 1000 : value).getTime();
+
+/**
+ * The courier service or own rider holding a parcel sent before the customer
+ * paid online: they still collect what they were told then. Null when there is none.
+ */
+function courierToldCashBefore(order: Pick<Order, "shipments">, payments: ReadonlyArray<Pick<Payment, "paymentMethod" | "paymentType" | "status" | "createdAt">>): string | null {
+  const online = payments.filter((payment) => payment.status === "succeeded" && payment.paymentType !== "refund"
+    && (payment.paymentMethod === "stripe" || isQualifiedProviderId(payment.paymentMethod)));
+  const parcel = (order.shipments ?? []).find((shipment) =>
+    !(SETTLED_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status)
+    && online.some((payment) => momentOf(payment.createdAt) > momentOf(shipment.createdAt)));
+  return parcel ? (parcel.providerType === "manual" ? parcel.courierName : parcel.providerName ?? parcel.courierName) ?? "" : null;
 }
 
 /** Who took the most recent parcel: your rider's name, or the courier service. */

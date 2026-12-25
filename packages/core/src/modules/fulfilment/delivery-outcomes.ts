@@ -8,7 +8,6 @@ import {
     OrderStatus,
     FulfillmentStatus,
     ShipmentStatus,
-    orderPayments,
     paymentPlans,
     paymentSessionAttempts,
     PaymentPlanStatus,
@@ -20,10 +19,12 @@ import {
   CASH_ON_DELIVERY_AMOUNT_REASON,
   COD_PAYMENT_METHOD,
   createCODTrackingInsertValues,
-  requestSessionCancelStatement,
+  heldPaymentIdSql,
+  letHoldGoStatements,
   codMoveStatement,
   prepareCODCollection,
   recordCODFailure,
+  requestSessionCancelStatement,
   resolveOrderCurrencySnapshot,
   onCashOnDeliveryIncrementMinor,
   validateCODCollectionDetails,
@@ -34,6 +35,7 @@ import {
   assertNoActiveShipmentClaim,
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
+  turnOffPayLinksStatements,
   validateTransition,
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
@@ -75,6 +77,8 @@ export async function prepareCodAction(db: Database, orderId: string, body: Reco
         totalAmountMinor: orders.totalAmountMinor,
         paidAmountMinor: orders.paidAmountMinor,
         balanceDueMinor: orders.balanceDueMinor,
+        paymentStatus: orders.paymentStatus,
+        heldPaymentId: heldPaymentIdSql(orderId),
         currencyCode: orders.currencyCode,
         currencyDecimalPlaces: orders.currencyDecimalPlaces,
         inventoryAction: orders.inventoryAction,
@@ -103,7 +107,7 @@ export async function prepareCodAction(db: Database, orderId: string, body: Reco
             }
             const cashIssue = BUILT_IN_PAYMENT_PROVIDERS.amountIssue(COD_PAYMENT_METHOD, order.balanceDueMinor, order.currencyCode);
             if (cashIssue) throw new ValidationError(cashIssue, { reason: CASH_ON_DELIVERY_AMOUNT_REASON });
-            return { action: "start" as const, order: { ...order, version: facts.version, balanceDueMinor: facts.balanceDueMinor, paidAmountMinor: facts.paidAmountMinor }, currency, previousMethod: facts.paymentMethod };
+            return { action: "start" as const, order: { ...order, balanceDueMinor: facts.balanceDueMinor, paidAmountMinor: facts.paidAmountMinor }, currency, previousMethod: facts.paymentMethod };
         }
         case "collected": {
             assertOrderCodActionAllowed(order.status, "collected", { requiresShipping: order.requiresShipping });
@@ -208,13 +212,14 @@ export async function processCodAction(
             await startCashOnDelivery(db, orderId, plan, context.actorId ?? null);
             return { message: "The order is now cash on delivery", availabilityTransitionVariantIds: [], outboxIds: [] };
         case "collected": {
-            const { collected, currency } = plan;
+            const { collected, currency, order } = plan;
             // Cash is handed over at the door, so a shipped order becomes
-            // delivered. Collection never skips the shipment (ORD-01). The
+            // delivered (a completed one stays so). Collection never skips the shipment (ORD-01). The
             // cash record, the delivered status, its stock, the timeline line
             // and the customer message are one batch: a death between them
             // cannot leave a delivered order without its cash or its stock.
-            const result = await applyOrderStatusChange(db, orderId, OrderStatus.DELIVERED, undefined, {
+            const completed = order.status === OrderStatus.COMPLETED;
+            const result = await applyOrderStatusChange(db, orderId, completed ? OrderStatus.COMPLETED : OrderStatus.DELIVERED, undefined, {
                 generic: false,
                 before: async () => {
                     const prepared = await prepareCODCollection(db, collected);
@@ -228,11 +233,13 @@ export async function processCodAction(
                     requestKey: "cod-collected",
                     data: { amount: fromMinor(collected.collectedAmountMinor, currency.decimalPlaces), collectedBy: collected.collectedBy },
                 },
-                notify: {
-                    source: "orders-cod-action",
-                    notificationType: "order_delivered",
-                    dedupeKey: `cod:${orderId}:collected`,
-                },
+                ...(completed ? {} : {
+                    notify: {
+                        source: "orders-cod-action",
+                        notificationType: "order_delivered" as const,
+                        dedupeKey: `cod:${orderId}:collected`,
+                    },
+                }),
             });
             return {
                 message: "COD collection recorded",
@@ -302,9 +309,9 @@ const CASH_START_CONFLICT = "cash_start_conflict";
  * An unpaid online order becomes a cash order, in one batch that holds only
  * while it is the order read and no payment of it is under way: its method,
  * its cash record, a deposit nobody paid dropped, the payment pages the buyer
- * left open closed (the drain ends them at their provider), and the timeline
- * line. Money that still arrives online pays the order, and the courier is
- * then told less.
+ * left open closed (the drain ends them at their provider), a card held for it
+ * let go, the payment links sent before turned off, and the timeline line. Money that still arrives
+ * online pays the order, and the courier is then told less.
  */
 async function startCashOnDelivery(
     db: Database,
@@ -321,7 +328,6 @@ async function startCashOnDelivery(
         noActivePaymentSessionAttemptForOrderIdCondition(orderId),
         sql`NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts} WHERE ${paymentSessionAttempts.orderId} = ${orderId}
             AND ${paymentSessionAttempts.status} = 'provider_processing')`,
-        sql`NOT EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId} AND ${orderPayments.status} = 'authorized')`,
     )!;
     try {
         await safeBatch(db, [
@@ -336,6 +342,8 @@ async function startCashOnDelivery(
             db.insert(codTracking).values(createCODTrackingInsertValues(orderId)).onConflictDoNothing({ target: codTracking.orderId }),
             db.delete(paymentPlans).where(and(eq(paymentPlans.orderId, orderId), eq(paymentPlans.status, PaymentPlanStatus.PENDING))),
             requestSessionCancelStatement(db, orderId, sql`1 = 1`),
+            ...await letHoldGoStatements(db, { orderId, heldPaymentId: order.heldPaymentId, reason: "The order is paid in cash instead" }),
+            ...turnOffPayLinksStatements(db, orderId),
             buildOrderEventInsert(db, {
                 id: newOrderEventId(),
                 orderId,
@@ -434,6 +442,8 @@ async function markOrderReturnedToSender(db: Database, orderId: string, actorId:
                 actorId,
             }, landed),
             outbox.statement,
+            // Nobody pays for a parcel that came back.
+            requestSessionCancelStatement(db, orderId, landed),
         ] as never);
     } catch (error: unknown) {
         if (isBatchGuardError(error, RETURNED_TO_SENDER_CONFLICT)) {

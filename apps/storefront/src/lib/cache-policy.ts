@@ -21,7 +21,7 @@ export const PRIVATE_STOREFRONT_ROOTS = [
   "gift-card-balance",
   "newsletter",
   "order-success",
-  "payment-recovery",
+  "pay",
   "theme-preview",
   "track-order",
   "warranty-claims",
@@ -30,10 +30,10 @@ export const PRIVATE_STOREFRONT_ROOTS = [
 /**
  * The pages where the buyer is paying: the cart, the checkout and quick
  * checkout (`/checkout/...`), buy now (`/buy/...`, which lands on a payment
- * step) and payment recovery. They draw no phone tab bar, the theme's chrome
+ * step) and the payment page (`/pay`). They draw no phone tab bar, the theme's chrome
  * there included; the receipt and the account pages keep it.
  */
-const PAYING_STOREFRONT_ROOTS = ["buy", "cart", "checkout", "payment-recovery"] as const satisfies ReadonlyArray<(typeof PRIVATE_STOREFRONT_ROOTS)[number]>;
+const PAYING_STOREFRONT_ROOTS = ["buy", "cart", "checkout", "pay"] as const satisfies ReadonlyArray<(typeof PRIVATE_STOREFRONT_ROOTS)[number]>;
 
 const PAYING_STOREFRONT_PATHNAME_RE = new RegExp(`^/(?:${PAYING_STOREFRONT_ROOTS.join("|")})(?:/|$)`, "i");
 
@@ -109,7 +109,7 @@ export function isPrivateStorefrontPathname(pathname: string): boolean {
  * comes from no-store APIs or a POST, and the server render reads no cookie
  * and no query. So the edge caches each shell like any public page, validated
  * by the dependencies of its reads, while the browser still gets `no-store`
- * and speculative prefetch stays off. Receipts, payment recovery, quick buy
+ * and speculative prefetch stays off. Receipts, the payment page, quick buy
  * and accounts are never shells.
  */
 const BUYER_SHELL_PATHNAME_RE = /^\/(?:cart|checkout)\/?$/;

@@ -76,33 +76,14 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   paymentRecoveryMessageText:
     "Your order was created before payment opened. Review its payment status before starting another checkout.",
   viewPaymentStatusText: "View payment status",
-  paymentRecoveryPageTitleText: "Payment recovery",
-  paymentRecoveryEyebrowText: "Hosted payment recovery",
-  paymentRecoveryHeadingText: "Verify this order",
-  paymentRecoveryIntroText:
-    "This link does not open private receipt details by itself. Verify the buyer contact to continue payment from this browser.",
-  paymentRecoverySmsChannelText: "SMS to order phone",
-  paymentRecoveryWhatsappChannelText: "WhatsApp to order phone",
-  paymentRecoveryEmailChannelText: "Email on order",
-  paymentRecoveryOrderReferenceText: "Order reference",
-  paymentRecoveryVerificationChannelText: "Verification channel",
-  paymentRecoverySendCodeText: "Send code",
   paymentRecoveryVerificationCodeText: "Verification code",
-  paymentRecoveryContinueToReceiptText: "Continue to receipt",
-  paymentRecoveryUnavailableText:
-    "Payment recovery isn't available right now. Sign in to check your account orders.",
   /** An app checkout depends on could not answer: checkout is paused (apps with `onError: "block"`). */
   checkoutAppUnavailableText:
     "We can't confirm your order right now. Please try again in a few minutes.",
   /** An app's offer (such as points) changed while the order was being placed. */
   checkoutAppOfferChangedText:
     "An offer in your order changed while it was being placed. Review your order and try again.",
-  paymentRecoveryMissingOrderText:
-    "This recovery link is missing an order reference. Ask the store to send a fresh payment recovery link.",
-  paymentRecoveryViewAccountOrdersText: "View account orders",
   paymentRecoverySendingCodeText: "Sending verification code…",
-  paymentRecoveryCodeSentText:
-    "If this order is eligible for payment recovery, a verification code will be sent to the buyer contact.",
   paymentRecoverySendFailedText: "Could not send a verification code. Please try again.",
   paymentRecoveryEnterCodeText: "Enter the verification code to continue.",
   paymentRecoveryVerifyingCodeText: "Verifying code…",
@@ -112,8 +93,6 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
     "Too many verification attempts. Wait a moment and try again.",
   orderReceiptPageTitleText: "Order receipt",
   orderReceiptMissingTitleText: "We could not open this receipt",
-  orderReceiptBrowserRecoveryMessageText:
-    "This receipt can only be opened in the browser used at checkout. Verify your contact to recover payment.",
   orderReceiptBrowserOnlyMessageText:
     "This receipt can only be opened in the browser used at checkout. Sign in to view your orders, or return to the checkout browser.",
   orderReceiptUnavailableTitleText: "Receipt temporarily unavailable",
@@ -125,7 +104,6 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   orderReceiptUnavailableMessageText:
     "We could not load this receipt right now. Please retry or check your account order history.",
   orderReceiptReferenceText: "Reference",
-  orderReceiptVerifyRecoveryText: "Verify payment recovery",
   orderReceiptRetryText: "Retry receipt",
   orderReceiptOrderDetailsText: "Order details",
   orderReceiptOrderNumberText: "Order number",
@@ -157,23 +135,12 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   orderReceiptConfirmationDelayedText:
     "Confirmation is taking longer than usual. You can safely leave this receipt and return later.",
   orderReceiptStatusUpdatedText: "Payment status updated. Refreshing your receipt…",
-  orderReceiptRetryWithProviderText: "Retry payment with {provider}",
-  orderReceiptTryAgainWithProviderText: "Try again with {provider}",
-  orderReceiptChooseAnotherMethodText: "Or choose another method",
   orderReceiptRetryPaymentText: "Retry payment",
-  orderReceiptOpeningPaymentText: "Opening payment…",
-  orderReceiptRetryUnavailableText: "Payment retry is unavailable for this order.",
-  orderReceiptCardUnavailableText: "Card payment is unavailable for this order.",
   orderReceiptLoadingCardText: "Loading secure card fields…",
   orderReceiptEnterCardText: "Enter your card details to continue with this order.",
   orderReceiptCardLoadFailedText: "Could not load the secure card form. Please try another payment method.",
-  orderReceiptPaymentProcessingRetryText: "Payment is still processing. Retrying in {seconds}s…",
-  orderReceiptStartPaymentFailedText: "Could not start payment. Please try again.",
-  orderReceiptGatewayRedirectFailedText: "The payment service did not return a safe payment page.",
   orderReceiptConfirmingCardText: "Confirming card payment for your existing order…",
   orderReceiptCardPaymentFailedText: "Card payment could not be completed. Your order is still saved.",
-  orderReceiptExistingOrderCardHelpText:
-    "Your existing order will be updated. This will not create another order.",
   orderReceiptPaymentIssueTitleText: "Payment not completed",
   // The payment could not start or the provider returned a failure: nothing was charged.
   orderReceiptPaymentFailedTitleText: "Payment didn't go through",
@@ -324,13 +291,6 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   orderCodeSendNewText: "Send a new code",
   orderCodeTryAgainInText: "Try again in {time}",
   orderCodeRefusedText: "That code isn't right or can't be used anymore. Check the latest code we sent, or send a new one.",
-  paymentRecoveryFinishTitleText: "Finish paying for your order",
-  paymentRecoveryCodeIntroText: "We'll send a code to the phone number or email saved on this order.",
-  paymentRecoveryCodeRequestedText: "If this order can still be paid online, we've sent a code to the phone number or email saved on it.",
-  paymentRecoveryContinueToPaymentText: "Continue to payment",
-  paymentRecoveryLinkIncompleteText: "This payment link is incomplete. Ask the store to send it again.",
-  paymentRecoveryCodesUnavailableText: "We can't send codes right now.",
-  paymentRecoverySendCodeByText: "Send the code by",
   termsText: "By placing this order, you agree to our {terms} and {privacy}.",
   termsAcceptText: "I agree to the {terms} and {privacy}.",
   termsRequiredText: "Tick the box to agree to the terms before you place your order.",
@@ -500,7 +460,6 @@ export const ENGLISH_CHECKOUT_LANGUAGE_DATA = {
   cashOnDeliveryUnavailableText: "This order can't be paid with cash on delivery.",
   onlinePaymentText: "Pay online",
   onlinePaymentDescriptionText: "bKash, Nagad, cards and more",
-  completeWithProviderText: "Complete payment with {provider}",
   cashOnDeliveryText: "Cash on delivery",
   payOnDeliveryText: "Pay when you receive your order",
   invoicePaymentText: "Pay later by invoice",
@@ -885,31 +844,12 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   paymentRecoveryMessageText:
     "পেমেন্ট পেজ খোলার আগেই আপনার অর্ডারটি তৈরি হয়েছে। নতুন করে চেকআউট শুরু করার আগে পেমেন্টের অবস্থা দেখুন।",
   viewPaymentStatusText: "পেমেন্টের অবস্থা দেখুন",
-  paymentRecoveryPageTitleText: "পেমেন্ট পুনরুদ্ধার",
-  paymentRecoveryEyebrowText: "নিরাপদ পেমেন্ট পুনরুদ্ধার",
-  paymentRecoveryHeadingText: "অর্ডারটি যাচাই করুন",
-  paymentRecoveryIntroText:
-    "এই লিংকটি নিজে থেকে ব্যক্তিগত রসিদের তথ্য খোলে না। এই ব্রাউজার থেকে পেমেন্ট চালিয়ে যেতে ক্রেতার যোগাযোগের মাধ্যম যাচাই করুন।",
-  paymentRecoverySmsChannelText: "অর্ডারের ফোনে SMS",
-  paymentRecoveryWhatsappChannelText: "অর্ডারের ফোনে WhatsApp",
-  paymentRecoveryEmailChannelText: "অর্ডারের ইমেইলে",
-  paymentRecoveryOrderReferenceText: "অর্ডার রেফারেন্স",
-  paymentRecoveryVerificationChannelText: "যাচাইকরণের মাধ্যম",
-  paymentRecoverySendCodeText: "কোড পাঠান",
   paymentRecoveryVerificationCodeText: "যাচাইকরণ কোড",
-  paymentRecoveryContinueToReceiptText: "রসিদে এগিয়ে যান",
-  paymentRecoveryUnavailableText:
-    "এই মুহূর্তে পেমেন্ট পুনরুদ্ধার করা যাচ্ছে না। অ্যাকাউন্টের অর্ডার দেখতে সাইন ইন করুন।",
   checkoutAppUnavailableText:
     "এই মুহূর্তে আপনার অর্ডার নিশ্চিত করা যাচ্ছে না। কয়েক মিনিট পরে আবার চেষ্টা করুন।",
   checkoutAppOfferChangedText:
     "অর্ডার দেওয়ার সময় একটি অফার বদলে গেছে। অর্ডারটি আবার দেখে নিয়ে চেষ্টা করুন।",
-  paymentRecoveryMissingOrderText:
-    "এই পুনরুদ্ধার লিংকে অর্ডার রেফারেন্স নেই। দোকানের কাছে নতুন পেমেন্ট পুনরুদ্ধার লিংক চান।",
-  paymentRecoveryViewAccountOrdersText: "অ্যাকাউন্টের অর্ডার দেখুন",
   paymentRecoverySendingCodeText: "যাচাইকরণ কোড পাঠানো হচ্ছে…",
-  paymentRecoveryCodeSentText:
-    "অর্ডারটি পেমেন্ট পুনরুদ্ধারের উপযোগী হলে ক্রেতার যোগাযোগের মাধ্যমে যাচাইকরণ কোড পাঠানো হবে।",
   paymentRecoverySendFailedText: "যাচাইকরণ কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
   paymentRecoveryEnterCodeText: "এগিয়ে যেতে যাচাইকরণ কোড লিখুন।",
   paymentRecoveryVerifyingCodeText: "কোড যাচাই করা হচ্ছে…",
@@ -919,8 +859,6 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
     "খুব বেশি যাচাইয়ের চেষ্টা হয়েছে। কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।",
   orderReceiptPageTitleText: "অর্ডারের রসিদ",
   orderReceiptMissingTitleText: "রসিদটি খোলা যায়নি",
-  orderReceiptBrowserRecoveryMessageText:
-    "রসিদটি শুধু চেকআউট করা ব্রাউজারেই খোলা যাবে। পেমেন্ট চালিয়ে যেতে আপনার যোগাযোগের মাধ্যম যাচাই করুন।",
   orderReceiptBrowserOnlyMessageText:
     "রসিদটি শুধু চেকআউট করা ব্রাউজারেই খোলা যাবে। অর্ডার দেখতে সাইন ইন করুন অথবা চেকআউট করা ব্রাউজারে ফিরে যান।",
   orderReceiptUnavailableTitleText: "রসিদটি সাময়িকভাবে পাওয়া যাচ্ছে না",
@@ -932,7 +870,6 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   orderReceiptUnavailableMessageText:
     "রসিদটি এখন লোড করা যায়নি। আবার চেষ্টা করুন অথবা অ্যাকাউন্টের অর্ডার দেখুন।",
   orderReceiptReferenceText: "রেফারেন্স",
-  orderReceiptVerifyRecoveryText: "পেমেন্ট পুনরুদ্ধার যাচাই করুন",
   orderReceiptRetryText: "রসিদ আবার লোড করুন",
   orderReceiptOrderDetailsText: "অর্ডারের তথ্য",
   orderReceiptOrderNumberText: "অর্ডার নম্বর",
@@ -964,23 +901,12 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   orderReceiptConfirmationDelayedText:
     "পেমেন্ট নিশ্চিত হতে স্বাভাবিকের চেয়ে বেশি সময় লাগছে। আপনি নিরাপদে এই রসিদ থেকে বের হয়ে পরে আবার দেখতে পারেন।",
   orderReceiptStatusUpdatedText: "পেমেন্টের অবস্থা হালনাগাদ হয়েছে। রসিদ রিফ্রেশ হচ্ছে…",
-  orderReceiptRetryWithProviderText: "{provider} দিয়ে আবার পেমেন্ট করুন",
-  orderReceiptTryAgainWithProviderText: "{provider} দিয়ে আবার চেষ্টা করুন",
-  orderReceiptChooseAnotherMethodText: "অথবা অন্য পদ্ধতি বেছে নিন",
   orderReceiptRetryPaymentText: "আবার পেমেন্ট করুন",
-  orderReceiptOpeningPaymentText: "পেমেন্ট খোলা হচ্ছে…",
-  orderReceiptRetryUnavailableText: "এই অর্ডারের পেমেন্ট আবার চেষ্টা করা যাচ্ছে না।",
-  orderReceiptCardUnavailableText: "এই অর্ডারে কার্ড পেমেন্ট পাওয়া যাচ্ছে না।",
   orderReceiptLoadingCardText: "নিরাপদ কার্ড ফর্ম লোড হচ্ছে…",
   orderReceiptEnterCardText: "এই অর্ডারটি চালিয়ে যেতে কার্ডের তথ্য লিখুন।",
   orderReceiptCardLoadFailedText: "নিরাপদ কার্ড ফর্ম লোড করা যায়নি। অন্য পেমেন্ট পদ্ধতি চেষ্টা করুন।",
-  orderReceiptPaymentProcessingRetryText: "পেমেন্ট এখনো প্রক্রিয়াধীন। {seconds} সেকেন্ড পর আবার চেষ্টা করা হবে…",
-  orderReceiptStartPaymentFailedText: "পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন।",
-  orderReceiptGatewayRedirectFailedText: "পেমেন্ট সেবা নিরাপদ পেমেন্ট পেজ দেয়নি।",
   orderReceiptConfirmingCardText: "আপনার বর্তমান অর্ডারের কার্ড পেমেন্ট নিশ্চিত করা হচ্ছে…",
   orderReceiptCardPaymentFailedText: "কার্ড পেমেন্ট সম্পন্ন করা যায়নি। আপনার অর্ডারটি সংরক্ষিত আছে।",
-  orderReceiptExistingOrderCardHelpText:
-    "আপনার বর্তমান অর্ডারটিই হালনাগাদ হবে। নতুন কোনো অর্ডার তৈরি হবে না।",
   orderReceiptPaymentIssueTitleText: "পেমেন্ট সম্পন্ন হয়নি",
   orderReceiptPaymentFailedTitleText: "পেমেন্ট হয়নি",
   orderReceiptPaymentFailedMessageText:
@@ -1128,13 +1054,6 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   orderCodeSendNewText: "নতুন কোড পাঠান",
   orderCodeTryAgainInText: "{time} পরে আবার চেষ্টা করুন",
   orderCodeRefusedText: "কোডটি সঠিক নয় অথবা আর ব্যবহার করা যাবে না। আমাদের পাঠানো শেষ কোডটি দেখুন, অথবা নতুন কোড নিন।",
-  paymentRecoveryFinishTitleText: "আপনার অর্ডারের পেমেন্ট সম্পন্ন করুন",
-  paymentRecoveryCodeIntroText: "এই অর্ডারে সংরক্ষিত ফোন নম্বর বা ইমেইলে আমরা একটি কোড পাঠাব।",
-  paymentRecoveryCodeRequestedText: "অর্ডারটির পেমেন্ট এখনো অনলাইনে করা গেলে, এতে সংরক্ষিত ফোন নম্বর বা ইমেইলে একটি কোড পাঠানো হয়েছে।",
-  paymentRecoveryContinueToPaymentText: "পেমেন্টে এগিয়ে যান",
-  paymentRecoveryLinkIncompleteText: "পেমেন্ট লিংকটি অসম্পূর্ণ। দোকানকে লিংকটি আবার পাঠাতে বলুন।",
-  paymentRecoveryCodesUnavailableText: "এই মুহূর্তে কোড পাঠানো যাচ্ছে না।",
-  paymentRecoverySendCodeByText: "কোড পাঠানোর মাধ্যম",
   termsText: "অর্ডারটি নিশ্চিত করলে আপনি আমাদের {terms} ও {privacy}-তে সম্মত হচ্ছেন।",
   termsAcceptText: "আমি {terms} ও {privacy}-তে সম্মত।",
   termsRequiredText: "অর্ডার দেওয়ার আগে বক্সে টিক দিয়ে শর্তাবলিতে সম্মতি দিন।",
@@ -1296,7 +1215,6 @@ export const BANGLA_CHECKOUT_LANGUAGE_DATA: CheckoutLanguageData = {
   cashOnDeliveryUnavailableText: "এই অর্ডারে ক্যাশ অন ডেলিভারিতে পেমেন্ট করা যাচ্ছে না।",
   onlinePaymentText: "অনলাইনে পেমেন্ট করুন",
   onlinePaymentDescriptionText: "বিকাশ, নগদ, কার্ড ও আরও অনেক পদ্ধতি",
-  completeWithProviderText: "{provider}-এর মাধ্যমে পেমেন্ট সম্পন্ন করুন",
   cashOnDeliveryText: "ক্যাশ অন ডেলিভারি",
   payOnDeliveryText: "অর্ডার পাওয়ার সময় মূল্য পরিশোধ করুন",
   invoicePaymentText: "পরে ইনভয়েসে পরিশোধ করুন",

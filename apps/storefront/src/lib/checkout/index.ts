@@ -13,7 +13,7 @@ import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
 import { cashUnpayableNames, pageBuyerSignedIn, storeMethods, whatCanPayText } from "./what-can-pay";
 import { noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
-import { formatMoney, DEFAULT_CURRENCY } from "@/lib/currency";
+import { formatMoney } from "@/lib/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
 import { addOnRowsOver } from "@scalius/shared/add-on-totals";
@@ -1276,7 +1276,7 @@ async function payForSelection(pressInitVersion: number): Promise<void> {
       paymentType: paymentRequest.paymentType,
       depositAmount: paymentRequest.depositAmount,
       replaceExistingAttempt: stripeRetry ? false : undefined,
-      currencySymbol: (window as unknown as Record<string, string>).__CURRENCY_SYMBOL__ || DEFAULT_CURRENCY.symbol,
+      currency: authoritativeTaxQuote.currencyCode,
       onOrderCreated: (orderId, gateway) => {
         if (submitInitVersion !== initVersion) return;
         if (typeof submittedCheckoutData.cartItems === "string") rememberSubmittedCart(submittedCheckoutData.cartItems);

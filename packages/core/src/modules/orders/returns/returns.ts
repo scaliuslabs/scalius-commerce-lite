@@ -31,6 +31,7 @@ import {
 import { commandRefusal, commandSources } from "@scalius/shared/record-commands";
 import { RETURN_LIFECYCLE, returnActions, type ReturnActions, type ReturnCommand } from "@scalius/shared/record-lifecycles";
 import { applyClaimedInventoryEntryBatchWithImpact } from "../../inventory";
+import { requestSessionCancelStatement } from "../../payments";
 import { inJsonArray } from "../../../utils/in-json-array";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import type {
@@ -1240,6 +1241,7 @@ export async function receiveOrderReturn(
             version: sql`${orders.version} + 1`,
             updatedAt: sql`unixepoch()`,
           }).where(orderStillReturnable),
+          requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         ]
       : []),
   ];
