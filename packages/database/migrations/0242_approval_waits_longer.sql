@@ -50,4 +50,4 @@ CREATE INDEX `agent_browser_handoffs_grant_status_expiry_idx` ON `agent_browser_
 --> statement-breakpoint
 CREATE INDEX `agent_browser_handoffs_status_expiry_idx` ON `agent_browser_handoffs` (`status`,`expires_at`);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (241, '0241_approval_waits_longer', 'b6196dcd25209327199dbe4c90cc64f66a0c8bac64eb496020a94712a520de76');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_approval_waits_longer', 'b6196dcd25209327199dbe4c90cc64f66a0c8bac64eb496020a94712a520de76');

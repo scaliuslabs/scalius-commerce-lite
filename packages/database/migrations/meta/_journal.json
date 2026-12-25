@@ -1672,13 +1672,6 @@
       "idx": 238,
       "version": "6",
       "when": 1798149600001,
-      "tag": "0238_payment_attempt_app",
-      "breakpoints": true
-    },
-    {
-      "idx": 238,
-      "version": "6",
-      "when": 1798149600001,
       "tag": "0238_translation_search_names",
       "breakpoints": true
     },
@@ -1700,7 +1693,14 @@
       "idx": 241,
       "version": "6",
       "when": 1798149600002,
-      "tag": "0241_approval_waits_longer",
+      "tag": "0241_payment_attempt_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 242,
+      "version": "6",
+      "when": 1798149600002,
+      "tag": "0242_approval_waits_longer",
       "breakpoints": true
     }
   ]
