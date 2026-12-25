@@ -1,4 +1,5 @@
 import { AGENTS_CHANNEL_ID } from "@scalius/shared/sales-channels";
+import { addressCountry } from "@scalius/shared/place-fields";
 import type { Database } from "@scalius/database/client";
 import type { AppProviders } from "../../integrations/provider-port";
 import {
@@ -237,7 +238,7 @@ function projectContext(
     discountCode: parseStorefrontContextDiscountCodes(row.discountCodesJson)[0] ?? null,
     delivery: {
       // Null in the row is Bangladesh, as before markets.
-      countryCode: row.countryCode ?? DELIVERY_HIERARCHY_COUNTRY,
+      countryCode: addressCountry(row.countryCode),
       cityId: row.cityId,
       zoneId: row.zoneId,
       areaId: row.areaId,

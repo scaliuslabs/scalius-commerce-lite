@@ -46,7 +46,7 @@ import {
   safeTrackingUrl,
   type OrderTrackingText,
 } from "@/lib/order-tracking-markup";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, layoutCurrency } from "@/lib/currency";
 import { PRODUCT_IMAGE_FALLBACK } from "@/lib/product-media";
 
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
@@ -133,7 +133,7 @@ if (isPost) {
 
 // A typed order number reads in the page's digits too ("অর্ডার #১১১২").
 const orderNumberText = status ? pageOrderNumber(status.orderNumber, reference) : /^\d+$/.test(reference) ? pageDigits(`#${reference}`) : `#${reference}`;
-const money = (amount: number) => formatMoney(amount, { code: status?.currencyCode ?? "BDT" });
+const money = (amount: number) => formatMoney(amount, { code: status?.currencyCode ?? layoutCurrency(layoutData).code });
 const trackingText: OrderTrackingText = {
   done: copy.orderTrackingStepDoneText,
   trackingId: copy.orderTrackingIdText,

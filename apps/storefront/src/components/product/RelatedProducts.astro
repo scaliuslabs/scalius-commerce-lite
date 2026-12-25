@@ -10,20 +10,19 @@ import ProductGrid from "@/components/cards/ProductGrid.astro";
 import Container from "@/components/ui/Container.astro";
 import type { ProductRecommendations } from "@/lib/api";
 import { recommendationTitle } from "@/lib/recommendations";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 
 interface Props {
   recommendations: ProductRecommendations;
-  currencySymbol?: string;
-  currencyCode?: string;
+  currencySymbol: string;
+  currencyCode: string;
   /** A skin placed it: no band background, spacing or page container. */
   placed?: boolean;
 }
 
 const {
   recommendations,
-  currencySymbol = DEFAULT_CURRENCY.symbol,
-  currencyCode = DEFAULT_CURRENCY.code,
+  currencySymbol,
+  currencyCode,
   placed = false,
 } = Astro.props;
 const Frame = placed ? "div" : Container;

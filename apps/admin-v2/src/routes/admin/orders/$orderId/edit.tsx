@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { orderAddressDraft } from "~/components/admin/address/address-draft";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { formatOrderNumber } from "~/lib/order-number";
 import { OrderForm } from "~/components/admin/OrderForm";
@@ -62,7 +63,7 @@ function EditOrderPage() {
         ...saved,
         // An order placed without a phone: staff add one to amend it (a cash order needs it).
         customerPhone: saved.customerPhone ?? "",
-        shippingCountryCode: saved.shippingCountryCode ?? "BD",
+        shippingCountryCode: orderAddressDraft(saved).countryCode,
         shippingAddress: saved.shippingAddress ?? "",
         shippingAddressLine2: saved.shippingAddressLine2 ?? "",
         shippingDependentLocality: saved.shippingDependentLocality ?? "",

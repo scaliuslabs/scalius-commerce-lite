@@ -1,3 +1,4 @@
+import { addressCountry } from "@scalius/shared/place-fields";
 // src/modules/customers/customer-auth.service.ts
 // Customer sign-in: one-time codes, account resolution, sessions.
 // Used by the customer-auth route handler (apps/api/src/routes/customer-auth/).
@@ -1238,7 +1239,7 @@ async function prepareNewAccount(
             customerId: values.id,
             isDefault: true,
             isDefaultBilling: false,
-            countryCode: latestOrder.shippingCountryCode ?? "BD",
+            countryCode: addressCountry(latestOrder.shippingCountryCode),
             name: latestOrder.shippingName,
             company: latestOrder.shippingCompany,
             line1: orderLine,

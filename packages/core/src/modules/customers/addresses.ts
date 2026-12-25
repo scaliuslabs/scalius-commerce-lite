@@ -15,6 +15,7 @@
 //   but never an empty one: it still needs a name or first line, and a place
 //   when its country asks for one (`missingAddressIdentity`).
 import type { Database } from "@scalius/database/client";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { CUSTOMER_ADDRESS_ID_PREFIX, customerAddresses, customers, placeAddressFieldSql, places } from "@scalius/database/schema";
 import {
     deliveryHierarchyCanonicalFields,
@@ -324,7 +325,7 @@ export function missingAddressIdentity(
 
 /** `resolveAddressFromRows` reading the adapter's locations (one statement, Bangladesh only). */
 export async function resolveAddress(db: Database, input: AddressInput, options: ResolveAddressOptions = {}): Promise<ResolvedAddress> {
-    const country = normalizeMarketCountry(input.countryCode) ?? DELIVERY_HIERARCHY_COUNTRY;
+    const country = addressCountry(normalizeMarketCountry(input.countryCode));
     const ids = usesDeliveryHierarchy(country) ? addressLocationIds(input) : [];
     const rows = ids.length > 0 ? await selectAddressLocationRows(db, ids) : [];
     return resolveAddressFromRows(input, rows, options);

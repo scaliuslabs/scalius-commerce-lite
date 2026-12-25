@@ -13,6 +13,7 @@
  */
 
 import type { APIRoute, APIContext } from "astro";
+import { layoutCurrency } from "@/lib/currency";
 import { getFeedProducts, type FeedFilePagination } from "@/lib/api/products";
 import { GOOGLE_CHANNEL_ID, META_CHANNEL_ID, type CatalogChannelId } from "@scalius/shared/sales-channels";
 import type { Product } from "@/lib/api/types";
@@ -454,7 +455,7 @@ export function createCatalogFeedGet(format: CatalogFeedFormat): APIRoute {
         requestedLimit,
         typeof planCap === "number" && Number.isSafeInteger(planCap) && planCap > 0 ? planCap : DEFAULT_FILE_PRODUCTS,
       );
-      const currencyCode = layoutData.currency?.code ?? "BDT";
+      const currencyCode = layoutCurrency(layoutData).code;
       // Feed prices are what checkout charges: at the store's increment.
       const priceIncrementMinor = resolvePriceIncrementMinor(currencyCode, layoutData.currency?.priceIncrementMinor);
 

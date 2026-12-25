@@ -129,9 +129,8 @@ const shouldNoindexCategoryView =
   category?.noIndex === true || !isIndexableProductListView(currentFilters);
 
 // Include product name for richer analytics data
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
-const currencySymbol = layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol;
-const currencyCode = layoutData?.currency?.code ?? DEFAULT_CURRENCY.code;
+import { layoutCurrency } from "@/lib/currency";
+const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 
 // --- SEO: per SEO-03, SEO-04, OG-02 ---
 const storefrontUrl = getAbsoluteStorefrontSeoBaseUrl();

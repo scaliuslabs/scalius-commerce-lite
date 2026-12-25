@@ -88,7 +88,7 @@ async function readSales(
     granularity: "day" | "month",
 ): Promise<(firstDay: string) => PeriodSales> {
     const rows = await ctx.db.all<{ bucket: unknown; orders: unknown; total_sales: unknown }>(await salesOverTimeSql(ctx, range, granularity));
-    const places = getDecimalPlaces(ctx.currency.code ?? DEFAULT_CURRENCY.code);
+    const places = getDecimalPlaces(ctx.currency.code);
     const found = new Map(rows.map((row) => [num(row.bucket), { orders: num(row.orders), revenue: fromMinor(num(row.total_sales), places) }]));
     return (firstDay) => found.get(analyticsEpochDay(firstDay)) ?? NO_SALES;
 }

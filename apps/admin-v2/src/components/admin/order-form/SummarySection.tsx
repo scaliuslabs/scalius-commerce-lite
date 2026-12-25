@@ -1,4 +1,6 @@
 import React from "react";
+import { usesLocationPicker } from "~/components/admin/address/address-draft";
+import { addressCountry } from "@scalius/shared/place-fields";
 import { useQuery } from "@tanstack/react-query";
 import { useWatch } from "react-hook-form";
 import { getApiV1AdminSettingsShippingMethods } from "@scalius/api-client/sdk";
@@ -62,7 +64,7 @@ function deliveryRatesForAddress(data: DeliveryZones | undefined, address: Deliv
     }));
   const pickup = data.pickup.rates;
   const active = (rate: (typeof pickup)[number]) => rate.isActive;
-  const country = address.countryCode?.trim().toUpperCase() || "BD";
+  const country = addressCountry(address.countryCode);
   if (country === "BD" && !address.city) return [...data.zones.flatMap(named), ...pickup].filter(active);
   const zoneId = resolveDestinationZoneId(
     { countryCode: country, city: address.city, zone: address.zone, area: address.area, adminArea: address.adminArea, postalCode: address.postalCode },
@@ -105,7 +107,7 @@ export function SummarySection() {
   const zones = useDeliveryZones();
   const rates = deliveryRatesForAddress(zones, { countryCode, city, zone, area, adminArea, postalCode });
   // Bangladesh is a destination once its city is chosen; another country by itself.
-  const abroad = (countryCode?.trim().toUpperCase() || "BD") !== "BD";
+  const abroad = !usesLocationPicker(countryCode);
   const hasDestination = abroad || Boolean(city);
   const pickedRate = rates.find((rate) => rate.id === shippingMethodId);
   // Editing: the method the order was placed with stays named, even when this address no longer offers it.
