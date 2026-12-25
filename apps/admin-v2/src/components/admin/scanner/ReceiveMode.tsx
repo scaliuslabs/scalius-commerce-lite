@@ -18,8 +18,6 @@ import { useCommand } from "~/lib/use-command";
 import type { PurchaseOrder, Transfer } from "~/lib/api-query-options/purchasing";
 import { apiData } from "@/lib/api";
 import { AdminApiResponseError } from "@/lib/admin-api-error";
-import { Label } from "~/components/ui/label";
-import { Switch } from "~/components/ui/switch";
 import { cn } from "@scalius/shared/utils";
 import { translate, useMessages } from "~/i18n";
 import { scannerMessages } from "~/i18n/scanner";
@@ -162,12 +160,11 @@ const fetchReceiveDocument = async (kind: ReceiveKind, id: string): Promise<Rece
 async function postReceive(
   receiving: Pick<ReceiveDocument, "kind" | "id" | "revision">,
   lines: Array<{ lineId: string; quantity: number }>,
-  updateCost: boolean,
   operationKey: string,
 ): Promise<ReceiveDocument> {
   const request = { path: { id: receiving.id }, headers: { "idempotency-key": operationKey } };
   const send = async () => receiving.kind === "purchaseOrder"
-    ? purchaseOrderToReceive((await apiData(postApiV1AdminResourcesPurchaseOrdersByIdReceive({ ...request, body: { lines, updateCost, expectedRevision: receiving.revision } }))).purchaseOrder)
+    ? purchaseOrderToReceive((await apiData(postApiV1AdminResourcesPurchaseOrdersByIdReceive({ ...request, body: { lines, expectedRevision: receiving.revision } }))).purchaseOrder)
     : transferToReceive((await apiData(postApiV1AdminResourcesInventoryTransfersByIdReceive({ ...request, body: { lines, expectedRevision: receiving.revision } }))).transfer);
   try {
     return await send();
@@ -194,7 +191,6 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
   const tallyRef = useRef<ReceiveTally>({});
   const receivingRef = useRef<ReceiveDocument | null>(null);
   receivingRef.current = receiving;
-  const [updateCost, setUpdateCost] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -204,8 +200,8 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
   // receipt under a used key in a way the dashboard can read.
   const receive = useCommand({
     createKey: () => `invop_${crypto.randomUUID()}`,
-    mutationFn: (intent: { kind: ReceiveDocument["kind"]; id: string; revision: number; lines: Array<{ lineId: string; quantity: number }>; updateCost: boolean }, operationKey: string) =>
-      postReceive(intent, intent.lines, intent.updateCost, operationKey),
+    mutationFn: (intent: { kind: ReceiveDocument["kind"]; id: string; revision: number; lines: Array<{ lineId: string; quantity: number }> }, operationKey: string) =>
+      postReceive(intent, intent.lines, operationKey),
   });
 
   const setTally = useCallback((next: ReceiveTally) => {
@@ -230,7 +226,6 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
       const loaded = await fetchReceiveDocument(choice.kind, choice.id);
       setReceiving(loaded);
       setTally({});
-      setUpdateCost(false);
       setProblem(null);
       setOpening(null);
     } catch {
@@ -294,9 +289,8 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
     submittingRef.current = true;
     setSubmitting(true);
     setProblem(null);
-    const withCost = current.kind === "purchaseOrder" && updateCost;
     try {
-      const latest = await receive.mutateAsync({ kind: current.kind, id: current.id, revision: current.revision, lines, updateCost: withCost });
+      const latest = await receive.mutateAsync({ kind: current.kind, id: current.id, revision: current.revision, lines });
       const units = lines.reduce((total, line) => total + line.quantity, 0);
       setTally({});
       onReceived({ number: current.number, title: current.title, units });
@@ -341,7 +335,7 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
       submittingRef.current = false;
       setSubmitting(false);
     }
-  }, [feedback, onReceived, receive, setTally, updateCost]);
+  }, [feedback, onReceived, receive, setTally]);
 
   return {
     choices,
@@ -354,8 +348,6 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
     tally,
     scan,
     setLineCount,
-    updateCost,
-    setUpdateCost,
     submitting,
     submit,
     problem,
@@ -482,20 +474,6 @@ export function ReceiveMode({ session, showDestination }: {
         <CommandKeyNotice notice={session.keyNotice} target="document" />
         {session.problem ? (
           <div role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-body text-destructive">{session.problem}</div>
-        ) : null}
-        {receiving.kind === "purchaseOrder" ? (
-          <div className="flex items-center justify-between gap-3 rounded-lg bg-muted px-4 py-2">
-            <div className="min-w-0">
-              <Label htmlFor="scanner-update-cost">{t("updateCost")}</Label>
-              <p className="text-body text-muted-foreground">{t("updateCostHelp")}</p>
-            </div>
-            <Switch
-              id="scanner-update-cost"
-              checked={session.updateCost}
-              disabled={session.submitting}
-              onCheckedChange={session.setUpdateCost}
-            />
-          </div>
         ) : null}
         <button
           type="button"
