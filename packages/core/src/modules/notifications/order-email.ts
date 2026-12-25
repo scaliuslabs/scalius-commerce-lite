@@ -8,7 +8,7 @@ import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gif
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
-import { orderDeliveryMode, orderSummaryRows, type OrderDeliveryMode } from "@scalius/shared/order-summary-rows";
+import { orderDeliveryMode, orderSummaryRows, refundedOfTotalMinor, type OrderDeliveryMode } from "@scalius/shared/order-summary-rows";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { readerFormat, type ReaderFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 import { presentLineEntry, type LineEntryWords } from "@scalius/shared/line-entry-words";
@@ -168,6 +168,7 @@ function orderFactStatements(db: Database, orderId: string) {
     taxAmountMinor: orders.taxAmountMinor,
     totalAmountMinor: orders.totalAmountMinor,
     returnedMinor: returnedNotChargedMinorSql(),
+    refundedMinor: refundedMinorSql(),
     taxLabel: orders.taxLabel,
     pricesIncludeTax: orders.pricesIncludeTax,
     pickupAddress: orders.pickupAddress,
@@ -459,6 +460,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       discounts,
       giftCards,
       returnedMinor: order.returnedMinor,
+      refundedMinor: refundedOfTotalMinor(order),
     }, orderSummaryRowWords(lang), money) : null;
     // A closed order owes nothing, whatever its balance column says.
     const owes = !["refunded", "partially_refunded", "nothing_due", "paid"].includes(payment.state);
@@ -519,8 +521,9 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
             : null,
           total: money(order.totalAmountMinor),
           returned: rows.returned,
+          refunded: rows.refunded,
           giftCards: rows.giftCards,
-          due: (giftCards.length > 0 || rows.returned) && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
+          due: (giftCards.length > 0 || rows.returned || rows.refunded) && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
         } : null,
         payment,
         recipient: { mode, lines: recipientLines(order, mode, lang, format) },

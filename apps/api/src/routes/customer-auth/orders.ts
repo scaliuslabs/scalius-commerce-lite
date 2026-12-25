@@ -187,6 +187,7 @@ const customerOrderDetailSchema = z.object({
     paidAmount: z.number(),
     balanceDue: z.number(),
     returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
+    refundedAmount: z.number().openapi({ description: "Of the total, what refunds gave back: `paidAmount`, `balanceDue`, `returnedNotCharged` and this make the total." }),
     shippingCharge: z.number(),
     discountAmount: z.number().nullable(),
     currencyCode: z.string().nullable(),

@@ -24,6 +24,7 @@ import {
   presentOrderTracking,
   requestLabel,
   requestReason,
+  refundUpdateText,
 } from "@/lib/account-format";
 import { accountCopy } from "@/lib/account-copy";
 import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
@@ -463,7 +464,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
     const money = (value: number) => accountMoney(value, order.currencyCode);
     const tax = order.taxAmountMinor ?? 0;
     const paymentLine = orderPaymentLine(paymentFacts(detail), copy);
-    const { delivery, discounts, giftCards, returned } = placedOrderRows(paymentFacts(detail), {
+    const { delivery, discounts, giftCards, returned, refunded } = placedOrderRows(paymentFacts(detail), {
       shippingMinor: order.shippingAmountMinor ?? 0,
       discountMinor: order.discountAmountMinor ?? 0,
       discounts: detail.discounts,
@@ -485,6 +486,7 @@ function renderItemsAndSummary(detail: AccountOrderDetail): void {
       tax > 0 ? row(order.pricesIncludeTax ? words.taxIncluded(order.taxLabel || words.tax) : order.taxLabel || words.tax, cell(minor(tax)), "tax") : "",
       row(words.total, cell(minor(order.totalAmountMinor ?? 0)), "total"),
       returned ? row(returned.label, cell(returned.value, "text-foreground"), "returned") : "",
+      refunded ? row(refunded.label, cell(refunded.value, "text-foreground"), "refunded") : "",
       // Gift cards are payment: one row per card after the total, then what is left.
       ...giftCards.map((card) => row(card.label, cell(card.value, "text-foreground"), "paid")),
       giftCards.length > 0 && paymentLine.balanceDue > 0
@@ -563,11 +565,6 @@ function renderPayment(detail: AccountOrderDetail): void {
   const words = accountCopy().order;
   const paidByGiftCards = readReceiptGiftCardTenders(paymentFacts(detail)).length > 0;
   const money = (value: number) => accountMoney(value, order.currencyCode);
-  const refunds = detail.refundAttempts.map((refund) => `
-    <div class="border-t border-border pt-2">
-      <p class="flex justify-between gap-4 text-foreground"><span>${escapeHtml(refund.label)}</span><span class="tabular-nums">${escapeHtml(money(refund.amount))}</span></p>
-      <p class="text-muted-foreground">${escapeHtml(refund.message)}</p>
-    </div>`).join("");
   const payment = byId("orderPayment");
   if (payment) {
     payment.innerHTML = [
@@ -584,7 +581,6 @@ function renderPayment(detail: AccountOrderDetail): void {
       line.balanceDue > 0 && order.paidAmount > 0 && !paidByGiftCards ? `<p class="text-muted-foreground">${escapeHtml(words.paid(money(order.paidAmount)))}</p>` : "",
       detail.cod?.collectedAmount ? `<p class="text-muted-foreground">${escapeHtml(words.collected(money(detail.cod.collectedAmount)))}</p>` : "",
       detail.paymentPlan ? `<p class="text-muted-foreground">${escapeHtml(words.advance(money(detail.paymentPlan.depositAmount)))}</p>` : "",
-      refunds,
     ].join("");
   }
   // Paid on its own page (/pay): the link shows when the store would take a payment now.
@@ -598,7 +594,7 @@ function renderPayment(detail: AccountOrderDetail): void {
     const active = detail.activeRefundOperation;
     refundNotice.classList.toggle("hidden", !active);
     refundNotice.innerHTML = active
-      ? `<p class="font-medium">${escapeHtml(active.label)}</p><p class="mt-1">${escapeHtml(active.message)} ${escapeHtml(words.refundOnWay(money(active.amount)))}</p>`
+      ? `<p class="font-medium">${escapeHtml(refundUpdateText(active.status, active.amount, active.currency))}</p>`
       : "";
   }
 }

@@ -35,6 +35,7 @@ interface PayOrder {
   paid: number;
   balanceDue: number;
   returnedNotCharged?: number;
+  refunded?: number;
   items: Array<{ productName: string | null; variantLabel: string | null; quantity: number; productImage: string | null }>;
 }
 

@@ -730,7 +730,7 @@ app.openapi(getPaymentsRoute, (async (c: AdminRouteContext<typeof getPaymentsRou
             metadata: orderPayments.metadata,
         }).from(orderPayments).where(eq(orderPayments.orderId, orderId)).all(),
         db.select().from(paymentPlans).where(eq(paymentPlans.orderId, orderId)).get(),
-        listOrderRefundAttempts(db, orderId, { audience: "admin" }),
+        listOrderRefundAttempts(db, orderId),
         listPaymentWebhookIssuesForOrder(db, orderId),
         listOrderPaymentSessionAttempts(db, orderId),
         // Refunds draw only on what the disputes left (dashboard.orders.disputes lists them).

@@ -197,7 +197,7 @@ async function getOrderDetailsOnce(
             .where(eq(deliveryShipments.orderId, id))
             .orderBy(desc(deliveryShipments.createdAt))
             .limit(1),
-        listOrderRefundAttempts(db, id, { audience: "admin" }),
+        listOrderRefundAttempts(db, id),
         listOrderSupportRequests(db, id),
         listOrderDiscountLines(db, id),
         listOrderPaymentSessionAttempts(db, id),

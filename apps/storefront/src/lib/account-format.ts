@@ -8,6 +8,7 @@ import { getOrderPaymentPresentation } from "@/lib/order-success-state";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { accountCopy } from "./account-copy";
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "./api/customer-auth";
+import { parcelContentsText } from "./order-tracking-markup";
 import { relabelOrderProgress, relabelOrderTimeline, type OrderFulfilmentView } from "./order-line-groups";
 
 export function accountMoney(amount: number, currencyCode?: string | null): string {
@@ -138,11 +139,11 @@ export function accountShipmentStatusText(status: string): string {
 }
 
 interface TrackingStep { key: string; label: string }
-interface TrackingEvent { type: string; requestType?: string; status: string; label: string; details?: string | null }
+type TrackingEvent = Pick<CustomerOrderTimelineEvent, "requestType" | "status" | "label" | "details" | "amount" | "currency" | "items"> & { type: string };
 
 /**
  * The API's progress and dated updates, worded by their keys in the page's
- * language. A refund line keeps the API's words.
+ * language; a refund says how much, and for what.
  */
 export function wordOrderTracking<P extends { steps: TrackingStep[]; outcome: TrackingStep | null }, E extends TrackingEvent>(
   progress: P | null | undefined,
@@ -169,9 +170,18 @@ export function wordOrderTracking<P extends { steps: TrackingStep[]; outcome: Tr
       if (event.type === "request" && event.requestType) {
         return { ...event, label: requestLabel(event.requestType, event.status), details: requestReason(event.details) };
       }
+      if (event.type === "refund" && event.amount !== undefined && event.currency) {
+        return { ...event, label: refundUpdateText(event.status, event.amount, event.currency), details: parcelContentsText(event.items) };
+      }
       return event;
     }),
   };
+}
+
+/** "৳390 refunded", by the refund's state. */
+export function refundUpdateText(status: string, amount: number, currency: string): string {
+  const words = accountCopy().tracking.refunds;
+  return (words[status as keyof typeof words] ?? words.processing)(accountMoney(amount, currency));
 }
 
 /** "Cancellation request submitted", in the page's language. */
