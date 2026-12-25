@@ -35,6 +35,7 @@ import {
   type TranslationEditorType,
 } from "~/lib/api-query-options/translations";
 import { languageName } from "~/lib/language-name";
+import { handleSpellingFor, loadHandleSpelling } from "~/lib/handle-spelling";
 import {
   STATUS_BADGE,
   draftKey,
@@ -82,6 +83,12 @@ function EditorSkeleton() {
     </div>
   ));
   return <Card className="space-y-4 p-4">{rows}</Card>;
+}
+
+/** The web address of what was typed ("größe decke" is "grosse-decke"), as every handle field makes it; null for none. */
+async function handleOf(typed: string): Promise<string | null> {
+  const text = typed.trim();
+  return text ? (handleSpellingFor(text) ?? await loadHandleSpelling()).toHandle(text) || text : null;
 }
 
 function authorSnapshot(view: ResourceTranslationsView) {
@@ -148,7 +155,7 @@ function EditorForm({ type, id, locale, marketId, canEdit, view }: TranslationEd
       machineEpoch.current += 1;
       const sent = latest.current.draft;
       const observed = latest.current.observed;
-      const result = await save.mutateAsync(saveBody(observed, sent.fields, { locale, marketId, slug: sent.slug.trim() || null }));
+      const result = await save.mutateAsync(saveBody(observed, sent.fields, { locale, marketId, slug: await handleOf(sent.slug) }));
       const saved = translationDraftOf(result);
       // What was typed while the save was on its way stays unsaved.
       setState((current) => ({ base: saved, draft: rebaseTranslationDraft(sent, current.draft, saved),

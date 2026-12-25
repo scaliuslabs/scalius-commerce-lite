@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { currencySettingsQueryOptions } from "~/lib/api-query-options/currency";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
+import { moneyPrefix } from "@scalius/shared/money-format";
 import { discountedPriceMinor, fromMinor, percentToBps, toMinor } from "@scalius/shared/money";
 import { formatNumber, useLocale } from "~/i18n";
 
@@ -29,7 +30,7 @@ export function useCurrency() {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
       });
-      return `${amount < 0 ? "-" : ""}${symbol}${formatted}`;
+      return `${amount < 0 ? "-" : ""}${moneyPrefix(symbol)}${formatted}`;
     },
     // `locale` changes the output of formatNumber.
     // eslint-disable-next-line react-hooks/exhaustive-deps

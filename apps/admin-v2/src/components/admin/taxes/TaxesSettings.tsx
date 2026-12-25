@@ -188,13 +188,16 @@ export function TaxCollectionCard() {
   const appService = services.providers.find((provider) => provider.id === values.providerId) ?? null;
   // Everything below the switch is about collecting tax: it waits, unchanged in place, until the switch is on.
   const settled = canEdit && values.enabled;
+  // Turning it on now would be refused until each country has its rate, which is added on another page:
+  // the switch waits for them, so nobody is left holding a change that can't be saved.
+  const ratesFirst = !values.enabled && config !== undefined && taxSettingsIssue({ ...values, enabled: true }, config)?.key === "groupNeedsRate";
   return (
     <SettingsCard id="taxCollection" title={t("collectionTitle")}>
       <CheckRow
         label={t("collect")}
-        help={t("collectHelp")}
+        help={t(ratesFirst ? "ratesFirst" : "collectHelp")}
         checked={values.enabled}
-        disabled={!canEdit}
+        disabled={!canEdit || ratesFirst}
         onCheckedChange={(on) => setValue("enabled", on)}
       />
       {services.hasApps || values.providerId !== SYSTEM_TAX_PROVIDER_ID ? (
@@ -417,7 +420,8 @@ function AddCountryForm({ taken }: { taken: ReadonlySet<string> }) {
     mutationFn: () => apiData(postApiV1AdminTaxesRegions({ body: { countryCode: country } })),
     onSuccess: async ({ region }) => {
       await refresh();
-      await navigate({ to: "/admin/settings/taxes", search: { region: region.id } });
+      // Never awaited: with changes on the page the guard asks first, and "Stay" would leave this dialog saving for good.
+      void navigate({ to: "/admin/settings/taxes", search: { region: region.id } });
     },
   });
   useSaveBar({

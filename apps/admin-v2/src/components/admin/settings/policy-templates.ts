@@ -8,7 +8,7 @@
  * and charges, fill the text so it matches what checkout does.
  */
 import { numberLocale } from "@scalius/shared/locale-format";
-import { formatAmount } from "@scalius/shared/money-format";
+import { formatAmount, moneyPrefix } from "@scalius/shared/money-format";
 import type { DeliveryZones } from "~/lib/api-query-options/settings-screens";
 import { getStoreRegion } from "~/lib/store-time-zone";
 import { POLICY_WORDS_BN } from "./policy-templates-bn";
@@ -111,7 +111,7 @@ function storeName(store: PolicyStore, words: PolicyWords): string {
 
 /** ৳60, ৳1,500.50: the store country's grouping (lakhs in Bangladesh), whole amounts without decimals. */
 function money(amount: number, symbol: string, locale: string): string {
-  return `${symbol}${formatAmount(amount, numberLocale(locale, getStoreRegion()), 2, true)}`;
+  return `${moneyPrefix(symbol)}${formatAmount(amount, numberLocale(locale, getStoreRegion()), 2, true)}`;
 }
 
 function listPlaces(names: readonly string[], words: PolicyWords): string {

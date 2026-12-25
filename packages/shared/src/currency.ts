@@ -11,7 +11,7 @@ import {
   SUPPORTED_CURRENCY_CODES,
   type SupportedCurrencyCode,
 } from "./currency-policy";
-import { currencySymbol, formatAmount, moneyLocale } from "./money-format";
+import { currencySymbol, formatAmount, moneyLocale, moneyPrefix } from "./money-format";
 import { baseLanguage } from "./locale-format";
 import { DEFAULT_STORE_CURRENCY, DEFAULT_STORE_CURRENCY_SYMBOL } from "./store-defaults";
 
@@ -116,12 +116,12 @@ export function formatPrice(
   const precision = opts?.precision ?? getDecimalPlaces(code);
   const value = Currency(price, { precision }).value;
   const locale = opts?.language && baseLanguage(opts.language) !== "en" ? moneyLocale(code, opts.language) : "en";
-  return `${value < 0 ? "-" : ""}${symbol}${formatAmount(Math.abs(value), locale, precision)}`;
+  return `${value < 0 ? "-" : ""}${moneyPrefix(symbol)}${formatAmount(Math.abs(value), locale, precision)}`;
 }
 
 /**
  * The one buyer-facing money format: the currency symbol right before the
- * amount (never a space, so it never wraps), lakh/crore grouping for BDT
+ * amount (a space only after letters, `moneyPrefix`), lakh/crore grouping for BDT
  * (৳2,30,690), no decimals for whole amounts and the currency's full
  * precision otherwise (৳1,822.50). Negative amounts read "-৳150".
  */
@@ -133,7 +133,7 @@ export function formatMoney(
   const code = (opts?.code ?? getCurrencyCode()).toUpperCase();
   const value = Currency(amount, { precision: getDecimalPlaces(code) });
   const grouped = formatAmount(Math.abs(value.value), moneyLocale(code, opts?.language), getDecimalPlaces(code), true);
-  return `${value.value < 0 ? "-" : ""}${opts?.symbol ?? currencySymbolFor(code)}${grouped}`;
+  return `${value.value < 0 ? "-" : ""}${moneyPrefix(opts?.symbol ?? currencySymbolFor(code))}${grouped}`;
 }
 
 /** The page's symbol for its own currency, else the narrow symbol Intl knows. */
@@ -142,6 +142,5 @@ function currencySymbolFor(code: string): string {
     return window.__CURRENCY_SYMBOL__;
   }
   if (code === DEFAULT_CURRENCY.code) return DEFAULT_CURRENCY.symbol;
-  const symbol = currencySymbol(code);
-  return symbol !== code ? symbol : `${code} `;
+  return currencySymbol(code);
 }

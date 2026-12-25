@@ -37,6 +37,7 @@ import {
 import type { LayoutData } from "./storefront";
 import type { PendingReadBatch } from "./transport";
 import { currentPageDependencies, type PageDependencies } from "../page-dependencies";
+import { layoutPageLanguage } from "../page-language";
 import { presenceOfRenderRequest } from "../render-presence";
 
 /** Bindings and secrets the middleware hands to the request runtime. */
@@ -80,8 +81,9 @@ export interface StorefrontRuntime {
    */
   STORE_REGION?: string;
   /**
-   * The language the store's own words are in on this page (`bn`, `en`),
-   * from the layout payload: numbers and prices are written in its digits.
+   * The page's language (`<html lang>`: `bn`, `de`), from the layout payload:
+   * amounts, counts and dates are written in it, as the page's scripts write
+   * them. The store's own words follow it where it has them (`storefrontLanguage`).
    */
   STORE_LANGUAGE?: string;
   /**
@@ -321,24 +323,25 @@ export function applyPlatformOrigins(
   const country = presenceCountry(presence)
     ?? layout?.markets?.markets.find((market) => market.isBackup)?.countries[0];
   store.STORE_REGION = country && /^[A-Z]{2}$/.test(country) ? country : undefined;
-  const language = layout?.storefrontCopy?.languageCode;
-  store.STORE_LANGUAGE = typeof language === "string" && language ? baseLanguage(language) : undefined;
+  store.STORE_LANGUAGE = layout?.storefrontCopy?.languageCode || layout?.markets
+    ? baseLanguage(layoutPageLanguage(layout, presence ?? null))
+    : undefined;
 }
 
 /**
  * A same-origin endpoint that renders markup for a page's script (a
  * conversation's new rows) writes it in that page's language, which the
- * script sends (`lang`), instead of reading the layout again. Only the
- * storefront's own languages; a layout read already seeded wins.
+ * script sends (`lang`), instead of reading the layout again. A layout read
+ * already seeded wins.
  */
 export function seedRuntimeStoreLanguage(code: unknown): void {
   const store = getRuntime();
   if (!store || store.STORE_LANGUAGE || typeof code !== "string") return;
   const language = baseLanguage(code);
-  if (language === "bn" || language === "en") store.STORE_LANGUAGE = language;
+  if (/^[a-z]{2}$/.test(language)) store.STORE_LANGUAGE = language;
 }
 
-/** The language of this page's store words, seeded from this request's layout payload, if any. */
+/** This page's language, seeded from this request's layout payload, if any. */
 export function getRuntimeStoreLanguage(): string | undefined {
   return getRuntime()?.STORE_LANGUAGE;
 }

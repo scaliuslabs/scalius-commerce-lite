@@ -331,7 +331,7 @@ function DeletePriceList({ list, open, onOpenChange }: { list: PriceList; open: 
           onSuccess: async () => {
             toast.success(t("deleted"));
             onOpenChange(false);
-            await navigate({ to: "/admin/price-lists", replace: true });
+            await navigate({ to: "/admin/price-lists", replace: true, ignoreBlocker: true });
           },
           onError: (error) => void toast.error(getServerFnError(error, t("deleteFailed"))),
         })}

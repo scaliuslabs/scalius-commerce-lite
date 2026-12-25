@@ -1,6 +1,6 @@
 import { dateLocale } from "@scalius/shared/locale-format";
 import { getRuntime } from "@/lib/api/runtime";
-import { layoutPageLanguage } from "@/lib/market-selector";
+import { layoutPageLanguage } from "@/lib/page-language";
 import { storeRegion } from "@/lib/store-time-zone";
 
 /** Match Layout's language and country without another API read. */

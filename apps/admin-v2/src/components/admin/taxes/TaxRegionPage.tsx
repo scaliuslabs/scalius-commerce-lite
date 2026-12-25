@@ -567,7 +567,7 @@ export function TaxRegionPage({ regionId }: { regionId: string }) {
             region={region}
             label={country}
             onRemoved={async () => {
-              await navigate({ to: "/admin/settings/taxes", search: {} });
+              await navigate({ to: "/admin/settings/taxes", search: {}, ignoreBlocker: true });
               await refresh();
             }}
           />

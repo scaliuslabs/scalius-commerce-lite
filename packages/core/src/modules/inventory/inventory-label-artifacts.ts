@@ -2,7 +2,7 @@ import { ValidationError } from "@scalius/core/errors";
 import { getBarcodeValidationError } from "@scalius/shared/barcode-identity";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { PRINT_ON_LOAD_SCRIPT } from "@scalius/shared/http-security";
-import { formatAmount, moneyLocale } from "@scalius/shared/money-format";
+import { formatAmount, moneyLocale, moneyPrefix } from "@scalius/shared/money-format";
 import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
 
 export const INVENTORY_LABEL_ARTIFACT_MAX_COPIES = 1_000;
@@ -191,7 +191,7 @@ function buildCopies(variants: readonly InventoryLabelArtifactVariant[], job: In
  */
 function formatPrice(value: number, currency: InventoryLabelCurrency, locale: InventoryLabelArtifactJob["locale"]): string {
   const amount = formatAmount(Math.abs(value), moneyLocale(currency.code, locale), getDecimalPlaces(currency.code));
-  return `${value < 0 ? "-" : ""}${currency.symbol}${amount}`;
+  return `${value < 0 ? "-" : ""}${moneyPrefix(currency.symbol)}${amount}`;
 }
 
 function renderCsv(copies: readonly LabelCopy[], job: InventoryLabelArtifactJob, currency: InventoryLabelCurrency): string {

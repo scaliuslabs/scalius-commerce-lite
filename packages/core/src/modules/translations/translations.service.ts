@@ -388,13 +388,18 @@ const LOCALIZED_SLUG_UNIQUE = [
   "localized_slugs.resource_type, localized_slugs.resource_id, localized_slugs.locale",
 ];
 
+/** A refused web address, named by its field so an editor marks it there. */
+function slugIssue(message: string): ValidationError {
+  return new ValidationError(message, { field: "slug" });
+}
+
 function translationWriteError(error: unknown): unknown {
   if (error instanceof AppError) return error;
   if (isBatchGuardError(error, "TRANSLATION_SOURCE_CONFLICT")) return new ConflictError("The source text changed while you were translating. Reload it and review your translation.");
   if (isBatchGuardError(error, "TRANSLATION_REVISION_CONFLICT")) return new ConflictError("This translation changed while you were editing. Reload it and try again.");
-  if (isBatchGuardError(error, "LOCALIZED_SLUG_TAKEN")) return new ConflictError("Another page of this kind uses this web address. Choose another.");
+  if (isBatchGuardError(error, "LOCALIZED_SLUG_TAKEN")) return slugIssue("Another page of this kind uses this web address. Choose another.");
   if (isDatabaseError(error, "unique", LOCALIZED_SLUG_UNIQUE)) {
-    return new ConflictError("Another page of this kind uses this web address in this language. Choose another.");
+    return slugIssue("Another page of this kind uses this web address in this language. Choose another.");
   }
   if (isDatabaseError(error, "foreign_key")) return new NotFoundError("The language or market no longer exists. Reload and try again.");
   return error;
@@ -485,7 +490,7 @@ export async function saveTranslations(
     if (entry.slug !== undefined && entry.slug !== null && entry.slug !== "") {
       if (!isSluggedResourceType(entry.type)) throw new ValidationError("This kind of page has no web address to translate.");
       if (context.marketId) throw new ValidationError("A web address is translated for every market of a language, not one market.");
-      if (!isLocalizedSlug(entry.slug)) throw new ValidationError("A web address uses lowercase letters, digits and single dashes, at most 100 characters.");
+      if (!isLocalizedSlug(entry.slug)) throw slugIssue("A web address uses lowercase letters, digits and single dashes, at most 100 characters.");
     }
     byType.set(entry.type, [...(byType.get(entry.type) ?? []), entry.id]);
   }
