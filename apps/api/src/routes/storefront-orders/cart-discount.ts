@@ -59,7 +59,6 @@ export async function priceCartDiscount(
     apps: CheckoutApps;
     codes: readonly string[];
     customerId: string | null;
-    customerPhone?: string | null;
     /** The delivery the check priced; null before one is chosen. */
     delivery: Pick<StorefrontDeliveryPreflightResult, "shippingMinor" | "shippingShares" | "fulfilment" | "address" | "cityName" | "zoneName"> | null;
     /** Nothing in the cart ships: delivery is known to cost nothing. */
@@ -82,7 +81,6 @@ export async function priceCartDiscount(
     codes: input.codes,
     customerId: input.customerId,
     segmentCustomerId: input.customerId,
-    customerPhone: input.customerPhone,
     shippingMinor,
     ...(delivery?.shippingShares ? { shippingShares: delivery.shippingShares } : {}),
     // Before a delivery option, delivery discounts wait (`needs_delivery`) instead of failing.

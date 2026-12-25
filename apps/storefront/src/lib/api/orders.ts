@@ -209,7 +209,6 @@ export type CartValidationOptions = {
   /** The buyer's applied codes: sent (even empty), the check answers the cart's discounts. */
   discountCodes?: string[];
   /** The buyer's phone, for codes limited per customer. */
-  customerPhone?: string;
 };
 
 type CreateOrderOptions = {

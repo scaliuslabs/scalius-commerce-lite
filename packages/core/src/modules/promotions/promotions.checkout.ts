@@ -3,7 +3,6 @@ import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import type { Database } from "@scalius/database/client";
 import {
     collections,
-    customers,
     productVariants,
     products,
     promotionCodes,
@@ -100,7 +99,8 @@ export interface StorefrontDiscountOffer {
 
 export type DiscountCodeRejectionReason =
     | "not_found"
-    | "needs_phone"
+    /** The signed-in customer, or the order's own at placing, used it as often as it allows. */
+    | "already_used"
     | "minimum_subtotal"
     | "minimum_quantity"
     | "get_items"
@@ -124,7 +124,6 @@ export interface RejectedDiscountCode {
     /** The applied discount this code cannot be combined with. */
     conflictsWith?: string;
     offer?: StorefrontDiscountOffer;
-    requiresCustomerPhone?: boolean;
     /** The code applies, but the order's quantity-bundle saving is bigger, so the bundle is used. */
     bundleSavesMore?: true;
 }
@@ -144,6 +143,12 @@ export interface AppliedDiscountLine {
     shippingAmountMinor: number;
     /** A code only: the automatic discount it replaced because it saves more and they can't be combined. */
     replaces?: string;
+    /**
+     * A guest's code only: how often one customer may use it. Placing the
+     * order decides; a quote that did would tell anyone which phone numbers
+     * have ordered.
+     */
+    perCustomerLimit?: number;
 }
 
 export interface StorefrontDiscountQuote {
@@ -164,9 +169,12 @@ export interface StorefrontDiscountInput {
     cart: StorefrontDiscountCart;
     /** False before the buyer has a delivery option: delivery discounts wait instead of failing. */
     shippingKnown?: boolean;
-    /** Buyer identity for per-customer limits: a known id, else the checkout phone. */
+    /**
+     * The customer per-customer limits are judged for: the signed-in account,
+     * or the order's own customer at placing. Absent for a guest's quote,
+     * which judges none and says the limit instead (`perCustomerLimit`).
+     */
     customerId?: string | null;
-    customerPhone?: string | null;
     /**
      * The signed-in customer account, for promotions limited to customer
      * segments; absent or null for a guest, who is never in a segment (a
@@ -181,6 +189,9 @@ export interface StorefrontDiscountInput {
 export const MAX_SUBMITTED_DISCOUNT_CODES = 5;
 const MAX_OFFER_PRODUCTS = 3;
 
+const ALREADY_USED_MESSAGE = "You have already used this discount.";
+/** `details.reason` of an order refused because its customer used a code as often as it allows. */
+const DISCOUNT_ALREADY_USED_REASON = "discount_already_used";
 const SEGMENT_SIGN_IN_MESSAGE = "This code is for selected customers. Sign in with an eligible account.";
 const SEGMENT_NOT_ELIGIBLE_MESSAGE = "This code is for selected customers, and your account isn't one of them.";
 
@@ -194,7 +205,6 @@ function genericRejectionMessage(reason: PromotionRejectionReason | "inactive"):
         case "budget_currency_mismatch":
             return "This discount is not available in the checkout currency.";
         case "redemption_limit_reached": return "This discount has reached its usage limit.";
-        case "customer_redemption_limit_reached": return "This discount has already reached your usage limit.";
         case "discount_budget_exhausted":
         case "discount_budget_insufficient":
             return "This discount's campaign budget is no longer available.";
@@ -290,9 +300,7 @@ async function loadCandidates(
     const candidateIds = promotionCandidateIdsSql(codes, now, !input.segmentCustomerId);
     const customerMatch = input.customerId
         ? redeemedBySql(sql`(${input.customerId})`)
-        : input.customerPhone
-            ? redeemedBySql(sql`(SELECT ${customers.id} FROM ${customers} WHERE ${customers.phone} = ${input.customerPhone})`)
-            : sql`1 = 0`;
+        : sql`1 = 0`;
     // Redemption counts limit code discounts only; a cart without codes reads none.
     const usageStatements = codes.length > 0
         ? [db.select({
@@ -686,18 +694,7 @@ export async function quoteStorefrontDiscount(
         if (!candidate && knownCodes.has(code)) rejected.push({ code, reason: "unavailable" });
         else if (!candidate) rejected.push({ code, reason: "not_found", message: "This discount code is not valid." });
         else if (candidate.method !== "code") rejected.push({ code, reason: "unavailable" });
-        else if (
-            candidate.maxRedemptionsPerCustomer && !input.customerId && !input.customerPhone
-            // A phone can't make a guest eligible for a segment-limited code.
-            && (candidate.customerSegmentIds.length === 0 || candidate.customerInSegment)
-        ) {
-            rejected.push({
-                code,
-                reason: "needs_phone",
-                message: "Enter your phone number to check this one-use discount.",
-                requiresCustomerPhone: true,
-            });
-        } else submitted.push(code);
+        else submitted.push(code);
     }
 
     const lines = await withLineCollections(db, input.cart.lines, scopedCollectionIds(loaded));
@@ -737,6 +734,8 @@ export async function quoteStorefrontDiscount(
                 reason: "unavailable",
                 message: input.segmentCustomerId ? SEGMENT_NOT_ELIGIBLE_MESSAGE : SEGMENT_SIGN_IN_MESSAGE,
             });
+        } else if (reason === "customer_redemption_limit_reached") {
+            rejected.push({ code, reason: "already_used", message: ALREADY_USED_MESSAGE });
         } else if (appliedDelivery && appliedDelivery.totalDiscountMinor >= input.cart.shippingAmountMinor && input.cart.shippingAmountMinor > 0) {
             // Delivery is already free: no minimum this code still needs can make it better.
             rejected.push({
@@ -869,6 +868,9 @@ export async function quoteStorefrontDiscount(
                 .filter(({ promotionId, target }) => promotionId === discount.promotionId && target === "shipping")
                 .reduce((total, { discountAmountMinor }) => total + discountAmountMinor, 0);
             const replaces = replacedBy(discount);
+            const perCustomerLimit = input.customerId || !discount.promotionCode
+                ? null
+                : candidates.find(({ id }) => id === discount.promotionId)?.maxRedemptionsPerCustomer;
             return {
                 promotionId: discount.promotionId,
                 title: discount.promotionName,
@@ -876,6 +878,7 @@ export async function quoteStorefrontDiscount(
                 amountMinor: discount.totalDiscountMinor - shippingAmountMinor,
                 shippingAmountMinor,
                 ...(replaces ? { replaces } : {}),
+                ...(perCustomerLimit ? { perCustomerLimit } : {}),
             };
         }),
         offers: offerDrafts.map(finishOffer),
@@ -982,10 +985,10 @@ export async function listProductBuyGetOffers(
 export function assertDiscountCodesApplied(quote: StorefrontDiscountQuote): void {
     const [first] = quote.rejectedCodes;
     if (!first) return;
-    throw new ValidationError(
-        first.message,
-        first.requiresCustomerPhone ? { requiresCustomerPhone: true, code: first.code } : { code: first.code },
-    );
+    throw new ValidationError(first.message, {
+        ...(first.reason === "already_used" ? { reason: DISCOUNT_ALREADY_USED_REASON } : {}),
+        code: first.code,
+    });
 }
 
 function canonicalApplied(applied: AppliedPromotion): string {
@@ -1046,7 +1049,7 @@ export function getPromotionRedemptionConstraintError(error: unknown): Validatio
         return new ValidationError("This discount has reached its usage limit.");
     }
     if (isBatchGuardError(error, "PROMOTION_REDEMPTION_CUSTOMER_LIMIT")) {
-        return new ValidationError("This discount has already reached your usage limit.");
+        return new ValidationError(ALREADY_USED_MESSAGE, { reason: DISCOUNT_ALREADY_USED_REASON });
     }
     if (isBatchGuardError(error, "PROMOTION_REDEMPTION_SPEND_LIMIT")) {
         return new ValidationError("This discount's campaign budget is no longer available.");

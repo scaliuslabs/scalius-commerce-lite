@@ -55,7 +55,6 @@ import { buyerCartLineSchema, validateBuyerCart } from "./buyer-cart";
 import { KIT_ITEMS_MAX, kitItemSchema } from "../../schemas/kits";
 import { cartDiscountSchema, priceCartDiscount } from "./cart-discount";
 import { discountCodeListSchema } from "../../schemas/storefront-discounts";
-import { phoneNumberSchema } from "@scalius/shared/customer-utils";
 import { checkoutPresenceSchema, giftCardHandlesSchema, giftCardIssueSchema, persistedStorefrontVariantIdSchema, storefrontShippingMethodSnapshotSchema } from "./shared";
 import {
   GIFT_CARD_UNUSABLE_CODE,
@@ -163,7 +162,6 @@ export const cartValidationBodySchema = z.object({
   shippingRateToken: z.string().min(1).max(2048).optional().nullable(),
   cod: z.boolean().optional(),
   giftCards: giftCardHandlesSchema,
-  customerPhone: phoneNumberSchema.optional().nullable().openapi({ description: "The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply." }),
 });
 
 export type CartValidationBody = z.infer<typeof cartValidationBodySchema>;
@@ -489,8 +487,6 @@ export async function validateContextCart(
       apps,
       codes: data.discountCodes,
       customerId: await sessionCustomerId,
-      // The phone sent, else the one the context kept from discount.apply.
-      customerPhone: data.customerPhone ?? call.state.customerPhone,
       delivery,
       shipsNothing: !cartOnly.requiresDeliveryMethod,
       destination: appContext.destination,

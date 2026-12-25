@@ -663,10 +663,10 @@ export const agentStorefrontContexts = sqliteTable("agent_storefront_contexts", 
     customerSessionTokenHash: text("customer_session_token_hash")
         .references(() => customerSessions.tokenHash, { onDelete: "set null" }),
     /**
-     * The buyer's phone (E.164) a buyer agent gave `discount.apply`, so the
-     * quote checks a once-per-customer code without it again. Kept only with
-     * the codes: a cart edit, a discount removal, close, expiry, the order and
-     * the buyer's erasure clear it (migration 0235).
+     * No longer written: a guest's quote judges no per-customer limit. Rows
+     * from before keep a buyer's phone until a cart edit, a discount removal,
+     * close, expiry, the order or the buyer's erasure clears it. The column
+     * goes when the table is next rebuilt (its CHECK names it).
      */
     customerPhone: text("customer_phone"),
     expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
