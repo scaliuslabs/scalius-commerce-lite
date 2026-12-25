@@ -80,6 +80,8 @@ export type ConsentChange =
         consentText?: ConsentText | null;
         /** E-mail only: wait for the confirmation link. */
         doubleOptIn?: boolean;
+        /** The buyer is signed in to an account that proved this address (`mayUndoOptOut`). */
+        contactProven?: boolean;
         /**
          * Source `unsubmitted_checkout` only: the checkout session whose
          * ticked box gave it. Its one marketing message (the cart reminder)
@@ -119,19 +121,29 @@ export function currentContactSql(channel: MarketingChannel): SQL {
     return channel === "email" ? sql`nullif(lower(trim(${customers.email})), '')` : sql`nullif(${customers.phone}, ${NO_PHONE})`;
 }
 
-/** Where nobody showed they are the person: anyone can type a contact into a form, and a file can be old. */
-const UNPROVEN_SOURCES: ReadonlySet<MarketingConsentSource> = new Set(["newsletter", "import"]);
+/**
+ * Who may undo an opt-out: the person themself, signed in to an account that
+ * proved this address, or staff, who say why. Nobody else: anyone can type a
+ * contact into a form, a checkout or an order, a file can be old, and an app
+ * only says that somebody agreed.
+ */
+const MAY_UNDO_OPT_OUT: Partial<Record<MarketingConsentSource, (change: Extract<ConsentChange, { action: "subscribe" }>) => boolean>> = {
+    account: (change) => change.contactProven === true,
+    checkout: (change) => change.contactProven === true,
+    admin: (change) => change.actor === "staff" && cleanNote(change.note) !== null,
+};
 
 /**
- * An opt-out of this channel that an unproven source must leave standing: this
- * customer's, or anyone's for this address (one person can have several
- * records). Two indexed reads: the row's key, and its contact.
+ * An opt-out of this channel: this customer's, or anyone's for this address
+ * (one person can have several records). A box unticked again on a checkout
+ * nobody placed is none: it took back what the same checkout gave. Two indexed
+ * reads: the row's key, and its contact.
  */
 function keptOptOut(channel: MarketingChannel, contact: SQL | string): SQL {
     return sql`(EXISTS (SELECT 1 FROM customer_marketing_consents AS own_opt_out
-            WHERE own_opt_out.customer_id = ${customers.id} AND own_opt_out.channel = ${channel} AND own_opt_out.state = 'unsubscribed')
+            WHERE own_opt_out.customer_id = ${customers.id} AND own_opt_out.channel = ${channel} AND own_opt_out.state = 'unsubscribed' AND own_opt_out.source <> 'unsubmitted_checkout')
         OR EXISTS (SELECT 1 FROM customer_marketing_consents AS address_opt_out
-            WHERE address_opt_out.contact = ${contact} AND address_opt_out.channel = ${channel} AND address_opt_out.state = 'unsubscribed'))`;
+            WHERE address_opt_out.contact = ${contact} AND address_opt_out.channel = ${channel} AND address_opt_out.state = 'unsubscribed' AND address_opt_out.source <> 'unsubmitted_checkout'))`;
 }
 
 const text = (value: string | null) => sql<string | null>`${value}`;
@@ -191,7 +203,7 @@ function subscribeStatement(db: Database, customerId: string, change: Extract<Co
         eq(customers.id, customerId),
         sql`${customers.deletedAt} IS NULL`,
         change.contact ? sql`${currentContactSql(change.channel)} = ${contact}` : sql`${contact} IS NOT NULL`,
-        UNPROVEN_SOURCES.has(change.source) ? sql`NOT ${keptOptOut(change.channel, contact)}` : undefined,
+        MAY_UNDO_OPT_OUT[change.source]?.(change) ? undefined : sql`NOT ${keptOptOut(change.channel, contact)}`,
     );
     const pending = confirmationHash !== null;
     const checkoutSessionId = change.source === "unsubmitted_checkout" ? change.checkoutSessionId ?? null : null;

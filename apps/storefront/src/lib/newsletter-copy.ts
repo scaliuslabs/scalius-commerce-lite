@@ -101,6 +101,8 @@ export interface NewsletterCopy {
     saved: string;
     confirmRequested: string;
     failed: string;
+    /** Someone with this address asked the store to stop, and the account has not proved the address. */
+    verifyFirst: string;
   };
 }
 
@@ -177,6 +179,7 @@ const ENGLISH: NewsletterCopy = {
     saved: "Preferences saved.",
     confirmRequested: "Preferences saved. Check your email and tap the link to confirm.",
     failed: "We couldn't save your preferences. Please try again.",
+    verifyFirst: "Someone with this number or email asked us to stop. Verify it on this page or sign in with it, then turn offers on.",
   },
 };
 
@@ -253,6 +256,7 @@ const BANGLA: NewsletterCopy = {
     saved: "পছন্দ সেভ হয়েছে।",
     confirmRequested: "পছন্দ সেভ হয়েছে। নিশ্চিত করতে আপনার ইমেইলের লিংকে ট্যাপ করুন।",
     failed: "পছন্দ সেভ করা যায়নি। আবার চেষ্টা করুন।",
+    verifyFirst: "এই নম্বর বা ইমেইলের কেউ একজন অফার বন্ধ করতে বলেছেন। আগে এই পেজে যাচাই করুন বা সেটি দিয়ে সাইন ইন করুন, তারপর অফার চালু করুন।",
   },
 };
 

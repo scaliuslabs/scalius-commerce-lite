@@ -199,9 +199,12 @@ export async function updateAccountMarketingPreferences(
         email: customers.email,
         phone: customers.phone,
         emailVerifiedAt: customers.emailVerifiedAt,
+        phoneVerifiedAt: customers.phoneVerifiedAt,
     }).from(customers).where(and(eq(customers.id, customerId), isNull(customers.deletedAt), sql`${customers.accountClaimedAt} IS NOT NULL`)).get();
     if (!customer) throw new NotFoundError("Account not found");
     const settings = await readMarketingConsentSettings(db);
+    // Push is the account itself; the others are an address it has to have proved.
+    const provenOn = (channel: MarketingChannel) => channel === "push" || Boolean(channel === "email" ? customer.emailVerifiedAt : customer.phoneVerifiedAt);
     const changes: ConsentChange[] = [];
     for (const channel of MARKETING_CHANNELS) {
         const wanted = input[channel];
@@ -221,12 +224,21 @@ export async function updateAccountMarketingPreferences(
                 contact,
                 consentText,
                 doubleOptIn: channel === "email" && settings.emailDoubleOptIn && !customer.emailVerifiedAt,
+                contactProven: provenOn(channel),
             }
             : { channel, action: "unsubscribe", source: "account", actor: "buyer" });
     }
     const results = await applyConsentChanges(db, { customerId, changes, env: runtime.env, send: runtime.send });
+    const kept = results.find((result, index) => !result.changed && changes[index]!.action === "subscribe" && !provenOn(result.channel));
+    const preferences = await getAccountMarketingPreferences(db, customerId);
+    // Somebody asked the store to stop writing to this address; an account that only typed it can't undo that.
+    if (kept && !["subscribed", "pending"].includes(preferences.channels.find((view) => view.channel === kept.channel)!.status)) {
+        throw new ValidationError(kept.channel === "email"
+            ? "Someone with this email asked us to stop. Sign in with a code sent to it, then turn this on."
+            : "Someone with this number asked us to stop. Verify your phone, then turn this on.", { field: kept.channel, reason: "contact_not_verified" });
+    }
     return {
-        ...(await getAccountMarketingPreferences(db, customerId)),
+        ...preferences,
         confirmationRequested: results.some((result) => result.confirmationRequested),
     };
 }
@@ -285,15 +297,17 @@ export async function recordCheckoutMarketingConsent(
     try {
         const settings = await readMarketingConsentSettings(db);
         const account = input.signedInCustomerId
-            ? await db.select({ email: customers.email }).from(customers)
-                .where(and(eq(customers.id, input.signedInCustomerId), sql`${customers.emailVerifiedAt} IS NOT NULL`)).get()
+            ? await db.select({
+                email: sql<string | null>`CASE WHEN ${customers.emailVerifiedAt} IS NOT NULL THEN ${customers.email} END`,
+                phone: sql<string | null>`CASE WHEN ${customers.phoneVerifiedAt} IS NOT NULL THEN ${customers.phone} END`,
+            }).from(customers).where(eq(customers.id, input.signedInCustomerId)).get()
             : null;
         const changes = await checkoutConsentChanges({
             settings,
             language: input.language,
             channels: input.channels,
             order: input.order,
-            signedInVerifiedEmail: account?.email ?? null,
+            proven: account ?? null,
         });
         if (changes.length === 0) return [];
         return await applyConsentChanges(db, { customerId: input.customerId, changes, env: runtime.env, send: runtime.send });
@@ -314,7 +328,8 @@ export async function checkoutConsentChanges(input: {
     settings: MarketingConsentSettings;
     language: string | null | undefined;
     order: { phone: string | null; email: string | null; whatsapp: string | null };
-    signedInVerifiedEmail: string | null;
+    /** The contacts the signed-in account has proved, when the buyer is signed in. */
+    proven: { email: string | null; phone: string | null } | null;
     channels?: readonly MarketingChannel[];
 }): Promise<ConsentChange[]> {
     if (!input.settings.checkout.enabled) return [];
@@ -326,6 +341,7 @@ export async function checkoutConsentChanges(input: {
         if (!input.channels?.includes(channel)) continue;
         const contact = channel === "email" ? email : channel === "whatsapp" ? (input.order.whatsapp ?? input.order.phone) : input.order.phone;
         if (!contact) continue;
+        const contactProven = contact === (channel === "email" ? normalizeContactEmail(input.proven?.email) : input.proven?.phone);
         changes.push({
             channel,
             action: "subscribe",
@@ -333,8 +349,8 @@ export async function checkoutConsentChanges(input: {
             actor: "buyer",
             contact,
             consentText: { text: `${label} [${channel}]`, version: await marketingConsentTextVersion("checkout", `${label} [${channel}]`) },
-            doubleOptIn: channel === "email" && input.settings.emailDoubleOptIn
-                && normalizeContactEmail(input.signedInVerifiedEmail) !== contact,
+            doubleOptIn: channel === "email" && input.settings.emailDoubleOptIn && !contactProven,
+            contactProven,
         });
     }
     return changes;
@@ -408,7 +424,7 @@ export async function applyUnsubmittedCheckoutConsent(
             language: input.current?.language,
             channels: ticked,
             order: { phone, email, whatsapp: null },
-            signedInVerifiedEmail: null,
+            proven: null,
         })).map((change) => change.action === "subscribe"
             ? { ...change, source: "unsubmitted_checkout" as const, checkoutSessionId: input.checkoutSessionId }
             : change);
