@@ -18,7 +18,7 @@ import {
   ValidationError,
 } from "@scalius/core/errors";
 import { qualifiedColumn } from "../../../utils/qualified-column";
-import { refundedNotReturnedUnitsSql } from "../../order-kernel/return-owed";
+import { refundedNotReturnedUnitsSql } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
