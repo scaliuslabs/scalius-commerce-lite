@@ -40,7 +40,7 @@ import {
 } from "~/lib/api-query-options/price-lists";
 import { PriceListPrices } from "./PriceListPrices";
 import { KIND_HELP, KIND_LABEL, scheduleText, priceListForm, samePriceListForm, rebasePriceListForm, priceListFormProblems, priceListUpdateBody, type PriceListForm } from "./price-list-form";
-import { DateInput } from "~/components/ui/date-input";
+import { DateTimeInput } from "~/components/ui/date-time-input";
 import { Page } from "~/components/admin/resource/Page";
 
 // The grid is the heaviest part of the page and only staff who edit open it.
@@ -296,30 +296,17 @@ function ScheduleField({ id, label, help, error, date, time, onChange }: {
   time: string;
   onChange: (date: string, time: string) => void;
 }) {
-  const t = useMessages(priceListMessages);
   return (
     <SettingsField id={id} label={label} help={help} error={error}>
-      <div className="flex flex-wrap items-center gap-2">
-        <DateInput
-          id={id}
-          className="w-auto min-w-0 flex-1"
-          value={date}
-          aria-invalid={error ? true : undefined}
-          onValueChange={(next) => onChange(next, next ? time : "")}
-        />
-        <Input
-          id={`${id}-time`}
-          type="time"
-          aria-label={t("timeOf", { field: label })}
-          className="w-auto min-w-0 flex-1"
-          value={time}
-          disabled={!date}
-          onChange={(event) => onChange(date, event.target.value)}
-        />
-        {date ? (
-          <Button type="button" variant="ghost" onClick={() => onChange("", "")}>{t("clearDate")}</Button>
-        ) : null}
-      </div>
+      <DateTimeInput
+        id={id}
+        label={label}
+        value={date ? `${date}T${time}` : ""}
+        onValueChange={(next) => {
+          const [day = "", timeOfDay = ""] = next.split("T");
+          onChange(day, timeOfDay);
+        }}
+      />
     </SettingsField>
   );
 }
