@@ -261,7 +261,8 @@ jobs:
     # whole suite to `pnpm ci:local` and runs only the tests its change can break.
     if: ${{ github.event.repository.private && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The two slowest shards need 40 to 45 minutes for their tests alone.
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       matrix:
