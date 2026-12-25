@@ -11,11 +11,11 @@
     "preview": "astro preview",
     "astro": "astro",
     "deploy": "node ../../scripts/deploy.mjs --only storefront",
-    "typecheck": "node scripts/generate-build-id.js && astro check",
+    "typecheck": "node scripts/generate-build-id.js && ../../node_modules/typescript7/bin/tsc --build --runExternalCode",
+    "check:astro": "node scripts/generate-build-id.js && astro check",
     "lint": "eslint src/"
   },
   "dependencies": {
-    "@astrojs/check": "^0.9.12",
     "@astrojs/react": "^6.0.6",
     "@astrojs/runtime": "^0.1.4",
     "@fontsource-variable/cormorant-garamond": "catalog:",
@@ -48,7 +48,9 @@
     "tailwindcss": "catalog:"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
     "@astrojs/cloudflare": "^14.4.11",
+    "@astrojs/ts-content-mapper": "^0.2.1",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "catalog:",
     "ajv": "8.20.0",

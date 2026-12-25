@@ -372,20 +372,6 @@ export function getBuildCommandForTarget(target) {
 }
 
 /**
- * The one workspace typecheck (scripts/typecheck.mjs): a single TypeScript 7
- * project-reference build that checks every package once, then the
- * storefront's `astro check`. An API deploy skips only the astro check; a
- * storefront deploy needs both (the storefront reads the shared packages).
- * No target is the full deploy.
- */
-export function getTypecheckCommandForTarget(target) {
-  if (target === undefined) return "node scripts/typecheck.mjs";
-  const args = { api: " --no-astro", storefront: "" }[target];
-  if (args === undefined) throw new Error(`Unknown deploy target: ${target}`);
-  return `node scripts/typecheck.mjs${args}`;
-}
-
-/**
  * `--skip-verified` is for a dry run inside a job that already ran the whole-repo
  * typecheck and `check:dist-secrets` / `check:build-canaries` (CI). A real deploy
  * never skips a check, and the flag refuses to be combined with one.
@@ -2142,7 +2128,7 @@ export async function main() {
       console.log("\nℹ Typecheck, dist scan and canary builds skipped (--skip-verified): this job already ran them.");
     } else {
       run(
-        getTypecheckCommandForTarget(requestedTarget ?? undefined),
+        "node scripts/typecheck.mjs",
         requestedTarget ? `Typecheck for the ${requestedTarget} deploy` : "Typecheck every workspace",
       );
     }

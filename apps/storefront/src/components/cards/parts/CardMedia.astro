@@ -121,7 +121,7 @@ const hover = model.image ? model.hoverImage : null;
     }
   }
   const whenIdle = (task: () => void) =>
-    "requestIdleCallback" in window ? window.requestIdleCallback(task, { timeout: 3000 }) : window.setTimeout(task, 1500);
+    typeof window.requestIdleCallback === "function" ? window.requestIdleCallback(task, { timeout: 3000 }) : window.setTimeout(task, 1500);
   if (document.readyState === "complete") whenIdle(warmVisible);
   else window.addEventListener("load", () => whenIdle(warmVisible), { once: true });
 </script>

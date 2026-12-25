@@ -156,7 +156,7 @@ Run every command from the repository root.
 | `pnpm dev:admin:create`, `dev:admin:reset`, `dev:admin:status` | Manage the local admin |
 | `pnpm db:generate` | Generate Drizzle migrations after a schema change |
 | `pnpm db:migrate:local`, `db:migrate:remote` | Apply pending migrations to local or remote D1 |
-| `pnpm typecheck` | One TypeScript 7 `tsc --build` over every project (project references), then `astro check` for the storefront |
+| `pnpm typecheck` | One TypeScript 7 `tsc --build` over every project (project references), the storefront's `.astro` files included |
 | `pnpm lint` | Oxlint (no type information, about a second) over the repository (`.oxlintrc.json`), then ESLint for `.astro` files and the dashboard design rules |
 | `pnpm test` | Vitest for the whole repository |
 | `pnpm test:affected [--list] [--commit <ref>]` | Only the tests a change can break, by what each test loaded, read, listed and spawned on its last run (recorded by every `pnpm test`; without records it runs everything). `--commit` replays one commit (`scripts/test-affected.mjs`) |

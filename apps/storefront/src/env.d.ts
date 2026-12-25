@@ -1,6 +1,5 @@
 // apps/storefront/src/env.d.ts
 
-/// <reference path="../.astro/types.d.ts" />
 /// <reference types="astro/client" />
 
 // No build-time environment variables are declared here. Public origins are
