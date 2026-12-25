@@ -5854,7 +5854,7 @@ Body:
 | `taxRegionId` | string | yes | The region it applies in; 1 to 180 characters |
 | `taxClassId` | string | yes | An active tax class (tax_classes.list); 1 to 180 characters |
 | `name` | string | yes | 1 to 120 characters |
-| `rateBps` | integer | yes | Basis points, 0 to 10000: 1500 is 15.00%; 0 to 10000 |
+| `rateBps` | number | yes | Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%; 0 to 10000 |
 | `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000; default `0` |
 | `isCompound` | boolean |  | default `false` |
 | `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false); default `false` |
@@ -5926,7 +5926,7 @@ Body:
 | `taxRegionId` | string |  | The region it applies in; 1 to 180 characters |
 | `taxClassId` | string |  | An active tax class (tax_classes.list); 1 to 180 characters |
 | `name` | string |  | 1 to 120 characters |
-| `rateBps` | integer |  | Basis points, 0 to 10000: 1500 is 15.00%; 0 to 10000 |
+| `rateBps` | number |  | Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%; 0 to 10000 |
 | `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000 |
 | `isCompound` | boolean |  |  |
 | `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false) |
@@ -7928,7 +7928,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `taxRegionId` | string | yes | The region the rate applies in (tax_regions.get) |
 | `name` | string | yes | What the buyer's receipt shows (`VAT`, `State tax`) |
 | `taxClass` | { id: string, name: string, isExempt: boolean } | yes | The tax class the rate applies to |
-| `rateBps` | integer | yes | The rate in basis points: 1500 is 15.00% |
+| `rateBps` | number | yes | The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975% |
 | `priority` | integer | yes | Lower first; a compound rate applies on top of the tax before it |
 | `isCompound` | boolean | yes |  |
 | `combinable` | boolean | yes | Applies together with the broader regions' rates of its class instead of replacing them |
@@ -7951,7 +7951,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `revision` | integer | yes | at least 0 |
 | `taxEnabled` | boolean | yes | Whether the store collects tax at all |
 | `taxShipping` | boolean | yes | Whether delivery charges are taxed |
-| `rates` | { id: string, name: string, taxClass: { id, name, isExempt }, rateBps: integer, priority: integer, isCompound: boolean, combinable: boolean, isActive: boolean, revision: integer }[] | yes | Whether prices include the tax is each market's `pricesIncludeTax`, not the region's |
+| `rates` | { id: string, name: string, taxClass: { id, name, isExempt }, rateBps: number, priority: integer, isCompound: boolean, combinable: boolean, isActive: boolean, revision: integer }[] | yes | Whether prices include the tax is each market's `pricesIncludeTax`, not the region's |
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 
