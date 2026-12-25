@@ -29,7 +29,7 @@ Note: A place zone beats the country zone; no zone means no delivery.
 2. read   dashboard.markets.get: pricesIncludeTax belongs to the market, not the tax settings
 3. write  dashboard.taxes.regions_create [approval]; needs body.countryCode: countryCode BD
 4. read   dashboard.taxes.classes_list: the standard class
-5. write  dashboard.taxes.rates_create [approval]; needs body.taxClassId, body.taxRegionId, body.name, body.rateBps: name VAT, rateBps 500
+5. write  dashboard.taxes.rates_create [approval]; needs body.taxRegionId, body.name, body.rateBps: name VAT, rateBps 500
 6. write  dashboard.taxes.settings_update [approval]; rev; needs body.enabled, body.taxShipping, body.defaultTaxClassId, body.shippingTaxClassId, body.displayLabel: enabled true and defaultTaxClassId the standard class; a region and rate alone do not turn tax on
 7. verify dashboard.taxes.preview: a sample BD order
 

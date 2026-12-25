@@ -1548,6 +1548,7 @@ export type AgentContextCart = {
         variantLabel: string | null;
         requestedQuantity: number;
         availableQuantity?: number;
+        heldInCart?: boolean;
         submittedPrice?: number;
         currentPrice?: number;
     }>;
@@ -1598,6 +1599,10 @@ export type StorefrontCartValidation = {
             help?: string;
             type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
             maxLength?: number;
+            /**
+             * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
+             */
+            digits?: boolean;
             options?: Array<{
                 value: string;
                 label: string;
@@ -1739,6 +1744,7 @@ export type StorefrontCartIssue = {
     variantLabel: string | null;
     requestedQuantity: number;
     availableQuantity?: number;
+    heldInCart?: boolean;
     submittedPrice?: number;
     currentPrice?: number;
     propertyKey?: string | null;
@@ -5010,7 +5016,6 @@ export type OrderResource = {
             area: string | null;
         };
     } | null;
-    fulfillmentLocationId: string | null;
     revision: number;
     lines: Array<{
         id: string;
@@ -5052,7 +5057,7 @@ export type OrderResource = {
             id: string;
             title: string;
             kind: 'expand' | 'merge' | 'kit';
-            kit: {
+            parent: {
                 variantId: string;
                 productId: string;
             } | null;
@@ -5421,7 +5426,7 @@ export type BulkRun = {
     status: 'preview' | 'running' | 'done' | 'failed';
     dryRun: boolean;
     /**
-     * Items the selection held when the run started.
+     * Items the request named, or its filter matched, when the run started.
      */
     total: number;
     processed: number;
@@ -5447,12 +5452,12 @@ export type BulkRun = {
     failures: Array<{
         id: string;
         /**
-         * price_changed, price_not_positive, stock_version_conflict, below_reserved, not_found, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with.
+         * not_found (an id no SKU, product or customer has), price_changed, price_not_positive, stock_version_conflict, below_reserved, retired, digital_stock, not_physical, product_revision_conflict or needs_price: a stale read has the name the single writes answer with.
          */
         code: string;
     }>;
     /**
-     * Why a failed run stopped.
+     * Why a failed run stopped. It keeps what it changed (`processed` of `total`): send its request again with `continueRunId` to finish it.
      */
     errorCode: string | null;
     createdAt: string | null;
@@ -5767,6 +5772,94 @@ export type CustomerSegmentRules = {
         field: 'orders_count';
         min?: number;
         max?: number;
+    } | {
+        field: 'last_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'first_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'customer_since';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'city';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'zone';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'tags';
+        op: 'has_any' | 'has_all' | 'has_none';
+        tags: Array<string>;
+    } | {
+        field: 'marketing_consent';
+        channel: 'email' | 'sms' | 'whatsapp' | 'push';
+        status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed';
+    } | {
+        field: 'customer_type';
+        types: Array<'account' | 'guest' | 'merchant'>;
+    } | {
+        field: 'custom_field';
+        definitionId: string;
+        op: 'equals' | 'is_set' | 'is_not_set';
+        value?: string;
+    }>;
+};
+
+export type CustomerSegmentRulesEdit = {
+    match?: 'all' | 'any';
+    conditions: Array<{
+        field: 'amount_spent';
+        /**
+         * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+         */
+        minMinor?: number | null;
+        /**
+         * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+         */
+        maxMinor?: number | null;
+    } | {
+        field: 'orders_count';
+        min?: number | null;
+        max?: number | null;
     } | {
         field: 'last_order_date';
         filter: {
@@ -6965,6 +7058,89 @@ export type CustomerSegmentDefinition = {
     }>;
 };
 
+export type CustomerSegmentDefinitionEdit = {
+    version?: 1;
+    match?: 'all' | 'any';
+    conditions: Array<{
+        field: 'amount_spent';
+        min?: number | null;
+        max?: number | null;
+    } | {
+        field: 'orders_count';
+        min?: number | null;
+        max?: number | null;
+    } | {
+        field: 'last_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'first_order_date';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'customer_since';
+        filter: {
+            op: 'within_last';
+            days: number;
+        } | {
+            op: 'not_within_last';
+            days: number;
+        } | {
+            op: 'on_or_after';
+            date: string;
+        } | {
+            op: 'before';
+            date: string;
+        };
+    } | {
+        field: 'city';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'zone';
+        op: 'in' | 'not_in';
+        ids: Array<string>;
+    } | {
+        field: 'tags';
+        op: 'has_any' | 'has_all' | 'has_none';
+        tags: Array<string>;
+    } | {
+        field: 'marketing_consent';
+        channel: 'email' | 'sms' | 'whatsapp' | 'push';
+        status: 'subscribed' | 'pending' | 'unsubscribed' | 'not_subscribed';
+    } | {
+        field: 'customer_type';
+        types: Array<'account' | 'guest' | 'merchant'>;
+    } | {
+        field: 'custom_field';
+        definitionId: string;
+        op: 'equals' | 'is_set' | 'is_not_set';
+        value?: string;
+    }>;
+};
+
 export type CustomerErasureResult = {
     customerId: string;
     /**
@@ -7125,9 +7301,9 @@ export type DiscountResource = {
         };
     }>;
     /**
-     * Only signed-in customers in any of these customer segments get this discount; empty means every customer.
+     * Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.
      */
-    customerSegmentIds: Array<string>;
+    customerSegmentIds: 'all' | Array<string>;
 };
 
 export type InventoryLevelResource = {
@@ -8331,6 +8507,10 @@ export type StoreLanguage = {
      */
     presences: Array<string>;
     /**
+     * Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished.
+     */
+    livePaths: Array<string>;
+    /**
      * Resources with a translation in this language (any market).
      */
     translatedResources: number;
@@ -8398,9 +8578,10 @@ export type OrderAdminActions = {
     deliver: OrderActionState & unknown;
     pickupReady: OrderActionState & unknown;
     /**
-     * `POST /{id}/cod` actions: collected, failed, returned.
+     * `POST /{id}/cod` actions: start (an unpaid online order becomes cash on delivery), collected, failed, returned.
      */
     cod: {
+        start: OrderActionState;
         collect: OrderActionState;
         fail: OrderActionState;
         return: OrderActionState;
@@ -9045,6 +9226,10 @@ export type AppAdminSurfaces = {
         methods: Array<'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'>;
     }>;
     providers: Array<AppProviderEntry>;
+    /**
+     * Hosts whose images the app's pages may draw: its approved outside hosts and the store's media.
+     */
+    imageHosts: Array<string>;
     translations?: AppTranslations;
 };
 
@@ -9157,6 +9342,13 @@ export type AppDetail = AppSummary & {
     granted: AppGrant & unknown;
     added: AppGrant & unknown;
     /**
+     * The questions of `request.requiredQuestions` with the words buyers see.
+     */
+    requiredQuestions: Array<{
+        id: string;
+        label: string;
+    }>;
+    /**
      * Function points the app asks to block checkout at where the store lets checkout continue when they fail (dashboard.apps.function_blocking_update). Not part of `request` or `added`: only the store gives the blocking back.
      */
     checkoutContinues?: Array<{
@@ -9211,6 +9403,14 @@ export type AppDetail = AppSummary & {
          * Approved as blocking: while open, checkout refuses orders.
          */
         blocking: boolean;
+        /**
+         * How it fails: `invalid_answer` when the store cannot use its answers (the app needs an update; checkout goes on without them, or refuses when it is blocking), any other only for a blocking function. Null otherwise.
+         */
+        failure: 'threw' | 'timed_out' | 'invalid_answer' | 'call_refused' | 'could_not_run' | null;
+        /**
+         * With `failure`: since when (ISO 8601).
+         */
+        since: string | null;
     }>;
     /**
      * The app keeps checkout from taking orders: a function approved as blocking is failing, or its cart rule refuses every recent checkout (as a delivery-slot app with no open slot does); null otherwise. A good answer clears it.
@@ -9521,6 +9721,10 @@ export type AppGrant = {
      * Asks buyers to upload files (a checkout attribute or line input of type file): it receives their files.
      */
     buyerFiles: boolean;
+    /**
+     * Buyer questions an order cannot be placed without: attribute.<key> (a required checkout attribute) or line.<key> (a line input that needs a decision). One not granted is asked as an optional question.
+     */
+    requiredQuestions: Array<string>;
     /**
      * The app's features that are on (empty for apps that declare none).
      */
@@ -10416,38 +10620,6 @@ export type GetApiV1AgentArtifactsByArtifactIdResponses = {
     200: unknown;
 };
 
-export type GetApiV1AttributesCategoryByCategoryIdData = {
-    body?: never;
-    path: {
-        categoryId: string;
-    };
-    query?: never;
-    url: '/api/v1/attributes/category/{categoryId}';
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdErrors = {
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdError = GetApiV1AttributesCategoryByCategoryIdErrors[keyof GetApiV1AttributesCategoryByCategoryIdErrors];
-
-export type GetApiV1AttributesCategoryByCategoryIdResponses = {
-    /**
-     * Category-specific filterable attributes
-     */
-    200: {
-        success: true;
-        data: {
-            facets: Array<CatalogFacet>;
-        };
-    };
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdResponse = GetApiV1AttributesCategoryByCategoryIdResponses[keyof GetApiV1AttributesCategoryByCategoryIdResponses];
-
 export type GetApiV1AttributesCategorySlugByCategorySlugData = {
     body?: never;
     path: {
@@ -10837,12 +11009,12 @@ export type GetApiV1CollectionsByIdResponses = {
             };
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -11075,7 +11247,7 @@ export type GetApiV1BrandsBySlugProductsData = {
          */
         presence?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
+         * Page number; empty past the products `total` counts exactly: use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -11230,12 +11402,12 @@ export type GetApiV1BrandsBySlugProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -12318,43 +12490,6 @@ export type GetApiV1ArticlesSlugBySlugResponses = {
 
 export type GetApiV1ArticlesSlugBySlugResponse = GetApiV1ArticlesSlugBySlugResponses[keyof GetApiV1ArticlesSlugBySlugResponses];
 
-export type GetApiV1AnalyticsConfigurationsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/analytics/configurations';
-};
-
-export type GetApiV1AnalyticsConfigurationsErrors = {
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AnalyticsConfigurationsError = GetApiV1AnalyticsConfigurationsErrors[keyof GetApiV1AnalyticsConfigurationsErrors];
-
-export type GetApiV1AnalyticsConfigurationsResponses = {
-    /**
-     * Active analytics configurations
-     */
-    200: {
-        success: true;
-        data: {
-            analytics: Array<{
-                id: string;
-                type: string;
-                config: string;
-                usePartytown: boolean;
-                location: string;
-                [key: string]: unknown;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AnalyticsConfigurationsResponse = GetApiV1AnalyticsConfigurationsResponses[keyof GetApiV1AnalyticsConfigurationsResponses];
-
 export type PostApiV1MetaEventsData = {
     body: {
         eventId?: string;
@@ -12851,6 +12986,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                 customizationRequiredChoiceText: string;
                 customizationRequiredCheckText: string;
                 customizationTooLongText: string;
+                customizationDigitsText: string;
                 customizationCounterText: string;
                 customizationSurchargeText: string;
                 customizationOptionalText: string;
@@ -12973,6 +13109,10 @@ export type GetApiV1StorefrontLayoutResponses = {
                     help?: string;
                     type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
                     maxLength?: number;
+                    /**
+                     * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
+                     */
+                    digits?: boolean;
                     options?: Array<{
                         value: string;
                         label: string;
@@ -16372,7 +16512,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 };
             };
             /**
-             * The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Where no method but cash is listed, a key, a download or a gift card can be bought only with one: without any, the storefront stops it early. Read only when every enabled method is cash on delivery; false on any other store.
+             * The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.
              */
             giftCardsLive: boolean;
         };
@@ -17083,7 +17223,7 @@ export type GetApiV1CustomerAuthOrdersResponses = {
                         id: string;
                         title: string;
                         kind: 'expand' | 'merge' | 'kit';
-                        kit: {
+                        parent: {
                             variantId: string;
                             productId: string;
                         } | null;
@@ -18333,7 +18473,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -18429,7 +18569,7 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                     id: string;
                     title: string;
                     kind: 'expand' | 'merge' | 'kit';
-                    kit: {
+                    parent: {
                         variantId: string;
                         productId: string;
                     } | null;
@@ -18598,6 +18738,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
             timeline: Array<{
                 id: string;
                 type: 'order' | 'payment' | 'refund' | 'request';
+                /**
+                 * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
+                 */
+                requestType?: string;
                 status: string;
                 label: string;
                 happenedAt: NullableTimestamp;
@@ -19102,56 +19246,6 @@ export type PostApiV1CustomerAuthConversationsResponses = {
 };
 
 export type PostApiV1CustomerAuthConversationsResponse = PostApiV1CustomerAuthConversationsResponses[keyof PostApiV1CustomerAuthConversationsResponses];
-
-export type GetApiV1CustomerAuthConversationsUnreadData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/customer-auth/conversations/unread';
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadError = GetApiV1CustomerAuthConversationsUnreadErrors[keyof GetApiV1CustomerAuthConversationsUnreadErrors];
-
-export type GetApiV1CustomerAuthConversationsUnreadResponses = {
-    /**
-     * Unread count
-     */
-    200: {
-        success: true;
-        data: {
-            unread: number;
-        };
-    };
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadResponse = GetApiV1CustomerAuthConversationsUnreadResponses[keyof GetApiV1CustomerAuthConversationsUnreadResponses];
 
 export type GetApiV1CustomerAuthConversationsByIdData = {
     body?: never;
@@ -22784,81 +22878,26 @@ export type PostApiV1AbandonedCheckoutsRecoverResponses = {
         success: true;
         data: {
             presence: string | null;
+            discountCodes: Array<string>;
             lines: Array<{
                 productId: string;
                 variantId: string | null;
                 quantity: number;
                 title: string;
                 slug: string | null;
+                properties: Array<{
+                    key: string;
+                    value: string;
+                    label: string;
+                    revision?: string;
+                }>;
+                purchaseOptions: Array<string>;
             }>;
         };
     };
 };
 
 export type PostApiV1AbandonedCheckoutsRecoverResponse = PostApiV1AbandonedCheckoutsRecoverResponses[keyof PostApiV1AbandonedCheckoutsRecoverResponses];
-
-export type PostApiV1AbandonedCheckoutsCleanupData = {
-    body: {
-        checkoutId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/abandoned-checkouts/cleanup';
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupError = PostApiV1AbandonedCheckoutsCleanupErrors[keyof PostApiV1AbandonedCheckoutsCleanupErrors];
-
-export type PostApiV1AbandonedCheckoutsCleanupResponses = {
-    /**
-     * Abandoned checkout cleaned up
-     */
-    200: {
-        success: true;
-        data: {
-            message: string;
-        };
-    };
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupResponse = PostApiV1AbandonedCheckoutsCleanupResponses[keyof PostApiV1AbandonedCheckoutsCleanupResponses];
 
 export type PostApiV1MarketingSubscribeData = {
     body: {
@@ -23822,7 +23861,7 @@ export type GetApiV1ProductsData = {
          */
         search?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
+         * Page number; empty past the products `total` counts exactly: use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -23946,12 +23985,12 @@ export type GetApiV1ProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -24966,6 +25005,10 @@ export type GetApiV1ProductsBySlugResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
+                        /**
+                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
+                         */
+                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -25716,7 +25759,7 @@ export type GetApiV1CategoriesBySlugProductsData = {
          */
         presence?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
+         * Page number; empty past the products `total` counts exactly: use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -25950,12 +25993,12 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -26156,12 +26199,12 @@ export type GetApiV1CategoriesBySlugProductSummariesResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -26550,7 +26593,7 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 shippingMethodKind: string | null;
                 shippingMethodName: string | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotal: number;
                 shipping: number;
                 discount: number;
@@ -26581,6 +26624,10 @@ export type PostApiV1OrdersLookupStatusResponses = {
                     timeline: Array<{
                         id: string;
                         type: 'order' | 'payment' | 'refund' | 'request';
+                        /**
+                         * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
+                         */
+                        requestType?: string;
                         status: string;
                         label: string;
                         happenedAt: NullableTimestamp;
@@ -27754,7 +27801,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -27805,6 +27852,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     timeline: Array<{
                         id: string;
                         type: 'order' | 'payment' | 'refund' | 'request';
+                        /**
+                         * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
+                         */
+                        requestType?: string;
                         status: string;
                         label: string;
                         happenedAt: NullableTimestamp;
@@ -27886,7 +27937,7 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                         id: string;
                         title: string;
                         kind: 'expand' | 'merge' | 'kit';
-                        kit: {
+                        parent: {
                             variantId: string;
                             productId: string;
                         } | null;
@@ -30438,7 +30489,7 @@ export type PostApiV1AdminResourcesOrdersData = {
          */
         salesChannelId?: string | null;
         /**
-         * An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`).
+         * An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`, so an app needs `write_payments` too; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`).
          */
         pointOfSale?: {
             locationId: string;
@@ -31240,9 +31291,9 @@ export type PostApiV1AdminResourcesOrdersByIdFulfillmentsData = {
          */
         kind: 'ship' | 'pickup' | 'service';
         /**
-         * Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet.
+         * Which units to hand over (part of a line is fine), or `all`: every unit of this kind not handed over yet.
          */
-        lines?: Array<{
+        lines: 'all' | Array<{
             orderItemId: string;
             quantity: number;
         }>;
@@ -31260,7 +31311,7 @@ export type PostApiV1AdminResourcesOrdersByIdFulfillmentsData = {
             amountMinor?: number;
         };
         /**
-         * Cash on delivery taken in the same action (`pickup`/`service`), in minor units of the order's currency. Must equal the balance due.
+         * Cash on delivery taken in the same action (`pickup`/`service`), in minor units of the order's currency. Must equal the balance due. It records a payment, so an app needs `write_payments` too.
          */
         cashReceivedMinor?: number;
     };
@@ -31417,6 +31468,10 @@ export type PostApiV1AdminResourcesOrdersByIdShipmentsData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     headers?: {
@@ -32929,7 +32984,7 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesData = {
                  */
                 compareAtMinor?: number | null;
                 /**
-                 * 1 is the list's price; a larger value is a quantity break from that many units.
+                 * 1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said.
                  */
                 minQuantity?: number;
             }>;
@@ -33013,10 +33068,21 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminRe
 export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
     body: {
         /**
-         * SKUs by id (send this or filter).
+         * SKUs by id or code (send this or filter).
          */
         variants?: Array<{
-            id: string;
+            /**
+             * The SKU's id (send this or sku).
+             */
+            id?: string;
+            /**
+             * The SKU code, as a price list names it (send this or id).
+             */
+            sku?: string;
+            /**
+             * This SKU's own new price, with change.mode each. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            amountMinor?: number;
             /**
              * The price you read; a SKU whose price changed since is left alone (a failure). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
              */
@@ -33055,11 +33121,17 @@ export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
              * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
              */
             amountMinor: number;
+        } | {
+            mode: 'each';
         };
         /**
          * true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.
          */
         dryRun?: boolean;
+        /**
+         * Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was.
+         */
+        continueRunId?: string;
     };
     headers?: {
         /**
@@ -33168,6 +33240,10 @@ export type PostApiV1AdminResourcesVariantsBulkSetStockData = {
          * true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.
          */
         dryRun?: boolean;
+        /**
+         * Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was.
+         */
+        continueRunId?: string;
     };
     headers?: {
         /**
@@ -33280,6 +33356,10 @@ export type PostApiV1AdminResourcesCustomersBulkTagData = {
          * true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.
          */
         dryRun?: boolean;
+        /**
+         * Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was.
+         */
+        continueRunId?: string;
     };
     headers?: {
         /**
@@ -33398,6 +33478,10 @@ export type PostApiV1AdminResourcesProductsBulkSetStatusData = {
          * true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.
          */
         dryRun?: boolean;
+        /**
+         * Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was.
+         */
+        continueRunId?: string;
     };
     headers?: {
         /**
@@ -33508,6 +33592,10 @@ export type PostApiV1AdminResourcesProductsBulkPublishData = {
          * true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.
          */
         dryRun?: boolean;
+        /**
+         * Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was.
+         */
+        continueRunId?: string;
     };
     headers?: {
         /**
@@ -35128,9 +35216,9 @@ export type PostApiV1AdminResourcesOrdersByIdPaymentsChargeData = {
          */
         paymentMethodId: string;
         /**
-         * What to charge, in minor units of the order's `currency`. Default: its `balanceDueMinor`; another amount must be one the order takes (a deposit).
+         * What to charge: an amount in minor units of the order's `currency` that the order takes (a deposit), or `balance`: its whole `balanceDueMinor`.
          */
-        amountMinor?: number;
+        amountMinor: 'balance' | number;
         /**
          * `manual` only authorizes (money held): capture it with payments.capture or release it with payments.void. Needs a provider that authorizes.
          */
@@ -36878,7 +36966,7 @@ export type PatchApiV1AdminResourcesCustomerSegmentsByIdData = {
          * At most 300 characters after trimming; empty or null clears it.
          */
         description?: string | null;
-        definition?: CustomerSegmentRules;
+        definition?: CustomerSegmentRulesEdit;
         /**
          * The segment's `revision` you read.
          */
@@ -37632,7 +37720,7 @@ export type PostApiV1AdminResourcesShippingZonesData = {
          */
         name: string;
         /**
-         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are.
          */
         regions?: Array<{
             /**
@@ -37903,7 +37991,7 @@ export type PatchApiV1AdminResourcesShippingZonesByIdData = {
         expectedRevision: number;
         name?: string;
         /**
-         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are.
+         * Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are.
          */
         regions?: Array<{
             /**
@@ -38547,7 +38635,7 @@ export type PostApiV1AdminResourcesShippingProfilesData = {
         freeShipping?: boolean;
         defaultWeightGrams?: number | null;
         /**
-         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off.
          */
         rates?: Array<{
             /**
@@ -38772,7 +38860,7 @@ export type PatchApiV1AdminResourcesShippingProfilesByIdData = {
         name?: string;
         defaultWeightGrams?: number | null;
         /**
-         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal).
+         * The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off.
          */
         rates?: Array<{
             /**
@@ -39863,9 +39951,9 @@ export type PutApiV1AdminResourcesTaxClassificationsData = {
         items: Array<{
             productId: string;
             /**
-             * A SKU of the product; omitted or null: the product itself.
+             * A SKU of the product; null: the product itself, and with it every SKU without a class of its own.
              */
-            variantId?: string | null;
+            variantId: string | null;
             /**
              * An active class; null: a product uses the store's default class, a SKU its product's.
              */
@@ -43953,7 +44041,7 @@ export type PutApiV1AdminPriceListsByIdPricesData = {
                  */
                 compareAt?: number | null;
                 /**
-                 * 1 is the list's price; a larger value is a quantity break from that many units.
+                 * 1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said.
                  */
                 minQuantity?: number;
             }>;
@@ -46529,7 +46617,7 @@ export type PutApiV1AdminCustomersSegmentsBySegmentIdData = {
     body: {
         name?: string;
         description?: string | null;
-        definition?: CustomerSegmentDefinition;
+        definition?: CustomerSegmentDefinitionEdit;
         expectedRevision: number;
     };
     path: {
@@ -46884,7 +46972,7 @@ export type GetApiV1AdminCustomersData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -47011,7 +47099,7 @@ export type GetApiV1AdminCustomersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -47025,7 +47113,7 @@ export type GetApiV1AdminCustomersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -48518,6 +48606,7 @@ export type GetApiV1AdminCustomersByIdHistoryResponses = {
                 orderNumber: number | null;
                 customerName: string;
                 totalAmount: number;
+                currencyCode: string;
                 status: string;
                 createdAt: string | number;
             }>;
@@ -49518,7 +49607,7 @@ export type GetApiV1AdminDiscountsData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows (10,000 at standard capacity).
+         * Page number; reaches the first rows only, as many as `total` counts exactly.
          */
         page?: number;
         limit?: number;
@@ -49645,9 +49734,9 @@ export type GetApiV1AdminDiscountsResponses = {
                     };
                 }>;
                 /**
-                 * Only signed-in customers in any of these customer segments get this discount; empty means every customer.
+                 * Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.
                  */
-                customerSegmentIds: Array<string>;
+                customerSegmentIds: 'all' | Array<string>;
                 /**
                  * Codes the discount has; `codes` holds the first only.
                  */
@@ -49660,7 +49749,7 @@ export type GetApiV1AdminDiscountsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -49706,10 +49795,16 @@ export type PostApiV1AdminDiscountsData = {
          * The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details).
          */
         timeZone?: string;
+        /**
+         * Orders that may use it in all; null: no cap.
+         */
         maxRedemptions?: number | null;
+        /**
+         * Orders of one customer that may use it; null: no cap.
+         */
         maxRedemptionsPerCustomer?: number | null;
         /**
-         * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+         * The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
          */
         maxDiscountSpendMinor?: number | null;
         /**
@@ -49721,8 +49816,14 @@ export type PostApiV1AdminDiscountsData = {
              * Saved upper-case.
              */
             code: string;
+            /**
+             * Whether buyers can use it.
+             */
             isActive?: boolean;
         }>;
+        /**
+         * Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off.
+         */
         conditions?: Array<{
             kind: 'minimum_merchandise_subtotal';
             config: {
@@ -49734,8 +49835,8 @@ export type PostApiV1AdminDiscountsData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * The minimum for the discount's bundled free shipping, after its savings.
                  */
@@ -49745,12 +49846,12 @@ export type PostApiV1AdminDiscountsData = {
             kind: 'minimum_item_quantity';
             config: {
                 quantity: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
             };
         }>;
         /**
-         * One value; a product or order value may add free shipping as a second effect.
+         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off.
          */
         effects: Array<{
             target: 'line' | 'order' | 'shipping';
@@ -49758,8 +49859,8 @@ export type PostApiV1AdminDiscountsData = {
             kind: 'percentage_off';
             config: {
                 basisPoints: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * Buy X get Y: what the customer buys, a quantity or an amount (with its currency).
                  */
@@ -49773,11 +49874,11 @@ export type PostApiV1AdminDiscountsData = {
                      * ISO 4217, the store currency.
                      */
                     currency?: string;
-                    productIds?: Array<string>;
-                    collectionIds?: Array<string>;
-                };
-                getQuantity?: number;
-                maxUsesPerOrder?: number;
+                    productIds?: Array<string> | null;
+                    collectionIds?: Array<string> | null;
+                } | null;
+                getQuantity?: number | null;
+                maxUsesPerOrder?: number | null;
             };
         } | {
             target: 'line' | 'order' | 'shipping';
@@ -49792,8 +49893,8 @@ export type PostApiV1AdminDiscountsData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 eachItem?: boolean;
             };
         } | {
@@ -49802,19 +49903,19 @@ export type PostApiV1AdminDiscountsData = {
             allocation: 'once';
             config: {
                 /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 * The dearest rate it makes free. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
                  */
-                maxRateMinor?: number;
+                maxRateMinor?: number | null;
                 /**
                  * Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.
                  */
-                excludedProfileIds?: Array<string>;
+                excludedProfileIds?: Array<string> | null;
             };
         }>;
         /**
-         * Only signed-in customers in any of these customer segments get this discount; empty means every customer.
+         * Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.
          */
-        customerSegmentIds?: Array<string>;
+        customerSegmentIds: 'all' | Array<string>;
     };
     headers?: {
         /**
@@ -50035,10 +50136,16 @@ export type PutApiV1AdminDiscountsByIdData = {
          * The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details).
          */
         timeZone?: string;
+        /**
+         * Orders that may use it in all; null: no cap.
+         */
         maxRedemptions?: number | null;
+        /**
+         * Orders of one customer that may use it; null: no cap.
+         */
         maxRedemptionsPerCustomer?: number | null;
         /**
-         * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+         * The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
          */
         maxDiscountSpendMinor?: number | null;
         /**
@@ -50050,8 +50157,14 @@ export type PutApiV1AdminDiscountsByIdData = {
              * Saved upper-case.
              */
             code: string;
+            /**
+             * Whether buyers can use it. Left out: on for a new code; one the discount has keeps its own.
+             */
             isActive?: boolean;
         }>;
+        /**
+         * Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off.
+         */
         conditions?: Array<{
             kind: 'minimum_merchandise_subtotal';
             config: {
@@ -50063,8 +50176,8 @@ export type PutApiV1AdminDiscountsByIdData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * The minimum for the discount's bundled free shipping, after its savings.
                  */
@@ -50074,12 +50187,12 @@ export type PutApiV1AdminDiscountsByIdData = {
             kind: 'minimum_item_quantity';
             config: {
                 quantity: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
             };
         }>;
         /**
-         * One value; a product or order value may add free shipping as a second effect.
+         * One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off.
          */
         effects?: Array<{
             target: 'line' | 'order' | 'shipping';
@@ -50087,8 +50200,8 @@ export type PutApiV1AdminDiscountsByIdData = {
             kind: 'percentage_off';
             config: {
                 basisPoints: number;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 /**
                  * Buy X get Y: what the customer buys, a quantity or an amount (with its currency).
                  */
@@ -50102,11 +50215,11 @@ export type PutApiV1AdminDiscountsByIdData = {
                      * ISO 4217, the store currency.
                      */
                     currency?: string;
-                    productIds?: Array<string>;
-                    collectionIds?: Array<string>;
-                };
-                getQuantity?: number;
-                maxUsesPerOrder?: number;
+                    productIds?: Array<string> | null;
+                    collectionIds?: Array<string> | null;
+                } | null;
+                getQuantity?: number | null;
+                maxUsesPerOrder?: number | null;
             };
         } | {
             target: 'line' | 'order' | 'shipping';
@@ -50121,8 +50234,8 @@ export type PutApiV1AdminDiscountsByIdData = {
                  * ISO 4217, the store currency.
                  */
                 currency: string;
-                productIds?: Array<string>;
-                collectionIds?: Array<string>;
+                productIds?: Array<string> | null;
+                collectionIds?: Array<string> | null;
                 eachItem?: boolean;
             };
         } | {
@@ -50131,19 +50244,19 @@ export type PutApiV1AdminDiscountsByIdData = {
             allocation: 'once';
             config: {
                 /**
-                 * Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 * The dearest rate it makes free. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
                  */
-                maxRateMinor?: number;
+                maxRateMinor?: number | null;
                 /**
                  * Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.
                  */
-                excludedProfileIds?: Array<string>;
+                excludedProfileIds?: Array<string> | null;
             };
         }>;
         /**
-         * Only signed-in customers in any of these customer segments get this discount; empty means every customer.
+         * Only signed-in customers in any of these customer segments get this discount, or `all`: every customer.
          */
-        customerSegmentIds?: Array<string>;
+        customerSegmentIds?: 'all' | Array<string>;
     };
     headers?: {
         /**
@@ -51158,65 +51271,6 @@ export type PostApiV1AdminMediaUploadsByIdCompleteResponses = {
 };
 
 export type PostApiV1AdminMediaUploadsByIdCompleteResponse = PostApiV1AdminMediaUploadsByIdCompleteResponses[keyof PostApiV1AdminMediaUploadsByIdCompleteResponses];
-
-export type PostApiV1AdminMediaUploadsReconcileData = {
-    body?: never;
-    path?: never;
-    query?: {
-        limit?: number;
-    };
-    url: '/api/v1/admin/media/uploads/reconcile';
-};
-
-export type PostApiV1AdminMediaUploadsReconcileErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminMediaUploadsReconcileError = PostApiV1AdminMediaUploadsReconcileErrors[keyof PostApiV1AdminMediaUploadsReconcileErrors];
-
-export type PostApiV1AdminMediaUploadsReconcileResponses = {
-    /**
-     * Reconciliation result
-     */
-    200: {
-        success: true;
-        data: {
-            scanned: number;
-            expired: number;
-            retrySessionIds: Array<string>;
-            hasMore: boolean;
-        };
-    };
-};
-
-export type PostApiV1AdminMediaUploadsReconcileResponse = PostApiV1AdminMediaUploadsReconcileResponses[keyof PostApiV1AdminMediaUploadsReconcileResponses];
 
 export type GetApiV1AdminMediaByIdData = {
     body?: never;
@@ -55708,6 +55762,10 @@ export type PostApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceiveData = 
             quantity: number;
         }>;
         updateCost?: boolean;
+        /**
+         * The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since.
+         */
+        expectedRevision?: number;
     };
     headers?: {
         /**
@@ -56200,6 +56258,10 @@ export type PostApiV1AdminInventoryTransfersByTransferIdReceiveData = {
             lineId: string;
             quantity: number;
         }>;
+        /**
+         * The revision the units were counted against. A receipt someone else booked since refuses with 409; omit to book whatever happened since.
+         */
+        expectedRevision?: number;
     };
     headers?: {
         /**
@@ -57211,6 +57273,10 @@ export type PostApiV1AdminInventoryStockSetData = {
          * The SKU's stockVersion you read. Any stock change since is refused with 409 `stock_version_conflict` and nothing changes. Omit it to act on the stock as it is.
          */
         expectedStockVersion?: number;
+        /**
+         * The on-hand at the location the count was made against. When it moved since (a sale, another count, a receipt) the count is refused with 409 and nothing is written; a reservation alone never moves it.
+         */
+        expectedOnHand?: number;
     };
     headers?: {
         /**
@@ -57411,6 +57477,10 @@ export type GetApiV1AdminInventoryLevelsResponses = {
                 variantId: string;
                 locationId: string;
                 onHand: number;
+                /**
+                 * Of those, the units a transfer can take: never ones open orders hold
+                 */
+                movable: number;
             }>;
             /**
              * Units coming to each location (not on hand); rows with nothing incoming are omitted
@@ -57992,7 +58062,7 @@ export type GetApiV1AdminNavigationPreviewProductsResponses = {
         data: {
             count: number;
             /**
-             * More products match than `count` (a lower bound: 1,000; 10,000 at standard capacity).
+             * More products match than `count` (a lower bound: the store's count cap).
              */
             countIsCapped: boolean;
         };
@@ -63151,12 +63221,6 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                     revenue: number | null;
                     orderGrowth: number | null;
                     revenueGrowth: number | null;
-                    orderStatus: {
-                        delivered: number;
-                        processing: number;
-                        shipping: number;
-                        cancelled: number;
-                    } | null;
                 };
                 lastMonth: {
                     orders: number | null;
@@ -63168,6 +63232,7 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                 orderNumber: number | null;
                 customerName: string;
                 totalAmount: number;
+                currencyCode: string;
                 status: string;
                 createdAt: string | number;
             }>;
@@ -63200,7 +63265,7 @@ export type GetApiV1AdminDashboardActivityResponses = {
                 date: string;
                 orders: number | null;
                 revenue: number | null;
-                newCustomers: number;
+                newCustomers: number | null;
             }>;
         };
     };
@@ -68452,6 +68517,61 @@ export type PostApiV1AdminSettingsStripeResponses = {
 
 export type PostApiV1AdminSettingsStripeResponse = PostApiV1AdminSettingsStripeResponses[keyof PostApiV1AdminSettingsStripeResponses];
 
+export type PostApiV1AdminSettingsStripeTestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/stripe/test';
+};
+
+export type PostApiV1AdminSettingsStripeTestErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsStripeTestError = PostApiV1AdminSettingsStripeTestErrors[keyof PostApiV1AdminSettingsStripeTestErrors];
+
+export type PostApiV1AdminSettingsStripeTestResponses = {
+    /**
+     * What Stripe answered
+     */
+    200: {
+        success: true;
+        data: {
+            success: boolean;
+            /**
+             * test: no real money moves. null while the keys are missing or do not belong together.
+             */
+            mode: 'test' | 'live' | null;
+            message: string;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsStripeTestResponse = PostApiV1AdminSettingsStripeTestResponses[keyof PostApiV1AdminSettingsStripeTestResponses];
+
 export type GetApiV1AdminSettingsCheckoutReadinessData = {
     body?: never;
     path?: never;
@@ -70397,11 +70517,11 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
         regions?: Array<{
             countryCode: string;
             /**
-             * One admin area (state, province, division) of the country: its address rules' code or name. Omit for the whole country.
+             * One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.
              */
             adminArea?: string | null;
             /**
-             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Omit for the whole country.
+             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.
              */
             postalPrefix?: string | null;
         }>;
@@ -70409,6 +70529,9 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
          * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
          */
         locationIds?: Array<string>;
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -70420,6 +70543,9 @@ export type PostApiV1AdminSettingsShippingMethodsData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
@@ -70499,6 +70625,9 @@ export type PostApiV1AdminSettingsShippingMethodsResponse = PostApiV1AdminSettin
 
 export type PutApiV1AdminSettingsShippingMethodsPickupData = {
     body: {
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -70510,6 +70639,9 @@ export type PutApiV1AdminSettingsShippingMethodsPickupData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
@@ -70736,11 +70868,11 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
         regions?: Array<{
             countryCode: string;
             /**
-             * One admin area (state, province, division) of the country: its address rules' code or name. Omit for the whole country.
+             * One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.
              */
             adminArea?: string | null;
             /**
-             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Omit for the whole country.
+             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.
              */
             postalPrefix?: string | null;
         }>;
@@ -70748,6 +70880,9 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
          * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
          */
         locationIds?: Array<string>;
+        /**
+         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
+         */
         rates: Array<{
             id?: string | null;
             name: string;
@@ -70759,6 +70894,9 @@ export type PutApiV1AdminSettingsShippingMethodsByIdData = {
              * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
              */
             freeOver?: number | null;
+            /**
+             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
+             */
             rateSource?: string;
             rateService?: string | null;
             /**
@@ -75049,6 +75187,11 @@ export type GetApiV1AdminSettingsMarketingConsentResponses = {
                     };
                 };
                 emailDoubleOptIn: boolean;
+                sending: {
+                    weeklyLimit: number;
+                    quietFrom: number;
+                    quietTo: number;
+                };
             };
             revision: number;
         };
@@ -75069,6 +75212,11 @@ export type PutApiV1AdminSettingsMarketingConsentData = {
                 };
             };
             emailDoubleOptIn: boolean;
+            sending: {
+                weeklyLimit: number;
+                quietFrom: number;
+                quietTo: number;
+            };
         };
         expectedRevision: number;
     };
@@ -75138,6 +75286,11 @@ export type PutApiV1AdminSettingsMarketingConsentResponses = {
                     };
                 };
                 emailDoubleOptIn: boolean;
+                sending: {
+                    weeklyLimit: number;
+                    quietFrom: number;
+                    quietTo: number;
+                };
             };
             revision: number;
         };
@@ -75211,6 +75364,18 @@ export type GetApiV1AdminSettingsProvidersResponses = {
                 };
                 environment: 'test' | 'live' | 'unknown';
                 connection: AppProviderConnection;
+            }>;
+            /**
+             * The port's services in installed apps whose feature is off (turned on with dashboard.apps.feature_enable).
+             */
+            switchedOff: Array<{
+                id: string;
+                pluginId: string;
+                appName: string;
+                featureId: string;
+                appActive: boolean;
+                name: string;
+                icon: string | null;
             }>;
         };
     };
@@ -75529,6 +75694,8 @@ export type GetApiV1AdminOrdersByIdCodResponse = GetApiV1AdminOrdersByIdCodRespo
 
 export type PostApiV1AdminOrdersByIdCodData = {
     body: {
+        action: 'start';
+    } | {
         action: 'collected';
         collectedBy: string;
         /**
@@ -75653,6 +75820,10 @@ export type PostApiV1AdminOrdersByIdShipmentsData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     path: {
@@ -76435,7 +76606,7 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -76680,7 +76851,7 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
-                currencyDecimalPlaces: number | null;
+                currencyDecimalPlaces: number;
                 subtotalAmountMinor: number | null;
                 shippingAmountMinor: number | null;
                 shippingMethodId: string | null;
@@ -77706,11 +77877,11 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
+                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs carry their own discount.
+                 * Some SKUs are on sale and others are not.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -77740,6 +77911,10 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
+                        /**
+                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
+                         */
+                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -77772,7 +77947,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -77786,7 +77961,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -77811,7 +77986,7 @@ export type GetApiV1AdminOrdersData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -77952,7 +78127,7 @@ export type GetApiV1AdminOrdersResponses = {
                 customerEmail: string | null;
                 customerId: string | null;
                 totalAmount: number;
-                currencyCode?: string;
+                currencyCode: string;
                 shippingCharge: number;
                 discountAmount: number;
                 status: string;
@@ -78101,7 +78276,7 @@ export type GetApiV1AdminOrdersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78115,7 +78290,7 @@ export type GetApiV1AdminOrdersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -78406,7 +78581,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -78499,7 +78674,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 customerEmail: string | null;
                 customerId: string | null;
                 totalAmount: number;
-                currencyCode?: string;
+                currencyCode: string;
                 shippingCharge: number;
                 discountAmount: number;
                 status: string;
@@ -78648,7 +78823,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78662,7 +78837,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79474,6 +79649,10 @@ export type PostApiV1AdminOrdersBulkShipData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     path?: never;
@@ -79699,7 +79878,7 @@ export type GetApiV1AdminOrdersByIdTimelineResponses = {
         data: {
             events: Array<{
                 id: string;
-                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
                 body: string | null;
                 data: {
                     [key: string]: unknown;
@@ -79783,7 +79962,7 @@ export type PostApiV1AdminOrdersByIdTimelineResponses = {
         success: true;
         data: {
             id: string;
-            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
             body: string | null;
             data: {
                 [key: string]: unknown;
@@ -80021,8 +80200,8 @@ export type GetApiV1AdminOrdersByIdResponses = {
             totalAmount: number;
             shippingCharge: number;
             discountAmount: number;
-            currencyCode: string | null;
-            currencyDecimalPlaces: number | null;
+            currencyCode: string;
+            currencyDecimalPlaces: number;
             paymentTerms: {
                 kind: 'net';
                 days: number;
@@ -80602,6 +80781,10 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             discountAmountMinor: number | null;
             taxableAmountMinor: number | null;
             taxAmountMinor: number;
+            /**
+             * The order's currency: the line's amounts are in it.
+             */
+            currencyCode: string;
         }>;
     };
 };
@@ -80998,6 +81181,10 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
+                        /**
+                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
+                         */
+                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -84075,7 +84262,7 @@ export type GetApiV1AdminProductsData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper
          */
         page?: number;
         /**
@@ -84218,11 +84405,11 @@ export type GetApiV1AdminProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
+                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs carry their own discount.
+                 * Some SKUs are on sale and others are not.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -84244,7 +84431,7 @@ export type GetApiV1AdminProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -84258,7 +84445,7 @@ export type GetApiV1AdminProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -84361,6 +84548,10 @@ export type PostApiV1AdminProductsData = {
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
+                /**
+                 * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
+                 */
+                digits?: boolean;
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */
@@ -84634,7 +84825,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -84648,7 +84839,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -86255,6 +86446,10 @@ export type GetApiV1AdminProductsByIdResponses = {
                     required: boolean;
                     help: string | null;
                     maxLength: number | null;
+                    /**
+                     * text only: numbers and nothing else; Bangla digits are saved as 0-9.
+                     */
+                    digits?: true;
                     price: number;
                     priceMinor: number;
                     options: Array<{
@@ -86447,6 +86642,10 @@ export type PutApiV1AdminProductsByIdData = {
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
+                /**
+                 * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
+                 */
+                digits?: boolean;
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */
@@ -90378,7 +90577,6 @@ export type PostApiV1AdminAttributesBulkDeleteResponse = PostApiV1AdminAttribute
 export type PostApiV1AdminAttributesBulkRestoreData = {
     body: {
         ids: Array<string>;
-        permanent?: boolean;
     };
     path?: never;
     query?: never;
@@ -91520,7 +91718,14 @@ export type GetApiV1AdminTaxesRatesResponse = GetApiV1AdminTaxesRatesResponses[k
 
 export type PostApiV1AdminTaxesRatesData = {
     body: {
-        taxClassId: string;
+        /**
+         * The rate's tax class. Send it or `newTaxClassName`, one of the two.
+         */
+        taxClassId?: string;
+        /**
+         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
+         */
+        newTaxClassName?: string;
         taxRegionId: string;
         name: string;
         rateBps: number;
@@ -93671,7 +93876,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'left_out_all' | 'no_amount';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                     entries?: Array<number>;
@@ -93748,7 +93953,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'left_out_all' | 'no_amount';
+                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                 entries?: Array<number>;
@@ -99513,7 +99718,7 @@ export type GetApiV1AdminGiftCardsResponses = {
             items: Array<AdminGiftCardSummary>;
             nextCursor: string | null;
             /**
-             * Cards the filter matches: exact up to the count cap (1,000; 10,000 at standard capacity), else the cap with totalIsCapped.
+             * Cards the filter matches: exact up to the store's count cap, else the cap with totalIsCapped.
              */
             total: number;
             totalIsCapped: boolean;
@@ -101626,6 +101831,10 @@ export type GetApiV1AdminAbandonedCheckoutsSummariesResponses = {
                 stage: 'session_created' | 'cart_started' | 'info_captured' | 'archived_hosted_payment' | 'unreadable';
                 itemCount: number;
                 total: number;
+                /**
+                 * What `total` is in; null: the store's currency (an older snapshot).
+                 */
+                currencyCode: string | null;
                 hasCustomerContact: boolean;
                 orderId: string | null;
                 paymentMethod: string | null;

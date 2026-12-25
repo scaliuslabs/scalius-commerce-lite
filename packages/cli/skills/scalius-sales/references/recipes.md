@@ -7,7 +7,7 @@ Every write: dryRun first. [approval] = a money, delete or security change: the 
 
 ## Create code EID10: 10% off Fri-Sun, 2,000 minimum
 1. read   dashboard.settings.currency_get
-2. write  dashboard.discounts.create [approval]; needs body.name, body.method, body.effects: method code, codes [EID10], effects percentage_off basisPoints 1000, conditions minimum_merchandise_subtotal amountMinor, startsAt/endsAt (ISO 8601), timezone
+2. write  dashboard.discounts.create [approval]; needs body.name, body.method, body.effects, body.customerSegmentIds: method code, codes [EID10], effects percentage_off basisPoints 1000, conditions minimum_merchandise_subtotal amountMinor, startsAt/endsAt (ISO 8601), timeZone, customerSegmentIds "all"
 3. read   dashboard.discounts.preview rev: check a sample cart
 4. write  dashboard.discounts.activate [approval]; rev; needs path.id
 5. verify dashboard.discounts.get

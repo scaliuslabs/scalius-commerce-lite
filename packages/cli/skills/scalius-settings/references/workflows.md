@@ -12,7 +12,7 @@ ops: dashboard.payments.methods_get -> dashboard.payments.methods_update[approva
 - Read the complete payment-method configuration first.
 
 ### Update Stripe checkout settings (`dashboard.stripe-settings`)
-ops: dashboard.payments.stripe_get -> dashboard.payments.stripe_update[approval]
+ops: dashboard.payments.stripe_get -> dashboard.payments.stripe_update[approval] -> dashboard.payments.stripe_test
 - Read masked settings; dashboard.payments.stripe_update declares only enabled, publishableKey, secretKey, and webhookSecret. Ask/no write for any ab...
 
 ### Create a shipping zone (`dashboard.shipping-method`)
