@@ -196,7 +196,7 @@ function DeleteRole({ role }: { role: RbacRole }) {
       toast.success(t("roleDeleted"));
       setOpen(false);
       await refresh();
-      await navigate({ to: "/admin/settings/users" });
+      await navigate({ to: "/admin/settings/users", ignoreBlocker: true });
     },
     onError: (error) => toast.error(failure(error, t, t("actionFailed"), t("roleInUse"))),
   });

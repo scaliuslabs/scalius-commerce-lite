@@ -569,7 +569,7 @@ function DeleteMarket({ id, name, revision, hasOrders }: { id: string; name: str
             onSuccess: async () => {
               toast.success(t("deleted"));
               setConfirming(false);
-              await navigate({ to: "/admin/settings/markets" });
+              await navigate({ to: "/admin/settings/markets", ignoreBlocker: true });
             },
             onError: (error) => void toast.error(getServerFnError(error, t("deleteFailed"))),
           })}

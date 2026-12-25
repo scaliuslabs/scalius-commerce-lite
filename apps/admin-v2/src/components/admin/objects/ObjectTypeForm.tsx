@@ -444,7 +444,7 @@ function DeleteType({ definition, open, onOpenChange }: { definition: ObjectType
           onSuccess: async () => {
             toast.success(t("typeDeleted"));
             onOpenChange(false);
-            await navigate({ to: "/admin/objects", replace: true });
+            await navigate({ to: "/admin/objects", replace: true, ignoreBlocker: true });
           },
           onError: (error) => void toast.error(getServerFnError(error, t("deleteTypeFailed"))),
         })}

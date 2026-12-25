@@ -294,7 +294,7 @@ function DeleteEntry({ definition, entry, open, onOpenChange }: {
           onSuccess: async () => {
             toast.success(t("entryDeleted"));
             onOpenChange(false);
-            await navigate({ to: "/admin/objects/$type", params: { type: definition.handle }, replace: true });
+            await navigate({ to: "/admin/objects/$type", params: { type: definition.handle }, replace: true, ignoreBlocker: true });
           },
           onError: (error) => void toast.error(getServerFnError(error, t("deleteEntryFailed"))),
         })}
