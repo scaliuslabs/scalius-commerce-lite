@@ -401,6 +401,10 @@
  * The delivery fee left the card query (2026-12-25): home, category and search read it once for all their cards, one row
  * more, and the card query is five cursors shorter.
  *
+ * Sales that wait for a repaired tracker are looked for once an idle hour (2026-12-25): one row more in the idle and idle
+ * payment page ticks. The nightly pass reads the receipts and courier updates it purges in passes of their own (+99 rows,
+ * one scan), and a bulk run's chunk one row more for what its approval holds.
+ *
  * Disputes (2026-11-13): a refund reads the order's disputes beside its payment
  * ledger, in the batch that reads the ledger (no new call): the request's read
  * and the settlement's read, +2 statements; a refund of a gift-card purchase
@@ -498,13 +502,13 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
-    "cron-idle": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.37 },
-    "cron-nightly": { d1Calls: 23, d1Statements: 48, externalFetches: 0, rowsWritten: 194, rowsRead: 20213, fullScans: 37 },
+    "cron-idle": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.39 },
+    "cron-nightly": { d1Calls: 23, d1Statements: 48, externalFetches: 0, rowsWritten: 194, rowsRead: 20312, fullScans: 38 },
     "drain-busy": { d1Calls: 8, d1Statements: 18, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
     "drain-idle-pages": { d1Calls: 10, d1Statements: 12, externalFetches: 0, rowsWritten: 3, rowsRead: 5, fullScans: 0 },
     "order-3-line-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "order-lifecycle": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
-    "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 275, fullScans: 2 },
+    "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 276, fullScans: 2 },
     "order-3-line-commit-tracking": { d1Calls: 25, d1Statements: 88, externalFetches: 3, rowsWritten: 65, rowsRead: 78, fullScans: 13 },
     "payment-webhook-confirmed": { d1Calls: 24, d1Statements: 41, externalFetches: 1, rowsWritten: 12, rowsRead: 27, fullScans: 0 },
     "notification-order-created": { d1Calls: 11, d1Statements: 23, externalFetches: 0, rowsWritten: 10, rowsRead: 18, fullScans: 4 },
@@ -586,13 +590,13 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
-    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7031, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.67 },
-    "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 20887, fullScans: 37 },
+    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7032, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.67 },
+    "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 20986, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 24, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
-    "drain-idle-pages": { d1Calls: 77, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7631, fullScans: 15 },
+    "drain-idle-pages": { d1Calls: 77, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7632, fullScans: 15 },
     "order-3-line-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "order-lifecycle": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
-    "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 275, fullScans: 2 },
+    "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 276, fullScans: 2 },
     "order-3-line-commit-tracking": { d1Calls: 25, d1Statements: 88, externalFetches: 3, rowsWritten: 65, rowsRead: 78, fullScans: 13 },
     "payment-webhook-confirmed": { d1Calls: 24, d1Statements: 41, externalFetches: 1, rowsWritten: 12, rowsRead: 27, fullScans: 0 },
     "notification-order-created": { d1Calls: 11, d1Statements: 23, externalFetches: 0, rowsWritten: 10, rowsRead: 18, fullScans: 4 },

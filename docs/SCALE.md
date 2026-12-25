@@ -67,13 +67,13 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-refund` | 24 | 44 | 20 | 25 | 3 | - |
 | `order-refund-gift-card` | 23 | 57 | 21 | 40 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
-| `cron-idle` | 10 | 14 | 92 | 7,020 | 7 | 0 / 1.37 |
-| `cron-nightly` | 23 | 48 | 194 | 20,213 | 35 | - |
+| `cron-idle` | 10 | 14 | 92 | 7,020 | 7 | 0 / 1.39 |
+| `cron-nightly` | 23 | 48 | 194 | 20,312 | 38 | - |
 | `drain-busy` | 8 | 18 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 3 | 5 | 0 | - |
 | `order-3-line-commit` | 14 | 62 | 54 | 48 | 13 | - |
 | `order-lifecycle` | 14 | 62 | 54 | 48 | 13 | - |
-| `bulk-run-chunk` | 7 | 195 | 1,086 | 275 | 2 | - |
+| `bulk-run-chunk` | 7 | 195 | 1,086 | 276 | 2 | - |
 | `order-3-line-commit-tracking` | 25 | 88 | 65 | 78 | 13 | - |
 | `payment-webhook-confirmed` | 24 | 41 | 12 | 27 | 0 | - |
 | `notification-order-created` | 11 | 23 | 10 | 18 | 4 | - |
