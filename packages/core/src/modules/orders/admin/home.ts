@@ -8,7 +8,7 @@ import { capTotal } from "@scalius/shared/pagination";
 import { desc, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { COUNT_PROBE_COLUMN, cappedCountQuery } from "../../../utils/keyset";
-import { disputesAwaitingResponse, disputesAwaitingResponseQueries } from "../../payments/disputes";
+import { disputesAwaitingResponse, disputesAwaitingResponseQueries } from "../../payments";
 import { orderListConditions, orderListLeads, type OrderListView } from "./list";
 
 /** The newest orders, as Home lists them. */
