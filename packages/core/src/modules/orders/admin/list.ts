@@ -377,7 +377,8 @@ function orderListViewSet(db: Database, view: OrderListView | undefined): NamedS
     if (view === "unfulfilled" && getDatabaseProviderForClient(db) !== "postgres") return {
         key: sql`orders.rowid`,
         keys: sql`SELECT open_order.rowid FROM orders AS open_order INDEXED BY orders_status_idx
-            WHERE open_order.status IN (${sql.join(OPEN_STATUSES.map((value) => sql`${value}`), sql`, `)}) AND open_order.fulfillment_status <> ${FulfillmentStatus.COMPLETE}`,
+            WHERE open_order.status IN (${sql.join(OPEN_STATUSES.map((value) => sql`${value}`), sql`, `)})
+                AND open_order.fulfillment_status <> ${FulfillmentStatus.COMPLETE} AND open_order.fulfillment_status <> ${FulfillmentStatus.REFUNDED}`,
         // The view's own condition already asks it of a row.
         has: sql`1 = 1`,
     };
