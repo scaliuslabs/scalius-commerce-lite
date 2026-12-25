@@ -882,6 +882,9 @@ const stockSetRoute = createRoute({
             reason: z.string().trim().max(500).optional().openapi({ description: "Reason for stocktake" }),
             locationId: optionalLocationIdSchema,
             expectedStockVersion: optionalStockVersionSchema,
+            expectedOnHand: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional().openapi({
+                description: "The on-hand at the location the count was made against. When it moved since (a sale, another count, a receipt) the count is refused with 409 and nothing is written; a reservation alone never moves it.",
+            }),
         })),
     },
     responses: {
@@ -893,10 +896,10 @@ const stockSetRoute = createRoute({
 
 app.openapi(stockSetRoute, async (c) => {
     const db = c.get("db");
-    const { variantId, newStock, reason, locationId, expectedStockVersion } = c.req.valid("json");
+    const { variantId, newStock, reason, locationId, expectedStockVersion, expectedOnHand } = c.req.valid("json");
     const operationKey = await inventoryOperationKey(c, "dashboard.inventory.set_stock", c.req.valid("header")["idempotency-key"]);
     const after = variantResourceAfterWrite(db, variantId);
-    const result = await setStock(db, variantId, newStock, operationKey, reason, requestActorId(c) ?? undefined, locationId, { expectedStockVersion, readAfter: after.readAfter });
+    const result = await setStock(db, variantId, newStock, operationKey, reason, requestActorId(c) ?? undefined, locationId, { expectedStockVersion, expectedOnHand, readAfter: after.readAfter });
 
     return ok(c, { ...result, variant: await after.variant() });
 });
