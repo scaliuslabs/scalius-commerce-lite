@@ -2,7 +2,7 @@
 // for an order that could not take it. It lives in the payment row's
 // metadata, so the row, the list Money to return and the refund that sends
 // it back all read one fact, in TypeScript and in SQL.
-import { eq, inArray, sql, type SQL } from "drizzle-orm";
+import { eq, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { orderPayments, paymentDisputes, paymentSessionAttempts, PaymentRecordStatus, refundAttempts, webhookEvents } from "@scalius/database/schema";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES, setAsideMarkSql, setAsideRowSql } from "../order-kernel";
@@ -177,10 +177,15 @@ export function setAsideHeldSql(orderId: string | SQL): SQL<number> {
       FROM ${paymentDisputes} WHERE ${qualifiedColumn(paymentDisputes.orderId)} = ${orderId} AND ${disputeOfSetAsideSql()}))`.mapWith(Number);
 }
 
+/** A payment marked late and not given back, as `order_payments_late_refund_idx` (0220) holds them on every provider. */
+export function lateRefundMarkedSql(metadata: SQLWrapper): SQL {
+  return sql`json_extract(${metadata} /* scalius:as-indexed */, '$.latePayment.refund') IN ('manual', 'retry')`;
+}
+
 /** The payment (by its id column) came late and its mark still asks for its money: `lateMoneyToReturnSql` counts it. */
 export function lateReturnDueSql(paymentId: SQL): SQL {
   return sql`EXISTS (SELECT 1 FROM ${orderPayments} AS late_due
-    WHERE late_due.id = ${paymentId} AND json_extract(late_due.metadata, '$.latePayment.refund') IN ('manual', 'retry'))`;
+    WHERE late_due.id = ${paymentId} AND ${lateRefundMarkedSql(sql`late_due.metadata`)})`;
 }
 
 /** The payment row (its columns) is a hold its provider still keeps: until it said, or as long as card networks allow. */
@@ -201,7 +206,7 @@ export function lateMoneyToReturnSql(orderId: SQL): SQL {
   return sql`EXISTS (
     SELECT 1 FROM ${orderPayments} AS late
     WHERE late.order_id = ${orderId}
-      AND json_extract(late.metadata, '$.latePayment.refund') IN ('manual', 'retry')
+      AND ${lateRefundMarkedSql(sql`late.metadata`)}
       AND ((late.status = ${PaymentRecordStatus.SUCCEEDED} AND late.amount_minor
           > coalesce((SELECT sum(${refundAttempts.amountMinor}) FROM ${refundAttempts}
               WHERE ${refundAttempts.sourcePaymentId} = late.id AND ${refundAttempts.status} = 'refunded'), 0)

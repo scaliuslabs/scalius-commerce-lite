@@ -34,7 +34,8 @@ const TUPLE = String.raw`\((?:${VALUE},)*${VALUE}\)`;
 const VALUES_LIST = new RegExp(String.raw`\bvalues\s*${TUPLE}(?:\s*,\s*${TUPLE})*`, "gi");
 
 /**
- * A statement's census form: comments dropped, whitespace outside literals
+ * A statement's census form: comments dropped (but the `scalius:` ones, which
+ * say how PostgreSQL compiles a call), whitespace outside literals
  * collapsed, an `IN (?, ?, …)` list as `IN (?)` and a `VALUES` list of
  * placeholders, NULLs and DEFAULTs as one tuple of placeholders, so a
  * statement that differs only in how many values it binds is one entry.
@@ -64,7 +65,9 @@ export function censusStatement(sql: string): string {
       pendingSpace = true;
     } else if (sql.startsWith("/*", index)) {
       const end = sql.indexOf("*/", index + 2);
-      index = end === -1 ? sql.length : end + 2;
+      const next = end === -1 ? sql.length : end + 2;
+      if (sql.startsWith("/* scalius:", index)) output += ` ${sql.slice(index, next)}`;
+      index = next;
       pendingSpace = true;
     } else if (/\s/.test(char)) {
       pendingSpace = true;
