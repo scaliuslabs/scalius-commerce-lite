@@ -32,9 +32,14 @@ interface Props {
   look?: StorefrontBannerLook | undefined;
   /** The slides' dots sit under the words. */
   pager?: boolean;
+  /**
+   * The photo runs to the window's edges, so the words stand on the page's own column, where the
+   * logo and the cards start: on both sides (`page`), or a half's outer side (`start`, `end`).
+   */
+  edge?: "page" | "start" | "end" | undefined;
 }
 
-const { previewFields = false, heading, text, buttonLabel, price, tone = "band", size = "lg", headingId, headingLevel = "p", look, pager = false } = Astro.props;
+const { previewFields = false, heading, text, buttonLabel, price, tone = "band", size = "lg", headingId, headingLevel = "p", look, pager = false, edge } = Astro.props;
 const Heading = headingLevel;
 // No shade: nothing under the words, and the theme editor measures them on the photo.
 const bare = tone === "band" && look?.shade === "none";
@@ -42,7 +47,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
 ---
 
 {(heading || text || buttonLabel || price) && (
-  <div class="hero-copy" data-tone={tone} data-size={size} data-words-bare={bare ? "" : undefined} style={styles?.box}>
+  <div class="hero-copy" data-tone={tone} data-size={size} data-words-bare={bare ? "" : undefined} data-edge={edge} style={styles?.box}>
     {tone === "band" && !bare && !look?.placement && !look?.behind && <div class="hero-copy-lead" aria-hidden="true" />}
     <div class="hero-copy-body" style={styles?.body}>
       {heading && <Heading data-theme-field={previewFields ? "heading" : undefined} id={headingId} class="hero-copy-heading">{heading}</Heading>}
@@ -71,6 +76,36 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
     color: #fff;
   }
 
+  /* A photo from edge to edge: the words keep the page's column (ui/Container.astro), at every width. */
+  .site-root .hero-copy[data-edge] {
+    --copy-gutter: var(--theme-gutter-phone, 1rem);
+    --copy-outer: max(var(--copy-gutter), calc((100% * var(--copy-halves, 1) - var(--theme-container-width, 75rem)) / 2 + var(--copy-gutter)));
+    --copy-start: var(--copy-outer);
+    --copy-end: var(--copy-outer);
+  }
+
+  .site-root .hero-copy[data-edge="start"] {
+    --copy-halves: 2;
+    --copy-end: var(--copy-gutter);
+  }
+
+  .site-root .hero-copy[data-edge="end"] {
+    --copy-halves: 2;
+    --copy-start: var(--copy-gutter);
+  }
+
+  @media (min-width: 40rem) {
+    .site-root .hero-copy[data-edge] {
+      --copy-gutter: var(--theme-gutter-tablet, 1.5rem);
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .site-root .hero-copy[data-edge] {
+      --copy-gutter: var(--theme-gutter-desktop, 2rem);
+    }
+  }
+
   .site-root .hero-copy-lead {
     block-size: 3rem;
     background: linear-gradient(to top, var(--copy-shade, rgb(0 0 0 / 0.7)), transparent);
@@ -81,7 +116,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
     flex-direction: column;
     align-items: flex-start;
     gap: 0.5rem;
-    padding: 0 1.25rem 1.25rem;
+    padding: 0 var(--copy-end, 1.25rem) 1.25rem var(--copy-start, 1.25rem);
   }
 
   .site-root .hero-copy[data-tone="band"] .hero-copy-body {
@@ -134,7 +169,7 @@ const styles = tone === "band" ? bannerCopyStyles(look, (await currentRequestThe
 
   @media (min-width: 48rem) {
     .site-root .hero-copy-body {
-      padding: 0 2.5rem 2rem;
+      padding: 0 var(--copy-end, 2.5rem) 2rem var(--copy-start, 2.5rem);
     }
 
     .site-root [data-pager] .hero-copy[data-tone="band"] .hero-copy-body {

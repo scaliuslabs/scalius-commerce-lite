@@ -841,6 +841,16 @@ function bindMobileZoom(root: HTMLElement, signal: AbortSignal): void {
         event.preventDefault();
         close.focus();
       }
+      // What two fingers do, by key: + and - zoom, the arrows move.
+      const zoom = /[+=]/.test(event.key) ? 1.5 : event.key === "-" ? 1 / 1.5 : 0;
+      const arrow = scale > 1 ? ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown"].indexOf(event.key) : -1;
+      if (!zoom && arrow < 0) return;
+      event.preventDefault();
+      if (zoom) scale = Math.min(4, scale * zoom);
+      else if (arrow % 2) pointY += arrow < 2 ? 80 : -80;
+      else pointX += arrow < 2 ? 80 : -80;
+      if (scale < 1.1) reset();
+      else transform();
     },
     { signal },
   );

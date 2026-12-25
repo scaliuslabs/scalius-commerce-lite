@@ -395,7 +395,7 @@ function EditorPage({ type, discount }: { type: DiscountType; discount?: Discoun
                 <div className="flex flex-col gap-1">
                   <span id="discount-method-label" className="text-body font-medium">{t("methodLabel")}</span>
                   <Tabs value={draft.method} onValueChange={(method) => update({ method: method as DiscountDraft["method"] })}>
-                    <TabsList aria-labelledby="discount-method-label">
+                    <TabsList className="flex-wrap" aria-labelledby="discount-method-label">
                       <TabsTrigger value="code">{t("methodCodeTab")}</TabsTrigger>
                       <TabsTrigger value="automatic">{t("methodAutomaticTab")}</TabsTrigger>
                     </TabsList>

@@ -467,6 +467,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         {copy.noScriptText}
       </div>
     </noscript>
+    {/* The page's own name, before the form: on a phone the cart and its heading start folded. */}
+    <h1 class="sr-only">{copy.pageTitle}</h1>
     <CartPageLayout plan={cartPlan}>
       <Fragment slot="progress">
     <div class="group-data-[cart-state=empty]:hidden" data-part="progress">
@@ -574,13 +576,13 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           >
             {linesIntro ? (
               <div class="min-w-0">
-                <h1 id="cartHeading" class={headingClass} data-part="lines-heading">{copy.cartSectionTitle}</h1>
+                <h2 id="cartHeading" class={headingClass} data-part="lines-heading">{copy.cartSectionTitle}</h2>
                 <p class="mt-1 text-sm text-muted-foreground" data-part="lines-intro">{linesIntro}</p>
               </div>
             ) : (
-            <h1 id="cartHeading" class={headingClass} data-part="lines-heading">
+            <h2 id="cartHeading" class={headingClass} data-part="lines-heading">
               {copy.cartSectionTitle}
-            </h1>
+            </h2>
             )}
             <a
               href="/"
@@ -1130,8 +1132,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       </Fragment>
     </CartPageLayout>
     {/* Place order with its total, the agreement and why it may be off: the page's last box, docked at the bottom
-        edge (`position: sticky`) whenever its place is not in view, at every width and under every arrangement,
-        with no script. Its box is the cart's own, so it is there from the first screen; it stays on the layout
+        edge (`position: sticky`) whenever its place is not in view, at every width and under every arrangement
+        (but on a low screen, below), with no script. Its box is the cart's own, so it is there from the first screen; it stays on the layout
         viewport (a phone's keyboard covers it, never the field) and clear of the safe area. */}
     <div
       data-part="dock"
@@ -1201,6 +1203,12 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       #cartPageRoot:has(#checkoutFormCard.hidden) [data-part="dock"] { display: none; }
       /* Focus moved by keyboard is never left under the docked Place order. */
       html:has([data-part="dock"]) { scroll-padding-block-end: 9rem; }
+      /* A low screen (a phone on its side, a page or its text at 200%): the dock is in the page like the rest, since
+         docked it covers a quarter of what there is to read. */
+      @media (max-height: 30rem) {
+        #cartPageRoot [data-part="dock"] { position: static; }
+        html:has([data-part="dock"]) { scroll-padding-block-end: 0; }
+      }
     </style>
     <style is:global>
       @media (max-width: 63.99rem) {
