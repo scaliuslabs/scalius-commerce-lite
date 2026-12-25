@@ -73,6 +73,8 @@ export const bulkRuns = sqliteTable("bulk_runs", {
 }, (table) => [
     uniqueIndex("bulk_runs_operation_key_unique").on(table.operationKey),
     index("bulk_runs_status_created_idx").on(table.status, table.createdAt),
+    // The dashboard's list of what staff ran, newest first, without the apps' jobs (0242).
+    index("bulk_runs_staff_created_idx").on(table.createdAt, table.id).where(sql`${table.kind} <> 'app.job'`),
     check("bulk_runs_kind_check", sql`${table.kind} IN ('variants.set_prices', 'variants.set_stock', 'customers.tag', 'products.set_status', 'products.publish', 'app.job')`),
     check("bulk_runs_status_check", sql`${table.status} IN ('running', 'done', 'failed')`),
     check("bulk_runs_input_json", sql`json_valid(${table.input}) AND length(${table.input}) <= 262144`),
