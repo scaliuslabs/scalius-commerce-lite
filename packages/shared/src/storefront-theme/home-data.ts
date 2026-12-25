@@ -171,6 +171,34 @@ export function homeSectionRequests(
   sections: readonly StorefrontSection[],
   homeMode: StorefrontHomeMode = { kind: "sections" },
 ): HomeSectionRequests {
+  return readPage(sections, homeMode).requests;
+}
+
+/** What a page reads at most of each kind, and so what a section past it goes without. */
+export type HomeSectionLimit = "products" | "images" | "categories" | "collections" | "deals" | "objects" | "apps";
+export const HOME_SECTION_LIMITS: Readonly<Record<HomeSectionLimit, number>> = {
+  products: HOME_MAX_PRODUCT_LISTS,
+  images: HOME_MAX_MEDIA,
+  categories: HOME_MAX_CATEGORIES,
+  collections: HOME_MAX_COLLECTIONS,
+  deals: HOME_MAX_PROMOTIONS,
+  objects: HOME_MAX_OBJECT_TYPES,
+  apps: PLUGIN_HOME_SECTIONS_MAX,
+};
+
+/** The sections (by id) that show less than they ask, because the page reads no more of something: the editor says so. */
+export function homeSectionsLeftOut(sections: readonly StorefrontSection[]): Map<string, HomeSectionLimit> {
+  return readPage(sections, { kind: "sections" }).leftOut;
+}
+
+function readPage(sections: readonly StorefrontSection[], homeMode: StorefrontHomeMode): { requests: HomeSectionRequests; leftOut: Map<string, HomeSectionLimit> } {
+  const leftOut = new Map<string, HomeSectionLimit>();
+  /** Whether one more key fits; one already read always does. */
+  const fits = (sectionId: string, kind: HomeSectionLimit, read: { size: number; has(key: string): boolean }, key: string) => {
+    if (read.has(key) || read.size < HOME_SECTION_LIMITS[kind]) return true;
+    if (!leftOut.has(sectionId)) leftOut.set(sectionId, kind);
+    return false;
+  };
   const lists = new Map<string, HomeProductListRequest>();
   const mediaIds = new Set<string>();
   const categoryIds = new Set<string>();
@@ -186,7 +214,7 @@ export function homeSectionRequests(
     const section = storefrontVisibleSection(shown);
     if (section.type === "app") {
       const key = parsePluginSurfaceKey(section.settings.app);
-      if (key && apps.length < PLUGIN_HOME_SECTIONS_MAX) {
+      if (key && fits(section.id, "apps", { size: apps.length, has: () => false }, section.id)) {
         apps.push({ sectionId: section.id, pluginId: key.pluginId, type: key.type, values: section.settings.values, bindings: section.bindings });
       }
     }
@@ -196,29 +224,29 @@ export function homeSectionRequests(
       const limit = Math.min(list.limit, HOME_PRODUCT_LIST_LIMIT);
       const existing = lists.get(key);
       if (existing) existing.limit = Math.max(existing.limit, limit);
-      else if (lists.size < HOME_MAX_PRODUCT_LISTS) lists.set(key, { key, source: list.source, limit });
+      else if (fits(section.id, "products", lists, key)) lists.set(key, { key, source: list.source, limit });
     }
     for (const id of homeSectionMediaIds(section)) {
-      if (mediaIds.size < HOME_MAX_MEDIA) mediaIds.add(id);
+      if (fits(section.id, "images", mediaIds, id)) mediaIds.add(id);
     }
     for (const id of homeSectionProductIds(section)) {
       if (pickedIds.size < HOME_MAX_PICKED_PRODUCTS) pickedIds.add(id);
     }
     if (section.type === "category_tiles") {
-      for (const id of section.settings.categoryIds) if (categoryIds.size < HOME_MAX_CATEGORIES) categoryIds.add(id);
+      for (const id of section.settings.categoryIds) if (fits(section.id, "categories", categoryIds, id)) categoryIds.add(id);
     }
     if (section.type === "collections") {
-      for (const id of section.settings.collectionIds) if (collectionIds.size < HOME_MAX_COLLECTIONS) collectionIds.add(id);
+      for (const id of section.settings.collectionIds) if (fits(section.id, "collections", collectionIds, id)) collectionIds.add(id);
     }
     if (section.type === "brand_wall") brandLimit = HOME_BRAND_LIMIT;
     if (section.type === "objects" && section.settings.typeId) {
       const existing = objects.get(section.settings.typeId);
       if (existing) existing.limit = Math.max(existing.limit, section.settings.limit);
-      else if (objects.size < HOME_MAX_OBJECT_TYPES) {
+      else if (fits(section.id, "objects", objects, section.settings.typeId)) {
         objects.set(section.settings.typeId, { typeId: section.settings.typeId, limit: section.settings.limit });
       }
     }
-    if (section.type === "deal_block" && section.settings.promotionId && promotionIds.size < HOME_MAX_PROMOTIONS) {
+    if (section.type === "deal_block" && section.settings.promotionId && fits(section.id, "deals", promotionIds, section.settings.promotionId)) {
       promotionIds.add(section.settings.promotionId);
     }
   }
@@ -226,7 +254,7 @@ export function homeSectionRequests(
   const picked: HomeProductListRequest[] = pickedIds.size > 0
     ? [{ key: HOME_PICKED_PRODUCTS_KEY, source: { kind: "products", productIds: [...pickedIds] }, limit: pickedIds.size }]
     : [];
-  return {
+  const requests: HomeSectionRequests = {
     lists: [...lists.values(), ...picked],
     mediaIds: [...mediaIds],
     categoryIds: [...categoryIds],
@@ -238,6 +266,7 @@ export function homeSectionRequests(
     objects: [...objects.values()],
     bindingObjects: collectObjectBindingRequests(sections.filter((section) => !section.hidden)),
   };
+  return { requests, leftOut };
 }
 
 /** Whether the page reads anything at all (a preview with none skips the database). */
