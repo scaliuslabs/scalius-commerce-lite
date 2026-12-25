@@ -315,6 +315,8 @@ A Text module is a string and is never compiled. Large data is in Text modules:
 
 A database client is made per call, so no binding outlives its request. Its relational schema (the `db.query` API) comes from the schema module only, so `packages/database/src/drizzle-clients.ts` derives it once per isolate. Deriving it per call cost about 1.3 ms of CPU each, and a batch makes one client per part.
 
+Drizzle's own function that writes a statement's text copies the values once for every level of nesting. `packages/database/src/drizzle-sql-text.ts` replaces it with one that writes in a single pass: about 2.5 ms less CPU on a product page not in the cache (median of 60, all threads of workerd). It is used only on the Drizzle version it was written for, and every test database compares both on each statement.
+
 Rules that keep the first view after a deploy fast:
 
 - Put a large dataset in a Text module and parse it where it is used. A JSON or object literal is code that every API isolate compiles.
