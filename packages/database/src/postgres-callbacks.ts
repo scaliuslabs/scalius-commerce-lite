@@ -1,6 +1,6 @@
 import type { AsyncBatchRemoteCallback, AsyncRemoteCallback } from "drizzle-orm/sqlite-proxy";
 
-import { countDatabaseCall, observeStatement } from "./read-observer";
+import { countDatabaseCall, observeStatement, savesChange } from "./read-observer";
 import type { RemoteDatabaseCallbacks } from "./remote-raw-rows";
 import {
   compilePostgresJsonEachRowCounts,
@@ -248,7 +248,7 @@ export function postgresCallbacks(
     const statement = compilePostgresStatement(sql, params);
     const normalizedParams = normalizePostgresParameters(params);
     const mode = statement.readOnly ? "read" : "serializable";
-    const execute = (): Promise<PostgresFullResult> => countDatabaseCall(!statement.readOnly, async () => {
+    const execute = (): Promise<PostgresFullResult> => countDatabaseCall(savesChange(sql), async () => {
       let results: PostgresFullResult[];
       try {
         const query = connection.query(statement.sql, normalizedParams);
@@ -280,7 +280,7 @@ export function postgresCallbacks(
     for (const statement of statements) observeStatement(statement.sql, statement.params);
     const compiled = compileBatchStatements(statements);
     const readOnly = compiled.every((statement) => statement.readOnly);
-    const execute = (): Promise<PostgresFullResult[]> => countDatabaseCall(!readOnly, async () => {
+    const execute = (): Promise<PostgresFullResult[]> => countDatabaseCall(statements.some((statement) => savesChange(statement.sql)), async () => {
       try {
         return await connection.transaction(
           compiled.map((statement) => connection.query(statement.sql, statement.params)),

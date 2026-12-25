@@ -23,6 +23,7 @@ import {
   type WebhookSubscriptionView,
 } from "@scalius/core/modules/events";
 import { EVENT_TOPIC_FILTERS, WEBHOOK_TOPICS_MAX } from "@scalius/shared/events";
+import { goneEventSentence, isGoneEvent } from "@scalius/shared/gone";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { OUTBOUND_URL_MAX_LENGTH } from "@scalius/shared/outbound-url";
 import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data";
@@ -43,7 +44,9 @@ app.use("*", async (c, next) => {
 
 const isoOrNull = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 
-const topicFilter = z.enum(EVENT_TOPIC_FILTERS as unknown as [string, ...string[]]).openapi({
+const topicFilter = z.enum(EVENT_TOPIC_FILTERS as unknown as [string, ...string[]], {
+  error: (issue) => (isGoneEvent(issue.input) ? goneEventSentence(issue.input) : undefined),
+}).openapi({
   description: "An exact topic, `<resource>.*` for all of a resource's topics, or `*`; the app's grant must cover it (its manifest `events`).",
 });
 const customerData = z.array(z.enum(PROTECTED_CUSTOMER_DATA)).max(PROTECTED_CUSTOMER_DATA.length).openapi({

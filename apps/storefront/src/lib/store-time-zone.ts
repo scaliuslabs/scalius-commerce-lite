@@ -48,38 +48,36 @@ export function pageLanguage(): string {
   return "en";
 }
 
-/**
- * A count as buyers read it: in the page's digits (Bangla on a Bangla page),
- * grouped as the store's country groups them ("12,34,567" in Bangladesh,
- * "1,234,567" in the US).
- */
-export function formatCount(value: number): string {
-  return formatNumber(value, numberLocale(pageLanguage(), storeRegion()));
+/** The page's locale: its language in its country ("de-DE", "bn-BD"), as dates and app requests take it. */
+export function pageLocale(): string {
+  return dateLocale(pageLanguage(), storeRegion());
 }
 
 /**
- * A number in the page's own words: Bangla digits on a Bangla page in
- * Bangladesh ("২ / ৫"), Latin elsewhere, grouped as the store's country does.
+ * A number as the page writes it, whatever language its words are in: Bangla
+ * digits on a Bangla page, "1.234" on a German one, lakhs in Bangladesh. No
+ * format takes a language, so a caller cannot hand in the language of the words
+ * (English where a store has none of its own), which once wrote €18,99 beside
+ * €3.99.
  */
-export function formatPageNumber(value: number, language: string): string {
-  return formatNumber(value, numberLocale(language || "en", storeRegion()));
+export function formatCount(value: number, options?: Intl.NumberFormatOptions): string {
+  return formatNumber(value, numberLocale(pageLanguage(), storeRegion()), options);
 }
 
 /** A calendar year in the page's digits, never grouped ("২০২৬", not "২,০২৬"). */
-export function formatPageYear(year: number, language: string): string {
-  return formatNumber(year, numberLocale(language || "en", storeRegion()), { useGrouping: false });
+export function formatPageYear(year: number): string {
+  return formatCount(year, { useGrouping: false });
 }
 
 /** A buyer-facing instant in store time, in the page's language ("Oct 7, 2026, 3:42 PM"; Bangla on the 24-hour clock). */
 export function formatStoreDateTime(
   value: Date | number,
-  language: string,
   options: Intl.DateTimeFormatOptions,
   timeZone: string = storeTimeZone(),
 ): string {
   // Bangla writes times on the 24-hour clock ("১৫:৪২"), never with a Latin "PM".
-  const clock = baseLanguage(language) === "bn" && (options.timeStyle || options.hour) && options.hourCycle === undefined && options.hour12 === undefined
+  const clock = baseLanguage(pageLanguage()) === "bn" && (options.timeStyle || options.hour) && options.hourCycle === undefined && options.hour12 === undefined
     ? { hourCycle: "h23" as const }
     : {};
-  return formatDateTime(value, dateLocale(language, storeRegion()), { ...options, ...clock, timeZone });
+  return formatDateTime(value, pageLocale(), { ...options, ...clock, timeZone });
 }

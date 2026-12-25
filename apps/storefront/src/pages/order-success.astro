@@ -44,7 +44,7 @@ import {
 } from "@/lib/order-receipt-cookie";
 import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { formatOrderReceiptDate } from "@/lib/order-success-localization";
-import { DEFAULT_CURRENCY, formatMoney } from "@/lib/currency";
+import { layoutCurrency, formatMoney } from "@/lib/currency";
 import { payCopy } from "@/lib/pay-copy";
 import { serverPagePath } from "@/lib/server-presence";
 
@@ -179,8 +179,7 @@ const orderSuccessView = order
   ? withOrderCompletionWording(getOrderSuccessViewState(order, copy, paymentResult), order, copy)
   : null;
 const configuredCurrencyCode = checkoutConfig.currency?.code
-  ?? layoutData?.currency?.code
-  ?? DEFAULT_CURRENCY.code;
+  ?? layoutCurrency(layoutData).code;
 // What the receipt's cards show (lib/order-receipt-view.ts, shared with the theme editor's sample receipt).
 const receiptView = order
   ? orderReceiptView({ order, copy, languageCode: checkoutLanguage.code, configuredCurrencyCode })
@@ -254,14 +253,14 @@ const trackingText: OrderTrackingText = {
   done: copy.orderTrackingStepDoneText,
   trackingId: copy.orderTrackingIdText,
   trackWithCourier: copy.orderTrackWithCourierText,
-  formatDate: (iso) => formatOrderReceiptDate(iso, checkoutLanguage.code) ?? "",
+  formatDate: (iso) => formatOrderReceiptDate(iso) ?? "",
 };
 const trackingShipments = (tracking?.shipments ?? []).map((shipment) => orderShipmentMarkup({
   statusLabel: shipment.statusLabel,
   courier: shipment.courierName,
   trackingId: shipment.trackingId,
   trackingUrl: safeTrackingUrl(shipment.trackingUrl),
-  contents: parcelContentsText(shipment.items, checkoutLanguage.code),
+  contents: parcelContentsText(shipment.items),
 }, trackingText)).join("");
 // Keep shopping, on the fresh confirmation only (never the status view):
 // products related to what was just ordered, from public catalog data.
@@ -385,8 +384,8 @@ const orderRecommendations = order && showsSuccessHero && !statusView
           {orderRecommendations.products.map((product) => (
             <ProductCard
               product={product}
-              currencySymbol={layoutData?.currency?.symbol}
-              currencyCode={layoutData?.currency?.code}
+              currencySymbol={layoutCurrency(layoutData).symbol}
+              currencyCode={layoutCurrency(layoutData).code}
             />
           ))}
         </ProductGrid>
@@ -428,6 +427,7 @@ const orderRecommendations = order && showsSuccessHero && !statusView
 
 <script>
   import { emitBuyerEvent } from "@/lib/buyer-events/bus";
+  import { getCurrencyCode } from "@/lib/currency";
   import { buyerCheckout, buyerMoney, merchandise } from "@/lib/buyer-events/lines";
   import type { PurchaseTrackingPayload } from "@/lib/order-success-state";
   import { claimMetaPurchaseTracking } from "@/lib/tracking/meta-purchase-guard";
@@ -460,7 +460,7 @@ const orderRecommendations = order && showsSuccessHero && !statusView
       // `checkout_completed` once per order (buyer-events.ts): a reload or a second tab says nothing.
       if (!claimMetaPurchaseTracking(order.id).shouldSend) return;
       // The order's currency (a market's own, MARKETS-DESIGN step 6), not the page's.
-      const currency = mainElement.dataset.orderCurrency || window.__CURRENCY_CODE__ || "BDT";
+      const currency = mainElement.dataset.orderCurrency || getCurrencyCode();
       const lines = orderItems.map((item) => ({
         merchandise: merchandise({ productId: item.productId, variantId: item.variantId, price: item.price, currency }),
         quantity: item.quantity,

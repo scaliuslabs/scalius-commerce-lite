@@ -25,7 +25,7 @@ import { storefrontDataUnavailableResponse } from "@/lib/storefront-unavailable-
 import { formatMoney } from "@/lib/currency";
 import { getProductImageSrcSet, getProductImageUrl } from "@/lib/product-media";
 import { isUnrenderedMediaOriginal } from "@scalius/shared/media-variants";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 
 const ids = parseCompareIds(Astro.url.searchParams.get("ids"));
 const { layoutData, pageData: comparison } = await loadPageWithLayout(() => getComparison(ids));
@@ -41,8 +41,7 @@ const words = storefrontCopy(language);
 // The empty state names the way in only where it exists: a product page that lists compare-similar.
 const canStartCompare = resolved.blocks.product.below.includes("compare_similar");
 
-const currencySymbol = layoutData.currency?.symbol ?? DEFAULT_CURRENCY.symbol;
-const currencyCode = layoutData.currency?.code ?? DEFAULT_CURRENCY.code;
+const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 const money = (amount: number) => formatMoney(amount, { symbol: currencySymbol, code: currencyCode });
 const { products, groups } = comparison;
 const canonicalUrl = buildAbsoluteStorefrontSeoUrl("/compare") ?? undefined;

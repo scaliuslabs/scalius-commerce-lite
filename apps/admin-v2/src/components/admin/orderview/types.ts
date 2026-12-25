@@ -37,6 +37,8 @@ export interface OrderItem {
   /** Units refunds already name, and units back that none names yet. */
   refundedQuantity?: number;
   returnOwedQuantity?: number;
+  /** Units left to hand over: never one whose money went back. */
+  fulfillableQuantity: number;
   /**
    * Wave B facts about the line, composed by the API (absent until each
    * feature ships). Each card reads and narrows only its own key.

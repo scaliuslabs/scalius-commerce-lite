@@ -166,19 +166,6 @@ export function newOrderEventId(): string {
     return `oev_${Date.now().toString(36).padStart(9, "0")}${nanoid(8)}`;
 }
 
-/** Whether the action with this request key already logged its line (so it already happened). */
-export async function hasOrderEvent(
-    db: Database,
-    orderId: string,
-    kind: Exclude<OrderEventKind, "placed">,
-    requestKey: string,
-): Promise<boolean> {
-    const row = await db.select({ id: orderEvents.id }).from(orderEvents)
-        .where(eq(orderEvents.id, await orderEventId(orderId, kind, requestKey)))
-        .get();
-    return Boolean(row);
-}
-
 /** Staff accounts only; an agent or system actor records no name. */
 export function knownStaffId(actorId: string | null | undefined) {
     return actorId

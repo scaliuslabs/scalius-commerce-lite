@@ -41,6 +41,31 @@ export function codeFiles(path, extensions = codeExtensions) {
 
 const storefront = "apps/storefront/src";
 
+/** One country's facts as a literal, and the names that hold the launch market's (Bangladesh). */
+const FIXED_PLACE = String.raw`(?:BD|BDT|US|USD|Asia/Dhaka|\+?880|৳|Bangladesh)`;
+const LAUNCH_CONSTANT = String.raw`(?:DEFAULT_STORE_(?:COUNTRY|COUNTRY_NAME|CURRENCY|CURRENCY_SYMBOL|TIME_ZONE|REGION)|DEFAULT_CURRENCY|DELIVERY_HIERARCHY_COUNTRY|PLACE_ADDRESS_COUNTRY|LOCATION_COUNTRY)\b`;
+/** Where a fixed fallback is right, each with why; a new one needs its own reason. */
+const FIXED_FALLBACK_ALLOW = {
+  "packages/shared/src/place-fields.ts": "addressCountry: an address given without a country is a Bangladesh one, by the data's own rule",
+  "packages/shared/src/store-defaults.ts": "the launch market of a store that has not run store setup, in one place",
+  "packages/shared/src/store-country-defaults.ts": "the table of what each country implies",
+  "packages/shared/src/catalog-attributes.ts": "a store with no country yet reads numbers as the launch market does",
+  "packages/core/src/modules/settings/store-money.ts": "a store with no saved currency: the settings document's own default",
+  "packages/core/src/modules/onboarding/store-setup.service.ts": "store setup's own suggestion, which the merchant answers",
+  "packages/core/src/modules/tax/region-match.ts": "an order with no address at a store with no location: the tax setup's own documented last answer",
+  "packages/core/src/modules/checkout/cart-validation.ts": "callers inside core that pass no currency; every request passes the shop's",
+  "packages/core/src/modules/checkout/manual-order-apps.ts": "a branch on the country already read, not a fallback",
+  "packages/core/src/modules/orders/invoices/printable-artifact.ts": "invoices issued before orders held a currency (migration 0111) were all in taka",
+  "packages/core/src/modules/objects/records.ts": "a codec context for a record that holds no money field (one that does is refused without it)",
+  "packages/core/src/modules/analytics/reports/agreement.history.ts": "a test's made-up history, never shipped",
+  "packages/core/src/modules/analytics/reports/reports.fixture.ts": "a test fixture",
+  "apps/storefront/src/lib/currency.ts": "layoutCurrency: a page drawn without its layout",
+  "apps/storefront/src/lib/checkout/shipping-country.ts": "shippingCountryOf and the form's start: a form that posts no country is Bangladesh's own",
+  "apps/storefront/src/lib/checkout/quick-checkout.ts": "a branch on the country already read, not a fallback",
+  "apps/storefront/src/lib/checkout/phone-field.ts": "a field drawn without its country, which CheckoutPhoneField always writes",
+  "apps/storefront/src/components/CheckoutPhoneField.astro": "no country at all is accepted by the merchant's phone rule: the field still draws",
+};
+
 /**
  * paths: files or directories. forbid: no file may match any pattern.
  * require: every file must match every pattern. extensions: optional file filter.
@@ -226,12 +251,18 @@ export const policies = [
     sample: "const progress = relabelOrderProgress(tracking.progress, order, copy);",
   },
   {
-    rule: "a storefront component that reads its request's language writes its counts in that language",
-    why: "formatCount reads the page language the layout seeded, so a card rendered on its own (a fragment, a test render) read '১২৮টি' as '128টি' beside a Bangla rating; a component holding the request's language passes it (formatPageNumber(n, language)); browser scripts after <script keep formatCount",
+    rule: "the storefront writes every number, amount and date in the page's language, through store-time-zone.ts and currency.ts",
+    why: "a format that took a language was handed the language of the store's words, English where it has none of its own: a German page read €18,99 beside €3.99, and 'Dec 25' stood on a Japanese one",
     paths: [storefront],
-    extensions: [".astro"],
-    forbid: [/^(?=[\s\S]*\bcurrentRequestTheme\()(?:(?!<script)[\s\S])*?\bformatCount\(/],
-    sample: 'const { language } = await currentRequestTheme(Astro.locals);\nconst shown = formatCount(count);\n',
+    allow: {
+      "apps/storefront/src/lib/store-time-zone.ts": "numbers and dates in the page's language",
+      "apps/storefront/src/lib/currency.ts": "amounts in the page's language",
+    },
+    forbid: [
+      /import \{[^}]*\b(?:formatNumber|formatDateTime|localeDigits|formatRelativeTime)\b[^}]*\} from "@scalius\/shared\/locale-/,
+      /import \{[^}]*\b(?:formatMoney|formatPrice|formatAmount|placeMoneySymbol)\b[^}]*\} from "@scalius\/shared\/(?:currency|money-format)"/,
+    ],
+    sample: 'import { formatNumber } from "@scalius/shared/locale-format";\n',
   },
   {
     rule: "storefront pages keep no unload or beforeunload listener, so Back restores them from the back/forward cache",
@@ -341,6 +372,36 @@ export const policies = [
     sample: "url.searchParams.set(\"receiptToken\", receiptToken);",
   },
   {
+    rule: "a missing country, currency, time zone or phone code falls back to the page market's or the store's, never to a fixed one",
+    why: "a signed-in buyer in Germany with no saved address was given Bangladesh's address form (`saved?.countryCode || \"BD\"`), and a card drawn without its currency said taka in a euro store: the fixed fallback looks right in every Bangladesh store and is wrong in every other. A form starts in homeCountry, getStoreRegion or defaultShippingCountry; money comes from layoutCurrency or the record; an address somebody gave without a country is addressCountry's",
+    paths: [storefront, "apps/admin-v2/src", "packages/core/src", "packages/shared/src"],
+    allow: FIXED_FALLBACK_ALLOW,
+    forbid: [
+      new RegExp(String.raw`(?:\?\?|\|\|)=?\s*(?:["'\x60]${FIXED_PLACE}["'\x60]|${LAUNCH_CONSTANT})`),
+      // A default parameter or property, and a condition's other branch.
+      new RegExp(String.raw`\w\??(?::\s*\w+)?\s=\s(?:["'\x60]${FIXED_PLACE}["'\x60]|${LAUNCH_CONSTANT})\s*[,)}]`),
+      new RegExp(String.raw`\?[^?:;\n]*:\s*(?:["'\x60]${FIXED_PLACE}["'\x60]|${LAUNCH_CONSTANT})\s*[;,)}]`),
+    ],
+    sample: 'const savedCountry = saved?.countryCode || "BD";',
+  },
+  {
+    rule: "the cart and the checkout replace a part of the page through redraw (apps/storefront/src/lib/redraw.ts)",
+    why: "these parts are drawn again after every answer, and a raw replacement drops the focus of the button just pressed on <body>: by keyboard the second press on a quantity's + did nothing",
+    paths: ["apps/storefront/src/lib/cart", "apps/storefront/src/lib/checkout", "apps/storefront/src/lib/add-on-row.ts"],
+    allow: {
+      "apps/storefront/src/lib/cart/rule-errors.ts": "a banner of sentences: no control in it",
+      "apps/storefront/src/lib/add-on-row.ts": "drawn by the cart page and the drawer, and the cart page holds the focus around it (holdFocus): importing it here would load it on every page",
+      "apps/storefront/src/lib/cart/line-input-controls.ts": "returns the focus itself: the control it drew may have moved to another line or panel",
+      "apps/storefront/src/lib/checkout/payment-choices.ts": "clears the methods for the payment page, which holds the focus around the whole drawing (holdFocus)",
+      "apps/storefront/src/lib/checkout/location-combobox.ts": "options of a list whose input keeps the focus, and constant icons",
+      "apps/storefront/src/lib/checkout/address-autocomplete.ts": "options of a list whose input keeps the focus",
+      "apps/storefront/src/lib/checkout/location-select.ts": "a select's own options: the select keeps the focus",
+      "apps/storefront/src/lib/checkout/country-address.ts": "a datalist's options: its input keeps the focus",
+    },
+    forbid: [/\.innerHTML\s*=(?!=)/, /\.replaceChildren\s*\(/],
+    sample: "container.innerHTML = lines.join('');",
+  },
+  {
     rule: "every HTML sink takes sanitizeHtml's SafeHtml (renderRichHtml, innerHtml) or is a listed safe source",
     why: "merchant rich text once reached a sink raw and ran a noscript payload as script in a super admin's dashboard; Astro's set:html takes any string, so the SafeHtml type alone guards nothing there. Every set:html (outside script and style), dangerouslySetInnerHTML, innerHTML/outerHTML assignment, insertAdjacentHTML, document.write, TipTap setContent and `as SafeHtml` is refused unless this list says why its file is safe",
     paths: ["apps", "packages", "plugins"],
@@ -353,12 +414,14 @@ export const policies = [
       "packages/plugin-sdk/examples/pos/src/screens/till.ts": "the example till's constant markup, no value in it, in the sealed frame an app's screen has",
       "apps/admin-v2/src/routes/invoices.tsx": "a constant print stylesheet",
       "apps/admin-v2/src/routes/invoice.$orderId.tsx": "a constant print stylesheet",
+      "packages/plugin-sdk/src/storefront/testing.ts": "mountIsland puts an app's own markup into its test's document",
       "apps/admin-v2/test-support/polish.browser.mjs": "a browser test harness page, not shipped",
       "apps/admin-v2/test-support/tiptap.browser.mjs": "a browser test harness page, not shipped",
       "apps/storefront/test-support/buyer-chrome-css.differential.browser.mjs": "a browser test harness page (an empty document), not shipped",
       "apps/storefront/test-support/private-pages.mutations.mjs": "the private pages gate's known-bad rewrites: source text the test gallery serves under a mutation, never shipped",
       "packages/plugin-sdk/src/storefront/jsx-runtime.ts": "an app's JSX becomes a string the storefront sanitizes with sanitizePluginHtml before it renders it",
       "apps/storefront/src/lib/add-on-row.ts": "code-built markup: every value it interpolates goes through escapeHtml",
+      "apps/storefront/src/lib/redraw.ts": "the sink behind redrawHtml, whose every caller this policy judges",
       "apps/storefront/src/components/AddOnRow.astro": "the add-on row built by lib/add-on-row.ts, every value escaped",
       "apps/storefront/src/components/apps/AppComponent.astro": "app markup written by sanitizePluginHtml (the shared HTML writer)",
       "apps/storefront/src/components/private/PrivateChrome.astro": "a theme's chrome on a buyer page: sanitizePluginHtml's markup rebuilt by inertChromeHtml (the shared HTML writer), its shadow root's style built by buyerChromeShadowStyle from two store URLs, and a constant inline script",
@@ -867,6 +930,7 @@ const HTML_SINK = new RegExp([
   String.raw`\[\s*["'\x60](?:inner|outer)HTML["'\x60]\s*\]`,
   String.raw`Reflect\.set\([^)]*["'\x60](?:inner|outer)HTML`,
   String.raw`insertAdjacentHTML\s*\(`,
+  String.raw`\bredrawHtml\s*\(`,
   String.raw`setHTMLUnsafe\s*\(`,
   String.raw`createContextualFragment\s*\(`,
   String.raw`parseFromString\s*\(`,

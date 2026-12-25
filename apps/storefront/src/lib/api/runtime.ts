@@ -27,6 +27,7 @@ import {
 } from "@scalius/shared/platform-config";
 import { isValidTimeZone } from "@scalius/shared/commerce-time";
 import { presenceCountry } from "@scalius/shared/markets";
+import { homeCountry } from "@scalius/shared/place-fields";
 import { baseLanguage } from "@scalius/shared/locale-format";
 import {
   deriveRuntimeSecret,
@@ -58,7 +59,7 @@ export interface StorefrontRuntime {
   CDN_DOMAIN_URL?: string;
   /** Public media base URL from platform settings (R2 custom domain). */
   MEDIA_URL?: string;
-  /** The capacity serves photos from the store's own origin (layout `platform.sameOriginMedia`). */
+  /** First-screen photos come from the store's own origin (layout `platform.sameOriginMedia`). */
   SAME_ORIGIN_MEDIA?: boolean;
   /** Admin dashboard origin. */
   DASHBOARD_URL?: string;
@@ -204,7 +205,7 @@ export function getRuntimeMediaUrl(): string | undefined {
   return getRuntime()?.MEDIA_URL;
 }
 
-/** Whether the capacity serves photos from the store's own origin. */
+/** Whether first-screen photos come from the store's own origin. */
 export function getRuntimeSameOriginMedia(): boolean {
   return getRuntime()?.SAME_ORIGIN_MEDIA === true;
 }
@@ -321,7 +322,7 @@ export function applyPlatformOrigins(
   const presence = store.MARKET_PRESENCE;
   // A market's subfolder names its country; the root and a language subfolder are the backup's.
   const country = presenceCountry(presence)
-    ?? layout?.markets?.markets.find((market) => market.isBackup)?.countries[0];
+    ?? homeCountry(layout?.markets?.markets.find((market) => market.isBackup)?.countries ?? []);
   store.STORE_REGION = country && /^[A-Z]{2}$/.test(country) ? country : undefined;
   store.STORE_LANGUAGE = layout?.storefrontCopy?.languageCode || layout?.markets
     ? baseLanguage(layoutPageLanguage(layout, presence ?? null))

@@ -80,11 +80,6 @@ export function applyGpc(state: ConsentState, gpc: boolean): ConsentState {
   return { ...state, marketing: false, saleOfData: false, source: "gpc" };
 }
 
-/** `v1-a1-m0-s0`: version, then one digit per category. */
-export function serializeConsentCookieValue(state: Pick<ConsentState, "analytics" | "marketing" | "saleOfData">): string {
-  return `v1-a${state.analytics ? 1 : 0}-m${state.marketing ? 1 : 0}-s${state.saleOfData ? 1 : 0}`;
-}
-
 const CONSENT_VALUE = /^v1-a([01])-m([01])-s([01])$/;
 
 /** The buyer's stored choice, or null when there is none (or it is unreadable). */
@@ -127,22 +122,6 @@ export function consentAllows(state: Pick<ConsentState, ConsentCategory>, catego
   return state[category] === true;
 }
 
-/** Google Consent Mode v2 parameters for a state (`gtag('consent', 'default' | 'update', ...)`). */
-export function gtagConsentParameters(state: Pick<ConsentState, "analytics" | "marketing">): {
-  ad_storage: "granted" | "denied";
-  analytics_storage: "granted" | "denied";
-  ad_user_data: "granted" | "denied";
-  ad_personalization: "granted" | "denied";
-} {
-  const flag = (value: boolean) => (value ? "granted" : "denied") as "granted" | "denied";
-  return {
-    ad_storage: flag(state.marketing),
-    analytics_storage: flag(state.analytics),
-    ad_user_data: flag(state.marketing),
-    ad_personalization: flag(state.marketing),
-  };
-}
-
 /**
  * The consent a stored analytics script needs before it may load. Google tags
  * load under Consent Mode (their defaults deny storage until granted), so they
@@ -179,12 +158,6 @@ const FBP = /^fb\.\d\.\d{10,16}\.\d{1,20}$/;
 const FBC = /^fb\.\d\.\d{10,16}\.[A-Za-z0-9_-]{8,500}$/;
 const CLICK_ID = /^[A-Za-z0-9_.-]{8,500}$/;
 const TTP = /^[A-Za-z0-9_.-]{8,128}$/;
-
-/** `fb.1.<ms>.<fbclid>` (Meta's documented format). */
-export function fbcFromClickId(fbclid: string, nowMs: number): string | null {
-  const id = fbclid.trim();
-  return CLICK_ID.test(id) ? `fb.1.${Math.floor(nowMs)}.${id}` : null;
-}
 
 /** `GA1.1.<random>.<seconds>` → `<random>.<seconds>`. */
 export function gaClientIdFromCookie(value: string | null | undefined): string | null {
@@ -261,13 +234,4 @@ export interface OrderTrackingSnapshot {
   userAgent: string | null;
   /** The server purchase deliveries the order owes (GA4 and TikTok; Meta has its own outbox). */
   deliveries: Array<"ga4" | "tiktok">;
-}
-
-/**
- * The shared browser/server event id (Meta `eventID`/`event_id`, TikTok
- * `event_id`): `<Event>:<stable key>`. Purchase uses the order id, so the
- * pixel, CAPI and the Events API dedupe the same purchase.
- */
-export function trackingEventId(eventName: string, stableKey: string): string {
-  return `${eventName}:${stableKey}`;
 }

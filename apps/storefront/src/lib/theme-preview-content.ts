@@ -1,6 +1,6 @@
 /** The canonical, bounded data read shared by section redraws and library previews. */
 import { homeSectionsShowDeliveryFacts, homeSectionRequests, homeSectionRequestsEmpty, type StorefrontSection } from "@scalius/shared/storefront-theme";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { getCheckoutConfig, isCheckoutConfigReadFailure, getShippingMethods, getThemePreviewHomepageSections, type LayoutData } from "@/lib/api";
 import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
@@ -11,8 +11,7 @@ export async function readThemePreviewContent(token: string, sections: Storefron
   const data = homeSectionRequestsEmpty(homeSectionRequests(sections)) ? EMPTY_HOMEPAGE_SECTION_DATA
     : await getThemePreviewHomepageSections(token, { ...(pageSlug ? { pageSlug } : {}), sections, presence });
   if (data === null) return null;
-  const currencySymbol = layout.currency?.symbol ?? DEFAULT_CURRENCY.symbol;
-  const currencyCode = layout.currency?.code ?? DEFAULT_CURRENCY.code;
+  const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layout);
   const delivery = homeSectionsShowDeliveryFacts(sections);
   const [shippingMethods, checkoutConfig] = delivery ? await Promise.all([getShippingMethods(), getCheckoutConfig()]) : [null, null];
   if (delivery && (shippingMethods === null || checkoutConfig === null || isCheckoutConfigReadFailure(checkoutConfig))) return null;

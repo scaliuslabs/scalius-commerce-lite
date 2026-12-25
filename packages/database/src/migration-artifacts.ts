@@ -5,7 +5,6 @@ import {
 import {
   SEARCH_INDEX_TABLE,
   SEARCH_SOURCES,
-  searchIndexRebuildStatements,
   searchIndexSqliteMigrationStatements,
   searchIndexSqliteRefreshStatements,
   searchIndexTriggers,
@@ -17,47 +16,6 @@ export const DRIZZLE_STATEMENT_BREAKPOINT = "--> statement-breakpoint";
 export interface SqliteTriggerDefinition {
   name: string;
   sql: string;
-}
-
-export interface SqliteDataExportEnvelope {
-  prefix: string;
-  suffix: string;
-}
-
-function quoteSqliteIdentifier(identifier: string): string {
-  return `"${identifier.replaceAll('"', '""')}"`;
-}
-
-function normalizeTriggerDefinitions(
-  definitions: readonly SqliteTriggerDefinition[],
-): readonly SqliteTriggerDefinition[] {
-  const names = new Set<string>();
-  return definitions.map((definition) => {
-    const name = definition.name.trim();
-    const sql = definition.sql.trim().replace(/;\s*$/, "");
-    if (!name) throw new Error("SQLite trigger name must not be empty.");
-    if (!/^CREATE\s+TRIGGER\b/i.test(sql)) {
-      throw new Error(`SQLite trigger ${JSON.stringify(name)} has invalid SQL.`);
-    }
-    if (names.has(name)) {
-      throw new Error(`SQLite trigger ${JSON.stringify(name)} is duplicated.`);
-    }
-    names.add(name);
-    return { name, sql };
-  });
-}
-
-function normalizeTableNames(tableNames: readonly string[]): readonly string[] {
-  const names = new Set<string>();
-  return tableNames.map((tableName) => {
-    const name = tableName.trim();
-    if (!name) throw new Error("SQLite table name must not be empty.");
-    if (names.has(name)) {
-      throw new Error(`SQLite table ${JSON.stringify(name)} is duplicated.`);
-    }
-    names.add(name);
-    return name;
-  });
 }
 
 function stripLeadingSqlComments(statement: string): string {
@@ -175,72 +133,4 @@ export function compileSqliteMigrationForProvider(
     })
     .join(`\n${DRIZZLE_STATEMENT_BREAKPOINT}\n`)
     .concat("\n");
-}
-
-/**
- * Wrap a trusted, data-only D1 export in one offline import transaction.
- * D1 emits tables alphabetically, not in foreign-key order, so the target
- * temporarily defers enforcement. The migration operator must run
- * `PRAGMA foreign_key_check` before accepting the target fingerprint.
- */
-export function compileSqliteDataExportForProvider(
-  dataExportSql: string,
-  provider: DatabaseProvider,
-  triggerDefinitions: readonly SqliteTriggerDefinition[] = [],
-  applicationTables: readonly string[] = [],
-): string {
-  if (provider === "d1") return dataExportSql;
-  if (!dataExportSql.trim()) {
-    throw new Error("SQLite data export must not be empty.");
-  }
-
-  const exportBody = dataExportSql.replace(
-    /^\s*PRAGMA\s+defer_foreign_keys\s*=\s*TRUE\s*;\s*/i,
-    "",
-  );
-  const envelope = createSqliteDataExportEnvelopeForProvider(
-    provider,
-    triggerDefinitions,
-    applicationTables,
-  );
-  return `${envelope.prefix}${exportBody.trim()}\n${envelope.suffix}`;
-}
-
-/**
- * Build the small deterministic wrapper around a potentially multi-gigabyte
- * data-only export. The CLI uses this envelope to stream the export without
- * retaining the database contents in JavaScript memory.
- */
-export function createSqliteDataExportEnvelopeForProvider(
-  provider: DatabaseProvider,
-  triggerDefinitions: readonly SqliteTriggerDefinition[] = [],
-  applicationTables: readonly string[] = [],
-): SqliteDataExportEnvelope {
-  if (provider === "d1") return { prefix: "", suffix: "" };
-
-  const triggers = normalizeTriggerDefinitions(triggerDefinitions);
-  const tables = normalizeTableNames(applicationTables);
-  const prefix = [
-    "PRAGMA foreign_keys=OFF;",
-    "BEGIN;",
-    ...triggers.map(
-      (trigger) => `DROP TRIGGER IF EXISTS ${quoteSqliteIdentifier(trigger.name)};`,
-    ),
-    ...tables.map(
-      (table) => `DELETE FROM ${quoteSqliteIdentifier(table)};`,
-    ),
-    "",
-  ].join("\n");
-  // The imported rows bypassed the search index triggers (a D1 export has no
-  // index rows to copy): a target with the index rebuilds it.
-  const searchIndexed = triggers.some((trigger) => trigger.name.startsWith(`${SEARCH_INDEX_TABLE}_`));
-  const suffix = [
-    ...triggers.map((trigger) => `${trigger.sql};`),
-    ...(searchIndexed ? searchIndexRebuildStatements("sqlite").map((statement) => `${statement};`) : []),
-    "COMMIT;",
-    "PRAGMA foreign_keys=ON;",
-    "",
-  ].join("\n");
-
-  return { prefix, suffix };
 }

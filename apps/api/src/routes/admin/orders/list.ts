@@ -1,5 +1,6 @@
 // Dashboard order list, export, payment-recovery lists, and the order form product picker.
 import { z } from "@hono/zod-openapi";
+import type { Context } from "hono";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
@@ -35,6 +36,7 @@ import {
     createOrdersCsvArtifactBuilder,
     createPaymentRecoveryCsvArtifactBuilder,
     ORDER_CSV_ARTIFACT_MAX_BYTES,
+    type OrderCsvArtifact,
 } from "@scalius/core/modules/orders/browser";
 import { projectOrderListResult } from "../order-list-projection";
 import { appListQuerySchema, appListValuesSchema, planAppList } from "../../../plugins/list-columns";
@@ -153,6 +155,50 @@ const PAYMENT_RECOVERY_EXPORT_PAGE_SIZE = 100;
  */
 function exportSort(requested: OrderListSort | undefined, fallback: OrderListSort = "createdAt"): OrderListSort {
     return requested && requested !== "relevance" ? requested : fallback;
+}
+
+type OrderPage = Awaited<ReturnType<typeof listOrders>>;
+
+/**
+ * Hands an export its matching orders page by page, until `append` answers
+ * false (the file is full) or `maxRows` went in. Null when the file holds
+ * every match, so nothing was counted; else the matches, counted once.
+ */
+async function exportMatchingOrders(
+    db: Database,
+    filter: Parameters<typeof listOrders>[1],
+    pageSize: number,
+    maxRows: number,
+    append: (orders: OrderPage["orders"]) => Promise<boolean>,
+): Promise<OrderPage["pagination"] | null> {
+    let after: string | undefined;
+    for (let room = maxRows; room > 0;) {
+        const { orders, pageInfo } = await listOrders(db, { ...filter, after, limit: Math.min(pageSize, room), counts: false });
+        if (!await append(orders)) break;
+        if (!pageInfo.hasNextPage || !pageInfo.endCursor) return null;
+        after = pageInfo.endCursor;
+        room -= orders.length;
+    }
+    return (await listOrders(db, { ...filter, limit: 1 })).pagination;
+}
+
+/** The file, saying in its headers whether matches stayed behind and how many there are. */
+function orderCsvResponse(c: Context<{ Bindings: Env }>, name: string, artifact: OrderCsvArtifact, left: OrderPage["pagination"] | null) {
+    return c.body(csvStream(artifact.chunks), 200, {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="${name}-${commerceCalendarDateKey(storeTimeZoneOf(c.env))}.csv"`,
+        "Content-Length": String(artifact.byteLength),
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-Export-Limited": left ? "true" : "false",
+        "X-Export-Truncated-By": artifact.truncatedByBytes ? "bytes" : left ? "rows" : "none",
+        "X-Export-Artifact-Bytes": String(artifact.byteLength),
+        "X-Export-Max-Bytes": String(ORDER_CSV_ARTIFACT_MAX_BYTES),
+        "X-Export-Row-Count": String(artifact.rowCount),
+        // Exact up to the list's count cap; above it a lower bound (X-Export-Total-Capped).
+        "X-Export-Total-Count": String(Math.max(left?.total ?? 0, artifact.rowCount)),
+        "X-Export-Total-Capped": left?.totalIsCapped ? "true" : "false",
+    });
 }
 
 // ─── GET /catalog-products ──────────────────────────────────────────────────
@@ -411,39 +457,29 @@ app.openapi(exportOrdersRoute, async (c) => {
     let providers: PaymentProviders | null = null;
     const csvBuilder = createOrdersCsvArtifactBuilder(query.format, storeTimeZoneOf(c.env), undefined,
         (id) => (providers ?? null)?.label(id) ?? paymentMethodLabel(id));
-    let exportedRows = 0;
-    let after: string | undefined;
-    // Rows remain beyond the file; the list's own total is only a capped count.
-    let moreRows = false;
-    let counted: { total: number; totalIsCapped: boolean } | undefined;
-
-    exportPages: for (;;) {
-        const result = await listOrders(db, {
-            after,
-            limit: ORDER_EXPORT_PAGE_SIZE,
-            ids,
-            search: ids ? "" : query.search || "",
-            status: query.status || undefined,
-            view: query.view,
-            openRequest: query.openRequest === "true",
-            paymentStatus: query.paymentStatus,
-            paymentMethod: query.paymentMethod,
-            fulfillmentStatus: query.fulfillmentStatus,
-            deliveryMethod: query.deliveryMethod,
-            channel: query.channel,
-            channelSource: query.channelSource,
-            discountCode: query.discountCode,
-            paymentRecovery: query.paymentRecovery,
-            showArchived: query.archived === "true",
-            sort: effectiveSort,
-            order: query.order,
-            startDate: parseStoreDateOnlyBoundary(query.startDate, "start", storeTimeZoneOf(c.env)),
-            endDate: parseStoreDateOnlyBoundary(query.endDate, "end", storeTimeZoneOf(c.env)),
-        });
-        counted = { total: result.pagination.total, totalIsCapped: result.pagination.totalIsCapped };
-        if (!providers && result.orders.some((order) => isAppPaymentMethod(order.paymentMethod))) providers = await requestPaymentProviders(c);
-        const details = await loadOrderExportDetails(db, result.orders.map((order) => order.id));
-        for (const order of result.orders) {
+    const left = await exportMatchingOrders(db, {
+        ids,
+        search: ids ? "" : query.search || "",
+        status: query.status || undefined,
+        view: query.view,
+        openRequest: query.openRequest === "true",
+        paymentStatus: query.paymentStatus,
+        paymentMethod: query.paymentMethod,
+        fulfillmentStatus: query.fulfillmentStatus,
+        deliveryMethod: query.deliveryMethod,
+        channel: query.channel,
+        channelSource: query.channelSource,
+        discountCode: query.discountCode,
+        paymentRecovery: query.paymentRecovery,
+        showArchived: query.archived === "true",
+        sort: effectiveSort,
+        order: query.order,
+        startDate: parseStoreDateOnlyBoundary(query.startDate, "start", storeTimeZoneOf(c.env)),
+        endDate: parseStoreDateOnlyBoundary(query.endDate, "end", storeTimeZoneOf(c.env)),
+    }, ORDER_EXPORT_PAGE_SIZE, maxRows, async (orders) => {
+        if (!providers && orders.some((order) => isAppPaymentMethod(order.paymentMethod))) providers = await requestPaymentProviders(c);
+        const details = await loadOrderExportDetails(db, orders.map((order) => order.id));
+        for (const order of orders) {
             const detail = details.get(order.id);
             const row = {
                 ...order,
@@ -460,43 +496,12 @@ app.openapi(exportOrdersRoute, async (c) => {
                 notes: detail?.notes ?? null,
                 lines: detail?.lines ?? [],
             };
-            if (exportedRows >= maxRows || !csvBuilder.append(row)) {
-                moreRows = true;
-                break exportPages;
-            }
-            exportedRows += 1;
+            if (!csvBuilder.append(row)) return false;
         }
-        if (!result.pageInfo.hasNextPage || !result.pageInfo.endCursor) break;
-        if (exportedRows >= maxRows) {
-            moreRows = true;
-            break;
-        }
-        after = result.pageInfo.endCursor;
-    }
-
-    const artifact = csvBuilder.finish();
-    const limited = artifact.truncatedByBytes || moreRows;
-    const truncatedBy = artifact.truncatedByBytes
-        ? "bytes"
-        : moreRows
-            ? "rows"
-            : "none";
-    const filename = `orders-${commerceCalendarDateKey(storeTimeZoneOf(c.env))}.csv`;
-    return c.body(csvStream(artifact.chunks), 200, {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${filename}"`,
-        "Content-Length": String(artifact.byteLength),
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-        "X-Export-Limited": limited ? "true" : "false",
-        "X-Export-Truncated-By": truncatedBy,
-        "X-Export-Artifact-Bytes": String(artifact.byteLength),
-        "X-Export-Max-Bytes": String(ORDER_CSV_ARTIFACT_MAX_BYTES),
-        "X-Export-Row-Count": String(artifact.rowCount),
-        // Exact up to the list's count cap; above it a lower bound (X-Export-Total-Capped).
-        "X-Export-Total-Count": String(counted?.totalIsCapped ? Math.max(counted.total, artifact.rowCount) : counted?.total ?? 0),
-        "X-Export-Total-Capped": counted?.totalIsCapped ? "true" : "false",
+        return true;
     });
+
+    return orderCsvResponse(c, "orders", csvBuilder.finish(), left);
 });
 
 // ─── GET /payment-recovery (Dedicated queue view) ───────────────────────────
@@ -614,66 +619,21 @@ app.openapi(paymentRecoveryExportRoute, async (c) => {
     const maxRows = Math.min(query.maxRows, PAYMENT_RECOVERY_EXPORT_MAX_ROWS);
     const effectiveSort: OrderListSort = exportSort(query.sort, "updatedAt");
     const csvBuilder = createPaymentRecoveryCsvArtifactBuilder();
-    let exportedRows = 0;
-    let after: string | undefined;
-    let moreRows = false;
-    let counted: { total: number; totalIsCapped: boolean } | undefined;
+    const left = await exportMatchingOrders(db, {
+        search: query.search || "",
+        status: query.status || undefined,
+        paymentStatus: query.paymentStatus,
+        paymentMethod: query.paymentMethod,
+        fulfillmentStatus: query.fulfillmentStatus,
+        paymentRecovery: query.state as OrderPaymentRecoveryFilter,
+        showArchived: query.archived === "true",
+        sort: effectiveSort,
+        order: query.order as "asc" | "desc",
+        startDate: parseStoreDateOnlyBoundary(query.startDate, "start", storeTimeZoneOf(c.env)),
+        endDate: parseStoreDateOnlyBoundary(query.endDate, "end", storeTimeZoneOf(c.env)),
+    }, PAYMENT_RECOVERY_EXPORT_PAGE_SIZE, maxRows, async (orders) => orders.every((order) => csvBuilder.append(order)));
 
-    exportPages: for (;;) {
-        const result = await listOrders(db, {
-            after,
-            limit: PAYMENT_RECOVERY_EXPORT_PAGE_SIZE,
-            search: query.search || "",
-            status: query.status || undefined,
-            paymentStatus: query.paymentStatus,
-            paymentMethod: query.paymentMethod,
-            fulfillmentStatus: query.fulfillmentStatus,
-            paymentRecovery: query.state as OrderPaymentRecoveryFilter,
-            showArchived: query.archived === "true",
-            sort: effectiveSort,
-            order: query.order as "asc" | "desc",
-            startDate: parseStoreDateOnlyBoundary(query.startDate, "start", storeTimeZoneOf(c.env)),
-            endDate: parseStoreDateOnlyBoundary(query.endDate, "end", storeTimeZoneOf(c.env)),
-        });
-        counted = { total: result.pagination.total, totalIsCapped: result.pagination.totalIsCapped };
-        for (const order of result.orders) {
-            if (exportedRows >= maxRows || !csvBuilder.append(order)) {
-                moreRows = true;
-                break exportPages;
-            }
-            exportedRows += 1;
-        }
-        if (!result.pageInfo.hasNextPage || !result.pageInfo.endCursor) break;
-        if (exportedRows >= maxRows) {
-            moreRows = true;
-            break;
-        }
-        after = result.pageInfo.endCursor;
-    }
-
-    const artifact = csvBuilder.finish();
-    const limited = artifact.truncatedByBytes || moreRows;
-    const truncatedBy = artifact.truncatedByBytes
-        ? "bytes"
-        : moreRows
-            ? "rows"
-            : "none";
-    const filename = `payment-recovery-${commerceCalendarDateKey(storeTimeZoneOf(c.env))}.csv`;
-    return c.body(csvStream(artifact.chunks), 200, {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${filename}"`,
-        "Content-Length": String(artifact.byteLength),
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-        "X-Export-Limited": limited ? "true" : "false",
-        "X-Export-Truncated-By": truncatedBy,
-        "X-Export-Artifact-Bytes": String(artifact.byteLength),
-        "X-Export-Max-Bytes": String(ORDER_CSV_ARTIFACT_MAX_BYTES),
-        "X-Export-Row-Count": String(artifact.rowCount),
-        // Exact up to the list's count cap; above it a lower bound (X-Export-Total-Capped).
-        "X-Export-Total-Count": String(counted?.totalIsCapped ? Math.max(counted.total, artifact.rowCount) : counted?.total ?? 0),
-        "X-Export-Total-Capped": counted?.totalIsCapped ? "true" : "false",
-    });
+    return orderCsvResponse(c, "payment-recovery", csvBuilder.finish(), left);
 });
 
 export { app as adminOrderListRoutes };

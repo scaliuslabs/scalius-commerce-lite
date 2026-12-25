@@ -33,8 +33,9 @@ import {
     type PaymentProvidersSource,
 } from "./gateways/registry";
 import { canOperateExistingPayments } from "./gateways/port";
-import { REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundRecordMove } from "../order-kernel";
+import { fulfilmentStatusAgain, orderFulfilmentStatusSql, REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, ownRefundId, refundAttemptMove, refundedBeforeLeavingSql, refundRecordMove, statusWithNothingLeftSql } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
+import { orderMoneyDue } from "@scalius/shared/order-admin-actions";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { applyInventoryForStatusChangeWithImpact, isOrderInventoryConflictError, prepareInventoryForStatusChange, prepareRefundedRestStock, type OpenOrderStock } from "../inventory";
 import type { Database } from "@scalius/database/client";
@@ -47,6 +48,7 @@ import {
   noActivePaymentSessionAttemptForOrderIdCondition,
   noActiveRefundAttemptForOrderIdCondition,
   markMoneyOwedBack,
+  beyondTotalMinorSql,
   returnOwedMinorSql,
   REFUND_ATTEMPT_CLAIM_LOST,
   REFUND_IN_PROGRESS_MESSAGE,
@@ -56,6 +58,7 @@ import {
   shipmentClaimShipmentStatusSql,
 } from "../order-kernel";
 import { fromMinor } from "@scalius/shared/money";
+import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
 import { isSetAside, lateMoneyOnItsWay, latePaymentOf, mayReturnByHand, refundSourcePaymentId, returnedLatePayments, setAsideHeldSql, setAsideRowIds } from "./late-mark";
 import { latePaymentEventStatement } from "./held-payment";
 import { assertTypedRefundAmount } from "./refund-amount";
@@ -541,15 +544,17 @@ function normalizeRefundLines(lines: RefundRequest["lines"]): RefundLineInput[] 
  * Each line is one of the order's and within what is left of it: its
  * quantity less what refunds that did not fail already named (the
  * `order_refund_lines_bounds_insert` trigger keeps it so under races) and
- * the units a settlement withheld (their money already went back).
+ * the units a settlement withheld (their money already went back). Answers
+ * what the named units are worth; null when none is named.
  */
-async function assertRefundableLines(db: Database, orderId: string, lines: readonly RefundLineInput[]): Promise<void> {
-    if (lines.length === 0) return;
+async function refundableLinesValueMinor(db: Database, orderId: string, lines: readonly RefundLineInput[], pricesIncludeTax: boolean): Promise<number | null> {
+    if (lines.length === 0) return null;
     const ids = lines.map((line) => line.orderItemId);
     const [items, refunded, withheld] = await db.batch([
-        db.select({ id: orderItems.id, quantity: orderItems.quantity })
-            .from(orderItems)
-            .where(and(eq(orderItems.orderId, orderId), inJsonArray(orderItems.id, ids))),
+        db.select({
+            id: orderItems.id, quantity: orderItems.quantity,
+            lineSubtotalMinor: orderItems.lineSubtotalMinor, discountAmountMinor: orderItems.discountAmountMinor, taxAmountMinor: orderItems.taxAmountMinor,
+        }).from(orderItems).where(and(eq(orderItems.orderId, orderId), inJsonArray(orderItems.id, ids))),
         db.select({ orderItemId: orderRefundLines.orderItemId, quantity: sql<number>`sum(${orderRefundLines.quantity})` })
             .from(orderRefundLines)
             .innerJoin(orderRefunds, eq(orderRefunds.id, orderRefundLines.refundId))
@@ -560,17 +565,22 @@ async function assertRefundableLines(db: Database, orderId: string, lines: reado
             .where(and(eq(orderWithheldUnits.orderId, orderId), inJsonArray(orderWithheldUnits.orderItemId, ids)))
             .groupBy(orderWithheldUnits.orderItemId),
     ]);
-    const quantities = new Map(items.map((item) => [item.id, item.quantity]));
-    const already = new Map(refunded.map((row) => [row.orderItemId, Number(row.quantity) || 0]));
+    const itemOf = new Map(items.map((item) => [item.id, item]));
+    const named = new Map(refunded.map((row) => [row.orderItemId, Number(row.quantity) || 0]));
+    const already = new Map(named);
     for (const row of withheld) already.set(row.orderItemId, (already.get(row.orderItemId) ?? 0) + (Number(row.quantity) || 0));
+    let valueMinor = 0;
     for (const line of lines) {
-        const quantity = quantities.get(line.orderItemId);
-        if (quantity === undefined) throw new ValidationError(`Order line ${line.orderItemId} is not a line of this order.`);
+        const item = itemOf.get(line.orderItemId);
+        if (!item) throw new ValidationError(`Order line ${line.orderItemId} is not a line of this order.`);
+        const { quantity } = item;
         const left = quantity - (already.get(line.orderItemId) ?? 0);
         if (line.quantity > left) {
             throw new ValidationError(`Order line ${line.orderItemId} has ${Math.max(0, left)} of ${quantity} left to refund.`);
         }
+        valueMinor += refundLineValueMinor({ ...item, refundedQuantity: named.get(item.id) ?? 0 }, line.quantity, pricesIncludeTax);
     }
+    return valueMinor;
 }
 
 const sameRefundLines = (left: readonly RefundLineInput[], right: readonly RefundLineInput[]) =>
@@ -898,12 +908,6 @@ function isRefundedPaymentRow(payment: Pick<OrderPayment, "paymentType" | "statu
     return payment.paymentType === "refund" && payment.status === PaymentRecordStatus.REFUNDED;
 }
 
-/** The `refund_recorded` timeline line of the attempts a finalization announces: one id per set, so a re-run adds nothing. */
-async function refundRecordedEventId(orderId: string, attemptIds: readonly string[]): Promise<string> {
-    const key = `refund-attempts:${[...attemptIds].sort().join(",")}`;
-    return `oev_k${(await sha256Hex(`order-event\0${orderId}\0refund_recorded\0${key}`)).slice(0, 32)}`;
-}
-
 /** The outbox row of a refund's customer notice, fixed by its dedupe key so any caller can send it by id. */
 export async function refundNotificationOutboxId(dedupeKey: string): Promise<string> {
     return `ono_refund_${(await sha256Hex(dedupeKey)).slice(0, 32)}`;
@@ -924,7 +928,9 @@ export async function refundNotificationOutboxId(dedupeKey: string): Promise<str
  * tries again (an attempt finished meanwhile is left as it is). A full refund
  * cancels an order still being prepared and releases its stock in that batch,
  * whose guard proves nothing was handed over; an order something left stays
- * open, and the units not sent go back on sale in that batch. Stock the location refuses to take back
+ * open. The units not sent that a refund names, or every one once the order is
+ * refunded in full, go back on sale in that batch, and an order with nothing
+ * left to send goes on to shipped (or delivered, over a counter). Stock the location refuses to take back
  * (when the release is prepared or in its batch) never stops the money: the
  * batch records the money and the cancel without it, with a `stock_held`
  * timeline line naming the refusal (its reason code and SKUs), and the stock
@@ -980,8 +986,16 @@ export async function finalizeAcceptedRefundAttemptIds(
             // Only money set aside goes back: the order's own, its status and its stock stay as they are.
             const orderMoneyMoves = orderAttempts.some((attempt) => !read.setAside.has(attempt.refundPaymentId));
             const isFullRefund = orderMoneyMoves && paymentState.isFullRefund;
-            const nextOrderStatus = getOrderStatusAfterRefund(order.status, isFullRefund, Boolean(order.nothingHandedOver));
-            const shouldReleaseInventory = isFullRefund
+            const closedAs = getOrderStatusAfterRefund(order.status, isFullRefund, Boolean(order.nothingHandedOver));
+            // The refund took the last units the order still had to send: it goes on as if they had been.
+            const goesOnAs: "shipped" | "delivered" | undefined = orderMoneyMoves && !closedAs && stockHeld === null && order.status === OrderStatus.CONFIRMED && order.refundsNameUnits
+                && (order.statusWithNothingLeft === OrderStatus.SHIPPED || (order.statusWithNothingLeft === OrderStatus.DELIVERED && orderMoneyDue({
+                    paymentStatus: paymentState.paymentStatus, paid: paymentState.paidAmountMinor, total: order.totalAmountMinor,
+                    balanceDue: paymentState.balanceDueMinor, paymentMethod: order.paymentMethod, paymentTermsDays: order.paymentTermsDays,
+                }) === null))
+                ? order.statusWithNothingLeft : undefined;
+            const nextOrderStatus: string | undefined = closedAs ?? goesOnAs;
+            const shouldReleaseInventory: boolean = isFullRefund
                 && Boolean(order.nothingHandedOver)
                 && (nextOrderStatus === OrderStatus.CANCELLED || order.status === OrderStatus.CANCELLED);
 
@@ -1010,15 +1024,16 @@ export async function finalizeAcceptedRefundAttemptIds(
                     }));
                 }
             }
-            // Nothing more is owed to a buyer refunded in full: what did not leave goes back on sale.
-            const releasesRest = isFullRefund && !order.nothingHandedOver;
+            // What the order will not send goes back on sale: the units refunds name, and every unsent
+            // one of a buyer refunded in full, who is owed nothing more.
+            const releasesRest = (isFullRefund && !order.nothingHandedOver) || (orderMoneyMoves && Boolean(order.refundsNameUnits) && order.inventoryAction === "reserved");
             // The stock moves in the settlement's batch, behind its guard on the order's version.
             let inventory: OpenOrderStock | null = null;
             if ((shouldReleaseInventory || releasesRest) && stockHeld === null) {
                 try {
-                    inventory = releasesRest
-                        ? await prepareRefundedRestStock(db, orderId)
-                        : await prepareInventoryForStatusChange(db, orderId, OrderStatus.CANCELLED);
+                    inventory = shouldReleaseInventory || goesOnAs
+                        ? await prepareInventoryForStatusChange(db, orderId, goesOnAs ?? OrderStatus.CANCELLED)
+                        : await prepareRefundedRestStock(db, orderId, isFullRefund);
                 } catch (error: unknown) {
                     stockHeld = stockRefusal(error);
                     if (stockHeld === null) throw error;
@@ -1026,7 +1041,7 @@ export async function finalizeAcceptedRefundAttemptIds(
             }
             const stockHeldLine = stockHeld !== null
                 ? db.insert(orderEvents).values({
-                    id: await stockHeldEventId(orderId, orderAttempts.map((attempt) => attempt.id)),
+                    id: await settledEventId(orderId, "stock_held", orderAttempts.map((attempt) => attempt.id)),
                     orderId,
                     kind: "stock_held",
                     body: stockHeld.detail,
@@ -1057,6 +1072,7 @@ export async function finalizeAcceptedRefundAttemptIds(
                             paymentStatus: paymentState.paymentStatus,
                         } : {}),
                         ...(nextOrderStatus ? { status: nextOrderStatus } : {}),
+                        ...(order.refundsNameUnits ? { fulfillmentStatus: orderFulfilmentStatusSql(orderId) } : {}),
                         version: sql`${orders.version} + 1`,
                         updatedAt: sql`unixepoch()`,
                     }).where(and(eq(orders.id, orderId), eq(orders.version, order.version))),
@@ -1073,11 +1089,19 @@ export async function finalizeAcceptedRefundAttemptIds(
                     ...settlements.flatMap((settlement) => settlement.statements),
                     ...(inventory?.statements ?? []),
                     ...(stockHeldLine ? [stockHeldLine] : []),
+                    ...(goesOnAs ? [db.insert(orderEvents).values({
+                        id: await settledEventId(orderId, "status_changed", orderAttempts.map((attempt) => attempt.id)),
+                        orderId,
+                        kind: "status_changed",
+                        data: orderEventData({ from: order.status, to: goesOnAs }),
+                        actorId: options.actorUserId ?? null,
+                        createdAt: sql`unixepoch()`,
+                    }).onConflictDoNothing({ target: orderEvents.id })] : []),
                     ...markMoneyOwedBack(db, orderId),
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
                 ] as any);
             } catch (error: unknown) {
-                const refusal = inventory?.translateError(error);
+                const refusal: unknown = inventory?.translateError(error);
                 if (refusal) {
                     stockHeld = stockRefusal(refusal) ?? { reason: "refused", detail: String(refusal), skus: [] };
                     continue;
@@ -1140,9 +1164,10 @@ function stockRefusal(error: unknown): StockHeldRefusal | null {
     return { reason, detail: error.message, skus };
 }
 
-async function stockHeldEventId(orderId: string, attemptIds: readonly string[]): Promise<string> {
+/** A timeline line these attempts' settlement writes: one id per kind and set, so a re-run adds nothing. */
+async function settledEventId(orderId: string, kind: "refund_recorded" | "stock_held" | "status_changed", attemptIds: readonly string[]): Promise<string> {
     const key = `refund-attempts:${[...attemptIds].sort().join(",")}`;
-    return `oev_k${(await sha256Hex(`order-event\0${orderId}\0stock_held\0${key}`)).slice(0, 32)}`;
+    return `oev_k${(await sha256Hex(`order-event\0${orderId}\0${kind}\0${key}`)).slice(0, 32)}`;
 }
 
 async function readFinalizeAttempts(db: Database, attemptIds: readonly string[]) {
@@ -1176,8 +1201,13 @@ interface FinalizeOrderRead {
         version: number;
         currencyCode: string;
         currencyDecimalPlaces: number;
+        paymentMethod: string | null;
+        inventoryAction: string;
         hasPurchasedGiftCards: number;
         nothingHandedOver: number;
+        /** Some refund of the order names units, so its lines may have fewer left to send. */
+        refundsNameUnits: number;
+        statusWithNothingLeft: "shipped" | "delivered" | null;
     };
     currency: OrderCurrencySnapshot;
     /** The ledger as it reads once these attempts' refund payments are refunded. */
@@ -1202,6 +1232,10 @@ async function readFinalizeOrder(db: Database, orderId: string, orderAttempts: r
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             hasPurchasedGiftCards: orderHasPurchasedGiftCardsSql(orderId),
             nothingHandedOver: sql<number>`${nothingHandedOverCondition(orderId)}`,
+            paymentMethod: orders.paymentMethod,
+            inventoryAction: orders.inventoryAction,
+            refundsNameUnits: sql<number>`EXISTS (SELECT 1 FROM ${orderRefundLines} WHERE ${orderRefundLines.orderId} = ${orderId})`.mapWith(Number),
+            statusWithNothingLeft: statusWithNothingLeftSql(orderId),
         })
         .from(orders)
         .where(eq(orders.id, orderId))
@@ -1326,7 +1360,7 @@ async function buildRefundAnnouncement(
     return {
         statements: [
             db.insert(orderEvents).values({
-                id: await refundRecordedEventId(input.orderId, attemptIds),
+                id: await settledEventId(input.orderId, "refund_recorded", attemptIds),
                 orderId: input.orderId,
                 kind: "refund_recorded",
                 body: reason,
@@ -1637,6 +1671,7 @@ async function markRefundAllocationsFailed(
         }),
         ]),
         ...(params.settlement?.statements ?? []),
+        fulfilmentStatusAgain(db, params.request.orderId),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
     ] as any);
     } catch (error: unknown) {
@@ -2030,9 +2065,13 @@ export async function prepareRefund(
     const order = await db
         .select({
             id: orders.id,
-            totalAmountMinor: orders.totalAmountMinor,
             paidAmountMinor: orders.paidAmountMinor,
+            balanceDueMinor: orders.balanceDueMinor,
             disputedMinor: orders.disputedMinor,
+            // What it gives back first (notForgivenOf).
+            returnOwedMinor: returnOwedMinorSql(),
+            beyondTotalMinor: beyondTotalMinorSql(),
+            pricesIncludeTax: orders.pricesIncludeTax,
             paymentStatus: orders.paymentStatus,
             paymentMethod: orders.paymentMethod,
             paymentTermsDays: orders.paymentTermsDays,
@@ -2173,10 +2212,9 @@ export async function prepareRefund(
         );
     }
     if (params.typedAmount && refundLines.length === 0) {
-        const debt = await db.select({ owedMinor: returnOwedMinorSql() }).from(orders).where(eq(orders.id, params.orderId)).get();
-        if (debt?.owedMinor !== refundAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
+        if (order.returnOwedMinor !== refundAmount) await assertTypedRefundAmount(db, params.orderId, refundAmount);
     }
-    await assertRefundableLines(db, params.orderId, refundLines);
+    const namedValueMinor = await refundableLinesValueMinor(db, params.orderId, refundLines, order.pricesIncludeTax);
 
     const capturedPayments = paymentLedgerRows
         .filter(isCapturedPaymentRow)
@@ -2195,10 +2233,10 @@ export async function prepareRefund(
     const isFullRefund = refundClosesOrder(order, ownRefundMinor);
     let notForgivenMinor = notForgivenOf({
         amountMinor: ownRefundMinor,
-        totalAmountMinor: order.totalAmountMinor,
-        deferred: order.paymentTermsDays !== null,
-        ledger: ledgerTotals,
-        namesGoods: refundLines.length > 0,
+        balanceDueMinor: order.balanceDueMinor,
+        owedForGoodsMinor: order.returnOwedMinor,
+        beyondMinor: order.beyondTotalMinor,
+        namedValueMinor,
         goodwill: params.goodwill === true,
     });
 
@@ -2402,6 +2440,7 @@ export async function processRefund(
                 orderId: params.orderId,
                 orderItemId: line.orderItemId,
                 quantity: line.quantity,
+                unsentQuantity: refundedBeforeLeavingSql(line.orderItemId, line.quantity),
                 createdAt: sql`unixepoch()`,
             })),
             // The lines' bounds trigger counts named units only: a settlement that withheld units
@@ -2477,7 +2516,7 @@ export async function processRefund(
         }
         if (isBatchGuardError(error, REFUND_LINES_CONFLICT)) {
             // Name the line that no longer fits, as the read before the claim does.
-            await assertRefundableLines(db, params.orderId, refundLines);
+            const namedValueMinor = await refundableLinesValueMinor(db, params.orderId, refundLines, order.pricesIncludeTax);
             throw new ConflictError("The order's lines changed while this refund was prepared; review them and try again.");
         }
         if (isBatchGuardError(error, REFUND_CLAIM_CONFLICT)) {

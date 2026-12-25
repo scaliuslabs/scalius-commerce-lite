@@ -6,7 +6,7 @@ import {
 import { GALLERY_IMAGE_WIDTHS } from "../lib/gallery-images";
 import { loadVariantsFromDOM } from "../lib/variant-state-machine";
 import { playVideoFacade, stopVideoFacade } from "./video-facade";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import { loadLazyScript } from "@/scripts/lazy-script";
 
 type ProductMediaSelectionSource = "initial" | "gallery" | "variant";
@@ -352,7 +352,7 @@ function updateMobilePosition(root: HTMLElement, item: GalleryItem): void {
   const label = position.querySelector<HTMLElement>("[data-gallery-position-label]");
   // The store's words, rendered with placeholders (`data-template`).
   // In the page's digits (Bangla digits on a Bangla page).
-  const number = (value: number) => formatPageNumber(value, root.ownerDocument.documentElement.lang);
+  const number = (value: number) => formatCount(value);
   if (label && index >= 0) {
     label.textContent = (label.dataset.template ?? "Image {position} of {total}")
       .replace("{position}", number(index + 1))

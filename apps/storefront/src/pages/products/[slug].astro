@@ -60,7 +60,6 @@ import {
 import { reviewStructuredData } from "@/lib/review-structured-data";
 import { pickReviewCopy, readProductReviews } from "@/components/product/reviews/review-format";
 import { pickReviewFormCopy } from "@/lib/account-reviews";
-import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { readStoreShape, resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { resourceBindingContext } from "@/lib/setting-bindings";
 import { resolveProductPageTheme } from "@/components/product/lib/product-page-theme";
@@ -104,7 +103,8 @@ import {
   PRODUCT_CONDITION_SCHEMA_URLS,
 } from "@scalius/shared/product-condition";
 import { resolveCatalogDiscoveryImageUrl } from "@scalius/shared/catalog-discovery-media";
-import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
+import { getDecimalPlaces } from "@scalius/shared/currency";
 import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { roundPriceToPrecision } from "@scalius/shared/price-utils";
 import { htmlToPlainText } from "@scalius/shared/html-sanitize";
@@ -177,8 +177,7 @@ const sticky = resolvedTheme.blocks.product.sticky;
 const detailsInBuyBox = descriptionInInfoColumn(buyBoxLook);
 const specificationRows = publicSpecificationRows(product.attributes ?? []);
 const keySpecificationRows = specificationRows.filter((row) => row.keySpec).slice(0, KEY_ATTRIBUTES_MAX);
-const currencySymbol = layoutData.currency?.symbol ?? DEFAULT_CURRENCY.symbol;
-const currencyCode = layoutData.currency?.code ?? DEFAULT_CURRENCY.code;
+const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 const configuredCurrencyDecimalPlaces = layoutData.currency?.decimalPlaces;
 const currencyDecimalPlaces =
   typeof configuredCurrencyDecimalPlaces === "number" &&
@@ -251,7 +250,6 @@ const productPageCopy = resolveProductPageCopy(layoutData.storefrontCopy);
 // Reviews read the same language (the summary, the module and its dates).
 const reviewCopy = pickReviewCopy(productPageCopy);
 const reviewFormCopy = pickReviewFormCopy(productPageCopy, productPageCopy);
-const reviewLanguage = checkoutLanguageBaseCode(layoutData.storefrontCopy?.languageCode);
 const quickBuyNoticeByError: Record<string, string> = {
   customization_required: productPageCopy.customizationNeededText,
   customization_invalid: productPageCopy.customizationInvalidText,
@@ -634,7 +632,7 @@ const moduleProps = (module: RenderedProductModule) => ({
   currencyCode,
   copy: productPageCopy,
   words: productWords,
-  reviews: { copy: reviewCopy, formCopy: reviewFormCopy, language: reviewLanguage, storeName: sellerSchemaName },
+  reviews: { copy: reviewCopy, formCopy: reviewFormCopy, storeName: sellerSchemaName },
 });
 // What a product_main skin's embeds render: the store's own buy box (the
 // skin owns the description), gallery, reviews, related products and the
@@ -692,7 +690,7 @@ const productEmbeds: EmbedRenderers = {
   gallery: () => ({ component: ProductGallery as EmbedRender["component"], props: productGalleryProps }),
   reviews: () => ({
     component: ProductReviews as EmbedRender["component"],
-    props: { product, copy: reviewCopy, formCopy: reviewFormCopy, language: reviewLanguage, storeName: sellerSchemaName },
+    props: { product, copy: reviewCopy, formCopy: reviewFormCopy, storeName: sellerSchemaName },
   }),
   recommendations: () => recommendations.products.length > 0
     ? { component: RelatedProducts as EmbedRender["component"], props: { recommendations, currencySymbol, currencyCode, placed: true } }

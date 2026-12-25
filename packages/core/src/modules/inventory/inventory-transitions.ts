@@ -15,6 +15,7 @@ import {
     inventoryMovements,
     orders,
     orderItems,
+    orderReturnReceiptLines,
     orderReturns,
     InventoryPool,
     productVariants,
@@ -38,6 +39,7 @@ import {
     type InventoryLedgerV2Event,
   ledgerVersionKeyRead,
 } from "./ledger-v2";
+import { unitsLeft, unitsNeverSentSql, unitsRefundedAfterSql } from "../order-kernel";
 import { mapWithBoundedConcurrency } from "../../utils/bounded-concurrency";
 import { resolveTrackedBuyerAvailabilityBand } from "@scalius/shared/buyer-availability";
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
@@ -498,14 +500,22 @@ export async function prepareInventoryForStatusChange(
             return unchangedInventory(currentAction);
         }
         return prepareStrictInventoryPhases(db, snapshot, "restored", [
-            { operation: "restore", entries: unkeyedEntries(lines) },
+            { operation: "restore", entries: unitsOutOf(snapshot, unkeyedEntries(lines), (line) => line.keyed) },
         ], assignedKeyCount(lines));
     }
 
     if (needsDeduct && currentAction === "reserved") {
         return prepareStrictInventoryPhases(db, snapshot, "deducted", [
-            { operation: "deduct", entries: lines.filter((line) => !line.digital).map((line) => line.entry) },
-            { operation: "deduct", entries: lines.filter((line) => line.digital).map((line) => line.entry), digitalUnits: true },
+            { operation: "deduct", entries: unitsBySku(lines.filter((line) => !line.digital), unitsSent) },
+            { operation: "deduct", entries: unitsBySku(lines.filter((line) => line.digital), unitsSent), digitalUnits: true },
+            { operation: "release", entries: heldBeyond(snapshot, unitsSent) },
+        ]);
+    }
+
+    if (needsDeduct && currentAction === "deducted") {
+        return prepareMissingStock(db, snapshot, [
+            { operation: "deduct", entries: unitsBySku(lines.filter((line) => !line.digital), unitsSent) },
+            { operation: "deduct", entries: unitsBySku(lines.filter((line) => line.digital), unitsSent), digitalUnits: true },
         ]);
     }
 
@@ -887,7 +897,7 @@ async function prepareInventoryReReservation(
     snapshot: TransitionSnapshot,
 ): Promise<PreparedInventoryStatusChange> {
     const { order } = snapshot;
-    const entries = snapshot.lines.map((line) => line.entry);
+    const entries = unitsBySku(snapshot.lines, unitsSent).filter((entry) => entry.quantity > 0);
     const statements: SQLiteBatchItem[] = [];
     if (entries.length > 0) {
         const plan = await prepareStockReservationBatch(
@@ -940,17 +950,51 @@ const openOrderClaimKey = (order: InventoryTransitionOrder) => `open-order:v${or
 /** A line's units with the buyer or the courier (less those `back` again): handed over, or a licence key assigned. */
 const unitsGone = (line: OrderInventoryLine, back = 0): number => Math.max(line.digital ? line.keyed : 0, line.handedOver - back);
 
+/** A line's units still to leave, once `back` of those handed over are back: never one a refund gave the money back for. */
+const unitsToLeave = (line: OrderInventoryLine, back = 0): number =>
+    unitsLeft({ quantity: line.entry.quantity, handedOver: unitsGone(line, back), neverSent: line.neverSent, refundedAfter: line.refundedAfter });
+
+/** Every unit of a line the order sends in all: gone, or still to leave. */
+const unitsSent = (line: OrderInventoryLine): number => unitsGone(line) + unitsToLeave(line);
+
 /** One entry a line, of the units `pick` counts. */
 function unitsBySku(lines: readonly OrderInventoryLine[], pick: (line: OrderInventoryLine) => number): ReservationEntry[] {
     return lines.map((line) => ({ ...line.entry, quantity: pick(line) }));
 }
+
+/** What the order holds of each SKU beyond the units (`pick`) its lines still take off the shelf. */
+function heldBeyond({ order, lines, movements }: TransitionSnapshot, pick: (line: OrderInventoryLine) => number): ReservationEntry[] {
+    const pool = normalizeInventoryPool(order.inventoryPool);
+    return mergeTransitionEntriesByVariant(unitsBySku(lines, pick), pool).map((taken) => {
+        const { held, out } = orderLedgerUnits(movements, order.id, taken.variantId, pool);
+        return { ...taken, quantity: held - Math.max(0, taken.quantity - out) };
+    }).filter((entry) => entry.quantity > 0);
+}
+
+/**
+ * `entries` within the units of each SKU that are off the shelf by the
+ * order's own ledger, less those that stay out (`stays`): a unit refunded
+ * before it left never went. An order older than the ledger keeps its entries.
+ */
+function unitsOutOf({ order, lines, movements }: TransitionSnapshot, entries: readonly ReservationEntry[], stays: (line: OrderInventoryLine) => number): ReservationEntry[] {
+    const pool = normalizeInventoryPool(order.inventoryPool);
+    const staying = new Map(mergeTransitionEntriesByVariant(unitsBySku(lines, stays), pool).map((entry) => [entry.variantId, entry.quantity]));
+    return mergeTransitionEntriesByVariant([...entries], pool).map((entry) => hasLedger(movements, entry.variantId)
+        ? { ...entry, quantity: Math.min(entry.quantity, orderLedgerUnits(movements, order.id, entry.variantId, pool).out - (staying.get(entry.variantId) ?? 0)) }
+        : entry).filter((entry) => entry.quantity > 0);
+}
+
+/** Whether the ledger tells what the order holds and took of a SKU. */
+const hasLedger = (movements: readonly TransitionMovementRow[], variantId: string): boolean =>
+    movements.some((movement) => movement.ledgerVersion === 2 && movement.variantId === variantId);
 
 /**
  * The stock of a hand-over that leaves its order open (a part shipment, a
  * pickup still to be paid), for the hand-over's own batch: its units leave
  * the shelf with it, from the order's location, so the shelf and the count
  * agree between two parcels. Digital units leave with their keys instead, at
- * the order's own deduct.
+ * the order's own deduct. An order whose units already left whole takes only
+ * what is missing: a unit its refund kept back, sent once that refund failed.
  */
 export async function prepareHandOverStock(
     db: Database,
@@ -958,21 +1002,51 @@ export async function prepareHandOverStock(
     handOver: ReadonlyArray<{ orderItemId: string; quantity: number }>,
 ): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
-    if (snapshot?.order.inventoryAction !== "reserved") return unchangedInventory("none");
+    const action = snapshot?.order.inventoryAction;
+    if (!snapshot || (action !== "reserved" && action !== "deducted")) return unchangedInventory("none");
     const leaving = new Map(handOver.map((line) => [line.orderItemId, line.quantity]));
     const physical = snapshot.lines.filter((line) => !line.digital);
     const skus = new Set(physical.filter((line) => leaving.has(line.id)).map((line) => line.entry.variantId));
-    return prepareStrictInventoryPhases(db, snapshot, "reserved", [{
-        operation: "deduct",
-        entries: unitsBySku(physical.filter((line) => skus.has(line.entry.variantId)), (line) => line.handedOver + (leaving.get(line.id) ?? 0)),
-    }], null, openOrderClaimKey(snapshot.order));
+    const out = unitsBySku(physical.filter((line) => skus.has(line.entry.variantId)), (line) => line.handedOver + (leaving.get(line.id) ?? 0));
+    return action === "reserved"
+        ? prepareStrictInventoryPhases(db, snapshot, action, [{ operation: "deduct", entries: out }], null, openOrderClaimKey(snapshot.order))
+        : prepareMissingStock(db, snapshot, [{ operation: "deduct", entries: out }]);
+}
+
+/**
+ * What an order whose stock already left still has to take off the shelf for
+ * `phases`, each entry the units of a SKU that must be out: a unit its refund
+ * kept back, sent once that refund failed. Units a return put back on the
+ * shelf went out all the same, so they are not missing. Units the order still
+ * holds are another writer's to move.
+ */
+async function prepareMissingStock(db: Database, snapshot: TransitionSnapshot, phases: readonly InventoryPhase[]): Promise<PreparedInventoryStatusChange> {
+    const { order, movements } = snapshot;
+    const pool = normalizeInventoryPool(order.inventoryPool);
+    const short = (restocked?: ReadonlyMap<string | null, number>) => phases.map((phase) => ({
+        ...phase,
+        entries: mergeTransitionEntriesByVariant(phase.entries, pool)
+            .map((entry) => ({ ...entry, quantity: entry.quantity - (restocked?.get(entry.variantId) ?? 0) }))
+            .filter((entry) => {
+                const { held, out } = orderLedgerUnits(movements, order.id, entry.variantId, pool);
+                return hasLedger(movements, entry.variantId) && held <= 0 && entry.quantity > out;
+            }),
+    })).filter((phase) => phase.entries.length > 0);
+    if (short().length === 0) return unchangedInventory("deducted");
+    const restocked = await db.select({
+        variantId: orderReturnReceiptLines.variantId,
+        units: sql<number>`sum(${orderReturnReceiptLines.restockQuantity})`.mapWith(Number),
+    }).from(orderReturnReceiptLines).innerJoin(orderReturns, eq(orderReturns.id, orderReturnReceiptLines.returnId))
+        .where(eq(orderReturns.orderId, order.id)).groupBy(orderReturnReceiptLines.variantId);
+    const missing = short(new Map(restocked.map((row) => [row.variantId, row.units])));
+    return missing.length > 0 ? prepareStrictInventoryPhases(db, snapshot, "deducted", missing, null, openOrderClaimKey(order)) : unchangedInventory("deducted");
 }
 
 /**
  * The stock of a hand-over taken back (voided: its parcel returned before
  * delivery, or the courier never took it), for the void's own batch: every
- * unit out that no other hand-over covers goes back where it left and is
- * held for the order again, which is open once more.
+ * unit out that no other hand-over covers goes back where it left, and those
+ * still to leave are held for the order again, which is open once more.
  */
 export async function prepareTakenBackStock(
     db: Database,
@@ -992,27 +1066,32 @@ export async function prepareTakenBackStock(
     const entries = mergeTransitionEntriesByVariant(unitsBySku(snapshot.lines, (line) => unitsGone(line, back.get(line.id))), pool)
         .map((gone) => ({ ...gone, quantity: orderLedgerUnits(movements, order.id, gone.variantId, pool).out - gone.quantity }))
         .filter((entry) => entry.quantity > 0);
+    const toLeave = new Map(mergeTransitionEntriesByVariant(unitsBySku(snapshot.lines, (line) => unitsToLeave(line, back.get(line.id))), pool)
+        .map((entry) => [entry.variantId, entry.quantity]));
+    const again = entries.map((entry) => ({
+        ...entry,
+        quantity: Math.min(entry.quantity, (toLeave.get(entry.variantId) ?? 0) - Math.max(0, orderLedgerUnits(movements, order.id, entry.variantId, pool).held)),
+    })).filter((entry) => entry.quantity > 0);
     return prepareStrictInventoryPhases(db, snapshot, "reserved", [
         { operation: "restore", entries, backTo: locationId },
-        { operation: "reserve", entries },
+        { operation: "reserve", entries: again },
     ], assignedKeyCount(snapshot.lines), openOrderClaimKey(order));
 }
 
 /**
- * The stock of an order refunded in full after part of it left, for the
- * refund's own batch: the units not sent go back on sale, since the buyer
- * paid for none of them. The order stays open for what left; staff who send
- * the rest all the same take free units (`planHeldEntries`).
+ * The stock of an order that stays open after a refund, for the refund's own
+ * batch: the units it still held and will not send go back on sale. Those are
+ * the units a refund names, or, once the order is refunded in full
+ * (`refundedInFull`), every unit not sent, since the buyer paid for none of
+ * them; staff who send one no refund names all the same take free units
+ * (`planHeldEntries`).
  */
-export async function prepareRefundedRestStock(db: Database, orderId: string): Promise<OpenOrderStock> {
+export async function prepareRefundedRestStock(db: Database, orderId: string, refundedInFull: boolean): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
     if (snapshot?.order.inventoryAction !== "reserved") return unchangedInventory("none");
-    const { order, lines, movements } = snapshot;
-    const pool = normalizeInventoryPool(order.inventoryPool);
-    const unsent = mergeTransitionEntriesByVariant(unitsBySku(lines, (line) => unitsGone(line)), pool).map((gone) => {
-        const { held, out } = orderLedgerUnits(movements, order.id, gone.variantId, pool);
-        return { ...gone, quantity: held - Math.max(0, gone.quantity - out) };
-    }).filter((entry) => entry.quantity > 0);
+    const { order, lines } = snapshot;
+    const unsent = heldBeyond(snapshot, refundedInFull ? (line) => unitsGone(line) : unitsSent);
+    if (unsent.length === 0) return unchangedInventory("reserved");
     return prepareStrictInventoryPhases(db, snapshot, "reserved", [
         { operation: "deduct", entries: unitsBySku(lines.filter((line) => !line.digital), (line) => unitsGone(line)) },
         { operation: "deduct", entries: unitsBySku(lines.filter((line) => line.digital), (line) => unitsGone(line)), digitalUnits: true },
@@ -1206,7 +1285,7 @@ export async function prepareOrderReReservation(
         sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${order.id} AND ${orders.inventoryAction} = 'restored')`,
         ORDER_RERESERVE_CONFLICT,
     )];
-    const entries = await getOrderInventoryEntries(db, order);
+    const entries = unitsBySku(await getOrderInventoryLines(db, order), unitsSent).filter((entry) => entry.quantity > 0);
     if (entries.length > 0) {
         const plan = await prepareStockReservationBatch(
             db,
@@ -1874,30 +1953,6 @@ async function refreshTransitionLowStock(db: Database, variantIds: readonly stri
     }
 }
 
-async function getOrderInventoryEntries(
-    db: Database,
-    order: InventoryTransitionOrder,
-): Promise<ReservationEntry[]> {
-    const items = await db
-        .select({
-            variantId: orderItems.variantId,
-            quantity: orderItems.quantity,
-            inventoryTracked: orderItems.inventoryTracked,
-        })
-        .from(orderItems)
-        .where(eq(orderItems.orderId, order.id))
-        .all();
-
-    const pool = normalizeInventoryPool(order.inventoryPool);
-    return items
-        .filter((i) => i.variantId !== null && i.inventoryTracked)
-        .map((i) => ({
-            variantId: i.variantId as string,
-            quantity: i.quantity,
-            pool,
-        }));
-}
-
 type OrderInventoryLine = {
     id: string;
     entry: ReservationEntry;
@@ -1905,6 +1960,9 @@ type OrderInventoryLine = {
     handedOver: number;
     /** Units whose licence key was handed to the buyer: their keys never return to the pool. */
     keyed: number;
+    /** Units refunded before they left, and units refunded after (`units-left.ts`). */
+    neverSent: number;
+    refundedAfter: number;
     /** The line's assigned keys as read (before capping at its quantity). */
     assigned: number;
     /** A digital SKU's line (licence keys, downloads): its units are not on a shipping shelf. */
@@ -1927,6 +1985,8 @@ function orderInventoryLineQuery(db: Database, orderId: string) {
             quantity: orderItems.quantity,
             fulfilledQuantity: orderItems.fulfilledQuantity,
             inventoryTracked: orderItems.inventoryTracked,
+            neverSent: unitsNeverSentSql(),
+            refundedAfter: unitsRefundedAfterSql(),
             // The outer line named in full: a bare "id" here is the key's own.
             keyed: sql<number>`(SELECT count(*) FROM ${digitalLicenceKeys}
                 WHERE ${digitalLicenceKeys.orderItemId} = ${sql.raw('"order_items"."id"')}
@@ -1951,6 +2011,8 @@ function orderInventoryLinesFrom(
                 id: item.id,
                 entry: { variantId: item.variantId as string, quantity: item.quantity, pool },
                 handedOver: item.fulfilledQuantity,
+                neverSent: item.neverSent,
+                refundedAfter: item.refundedAfter,
                 keyed: Math.min(item.quantity, assigned),
                 assigned,
                 digital: Number(item.digital) === 1,
@@ -1960,12 +2022,6 @@ function orderInventoryLinesFrom(
 
 function normalizeInventoryPool(inventoryPool: string): InventoryPoolName {
     return (inventoryPool ?? InventoryPool.REGULAR) as InventoryPoolName;
-}
-
-/** An order's stock could not be reserved again (a SKU lacks the units): not a race, retrying does not help. */
-export function isOrderInventoryReserveFailure(error: unknown): boolean {
-    return error instanceof ValidationError &&
-        (error.details as { operation?: unknown } | undefined)?.operation === "reserve";
 }
 
 function assertInventoryTransitionSucceeded(

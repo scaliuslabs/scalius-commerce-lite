@@ -25,7 +25,7 @@ import { cartDrawerPlan } from "@/lib/private-pages/drawer";
 import { privateAssetUrls } from "@/lib/private-pages/html";
 import { CART_DRAWER_PLAN_ID } from "@/lib/cart/drawer-plan";
 import type { AnalyticsConfig } from "@/lib/api";
-import { getCdnBase, getCdnOrigin, getSameOriginMediaSource, mediaImageUrl } from "@/lib/media-url";
+import { getCdnBase, getCdnOrigin, mediaImageUrl } from "@/lib/media-url";
 import {
   getRuntimeApiUrl,
   getRuntimeDashboardUrl,
@@ -58,7 +58,7 @@ import {
   resolveStoreShareImage,
   resolveStoreSocialLinks,
 } from "@/lib/store-identity";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { AD_CLICK_ID_SCRIPT, REACT_REFRESH_PREAMBLE, SIGNED_IN_HINT_SCRIPT, STALE_ASSET_RECOVERY_SCRIPT } from "@/lib/inline-boot-scripts";
 import WindowGlobals from "../components/WindowGlobals.astro";
@@ -86,6 +86,7 @@ import {
 } from "@/lib/partytown-config";
 import { partytownLoaderPath } from "virtual:scalius/partytown";
 import { getRuntimePresence } from "@/lib/api/runtime";
+import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { hreflangAlternates, marketOfPresence, presenceCountry, stripPresencePath } from "@scalius/shared/markets";
 import { hasSeveralMarkets, languageOptions, pageMarket, selectedMarketCountry } from "@/lib/market-selector";
 import { hasSeveralPresences, presencePageLanguage } from "@/lib/page-language";
@@ -321,6 +322,7 @@ const merchantReturnPolicyJsonLd = buildMerchantReturnPolicyJsonLd({
   settings: layoutData?.seo?.returnPolicy,
   storefrontUrl,
   fallbackCountry: businessInfo?.country,
+  soldTo: layoutData?.markets ? presenceMarketCountries(layoutData.markets, marketPresence) : [],
 });
 
 // Organization JSON-LD — only emit when we have a logo (per SEO-05): the theme's logo.
@@ -366,8 +368,7 @@ const absoluteOgImageUrl = toAbsoluteStorefrontSeoUrl(
     undefined,
 );
 
-const currencySymbol = layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol;
-const currencyCode = layoutData?.currency?.code ?? DEFAULT_CURRENCY.code;
+const { symbol: currencySymbol, code: currencyCode } = layoutCurrency(layoutData);
 // The footer's localization forms (Dawn): country/region with more than one
 // market, language when the page's market has two languages (`/bn-bd`).
 const footerLocalization: FooterLocalizationModel | null = hasSeveralMarkets(marketMatrix) || (languageMarket && languageCountry)
@@ -412,7 +413,7 @@ const headSurfaces: SurfaceSheet[] = [
 ];
 const surfaceStylesheets = headSurfaces.flatMap((surface) => claimSurfaceSheet(Astro.locals, surface) ?? []);
 const currencyDecimalPlaces =
-  layoutData?.currency?.decimalPlaces ?? DEFAULT_CURRENCY.decimalPlaces;
+  layoutCurrency(layoutData).decimalPlaces;
 // The store's price increment: client pricing rounds percentage prices to it as checkout does.
 const currencyPriceIncrement = resolvePriceIncrementMinor(currencyCode, layoutData?.currency?.priceIncrementMinor);
 
@@ -487,11 +488,8 @@ const imageCdnAliases = (mediaSettings?.canonicalHostAliases ?? [])
   .filter(Boolean);
 
 const apiOrigin = publicApiUrl ? new URL(publicApiUrl).origin : null;
-// Media served from the store's own origin (lib/media-url.ts): the page needs
-// no hint for a second host, and client code rewrites media URLs the same way.
-const sameOriginMediaSource = getSameOriginMediaSource();
 // The media origin the page's images use (its scheme included: local media is plain http).
-const mediaOrigin = sameOriginMediaSource ? null : getCdnOrigin() || null;
+const mediaOrigin = getCdnOrigin() || null;
 // Runtime API URL, CDN domain, and currency for client-side JS (the
 // per-request platform context is not available to Vite client bundles).
 // Values only: components/WindowGlobals.astro copies them onto `window`.
@@ -503,7 +501,6 @@ const runtimeGlobals: Record<string, unknown> = {
   __CDN_DOMAIN__: cdnDomainUrl || "",
   __IMAGE_CDN_BASE_URL__: cdnDomainUrl || "",
   __IMAGE_CDN_CANONICAL_HOST_ALIASES__: imageCdnAliases,
-  ...(sameOriginMediaSource ? { __MEDIA_SOURCE_URL__: sameOriginMediaSource } : {}),
   ...(privateImages ? { __PRIVATE_IMAGE_ORIGINS__: privateImages } : {}),
   __CURRENCY_SYMBOL__: currencySymbol,
   __CURRENCY_CODE__: currencyCode,

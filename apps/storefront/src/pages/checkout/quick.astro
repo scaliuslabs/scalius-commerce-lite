@@ -55,7 +55,7 @@ import { applyQuickCheckoutLineInputs, quickCheckoutCheckItems } from "@/lib/che
 import { cartLineInputCopy } from "@/lib/cart-line-input-copy";
 import { lineEntryWords } from "@scalius/shared/line-entry-words";
 import { describeRejectedCode, perCustomerLimitText } from "@/lib/cart/discount-panel";
-import { pageMoney } from "@/lib/currency";
+import { layoutCurrency, pageMoney } from "@/lib/currency";
 import { ENDED_CUSTOMER_SESSION_COOKIES, getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
 import { pendingStorefrontContextCookie } from "@/lib/checkout/context-session";
@@ -433,7 +433,7 @@ const deliveryCharged = quote
 const dueText = quote?.allowedPaymentMethods.includes("none") ? copy.nothingToPayText : mode === "pickup" ? copy.dueAtPickupText : mode === "none" ? copy.dueAtServiceText : copy.dueOnDeliveryText;
 // Rates and the quote each name their currency: the market's selling to the
 // address (MARKETS-DESIGN step 6), which checkout charges, not always the page's.
-const pageCurrency = { code: layoutData?.currency?.code ?? "BDT", symbol: layoutData?.currency?.symbol };
+const pageCurrency = layoutCurrency(layoutData);
 const moneyIn = pageMoney(pageCurrency);
 const quoteMoney = (amount: number) => moneyIn(amount, quote?.currencyCode);
 const rateLabel = (rate: ShippingMethod & { quoted?: true }) =>

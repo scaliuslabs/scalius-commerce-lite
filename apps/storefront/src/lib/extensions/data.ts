@@ -47,6 +47,7 @@ import { resolveStorefrontSettings, type StorefrontExtension } from "@scalius/sh
 import type { PluginSettingsSchema } from "@scalius/shared/plugins/settings-schema";
 import { parsePluginSurfaceKey } from "@scalius/shared/plugins/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@scalius/shared/media-variants";
+import { resolveMediaUrl } from "../media-url";
 import type {
   CategoryNavigationNode,
   FooterMenu,
@@ -62,7 +63,7 @@ import type {
 import type { StorefrontKit as ProductKit, StorefrontPlacedOffer as ProductPlacedOffer } from "@/lib/api/types";
 import type { StorefrontBusinessInfo } from "@/lib/commerce-structured-data";
 import { productCardModel, type ProductCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import { socialProfileIconUrl } from "@/components/footer/footer-model";
+import { footerWords, socialProfileIconUrl } from "@/components/footer/footer-model";
 import { skuWarranties, warrantyTerms } from "@/components/product/sku-warranties";
 import { pickWarrantyCopy, warrantySummaryText } from "@/lib/account-warranties";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
@@ -151,10 +152,12 @@ export function headerMarket(input: {
 
 /** An image from the media library: its URL, renditions and size. */
 export function storefrontImageOf(asset: { url: string; alt?: string | null; width?: number | null; height?: number | null } | null | undefined): StorefrontImage | null {
-  if (!asset?.url) return null;
-  const srcset = mediaImageSrcSet(asset.url) || null;
+  // The store's own sections and its apps name one photo by one address.
+  const url = resolveMediaUrl(asset?.url);
+  if (!asset || !url) return null;
+  const srcset = mediaImageSrcSet(url) || null;
   return {
-    url: srcset ? mediaImageUrl(asset.url, 1200) || asset.url : asset.url,
+    url: srcset ? mediaImageUrl(url, 1200) || url : url,
     srcset,
     width: asset.width ?? null,
     height: asset.height ?? null,
@@ -289,6 +292,7 @@ export function footerData(input: {
 }): StorefrontFooterData {
   const { resolved } = input.theme;
   const business = input.business ?? {};
+  const words = footerWords(resolved.blocks.footer.settings);
   const address = [business.addressLine1, business.addressLine2, business.city, business.postalCode]
     .map((part) => part?.trim()).filter(Boolean).join(", ");
   return {
@@ -302,6 +306,9 @@ export function footerData(input: {
       phone: input.storePhone?.trim() || null,
       email: business.email?.trim() || null,
       address: address || null,
+      tagline: words.tagline || null,
+      about: words.about || null,
+      copyright: words.copyright || null,
       social: input.social.flatMap((link) => {
         if (!/^https:\/\//.test(link.url)) return [];
         const network = socialNetworkOf(link.url, link.label);
@@ -689,7 +696,9 @@ export function coreSectionSkinData<Type extends StorefrontSkinnableSection>(
   const settings = coreSectionSkinSettings<Type>(shown, {
     image: (id) => storefrontImageOf(homepageMedia(content, id)),
     products: (source) => {
-      const list = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
+      const found = homepageSourceProducts(source, limits.get(storefrontProductSourceKey(source)) ?? HOME_PRODUCT_LIST_LIMIT, content);
+      // Only the newest products, as nothing is sold: the skin would draw them under the section's own title. Without them core draws the section, renamed.
+      const list = found?.nothingSold ? null : found;
       return { title: list?.title ?? "", url: list?.href ?? null, cards: list ? cards(list.products) : [] };
     },
     tiles: (kind, ids) => ids.flatMap((id): StorefrontTile[] => {

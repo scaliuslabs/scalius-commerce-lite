@@ -33,7 +33,7 @@ export const PLUGIN_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?\.[a-z0-9](?:[a-z
 
 /** The authoring commands, as `--help` lists them (`<app>` defaults to the current folder). */
 export const AUTHORING_USAGE = [
-  ["create <vendor.name> [--storefront | --theme] [--dir <folder>]", "scaffold an app (with a storefront section), or a theme starter"],
+  ["create <vendor.name> [--product-block | --storefront | --theme] [--dir <folder>]", "scaffold an app: a block on the product page, a general app (with a homepage section), or a theme"],
   ["validate [app] [--previous <release.zip>]", "check an app the way a store loads it (and, against the release stores have, what it does to their template updates)"],
   ["build [app]", "pack an app into its dist/ folder"],
   ["preview [app] [--store sample|empty|other] [--out <html>] [--fixture <json>]", "render storefront parts on three fixture stores (or one) to a static HTML file"],
@@ -103,7 +103,7 @@ export function packFailure(result, command) {
 }
 
 function create(id, args) {
-  if (!id || !PLUGIN_ID.test(id)) throw new Error(`Usage: ${CLI} create <vendor.name> [--storefront | --theme] [--dir <folder>] (lowercase, e.g. acme.loyalty)`);
+  if (!id || !PLUGIN_ID.test(id)) throw new Error(`Usage: ${CLI} create <vendor.name> [--product-block | --storefront | --theme] [--dir <folder>] (lowercase, e.g. acme.loyalty)`);
   const flags = parseCommandArgs(args).flags;
   const name = id.split(".")[1];
   const dir = flags.get("--dir");
@@ -123,10 +123,11 @@ function create(id, args) {
   }
   const theme = flags.has("--theme");
   const storefront = flags.has("--storefront");
+  const productBlock = flags.has("--product-block");
   const repo = CHECKOUT ? shellPath(CHECKOUT) : undefined;
   const options = standalone
-    ? { standalone, theme, storefront, sdkVersion: version, sdkDependency: vendoredSdkDependency(version), app: shellPath(directory) }
-    : { standalone, theme, storefront, app: relative(CHECKOUT, directory) };
+    ? { standalone, theme, productBlock, storefront, sdkVersion: version, sdkDependency: vendoredSdkDependency(version), app: shellPath(directory) }
+    : { standalone, theme, productBlock, storefront, app: relative(CHECKOUT, directory) };
   for (const [file, contents] of Object.entries(scaffoldFiles(id, basename(directory), options))) {
     const path = join(directory, file);
     mkdirSync(resolve(path, ".."), { recursive: true });
@@ -138,7 +139,7 @@ function create(id, args) {
     console.log(`Created ${paths.app}: a standalone app on the SDK build ${SDK_VENDOR_DIR}/${sdkTarballName(version)}.
 @scalius/plugin-sdk is not on npm yet: keep the tarball in the app's repository. Then:
 ${steps.map(([command, purpose]) => `  ${purpose}:\n    ${command}`).join("\n")}
-For a newer SDK, replace the tarball, point package.json at the new file and npm install${repo ? `:\n    ${sdkRefreshCommand(paths)}` : " (the SDK README, Upgrade the SDK)."}`);
+For a newer SDK, replace the tarball, point package.json at the new file and npm install${repo ? `:\n    ${sdkRefreshCommand(paths)}` : " (the SDK's docs/cli.md, Upgrade the SDK)."}`);
     return;
   }
   const where = relative(CHECKOUT, directory);
@@ -244,7 +245,7 @@ async function preview(command, rest) {
   const fixturePath = parsed.flags.get("--fixture");
   const store = parsed.flags.get("--store");
   const options = {
-    ...(typeof fixturePath === "string" ? { fixture: readPreviewFixture(userPath(fixturePath)) } : {}),
+    fixture: readPreviewFixture(typeof fixturePath === "string" ? userPath(fixturePath) : join(directory, "preview.json"), typeof fixturePath !== "string"),
     // All three fixture stores unless --store names one (sample, empty or other).
     ...(typeof store === "string" ? { stores: [store] } : {}),
   };
@@ -252,7 +253,7 @@ async function preview(command, rest) {
   if (command === "dev") return devPlugin(directory, typeof out === "string" ? userPath(out) : undefined, options);
   const shown = await previewPlugin(directory, typeof out === "string" ? userPath(out) : undefined, options);
   console.log(`${shown.id}: ${shown.views} fixture view(s) on the ${shown.stores.join(", ")} store${shown.stores.length === 1 ? "" : "s"}. Open ${pathToFileURL(shown.output).href}`);
-  if (shown.emptyOn.sample?.length > 0) console.log(`! ${shown.emptyOn.sample.join(", ")} rendered nothing on the sample store; pass the fields or records it reads with --fixture <json>.`);
+  if (shown.emptyOn.sample?.length > 0) console.log(`! ${shown.emptyOn.sample.join(", ")} rendered nothing on the sample store: put the fields or records it reads in the app's preview.json (docs/storefront.md, Preview).`);
   for (const name of shown.stores.filter((each) => each !== "sample" && shown.emptyOn[each].length > 0)) {
     console.log(`- ${shown.emptyOn[name].join(", ")} rendered nothing on the ${name} store: right when there is nothing to show, wrong if buyers lose something they need.`);
   }

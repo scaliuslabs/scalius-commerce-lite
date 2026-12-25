@@ -1,4 +1,4 @@
-export { createAuth, getAuth } from "./auth";
+export { createAuth,  } from "./auth";
 export { AUTHENTICATOR_NOT_IN_USE, authenticatorAllowed, twoFactorMethodsForAccount } from "./authenticator-in-use";
 export type { Auth } from "./auth";
 export {
@@ -10,7 +10,6 @@ export {
   mintIdentityHandoffToken,
   performIdentityHandoff,
   performIdentityRevocation,
-  pruneExpiredIdentityHandoffEvents,
   verifyIdentityHandoffToken,
 } from "./identity-handoff";
 export type {
@@ -46,11 +45,9 @@ export type {
 export {
   createScannerTokenClaim,
   consumeScannerTokenClaim,
-  cleanupExpiredScannerTokenClaims,
 } from "./scanner-token-claims";
 export type {
   ConsumedScannerTokenClaim,
-  ScannerTokenCleanupResult,
 } from "./scanner-token-claims";
 export { sendStaffDeviceAllowedEmail, sendStaffPasswordChangedEmail, sendStaffTwoStepOffEmail } from "./staff-emails";
 export { INVITATION_MACHINE, invitationCan } from "./invitation-state";

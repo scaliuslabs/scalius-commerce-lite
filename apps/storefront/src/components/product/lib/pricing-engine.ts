@@ -8,14 +8,13 @@
 
 import { discountPercentOff } from "@scalius/shared/money";
 import {
-  DEFAULT_CURRENCY,
   formatMoney,
   getCurrencyCode,
   getDecimalPlaces,
   getPriceIncrementMinor,
 } from "@/lib/currency";
 import { isVariantAvailable } from "@/lib/product-sellable-variants";
-import { formatCount, formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import {
   discountedPriceMinor,
   fromMinor,
@@ -71,7 +70,7 @@ export interface BuyerVariantPricePresentation {
 }
 
 function currencyOf(pricing: ProductPricing): { code: string; places: number; increment: number } {
-  const code = pricing.currencyCode || getCurrencyCode() || DEFAULT_CURRENCY.code;
+  const code = pricing.currencyCode || getCurrencyCode();
   const explicit = pricing.currencyDecimalPlaces;
   const places = Number.isInteger(explicit) && explicit! >= 0 && explicit! <= 3
     ? explicit!
@@ -185,7 +184,7 @@ export function formatDiscountBadge(originalPrice: number, finalPrice: number, l
   if (!(originalPrice > 0) || !(finalPrice < originalPrice)) return null;
   const percent = discountPercentOff(originalPrice, finalPrice);
   if (percent === null) return null;
-  return `-${language ? formatPageNumber(percent, language) : formatCount(percent)}%`;
+  return `-${language ? formatCount(percent) : formatCount(percent)}%`;
 }
 
 /** Final price of one SKU; see `calculateVariantPrice`. */

@@ -26,11 +26,3 @@ export const MAX_SKU_WEIGHT_GRAMS = 1_000_000;
 export function normalizeProductOptionIdentity(value: string): string {
   return identityKey(value);
 }
-
-export function isProductOptionStandardMapping(
-  value: unknown,
-): value is ProductOptionStandardMapping {
-  return PRODUCT_OPTION_STANDARD_MAPPINGS.includes(
-    value as ProductOptionStandardMapping,
-  );
-}

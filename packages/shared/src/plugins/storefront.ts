@@ -57,8 +57,6 @@ export interface PluginHead {
   jsonLd: string[];
 }
 
-export const EMPTY_PLUGIN_HEAD: Readonly<PluginHead> = Object.freeze({ meta: [], jsonLd: [] });
-
 function plainContent(value: string): string {
   let text = "";
   for (const character of value) {

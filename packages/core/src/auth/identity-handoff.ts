@@ -31,7 +31,7 @@
 
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { BetterAuthPlugin } from "better-auth";
 import type { BatchItem } from "drizzle-orm/batch";
 import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT, type JWTPayload } from "jose";
@@ -64,8 +64,6 @@ export const IDENTITY_HANDOFF_MAX_TOKEN_LIFETIME_SECONDS = 120;
 const IDENTITY_HANDOFF_CLOCK_TOLERANCE_SECONDS = 30;
 export const IDENTITY_HANDOFF_OWNER_ROLE = "owner";
 export const IDENTITY_HANDOFF_ACCOUNT_PROVIDER = "identity-handoff";
-/** Audit rows stay at least this long after their token expired. */
-export const IDENTITY_HANDOFF_AUDIT_RETENTION_SECONDS = 90 * 24 * 60 * 60;
 // Per address: a signed single-use token cannot be guessed, so this is only a
 // ceiling far above one office arriving from its identity provider together.
 const IDENTITY_HANDOFF_RATE_LIMIT = { window: 60, max: 60 } as const;
@@ -245,8 +243,8 @@ export interface MintIdentityHandoffTokenInput {
 }
 
 /**
- * Mints an HS256 handoff token with the derived secret. Used by operators'
- * tooling (`scripts/mint-identity-handoff-token.mjs`) and by tests.
+ * Mints an HS256 handoff token with the derived secret, for tests. Operators
+ * mint theirs with `scripts/mint-identity-handoff-token.mjs`.
  */
 export async function mintIdentityHandoffToken(input: MintIdentityHandoffTokenInput): Promise<string> {
   const issuedAt = input.issuedAt ?? Math.floor(Date.now() / 1000);
@@ -346,22 +344,6 @@ async function recordHandoffOutcome(
     .update(adminIdentityHandoffEvents)
     .set({ outcome, userId })
     .where(eq(adminIdentityHandoffEvents.id, eventId));
-}
-
-/**
- * Deletes audit rows whose token expired more than the retention window ago.
- * Bounded by the expiry index; called from scheduled maintenance.
- */
-export async function pruneExpiredIdentityHandoffEvents(
-  db: Database,
-  now: Date = new Date(),
-): Promise<number> {
-  const cutoff = Math.floor(now.getTime() / 1000) - IDENTITY_HANDOFF_AUDIT_RETENTION_SECONDS;
-  const deleted = await db
-    .delete(adminIdentityHandoffEvents)
-    .where(lt(adminIdentityHandoffEvents.tokenExpiresAt, cutoff))
-    .returning({ id: adminIdentityHandoffEvents.id });
-  return deleted.length;
 }
 
 export interface PerformIdentityHandoffInput {

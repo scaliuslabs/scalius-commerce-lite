@@ -8,7 +8,7 @@ import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
 import { commerceCalendarDateKey, shiftCommerceCalendarDateKey } from "@scalius/shared/commerce-time";
 import { analyticsEpochDay, type AnalyticsRange } from "@scalius/shared/analytics-period";
 import { createAnalyticsContext, num, type AnalyticsContext } from "./reports/context";
-import { readCustomersByBucket } from "./reports/definitions";
+import { readNewCustomersByDay } from "./reports/definitions";
 import { salesOverTimeSql } from "./reports/sales-over-time-sql";
 import { presentRecentOrders, recentOrdersQuery } from "../orders";
 import { retryTransientD1 } from "../../utils/transient-d1";
@@ -88,7 +88,7 @@ async function readSales(
     granularity: "day" | "month",
 ): Promise<(firstDay: string) => PeriodSales> {
     const rows = await ctx.db.all<{ bucket: unknown; orders: unknown; total_sales: unknown }>(await salesOverTimeSql(ctx, range, granularity));
-    const places = getDecimalPlaces(ctx.currency.code ?? DEFAULT_CURRENCY.code);
+    const places = getDecimalPlaces(ctx.currency.code);
     const found = new Map(rows.map((row) => [num(row.bucket), { orders: num(row.orders), revenue: fromMinor(num(row.total_sales), places) }]));
     return (firstDay) => found.get(analyticsEpochDay(firstDay)) ?? NO_SALES;
 }
@@ -133,12 +133,12 @@ export async function getDailyActivityData(db: Database, days: number, timeZone:
     }
     const to = commerceCalendarDateKey(timeZone, now);
     const range = { from: shiftCommerceCalendarDateKey(to, -(days - 1)), to };
-    const [sales, customers] = await runDashboardQuery(`daily_activity_${days}d`, async () => {
+    const [sales, newCustomers] = await runDashboardQuery(`daily_activity_${days}d`, async () => {
         const ctx = await createAnalyticsContext(db, timeZone, now);
-        return Promise.all([readSales(ctx, range, "day"), readCustomersByBucket(ctx, range, "day")]);
+        return Promise.all([readSales(ctx, range, "day"), readNewCustomersByDay(ctx, range)]);
     });
     return Array.from({ length: days }, (_, index) => {
         const date = shiftCommerceCalendarDateKey(range.from, index);
-        return { date, ...sales(date), newCustomers: customers.get(date)?.new_customers ?? 0 };
+        return { date, ...sales(date), newCustomers: newCustomers.get(date) ?? 0 };
     });
 }

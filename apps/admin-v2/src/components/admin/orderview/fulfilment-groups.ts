@@ -14,14 +14,17 @@ export function fulfilledUnits(item: Pick<OrderItem, "fulfilledQuantity">): numb
   return Math.max(0, item.fulfilledQuantity);
 }
 
-/** Units of a line not handed over yet. */
-export function unfulfilledUnits(item: Pick<OrderItem, "quantity" | "fulfilledQuantity">): number {
-  return Math.max(0, item.quantity - fulfilledUnits(item));
+/** Units of a line left to hand over, as the server counts them: never one whose money went back. */
+export function unfulfilledUnits(item: Pick<OrderItem, "fulfillableQuantity">): number {
+  return Math.max(0, item.fulfillableQuantity);
 }
 
-/** Unsent units the buyer already has the money back for: refunds beyond what was sent can only be for those. */
-export function refundedUnsentUnits(item: Pick<OrderItem, "quantity" | "fulfilledQuantity" | "refundedQuantity">): number {
-  return Math.min(unfulfilledUnits(item), Math.max(0, (item.refundedQuantity ?? 0) - fulfilledUnits(item)));
+/** The units refunded before they left, which stay in the store. */
+export function refundedUnsentLines(order: Pick<Order, "items">): GroupLine[] {
+  return order.items.flatMap((item) => {
+    const quantity = item.quantity - fulfilledUnits(item) - unfulfilledUnits(item);
+    return quantity > 0 ? [{ item, quantity }] : [];
+  });
 }
 
 export interface GroupLine {

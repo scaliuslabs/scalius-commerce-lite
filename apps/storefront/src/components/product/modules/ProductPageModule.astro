@@ -41,7 +41,7 @@ interface Props {
   currencyCode: string;
   copy: CheckoutLanguageData;
   words: CatalogCopy["product"];
-  reviews: { copy: ReviewCopy; formCopy: ReviewFormCopy; language: string; storeName: string | null };
+  reviews: { copy: ReviewCopy; formCopy: ReviewFormCopy; storeName: string | null };
 }
 
 const {
@@ -87,7 +87,7 @@ const {
     </ProductModule>
   )}
   {module === "reviews" && (
-    <ProductReviews product={product} copy={reviews.copy} formCopy={reviews.formCopy} language={reviews.language} storeName={reviews.storeName} />
+    <ProductReviews product={product} copy={reviews.copy} formCopy={reviews.formCopy} storeName={reviews.storeName} />
   )}
   {module === "related" && <RelatedProducts recommendations={recommendations} currencySymbol={currencySymbol} currencyCode={currencyCode} />}
 </ThemeEditorMark>

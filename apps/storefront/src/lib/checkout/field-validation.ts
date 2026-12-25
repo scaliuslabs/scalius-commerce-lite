@@ -16,7 +16,7 @@ import {
   type CheckoutDeliveryMode,
   type CheckoutRequiredField,
 } from "./delivery-mode";
-import { FOREIGN_FIELD_RULE, LOCATION_COUNTRY, isLocationCountry } from "./shipping-country";
+import { FOREIGN_FIELD_RULE, isLocationCountry, shippingCountryOf } from "./shipping-country";
 import type { AddressFieldProblem } from "./address-problems";
 import { BILLING_FIELD_RULE, formBillingAsked } from "./billing-address";
 import { knownAddressCheck, type AddressCheck } from "./country-address";
@@ -70,7 +70,7 @@ export function checkoutInformationFields(
     if (control && error) fields.push({ control, error, check });
   };
   // Bangladesh by default; a store selling to several countries posts the chosen one.
-  const country = () => value(root, "shippingCountryCode") || LOCATION_COUNTRY;
+  const country = () => shippingCountryOf(value(root, "shippingCountryCode"));
   const required = (field: CheckoutRequiredField) => isCheckoutFieldRequired(readMode(), field, country());
   add("customerName", "customerName-error", () => value(root, "customerName") ? "" : copy.nameRequiredText);
   // Customer accounts decides whether email is asked and required (the field's `required`).

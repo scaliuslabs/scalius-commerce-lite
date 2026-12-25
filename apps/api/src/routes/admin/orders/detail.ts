@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { readCheckoutAttributeApps } from "@scalius/core/modules/order-kernel";
+import { readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -624,6 +624,7 @@ app.openapi(getItemsRoute, async (c) => {
             taxAmountMinor: orderItems.taxAmountMinor,
             fulfillmentType: orderItems.fulfillmentType,
             fulfilledQuantity: orderItems.fulfilledQuantity,
+            fulfillableQuantity: unitsLeftSql(),
             properties: orderItems.properties,
             propertiesPriceMinor: orderItems.propertiesPriceMinor,
             baseUnitPriceMinor: orderItems.baseUnitPriceMinor,

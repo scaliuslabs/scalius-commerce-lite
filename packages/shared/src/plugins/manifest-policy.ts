@@ -12,6 +12,7 @@
 //   a release changes what the store runs (install, update, build, validate,
 //   the test harness), never when a stored manifest is read, so tightening a
 //   policy never stops an app already installed: its next release meets it.
+import { goneEventSentence, goneEventsOf, goneProviderOperations, goneProviderOperationSentence } from "../gone";
 import { storeWordsIssues, type StoreWordsLabel } from "../store-words";
 import { pluginObjectPatternIssues } from "./object-patterns";
 import type { PluginManifest } from "./manifest";
@@ -87,5 +88,18 @@ export function pluginManifestPolicyIssues(manifest: PluginManifest): PluginMani
       ? [{ path: `storefront.skins.${index}.buyerPages`, message: "Only a header or footer skin draws on the buyer's own pages." }]
       : []),
     ...storeWordsIssues(checkoutLabels(manifest)).map((issue) => ({ path: issue.path.join("."), message: issue.message, reason: issue.reason })),
+  ];
+}
+
+/**
+ * What a NEW build may no longer list (gone.ts), for `validate`, `pack` and
+ * the test harness. Never asked of a release that is built already: a store
+ * installs and runs it, and what is gone never reaches it.
+ */
+export function pluginManifestGoneIssues(manifest: Pick<PluginManifest, "events" | "features" | "providers">): PluginManifestPolicyIssue[] {
+  return [
+    ...goneEventsOf(manifest).map((name) => ({ path: "events", message: goneEventSentence(name) })),
+    ...manifest.providers.flatMap(({ kind, id, operations }) => operations.filter((operation) => goneProviderOperations(kind).includes(operation))
+      .map((operation) => ({ path: `providers.${id}.operations`, message: goneProviderOperationSentence(kind, operation) }))),
   ];
 }

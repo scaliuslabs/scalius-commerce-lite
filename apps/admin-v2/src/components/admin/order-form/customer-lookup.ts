@@ -4,6 +4,7 @@ import {
   deliveryHierarchyLevel,
   type DeliveryHierarchyField,
 } from "@scalius/shared/place-fields";
+import { getStoreRegion } from "~/lib/store-time-zone";
 import { toE164Phone } from "~/lib/admin-phone-schema";
 
 /** A place as the delivery-locations API returns it (the canonical `level`, not a type name). */
@@ -175,7 +176,11 @@ export function customerFill(
       shippingPostalCode: address.postalCode ?? "",
     };
   }
-  if (current.shippingCountryCode && current.shippingCountryCode !== "BD") return fill;
+  if (current.shippingCountryCode && current.shippingCountryCode !== "BD") {
+    // The form's own start (the store's country) gives way to the customer's address; a country staff chose does not.
+    if (current.shippingCountryCode !== getStoreRegion() || current.shippingAddress.trim() || !address.line1?.trim()) return fill;
+    fill.shippingCountryCode = address.countryCode;
+  }
   if (!current.shippingAddress.trim() && address.line1?.trim()) {
     fill.shippingAddress = address.line1.trim();
   }

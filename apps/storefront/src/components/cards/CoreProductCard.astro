@@ -14,12 +14,11 @@
 import { namedActionLabel } from "@/lib/action-label";
 import "./product-card.css";
 import SurfaceSheet from "@/components/SurfaceSheet.astro";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 import { buildStorefrontThemeTokens } from "@scalius/shared/storefront-theme";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { cardCondition } from "./card-model";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import {
   listingFilterColumnPx,
   productCardImageMaxCssWidth,
@@ -40,8 +39,8 @@ import Rating from "@/components/ui/Rating.astro";
 
 interface Props {
   product: ProductCardProduct;
-  currencySymbol?: string;
-  currencyCode?: string;
+  currencySymbol: string;
+  currencyCode: string;
   /** Position in its list; with `aboveFold`, the first row loads eagerly. */
   index?: number;
   /** The list starts in the first viewport (its first photo is a likely LCP). */
@@ -78,8 +77,8 @@ interface Props {
 
 const {
   product,
-  currencySymbol = DEFAULT_CURRENCY.symbol,
-  currencyCode = DEFAULT_CURRENCY.code,
+  currencySymbol,
+  currencyCode,
   index,
   aboveFold = false,
   context = "grid",
@@ -128,7 +127,7 @@ const details = [facts.packSize, condition].filter(Boolean).join(" · ");
 const keySpecs = card.facts === "key-specs" ? facts.keySpecs : [];
 const swatches = card.facts === "swatches" ? facts.swatches : { items: [], more: 0 };
 const delivery = card.facts === "delivery" ? facts.delivery : null;
-const moreSwatches = formatPageNumber(swatches.more, language);
+const moreSwatches = formatCount(swatches.more);
 const swatchWords = swatches.items.length > 0
   ? copy.colours([...swatches.items.map((swatch) => swatch.label), ...(swatches.more > 0 ? [copy.moreColours(moreSwatches, swatches.more)] : [])].join(", "))
   : "";

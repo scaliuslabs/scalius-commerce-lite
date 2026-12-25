@@ -410,7 +410,7 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
         selectSettingsDocuments(db, CHECKOUT_SETTINGS_DOCUMENTS),
         selectSettingsDocuments(db, [checkoutDocument]),
         selectStorefrontCartProductRows(db, productIds, salesChannelId, undefined, variantIds),
-        selectStorefrontCartVariantRows(db, productIds, variantIds, salesChannelId),
+        selectStorefrontCartVariantRows(db, variantIds, salesChannelId),
         selectCheckoutProductMediaProjectionRows(db, productIds, variantIds),
         selectActiveDeliveryLocationRowsByIds(db, locationIds),
         selectDeliveryRateRowsByIds(db, shippingMethodIds, regionDestinations),

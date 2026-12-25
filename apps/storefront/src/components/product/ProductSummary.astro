@@ -1,7 +1,7 @@
 ---
 import { checkoutText } from "@/lib/checkout-text";
 import { LINE_PURCHASE_OPTIONS_MAX } from "@scalius/shared/line-properties";
-import { formatNumber } from "@scalius/shared/locale-format";
+import { formatCount } from "@/lib/store-time-zone";
 import Icon from "@/components/icons/Icon.astro";
 import ProductDetails from "./ProductDetails.astro";
 import ProductPurchaseOptions from "./ProductPurchaseOptions.astro";
@@ -24,7 +24,7 @@ import {
 } from "./lib/pricing-engine";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import { VARIANT_PREPAINT_SCRIPT } from "@/lib/inline-boot-scripts";
-import { DEFAULT_CURRENCY, formatMoney } from "@/lib/currency";
+import { formatMoney, getDecimalPlaces } from "@/lib/currency";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
 import { getBuyerStockSummary, isVariantAvailable } from "@/lib/product-sellable-variants";
@@ -64,9 +64,9 @@ interface Props {
   category: Product["category"] | null;
   variants: ProductVariant[];
   options: ProductOptionDefinition[];
-  currencySymbol?: string;
+  currencySymbol: string;
   currencyDecimalPlaces?: number;
-  currencyCode?: string;
+  currencyCode: string;
   /** The store's price increment (server renders have no page globals). */
   priceIncrementMinor?: number;
   quickBuyNotice?: string | null;
@@ -129,9 +129,9 @@ const {
   category,
   variants,
   options,
-  currencySymbol = DEFAULT_CURRENCY.symbol,
-  currencyDecimalPlaces = DEFAULT_CURRENCY.decimalPlaces,
-  currencyCode = DEFAULT_CURRENCY.code,
+  currencySymbol,
+  currencyDecimalPlaces = getDecimalPlaces(Astro.props.currencyCode),
+  currencyCode,
   priceIncrementMinor,
   quickBuyNotice = null,
   onlinePaymentUnavailable = false,
@@ -441,7 +441,7 @@ function optionAriaLabel(
       data-buy-now-text={actionCopy.buyNowText}
       data-unavailable-text={actionCopy.unavailableText}
       data-combination-unavailable-text={catalogWords.combinationUnavailable}
-      data-purchase-options-limit-text={catalogWords.purchaseOptionsLimit(formatNumber(LINE_PURCHASE_OPTIONS_MAX, language))}
+      data-purchase-options-limit-text={catalogWords.purchaseOptionsLimit(formatCount(LINE_PURCHASE_OPTIONS_MAX))}
       data-choose-option-text={actionCopy.chooseOptionText}
       data-quantity-limit-text={actionCopy.quantityLimitText}
       data-cart-add-failed-text={pageCopy.quickBuyFailedText}

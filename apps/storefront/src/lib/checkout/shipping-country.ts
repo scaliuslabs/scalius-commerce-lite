@@ -13,6 +13,7 @@
  * "we don't deliver there yet".
  */
 import { presenceMarketCountry, type MarketMatrix } from "@scalius/shared/markets";
+import { addressCountry, homeCountry } from "@scalius/shared/place-fields";
 
 /** Bangladesh: City → Thana → Area, the delivery locations couriers book with. */
 export const LOCATION_COUNTRY = "BD";
@@ -28,13 +29,13 @@ export const FOREIGN_ADDRESS_FIELDS = [
 export type ForeignAddressField = (typeof FOREIGN_ADDRESS_FIELDS)[number];
 
 /** The canonical address field each form field fills (the rules name these). */
-export const FOREIGN_FIELD_RULE: Readonly<Record<ForeignAddressField, string>> = {
+export const FOREIGN_FIELD_RULE = {
   shippingAddressLine2: "line2",
   shippingDependentLocality: "dependentLocality",
   shippingLocality: "locality",
   shippingAdminArea: "adminArea",
   shippingPostalCode: "postalCode",
-};
+} as const satisfies Readonly<Record<ForeignAddressField, string>>;
 
 const COUNTRY_PATTERN = /^[A-Z]{2}$/;
 
@@ -91,10 +92,23 @@ export function defaultShippingCountry(
     ?? markets.find((candidate) => candidate.isBackup);
   const sold = market?.countries.filter((country) => countries.includes(country)) ?? [];
   if (market && sold.length > 0) {
-    if (market.isBackup && sold.includes(LOCATION_COUNTRY)) return LOCATION_COUNTRY;
-    return presenceMarketCountry({ ...market, countries: sold }, presence)!;
+    return market.isBackup ? homeCountry(sold)! : presenceMarketCountry({ ...market, countries: sold }, presence)!;
   }
-  return countries.includes(LOCATION_COUNTRY) ? LOCATION_COUNTRY : countries[0] ?? LOCATION_COUNTRY;
+  return homeCountry(countries) ?? LOCATION_COUNTRY;
+}
+
+/**
+ * The country a buyer's saved address chooses on a checkout form: null (the
+ * page's own country stays) without a saved address, and for one outside the
+ * countries the page's market delivers to.
+ */
+export function savedAddressCountry(
+  saved: { countryCode?: string | null } | null | undefined,
+  delivered: readonly string[],
+): string | null {
+  if (!saved) return null;
+  const country = addressCountry(saved.countryCode);
+  return delivered.includes(country) ? country : null;
 }
 
 /** A country's name in a language (`Intl.DisplayNames`), else its code. */

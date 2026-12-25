@@ -34,6 +34,7 @@ import {
   type PluginSettingItem,
   type PluginSettingsSchema,
 } from "./settings-schema";
+import { PAGE_RECORD_KEYS, pageRecordKeySchema } from "./record-keys";
 import { isStorefrontSkinTarget } from "../storefront-theme/skins";
 import { safeParseLeavingOutUnknownKeys } from "../unknown-keys";
 import { STOREFRONT_THEME_DOCUMENT_VERSION } from "../storefront-theme/version";
@@ -147,33 +148,26 @@ export const storefrontIslandDeclarationSchema = z.object({
 /** The most components one app declares. */
 export const STOREFRONT_COMPONENTS_MAX = 16;
 
-/**
- * The page resources a read's filter may name: `where: { product: { resource:
- * "product" } }` filters by the id of the product the page shows. A page
- * that shows no such resource (the homepage, another kind of page) gives the
- * read no records, never every record.
- */
-export const STOREFRONT_READ_RESOURCES = ["product", "collection", "category", "brand", "page"] as const;
-export type StorefrontReadResource = (typeof STOREFRONT_READ_RESOURCES)[number];
-
 /** The most public object reads one section or component declares, and the most records each returns. */
-export const STOREFRONT_OBJECT_READS_MAX = 2;
+export const STOREFRONT_OBJECT_READS_MAX = 4;
 export const STOREFRONT_OBJECT_READ_LIMIT_MAX = 24;
 
 /**
  * A public object read a section or a product-slot component declares: the
  * published records of a storefront-visible type (an own type by its name,
  * or a public type by its full handle), filtered by up to four indexed
- * fields, each a literal, one of its settings (`{ setting }`) or the page's
- * resource (`{ resource }`). The records arrive as `objects` in its props.
+ * fields, each a literal, one of its settings (`{ setting }`) or a key of the
+ * page (`{ key: "product" }`, record-keys.ts). A page the key names nothing on
+ * (the homepage, a product without a brand) gives the read no records, never
+ * every record. The records arrive as `objects` in its props.
  */
 export const storefrontObjectReadSchema = z.object({
   object: z.string().min(2).max(150).regex(/^[a-z][a-z0-9_.-]*$/),
   where: z.record(z.string().regex(PLUGIN_FIELD_KEY_PATTERN, PLUGIN_FIELD_KEY_RULE), z.union([
     z.string().max(128), z.number().finite(), z.boolean(), z.null(),
     z.object({ setting: z.string().regex(PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE) }).strict(),
-    z.object({ resource: z.enum(STOREFRONT_READ_RESOURCES) }).strict(),
-  ])).refine((value) => Object.keys(value).length <= 4, "At most four indexed filters.").optional(),
+    z.object({ key: pageRecordKeySchema }).strict(),
+  ], { error: `Use a value, { setting } or a key of the page: ${PAGE_RECORD_KEYS.join(", ")}. Every buyer sees the same public page, so it knows no customer and no order: read those in a buyer slot.` })).refine((value) => Object.keys(value).length <= 4, "At most four indexed filters.").optional(),
   limit: z.number().int().min(1).max(STOREFRONT_OBJECT_READ_LIMIT_MAX).default(STOREFRONT_OBJECT_READ_LIMIT_MAX),
 }).strict();
 export type StorefrontObjectRead = z.infer<typeof storefrontObjectReadSchema>;
@@ -202,7 +196,7 @@ export const storefrontComponentDeclarationSchema = z.object({
   settings: pluginSettingsSchemaSchema.default([]),
   /**
    * Public object reads, for a component whose one target is a product
-   * slot: its records for the product shown (`{ resource: "product" }`)
+   * slot: its records for the product shown (`{ key: "product" }`)
    * arrive as `objects`, read with the page's template part.
    */
   reads: z.array(storefrontObjectReadSchema).max(STOREFRONT_OBJECT_READS_MAX).default([]),
@@ -213,8 +207,8 @@ export const storefrontComponentDeclarationSchema = z.object({
   }
   component.reads.forEach((read, index) => {
     for (const [field, value] of Object.entries(read.where ?? {})) {
-      if (value && typeof value === "object" && "resource" in value && value.resource !== "product") {
-        context.addIssue({ code: "custom", path: ["reads", index, "where", field], message: "A product slot's page shows a product: bind { resource: \"product\" }." });
+      if (value && typeof value === "object" && "key" in value && !value.key.startsWith("product")) {
+        context.addIssue({ code: "custom", path: ["reads", index, "where", field], message: "A product slot's page shows a product: match product, product.brandId or product.categoryId." });
       }
     }
   });
@@ -349,7 +343,7 @@ export interface StorefrontExtension {
   sections: string[];
   /** Each component section's settings schema, by type (the storefront resolves the values). */
   sectionSettings: Record<string, PluginSettingsSchema>;
-  /** Section types whose object reads bind the page's resource (`{ resource }`): their template part is read per resource. */
+  /** Section types whose object reads name the page's resource (`{ key }`): their template part is read per resource. */
   resourceSections?: string[];
   /** `buyerPages`: a header or footer skin that declares it and whose grant covers it (`storefrontBuyerPages`). */
   skins: Array<{ id: string; target: StorefrontSkinTarget; settings: PluginSettingsSchema; buyerPages?: true }>;

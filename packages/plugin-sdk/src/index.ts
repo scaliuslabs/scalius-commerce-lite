@@ -52,6 +52,11 @@ export {
   type SettingValueOf,
   type StorefrontSettingsOf,
 } from "./manifest-types";
+/** What a template's `theme` and a page preset's `sections` may hold, for parts written in files of their own (docs/theme-template.md). */
+export type {
+  StorefrontAppSectionsDeclaration as StorefrontPresetSections,
+  StorefrontAppTemplateDeclaration as StorefrontTemplateTheme,
+} from "@scalius/shared/storefront-theme/app-templates";
 // The root entry stays free of schema code (zod), so a packed plugin carries
 // only its own logic; `@scalius/plugin-sdk/manifest` has the manifest parser.
 export { PLUGIN_API_VERSION } from "@scalius/shared/plugins/api-version";
@@ -77,7 +82,6 @@ export type {
   CourierHistory,
   CourierHistoryInput,
   MessageSent,
-  MessageStatus,
   PaymentCapability,
   PaymentCapture,
   PaymentCaptureInput,

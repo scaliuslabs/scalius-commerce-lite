@@ -2,56 +2,55 @@
 
 # Event reference
 
-Every topic an app may subscribe to (`events` in the manifest), 44 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
+Every topic an app may subscribe to (`events` in the manifest), 43 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
 
 An event is written in the same transaction as the change, and only while an app or a webhook subscribes to its topic. One change may send several topics: a cancelled order sends `order.updated` and `order.cancelled`. While a checkout waits for its online payment (`status: "incomplete"`), its order sends no `order.created`, `order.updated`, `order.paid` or `order.cancelled`; `payment.updated` and `discount.redeemed` may already name it.
 
 | Topic | Resource | Read it with |
 | --- | --- | --- |
-| [`order.created`](#order-created) | `order` | `orders.get` |
-| [`order.updated`](#order-updated) | `order` | `orders.get` |
-| [`order.paid`](#order-paid) | `order` | `orders.get` |
-| [`order.cancelled`](#order-cancelled) | `order` | `orders.get` |
-| [`order.expired`](#order-expired) | `order` | `orders.get` |
-| [`order.fulfilled`](#order-fulfilled) | `order` | `orders.get` |
-| [`order.refunded`](#order-refunded) | `order` | `orders.get` |
-| [`return.updated`](#return-updated) | `return` | `returns.get` |
-| [`product.created`](#product-created) | `product` | `products.get` |
-| [`product.updated`](#product-updated) | `product` | `products.get` |
-| [`product.deleted`](#product-deleted) | `product` | `products.get` |
-| [`product.publication_changed`](#product-publication-changed) | `product` | `products.get` |
-| [`variant.inventory_changed`](#variant-inventory-changed) | `variant` | `variants.get` |
-| [`purchase_order.updated`](#purchase-order-updated) | `purchase_order` | `purchase_orders.get` |
-| [`inventory_transfer.updated`](#inventory-transfer-updated) | `inventory_transfer` | `inventory_transfers.get` |
-| [`customer.created`](#customer-created) | `customer` | `customers.get` |
-| [`customer.updated`](#customer-updated) | `customer` | `customers.get` |
-| [`customer.consent_changed`](#customer-consent-changed) | `customer` | `customers.get` |
-| [`fulfillment.created`](#fulfillment-created) | `fulfillment` | `fulfillments.list` |
-| [`fulfillment.voided`](#fulfillment-voided) | `fulfillment` | `fulfillments.list` |
-| [`refund.created`](#refund-created) | `refund` | `refunds.list` |
-| [`refund.updated`](#refund-updated) | `refund` | `refunds.list` |
-| [`shipment.updated`](#shipment-updated) | `shipment` | `shipments.get` |
-| [`payment.updated`](#payment-updated) | `payment` | `payments.list` |
-| [`checkout.abandoned`](#checkout-abandoned) | `checkout` | `abandoned_checkouts.get` |
-| [`discount.created`](#discount-created) | `discount` | `discounts.get` |
-| [`discount.updated`](#discount-updated) | `discount` | `discounts.get` |
-| [`discount.deleted`](#discount-deleted) | `discount` | `discounts.get` |
-| [`discount.redeemed`](#discount-redeemed) | `discount` | `discounts.get` |
-| [`review.created`](#review-created) | `review` | `reviews.get` |
-| [`review.updated`](#review-updated) | `review` | `reviews.get` |
-| [`gift_card.created`](#gift-card-created) | `gift_card` | `gift_cards.get` |
-| [`gift_card.updated`](#gift-card-updated) | `gift_card` | `gift_cards.get` |
-| [`gift_card_transaction.created`](#gift-card-transaction-created) | `gift_card_transaction` |  |
-| [`object.created`](#object-created) | `object` | `objects.get` |
-| [`object.updated`](#object-updated) | `object` | `objects.get` |
-| [`object.deleted`](#object-deleted) | `object` | `objects.get` |
-| [`customer.erased`](#customer-erased) | `customer` | `customers.get` |
-| [`conversation.message_received`](#conversation-message-received) | `conversation` | `conversations.get` |
-| [`payout.created`](#payout-created) | `payout` | `payouts.get` |
-| [`payout.updated`](#payout-updated) | `payout` | `payouts.get` |
-| [`payout.reversal_updated`](#payout-reversal-updated) | `payout` | `payouts.get` |
-| [`warranty.issued`](#warranty-issued) | `warranty` |  |
-| [`warranty.voided`](#warranty-voided) | `warranty` |  |
+| [`order.created`](#ordercreated) | `order` | `orders.get` |
+| [`order.updated`](#orderupdated) | `order` | `orders.get` |
+| [`order.paid`](#orderpaid) | `order` | `orders.get` |
+| [`order.cancelled`](#ordercancelled) | `order` | `orders.get` |
+| [`order.expired`](#orderexpired) | `order` | `orders.get` |
+| [`order.refunded`](#orderrefunded) | `order` | `orders.get` |
+| [`return.updated`](#returnupdated) | `return` | `returns.get` |
+| [`product.created`](#productcreated) | `product` | `products.get` |
+| [`product.updated`](#productupdated) | `product` | `products.get` |
+| [`product.deleted`](#productdeleted) | `product` | `products.get` |
+| [`product.publication_changed`](#productpublication_changed) | `product` | `products.get` |
+| [`variant.inventory_changed`](#variantinventory_changed) | `variant` | `variants.get` |
+| [`purchase_order.updated`](#purchase_orderupdated) | `purchase_order` | `purchase_orders.get` |
+| [`inventory_transfer.updated`](#inventory_transferupdated) | `inventory_transfer` | `inventory_transfers.get` |
+| [`customer.created`](#customercreated) | `customer` | `customers.get` |
+| [`customer.updated`](#customerupdated) | `customer` | `customers.get` |
+| [`customer.consent_changed`](#customerconsent_changed) | `customer` | `customers.get` |
+| [`fulfillment.created`](#fulfillmentcreated) | `fulfillment` | `fulfillments.list` |
+| [`fulfillment.voided`](#fulfillmentvoided) | `fulfillment` | `fulfillments.list` |
+| [`refund.created`](#refundcreated) | `refund` | `refunds.list` |
+| [`refund.updated`](#refundupdated) | `refund` | `refunds.list` |
+| [`shipment.updated`](#shipmentupdated) | `shipment` | `shipments.get` |
+| [`payment.updated`](#paymentupdated) | `payment` | `payments.list` |
+| [`checkout.abandoned`](#checkoutabandoned) | `checkout` | `abandoned_checkouts.get` |
+| [`discount.created`](#discountcreated) | `discount` | `discounts.get` |
+| [`discount.updated`](#discountupdated) | `discount` | `discounts.get` |
+| [`discount.deleted`](#discountdeleted) | `discount` | `discounts.get` |
+| [`discount.redeemed`](#discountredeemed) | `discount` | `discounts.get` |
+| [`review.created`](#reviewcreated) | `review` | `reviews.get` |
+| [`review.updated`](#reviewupdated) | `review` | `reviews.get` |
+| [`gift_card.created`](#gift_cardcreated) | `gift_card` | `gift_cards.get` |
+| [`gift_card.updated`](#gift_cardupdated) | `gift_card` | `gift_cards.get` |
+| [`gift_card_transaction.created`](#gift_card_transactioncreated) | `gift_card_transaction` |  |
+| [`object.created`](#objectcreated) | `object` | `objects.get` |
+| [`object.updated`](#objectupdated) | `object` | `objects.get` |
+| [`object.deleted`](#objectdeleted) | `object` | `objects.get` |
+| [`customer.erased`](#customererased) | `customer` | `customers.get` |
+| [`conversation.message_received`](#conversationmessage_received) | `conversation` | `conversations.get` |
+| [`payout.created`](#payoutcreated) | `payout` | `payouts.get` |
+| [`payout.updated`](#payoutupdated) | `payout` | `payouts.get` |
+| [`payout.reversal_updated`](#payoutreversal_updated) | `payout` | `payouts.get` |
+| [`warranty.issued`](#warrantyissued) | `warranty` |  |
+| [`warranty.voided`](#warrantyvoided) | `warranty` |  |
 
 ## order.created
 
@@ -114,20 +113,6 @@ Resource: `order`.
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `orderId` | string | yes | 1 to 128 characters |
-
-## order.fulfilled
-
-Sent at every hand-over, a part of the order included; `lines` says which units. The same moment and lines as `fulfillment.created`. It does not mean that the whole order is sent: read `fulfillmentStatus`.
-
-Resource: `order`.
-
-| Field | Type | Required | Notes |
-| --- | --- | --- | --- |
-| `orderId` | string | yes | 1 to 128 characters |
-| `fulfillmentId` | string | yes | 1 to 128 characters |
-| `kind` | string | yes | 1 to 64 characters |
-| `locationId` | string \| null | yes |  |
-| `lines` | { orderItemId: string, variantId: string \| null, quantity: integer }[] | yes | at most 500 items |
 
 ## order.refunded
 
@@ -274,7 +259,7 @@ Resource: `customer`.
 
 ## fulfillment.created
 
-Sent at every hand-over: a parcel sent, a pickup collected, a service done, a counter sale. `lines` are its units.
+Sent at every hand-over, a part of an order included: a parcel sent, a pickup collected, a service done, a counter sale. `lines` are its units. Whether the whole order is sent says its `fulfillmentStatus`.
 
 Resource: `fulfillment`.
 
@@ -608,3 +593,13 @@ Resource: `warranty`.
 | `orderItemId` | string | yes | 1 to 128 characters |
 | `appId` | string \| null | yes |  |
 | `quantity` | integer | yes | more than 0 to 9007199254740991 |
+
+## Gone
+
+Events that left. An app built while one existed still installs and runs, and never hears it; `defineManifest`, `validate` and `pack` refuse it in a new build.
+
+| Topic | Listen to |
+| --- | --- |
+| `order.fulfilled` | `fulfillment.created` |
+| `customer.redact_requested` | `customer.erased` |
+| `customer.data_requested` | nothing takes its place |

@@ -10,11 +10,15 @@ Start with the SDK's [quick start](../README.md). It shows how to scaffold an ap
 | --- | --- |
 | [Apps](apps.md) | The manifest, every extension point, access and consent, the app lifecycle (install, activate, update, pause, uninstall, reinstall), the two loaders, signing and trust, limits, isolation, storage, routes, admin UI, jobs, events and webhooks, and what happens when something fails. |
 | [Commerce hooks](commerce-hooks.md) | How an app takes part in commerce: scopes and event payloads, provider ports, the checkout-function interface, the stable app API (`ctx.api.call`), deferred payment, line facts and refunds, the payment port's optional parts, purchase options, discount classes, writes that build a store, and what the contract seal promises. |
+| [Providers](providers.md) | Building a payment provider, a courier, an SMS gateway or another service, step by step. |
 | [Stable app API reference](operations.md) | Generated from the sealed contract: every operation an app may call with `ctx.api.call`, its scopes, idempotency and revision rules, parameters, body, response, and every resource schema. |
 | [Event reference](events.md) | Generated from the event catalogue: every topic, the resource it is about, its facts and the stable read for the rest. |
 | [Storefront](storefront.md) | Drawing on the storefront: sections, components, skins, templates, page presets, slots, settings, bindings, islands, `Deferred`, core embeds, testing, the packer and the budgets. |
 | [Build a theme](themes.md) | A theme that works on any store, not only yours: the mental model, the portability rules (store identity, links, merchant fields, empty stores, artwork rights, no-JavaScript controls, languages and logical CSS) with right and wrong examples, testing on three stores, and a release checklist. |
+| [Template reference](theme-template.md) | Generated from the store's own schema: every token and block key a theme template may set, its values, the default theme's value and what it changes. |
+| [Private pages](private-pages.md) | How a theme arranges and styles the cart, the payment step, the receipt and the account; its named parts and a whole example in [the reference](private-pages-reference.md). |
 | [What we promise](promise.md) | What stays the same across releases and what does not, the security exception, contract versions and their support window, and how fresh the data an app reads is. |
+| [Commands, installing and upgrading](cli.md) | Every `scalius-plugin` command, how an app reaches a store, and moving to a newer SDK. |
 | [llms.txt](llms.txt) | A one-page index of these guides and the rules, for AI coding tools. |
 
 ## Reading order
