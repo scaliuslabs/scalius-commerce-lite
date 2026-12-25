@@ -30,6 +30,7 @@ import {
     recordSkippedOrderNotificationDeliveryReceipt,
     returnOrderNotificationDeliveryReceipt,
     settledOrderNotificationDelivery,
+    skipUnsentNotificationDeliveries,
     type OrderNotificationDeliveryChannel,
     type OrderNotificationDeliveryReceiptClaim,
     type OrderNotificationDeliveryTarget,
@@ -46,6 +47,7 @@ import {
     type OutboxNotificationType,
     type OrderNotificationType,
 } from "./notification-types";
+import { overtakenReason } from "./message-truth";
 import { composeOrderEmail, composeOrderSms, composeStaffOrderEmail, readOrderMessageContext, type OrderMessageContext } from "./order-email";
 import { notificationsDocument } from "./documents";
 import { issuePayLink } from "../order-kernel";
@@ -83,8 +85,20 @@ interface OrderNotificationOptions {
     orderContext?: () => Promise<OrderMessageContext>;
     /** The store's email settings, read at most once for every email of one dispatch (`readEmailSettingsOnce`). */
     emailSettings?: () => Promise<EmailRuntimeSettings>;
-    /** Buyer channels to leave out: a later message already reached the buyer there. */
-    exceptChannels?: readonly string[];
+    /** The channels on which an earlier message of the order is still to go: this one waits there. */
+    waitsOn?: WaitsOn;
+}
+
+/** Whether a message waits on a channel for an earlier one of its order. */
+export type WaitsOn = (channel: string) => boolean;
+
+/** Takes the channels a message waits on out of `channels`, each with its `waits` outcome. */
+export function channelsInTurn(channels: readonly string[], waitsOn: WaitsOn | undefined): { now: string[]; waiting: OrderNotificationChannelOutcome[] } {
+    const waiting = channels.filter((channel) => waitsOn?.(channel));
+    return {
+        now: channels.filter((channel) => !waiting.includes(channel)),
+        waiting: waiting.map((channel) => ({ channel: channel as OrderNotificationDeliveryChannel, provider: channel, recipientMasked: "", status: "waits", retryable: false })),
+    };
 }
 
 /** One dispatch's email settings, read on the first email it sends. */
@@ -119,8 +133,11 @@ export interface OrderNotificationChannelOutcome {
     channel: OrderNotificationDeliveryChannel;
     provider: string;
     recipientMasked: string;
-    /** `held`: the channel is blocked for the store's own setup, so the message waits (held-notifications.ts). */
-    status: "accepted" | "delivered" | "skipped" | "failed" | "held";
+    /**
+     * `held`: the channel is blocked for the store's own setup, so the message waits (held-notifications.ts).
+     * `waits`: an earlier message of the order is still to go there.
+     */
+    status: "accepted" | "delivered" | "skipped" | "failed" | "held" | "waits";
     providerMessageId?: string | null;
     providerStatus?: string | null;
     error?: string;
@@ -634,7 +651,18 @@ export async function sendOrderNotificationEmail(
         }));
         return buildDispatchResult(outcomes);
     }
-    enabledChannels = enabledChannels.filter((channel) => !options.exceptChannels?.includes(channel));
+    // What it says stopped being true while it waited: the order's log says why it did not go.
+    // (The dispatcher's context is read by now; a caller that brings its own address judges for itself.)
+    const overtaken = outboxId && options.orderContext ? (await context()).overtaken : null;
+    if (outboxId && overtaken) {
+        const channels = enabledChannels.filter((channel) => CUSTOMER_CHANNELS.has(channel)) as OrderNotificationDeliveryChannel[];
+        const reason = overtakenReason(overtaken);
+        await skipUnsentNotificationDeliveries(db, { outboxId, orderId, notificationType: type }, channels, reason);
+        return buildDispatchResult(channels.map((channel) => ({ channel, provider: channel, recipientMasked: "not-sent", status: "skipped", providerStatus: reason, retryable: false })));
+    }
+    const turn = channelsInTurn(enabledChannels, options.waitsOn);
+    enabledChannels = turn.now;
+    outcomes.push(...turn.waiting);
 
     if (enabledChannels.includes("email")) {
         const composeEmail = async () => {

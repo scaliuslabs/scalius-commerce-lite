@@ -15,6 +15,7 @@ import {
 import { useResendOrderNotification, useRetryOrderNotification } from "~/lib/api-mutations/orders";
 import {
   canSendNotificationAgain,
+  isOvertaken,
   notificationChannelLines,
   notificationOutboxIssue,
   notificationTurnedOff,
@@ -93,7 +94,7 @@ function MessageRow({ orderId, message, canRetry }: {
         ) : null}
       </div>
       {lines.map((line) => (
-        <p key={line.key} className={line.issue ? "text-destructive" : "text-muted-foreground"}>
+        <p key={line.key} className={line.issue && !isOvertaken(line.issue) ? "text-destructive" : "text-muted-foreground"}>
           {[
             label("messages.channel.", line.channel),
             line.recipient ? line.recipient : line.count > 1 ? t("messages.recipients", { count: line.count }) : null,

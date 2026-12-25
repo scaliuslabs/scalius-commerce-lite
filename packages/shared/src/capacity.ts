@@ -285,7 +285,13 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       means: "Order messages one drain sends, each to all its channels.",
       costs: { dbCallsPerRun: [TICK, 12], outsideCallsPerRun: [30, 5] },
       from: `${BUDGETS}, notification-order-created`,
-      floor: 1, ceiling: 20, ceilingWhy: TICK_WHY,
+      floor: 1, ceiling: 20, ceilingWhy: "a request sends them in the half minute it has after its answer",
+    }),
+    notificationsPerTick: limit({
+      means: "Order messages one tick sends while the run has database calls left, once its other jobs had their turn.",
+      costs: { cpuMsPerRun: [4, 1.5] },
+      from: `${CPU_TEST}: 1.4 ms each. The calls are counted as they are made`,
+      floor: 1, ceiling: 60, ceilingWhy: "providers take about one a second, and the next tick is a minute away",
     }),
     paymentEventsPerDrain: limit({
       means: "Payment events one tick tries again.",

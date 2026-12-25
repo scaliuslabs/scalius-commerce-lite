@@ -324,7 +324,7 @@ Inventory protection: a status transition writes a deterministic `inventory_move
 
 ### Notifications and courier webhooks
 
-- **Notifications.** A fact commits a `notification_outbox` row and hands its id to the sender, which runs after the response. The row carries no contact. The sender claims the row, reads the channel rules, fences each recipient with a `notification_delivery_receipts` row and calls the provider. A failure marks the row failed with backoff, and the cron's `notification_drain` retries it. Order types are `ORDER_NOTIFICATION_TYPES` (`notifications/notification-types.ts`).
+- **Notifications.** A fact commits a `notification_outbox` row and hands its id to the sender, which runs after the response. The row carries no contact. The sender claims the row, reads the channel rules, fences each recipient with a `notification_delivery_receipts` row and calls the provider. A failure marks the row failed with backoff, and the cron's `notification_drain` retries it. However late it goes, a message is judged by the order as it is then (`ORDER_MESSAGE_OVERTAKEN_BY`), and an order's messages go in the order they happened. Order types are `ORDER_NOTIFICATION_TYPES` (`notifications/notification-types.ts`).
 - **Courier webhooks.** Every courier is an app's: `POST /api/v1/webhooks/couriers/{provider}` has the app verify the callback; the route then claims a `webhook_events` row, saves the shipment status, and has the order, its ledger and its stock follow it through `followParcel()` (`fulfilment/parcel-cancel.ts`). A refused transition is skipped, and an admin change wins a race. The shipment-to-order status map is `delivery/tracking.ts`.
 
 ## Money

@@ -4,6 +4,13 @@
 // write that recorded it (`notificationSender`); the scheduled drain sends
 // every row still due (failed rows back off in `next_attempt_at`; after 8
 // attempts a row is `dead_lettered`, which the order page shows).
+//
+// An order's messages go in the order they happened, and never one that is no
+// longer true: before a message goes, the earlier ones of its order still to
+// be sent get their turn (`sendInTurn`). Each is judged by the order as it is
+// now (core message-truth.ts), so an overtaken one ends there and holds
+// nothing up; one that still cannot go keeps its place on the channels it
+// waits for, and only there.
 
 import type { getDb } from "@scalius/database/client";
 import { orders } from "@scalius/database/schema";
@@ -11,14 +18,15 @@ import { eq } from "drizzle-orm";
 import {
   claimNotificationOutboxForProcessing,
   findOrderMessageContext,
-  heldNotificationVerdict,
+  heldTooLong,
   holdNotificationOutbox,
   listDueNotificationOutbox,
+  listEarlierNotifications,
   markNotificationOutboxDeadLettered,
   markNotificationOutboxProcessingFailed,
   markNotificationOutboxSent,
   readEmailSettingsOnce,
-  recordHeldNotificationNotSent,
+  recordHeldTooLong,
   recordNothingToSend,
   sendChannelBlockedNotice,
   sendConversationNotification,
@@ -28,13 +36,16 @@ import {
   sendResolvedNotification,
   sendStaffAlertNotification,
   sweepHeldNotifications,
+  tryNotificationNow,
   type ClaimedNotificationOutbox,
   type NotificationProviderHealthChannel,
   type OrderMessageContext,
+  type WaitsOn,
   withRunStoreIdentity,
 } from "@scalius/core/modules/notifications";
 import { withScopedReads } from "@scalius/core/settings-store";
 import {
+  BOUGHT_GOODS_NOTIFICATION_TYPES,
   isOrderNotificationType,
   isStaffAlertNotificationType,
   type OrderNotificationType,
@@ -57,6 +68,33 @@ type Db = ReturnType<typeof getDb>;
 type DispatchOutcome = { channel: string; provider: string; status: string; error?: string; providerStatus?: string | null; retryable: boolean };
 /** A blocked channel the message waits for. */
 type HeldChannel = { channel: NotificationProviderHealthChannel; provider: string };
+
+/** Where a message still has to go after its turn; `until`: when it is tried again (null: once the channel's block ends). */
+interface OpenMessage {
+  outboxId: string;
+  orderId: string;
+  createdAt: number;
+  /** Null: every channel (it failed before any was tried). */
+  channels: readonly string[] | null;
+  until: number | null;
+}
+
+/** What one drain, or one request's sender, has done so far. */
+interface SendRun {
+  /** Messages it may still send. */
+  left: number;
+  /** The rows it met, whether it sent them or another worker does. */
+  readonly done: Set<string>;
+  /** Those of them that had their turn here, however it ended: they stand in no later message's way but by `open`. */
+  readonly tried: string[];
+  readonly open: OpenMessage[];
+  /** Whether the invocation still pays for one more message. */
+  room(): boolean;
+}
+
+const sendRun = (left: number, room = () => true): SendRun => ({ left, done: new Set(), tried: [], open: [], room });
+/** Earlier messages one that goes may let go (about 5 database calls each) before they take places of their own. */
+const EARLIER_LET_GO_FREE = 3;
 
 /**
  * What a notification send needs besides its content: the env, the
@@ -86,10 +124,9 @@ async function dispatchOrderNotification(
     orderContext: () => Promise<OrderMessageContext>;
     notificationType: OrderNotificationType;
     data?: Record<string, unknown>;
-    /** Buyer channels a later message already took this one's place on. */
-    exceptChannels?: readonly string[];
+    waitsOn?: WaitsOn;
   },
-): Promise<{ failures: string[]; held: HeldChannel[] }> {
+): Promise<Dispatched> {
   const { encryptionKey, appProviders } = messagingRuntime(db, env, ctx);
   const runtimeEnv = env as unknown as Record<string, unknown>;
   const shared = {
@@ -108,11 +145,10 @@ async function dispatchOrderNotification(
     input.notificationType,
     input.data,
     db,
-    { ...shared, exceptChannels: input.exceptChannels },
+    { ...shared, waitsOn: input.waitsOn },
   );
-  const retryableFailures: string[] = customerNotificationResult?.hasRetryableFailure
-    ? [`customer channels: ${summarizeNotificationFailures(customerNotificationResult.outcomes)}`]
-    : [];
+  const buyer = dispatched(customerNotificationResult);
+  const retryableFailures = buyer.failures.map((failure) => `customer channels: ${failure}`);
 
   // The staff side: the staff alert recorded once, then staff push and staff
   // emails. A failed order read fails only the channel that needed it.
@@ -144,81 +180,154 @@ async function dispatchOrderNotification(
     retryableFailures.push("staff channels: settings read or staff alert failed");
   }
 
-  return { failures: retryableFailures, held: heldChannels(customerNotificationResult?.outcomes ?? []) };
+  return { ...buyer, failures: retryableFailures };
 }
 
-function heldChannels(outcomes: readonly DispatchOutcome[]): HeldChannel[] {
-  return outcomes.filter((outcome) => outcome.status === "held")
-    .map(({ channel, provider }) => ({ channel: channel as NotificationProviderHealthChannel, provider }));
+/** What a message's channels answered: why it is tried again, and where. */
+interface Dispatched {
+  failures: string[];
+  /** The buyer's channels that failed. */
+  failed: string[];
+  held: HeldChannel[];
+  /** The channels on which an earlier message goes first. */
+  waiting: string[];
+  /** It went to a provider, or tried to: not only let go. */
+  sent: boolean;
+}
+
+function dispatched(result: { outcomes: DispatchOutcome[]; hasRetryableFailure: boolean } | undefined): Dispatched {
+  const { outcomes = [], hasRetryableFailure = false } = result ?? {};
+  const on = (status: string) => outcomes.filter((outcome) => outcome.status === status);
+  return {
+    failures: hasRetryableFailure ? [summarizeNotificationFailures(outcomes)] : [],
+    failed: outcomes.filter((outcome) => outcome.retryable).map(({ channel }) => channel),
+    held: on("held").map(({ channel, provider }) => ({ channel: channel as NotificationProviderHealthChannel, provider })),
+    waiting: on("waits").map(({ channel }) => channel),
+    sent: outcomes.some((outcome) => outcome.status !== "skipped"),
+  };
+}
+
+/** The earlier messages of the claimed one's order that had their turn in this run and are still to go. Bought goods wait for none. */
+function earlierStillOpen(claim: ClaimedNotificationOutbox, run: SendRun): OpenMessage[] {
+  if (claim.subjectType !== "order" || claim.audience !== "customer") return [];
+  if ((BOUGHT_GOODS_NOTIFICATION_TYPES as readonly string[]).includes(claim.notificationType)) return [];
+  return run.open.filter((open) => open.orderId === claim.subjectId
+    && (open.createdAt < claim.createdAt || (open.createdAt === claim.createdAt && open.outboxId < claim.outboxId)));
 }
 
 /**
- * Sends one outbox row. A delivery failure marks the row failed with backoff:
- * the row is the retry authority, and the scheduled drain sends it again. A
- * blocked channel is no failure: the row waits for it (held-notifications.ts).
+ * Sends one outbox row and the earlier messages of its order that are still
+ * to go, oldest first. One whose earlier message another worker is sending
+ * now stays due, for the next drain.
  */
 export async function deliverNotification(
   outboxId: string,
   db: Db,
   env: Env,
   ctx: ExecutionContext,
+  run: SendRun = sendRun(Number.POSITIVE_INFINITY),
 ): Promise<void> {
-  const claim = await claimNotificationOutboxForProcessing(db, outboxId);
-  if (!claim.claimed) {
-    console.log(`[notifications] Skipped outbox ${outboxId}: ${claim.reason}`);
+  if (run.done.has(outboxId)) return;
+  if (await sendOne(outboxId, db, env, ctx, run) !== "earlier_first") {
+    run.left -= 1;
     return;
   }
+  const earlier = await listEarlierNotifications(db, outboxId);
+  if (earlier.some(({ running }) => running)) return;
+  let free = EARLIER_LET_GO_FREE;
+  for (const { id, due } of earlier) {
+    if (run.done.has(id)) continue;
+    if (!run.room()) return;
+    // It waited (its backoff, its blocked channel), and a later one is here: it goes first, or it is out of date.
+    if (!due) await tryNotificationNow(db, id);
+    if (await sendOne(id, db, env, ctx, run) === "sent" || (free -= 1) < 0) run.left -= 1;
+    if (run.left <= 0) return;
+  }
+  if (!run.room()) return;
+  await sendOne(outboxId, db, env, ctx, run);
+  run.left -= 1;
+}
+
+/**
+ * One row's turn. A delivery failure marks the row failed with backoff:
+ * the row is the retry authority, and the scheduled drain sends it again. A
+ * blocked channel is no failure: the row waits for it (held-notifications.ts).
+ */
+async function sendOne(
+  outboxId: string,
+  db: Db,
+  env: Env,
+  ctx: ExecutionContext,
+  run: SendRun,
+): Promise<"earlier_first" | "sent" | "not_sent"> {
+  const claim = await claimNotificationOutboxForProcessing(db, outboxId, run.tried);
+  if (!claim.claimed) {
+    if (claim.reason === "earlier_first") return claim.reason;
+    run.done.add(outboxId);
+    console.log(`[notifications] Skipped outbox ${outboxId}: ${claim.reason}`);
+    return "not_sent";
+  }
+  run.done.add(outboxId);
+  run.tried.push(outboxId);
+  const stillOpen = (channels: readonly string[] | null, until: number | null) => {
+    if (claim.subjectType === "order" && claim.audience === "customer") run.open.push({ outboxId, orderId: claim.subjectId, createdAt: claim.createdAt, channels, until });
+  };
+  const earlier = earlierStillOpen(claim, run);
+  const waitsOn: WaitsOn | undefined = earlier.length === 0 ? undefined
+    : (channel) => earlier.some(({ channels }) => channels === null || channels.includes(channel));
+  let answered: Dispatched | null = null;
 
   try {
     // One dispatch reads each settings document and provider's health once.
     const scoped = withScopedReads(db);
-    const verdict = await heldNotificationVerdict(scoped, claim);
-    if (verdict) await recordHeldNotificationNotSent(scoped, claim, verdict);
-    if (verdict && !verdict.onlyThere) {
+    if (heldTooLong(claim)) {
+      await recordHeldTooLong(scoped, claim);
       await markNotificationOutboxSent(db, claim.outboxId, claim.claimId);
-      return;
+      return "not_sent";
     }
-    const outcome = await dispatchClaimedNotification(claim, scoped, env, ctx, verdict?.channels);
-    if (outcome.kind === "held") {
-      await holdNotificationOutbox(db, claim, outcome.held.map(({ channel }) => channel));
-      for (const block of outcome.held) {
+    const outcome = await dispatchClaimedNotification(claim, scoped, env, ctx, waitsOn);
+    if (outcome.kind === "unsupported") {
+      await markNotificationOutboxDeadLettered({ db, outboxId: claim.outboxId, claimId: claim.claimId, error: outcome.reason });
+      return "not_sent";
+    }
+    answered = outcome;
+    const { failures, held, waiting } = outcome;
+    if (failures.length > 0) {
+      throw new Error(`Notification delivery failed for outbox ${claim.outboxId}: ${failures.join("; ")}`);
+    }
+    if (held.length + waiting.length > 0) {
+      const channels = [...held.map(({ channel }) => channel), ...waiting];
+      // It goes when the last of those before it is tried again; behind a blocked channel, when that one is.
+      const untils = earlier.map(({ until }) => until);
+      const until = held.length > 0 || untils.includes(null) ? null : Math.max(...untils as number[]);
+      await holdNotificationOutbox(db, claim, channels, until);
+      stillOpen(channels, until);
+      for (const block of held) {
         await sendChannelBlockedNotice(scoped, env, block).catch((error: unknown) => {
           console.error(`[notifications] Staff notice of the ${block.channel} block failed:`, error instanceof Error ? error.name : "error");
         });
       }
-      return;
-    }
-    if (outcome.kind === "retry") {
-      throw new Error(`Notification delivery failed for outbox ${claim.outboxId}: ${outcome.failures.join("; ")}`);
-    }
-    if (outcome.kind === "unsupported") {
-      await markNotificationOutboxDeadLettered({ db, outboxId: claim.outboxId, claimId: claim.claimId, error: outcome.reason });
-      return;
+      return "sent";
     }
     await markNotificationOutboxSent(db, claim.outboxId, claim.claimId);
+    return outcome.sent ? "sent" : "not_sent";
   } catch (error) {
-    await markNotificationOutboxProcessingFailed(db, claim.outboxId, claim.claimId, claim.attempts, error)
+    const retryIn = await markNotificationOutboxProcessingFailed(db, claim.outboxId, claim.claimId, claim.attempts, error)
       .catch((markError: unknown) => {
         console.error(`[notifications] Failed to mark notification outbox ${claim.outboxId} failure:`, markError instanceof Error ? markError.name : "error");
+        return 0;
       });
+    // Given up, it holds nothing up. A failure of the staff's copy alone does not either.
+    const channels = answered ? [...answered.failed, ...answered.held.map(({ channel }) => channel), ...answered.waiting] : null;
+    if (retryIn !== null && channels?.length !== 0) stillOpen(channels, Math.floor(Date.now() / 1000) + retryIn);
+    return "sent";
   }
 }
 
-type DispatchResult =
-  | { kind: "done" }
-  | { kind: "retry"; failures: string[] }
-  | { kind: "held"; held: HeldChannel[] }
-  | { kind: "unsupported"; reason: string };
+type DispatchResult = ({ kind: "dispatched" } & Dispatched) | { kind: "unsupported"; reason: string };
 
-function fromDispatch(result: { outcomes: DispatchOutcome[]; hasRetryableFailure: boolean }): DispatchResult {
-  return settled(result.hasRetryableFailure ? [summarizeNotificationFailures(result.outcomes)] : [], heldChannels(result.outcomes));
-}
-
-/** A failure retries first; a message only its blocked channels keep waits for them. */
-function settled(failures: string[], held: HeldChannel[]): DispatchResult {
-  if (failures.length > 0) return { kind: "retry", failures };
-  return held.length > 0 ? { kind: "held", held } : { kind: "done" };
-}
+const fromDispatch = (result: { outcomes: DispatchOutcome[]; hasRetryableFailure: boolean }): DispatchResult => ({ kind: "dispatched", ...dispatched(result) });
+const NOTHING_SENT: DispatchResult = fromDispatch({ outcomes: [], hasRetryableFailure: false });
 
 /**
  * A resolver found nothing to send (Wave B §10): one skipped
@@ -238,7 +347,7 @@ async function nothingToSend(
     orderId,
   });
   console.log(`[notifications] Notification ${claim.outboxId} (${claim.notificationType}) had nothing to send`);
-  return { kind: "done" };
+  return NOTHING_SENT;
 }
 
 /** Digital delivery, review requests and payment links: the domain's content, to the order's own contact. */
@@ -247,6 +356,7 @@ async function dispatchResolvedOrderNotification(
   db: Db,
   env: Env,
   ctx: ExecutionContext,
+  waitsOn: WaitsOn | undefined,
 ): Promise<DispatchResult> {
   const order = await db
     .select({
@@ -277,6 +387,7 @@ async function dispatchResolvedOrderNotification(
     orderNumber: formatOrderNumber(order.orderNumber, claim.subjectId),
     recipient: { name: order.customerName, email: order.customerEmail, phone: order.customerPhone },
     extraTemplateData,
+    waitsOn,
     // A payment link goes by the one channel staff chose.
     ...(claim.notificationType === "payment_request" && typeof claim.data.channel === "string" ? { channels: [claim.data.channel] } : {}),
   }, messagingRuntime(db, env, ctx)));
@@ -317,7 +428,7 @@ async function dispatchClaimedNotification(
   db: Db,
   env: Env,
   ctx: ExecutionContext,
-  exceptChannels?: readonly string[],
+  waitsOn: WaitsOn | undefined,
 ): Promise<DispatchResult> {
   if (claim.subjectType === "gift_card") {
     return dispatchGiftCardNotification(claim, db, env, ctx);
@@ -326,7 +437,7 @@ async function dispatchClaimedNotification(
   if (claim.subjectType === "order") {
     const type = claim.notificationType;
     if (type === "order_digital_delivered" || type === "review_request" || type === "payment_request") {
-      return dispatchResolvedOrderNotification({ ...claim, notificationType: type }, db, env, ctx);
+      return dispatchResolvedOrderNotification({ ...claim, notificationType: type }, db, env, ctx, waitsOn);
     }
     if (isStaffAlertNotificationType(type)) {
       return fromDispatch(await sendStaffAlertNotification(db, {
@@ -347,6 +458,7 @@ async function dispatchClaimedNotification(
       type: orderType,
       name: "Customer",
       data: claim.data,
+      dedupeKey: claim.dedupeKey,
       storefrontUrl: env.STOREFRONT_URL,
     }, db));
     const sent = await dispatchOrderNotification(db, env, ctx, {
@@ -359,11 +471,11 @@ async function dispatchClaimedNotification(
       },
       notificationType: claim.notificationType,
       data: claim.data,
-      exceptChannels,
+      waitsOn,
     });
     // A deleted order is dead-lettered, whatever its channels made of it.
     if (contextRead && await contextRead.catch(() => undefined) === null) return { kind: "unsupported", reason: "order_missing" };
-    return settled(sent.failures, sent.held);
+    return { kind: "dispatched", ...sent };
   }
 
   if (claim.subjectType === "customer") {
@@ -396,7 +508,7 @@ async function dispatchClaimedNotification(
     if (outcome.kind === "nothing_to_send") {
       // Ids only: the line's text never reaches a log.
       console.log(`[notifications] Conversation notification ${claim.outboxId} had nothing to send: ${outcome.reason}`);
-      return { kind: "done" };
+      return NOTHING_SENT;
     }
     return fromDispatch(outcome.result);
   }
@@ -405,11 +517,20 @@ async function dispatchClaimedNotification(
 }
 
 /** Sends rows one at a time, at most the store's `notificationsPerDrain`; the rest stay due. */
-export async function sendNotifications(db: Db, env: Env, ctx: ExecutionContext, outboxIds: readonly string[]): Promise<number> {
-  const ids = [...new Set(outboxIds)].slice(0, storeLimits().background.notificationsPerDrain);
-  const run = withRunStoreIdentity(db);
-  for (const outboxId of ids) await deliverNotification(outboxId, run, env, ctx);
-  return ids.length;
+export async function sendNotifications(
+  db: Db,
+  env: Env,
+  ctx: ExecutionContext,
+  outboxIds: readonly string[],
+  limit = storeLimits().background.notificationsPerDrain,
+  room?: () => boolean,
+): Promise<void> {
+  const shared = withRunStoreIdentity(db);
+  const run = sendRun(limit, room);
+  for (const outboxId of new Set(outboxIds)) {
+    if (run.left <= 0 || !run.room()) return;
+    await deliverNotification(outboxId, shared, env, ctx, run);
+  }
 }
 
 /** Before the scheduled drain: messages that waited for a blocked channel and may go now join it. */
@@ -424,16 +545,18 @@ export async function releaseWaitingNotifications(db: Db, env: Env, limit: numbe
   });
 }
 
-/** The scheduled drain: every due row, within the store's limit. */
+/** The scheduled drain: the due rows, oldest first, within the store's limit; `more`: others are due. */
 export async function drainNotificationOutbox(
   db: Db,
   env: Env,
   ctx: ExecutionContext,
   limit = storeLimits().background.notificationsPerDrain,
-): Promise<{ scanned: number }> {
-  const due = await listDueNotificationOutbox(db, limit);
-  await sendNotifications(db, env, ctx, due);
-  return { scanned: due.length };
+  room?: () => boolean,
+): Promise<{ scanned: number; more: boolean }> {
+  const due = await listDueNotificationOutbox(db, limit + 1);
+  const now = due.slice(0, limit);
+  await sendNotifications(db, env, ctx, now, limit, room);
+  return { scanned: now.length, more: due.length > limit };
 }
 
 function summarizeNotificationFailures(outcomes: DispatchOutcome[]): string {
