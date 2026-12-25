@@ -9347,6 +9347,13 @@ export type AppTranslations = {
         listColumns?: {
             [key: string]: string;
         };
+        providers?: {
+            [key: string]: {
+                name?: string;
+                checkoutName?: string;
+                checkoutDescription?: string;
+            };
+        };
         timeline?: {
             [key: string]: string;
         };
@@ -17008,6 +17015,15 @@ export type GetApiV1CheckoutConfigResponses = {
                 countries?: Array<string>;
                 testMode?: boolean;
                 publishableKey?: string;
+                provider?: string;
+                description?: string;
+                words?: {
+                    [key: string]: {
+                        name?: string;
+                        description?: string;
+                    };
+                };
+                mark?: string | null;
                 amountLimits?: {
                     currency: string;
                     min: number;
@@ -17026,6 +17042,15 @@ export type GetApiV1CheckoutConfigResponses = {
                 countries?: Array<string>;
                 testMode?: boolean;
                 publishableKey?: string;
+                provider?: string;
+                description?: string;
+                words?: {
+                    [key: string]: {
+                        name?: string;
+                        description?: string;
+                    };
+                };
+                mark?: string | null;
             }>;
             activeDefaultMethod?: string;
             guestCheckoutEnabled: boolean;
@@ -70514,293 +70539,18 @@ export type GetApiV1AdminSettingsShippingMethodsError = GetApiV1AdminSettingsShi
 
 export type GetApiV1AdminSettingsShippingMethodsResponses = {
     /**
-     * Delivery zones
+     * Shipping zones
      */
     200: {
         success: true;
         data: {
-            zones: Array<{
-                id: string;
-                name: string;
-                revision: number;
-                regions: Array<{
-                    countryCode: string;
-                    adminArea: string | null;
-                    postalPrefix: string | null;
-                }>;
-                locations: Array<{
-                    id: string;
-                    name: string;
-                    type: 'city' | 'zone' | 'area';
-                    parentName: string | null;
-                }>;
-                rates: Array<{
-                    id: string;
-                    kind: 'delivery' | 'pickup';
-                    name: string;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    fee: number;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    freeOver: number | null;
-                    rateSource: string;
-                    rateService: string | null;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    fallbackFee: number | null;
-                    description: string | null;
-                    pickupAddress: string | null;
-                    pickupHours: string | null;
-                    isActive: boolean;
-                }>;
-            }>;
-            pickup: {
-                revision: number;
-                rates: Array<{
-                    id: string;
-                    kind: 'delivery' | 'pickup';
-                    name: string;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    fee: number;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    freeOver: number | null;
-                    rateSource: string;
-                    rateService: string | null;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    fallbackFee: number | null;
-                    description: string | null;
-                    pickupAddress: string | null;
-                    pickupHours: string | null;
-                    isActive: boolean;
-                }>;
-            };
+            zones: Array<ShippingZoneResource>;
+            pickup: ShippingZoneResource;
         };
     };
 };
 
 export type GetApiV1AdminSettingsShippingMethodsResponse = GetApiV1AdminSettingsShippingMethodsResponses[keyof GetApiV1AdminSettingsShippingMethodsResponses];
-
-export type PostApiV1AdminSettingsShippingMethodsData = {
-    body: {
-        name: string;
-        /**
-         * Countries, admin areas and postal-code prefixes. Omit to keep an existing zone's; [] removes them. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
-         */
-        regions?: Array<{
-            countryCode: string;
-            /**
-             * One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.
-             */
-            adminArea?: string | null;
-            /**
-             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.
-             */
-            postalPrefix?: string | null;
-        }>;
-        /**
-         * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
-         */
-        locationIds?: Array<string>;
-        /**
-         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
-         */
-        rates: Array<{
-            id?: string | null;
-            name: string;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            fee: number;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            freeOver?: number | null;
-            /**
-             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
-             */
-            rateSource?: string;
-            rateService?: string | null;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            fallbackFee?: number | null;
-            description?: string | null;
-            kind?: 'delivery' | 'pickup';
-            pickupAddress?: string | null;
-            pickupHours?: string | null;
-            isActive: boolean;
-        }>;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/settings/shipping-methods';
-};
-
-export type PostApiV1AdminSettingsShippingMethodsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminSettingsShippingMethodsError = PostApiV1AdminSettingsShippingMethodsErrors[keyof PostApiV1AdminSettingsShippingMethodsErrors];
-
-export type PostApiV1AdminSettingsShippingMethodsResponses = {
-    /**
-     * Zone created
-     */
-    201: {
-        success: true;
-        data: {
-            id?: string;
-            revision: number;
-        };
-    };
-};
-
-export type PostApiV1AdminSettingsShippingMethodsResponse = PostApiV1AdminSettingsShippingMethodsResponses[keyof PostApiV1AdminSettingsShippingMethodsResponses];
-
-export type PutApiV1AdminSettingsShippingMethodsPickupData = {
-    body: {
-        /**
-         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
-         */
-        rates: Array<{
-            id?: string | null;
-            name: string;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            fee: number;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            freeOver?: number | null;
-            /**
-             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
-             */
-            rateSource?: string;
-            rateService?: string | null;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            fallbackFee?: number | null;
-            description?: string | null;
-            kind?: 'delivery' | 'pickup';
-            pickupAddress?: string | null;
-            pickupHours?: string | null;
-            isActive: boolean;
-        }>;
-        expectedRevision: number;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/settings/shipping-methods/pickup';
-};
-
-export type PutApiV1AdminSettingsShippingMethodsPickupErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PutApiV1AdminSettingsShippingMethodsPickupError = PutApiV1AdminSettingsShippingMethodsPickupErrors[keyof PutApiV1AdminSettingsShippingMethodsPickupErrors];
-
-export type PutApiV1AdminSettingsShippingMethodsPickupResponses = {
-    /**
-     * Rates saved
-     */
-    200: {
-        success: true;
-        data: {
-            id?: string;
-            revision: number;
-        };
-    };
-};
-
-export type PutApiV1AdminSettingsShippingMethodsPickupResponse = PutApiV1AdminSettingsShippingMethodsPickupResponses[keyof PutApiV1AdminSettingsShippingMethodsPickupResponses];
 
 export type PutApiV1AdminSettingsShippingMethodsTemplateData = {
     body: {
@@ -70893,180 +70643,6 @@ export type PutApiV1AdminSettingsShippingMethodsTemplateResponses = {
 
 export type PutApiV1AdminSettingsShippingMethodsTemplateResponse = PutApiV1AdminSettingsShippingMethodsTemplateResponses[keyof PutApiV1AdminSettingsShippingMethodsTemplateResponses];
 
-export type DeleteApiV1AdminSettingsShippingMethodsByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: {
-        /**
-         * The zone's revision you read: a zone changed since is refused with 409.
-         */
-        expectedRevision?: number;
-    };
-    url: '/api/v1/admin/settings/shipping-methods/{id}';
-};
-
-export type DeleteApiV1AdminSettingsShippingMethodsByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type DeleteApiV1AdminSettingsShippingMethodsByIdError = DeleteApiV1AdminSettingsShippingMethodsByIdErrors[keyof DeleteApiV1AdminSettingsShippingMethodsByIdErrors];
-
-export type DeleteApiV1AdminSettingsShippingMethodsByIdResponses = {
-    /**
-     * No content
-     */
-    204: void;
-};
-
-export type DeleteApiV1AdminSettingsShippingMethodsByIdResponse = DeleteApiV1AdminSettingsShippingMethodsByIdResponses[keyof DeleteApiV1AdminSettingsShippingMethodsByIdResponses];
-
-export type PutApiV1AdminSettingsShippingMethodsByIdData = {
-    body: {
-        name: string;
-        /**
-         * Countries, admin areas and postal-code prefixes. Omit to keep an existing zone's; [] removes them. A region belongs to one zone. Bangladesh is served whole here or through `locationIds`.
-         */
-        regions?: Array<{
-            countryCode: string;
-            /**
-             * One admin area (state, province, division) of the country: its address rules' code or name. Null for the whole country.
-             */
-            adminArea?: string | null;
-            /**
-             * Postal codes that start with these letters and digits (spaces and dashes are ignored, at most 10). Null for the whole country.
-             */
-            postalPrefix?: string | null;
-        }>;
-        /**
-         * Bangladesh delivery areas (cities, thanas, areas). Omit to keep an existing zone's; [] removes them. A place belongs to one zone.
-         */
-        locationIds?: Array<string>;
-        /**
-         * The whole rate list: an entry with `id` keeps that rate and the fields it leaves out, one without is new, and a rate left out is removed.
-         */
-        rates: Array<{
-            id?: string | null;
-            name: string;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            fee: number;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            freeOver?: number | null;
-            /**
-             * `flat` or a courier app's rate provider. A new rate without it is flat; a kept one keeps its own.
-             */
-            rateSource?: string;
-            rateService?: string | null;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            fallbackFee?: number | null;
-            description?: string | null;
-            kind?: 'delivery' | 'pickup';
-            pickupAddress?: string | null;
-            pickupHours?: string | null;
-            isActive: boolean;
-        }>;
-        expectedRevision: number;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/settings/shipping-methods/{id}';
-};
-
-export type PutApiV1AdminSettingsShippingMethodsByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PutApiV1AdminSettingsShippingMethodsByIdError = PutApiV1AdminSettingsShippingMethodsByIdErrors[keyof PutApiV1AdminSettingsShippingMethodsByIdErrors];
-
-export type PutApiV1AdminSettingsShippingMethodsByIdResponses = {
-    /**
-     * Zone saved
-     */
-    200: {
-        success: true;
-        data: {
-            id?: string;
-            revision: number;
-        };
-    };
-};
-
-export type PutApiV1AdminSettingsShippingMethodsByIdResponse = PutApiV1AdminSettingsShippingMethodsByIdResponses[keyof PutApiV1AdminSettingsShippingMethodsByIdResponses];
-
 export type PatchApiV1AdminSettingsShippingMethodsByIdRatesByRateIdData = {
     body: {
         /**
@@ -71074,13 +70650,13 @@ export type PatchApiV1AdminSettingsShippingMethodsByIdRatesByRateIdData = {
          */
         expectedRevision: number;
         /**
-         * The delivery charge, in major units.
+         * The delivery charge. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
          */
-        fee?: number;
+        feeMinor?: number;
         /**
-         * Free delivery from this order subtotal, in major units; null removes it.
+         * Free delivery from this order subtotal; null removes it. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
          */
-        freeOver?: number | null;
+        freeOverMinor?: number | null;
         isActive?: boolean;
     };
     path: {
@@ -71142,357 +70718,13 @@ export type PatchApiV1AdminSettingsShippingMethodsByIdRatesByRateIdResponses = {
     200: {
         success: true;
         data: {
-            id?: string;
+            id: string;
             revision: number;
         };
     };
 };
 
 export type PatchApiV1AdminSettingsShippingMethodsByIdRatesByRateIdResponse = PatchApiV1AdminSettingsShippingMethodsByIdRatesByRateIdResponses[keyof PatchApiV1AdminSettingsShippingMethodsByIdRatesByRateIdResponses];
-
-export type GetApiV1AdminSettingsShippingMethodsProfilesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/settings/shipping-methods/profiles';
-};
-
-export type GetApiV1AdminSettingsShippingMethodsProfilesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminSettingsShippingMethodsProfilesError = GetApiV1AdminSettingsShippingMethodsProfilesErrors[keyof GetApiV1AdminSettingsShippingMethodsProfilesErrors];
-
-export type GetApiV1AdminSettingsShippingMethodsProfilesResponses = {
-    /**
-     * Shipping profiles
-     */
-    200: {
-        success: true;
-        data: {
-            profiles: Array<{
-                id: string;
-                name: string;
-                isDefault: boolean;
-                freeDelivery: boolean;
-                defaultWeightGrams: number | null;
-                revision: number;
-                /**
-                 * Live products in the profile that ship: a physical SKU, never a gift card.
-                 */
-                productCount: number;
-                /**
-                 * Of those, products with a physical SKU without a weight: they weigh the profile's default weight, else the store's, else 0 g.
-                 */
-                unweighedProductCount: number;
-                rates: Array<{
-                    id: string;
-                    methodId: string;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    fee: number;
-                    minWeightGrams: number | null;
-                    maxWeightGrams: number | null;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    minSubtotal: number | null;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    maxSubtotal: number | null;
-                    /**
-                     * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-                     */
-                    freeOver: number | null;
-                }>;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminSettingsShippingMethodsProfilesResponse = GetApiV1AdminSettingsShippingMethodsProfilesResponses[keyof GetApiV1AdminSettingsShippingMethodsProfilesResponses];
-
-export type PostApiV1AdminSettingsShippingMethodsProfilesData = {
-    body: {
-        name: string;
-        /**
-         * What an item of this profile without its own weight weighs, in grams (the default profile's is the store's).
-         */
-        defaultWeightGrams?: number | null;
-        /**
-         * The profile's own rates behind delivery options; an option without one prices the profile's items with the default profile's. Omit to keep them.
-         */
-        rates?: Array<{
-            /**
-             * The delivery option (zones[].rates[].id or pickup.rates[].id from dashboard.shipping_methods.list).
-             */
-            methodId: string;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            fee: number;
-            minWeightGrams?: number | null;
-            maxWeightGrams?: number | null;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            minSubtotal?: number | null;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            maxSubtotal?: number | null;
-            /**
-             * Free once this profile's shipped items reach this value (before discounts), in major units.
-             */
-            freeOver?: number | null;
-        }>;
-        /**
-         * Products in this profile ship free on every delivery option. Fixed once the profile exists.
-         */
-        freeDelivery?: boolean;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/settings/shipping-methods/profiles';
-};
-
-export type PostApiV1AdminSettingsShippingMethodsProfilesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminSettingsShippingMethodsProfilesError = PostApiV1AdminSettingsShippingMethodsProfilesErrors[keyof PostApiV1AdminSettingsShippingMethodsProfilesErrors];
-
-export type PostApiV1AdminSettingsShippingMethodsProfilesResponses = {
-    /**
-     * Profile created
-     */
-    201: {
-        success: true;
-        data: {
-            id?: string;
-            revision: number;
-        };
-    };
-};
-
-export type PostApiV1AdminSettingsShippingMethodsProfilesResponse = PostApiV1AdminSettingsShippingMethodsProfilesResponses[keyof PostApiV1AdminSettingsShippingMethodsProfilesResponses];
-
-export type DeleteApiV1AdminSettingsShippingMethodsProfilesByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: {
-        /**
-         * The profile's revision you read: a profile changed since is refused with 409.
-         */
-        expectedRevision?: number;
-    };
-    url: '/api/v1/admin/settings/shipping-methods/profiles/{id}';
-};
-
-export type DeleteApiV1AdminSettingsShippingMethodsProfilesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type DeleteApiV1AdminSettingsShippingMethodsProfilesByIdError = DeleteApiV1AdminSettingsShippingMethodsProfilesByIdErrors[keyof DeleteApiV1AdminSettingsShippingMethodsProfilesByIdErrors];
-
-export type DeleteApiV1AdminSettingsShippingMethodsProfilesByIdResponses = {
-    /**
-     * No content
-     */
-    204: void;
-};
-
-export type DeleteApiV1AdminSettingsShippingMethodsProfilesByIdResponse = DeleteApiV1AdminSettingsShippingMethodsProfilesByIdResponses[keyof DeleteApiV1AdminSettingsShippingMethodsProfilesByIdResponses];
-
-export type PutApiV1AdminSettingsShippingMethodsProfilesByIdData = {
-    body: {
-        name: string;
-        /**
-         * What an item of this profile without its own weight weighs, in grams (the default profile's is the store's).
-         */
-        defaultWeightGrams?: number | null;
-        /**
-         * The profile's own rates behind delivery options; an option without one prices the profile's items with the default profile's. Omit to keep them.
-         */
-        rates?: Array<{
-            /**
-             * The delivery option (zones[].rates[].id or pickup.rates[].id from dashboard.shipping_methods.list).
-             */
-            methodId: string;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            fee: number;
-            minWeightGrams?: number | null;
-            maxWeightGrams?: number | null;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            minSubtotal?: number | null;
-            /**
-             * Decimal major units (12.50 means 12.50, not minor units) of the store currency.
-             */
-            maxSubtotal?: number | null;
-            /**
-             * Free once this profile's shipped items reach this value (before discounts), in major units.
-             */
-            freeOver?: number | null;
-        }>;
-        expectedRevision: number;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/settings/shipping-methods/profiles/{id}';
-};
-
-export type PutApiV1AdminSettingsShippingMethodsProfilesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PutApiV1AdminSettingsShippingMethodsProfilesByIdError = PutApiV1AdminSettingsShippingMethodsProfilesByIdErrors[keyof PutApiV1AdminSettingsShippingMethodsProfilesByIdErrors];
-
-export type PutApiV1AdminSettingsShippingMethodsProfilesByIdResponses = {
-    /**
-     * Profile saved
-     */
-    200: {
-        success: true;
-        data: {
-            id?: string;
-            revision: number;
-        };
-    };
-};
-
-export type PutApiV1AdminSettingsShippingMethodsProfilesByIdResponse = PutApiV1AdminSettingsShippingMethodsProfilesByIdResponses[keyof PutApiV1AdminSettingsShippingMethodsProfilesByIdResponses];
 
 export type GetApiV1AdminSettingsMarketsData = {
     body?: never;
@@ -71852,6 +71084,10 @@ export type PatchApiV1AdminSettingsMarketsByIdData = {
          * End rounded prices in this amount within the step (major units); null for none.
          */
         priceEnding?: number | null;
+        /**
+         * With a new currency, what the market's price lists charge in it. `earlier` (the default): the prices they have in it from when the market last sold in it, and today's converted for a SKU without one. `today`: today's prices converted for all; the earlier ones go.
+         */
+        listPrices?: 'earlier' | 'today';
     };
     path: {
         id: string;
@@ -71917,6 +71153,106 @@ export type PatchApiV1AdminSettingsMarketsByIdResponses = {
 };
 
 export type PatchApiV1AdminSettingsMarketsByIdResponse = PatchApiV1AdminSettingsMarketsByIdResponses[keyof PatchApiV1AdminSettingsMarketsByIdResponses];
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        currencyCode: string;
+        fxRate?: string;
+        fxRateSource?: string;
+        priceRounding?: number;
+        priceEnding?: number;
+        /**
+         * With a new currency, what the market's price lists charge in it. `earlier` (the default): the prices they have in it from when the market last sold in it, and today's converted for a SKU without one. `today`: today's prices converted for all; the earlier ones go.
+         */
+        listPrices?: 'earlier' | 'today';
+    };
+    url: '/api/v1/admin/settings/markets/{id}/currency-preview';
+};
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewError = GetApiV1AdminSettingsMarketsByIdCurrencyPreviewErrors[keyof GetApiV1AdminSettingsMarketsByIdCurrencyPreviewErrors];
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewResponses = {
+    /**
+     * The preview
+     */
+    200: {
+        success: true;
+        data: {
+            fromCurrencyCode: string;
+            currencyCode: string;
+            /**
+             * Units of the new currency per unit of the old one.
+             */
+            rate: string;
+            prices: number;
+            /**
+             * How many of them are today's prices, converted.
+             */
+            converted: number;
+            /**
+             * The prices the lists have in the new currency already, and when they last changed; null: none.
+             */
+            earlier: {
+                prices: number;
+                changedAt: string;
+            } | null;
+            /**
+             * Struck-through prices rounding leaves no higher than their price: they are removed.
+             */
+            compareAtDropped: number;
+            samples: Array<{
+                productName: string;
+                variantLabel: string | null;
+                minQuantity: number;
+                /**
+                 * Today's price, in the old currency; null: none. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                todayMinor: number | null;
+                /**
+                 * Today's price at the rate, before rounding; null for an earlier price. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                exactMinor: number | null;
+                /**
+                 * The new price. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
+                 */
+                amountMinor: number;
+            }>;
+        };
+    };
+};
+
+export type GetApiV1AdminSettingsMarketsByIdCurrencyPreviewResponse = GetApiV1AdminSettingsMarketsByIdCurrencyPreviewResponses[keyof GetApiV1AdminSettingsMarketsByIdCurrencyPreviewResponses];
 
 export type GetApiV1AdminSettingsSalesChannelsData = {
     body?: never;
@@ -93435,7 +92771,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back' | 'list_prices';
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                     entries?: Array<number>;
@@ -93518,7 +92854,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back';
+                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back' | 'list_prices';
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                 entries?: Array<number>;
