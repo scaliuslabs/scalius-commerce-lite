@@ -92,6 +92,7 @@ export function parseTaxQuoteCartIssues(payload: unknown): CartValidationIssue[]
       ...(optionalFiniteNumber(value.availableQuantity) !== undefined
         ? { availableQuantity: optionalFiniteNumber(value.availableQuantity) }
         : {}),
+      ...(value.heldInCart === true ? { heldInCart: true } : {}),
       ...(optionalFiniteNumber(value.submittedPrice) !== undefined
         ? { submittedPrice: optionalFiniteNumber(value.submittedPrice) }
         : {}),

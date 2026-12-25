@@ -163,7 +163,7 @@ export default function BundlesCard({ productId, readOnly }: { productId: string
                         onValueChange={(quantity) => update(tier.key, { quantity })}
                       />
                     </Field>
-                    <Field id={idFor("type")} label={t("bundleDiscount")} className="sm:col-span-3">
+                    <Field id={idFor("type")} label={t("bundleDiscount")} className="sm:col-span-4">
                       <SearchableSelect
                         id={idFor("type")}
                         value={tier.discountType}
@@ -186,7 +186,7 @@ export default function BundlesCard({ productId, readOnly }: { productId: string
                         />
                       )}
                     </Field>
-                    <Field id={idFor("label")} label={t("bundleLabel")} className="sm:col-span-4">
+                    <Field id={idFor("label")} label={t("bundleLabel")} className="sm:col-span-3">
                       <Input
                         id={idFor("label")}
                         value={tier.label}

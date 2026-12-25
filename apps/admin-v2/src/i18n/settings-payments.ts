@@ -65,6 +65,8 @@ export const paymentsMessages = defineMessages({
     moveUp: "Move {method} up",
     moveDown: "Move {method} down",
     needOneMethod: "Turn on at least one payment method customers can use.",
+    closedToBuyers: "Most customers can't pay",
+    closedToBuyersHelp: "No method that is on is open to every customer in your country, so checkout refuses their orders. Turn on one that is: an invoice reaches only the customers you choose.",
     loadMethods: "Payment methods",
 
     liveWarning: "Live: real money will be charged.",
@@ -170,6 +172,8 @@ export const paymentsMessages = defineMessages({
     moveUp: "{method} উপরে নিন",
     moveDown: "{method} নিচে নিন",
     needOneMethod: "কাস্টমার ব্যবহার করতে পারে এমন অন্তত একটি পদ্ধতি চালু করুন।",
+    closedToBuyers: "বেশির ভাগ কাস্টমার পেমেন্ট করতে পারছে না",
+    closedToBuyersHelp: "চালু কোনো পদ্ধতি আপনার দেশের সব কাস্টমারের জন্য খোলা নয়, তাই চেকআউট তাদের অর্ডার নেয় না। এমন একটি চালু করুন: ইনভয়েস শুধু আপনার বেছে নেওয়া কাস্টমাররা পায়।",
     loadMethods: "পেমেন্ট পদ্ধতি",
 
     liveWarning: "লাইভ: আসল টাকা কাটা হবে।",

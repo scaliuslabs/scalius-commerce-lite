@@ -6,99 +6,30 @@
  */
 import { readAdminApiError } from "./admin-api-error";
 
-export interface ProductRevisionConflict {
+export interface RevisionConflict {
   expectedRevision: number;
+  /** Null when the record is gone. */
   currentRevision: number | null;
 }
 
-export interface PromotionRevisionConflict {
-  expectedRevision: number;
-  currentRevision: number | null;
-}
+const isRevision = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1;
 
-export interface CategoryRevisionConflict {
-  expectedRevision: number;
-  currentRevision: number | null;
-}
+/** Reads one record kind's "saved over a newer revision" (409), else null. */
+const revisionConflictReader = (code: string) => (error: unknown): RevisionConflict | null => {
+  const parsed = readAdminApiError(error);
+  if (parsed?.status !== 409 || parsed.code !== code) return null;
+  const { expectedRevision, currentRevision } = (parsed.details ?? {}) as Record<string, unknown>;
+  return isRevision(expectedRevision) && (currentRevision === null || isRevision(currentRevision)) ? { expectedRevision, currentRevision } : null;
+};
+
+export const readProductRevisionConflict = revisionConflictReader("product_revision_conflict");
+export const readPromotionRevisionConflict = revisionConflictReader("promotion_revision_conflict");
+export const readCategoryRevisionConflict = revisionConflictReader("category_revision_conflict");
 
 export interface ProductMediaSkuReferenceConflict {
   affectedCount: number;
   affectedAssociationIds: string[];
   affectedSkus: Array<{ id: string; sku: string; imageId: string }>;
-}
-
-export function readProductRevisionConflict(
-  error: unknown,
-): ProductRevisionConflict | null {
-  const parsed = readAdminApiError(error);
-  if (
-    parsed?.status !== 409 ||
-    parsed.code !== "product_revision_conflict" ||
-    !parsed.details ||
-    typeof parsed.details !== "object"
-  ) {
-    return null;
-  }
-
-  const details = parsed.details as {
-    expectedRevision?: unknown;
-    currentRevision?: unknown;
-  };
-  if (
-    typeof details.expectedRevision !== "number" ||
-    !Number.isInteger(details.expectedRevision) ||
-    details.expectedRevision < 1 ||
-    !(
-      details.currentRevision === null ||
-      (typeof details.currentRevision === "number" &&
-        Number.isInteger(details.currentRevision) &&
-        details.currentRevision >= 1)
-    )
-  ) {
-    return null;
-  }
-
-  return {
-    expectedRevision: details.expectedRevision,
-    currentRevision: details.currentRevision,
-  };
-}
-
-export function readPromotionRevisionConflict(
-  error: unknown,
-): PromotionRevisionConflict | null {
-  const parsed = readAdminApiError(error);
-  if (
-    parsed?.status !== 409 ||
-    parsed.code !== "promotion_revision_conflict" ||
-    !parsed.details ||
-    typeof parsed.details !== "object"
-  ) {
-    return null;
-  }
-
-  const details = parsed.details as {
-    expectedRevision?: unknown;
-    currentRevision?: unknown;
-  };
-  if (
-    typeof details.expectedRevision !== "number" ||
-    !Number.isInteger(details.expectedRevision) ||
-    details.expectedRevision < 1 ||
-    !(
-      details.currentRevision === null ||
-      (typeof details.currentRevision === "number" &&
-        Number.isInteger(details.currentRevision) &&
-        details.currentRevision >= 1)
-    )
-  ) {
-    return null;
-  }
-
-  return {
-    expectedRevision: details.expectedRevision,
-    currentRevision: details.currentRevision,
-  };
 }
 
 export function readProductMediaSkuReferenceConflict(
@@ -144,43 +75,6 @@ export function readProductMediaSkuReferenceConflict(
     affectedCount: details.affectedCount,
     affectedAssociationIds: [...details.affectedAssociationIds],
     affectedSkus,
-  };
-}
-
-export function readCategoryRevisionConflict(
-  error: unknown,
-): CategoryRevisionConflict | null {
-  const parsed = readAdminApiError(error);
-  if (
-    parsed?.status !== 409 ||
-    parsed.code !== "category_revision_conflict" ||
-    !parsed.details ||
-    typeof parsed.details !== "object"
-  ) {
-    return null;
-  }
-
-  const details = parsed.details as {
-    expectedRevision?: unknown;
-    currentRevision?: unknown;
-  };
-  if (
-    typeof details.expectedRevision !== "number" ||
-    !Number.isInteger(details.expectedRevision) ||
-    details.expectedRevision < 1 ||
-    !(
-      details.currentRevision === null ||
-      (typeof details.currentRevision === "number" &&
-        Number.isInteger(details.currentRevision) &&
-        details.currentRevision >= 1)
-    )
-  ) {
-    return null;
-  }
-
-  return {
-    expectedRevision: details.expectedRevision,
-    currentRevision: details.currentRevision,
   };
 }
 

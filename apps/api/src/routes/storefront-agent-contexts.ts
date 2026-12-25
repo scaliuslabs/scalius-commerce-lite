@@ -134,6 +134,7 @@ const cartIssueSchema = z.object({
   variantLabel: z.string().nullable(),
   requestedQuantity: z.number().int(),
   availableQuantity: z.number().optional(),
+  heldInCart: z.boolean().optional(),
   submittedPrice: z.number().optional(),
   currentPrice: z.number().optional(),
 });

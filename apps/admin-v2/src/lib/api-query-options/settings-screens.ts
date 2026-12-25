@@ -34,7 +34,7 @@ import type {
 } from "@scalius/core/modules/notifications/browser";
 import type { getCountries } from "@scalius/shared/customer-utils";
 import { parseMerchantCspSources } from "@scalius/shared/security-csp";
-import type { NetTermsSettings } from "@scalius/shared/payment-terms";
+import type { NetTermsSettings } from "@scalius/shared/net-terms";
 import { countClearableAgentConnections, listAgentConnections } from "~/components/admin/agent-access/api";
 import type { GatewayStatus } from "~/components/admin/settings/payment-method-outcome";
 import type { PolicyKind } from "~/components/admin/settings/policy-templates";
@@ -231,10 +231,18 @@ export type AppProviderKind =
   | "courier" | "sms" | "email" | "courier_history" | "tax" | "translation" | "ai"
   | "messaging" | "push" | "search" | "address" | "fx" | "identity" | "payout";
 export type AppProvider = ApiResult<typeof getApiV1AdminSettingsProviders>["providers"][number];
-export const appProvidersQuery = (kind: AppProviderKind) => ({
+type AppProvidersAnswer = ApiResult<typeof getApiV1AdminSettingsProviders>;
+/** One read of a port, two views of it: the providers it lists, and the services still switched off. */
+export const appPortQuery = (kind: AppProviderKind | "payment") => ({
   queryKey: queryKeys.settings.appProviders(kind),
-  queryFn: async (): Promise<AppProvider[]> => (await apiData(getApiV1AdminSettingsProviders({ query: { kind } }))).providers,
+  queryFn: () => apiData(getApiV1AdminSettingsProviders({ query: { kind } })),
 });
+const listedProviders = (answer: AppProvidersAnswer): AppProvider[] => answer.providers;
+export const appProvidersQuery = (kind: AppProviderKind) => ({ ...appPortQuery(kind), select: listedProviders });
+/** A service of an installed app whose feature is off. */
+export type SwitchedOffService = AppProvidersAnswer["switchedOff"][number];
+const switchedOff = (answer: AppProvidersAnswer): SwitchedOffService[] => answer.switchedOff ?? [];
+export const switchedOffServicesQuery = (kind: AppProviderKind | "payment") => ({ ...appPortQuery(kind), select: switchedOff });
 export const authQuery = {
   queryKey: queryKeys.settings.auth(),
   queryFn: () => apiData(getApiV1AdminSettingsAuth()),

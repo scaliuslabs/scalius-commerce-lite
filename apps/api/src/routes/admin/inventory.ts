@@ -975,6 +975,7 @@ const productLevelsRoute = createRoute({
                 variantId: z.string(),
                 locationId: z.string(),
                 onHand: z.number().int(),
+                movable: z.number().int().openapi({ description: "Of those, the units a transfer can take: never ones open orders hold" }),
             })),
             incoming: z.array(z.object({
                 variantId: z.string(),

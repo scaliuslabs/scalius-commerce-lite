@@ -32,6 +32,8 @@ import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 
 const ONLINE_STORE = "sc_online_store";
+/** Sold through a product feed the merchant registers there: the store can't tell whether they did. */
+const FEED_CHANNELS: ReadonlySet<string> = new Set(["sc_google", "sc_meta"]);
 
 /** One line about a channel: what it is, or the app that added it. */
 function salesChannelAbout(channel: Pick<SalesChannel, "id" | "pluginId">): string {
@@ -96,7 +98,12 @@ export function SalesChannelsSettings() {
                       {channel.status === "active" ? t("on") : t("off")}
                     </StatusBadge>
                   </p>
-                  <p className="break-words text-body text-muted-foreground">{salesChannelAbout(channel)}</p>
+                  <p className="break-words text-body text-muted-foreground">
+                    {salesChannelAbout(channel)}
+                    {FEED_CHANNELS.has(channel.id) && channel.status === "active" ? (
+                      <> <Link to="/admin/online-store/preferences" className="text-link hover:underline">{t("feedLink")}</Link></>
+                    ) : null}
+                  </p>
                   <p className="text-body text-muted-foreground tabular-nums">
                     <Link
                       to="/admin/products"

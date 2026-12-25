@@ -9,7 +9,7 @@ import {
 import { and, desc, inArray, isNull, sql } from "drizzle-orm";
 import { GOOGLE_CHANNEL_ID, ONLINE_STORE_CHANNEL_ID, type CatalogChannelId } from "@scalius/shared/sales-channels";
 import {
-  channelOnHandSql,
+  buyerStockColumns,
   loadProductMediaProjections,
   presentCatalogPrice,
   publicProductHasBuyerResolvableSku,
@@ -502,11 +502,9 @@ export async function getProductFeedDiagnostics(
                 imageId: productVariants.imageId,
                 productId: productVariants.productId,
                 optionCombinationKey: productVariants.optionCombinationKey,
-                // The units the feed's channel sells (its linked locations' on-hand).
-                stock: channelOnHandSql({ id: sql`${productVariants.id}`, stock: sql`${productVariants.stock}` }, channel).mapWith(Number),
-                reservedStock: productVariants.reservedStock,
+                // What the feed's channel can sell, as the feed itself reads it.
+                ...buyerStockColumns(channel),
                 isDefault: productVariants.isDefault,
-                trackInventory: productVariants.trackInventory,
                 priceMinor: productVariants.priceMinor,
                 discountType: productVariants.discountType,
                 discountBps: productVariants.discountBps,
