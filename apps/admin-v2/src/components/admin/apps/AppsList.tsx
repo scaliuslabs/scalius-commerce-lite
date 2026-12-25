@@ -4,7 +4,7 @@
 // features are on (or why it stopped), and opens its page. The "Add apps"
 // view lists the first-party apps this store's code can add and, when it
 // first opens, the apps in the store's registries; each opens its listing.
-// Upload (Paid: a sandbox runs uploaded apps), the registries and the
+// Upload (a store with live installs), the registries and the
 // emergency stop sit in the header.
 import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -67,6 +67,7 @@ function InstalledRow({ app }: { app: AppSummary }) {
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-body font-medium">{shown.name}</span>
           <AppStatusBadge app={app} />
+          <span className="text-body text-muted-foreground">{t(app.source === "bundled" ? "way_bundled" : "way_added")}</span>
         </span>
         <RowText
           app={app}
@@ -201,9 +202,9 @@ export function AppsList() {
           )
         ) : (
           <>
-            {/* How an app gets into this store on its plan: Free bundles apps at deploy, Paid also uploads. */}
+            {/* How an app gets into this store: built in by its developer, or also added here. */}
             <div data-how-to-add="" className="flex flex-col items-start gap-1 px-4 py-3">
-              <p className="text-body text-muted-foreground">{t(data.sandboxAvailable ? "howToAddUpload" : "howToAddBundled")}</p>
+              <p className="text-body text-muted-foreground">{t(data.liveInstalls ? "howToAddUpload" : "howToAddBundled")}</p>
               <a href={HELP_LINKS.addApps} target="_blank" rel="noopener noreferrer" className={standaloneLinkClassName}>{t("howToAddLink")}</a>
             </div>
             {available.length > 0 ? (
@@ -241,7 +242,7 @@ export function AppsList() {
         title={t("title")}
         actions={data ? (
           <Suspense fallback={null}>
-            <AppsToolbar apps={data.apps} sandboxAvailable={data.sandboxAvailable} />
+            <AppsToolbar apps={data.apps} liveInstalls={data.liveInstalls} />
           </Suspense>
         ) : undefined}
       />

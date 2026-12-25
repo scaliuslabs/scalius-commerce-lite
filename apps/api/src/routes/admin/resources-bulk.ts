@@ -13,7 +13,7 @@ import type { Context } from "hono";
 import { and, desc, eq, lt, or } from "drizzle-orm";
 import { bulkRuns, BULK_RUN_KINDS, type BulkRunKind } from "@scalius/database/schema";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import {
@@ -104,7 +104,7 @@ async function startRun(c: Context<{ Bindings: Env }>, operationId: string, run:
   } else if (created) {
     await db.update(bulkRuns).set({ leaseUntil: null }).where(eq(bulkRuns.id, row.id));
     // The drain may reach app jobs too, so it carries the Worker runtime they run with.
-    await afterResponse(c, "bulk run", () => drainBulkRuns(db, planLimits().background.bulkRunChunksPerDrain, { env: c.env, ctx: executionContextOf(c) }));
+    await afterResponse(c, "bulk run", () => drainBulkRuns(db, storeLimits().background.bulkRunChunksPerDrain, { env: c.env, ctx: executionContextOf(c) }));
     current = await readBulkRun(db, row.id);
   }
   const latest = current && isStaffBulkRun(current) ? current : row;

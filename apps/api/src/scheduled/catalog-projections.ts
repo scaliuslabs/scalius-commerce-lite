@@ -4,7 +4,7 @@
 // 1. `product_sales_stats` from the last 30 days of real order lines (the
 //    home page's "popular" list and the recommendation ranking's signal);
 // 2. a drift check of the catalogue projections over a rotating window of
-//    products (planLimits().background.catalogDriftCheckPerNight): drifted
+//    products (storeLimits().background.catalogDriftCheckPerNight): drifted
 //    products are repaired in place, and any drift requests a full rebuild
 //    lap (background/catalog.ts), since it means some write skipped them;
 // 3. recommendation refreshes for products sold in the last day. Every other
@@ -17,7 +17,7 @@ import {
   refreshProductRecommendations,
   refreshProductSalesStats,
 } from "@scalius/core/modules/catalog";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { sha256Hex } from "@scalius/shared/hash";
 import { commerceCalendarDateKey, commerceWallTimeToEpoch } from "@scalius/shared/commerce-time";
 import { requestCatalogProjectionRebuild } from "../background/catalog";
@@ -155,7 +155,7 @@ async function recheckBuyerChromeStage(env: Env, db: Database, version: string):
 async function checkCatalogProjectionsNightly(db: Database): Promise<{ checked: number; repaired: number }> {
   const { checkCatalogProjectionDrift } = await import("@scalius/core/modules/products");
   const after = (await getSystemKv(db, PROJECTION_DRIFT_CURSOR_KEY)) || null;
-  const result = await checkCatalogProjectionDrift(db, { afterProductId: after, limit: planLimits().background.catalogDriftCheckPerNight });
+  const result = await checkCatalogProjectionDrift(db, { afterProductId: after, limit: storeLimits().background.catalogDriftCheckPerNight });
   await putSystemKv(db, PROJECTION_DRIFT_CURSOR_KEY, result.done ? "" : result.nextAfterProductId ?? "");
   if (result.repaired.length > 0) await requestCatalogProjectionRebuild(db);
   return { checked: result.checked, repaired: result.repaired.length };
@@ -179,7 +179,7 @@ export async function runNightlyCatalogMaintenance(
   const drift = await checkCatalogProjectionsNightly(db);
   const sold = await recentlySoldPublicProducts(db, {
     soldSince: Math.floor(scheduledTime / 1000) - 86_400,
-    limit: planLimits().background.nightlySoldRecommendationLimit,
+    limit: storeLimits().background.nightlySoldRecommendationLimit,
   });
   await refreshProductRecommendations(db, sold);
   return {

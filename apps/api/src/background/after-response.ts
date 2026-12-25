@@ -2,7 +2,7 @@
 // row (an outbox, a delivery, a claimed payment event, an OTP receipt, a
 // cursor) the scheduled tick also drains. It runs after the response in the
 // same invocation (`waitUntil`) and shares that invocation's limits, so every
-// drain is bounded by `planLimits().background` and leaves the rest due.
+// drain is bounded by `storeLimits().background` and leaves the rest due.
 import { detachedExecutionContext, getOptionalExecutionContext, type WaitUntilExecutionContext } from "../utils/execution-context";
 
 export type BackgroundCaller = { executionCtx?: WaitUntilExecutionContext } | WaitUntilExecutionContext | undefined;

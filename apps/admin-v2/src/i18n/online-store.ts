@@ -472,7 +472,7 @@ const onlineStoreCopy = defineMessages({
     feedFilesNew: "{count, plural, one {# link nobody has added yet} other {# links nobody has added yet}}: add {count, plural, one {it} other {them}} in Google Merchant Center and Meta Commerce Manager, then confirm below.",
     feedFileRegistered: "I added the links of file {number}",
     feedFileRegisterFailed: "Couldn't save that. Try again.",
-    feedFilesChecking: "Your feed files are being rearranged for your plan. New links may appear here in a few minutes.",
+    feedFilesChecking: "Your feed files are being rearranged. New links may appear here in a few minutes.",
     feedFileLabelNew: "{name}, file {number} (new)",
     feedFileLabel: "{name}, file {number}",
     feedFileFirst: "Your first products",

@@ -1462,7 +1462,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresConfirmation: true,
     requiresVerification: true,
     rules: [
-      "Install and update only when installMode is dashboard (Workers Paid); otherwise give the merchant the installCommand.",
+      "Install and update only when liveInstalls is true; otherwise give the merchant the installCommand.",
       "A new install waits for a Super Admin's approval in the dashboard. An update runs at once with the access already approved; new access it asks for stays off until approved (needsApproval).",
       "A failing blocking function (dashboard.apps.get refusing.failing) refuses every order: the merchant may let checkout continue past it (function_blocking_update, blocking false), update or stop the app.",
       "An update may roll back by itself: report rolledBack and its error in plain words.",

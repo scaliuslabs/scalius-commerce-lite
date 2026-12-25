@@ -1,8 +1,8 @@
 // App couriers as delivery couriers. Delivery code calls every courier
 // through one interface (core delivery/couriers/port.ts); this adapter is the
 // only place an app's courier port is reached: each operation the app
-// declares runs through the plugin host (bundled on Workers Free, the
-// sandbox on Workers Paid) with the port's input and output validated there.
+// declares runs through the plugin host (bundled at small capacity, the
+// sandbox at standard capacity) with the port's input and output validated there.
 //
 // A merchant uses an app courier through a delivery provider row whose type
 // is `<plugin id>:<provider id>`; the row carries no credentials, the app's

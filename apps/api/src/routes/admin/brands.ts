@@ -30,7 +30,7 @@ import {
 import { brands as brandsTable } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { inArray } from "drizzle-orm";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { LIMITS, storeLimits } from "@scalius/shared/capacity";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { batchItemKeySchema, batchRequestSchema, batchResultSchema, runBatchCreate, type BatchCreateData } from "./resources-batch";
 import { ok, created } from "../../utils/api-response";
@@ -160,12 +160,12 @@ app.openapi(createRouteDef, async (c) => {
 
 // Batch create (stable app API, resources-batch.ts): many brands per call,
 // each item the create body plus its `key`, replayed per item (its id derives from the key).
-// Bound: plan value `batchCreates.brands` (Free 19, Paid 50). A call costs 2
-// D1 calls and each brand 2: nineteen brands are 40 D1 calls, 46 of Free's 50
+// Bound: store limit `batchCreates.brands` (small capacity 19, standard capacity 50). A call costs 2
+// D1 calls and each brand 2: nineteen brands are 40 D1 calls, 46 of small capacity's 50
 // with the platform's own (resources-batch.d1.test.ts).
 const batchCreateBody = batchRequestSchema(
   createBrandSchema.safeExtend({ key: batchItemKeySchema }),
-  planLimits("paid").batchCreates.brands,
+  LIMITS.batchCreates.brands.ceiling,
 );
 
 const batchCreateRoute = createRoute({
@@ -173,12 +173,12 @@ const batchCreateRoute = createRoute({
   path: "/batch",
   operationId: "dashboard.brands.batch_create",
   permission: PERMISSIONS.CATEGORIES_CREATE,
-  // Many creates per call for importers: per-item keys, bounded by plan (resources-batch.ts).
+  // Many creates per call for importers: per-item keys, bounded by capacity (resources-batch.ts).
   agent: { idempotency: "supported", batch: "forbidden" },
-  when: "Use when an importer or app adds many brands at once (up to the plan's bound per call); each item has its own key, so a retry never duplicates.",
+  when: "Use when an importer or app adds many brands at once (up to the store's bound per call); each item has its own key, so a retry never duplicates.",
   tags: TAGS,
   summary: "Create many brands in one call",
-  description: "Creates up to the plan's bound of brands (50 on Paid, fewer on Free), each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
+  description: "Creates up to the store's bound of brands (50 at standard capacity, fewer at small capacity), each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchCreateBody) },
   responses: {
     200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("brand", BrandResource))),
@@ -195,7 +195,7 @@ app.openapi(batchCreateRoute, async (c) => {
     noun: "brand",
     plural: "brands",
     items,
-    bound: planLimits().batchCreates.brands,
+    bound: storeLimits().batchCreates.brands,
     idPrefix: "brd_",
     create: ({ key: _key, ...body }, id) => createBrand(db, body, { id }),
     existing: async (ids) => new Set((await db.select({ id: brandsTable.id }).from(brandsTable).where(inArray(brandsTable.id, [...ids]))).map((row) => row.id)),
