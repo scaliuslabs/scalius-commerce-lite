@@ -2298,7 +2298,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         // A delivery rate the merchant removed or repriced since the buyer chose
         // it: say what changed next to the options and let the buyer review first.
         if (await answer(press, shippingMethods?.recheck())) return fail("delivery_rate_changed");
-        const cartIsValid = await answer(press, window.validateCartSnapshot?.() ?? true);
+        // One fresh quote says the cart can be ordered; the cart check names what is wrong when it can't.
+        const cartIsValid = await answer(press, window.quoteCartForOrder?.() ?? false)
+          || await answer(press, window.validateCartSnapshot?.() ?? true);
         if (isDiscountValidationPending()) return fail("discount_pending");
         if (!cartIsValid || window.hasCartValidationIssues?.() === true) {
           fail("cart_invalid");
