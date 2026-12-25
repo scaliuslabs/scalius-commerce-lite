@@ -1,4 +1,3 @@
-import { randomInteger } from "@scalius/shared/random";
 // The plugin host facade (packages/plugin-sdk/docs/apps.md): picks the loader for an
 // installation (bundled in-process, or a sandboxed Dynamic Worker), seeds the
 // invocation (identity, store facts, opened settings), races it against the
@@ -810,18 +809,10 @@ export function isolateLimitOf(thrown: unknown): "cpu" | "subrequests" | null {
   return null;
 }
 
-/**
- * Runs a minute per app, through the native rate limiter. The binding allows
- * 60 a minute per key, so the quota is spread over `ceil(limit / 60)` keys
- * picked at random: an approximate ceiling, which is all a runaway guard
- * needs. Without the binding (tests) runs are not limited.
- */
+/** Whether the app may run once more this minute. A guard against loops: without the binding, or when it fails, runs are not limited. */
 export async function pluginWithinInvocationRate(env: Env, pluginId: string, perMinute: number): Promise<boolean> {
-  if (!env.RL_STANDARD) return true;
-  const shards = Math.max(1, Math.ceil(perMinute / 60));
-  const shard = randomInteger(shards);
   try {
-    return await isWithinRateLimit(env, "RL_STANDARD", "plugin-run", `${pluginId}:${shard}`);
+    return await isWithinRateLimit(env, "RL_STANDARD", "plugin-run", pluginId, perMinute);
   } catch {
     return true;
   }
