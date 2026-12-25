@@ -72,8 +72,7 @@ async function connectPathao(store: EvalStore): Promise<void> {
     features,
   });
   await writePluginSettings(db, BANGLADESH_PACK, {
-    pathao_base_url: "https://courier-api-sandbox.pathao.com", pathao_client_id: "eval-pathao-client", pathao_client_secret: "eval-pathao-client-secret-0001",
-    pathao_username: "merchant@eval.test", pathao_password: "eval-pathao-password-0001", pathao_webhook_secret: "eval-pathao-webhook-secret-0001",
+    pathao_base_url: "https://courier-api-sandbox.pathao.com", pathao_api_token: "eval-pathao-api-token-0001", pathao_webhook_secret: "eval-pathao-webhook-secret-0001",
     pathao_store_id: "924", pathao_delivery_type: "48", pathao_item_type: "2", pathao_item_weight: 0.5,
   }, { expectedRevision: installation.revision, credentialEncryptionKey: String((env as unknown as Record<string, unknown>).CREDENTIAL_ENCRYPTION_KEY) });
   store.sqlite.prepare(`INSERT INTO delivery_providers (id, name, type, is_active, credentials, config)

@@ -1,4 +1,3 @@
-import { trimTrailingCharacter } from "@scalius/plugin-sdk";
 // Pathao's delivery places (cities, zones = thanas, areas) as place dataset
 // entries keyed `pathao:<type>:<id>`, the shape of ../places. Moved from core
 // (packages/core/src/modules/delivery/pathao-location-import.ts) with the
@@ -23,8 +22,9 @@ import { trimTrailingCharacter } from "@scalius/plugin-sdk";
 // and keeps the progress; the job continues it. Logs carry counts and HTTP
 // statuses only.
 
-import type { PluginContext } from "@scalius/plugin-sdk";
-import { platformErrorCode, requireText } from "./common";
+import { ProviderError, type PluginContext } from "@scalius/plugin-sdk";
+import { ServiceHttpError, UnexpectedAnswer, platformErrorCode } from "./common";
+import { pathaoClient, type PathaoClient } from "./pathao-client";
 import { PLACES_CHUNK, PLACES_COUNTRY, PLACES_SOURCE, type PlaceEntry } from "./places";
 import { deactivatePlaceDatasetProblems, isJunkPlaceName, normalizePlaceName, placeNameIdentity } from "./place-rules";
 
@@ -135,16 +135,23 @@ export function pathaoDatasetEntries(items: PathaoLocationImportItem[]): PlaceEn
   return [...entries.values()];
 }
 
-type CityResponse = { data?: { data?: Array<{ city_id: number; city_name: string }> } };
-type ZoneResponse = { data?: { data?: Array<{ zone_id: number; zone_name: string }> } };
-type AreaResponse = { data?: { data?: Array<{ area_id: number; area_name: string; home_delivery_available?: boolean; pickup_available?: boolean }> } };
+type PathaoList<Row> = { data?: { data?: Row[] } };
+type CityResponse = PathaoList<{ city_id: number; city_name: string }>;
+type ZoneResponse = PathaoList<{ zone_id: number; zone_name: string }>;
+type AreaResponse = PathaoList<{ area_id: number; area_name: string; home_delivery_available?: boolean; pickup_available?: boolean }>;
+/** A list's rows; an answer without a list is no empty list. */
+function rowsOf<Row>(response: PathaoList<Row>): Row[] {
+  const rows = response?.data?.data;
+  if (!Array.isArray(rows)) throw new UnexpectedAnswer("Pathao answered no list");
+  return rows;
+}
 
 const cityItems = (response: CityResponse): PathaoLocationImportItem[] =>
-  (response.data?.data ?? []).map((city) => ({ name: city.city_name, type: "city", parentPathaoId: null, pathaoId: city.city_id }));
+  rowsOf(response).map((city) => ({ name: city.city_name, type: "city", parentPathaoId: null, pathaoId: city.city_id }));
 const zoneItems = (cityPathaoId: number, response: ZoneResponse): PathaoLocationImportItem[] =>
-  (response.data?.data ?? []).map((zone) => ({ name: zone.zone_name, type: "zone", parentPathaoId: cityPathaoId, pathaoId: zone.zone_id }));
+  rowsOf(response).map((zone) => ({ name: zone.zone_name, type: "zone", parentPathaoId: cityPathaoId, pathaoId: zone.zone_id }));
 const areaItems = (zonePathaoId: number, response: AreaResponse): PathaoLocationImportItem[] =>
-  (response.data?.data ?? []).map((area) => ({
+  rowsOf(response).map((area) => ({
     name: area.area_name,
     type: "area",
     parentPathaoId: zonePathaoId,
@@ -155,62 +162,13 @@ const areaItems = (zonePathaoId: number, response: AreaResponse): PathaoLocation
 
 // ── Pathao's location API ───────────────────────────────────────────────────
 
-export interface PathaoAccount {
-  baseUrl: string;
-  clientId: string;
-  clientSecret: string;
-  username: string;
-  password: string;
-}
-
-/** What a client needs from an HTTP answer (ctx.http's and fetch's both fit). */
-export type PathaoSend = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) =>
-  Promise<{ ok: boolean; status: number; json<T = unknown>(): Promise<T> }>;
-
-export class PathaoHttpError extends Error {
-  constructor(readonly status: number) {
-    super(`Pathao answered HTTP ${status}`);
-    this.name = "PathaoHttpError";
-  }
-}
-
-/** One token per client (an OAuth password grant), then authorized GETs. */
-export function pathaoLocationClient(account: PathaoAccount, send: PathaoSend) {
-  const base = trimTrailingCharacter(account.baseUrl, "/");
-  let token: Promise<string> | null = null;
-  const issue = async () => {
-    const response = await send(`${base}/aladdin/api/v1/issue-token`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_id: account.clientId,
-        client_secret: account.clientSecret,
-        grant_type: "password",
-        username: account.username,
-        password: account.password,
-      }),
-    });
-    if (!response.ok) throw new PathaoHttpError(response.status);
-    const data = await response.json<{ access_token?: unknown }>();
-    if (typeof data.access_token !== "string" || !data.access_token) throw new PathaoHttpError(response.status);
-    return data.access_token;
-  };
-  return {
-    async get<T>(path: string): Promise<T> {
-      token ??= issue();
-      const response = await send(`${base}${path}`, { method: "GET", headers: { Authorization: `Bearer ${await token}` } });
-      if (!response.ok) throw new PathaoHttpError(response.status);
-      return response.json<T>();
-    },
-  };
-}
-type PathaoClient = ReturnType<typeof pathaoLocationClient>;
-
-const cityList = (client: PathaoClient) => client.get<CityResponse>("/aladdin/api/v1/city-list").then(cityItems);
-const zoneList = (client: PathaoClient, cityId: number) =>
-  client.get<ZoneResponse>(`/aladdin/api/v1/cities/${cityId}/zone-list`).then((response) => zoneItems(cityId, response));
-const areaList = (client: PathaoClient, zoneId: number) =>
-  client.get<AreaResponse>(`/aladdin/api/v1/zones/${zoneId}/area-list`).then((response) => areaItems(zoneId, response));
+/** Pathao's authorized reads (the dataset script brings its own). */
+type PathaoReads = Pick<PathaoClient, "get">;
+const cityList = (client: PathaoReads) => client.get<CityResponse>("/v2/city-list").then(cityItems);
+const zoneList = (client: PathaoReads, cityId: number) =>
+  client.get<ZoneResponse>(`/v2/cities/${cityId}/zone-list`).then((response) => zoneItems(cityId, response));
+const areaList = (client: PathaoReads, zoneId: number) =>
+  client.get<AreaResponse>(`/v2/zones/${zoneId}/area-list`).then((response) => areaItems(zoneId, response));
 
 /** Runs tasks with at most `limit` in flight. */
 async function parallelLimit<T>(tasks: Array<() => Promise<T>>, limit: number): Promise<T[]> {
@@ -233,7 +191,7 @@ const activeIds = (entries: PlaceEntry[]) => entries.filter((entry) => entry.act
  * (by key) keep the row ids of the dataset being refreshed.
  */
 export async function buildPathaoPlaceDataset(
-  client: PathaoClient,
+  client: PathaoReads,
   options: { legacyIds?: ReadonlyMap<string, string>; concurrency?: number } = {},
 ): Promise<PlaceEntry[]> {
   const concurrency = options.concurrency ?? 8;
@@ -288,16 +246,6 @@ export async function readPathaoRefresh(ctx: PluginContext): Promise<PathaoRefre
 
 /** Whether a refresh is under way (the job continues it). */
 export const pathaoRefreshRunning = (state: PathaoRefreshState | null) => state !== null && state.phase !== "done";
-
-function pathaoAccount(ctx: PluginContext): PathaoAccount {
-  return {
-    baseUrl: requireText(ctx, "pathao_base_url", "Pathao: API address"),
-    clientId: requireText(ctx, "pathao_client_id", "Pathao: client ID"),
-    clientSecret: requireText(ctx, "pathao_client_secret", "Pathao: client secret"),
-    username: requireText(ctx, "pathao_username", "Pathao: username"),
-    password: requireText(ctx, "pathao_password", "Pathao: password"),
-  };
-}
 
 /** The place import calls `entries` takes (one per PLACES_CHUNK). */
 const importCalls = (entries: number) => Math.ceil(entries / PLACES_CHUNK);
@@ -371,19 +319,19 @@ export async function continuePathaoRefresh(ctx: PluginContext, now: () => numbe
     }
     return { items, count };
   };
-  let account: PathaoAccount;
+  let pathao: PathaoClient;
   try {
-    account = pathaoAccount(ctx);
+    pathao = pathaoClient(ctx, { timeoutMs: PATHAO_READ_TIMEOUT_MS, onCall: () => { calls += 1; } });
   } catch {
-    await save({ ...state, error: "Enter Pathao's API address, client ID, client secret, username and password in Settings → Shipping → Couriers first." });
+    await save({ ...state, error: "Enter Pathao's API address and API token in Settings → Shipping → Couriers first." });
     return state;
   }
-  calls += 1; // keeps room for the token, which the first read fetches (and counts again)
-  const client = pathaoLocationClient(account, (url, init) => {
-    calls += 1;
-    fetched += 1;
-    return ctx.http.fetch(url, { ...init, timeoutMs: PATHAO_READ_TIMEOUT_MS });
-  });
+  const client: PathaoReads = {
+    get: (path) => {
+      fetched += 1;
+      return pathao.get(path);
+    },
+  };
   try {
     if (state.phase === "cities") {
       const entries = pathaoDatasetEntries(await cityList(client));
@@ -433,11 +381,12 @@ export async function continuePathaoRefresh(ctx: PluginContext, now: () => numbe
     const code = platformErrorCode(error);
     const message = code === "http.rate_limited" || code === "rate_limited"
       ? "Pathao is read a little at a time. The refresh continues within minutes."
-      : error instanceof PathaoHttpError
+      : error instanceof ProviderError ? error.message
+      : error instanceof ServiceHttpError
         ? `Pathao answered HTTP ${error.status}. Check the Pathao settings; the refresh continues within minutes.`
         : error instanceof Error && error.message.startsWith("Bangladesh pack") ? error.message
           : "Pathao could not be reached. The refresh continues within minutes.";
-    ctx.log.warn("Pathao places refresh step stopped", { phase: state.phase, next: state.next, status: error instanceof PathaoHttpError ? error.status : null, code: code || null });
+    ctx.log.warn("Pathao places refresh step stopped", { phase: state.phase, next: state.next, status: error instanceof ServiceHttpError ? error.status : null, code: code || null });
     await save({ ...state, error: message });
   }
   return state;

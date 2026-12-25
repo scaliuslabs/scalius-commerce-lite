@@ -19,6 +19,28 @@ export function optionalText(ctx: PluginContext, key: string): string | undefine
   return text || undefined;
 }
 
+export const isObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+export function parseJsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    return isObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A service answered a read with an HTTP error: its status is the diagnosis. */
+export class ServiceHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+  }
+}
+
+/** A service answered successfully but not in the shape its API documents. */
+export class UnexpectedAnswer extends Error {}
+
 /** The stable code of a platform refusal (`http_timeout`, `api.forbidden`), as the SDK runtime raises it. */
 export function platformErrorCode(error: unknown): string {
   return error instanceof Error && "code" in error && typeof error.code === "string" ? error.code : "";

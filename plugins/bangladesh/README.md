@@ -54,10 +54,10 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 | SSLCommerz | Environment (sandbox by default), store ID, store password |
 | bKash | Environment (sandbox by default), app key, app secret, username, password |
 | Nagad (unverified) | Environment (sandbox by default), merchant ID, merchant private key (PKCS#8 PEM), Nagad public key; merchant number and server IP (`X-KM-IP-V4`, default `127.0.0.1`) are optional |
-| Pathao | API address (the sandbox by default), client ID, client secret, username, password, store ID (and, for updates, a webhook secret; booking defaults: delivery type, item type, weight in kg) |
+| Pathao | API address (the sandbox by default), API token, store ID (and the refresh token, which a live key needs; for updates, a webhook secret; booking defaults: delivery type, item type, weight in kg) |
 | Steadfast | API address, API key, secret key (and, for updates, a webhook token; empty: the secret key) |
 
-- Every provider with a test system starts on it: bKash, Nagad and SSLCommerz on sandbox, Pathao on `https://courier-api-sandbox.pathao.com` (live: `https://api-hermes.pathao.com`). Steadfast and the SMS and fraud services publish no test system. The other API URLs have the services' published addresses as defaults. A URL must be https on the service's own host (the app's allowed hosts).
+- Every provider with a test system starts on it: bKash, Nagad and SSLCommerz on sandbox, Pathao on `https://courier-api-sandbox.pathao.com` (live: `https://courier-api.pathao.com`). Steadfast and the SMS and fraud services publish no test system. The other API URLs have the services' published addresses as defaults. A URL must be https on the service's own host (the app's allowed hosts).
 - A provider that offers a connection test (SSLCommerz, bKash, Nagad, Pathao, Steadfast) reads "Set up (not tested)" until **Test connection** passes with its current keys; saving a key resets it. Tests run only when the merchant asks, never on page load, and the outcome is kept in `system_kv` (`provider-test:<plugin id>:<provider id>`, with a hash of the stored settings it ran with).
 - A save refuses an obvious placeholder ("test", "your api key", "123456") in a provider's setting. A stored placeholder makes the provider not ready.
 
@@ -104,10 +104,13 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 
 ## Couriers
 
-- The requests, the answers and the status mapping are the same as the built-in couriers made (`src/couriers.ts`). The transport is `ctx.http`.
+- The code is `src/couriers.ts`. The transport is `ctx.http`.
+- Pathao is its API V2.0 (`src/pathao-client.ts`). The merchant makes a key in Pathao's merchant panel (Developer's API, API V2.0, API Keys) with Create orders, Check delivery prices, View stores, View orders and Find locations ticked. The API token ends within about an hour. The refresh token answers a new pair once, so the pack renews the pair itself and keeps the newest one encrypted in its KV (`pathao-key:<hash of the saved key>`). A key saved in the settings starts its own entry and wins at once. A key used by another store or site is spent there.
+- The hourly `pathao_key` job renews an unused pair about weekly (it dies after about 30 days) and tells staff when Pathao refuses the key. The repair is always the same: make a new key and save both tokens.
+- A booking Pathao marks `is_incomplete` reads "the city and zone were not found" on the order until the parcel moves on.
 - Pathao books by its own city, zone and area ids, which the places carry (`externalIds.pathao`). The pack declares this (`locations`), so the platform refuses a booking without a city or zone id before it writes anything and passes the ids to the pack. Cash on delivery must be whole taka; weight is in kg.
 - Steadfast takes the full address as text and cash in taka (with paisa). It takes an invoice once, so the platform gives each later booking of an order its own ID (`<order id>-<code>`). A lost booking answer is found again by that ID (`findShipment`, positive answers only).
-- A booking that may have reached the courier without an answer is uncertain: the platform keeps it for reconciliation and never books twice. Only an explicit rejection (HTTP 400, 401, 403, 404, 422) is a certain refusal.
+- A booking that may have reached the courier without an answer is uncertain: the platform keeps it for reconciliation and never books twice. Only an explicit rejection (HTTP 400, 401, 403, 404, 422) is a certain refusal. Pathao's 401 renews the key and sends the booking once more.
 - Shipment details keep no buyer name, phone or address.
 - Tracking pushes go to the platform's courier route: `/api/v1/webhooks/couriers/scalius.bangladesh:pathao` and `…:steadfast`. The URLs from before the pack (`/api/v1/webhooks/pathao`, `/api/v1/webhooks/steadfast`) answer 404: enter the new one in the courier's portal.
   - Pathao: the secret in `X-PATHAO-Signature`; its integration check and every accepted push get 202 with `X-Pathao-Merchant-Webhook-Integration-Secret`. No secret saved: 503.
@@ -127,14 +130,14 @@ Every key is in the pack's settings. Secrets are sealed with `CREDENTIAL_ENCRYPT
 - The seed is idempotent. The import matches by key, then by the row id the place was exported from. So a store set up before the dataset keeps its rows, and zones, tax regions and addresses keep their places.
 - Progress is in the app's KV (`places`). A new pack version with a new dataset loads again through the same import.
 - **Uninstall never deletes a place**, with or without the app's data: zones, tax regions and addresses point at them.
-- **Refresh from Pathao** (places page) reads Pathao's live cities, thanas and areas with the Pathao keys and imports them (source `bd`, no `finish`: only what Pathao marks unusable turns off). A step makes at most 45 Pathao calls, because the app's own requests share its 60-a-minute limit; the `pathao_places` job (every 5 minutes, idle when no refresh runs) finishes it. Progress is in the app's KV (`pathao-refresh`).
+- **Refresh from Pathao** (places page) reads Pathao's live cities, thanas and areas with the Pathao keys and imports them (source `bd`, no `finish`: only what Pathao marks unusable turns off). A step makes at most 44 platform calls, because the app's own requests share its 60-a-minute limit; the `pathao_places` job (every 5 minutes, idle when no refresh runs) finishes it. Progress is in the app's KV (`pathao-refresh`).
 
 ## Limits and gaps
 
 - SSLCommerz's hash (`verify_sign`) is not checked: the validation API is the authority. EMI is not offered.
 - GenNet must be on a `gennet.com.bd` subdomain.
 - Delivery receipts, balance checks and per-message status are not implemented.
-- A courier's API address must be on its own host (`api-hermes.pathao.com`, `courier-api-sandbox.pathao.com`, `portal.packzy.com`).
+- A courier's API address must be on its own host (`courier-api.pathao.com`, `courier-api-sandbox.pathao.com`, `portal.packzy.com`).
 - One Pathao and one Steadfast account per store (the pack's settings).
 - Webhook IP allowlists are not supported: a push needs its secret (Pathao's answer needs the secret; Steadfast's token falls back to the secret key).
 
