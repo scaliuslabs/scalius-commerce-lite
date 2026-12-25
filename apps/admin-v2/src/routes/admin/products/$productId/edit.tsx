@@ -190,10 +190,14 @@ function ProductEditor({ productId, initialProduct, categories }: {
     }
   }, [navigate, productId, queryClient]);
 
+  /**
+   * After a save the variant editor shows the latest SKUs. The revision stays
+   * that save's: the form does not show what someone else saved since, so its
+   * next save must meet that conflict and merge, never write over it.
+   */
   const refreshMatrix = useCallback(async () => {
     const latest = await queryClient.fetchQuery({ ...productQueryOptions(productId), staleTime: 0 }) as ProductDetail;
     setMatrixSnapshot(latest);
-    setAggregateRevision(latest.aggregateRevision);
     setMatrixGeneration((value) => value + 1);
     // Costs without a typed change follow the latest (a receipt may have averaged them).
     costsRef.current.sync(latest.variants);

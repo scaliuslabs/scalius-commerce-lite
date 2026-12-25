@@ -245,7 +245,9 @@ export function pluginEventHandlerKey(topic: string, declared: readonly string[]
  * How a provider implementation disagrees with its declaration: the port it
  * was defined for (`definePaymentProvider` stamps `kind`), a declared
  * operation it lacks, an operation it has but does not declare, or one the
- * port does not have.
+ * port does not have. One the port has lost (gone.ts) may stay in an app that
+ * declared it: the manifest's own check let it pass, and every app bundles this
+ * code, so the list of what left stays out of it.
  */
 function providerIssues(declared: PluginProviderInventory, implementation: Record<string, unknown>): string[] {
   const label = `Provider "${declared.id}"`;
@@ -261,8 +263,9 @@ function providerIssues(declared: PluginProviderInventory, implementation: Recor
   }
   for (const [key, value] of Object.entries(implementation)) {
     if (key === "kind") continue;
-    if (!known.has(key)) issues.push(`${label} has "${key}", which the ${declared.kind} port does not define.`);
-    else if (typeof value !== "function") issues.push(`${label}: ${key} must be a function.`);
+    if (!known.has(key)) {
+      if (!declared.operations.includes(key)) issues.push(`${label} has "${key}", which the ${declared.kind} port does not define.`);
+    } else if (typeof value !== "function") issues.push(`${label}: ${key} must be a function.`);
     else if (!declared.operations.includes(key)) issues.push(`${label} implements ${key}; declare it in the provider's operations.`);
   }
   return issues;

@@ -1,5 +1,3 @@
-import { parseNavigationHref } from "./navigation-href";
-
 export const NAVIGATION_RESOURCE_TYPES = [
   "page",
   "category",
@@ -116,29 +114,4 @@ export function getNavigationItemLabel(item: NavigationTargetItem): string {
     item.lastKnownLabel ??
     "Untitled item"
   ).trim() || "Untitled item";
-}
-
-export function getNavigationItemHref(item: NavigationTargetItem): string | undefined {
-  if (item.resolution?.href) return item.resolution.href;
-  if (item.target.type === "internal_path") {
-    const parsed = parseNavigationHref(item.target.path);
-    return parsed.ok && parsed.kind === "internal" ? parsed.href : undefined;
-  }
-  if (item.target.type === "external_url") {
-    const parsed = parseNavigationHref(item.target.url);
-    return parsed.ok && parsed.kind === "external" ? parsed.href : undefined;
-  }
-  return undefined;
-}
-
-export function stripNavigationResolution(
-  item: NavigationTargetItem,
-): NavigationTargetItem {
-  const { resolution: _resolution, subMenu, ...stored } = item;
-  return {
-    ...stored,
-    ...(subMenu?.length
-      ? { subMenu: subMenu.map(stripNavigationResolution) }
-      : {}),
-  };
 }

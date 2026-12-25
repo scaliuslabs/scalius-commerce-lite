@@ -4940,5 +4940,82 @@
   "change": "sdk.packages/shared/src/events.d.ts#TypeAliasDeclaration:EventTopicFilter: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one event per hand-over, Dec 25, 2026): the types no longer name `order.fulfilled`. Use `fulfillment.created`, which has the same facts.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:ObjectFieldValue: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (a decimal is text, Dec 25, 2026): a record's `decimal` field is typed as the text the store and the test harness always answered (\"27.5\", never rounded), not as a number. Where you reckon with one, write `Number(record.length)`; where you write one, pass text. Nothing changes at run time.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "b0713da278c34e4b",
+  "change": "manifest storefront.sections[].reads[].where{*}[variant 4].resource: the field is no longer accepted.",
+  "reason": "Pre-release (one list of keys, Dec 25, 2026): a read on a public page names the page with `{ key: \"product\" }` instead of `{ resource: \"product\" }`, the word every other read uses, and may name `product.brandId` and `product.categoryId`. Write `key` for `resource` in the `where` of your sections' and components' reads; the values are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "b0713da278c34e4b",
+  "change": "manifest storefront.sections[].reads[].where{*}[variant 4].key: a new required field.",
+  "reason": "Pre-release (one list of keys, Dec 25, 2026): a read on a public page names the page with `{ key: \"product\" }` instead of `{ resource: \"product\" }`, the word every other read uses, and may name `product.brandId` and `product.categoryId`. Write `key` for `resource` in the `where` of your sections' and components' reads; the values are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "b0713da278c34e4b",
+  "change": "manifest storefront.components[].reads[].where{*}[variant 4].resource: the field is no longer accepted.",
+  "reason": "Pre-release (one list of keys, Dec 25, 2026): a read on a public page names the page with `{ key: \"product\" }` instead of `{ resource: \"product\" }`, the word every other read uses, and may name `product.brandId` and `product.categoryId`. Write `key` for `resource` in the `where` of your sections' and components' reads; the values are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "b0713da278c34e4b",
+  "change": "manifest storefront.components[].reads[].where{*}[variant 4].key: a new required field.",
+  "reason": "Pre-release (one list of keys, Dec 25, 2026): a read on a public page names the page with `{ key: \"product\" }` instead of `{ resource: \"product\" }`, the word every other read uses, and may name `product.brandId` and `product.categoryId`. Write `key` for `resource` in the `where` of your sections' and components' reads; the values are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.courier.quote: the operation was removed.",
+  "reason": "Pre-release (operations nobody calls, Dec 25, 2026): the store never called the courier operation `quote`. An app that has it still installs and runs; leave it out of the next build. `rates` prices a parcel at the checkout and `createShipment` answers its charge.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.courier.reconcileCod: the operation was removed.",
+  "reason": "Pre-release (operations nobody calls, Dec 25, 2026): the store never called the courier operation `reconcileCod`. An app that has it still installs and runs; leave it out of the next build. Put the cash a parcel collected in the `details` of its tracking.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "providers.sms.deliveryStatus: the operation was removed.",
+  "reason": "Pre-release (operations nobody calls, Dec 25, 2026): the store never called the sms operation `deliveryStatus`. An app that has it still installs and runs; leave it out of the next build.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/plugin-sdk/src/index.d.ts#export:MessageStatus: the declaration was removed.",
+  "reason": "Pre-release (operations nobody calls, Dec 25, 2026): it was the answer of `deliveryStatus`, which the store never called and which left the sms, email and messaging ports. Drop the import.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/providers/kinds.d.ts#variable:PROVIDER_OPERATIONS: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (operations nobody calls, Dec 25, 2026): the list no longer names the courier's `quote` and `reconcileCod`, nor `deliveryStatus` of sms, email and messaging. Leave them out of `operations`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "c68b95648c5713c8",
+  "change": "sdk.packages/shared/src/plugins/providers/messaging.d.ts#TypeAliasDeclaration:MessageStatus: the declaration was removed.",
+  "reason": "Pre-release (operations nobody calls, Dec 25, 2026): it was the answer of `deliveryStatus`, which the store never called and which left the sms, email and messaging ports. Drop the import.",
+  "type": "break"
  }
 ]

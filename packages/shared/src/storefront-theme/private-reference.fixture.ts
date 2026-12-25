@@ -2,7 +2,7 @@
 // theme's released template with its names and its own words made neutral: its light and dark colours, its other
 // theme tokens, its phone bar and its private pages as the release ships them (structure, tokens, sizes, colours). Written by a private script from that release and
 // checked against it, so the gate draws what stores draw; never edit it by hand. The theme authors' guide
-// (packages/plugin-sdk/docs/private-pages.md) prints its private pages, and private-tokens.test.ts and
+// (packages/plugin-sdk/docs/private-pages-reference.md) prints its private pages, and private-tokens.test.ts and
 // private-compile-golden.test.ts compile them against its colours.
 import type { StorefrontThemeColors } from "./contrast";
 import type { StorefrontPrivatePagesTemplate } from "./private-layout";

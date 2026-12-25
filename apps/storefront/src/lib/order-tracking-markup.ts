@@ -2,7 +2,7 @@
 // shipment's courier. The account order page renders it in the browser; the
 // receipt's status view renders the same markup on the server.
 import { escapeHtml } from "@scalius/shared/html-escape";
-import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
+import { formatCount } from "./store-time-zone";
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "@/lib/api/customer-auth";
 
 export interface OrderTrackingText {
@@ -64,9 +64,9 @@ export function orderTimelineMarkup(events: readonly CustomerOrderTimelineEvent[
 }
 
 /** "2 × Panjabi (L), 1 × Mug" in the page's digits; null for a parcel that carries the whole order. */
-export function parcelContentsText(items: ReadonlyArray<{ name: string | null; variantLabel: string | null; quantity: number }> | undefined, language: string): string | null {
+export function parcelContentsText(items: ReadonlyArray<{ name: string | null; variantLabel: string | null; quantity: number }> | undefined): string | null {
   const text = (items ?? []).filter((item) => item.name)
-    .map((item) => `${formatNumber(item.quantity, numberLocale(language))} × ${item.name}${item.variantLabel ? ` (${item.variantLabel})` : ""}`).join(", ");
+    .map((item) => `${formatCount(item.quantity)} × ${item.name}${item.variantLabel ? ` (${item.variantLabel})` : ""}`).join(", ");
   return text || null;
 }
 

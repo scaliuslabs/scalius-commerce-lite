@@ -39103,6 +39103,9 @@
        "fulfilledQuantity": {
         "type": "integer"
        },
+       "fulfillableQuantity": {
+        "type": "integer"
+       },
        "addedAt": {
         "type": "string",
         "minLength": 1,

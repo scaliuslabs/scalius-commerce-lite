@@ -7,6 +7,7 @@
 // expires, a week after the snapshot's last save, or until the row is gone
 // (the order that completed it, or the retention cleanup).
 
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
 
 export const CHECKOUT_RECOVERY_LINK_PURPOSE = "checkout-recovery-link";
@@ -21,12 +22,6 @@ const encoder = new TextEncoder();
 
 export type CheckoutRecoveryEnv = { SCALIUS_SECRET?: unknown };
 
-function base64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
 async function signature(env: CheckoutRecoveryEnv, message: string): Promise<string | null> {
   const master = readMasterSecret(env as { SCALIUS_SECRET?: string });
   if (!master) return null;
@@ -34,7 +29,7 @@ async function signature(env: CheckoutRecoveryEnv, message: string): Promise<str
     "raw", encoder.encode(await deriveRuntimeSecret(master, CHECKOUT_RECOVERY_LINK_PURPOSE)),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
   );
-  return base64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
+  return bytesToBase64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message))));
 }
 
 /** The token of one snapshot's link, expiring at `expiresAt` (seconds), or null without a master secret. */

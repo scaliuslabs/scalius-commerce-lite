@@ -8,73 +8,73 @@ Every operation an app may call with `ctx.api.call(name, { path, query, body, id
 
 | Area | Operations |
 | --- | --- |
-| abandoned_checkouts | [`get`](#abandoned-checkouts-get), [`list`](#abandoned-checkouts-list) |
-| analytics | [`get_summary`](#analytics-get-summary) |
-| app_content | [`delete`](#app-content-delete) |
-| attribute_groups | [`create`](#attribute-groups-create), [`delete`](#attribute-groups-delete), [`get`](#attribute-groups-get), [`list`](#attribute-groups-list), [`update`](#attribute-groups-update) |
-| attribute_sets | [`get`](#attribute-sets-get), [`set`](#attribute-sets-set) |
-| attribute_values | [`create`](#attribute-values-create), [`delete`](#attribute-values-delete), [`get`](#attribute-values-get), [`list`](#attribute-values-list), [`update`](#attribute-values-update) |
-| attributes | [`create`](#attributes-create), [`get`](#attributes-get), [`list`](#attributes-list), [`restore`](#attributes-restore), [`trash`](#attributes-trash), [`update`](#attributes-update) |
-| brands | [`batch_create`](#brands-batch-create), [`create`](#brands-create), [`get`](#brands-get), [`list`](#brands-list), [`restore`](#brands-restore), [`set_status`](#brands-set-status), [`trash`](#brands-trash), [`update`](#brands-update) |
-| bulk_runs | [`get`](#bulk-runs-get), [`list`](#bulk-runs-list) |
-| categories | [`batch_create`](#categories-batch-create), [`create`](#categories-create), [`get`](#categories-get), [`list`](#categories-list), [`restore`](#categories-restore), [`set_status`](#categories-set-status), [`trash`](#categories-trash), [`update`](#categories-update) |
-| collections | [`create`](#collections-create), [`get`](#collections-get), [`list`](#collections-list), [`restore`](#collections-restore), [`trash`](#collections-trash), [`update`](#collections-update), [`update_products`](#collections-update-products) |
-| conversations | [`create_message`](#conversations-create-message), [`get`](#conversations-get), [`list`](#conversations-list), [`list_messages`](#conversations-list-messages) |
-| custom_field_definitions | [`get`](#custom-field-definitions-get), [`list`](#custom-field-definitions-list) |
-| custom_fields | [`get_brand_values`](#custom-fields-get-brand-values), [`get_category_values`](#custom-fields-get-category-values), [`get_collection_values`](#custom-fields-get-collection-values), [`get_customer_values`](#custom-fields-get-customer-values), [`get_order_values`](#custom-fields-get-order-values), [`get_page_values`](#custom-fields-get-page-values), [`get_product_values`](#custom-fields-get-product-values), [`get_variant_values`](#custom-fields-get-variant-values), [`set_brand_values`](#custom-fields-set-brand-values), [`set_category_values`](#custom-fields-set-category-values), [`set_collection_values`](#custom-fields-set-collection-values), [`set_customer_values`](#custom-fields-set-customer-values), [`set_order_values`](#custom-fields-set-order-values), [`set_page_values`](#custom-fields-set-page-values), [`set_product_values`](#custom-fields-set-product-values), [`set_variant_values`](#custom-fields-set-variant-values) |
-| customer_segments | [`create`](#customer-segments-create), [`get`](#customer-segments-get), [`list`](#customer-segments-list), [`list_members`](#customer-segments-list-members), [`update`](#customer-segments-update) |
-| customers | [`bulk_tag`](#customers-bulk-tag), [`create`](#customers-create), [`get`](#customers-get), [`list`](#customers-list), [`set_tags`](#customers-set-tags), [`update`](#customers-update) |
-| delivery_locations | [`import`](#delivery-locations-import), [`list`](#delivery-locations-list) |
-| digital_access | [`grant`](#digital-access-grant), [`list`](#digital-access-list), [`revoke`](#digital-access-revoke) |
-| digital_assets | [`get`](#digital-assets-get), [`list`](#digital-assets-list) |
-| discounts | [`activate`](#discounts-activate), [`archive`](#discounts-archive), [`create`](#discounts-create), [`get`](#discounts-get), [`list`](#discounts-list), [`pause`](#discounts-pause), [`update`](#discounts-update) |
-| fulfillments | [`create`](#fulfillments-create), [`list`](#fulfillments-list), [`void`](#fulfillments-void) |
-| gift_cards | [`adjust`](#gift-cards-adjust), [`create`](#gift-cards-create), [`get`](#gift-cards-get), [`list`](#gift-cards-list), [`update`](#gift-cards-update) |
-| inventory | [`adjust`](#inventory-adjust), [`set_stock`](#inventory-set-stock) |
-| inventory_levels | [`list`](#inventory-levels-list) |
-| inventory_locations | [`list`](#inventory-locations-list) |
-| inventory_transfers | [`cancel`](#inventory-transfers-cancel), [`create`](#inventory-transfers-create), [`get`](#inventory-transfers-get), [`list`](#inventory-transfers-list), [`receive`](#inventory-transfers-receive), [`ship`](#inventory-transfers-ship), [`update`](#inventory-transfers-update) |
-| languages | [`list`](#languages-list) |
-| markets | [`create`](#markets-create), [`delete`](#markets-delete), [`get`](#markets-get), [`list`](#markets-list), [`update`](#markets-update) |
-| media | [`get`](#media-get), [`import_url`](#media-import-url), [`list`](#media-list), [`trash`](#media-trash), [`update`](#media-update) |
-| menus | [`create`](#menus-create), [`get`](#menus-get), [`update`](#menus-update) |
-| notification_templates | [`get`](#notification-templates-get), [`list`](#notification-templates-list), [`update`](#notification-templates-update) |
-| object_types | [`create`](#object-types-create), [`delete`](#object-types-delete), [`get`](#object-types-get), [`list`](#object-types-list), [`update`](#object-types-update) |
-| objects | [`delete`](#objects-delete), [`get`](#objects-get), [`list`](#objects-list), [`upsert`](#objects-upsert) |
-| order_timeline | [`list`](#order-timeline-list) |
-| order_uploads | [`list`](#order-uploads-list) |
-| orders | [`create`](#orders-create), [`get`](#orders-get), [`list`](#orders-list), [`mark_delivered`](#orders-mark-delivered), [`mark_pickup_ready`](#orders-mark-pickup-ready), [`quote`](#orders-quote), [`release_hold`](#orders-release-hold), [`set_status`](#orders-set-status), [`update`](#orders-update) |
-| pages | [`create`](#pages-create), [`get`](#pages-get), [`list`](#pages-list), [`update`](#pages-update) |
-| payment_methods | [`delete`](#payment-methods-delete), [`list`](#payment-methods-list) |
-| payments | [`capture`](#payments-capture), [`charge`](#payments-charge), [`create`](#payments-create), [`list`](#payments-list), [`void`](#payments-void) |
-| payouts | [`create`](#payouts-create), [`get`](#payouts-get), [`list`](#payouts-list), [`reverse`](#payouts-reverse) |
-| price_lists | [`create`](#price-lists-create), [`delete`](#price-lists-delete), [`get`](#price-lists-get), [`list`](#price-lists-list), [`list_prices`](#price-lists-list-prices), [`set_prices`](#price-lists-set-prices), [`update`](#price-lists-update) |
-| product_shipping_profiles | [`list`](#product-shipping-profiles-list), [`set`](#product-shipping-profiles-set) |
-| product_specs | [`list`](#product-specs-list), [`set`](#product-specs-set) |
-| products | [`batch_create`](#products-batch-create), [`bulk_publish`](#products-bulk-publish), [`bulk_set_status`](#products-bulk-set-status), [`create`](#products-create), [`get`](#products-get), [`list`](#products-list), [`restore`](#products-restore), [`set_publications`](#products-set-publications), [`trash`](#products-trash), [`update`](#products-update) |
-| purchase_orders | [`cancel`](#purchase-orders-cancel), [`create`](#purchase-orders-create), [`get`](#purchase-orders-get), [`list`](#purchase-orders-list), [`mark_ordered`](#purchase-orders-mark-ordered), [`receive`](#purchase-orders-receive), [`update`](#purchase-orders-update) |
-| refunds | [`create`](#refunds-create), [`list`](#refunds-list) |
-| returns | [`approve`](#returns-approve), [`cancel`](#returns-cancel), [`create`](#returns-create), [`get`](#returns-get), [`list`](#returns-list), [`receive`](#returns-receive) |
-| reviews | [`create`](#reviews-create), [`get`](#reviews-get), [`list`](#reviews-list), [`reply`](#reviews-reply), [`set_status`](#reviews-set-status) |
-| sales_channels | [`list_products`](#sales-channels-list-products) |
-| seo_fields | [`list`](#seo-fields-list), [`update`](#seo-fields-update) |
-| seo_settings | [`get`](#seo-settings-get), [`update`](#seo-settings-update) |
-| shipments | [`create`](#shipments-create), [`get`](#shipments-get), [`list`](#shipments-list) |
-| shipping_profiles | [`create`](#shipping-profiles-create), [`delete`](#shipping-profiles-delete), [`get`](#shipping-profiles-get), [`list`](#shipping-profiles-list), [`update`](#shipping-profiles-update) |
-| shipping_zones | [`create`](#shipping-zones-create), [`delete`](#shipping-zones-delete), [`get`](#shipping-zones-get), [`list`](#shipping-zones-list), [`update`](#shipping-zones-update) |
-| staff | [`get`](#staff-get), [`list`](#staff-list) |
-| suppliers | [`create`](#suppliers-create), [`get`](#suppliers-get), [`list`](#suppliers-list), [`update`](#suppliers-update) |
-| tax_classes | [`create`](#tax-classes-create), [`delete`](#tax-classes-delete), [`get`](#tax-classes-get), [`list`](#tax-classes-list), [`update`](#tax-classes-update) |
-| tax_classifications | [`list`](#tax-classifications-list), [`set`](#tax-classifications-set) |
-| tax_rates | [`create`](#tax-rates-create), [`delete`](#tax-rates-delete), [`get`](#tax-rates-get), [`update`](#tax-rates-update) |
-| tax_regions | [`create`](#tax-regions-create), [`delete`](#tax-regions-delete), [`get`](#tax-regions-get), [`list`](#tax-regions-list), [`update`](#tax-regions-update) |
-| tax_settings | [`get`](#tax-settings-get), [`update`](#tax-settings-update) |
-| theme | [`apply_template`](#theme-apply-template), [`get`](#theme-get), [`set_section_settings`](#theme-set-section-settings) |
-| translations | [`delete`](#translations-delete), [`get`](#translations-get), [`list`](#translations-list), [`set`](#translations-set) |
-| url_redirects | [`batch_create`](#url-redirects-batch-create), [`create`](#url-redirects-create), [`delete`](#url-redirects-delete), [`get`](#url-redirects-get), [`list`](#url-redirects-list), [`update`](#url-redirects-update) |
-| variants | [`bulk_set_prices`](#variants-bulk-set-prices), [`bulk_set_stock`](#variants-bulk-set-stock), [`create`](#variants-create), [`get`](#variants-get), [`lookup`](#variants-lookup), [`restore`](#variants-restore), [`retire`](#variants-retire), [`update`](#variants-update) |
-| warranties | [`get`](#warranties-get), [`issue`](#warranties-issue), [`list`](#warranties-list), [`void`](#warranties-void) |
-| webhook_subscriptions | [`create`](#webhook-subscriptions-create), [`delete`](#webhook-subscriptions-delete), [`list`](#webhook-subscriptions-list), [`update`](#webhook-subscriptions-update) |
+| abandoned_checkouts | [`get`](#abandoned_checkoutsget), [`list`](#abandoned_checkoutslist) |
+| analytics | [`get_summary`](#analyticsget_summary) |
+| app_content | [`delete`](#app_contentdelete) |
+| attribute_groups | [`create`](#attribute_groupscreate), [`delete`](#attribute_groupsdelete), [`get`](#attribute_groupsget), [`list`](#attribute_groupslist), [`update`](#attribute_groupsupdate) |
+| attribute_sets | [`get`](#attribute_setsget), [`set`](#attribute_setsset) |
+| attribute_values | [`create`](#attribute_valuescreate), [`delete`](#attribute_valuesdelete), [`get`](#attribute_valuesget), [`list`](#attribute_valueslist), [`update`](#attribute_valuesupdate) |
+| attributes | [`create`](#attributescreate), [`get`](#attributesget), [`list`](#attributeslist), [`restore`](#attributesrestore), [`trash`](#attributestrash), [`update`](#attributesupdate) |
+| brands | [`batch_create`](#brandsbatch_create), [`create`](#brandscreate), [`get`](#brandsget), [`list`](#brandslist), [`restore`](#brandsrestore), [`set_status`](#brandsset_status), [`trash`](#brandstrash), [`update`](#brandsupdate) |
+| bulk_runs | [`get`](#bulk_runsget), [`list`](#bulk_runslist) |
+| categories | [`batch_create`](#categoriesbatch_create), [`create`](#categoriescreate), [`get`](#categoriesget), [`list`](#categorieslist), [`restore`](#categoriesrestore), [`set_status`](#categoriesset_status), [`trash`](#categoriestrash), [`update`](#categoriesupdate) |
+| collections | [`create`](#collectionscreate), [`get`](#collectionsget), [`list`](#collectionslist), [`restore`](#collectionsrestore), [`trash`](#collectionstrash), [`update`](#collectionsupdate), [`update_products`](#collectionsupdate_products) |
+| conversations | [`create_message`](#conversationscreate_message), [`get`](#conversationsget), [`list`](#conversationslist), [`list_messages`](#conversationslist_messages) |
+| custom_field_definitions | [`get`](#custom_field_definitionsget), [`list`](#custom_field_definitionslist) |
+| custom_fields | [`get_brand_values`](#custom_fieldsget_brand_values), [`get_category_values`](#custom_fieldsget_category_values), [`get_collection_values`](#custom_fieldsget_collection_values), [`get_customer_values`](#custom_fieldsget_customer_values), [`get_order_values`](#custom_fieldsget_order_values), [`get_page_values`](#custom_fieldsget_page_values), [`get_product_values`](#custom_fieldsget_product_values), [`get_variant_values`](#custom_fieldsget_variant_values), [`set_brand_values`](#custom_fieldsset_brand_values), [`set_category_values`](#custom_fieldsset_category_values), [`set_collection_values`](#custom_fieldsset_collection_values), [`set_customer_values`](#custom_fieldsset_customer_values), [`set_order_values`](#custom_fieldsset_order_values), [`set_page_values`](#custom_fieldsset_page_values), [`set_product_values`](#custom_fieldsset_product_values), [`set_variant_values`](#custom_fieldsset_variant_values) |
+| customer_segments | [`create`](#customer_segmentscreate), [`get`](#customer_segmentsget), [`list`](#customer_segmentslist), [`list_members`](#customer_segmentslist_members), [`update`](#customer_segmentsupdate) |
+| customers | [`bulk_tag`](#customersbulk_tag), [`create`](#customerscreate), [`get`](#customersget), [`list`](#customerslist), [`set_tags`](#customersset_tags), [`update`](#customersupdate) |
+| delivery_locations | [`import`](#delivery_locationsimport), [`list`](#delivery_locationslist) |
+| digital_access | [`grant`](#digital_accessgrant), [`list`](#digital_accesslist), [`revoke`](#digital_accessrevoke) |
+| digital_assets | [`get`](#digital_assetsget), [`list`](#digital_assetslist) |
+| discounts | [`activate`](#discountsactivate), [`archive`](#discountsarchive), [`create`](#discountscreate), [`get`](#discountsget), [`list`](#discountslist), [`pause`](#discountspause), [`update`](#discountsupdate) |
+| fulfillments | [`create`](#fulfillmentscreate), [`list`](#fulfillmentslist), [`void`](#fulfillmentsvoid) |
+| gift_cards | [`adjust`](#gift_cardsadjust), [`create`](#gift_cardscreate), [`get`](#gift_cardsget), [`list`](#gift_cardslist), [`update`](#gift_cardsupdate) |
+| inventory | [`adjust`](#inventoryadjust), [`set_stock`](#inventoryset_stock) |
+| inventory_levels | [`list`](#inventory_levelslist) |
+| inventory_locations | [`list`](#inventory_locationslist) |
+| inventory_transfers | [`cancel`](#inventory_transferscancel), [`create`](#inventory_transferscreate), [`get`](#inventory_transfersget), [`list`](#inventory_transferslist), [`receive`](#inventory_transfersreceive), [`ship`](#inventory_transfersship), [`update`](#inventory_transfersupdate) |
+| languages | [`list`](#languageslist) |
+| markets | [`create`](#marketscreate), [`delete`](#marketsdelete), [`get`](#marketsget), [`list`](#marketslist), [`update`](#marketsupdate) |
+| media | [`get`](#mediaget), [`import_url`](#mediaimport_url), [`list`](#medialist), [`trash`](#mediatrash), [`update`](#mediaupdate) |
+| menus | [`create`](#menuscreate), [`get`](#menusget), [`update`](#menusupdate) |
+| notification_templates | [`get`](#notification_templatesget), [`list`](#notification_templateslist), [`update`](#notification_templatesupdate) |
+| object_types | [`create`](#object_typescreate), [`delete`](#object_typesdelete), [`get`](#object_typesget), [`list`](#object_typeslist), [`update`](#object_typesupdate) |
+| objects | [`delete`](#objectsdelete), [`get`](#objectsget), [`list`](#objectslist), [`upsert`](#objectsupsert) |
+| order_timeline | [`list`](#order_timelinelist) |
+| order_uploads | [`list`](#order_uploadslist) |
+| orders | [`create`](#orderscreate), [`get`](#ordersget), [`list`](#orderslist), [`mark_delivered`](#ordersmark_delivered), [`mark_pickup_ready`](#ordersmark_pickup_ready), [`quote`](#ordersquote), [`release_hold`](#ordersrelease_hold), [`set_status`](#ordersset_status), [`update`](#ordersupdate) |
+| pages | [`create`](#pagescreate), [`get`](#pagesget), [`list`](#pageslist), [`update`](#pagesupdate) |
+| payment_methods | [`delete`](#payment_methodsdelete), [`list`](#payment_methodslist) |
+| payments | [`capture`](#paymentscapture), [`charge`](#paymentscharge), [`create`](#paymentscreate), [`list`](#paymentslist), [`void`](#paymentsvoid) |
+| payouts | [`create`](#payoutscreate), [`get`](#payoutsget), [`list`](#payoutslist), [`reverse`](#payoutsreverse) |
+| price_lists | [`create`](#price_listscreate), [`delete`](#price_listsdelete), [`get`](#price_listsget), [`list`](#price_listslist), [`list_prices`](#price_listslist_prices), [`set_prices`](#price_listsset_prices), [`update`](#price_listsupdate) |
+| product_shipping_profiles | [`list`](#product_shipping_profileslist), [`set`](#product_shipping_profilesset) |
+| product_specs | [`list`](#product_specslist), [`set`](#product_specsset) |
+| products | [`batch_create`](#productsbatch_create), [`bulk_publish`](#productsbulk_publish), [`bulk_set_status`](#productsbulk_set_status), [`create`](#productscreate), [`get`](#productsget), [`list`](#productslist), [`restore`](#productsrestore), [`set_publications`](#productsset_publications), [`trash`](#productstrash), [`update`](#productsupdate) |
+| purchase_orders | [`cancel`](#purchase_orderscancel), [`create`](#purchase_orderscreate), [`get`](#purchase_ordersget), [`list`](#purchase_orderslist), [`mark_ordered`](#purchase_ordersmark_ordered), [`receive`](#purchase_ordersreceive), [`update`](#purchase_ordersupdate) |
+| refunds | [`create`](#refundscreate), [`list`](#refundslist) |
+| returns | [`approve`](#returnsapprove), [`cancel`](#returnscancel), [`create`](#returnscreate), [`get`](#returnsget), [`list`](#returnslist), [`receive`](#returnsreceive) |
+| reviews | [`create`](#reviewscreate), [`get`](#reviewsget), [`list`](#reviewslist), [`reply`](#reviewsreply), [`set_status`](#reviewsset_status) |
+| sales_channels | [`list_products`](#sales_channelslist_products) |
+| seo_fields | [`list`](#seo_fieldslist), [`update`](#seo_fieldsupdate) |
+| seo_settings | [`get`](#seo_settingsget), [`update`](#seo_settingsupdate) |
+| shipments | [`create`](#shipmentscreate), [`get`](#shipmentsget), [`list`](#shipmentslist) |
+| shipping_profiles | [`create`](#shipping_profilescreate), [`delete`](#shipping_profilesdelete), [`get`](#shipping_profilesget), [`list`](#shipping_profileslist), [`update`](#shipping_profilesupdate) |
+| shipping_zones | [`create`](#shipping_zonescreate), [`delete`](#shipping_zonesdelete), [`get`](#shipping_zonesget), [`list`](#shipping_zoneslist), [`update`](#shipping_zonesupdate) |
+| staff | [`get`](#staffget), [`list`](#stafflist) |
+| suppliers | [`create`](#supplierscreate), [`get`](#suppliersget), [`list`](#supplierslist), [`update`](#suppliersupdate) |
+| tax_classes | [`create`](#tax_classescreate), [`delete`](#tax_classesdelete), [`get`](#tax_classesget), [`list`](#tax_classeslist), [`update`](#tax_classesupdate) |
+| tax_classifications | [`list`](#tax_classificationslist), [`set`](#tax_classificationsset) |
+| tax_rates | [`create`](#tax_ratescreate), [`delete`](#tax_ratesdelete), [`get`](#tax_ratesget), [`update`](#tax_ratesupdate) |
+| tax_regions | [`create`](#tax_regionscreate), [`delete`](#tax_regionsdelete), [`get`](#tax_regionsget), [`list`](#tax_regionslist), [`update`](#tax_regionsupdate) |
+| tax_settings | [`get`](#tax_settingsget), [`update`](#tax_settingsupdate) |
+| theme | [`apply_template`](#themeapply_template), [`get`](#themeget), [`set_section_settings`](#themeset_section_settings) |
+| translations | [`delete`](#translationsdelete), [`get`](#translationsget), [`list`](#translationslist), [`set`](#translationsset) |
+| url_redirects | [`batch_create`](#url_redirectsbatch_create), [`create`](#url_redirectscreate), [`delete`](#url_redirectsdelete), [`get`](#url_redirectsget), [`list`](#url_redirectslist), [`update`](#url_redirectsupdate) |
+| variants | [`bulk_set_prices`](#variantsbulk_set_prices), [`bulk_set_stock`](#variantsbulk_set_stock), [`create`](#variantscreate), [`get`](#variantsget), [`lookup`](#variantslookup), [`restore`](#variantsrestore), [`retire`](#variantsretire), [`update`](#variantsupdate) |
+| warranties | [`get`](#warrantiesget), [`issue`](#warrantiesissue), [`list`](#warrantieslist), [`void`](#warrantiesvoid) |
+| webhook_subscriptions | [`create`](#webhook_subscriptionscreate), [`delete`](#webhook_subscriptionsdelete), [`list`](#webhook_subscriptionslist), [`update`](#webhook_subscriptionsupdate) |
 
 ## abandoned_checkouts
 
@@ -7513,7 +7513,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `shippingAddress` | { name: string \| null, phone: string \| null, company: string \| null, line1: string \| null, line2: string \| null, dependentLocality: string \| null, locality: string \| null, adminArea: string \| null, postalCode: string \| null, countryCode: string \| null, placeIds: { city, zone, area } } \| null | yes |  |
 | `billingAddress` | { name: string \| null, phone: string \| null, company: string \| null, line1: string \| null, line2: string \| null, dependentLocality: string \| null, locality: string \| null, adminArea: string \| null, postalCode: string \| null, countryCode: string \| null, placeIds: { city, zone, area } } \| null | yes |  |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, sku: string \| null, quantity: integer, fulfilledQuantity: integer, addedAt?: string, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, parent, anchor, units, perUnit } \| null }[] | yes |  |
+| `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, sku: string \| null, quantity: integer, fulfilledQuantity: integer, fulfillableQuantity?: integer, addedAt?: string, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, parent, anchor, units, perUnit } \| null }[] | yes |  |
 | `attributes` | Record<string, string> | yes | its keys are `<app id>.<key>`; an app reads and writes only its own |
 | `discountApplications` | { source: "store" \| "app", discountId: string \| null, appId: string \| null, title: string, code: string \| null, method: "automatic" \| "code", amountMinor: integer, shippingAmountMinor: integer, lines: { orderItemId, amountMinor }[] }[] | yes |  |
 | `pointOfSale` | { locationId: string, staffMemberId: string \| null, tenders: { via, amountMinor, reference }[], tenderedMinor: integer, changeMinor: integer } \| null | yes |  |

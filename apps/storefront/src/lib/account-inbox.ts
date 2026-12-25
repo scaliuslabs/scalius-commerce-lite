@@ -447,7 +447,7 @@ export function checkAttachmentFiles(entries: Iterable<FormDataEntryValue>, maxB
 /** "Sep 24, 2026, 5:46 PM" in the store's time zone, like the order pages. */
 export function formatConversationTime(unixSeconds: number | null | undefined, timeZone: string = storeTimeZone()): string {
   if (typeof unixSeconds !== "number" || !Number.isFinite(unixSeconds) || unixSeconds <= 0) return "";
-  return formatStoreDateTime(unixSeconds * 1000, pageLanguage(), { dateStyle: "medium", timeStyle: "short" }, timeZone);
+  return formatStoreDateTime(unixSeconds * 1000, { dateStyle: "medium", timeStyle: "short" }, timeZone);
 }
 
 function isoTime(unixSeconds: number): string {
@@ -551,13 +551,12 @@ export function renderConversationMessages(
 ): string {
   let dividerShown = false;
   const copy = conversationCopy();
-  const language = pageLanguage();
   return groupConversationMessages(messages.map((message) => ({ ...message, kind: message.eventKind === "product_reply" ? "message" as const : message.kind, authorType: message.from, visibility: "public" })), {
-    dayKey: (time) => formatStoreDateTime(time * 1000, language, { dateStyle: "medium" }),
+    dayKey: (time) => formatStoreDateTime(time * 1000, { dateStyle: "medium" }),
   }).map(({ message, groupStart, showAuthor, startsDay }) => {
     const time = formatConversationTime(message.createdAt);
-    const clock = formatStoreDateTime(message.createdAt * 1000, language, { timeStyle: "short" });
-    const day = formatStoreDateTime(message.createdAt * 1000, language, { dateStyle: "medium" });
+    const clock = formatStoreDateTime(message.createdAt * 1000, { timeStyle: "short" });
+    const day = formatStoreDateTime(message.createdAt * 1000, { dateStyle: "medium" });
     const timeTag = time ? `<time datetime="${escapeHtml(isoTime(message.createdAt))}" title="${escapeHtml(time)}">${escapeHtml(clock)}</time>` : "";
     const dayLine = `<div data-message-day${startsDay ? "" : " hidden"} class="my-4 text-center text-xs text-muted-foreground">${escapeHtml(day)}</div>`;
     const meta = `data-seq="${message.seq}" data-message-id="${escapeHtml(message.id)}" data-from="${message.from}" data-created="${message.createdAt}" data-day="${escapeHtml(day)}" data-kind="${message.kind}"`;
@@ -604,9 +603,8 @@ export function renderInboxItems(items: readonly BuyerConversationSummary[]): st
     const href = `/account/inbox/${encodeURIComponent(item.id)}`;
     const unread = item.unread > 0;
     const time = formatConversationTime(item.lastMessageAt);
-    const language = pageLanguage();
-    const day = (value: number) => formatStoreDateTime(value, language, { dateStyle: "short" });
-    const compactTime = item.lastMessageAt ? formatStoreDateTime(item.lastMessageAt * 1000, language, day(item.lastMessageAt * 1000) === day(Date.now()) ? { timeStyle: "short" } : { month: "short", day: "numeric" }) : "";
+    const day = (value: number) => formatStoreDateTime(value, { dateStyle: "short" });
+    const compactTime = item.lastMessageAt ? formatStoreDateTime(item.lastMessageAt * 1000, day(item.lastMessageAt * 1000) === day(Date.now()) ? { timeStyle: "short" } : { month: "short", day: "numeric" }) : "";
     return `<li>
   <a href="${escapeHtml(href)}" data-part="card" class="flex items-start gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
     <span aria-hidden="true" class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${unread ? "bg-primary" : "bg-transparent"}"></span>

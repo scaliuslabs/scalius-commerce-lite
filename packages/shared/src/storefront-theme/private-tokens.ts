@@ -229,7 +229,6 @@ export const PRIVATE_TOKEN_SPECS: Record<PrivateTokenName, TokenSpec> = /* @__PU
 /** Where a phone ends (the store's `sm`). */
 export const PRIVATE_WIDE_MEDIA = "(min-width:40rem)";
 
-
 export type PrivateTokenReason = "unknown_style" | "unknown_token" | "token_value" | "contrast" | "no_row" | "prominence" | "too_large";
 
 /**
@@ -317,17 +316,6 @@ function gradientPoints(from: string, to: string): string[] {
 }
 
 type Values = Partial<Record<PrivateTokenName, unknown>>;
-
-/** Each page's tokens checked: names, values by type, then every pair of the page's colour table. */
-export function privateTokenIssues(page: PrivatePageKey, tokens: PrivateTokens[PrivatePageKey], context: PrivateTokenContext): PrivateTokenIssue[] {
-  return compilePrivateTokens(page, tokens, context).issues;
-}
-
-/** The CSS the host writes from a page's checked tokens ("" for none, or when they do not pass). */
-export function privateTokenCss(page: PrivatePageKey, tokens: PrivateTokens[PrivatePageKey], context: PrivateTokenContext): string {
-  const compiled = compilePrivateTokens(page, tokens, context);
-  return compiled.issues.length > 0 ? "" : compiled.css;
-}
 
 /** Names and values checked by type: the valid tokens per key, and what is wrong with the rest. */
 function validTokens(page: PrivatePageKey, tokens: NonNullable<PrivateTokens[PrivatePageKey]>, context: PrivateTokenContext): { valid: Record<string, Values>; issues: PrivateTokenIssue[] } {
@@ -1446,6 +1434,7 @@ export const PRIVATE_TOKEN_MODE_CLASSES: Readonly<Record<string, readonly [decla
   ["hover:text-muted-foreground", ["color:var(--pt-m)", ":hover"]],
   ["hover:text-primary", ["color:var(--pt-l)", ":hover"]],
   ["disabled:text-muted-foreground", ["color:var(--pt-m)", ":disabled"]],
+  ["aria-disabled:text-muted-foreground", ["color:var(--pt-m)", "[aria-disabled=true]"]],
   ["placeholder:text-muted-foreground", ["color:var(--pt-p)", "::placeholder"]],
   ...["border-border", "border-input", "border-muted", "border-primary/20", "border-primary/30", "border-primary/40", "border-success/40", "border-warning/50", "border-destructive/30",
     "hover:border-foreground/30", "sm:border-border"].map((name) => [name, ["border-color:var(--pt-b)"]] as const),

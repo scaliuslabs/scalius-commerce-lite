@@ -3,16 +3,6 @@
 // browser-safe.
 import { cachedFormatter, formatNumber, numberFormatter } from "./locale-format";
 
-/** "41 minutes ago", "in 3 days" (`numeric: "auto"` gives "yesterday"). */
-export function formatRelativeTime(
-  value: number,
-  unit: Intl.RelativeTimeFormatUnit,
-  locale: string,
-  options?: Intl.RelativeTimeFormatOptions,
-): string {
-  return cachedFormatter("relative", locale, options, (tag) => new Intl.RelativeTimeFormat(tag, options)).format(value, unit);
-}
-
 /** "bKash, Nagad and card" (`conjunction`) or "USD or EUR" (`disjunction`). */
 export function formatList(items: readonly string[], locale: string, type: Intl.ListFormatType = "conjunction"): string {
   return cachedFormatter("list", locale, { type }, (tag) => new Intl.ListFormat(tag, { type })).format(items);

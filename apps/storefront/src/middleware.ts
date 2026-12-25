@@ -16,6 +16,7 @@ import {
 import { activePresences, gonePresenceTarget, marketOfPresence, presenceOfRedirect } from "@scalius/shared/markets";
 import { getUrlRedirect } from "@/lib/api/navigation";
 import { getLayoutData } from "@/lib/api/storefront";
+import { withFirstScreenPhotos } from "@/lib/first-screen-photos";
 import { getCdnBase, getSameOriginMediaSource } from "@/lib/media-url";
 import { setPageCspHeader } from "@/lib/middleware-helper/csp-handler";
 import { isPaymentPage, storeScriptSources } from "@/lib/analytics-csp";
@@ -104,7 +105,7 @@ function getEnv(): Env | null {
 
 const responsePolicyMiddleware = defineMiddleware(async (context, next) => {
   const { request, url, locals } = context;
-  const response = await next();
+  let response = await next();
   // The CSP below needs the platform origins and the app scripts the page
   // loads; pages already awaited this read.
   const layout = await getLayoutData();
@@ -127,8 +128,12 @@ const responsePolicyMiddleware = defineMiddleware(async (context, next) => {
   const lane = await storefrontCacheLane(request, response, () => pageRendersDegradedTheme({ request, locals }, response, layout));
   applyStorefrontCacheLane(response, lane, url.pathname);
   if (lane === "MISS" && response.headers.get("Content-Type")?.toLowerCase().includes("text/html")) {
-    // Media on the store's own origin needs no hint for a second host.
-    applyPublicStorefrontPreconnectHint(response, getSameOriginMediaSource() ? null : getCdnBase());
+    applyPublicStorefrontPreconnectHint(response, getCdnBase());
+  }
+  // The rule reads the finished page: a photo named above its first-screen element gets that element's address too.
+  const media = getSameOriginMediaSource();
+  if (media && request.method === "GET" && response.body && response.headers.get("Content-Type")?.toLowerCase().includes("text/html")) {
+    response = new Response(withFirstScreenPhotos(await response.text(), media, new URL(getRuntimeStorefrontUrl()).origin), response);
   }
 
   // A theme preview may be framed by the dashboard's editor; a buyer's page never.

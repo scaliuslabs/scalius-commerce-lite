@@ -23,6 +23,7 @@
  * the SDK client factories route generated SDK calls through `apiFetch`.
  */
 
+import { base64UrlToText } from "@scalius/shared/base64url";
 import {
   MAX_STOREFRONT_BATCH_PARTS,
   STOREFRONT_BATCH_PATH,
@@ -271,9 +272,7 @@ function readJwtExpiry(token: string): number | null {
   try {
     const payload = token.split(".")[1];
     if (!payload) return null;
-    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
-    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-    const decoded = JSON.parse(atob(padded)) as { exp?: unknown };
+    const decoded = JSON.parse(base64UrlToText(payload)) as { exp?: unknown };
     return typeof decoded.exp === "number" && Number.isFinite(decoded.exp)
       ? decoded.exp * 1000
       : null;

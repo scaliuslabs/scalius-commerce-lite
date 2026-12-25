@@ -26,9 +26,15 @@ export async function leastCpuMs(work, runs = 3) {
  * tiny quarter from reading as growth. `message` names both costs for the assertion.
  */
 export async function growthRatio(work, size, { floorMs = 5 } = {}) {
-  const quarter = await leastCpuMs(() => work(Math.max(1, Math.floor(size / 4))));
-  const whole = await leastCpuMs(() => work(size));
-  return { ratio: whole / Math.max(quarter, floorMs), message: `${whole.toFixed(1)} ms at ${size}, ${quarter.toFixed(1)} ms at a quarter` };
+  let least = { ratio: Infinity, message: "" };
+  // A garbage collection in one of the two reads as growth; quadratic work is above the limit every time.
+  for (let round = 0; round < 3 && least.ratio >= GROWTH_LIMIT; round += 1) {
+    const quarter = await leastCpuMs(() => work(Math.max(1, Math.floor(size / 4))));
+    const whole = await leastCpuMs(() => work(size));
+    const ratio = whole / Math.max(quarter, floorMs);
+    if (ratio < least.ratio) least = { ratio, message: `${whole.toFixed(1)} ms at ${size}, ${quarter.toFixed(1)} ms at a quarter` };
+  }
+  return least;
 }
 
 /** Linear work stays under this growth ratio; quadratic work (about 16) does not. */

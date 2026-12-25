@@ -21,7 +21,6 @@
 // one `json_each` parameter.
 import {
     attributeValues,
-    cacheClock,
     productAttributeValues,
     productAttributes,
     productBuyerState,
@@ -34,11 +33,11 @@ import {
     products,
     productVariants,
 } from "@scalius/database/schema";
-import { chunkForD1, type Database, safeBatch } from "@scalius/database/client";
+import { chunkForD1, type Database, holdCacheClock, safeBatch } from "@scalius/database/client";
 import { advanceCacheDeps } from "@scalius/database/cache-dep-writes";
 import { facetScopeCountsSelect } from "@scalius/database/derived-projections";
 import type { BatchItem } from "drizzle-orm/batch";
-import { and, asc, eq, gt, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lte, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { OPTION_FACET_KEY_PREFIX } from "@scalius/shared/catalog-attributes";
 import { buildBuyerCatalogPricingProjection } from "./buyer-projection";
@@ -123,7 +122,7 @@ const EVERY_PRODUCT: ProductScope = { on: () => sql`1 = 1`, pricing: undefined }
  * store default, over the units the online store sells.
  */
 function cardAvailabilityBandSql(
-    cardSku: ReturnType<typeof alias<typeof productVariants, string>>,
+    cardSku: { id: SQLWrapper; lowStockThreshold: SQLWrapper },
     cardUnits: SQL,
 ): SQL<string> {
     // The card SKU's sellable units from the pricing projection (-1 untracked; a kit's from its items).
@@ -401,6 +400,37 @@ export function catalogBuyerStateRefreshStatementsForSkus(
 }
 
 /**
+ * Buyer-state refresh after a reservation took units of the given SKUs (each
+ * checkout). Taking units changes a product's row only when a SKU just ran
+ * out, or when its card SKU left its band: a SKU that still has units had
+ * them before, and nothing else in the row reads stock. So a product is
+ * recomputed from all its SKUs only then (or while it has no row yet).
+ */
+export function catalogBuyerStateRefreshStatementsAfterReservation(
+    db: Database,
+    skuIds: readonly string[],
+): SQLiteBatchItem[] {
+    return chunkForD1(uniqueIds(skuIds), CATALOG_PROJECTION_PRODUCTS_PER_CALL).map((ids) => {
+        const units = sellableUnitsSql({
+            id: sql`taken_sku.id`, stock: sql`taken_sku.stock`, reservedStock: sql`taken_sku.reserved_stock`,
+            track: sql`taken_sku.track_inventory`, fulfillmentKind: sql`taken_sku.fulfillment_kind`,
+        });
+        const band = cardAvailabilityBandSql({ id: sql`taken.id`, lowStockThreshold: sql`taken.low_stock_threshold` }, sql`taken.units`);
+        const on = (column: SQL) => sql`${column} IN (
+            SELECT taken.product_id FROM (
+                SELECT taken_sku.id, taken_sku.product_id, taken_sku.low_stock_threshold, ${units} AS units
+                FROM product_variants AS taken_sku
+                WHERE taken_sku.id IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(ids)}))
+            ) AS taken
+            LEFT JOIN product_buyer_state AS kept_state ON kept_state.product_id = taken.product_id
+            WHERE kept_state.product_id IS NULL OR taken.units = 0
+               OR (kept_state.sku_id = taken.id AND kept_state.availability_band <> ${band})
+        )`;
+        return buyerStateUpsert(db, { on, pricing: on(sql`${products.id}`) });
+    });
+}
+
+/**
  * Both projections for every product at once: the statements of the
  * migration that fills them when the tables arrive (0091, generated from this
  * function by `packages/core/scripts/catalog-projection-fill.ts`), so a store
@@ -550,8 +580,7 @@ export async function refreshCatalogAvailabilityBands(
         FROM (SELECT 1) AS band_probe
         LEFT JOIN "product_variants" AS "band_card_sku" ON ${cardSku.id} = "product_buyer_state"."sku_id"
             AND ${cardSku.productId} = "product_buyer_state"."product_id")`;
-    await safeBatch(db, [
-        db.update(cacheClock).set({ coarse: 1 }).where(eq(cacheClock.id, 1)),
+    await holdCacheClock(() => safeBatch(db, [
         db.update(productBuyerState)
             .set({ availabilityBand: band as never })
             .where(and(
@@ -559,8 +588,7 @@ export async function refreshCatalogAvailabilityBands(
                 // The band is never NULL, so `<>` is null-safe here on every provider.
                 sql`"product_buyer_state"."availability_band" <> ${band}`,
             )),
-        db.update(cacheClock).set({ coarse: 0 }).where(eq(cacheClock.id, 1)),
-    ] as never);
+    ] as never), { coarse: true });
     return rows.length < limit
         ? { processed: rows.length, nextAfterProductId: null, done: true }
         : { processed: rows.length, nextAfterProductId: last, done: false };
@@ -651,15 +679,9 @@ export async function rebuildCatalogProjections(
             .all();
         if (rows.length === 0) return { processed, nextAfterProductId: null, done: true };
         const ids = rows.map((row) => row.id);
-        // Coarse: inside this batch every cache dependency trigger advances
-        // `store` once per fire instead of each product's keys (migration
-        // 0100); a rebuild that finds no drift writes no key at all. The flag
-        // is set and cleared in the same transaction, so no other write sees it.
-        await safeBatch(db, [
-            db.update(cacheClock).set({ coarse: 1 }).where(eq(cacheClock.id, 1)),
-            ...catalogProjectionRefreshStatements(db, ids),
-            db.update(cacheClock).set({ coarse: 0 }).where(eq(cacheClock.id, 1)),
-        ] as never);
+        // Coarse: this batch advances `store` once instead of each product's
+        // keys; a rebuild that finds no drift writes no key at all.
+        await holdCacheClock(() => safeBatch(db, catalogProjectionRefreshStatements(db, ids) as never), { coarse: true });
         processed += ids.length;
         after = ids[ids.length - 1]!;
         if (rows.length < pageSize) return { processed, nextAfterProductId: null, done: true };

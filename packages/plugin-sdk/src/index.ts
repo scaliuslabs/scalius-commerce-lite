@@ -82,7 +82,6 @@ export type {
   CourierHistory,
   CourierHistoryInput,
   MessageSent,
-  MessageStatus,
   PaymentCapability,
   PaymentCapture,
   PaymentCaptureInput,

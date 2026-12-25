@@ -1467,7 +1467,7 @@ export type StorefrontComponentJob =
     /**
      * Published records from the component's declared public object reads
      * (`storefront.components[].reads`), for the product shown: a read bound
-     * to `{ resource: "product" }` holds that product's records (money
+     * to `{ key: "product" }` holds that product's records (money
      * fields as `StorefrontMoney`). A type that is not public is absent.
      */
     objects?: Record<string, { records: Array<{ id: string; handle: string | null; data: Record<string, unknown> }>; fields: Record<string, string> }>;

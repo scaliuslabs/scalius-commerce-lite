@@ -16,7 +16,8 @@ const PROTECTED = {
   address: "read_customer_addresses",
 };
 
-const anchor = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+// GitHub drops a heading's dots and keeps its underscores: `orders.set_status` is at #ordersset_status.
+const anchor = (name) => name.toLowerCase().replace(/[^a-z0-9_-]/g, "");
 const code = (text) => `\`${text}\``;
 /**
  * One Markdown table cell. A pipe is written `\|`; backslashes that run into it

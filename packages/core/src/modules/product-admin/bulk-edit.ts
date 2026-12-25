@@ -36,7 +36,7 @@ import {
     productVariants,
     shippingProfiles,
 } from "@scalius/database/schema";
-import { D1_ID_CHUNK_SIZE, safeBatch, type Database } from "@scalius/database/client";
+import { D1_ID_CHUNK_SIZE, holdCacheClock, safeBatch, type Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
 import { AppError, ValidationError } from "@scalius/core/errors";
 import {
@@ -722,7 +722,7 @@ async function commitPlans(
     const bump = statements.length - 1;
     statements.push(...(catalogProjectionRefreshStatements(db, ids) as BatchItem<"sqlite">[]));
     try {
-        const results = await safeBatch(db, statements as never) as unknown[];
+        const results = await holdCacheClock(() => safeBatch(db, statements as never)) as unknown[];
         const saved = results[bump] as Array<{ id: string; aggregateRevision: number }>;
         return new Map(saved.map((row) => [row.id, Number(row.aggregateRevision)]));
     } catch (error) {

@@ -7,7 +7,6 @@
 import { buyerUploadCopy } from "@/lib/buyer-upload-copy";
 import { BUYER_UPLOAD_CLASSES, buyerUploadParts } from "@/lib/buyer-uploads/markup";
 import type { BuyerUploadField } from "@/lib/buyer-uploads/model";
-import { pageLanguage } from "@/lib/store-time-zone";
 
 interface Props {
   field: BuyerUploadField;
@@ -19,8 +18,7 @@ interface Props {
 }
 
 const { field, id, name, value = "", readonly = false, describedBy = [] } = Astro.props;
-const language = pageLanguage();
-const parts = buyerUploadParts({ field, id, name, value, readonly, describedBy, copy: buyerUploadCopy(language), language });
+const parts = buyerUploadParts({ field, id, name, value, readonly, describedBy, copy: buyerUploadCopy() });
 ---
 
 <div class={BUYER_UPLOAD_CLASSES.root} {...parts.root}>
