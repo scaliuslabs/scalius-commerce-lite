@@ -44,7 +44,7 @@ export function checkoutAddressForm(options: {
   const country = () => shippingCountryOf(posted());
   /** The place its lists are being read for: until they came it stands for them, or a press meanwhile would lose it. */
   let coming: AddressValues | null = null;
-  /** The draft was taken over: a signed-in buyer's once his account confirmed it. Till then it is his word, and not ours to change. */
+  /** The draft was taken over, or there was none: a guest's as the page opens, a signed-in buyer's once his account confirmed it. Till then it is his word, and not ours to change. */
   let taken = false;
   /** City, thana and area as their lists last said, cleared ones included. */
   let place: AddressValues = {};

@@ -238,6 +238,8 @@ export function startCartPage(abroad: Abroad | null = null): void {
   };
   syncDeliveryPath();
   document.addEventListener("cart-updated", syncDeliveryPath, { signal: cartPageSignal });
+  // Back: the browser unticks "Same as delivery address" after this script, without an event.
+  window.addEventListener("pageshow", () => void needBillingRules(), { signal: cartPageSignal });
   document.getElementById("checkoutForm")?.addEventListener(
     "change",
     (event) => {
@@ -505,9 +507,11 @@ export function startCartPage(abroad: Abroad | null = null): void {
 
   // A signed-in buyer's draft is restored only once the account confirms it is theirs.
   const restoreCheckoutFormDraft = (ownerVerified = !isSignedIn()) => {
-    const draft = ownerVerified ? readCheckoutFormDraft() : null;
-    if (!draft) return;
+    if (!ownerVerified) return;
+    // Without a draft too: from here on the form, and not the draft, says what the address is.
     addressForm.restoreDraft();
+    const draft = readCheckoutFormDraft();
+    if (!draft) return;
     for (const field of personFields) setFieldValue(field, draft[field], false);
     if (draft.customerPhone) {
       window.dispatchEvent(
@@ -851,7 +855,7 @@ export function startCartPage(abroad: Abroad | null = null): void {
      * changes how this buyer pays stops the press, and the buyer presses again
      * on the screen that shows it.
      */
-    type Press = { total: string; country: string; placesCash: boolean; accountChecked: boolean; cartChecked: boolean; choiceGone?: boolean };
+    type Press = { total: string; country: string; placesCash: boolean; accountChecked: boolean; cartChecked: boolean; choiceGone?: boolean; patience?: Promise<unknown> };
 
     // The press whose checks may still act: a later press, or Back/Forward, ends an earlier one.
     let currentPress: Press | null = null;
@@ -865,6 +869,10 @@ export function startCartPage(abroad: Abroad | null = null): void {
       if (currentPress !== press) throw new PressSuperseded();
       return value;
     }
+
+    /** For what the press can do without: a file that hangs holds it five seconds in all, however often it reads the page. */
+    const aFewSeconds = (press: Press, work: Promise<unknown>) =>
+      Promise.race([work, press.patience ??= new Promise((resolve) => setTimeout(resolve, 5_000))]);
 
     /** The press ends here (the page says why where it belongs): false, the press is over. */
     const fail = (reason: string, message?: string, focus?: HTMLElement | null) => {
@@ -901,11 +909,11 @@ export function startCartPage(abroad: Abroad | null = null): void {
       // Another country's address and the billing address are checked by its rules
       // before the buyer types a card number. Unread after this wait: the API's check says it.
       const rulesComing = needBillingRules();
-      if (rulesComing) await answer(press, rulesComing);
+      if (rulesComing) await answer(press, aFewSeconds(press, rulesComing));
       const addressRules = (abroad ?? billingRules)?.missingAddressRules(form, readCheckoutDeliveryMode());
       if (addressRules) {
         submit.move("step", { step: "address" });
-        await answer(press, addressRules);
+        await answer(press, aFewSeconds(press, addressRules));
       }
       if (checkoutUnavailable) return fail("unavailable", checkoutUnavailableMessage);
 

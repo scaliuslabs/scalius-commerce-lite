@@ -167,7 +167,7 @@ const realImports: Record<string, unknown> = {
   writeCheckoutTransferSession,
 };
 
-/** The parts the page script loads later, by the path it names: here already, and a test's overrides are in them too. */
+/** The parts the page script loads later, by the path it names: here already, and a test's overrides are in them too; a promise under the path itself is how that file arrives. */
 const laterParts: Record<string, Record<string, unknown>> = {
   "@/lib/checkout/billing-address-rules": billingAddressRules,
   "@/lib/checkout/account-address": accountAddress,
@@ -175,6 +175,7 @@ const laterParts: Record<string, Record<string, unknown>> = {
   "@/lib/checkout/whatsapp-country": whatsappCountry,
 };
 const loadLater = (overrides: Record<string, unknown>) => async (path: string) => {
+  if (path in overrides) return overrides[path];
   const part = laterParts[path];
   if (!part) throw new Error(`cart-page-harness: scripts/cart-page.ts loads ${path} later; add it to laterParts.`);
   return Object.fromEntries(Object.entries(part).map(([name, value]) => [name, name in overrides ? overrides[name] : value]));
