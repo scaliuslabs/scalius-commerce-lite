@@ -79,7 +79,7 @@ function write(text: Text, chunks: readonly unknown[], config: Config, inline: b
         text.sql += escapeName((chunk as Name).value);
         continue;
       case "sql": {
-        const nested = chunk as SQL & Inline;
+        const nested = chunk as unknown as { queryChunks: unknown[]; shouldInlineParams: boolean };
         write(text, nested.queryChunks, config, inline || nested.shouldInlineParams, index, owner);
         continue;
       }
@@ -178,10 +178,10 @@ export const WRITTEN_FOR_DRIZZLE = "0.45.4";
 export const writerFor = (version: string): StatementWriter => version === WRITTEN_FOR_DRIZZLE ? onePassWriter : drizzleWriter;
 
 /** Changes how every statement is written; returns the writer used until now. */
-export function useStatementWriter(writer: StatementWriter): StatementWriter {
+export function installStatementWriter(writer: StatementWriter): StatementWriter {
   const before = statements.buildQueryFromSourceParams;
   statements.buildQueryFromSourceParams = writer;
   return before;
 }
 
-useStatementWriter(writerFor(npmVersion));
+installStatementWriter(writerFor(npmVersion));

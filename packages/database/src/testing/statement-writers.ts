@@ -7,7 +7,7 @@
  * Never import this from Worker code.
  */
 import { isDeepStrictEqual } from "node:util";
-import { drizzleWriter, type StatementWriter, useStatementWriter } from "../drizzle-sql-text";
+import { drizzleWriter, type StatementWriter, installStatementWriter } from "../drizzle-sql-text";
 
 /** `writer`, refusing a statement that it writes in another way than Drizzle does. */
 export function checkedAgainstDrizzle(writer: StatementWriter): StatementWriter {
@@ -16,12 +16,12 @@ export function checkedAgainstDrizzle(writer: StatementWriter): StatementWriter 
     const start = config.paramStartIndex?.value ?? 0;
     const written = writer.call(this, chunks, config);
     // Drizzle's writer calls itself through its class for every nested part.
-    const current = useStatementWriter(drizzleWriter);
+    const current = installStatementWriter(drizzleWriter);
     let expected;
     try {
       expected = drizzleWriter.call(this, chunks, { ...config, paramStartIndex: { value: start } });
     } finally {
-      useStatementWriter(current);
+      installStatementWriter(current);
     }
     if (written.sql !== expected.sql || !isDeepStrictEqual(written.params, expected.params)) {
       throw new Error(`The store's writer and Drizzle's differ on a statement.\nDrizzle: ${expected.sql}\nStore:   ${written.sql}`);
@@ -30,5 +30,5 @@ export function checkedAgainstDrizzle(writer: StatementWriter): StatementWriter 
   };
 }
 
-const installed = useStatementWriter(drizzleWriter);
-useStatementWriter(installed === drizzleWriter ? drizzleWriter : checkedAgainstDrizzle(installed));
+const installed = installStatementWriter(drizzleWriter);
+installStatementWriter(installed === drizzleWriter ? drizzleWriter : checkedAgainstDrizzle(installed));
