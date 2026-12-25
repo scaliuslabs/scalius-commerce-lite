@@ -9,7 +9,7 @@
 
 import { AppError } from "../errors";
 import { META_GRAPH_API_VERSION } from "./meta/conversions-api";
-import { PROVIDER_TIMEOUT_MS, providerFetch } from "./provider-fetch";
+import { PROVIDER_TIMEOUT_MS, providerFetch, type ProviderRequestInit } from "./provider-fetch";
 import { safeProviderText } from "./provider-text";
 import { TIKTOK_EVENTS_URL } from "./tiktok/events-api";
 
@@ -61,7 +61,7 @@ export const keptOffMessage = (service: string): string => `Saved, but not on ye
 type Answer = { status: number; body: Record<string, unknown> | null };
 
 /** One question to a service; null when no answer came, or one that says it is down or busy. */
-async function ask(url: string, init: RequestInit): Promise<Answer | null> {
+async function ask(url: string, init: ProviderRequestInit): Promise<Answer | null> {
   try {
     const response = await providerFetch(url, init, { timeoutMs: PROVIDER_TIMEOUT_MS, withinRequest: true });
     if (response.status >= 500 || response.status === 429 || response.status === 408) return null;
@@ -84,7 +84,7 @@ export async function checkResendKey(apiKey: string): Promise<ServiceCheck> {
   return ok ? ACCEPTED : refused(answer.body?.message, answer.status, apiKey);
 }
 
-const jsonPost = (headers: Record<string, string>, body: unknown): RequestInit => ({
+const jsonPost = (headers: Record<string, string>, body: unknown): ProviderRequestInit => ({
   method: "POST",
   headers: { "Content-Type": "application/json", ...headers },
   body: JSON.stringify(body),

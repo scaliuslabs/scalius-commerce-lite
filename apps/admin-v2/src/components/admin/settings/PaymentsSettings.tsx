@@ -16,6 +16,7 @@ import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
+import { standaloneLinkClassName } from "~/components/ui/link";
 import { SecretField } from "./SecretField";
 import { useCurrency } from "~/hooks/use-currency";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
@@ -42,7 +43,7 @@ import { appPaymentProvidersQuery } from "~/lib/api-query-options/payment-provid
 import { queryKeys } from "~/lib/query-keys";
 import { marketCurrenciesQueryOptions } from "~/lib/api-query-options/markets";
 import { formatList } from "@scalius/shared/locale-words";
-import { STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PAYLOAD_STYLE } from "@scalius/shared/stripe-webhook";
+import { STRIPE_API_VERSION, STRIPE_WEBHOOK_CREATE_URL, STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PAYLOAD_STYLE } from "@scalius/shared/stripe-webhook";
 import { formatNumber, getLocale, hasMessage, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { paymentsMessages } from "~/i18n/settings-payments";
@@ -298,7 +299,8 @@ function GatewayFields({
       {secret("stripe-webhook", "webhookSecret", t("webhookSecret"))}
       {platform.data?.apiUrl ? (
         <div className="space-y-1 text-body text-muted-foreground" data-testid="stripe-webhook-setup">
-          <p className="break-all">{t("webhookHelp", { url: `${platform.data.apiUrl}/api/v1/webhooks/stripe` })}</p>
+          <a href={STRIPE_WEBHOOK_CREATE_URL} target="_blank" rel="noopener noreferrer" className={standaloneLinkClassName}>{t("webhookCreate")}</a>
+          <p className="break-words">{t("webhookHelp", { url: `${platform.data.apiUrl}/api/v1/webhooks/stripe` })}</p>
           <p>{t("webhookSetup", { payload: STRIPE_WEBHOOK_PAYLOAD_STYLE, version: STRIPE_API_VERSION })}</p>
           <ul className="list-disc ps-5">
             {STRIPE_WEBHOOK_EVENTS.map((event) => <li key={event}><code>{event}</code></li>)}

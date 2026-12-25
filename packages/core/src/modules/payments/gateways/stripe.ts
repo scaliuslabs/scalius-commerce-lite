@@ -7,7 +7,7 @@ import { getStripeCredentialEnvironment } from "@scalius/shared/payment-gateway-
 import type { ProviderAmountCodecs } from "@scalius/shared/plugins/providers";
 import { decodeProviderAmount } from "@scalius/shared/plugins/providers/amount";
 import { ProviderError } from "@scalius/shared/plugins/providers/kinds";
-import { STRIPE_API_VERSION as PINNED_STRIPE_API_VERSION } from "@scalius/shared/stripe-webhook";
+import { STRIPE_API_VERSION } from "@scalius/shared/stripe-webhook";
 import {
   getStripeCheckoutReadiness,
   getStripeSettings,
@@ -71,14 +71,6 @@ function stripeAmountLimits(currency: string): GatewayAmountLimits | null {
 function isoMinor(wireMinor: number, currency: string): number {
   return decodeProviderAmount(wireMinor, currency, STRIPE_AMOUNT_CODECS) ?? Number.NaN;
 }
-
-/**
- * The Stripe API version every request carries (`@scalius/shared/stripe-webhook`,
- * where the dashboard's webhook setup help reads it too). The package's types
- * describe its own latest version (`2026-09-30.endive` in stripe 23); this is
- * the version the payment flows were built and tested on.
- */
-const STRIPE_API_VERSION = PINNED_STRIPE_API_VERSION as Stripe.LatestApiVersion;
 
 function stripeClient(secretKey: string): Stripe {
   // The client holds credentials and transport state: keep it per request.
@@ -234,8 +226,9 @@ function toEvent(event: Stripe.Event): PaymentEvent | null {
 }
 
 /**
- * Stripe's dispute states as the platform's. An inquiry (`warning_*`) is
- * answered like a dispute; one that closed without becoming a chargeback,
+ * Stripe's dispute states as the platform's. An inquiry (`warning_*`) and an
+ * appeal (`appeal_*`, where the merchant turned appeals on) are answered like
+ * a dispute; an inquiry that closed without becoming a chargeback,
  * or a dispute Stripe prevented, leaves the merchant the money: `won`. Money
  * moves only by the withdrawal and reinstatement Stripe reports.
  */
@@ -244,6 +237,8 @@ const STRIPE_DISPUTE_STATUS: Readonly<Record<string, PaymentDisputeStatus>> = {
   warning_needs_response: "needs_response",
   under_review: "under_review",
   warning_under_review: "under_review",
+  appeal_needs_response: "needs_response",
+  appeal_under_review: "under_review",
   won: "won",
   warning_closed: "won",
   prevented: "won",
