@@ -58,7 +58,7 @@ const shown = products.slice(0, viewMore ? 7 : 8);
           <figcaption class="absolute inset-x-0 bottom-0">
             <div class="h-10 bg-linear-to-t from-black/70 to-transparent md:h-14" aria-hidden="true" />
             <div class="bg-black/70 px-4 pb-4 md:px-6 md:pb-6">
-              <SectionWords settings={section.settings} class="text-white"><h2 id={headingId} class="section-heading text-white [overflow-wrap:anywhere]">{title}</h2></SectionWords>
+              <SectionWords settings={section.settings} onPhoto><h2 id={headingId} class="section-heading text-white [overflow-wrap:anywhere]">{title}</h2></SectionWords>
             </div>
           </figcaption>
         </figure>

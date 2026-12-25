@@ -31,21 +31,23 @@ const subtitle = text || Astro.props.subtitle;
 // The store's own link, unless he wrote one, or none (null).
 const href = cta === undefined ? Astro.props.href : cta?.href;
 const linkLabel = cta?.label ?? Astro.props.linkLabel;
+const external = href?.startsWith("https://");
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).section;
 const Heading = level === 3 ? "h3" : "h2";
 const hasActions = Astro.slots.has("actions");
 ---
 
-<div class:list={["sf-section-header", className]}>
-  <div class="sf-section-header-text">
+{/* His sentence has the row to itself on a phone, the link under it. */}
+<div class:list={["sf-section-header", className]} style={text ? "flex-wrap:wrap" : undefined}>
+  <div class="sf-section-header-text" style={text ? "flex:1 1 17rem" : undefined}>
     <SectionWords settings={{ eyebrow }}><Heading id={id} class="section-heading sf-section-title">{title}</Heading></SectionWords>
     {subtitle && <p class="sf-section-subtitle">{subtitle}</p>}
   </div>
   {(href || hasActions) && (
     <div class="sf-section-header-actions">
       {href && (
-        <a href={href} class="sf-section-link" aria-label={namedActionLabel(linkLabel || copy.viewAll, title)}>
+        <a href={href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined} class="sf-section-link" aria-label={namedActionLabel(linkLabel || copy.viewAll, title)}>
           {linkLabel || copy.viewAll}
           <svg aria-hidden="true" data-dir-icon viewBox="0 0 24 24" width="16" height="16"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </a>
