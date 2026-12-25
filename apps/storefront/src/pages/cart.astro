@@ -1136,7 +1136,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       <div class="space-y-3 lg:ms-auto lg:max-w-md">
         {/* Place order, placed here, is paid in cash: said beside the button, for the way the order is handed over. */}
         {codPlaceable && (
-          <p id="cashPaymentNote" class="text-center text-sm font-medium text-foreground" hidden={!codOnly}>{`${copy.cashOnDeliveryText} · ${copy.payOnDeliveryText}`}</p>
+          <p id="cashPaymentNote" class="text-center text-sm font-medium text-foreground" hidden={!codOnly}>{copy.cashOnDeliveryText}</p>
         )}
         <button
           type="submit"
@@ -2067,9 +2067,8 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       });
       if (cashNote) {
         const mode = readCheckoutDeliveryMode();
-        const words = cashOnDeliveryDescription(mode, checkoutCopy);
         cashNote.hidden = !placesCash;
-        cashNote.textContent = mode === "delivery" ? `${checkoutCopy.cashOnDeliveryText} · ${words}` : words;
+        cashNote.textContent = mode === "delivery" ? checkoutCopy.cashOnDeliveryText : cashOnDeliveryDescription(mode, checkoutCopy);
       }
       const step = `${placesCash} ${giftCardChosen}`;
       if (step === shownPaymentStep) return;
