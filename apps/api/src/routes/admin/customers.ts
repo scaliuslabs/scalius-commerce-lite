@@ -426,7 +426,7 @@ const permanentDeleteRoute = createRoute({
 app.openapi(permanentDeleteRoute, async (c) => {
     const db = c.get("db");
     const { id } = c.req.valid("param");
-    await permanentlyDeleteCustomer(db, id);
+    await permanentlyDeleteCustomer(db, id, staffId(c));
     return noContent(c);
 });
 
