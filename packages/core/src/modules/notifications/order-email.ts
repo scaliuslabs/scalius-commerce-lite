@@ -4,8 +4,8 @@ import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-met
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orders, orderItems } from "@scalius/database/schema";
 import { foldBuyerOrderLines } from "../order-kernel";
-import { listOrderGiftCardTenders } from "../gift-cards/extras";
-import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions/order-discount-lines";
+import { listOrderGiftCardTenders } from "../gift-cards";
+import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { orderDeliveryMode, orderSummaryRows, type OrderDeliveryMode } from "@scalius/shared/order-summary-rows";
