@@ -30,10 +30,12 @@ import {
   PLUGIN_PRODUCT_SOURCE,
   pluginSettingsSchemaSchema,
   resolvePluginSettingValues,
+  storefrontSettingsSchemaSchema,
   withoutLaterSettingTypes,
   type PluginSettingItem,
   type PluginSettingsSchema,
 } from "./settings-schema";
+import { appWordsSchema } from "./reader-text-schema";
 import { PAGE_RECORD_KEYS, pageRecordKeySchema } from "./record-keys";
 import { isStorefrontSkinTarget } from "../storefront-theme/skins";
 import { safeParseLeavingOutUnknownKeys } from "../unknown-keys";
@@ -46,8 +48,8 @@ export * from "./storefront-protocol";
 
 /** Skin, template and page preset ids: snake_case (the theme stores them as `<plugin id>/<id>`). */
 const key = pluginKeySchema();
-const title = z.string().trim().min(1).max(80);
-const description = z.string().trim().min(1).max(500);
+const title = appWordsSchema(80);
+const description = appWordsSchema(500);
 
 /** The most skins one app declares. */
 export const STOREFRONT_SKINS_MAX = 30;
@@ -69,7 +71,7 @@ export const storefrontSkinDeclarationSchema = z.object({
   target: z.string().max(64).refine(isStorefrontSkinTarget, "Use header, footer, product_card, product_main, listing_main or section:<core section type>."),
   name: title,
   description: description.optional(),
-  settings: pluginSettingsSchemaSchema.default([]),
+  settings: storefrontSettingsSchemaSchema.default([]),
   /**
    * A header or footer skin that also draws on the buyer's own pages (the
    * account, the receipt, order tracking, warranty claims, the gift-card
@@ -104,7 +106,9 @@ const themeVersion = (what: string) => z.number({
  * homepage `sections`, as theme document version `themeVersion` has them.
  * The API upgrades it to the store's version when it lists the template; one
  * that still does not fit is left out of the library and reported on the
- * app's page.
+ * app's page. A word in it is written as elsewhere in the manifest, in one
+ * language or several (`{ en, bn }`); applying it writes the store's language
+ * into the theme and its other languages into the theme's translations.
  */
 /** The most a template's theme or a page preset's sections hold, as JSON characters. */
 export const STOREFRONT_APP_TEMPLATE_MAX_BYTES = 64 * 1024;
@@ -193,7 +197,7 @@ export const storefrontComponentDeclarationSchema = z.object({
   targets: z.array(z.enum(STOREFRONT_COMPONENT_TARGETS)).min(1).max(STOREFRONT_COMPONENT_TARGETS.length)
     .refine((targets) => new Set(targets).size === targets.length, "Each target appears once.")
     .refine((targets) => targets.filter((target) => PRODUCT_SLOTS.has(target)).length <= 1, "A component has at most one product slot."),
-  settings: pluginSettingsSchemaSchema.default([]),
+  settings: storefrontSettingsSchemaSchema.default([]),
   /**
    * Public object reads, for a component whose one target is a product
    * slot: its records for the product shown (`{ key: "product" }`)

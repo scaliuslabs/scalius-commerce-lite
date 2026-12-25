@@ -32,6 +32,7 @@ import {
   storefrontSectionBlockLists,
   storefrontSettingAt,
   storefrontThemeShowsDarkColors,
+  withStorefrontPartTranslations,
   type StorefrontPageTemplate,
   type StorefrontPlatformSection,
   type StorefrontSection,
@@ -1343,7 +1344,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         presets={presets}
         onCreate={(slug, title, start) => {
           const sections = start ? landingPresetSections(start.preset, workspace.apps, start.productId) : [];
-          setDraft((current) => ({ ...current, pages: { ...current.pages, landing: { ...current.pages.landing, [slug]: { title, description: "", sections } } } }));
+          const translations = start?.preset.translations;
+          setDraft((current) => ({
+            ...current,
+            ...(translations?.length ? { translations: withStorefrontPartTranslations(current.translations, translations) } : {}),
+            pages: { ...current.pages, landing: { ...current.pages.landing, [slug]: { title, description: "", sections } } },
+          }));
           // Saved at once, so the new page's preview shows it without waiting for the next pause.
           draft.saveSoon();
           setCreatingLanding(false);

@@ -368,7 +368,8 @@ function storefrontFile(contract, path, bytes) {
  * required field, a fixture value), images and products from the SDK's fixtures
  * (`store`: one of its fixture stores, `fixtureStore(name)`; default the sample).
  */
-export function smokeSettings(contract, schema, store = null) {
+export function smokeSettings(contract, declared, store = null) {
+  const schema = contract.storefrontSettingsIn(declared, store ? [store.context().store.language] : []);
   const stored = {};
   const item = (fields) => Object.fromEntries(fields.map((field) => [field.key, fixtureValue(field)]));
   function fixtureValue(field) {
