@@ -100,7 +100,8 @@ export const RUNTIME_MODULE_MAX_KIB = 32;
  * entries) over its measurement on 2026-12-13, after the scope and error
  * tables left the app path: the runtime reads the error codes' names alone
  * (`app-error-code-names.ts`), and the scope table holds no spread, so an app
- * that never reads it drops it. The 2026-11-27 measurement in brackets.
+ * that never reads it drops it. On 2026-12-25 money lost its rounding library (currency.js, about 7 KiB in
+ * every app). The 2026-11-27 measurement in brackets.
  */
 export const SDK_SIZE_BUDGETS_KIB = {
   // The published entry with every chunk it imports, unminified.
@@ -108,11 +109,13 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // The root re-exports the sealed scope and error tables whole: they grew with the stable API wave's
     // scopes and codes (+5.2), the dashboard UI builders (+1.9) and the code names the runtime reads (+4.4).
     // An app route open to devices, and full screens in the manifest's types and rules (+2).
-    ".": 99, // 97.5 (94.9)
-    "./runtime": 37, // 35.1 (52.3)
+    ".": 95.5, // 93.7 (94.9)
+    // A provider's refusal is a sentence that may hold amounts (`AppText`), so the wrapper writes them too: the
+    // currency table and the two number formats (+10.3).
+    "./runtime": 48.5, // 46.8 (52.3)
     // Image's phone density cap (@scalius/shared/responsive-sizes, +3.1 unminified, about 1 minified in a theme)
     // keeps a DPR 3 phone from fetching 3x photo bytes from every theme.
-    "./storefront": 48, // 46.0 (42.9)
+    "./storefront": 45.5, // 43.6 (42.9)
     "./storefront/jsx-runtime": 7, // 5.9
     "./storefront/jsx-dev-runtime": 7, // 5.9
     "./island": 12.5, // 11.1 (11.1)
@@ -129,19 +132,20 @@ export const SDK_SIZE_BUDGETS_KIB = {
   },
   // Apps bundled against the packed SDK: `plugin.js` (unminified) and `storefront.js` (minified).
   apps: {
-    "scaffold plugin.js": 29, // 27.0 (38.1)
-    "scaffold --storefront plugin.js": 29.5, // 27.3 (38.5)
-    "scaffold --storefront storefront.js": 10, // 8.4
-    "scaffold --theme plugin.js": 21.5, // 19.4 (32.5)
-    "scaffold --theme storefront.js": 16, // 14.1
-    "root helper storefront.js": 14.5, // 12.6 (16.6)
-    "example cart-recovery plugin.js": 22, // 19.7 (32.8)
-    "example chat plugin.js": 23, // 20.9 (33.9)
-    "example delivery-slots plugin.js": 32, // 30.1 (41.3)
-    "example marketplace plugin.js": 42, // 39.8 (52.9)
-    "example pixel plugin.js": 19, // 17.1 (30.1)
-    "example pos plugin.js": 22.5, // 20.7 (33.8)
-    "example reviews plugin.js": 31, // 29.0 (40.1)
+    "scaffold plugin.js": 22, // 20.0 (38.1)
+    "scaffold --storefront plugin.js": 22.5, // 20.3 (38.5)
+    "scaffold --storefront storefront.js": 7.5, // 5.4
+    "scaffold --theme plugin.js": 14.5, // 12.3 (32.5)
+    // `t` writes a sentence's numbers and amounts too, so a theme that says a word carries the currency table (+1.9).
+    "scaffold --theme storefront.js": 18.5, // 17.6
+    "root helper storefront.js": 11.5, // 9.5 (16.6)
+    "example cart-recovery plugin.js": 15, // 12.7 (32.8)
+    "example chat plugin.js": 16, // 13.7 (33.9)
+    "example delivery-slots plugin.js": 25, // 23.0 (41.3)
+    "example marketplace plugin.js": 43, // 41.3 (52.9)
+    "example pixel plugin.js": 12, // 9.9 (30.1)
+    "example pos plugin.js": 16.5, // 14.4 (33.8)
+    "example reviews plugin.js": 24, // 21.8 (40.1)
   },
 };
 

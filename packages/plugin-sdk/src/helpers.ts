@@ -2,7 +2,7 @@
 // easy to get wrong: one tested copy each, in no app's bundle that does not
 // import it.
 
-import { getDecimalPlaces } from "@scalius/shared/currency";
+import { currencyExponent } from "@scalius/shared/currency-policy";
 import { isAppErrorCodeName } from "@scalius/shared/plugins/app-error-code-names";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
 
@@ -31,7 +31,7 @@ export function platformErrorCode(error: unknown): AppErrorCode | null {
 export function decimalToMinor(decimal: string, currency: string): number | null {
   const match = /^(\d{1,16})(?:\.(\d{1,16}))?$/.exec(decimal.trim());
   if (!match) return null;
-  const places = getDecimalPlaces(currency);
+  const places = currencyExponent(currency);
   const decimals = (match[2] ?? "").padEnd(places, "0");
   if (/[^0]/.test(decimals.slice(places))) return null;
   const minor = Number(match[1]! + decimals.slice(0, places));

@@ -8,7 +8,7 @@
 // the charge: the provider is asked for at most what the order owes.
 
 import { z } from "zod";
-import { getDecimalPlaces } from "../../currency";
+import { currencyExponent } from "../../currency-policy";
 
 export const providerAmountCodecSchema = z.object({
   /** Decimal places of the provider's wire amount for this currency (default: the ISO exponent). */
@@ -58,7 +58,7 @@ export function decodeProviderAmount(
 ): number | null {
   if (!Number.isSafeInteger(wireMinor) || wireMinor < 0) return null;
   const code = currency.toUpperCase();
-  const isoExponent = getDecimalPlaces(code);
+  const isoExponent = currencyExponent(code);
   const wireExponent = codecs?.[code]?.wireExponent ?? isoExponent;
   if (wireExponent >= isoExponent) {
     const unit = 10 ** (wireExponent - isoExponent);
@@ -80,7 +80,7 @@ export function encodeProviderAmount(
 ): EncodedProviderAmount {
   if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) throw new RangeError("Amounts are non-negative integer minor units.");
   const code = currency.toUpperCase();
-  const isoExponent = getDecimalPlaces(code);
+  const isoExponent = currencyExponent(code);
   const codec = codecs?.[code] ?? {};
   const wireExponent = codec.wireExponent ?? isoExponent;
   const wholeWireUnit = wireExponent < isoExponent ? 10 ** (isoExponent - wireExponent) : 1;
