@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { addressCountry } from "@scalius/shared/place-fields";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -497,8 +498,8 @@ export function ShipmentCard({ order }: { order: Order }) {
   const saved = resolveSavedOrderMoneySummary(order);
   const money = (amount: number) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode));
   const refreshBlockedReason = order.activeRefundOperation?.active && order.activeRefundOperation.locksOrder !== false
-    ? t("locked.refund")
-    : order.shipmentRecovery?.activeLock ? t("locked.shipment") : undefined;
+    ? orderRunRefusalText("refund_in_progress", null)
+    : order.shipmentRecovery?.activeLock ? orderRunRefusalText("courier_check", null) : undefined;
   const partSent = isPartSent(order);
   const canDeliver = permissions.canChangeOrderStatus && listedActions(order).deliver.available;
   // A recorded failed delivery replaces "In transit" on the shipment still out, once:
