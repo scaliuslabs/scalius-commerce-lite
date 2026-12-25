@@ -447,7 +447,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 2 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `slug` | string |  | Omit to derive it from the name; a taken one gets a -2, -3… suffix. Storefront query keys (`brand`, `category`, `q`, `sort`…) are refused; 2 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `valueType` | "text" \| "number" \| "boolean" \| "enum" |  | default `"text"` |
 | `unit` | string \| null |  | Number attributes only; 1 to 16 characters |
@@ -569,7 +569,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The attribute's `revision` you read; a attribute changed since is refused with 409 and nothing changes; at least 1 |
-| `name` | string |  | 2 to 100 characters |
+| `name` | string |  | 1 to 100 characters |
 | `slug` | string |  | 2 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `unit` | string \| null |  | A number attribute's unit; null removes it. A new unit rewrites the text of every product value (`15.6 inch`); 1 to 16 characters |
 | `groupId` | string \| null |  | A live attribute group; null ungroups it; 1 to 180 characters |
@@ -847,7 +847,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 3 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `description` | string \| null |  | at most 100000 characters |
 | `content` | string \| null |  | at most 100000 characters |
 | `slug` | string |  | Omit to derive the web address from the name; a taken one gets a -2, -3… suffix; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
@@ -996,7 +996,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 3 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `description` | string \| null | yes | at most 100000 characters |
 | `content` | string \| null |  | at most 100000 characters |
 | `slug` | string | yes | 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
@@ -1029,7 +1029,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 3 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `slug` | string |  | The collection's handle: lower-case letters, digits and single dashes, unique in the store (trash included). Omit on create to derive it from the name; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `description` | string \| null |  | at most 100000 characters |
 | `content` | string \| null |  | at most 100000 characters |
@@ -1151,7 +1151,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string |  | 3 to 100 characters |
+| `name` | string |  | 1 to 100 characters |
 | `slug` | string |  | The collection's handle: lower-case letters, digits and single dashes, unique in the store (trash included). Omit on create to derive it from the name; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `description` | string \| null |  | at most 100000 characters |
 | `content` | string \| null |  | at most 100000 characters |
@@ -3750,7 +3750,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `title` | string | yes | 3 to 100 characters |
+| `title` | string | yes | 1 to 100 characters |
 | `slug` | string |  | Omit to derive the web address from the title; a taken or reserved one gets a -2, -3… suffix; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `content` | string | yes |  |
 | `excerpt` | string \| null |  | at most 500 characters; default `null` |
@@ -3834,7 +3834,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | at least 1 |
-| `title` | string |  | 3 to 100 characters |
+| `title` | string |  | 1 to 100 characters |
 | `slug` | string |  | 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `content` | string |  |  |
 | `excerpt` | string \| null |  | at most 500 characters |
@@ -4469,7 +4469,7 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | 3 to 100 characters |
+| `name` | string | yes | 1 to 100 characters |
 | `description` | string \| null |  | at least 10 characters |
 | `slug` | string |  | Omit to derive the web address from the name; a taken one gets a -2, -3… suffix; 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "active" \| "draft" |  | An active product needs a price above 0 on every SKU; default `"draft"` |
@@ -4623,7 +4623,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The product's `revision` you read; a product changed since is refused with 409 and nothing is saved; at least 0 |
-| `name` | string |  | 3 to 100 characters |
+| `name` | string |  | 1 to 100 characters |
 | `description` | string \| null |  | at least 10 characters |
 | `slug` | string |  | 3 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "active" \| "draft" |  | An active product needs a price above 0 |
@@ -6883,7 +6883,7 @@ The resources and shapes the operations name.
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `id` | string | yes |  |
-| `name` | string | yes | 2 to 100 characters, unique in the store (any case), trashed attributes included |
+| `name` | string | yes | 1 to 100 characters, unique in the store (any case), trashed attributes included |
 | `slug` | string | yes | The storefront filter's query key: lowercase letters, digits and hyphens, unique in the store |
 | `valueType` | "text" \| "number" \| "boolean" \| "enum" | yes | `text` (free text, optional preset values), `number` (a number, with `unit`), `boolean` (yes or no) or `enum` (one of its values, `attribute_values.list`). Fixed once created: changing it rewrites every product value, which stays the dashboard's |
 | `unit` | string \| null | yes | A number attribute's unit (`inch`, `GB`); null for every other type |
