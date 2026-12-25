@@ -686,7 +686,6 @@ function cartTaxQuoteInput(): Record<string, unknown> | null {
     attributes: readBuyerAttributes(),
     deliveryMode: mode,
     discountCodes: cartStore.get().discountCodes,
-    customerPhone: formCanonicalPhoneValue() || undefined,
   };
   // Nothing physical: taxed at the billing country, region and postal code (MARKETS-DESIGN, 0119).
   if (mode === "none") {
@@ -730,7 +729,6 @@ function renderDiscountFacts(facts: CheckoutDiscountFacts | null): void {
         removeDiscountCode(code);
       },
       addOfferProduct,
-      focusPhone: () => document.getElementById("customerPhone-input")?.focus(),
     },
   );
 }
@@ -948,7 +946,6 @@ function cartValidationDeliveryPayload() {
 
 /** What the cart check sends; with the applied codes, it answers the cart's discounts too. */
 function cartCheckBody(items: Record<string, VariantCartItem>, attributes: Record<string, string>, discountCodes: readonly string[] | null) {
-  const phone = discountCodes ? formCanonicalPhoneValue() : null;
   return {
     items: cartValidationPayload(items),
     ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
@@ -956,7 +953,7 @@ function cartCheckBody(items: Record<string, VariantCartItem>, attributes: Recor
     // The page's market prices the cart (MARKETS-DESIGN D5).
     ...cartPresencePayload(),
     // One-use codes are checked against the phone.
-    ...(discountCodes ? { discountCodes: [...discountCodes], ...(phone ? { customerPhone: phone } : {}) } : {}),
+    ...(discountCodes ? { discountCodes: [...discountCodes] } : {}),
   };
 }
 
@@ -2182,9 +2179,6 @@ async function handleApplyDiscount() {
     if (rejection) {
       // A kept code that adds nothing now says why under the code itself.
       showDiscountMessage("", "success");
-      if (rejection.requiresCustomerPhone) {
-        document.getElementById("customerPhone-input")?.focus();
-      }
     } else {
       showDiscountMessage(checkoutText(copy.discountAppliedText, { code }), "success");
     }
@@ -2451,18 +2445,9 @@ export async function initCartFunctionality() {
     { signal: runtimeSignal },
   );
 
-  let lastQuotedPhone = formCanonicalPhoneValue();
   document.getElementById("customerPhone-input")?.addEventListener(
     "blur",
-    () => {
-      attemptToTrackInitiateCheckout();
-      // One-use codes are checked against the phone: re-quote when it changes.
-      const phone = formCanonicalPhoneValue();
-      if (phone !== lastQuotedPhone && cartStore.get().discountCodes.length > 0) {
-        void updateTotals();
-      }
-      lastQuotedPhone = phone;
-    },
+    () => attemptToTrackInitiateCheckout(),
     { signal: runtimeSignal },
   );
 

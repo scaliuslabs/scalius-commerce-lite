@@ -1,5 +1,5 @@
 import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
-import { and, desc, eq, gt, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { startsWithText } from "../../utils/text-match";
 import type { Database } from "@scalius/database/client";
 import {
@@ -7,19 +7,19 @@ import {
     orders,
 } from "@scalius/database/schema";
 import { RateLimitError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
-import { CODE_RECENTLY_SENT_REASON, type CustomerAuthOtpChannel } from "@scalius/shared/customer-auth-policy";
+import { CODE_MAX_ATTEMPTS, CODE_RECENTLY_SENT_REASON, type CustomerAuthOtpChannel } from "@scalius/shared/customer-auth-policy";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import type { EmailRuntimeContext } from "../../integrations/email";
 import type { AppProviders } from "../../integrations/provider-port";
 import {
   buildOtpDelivery,
   chooseOrderCodeChannel,
+  codeRefused,
   createAuthOtpDeliveryKey,
   deriveCustomerAuthOtpDeliveryCode,
   enforceOtpSendRateLimits,
   gateOtpStoreChannelSend,
   maskOtpIdentifier,
-  OTP_LOCKED_MESSAGE,
   otpDeliveryOwner,
   type OtpDelivery,
 } from "../customers";
@@ -29,7 +29,6 @@ import { encryptCredential, otpHmacSha256Hex, type CredentialOwner } from "../..
 const ORDER_PAYMENT_RECOVERY_PURPOSE = "order_payment_recovery";
 const OTP_TTL_SECONDS = 5 * 60;
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
-const OTP_MAX_ATTEMPTS = 5;
 const GENERIC_RECOVERY_MESSAGE = "If this order still needs an online payment, we've sent a code to the phone number or email saved on it.";
 
 type RecoveryMethod = "email" | "phone";
@@ -187,9 +186,9 @@ export async function verifyOrderPaymentRecoveryOtp(
     if (!orderId || !/^\d{4,12}$/.test(code)) {
         throw new ValidationError("Enter the 6-digit code.");
     }
-    await previewOrderPaymentRecoveryLink(db, orderId);
+    // The code first: what the order still needs is said only to who holds it.
     const nowSeconds = currentUnixSeconds();
-    await consumeLatestOrderOtpChallenge(db, { orderId, keyPrefix: RECOVERY_KEY_PREFIX, code, encryptionKey: input.encryptionKey, nowSeconds });
+    await consumeLatestOrderOtpChallenge(db, { order: eq(orders.id, orderId), keyPrefix: RECOVERY_KEY_PREFIX, code, encryptionKey: input.encryptionKey, nowSeconds });
 
     const recovery = await createOrderPaymentRecoveryLink(db, orderId, {
         nowSeconds,
@@ -213,50 +212,49 @@ export async function verifyOrderPaymentRecoveryOtp(
 }
 
 /**
- * Checks a code against the order's latest challenge of one kind (payment
- * recovery or order lookup) and uses it up. Wrong codes count attempts.
+ * Checks a code against the latest challenge of one kind (payment recovery or
+ * order lookup) of the order `order` names, uses it up and returns the
+ * order's id. A wrong code counts; the last allowed one locks the challenge.
+ * No such order, no code sent, and a wrong, used, locked or expired code are
+ * one answer from the same two statements (`codeRefused`).
  */
 export async function consumeLatestOrderOtpChallenge(
     db: Database,
-    input: { orderId: string; keyPrefix: string; code: string; encryptionKey?: string; nowSeconds: number },
-): Promise<void> {
+    input: { order: SQL; keyPrefix: string; code: string; encryptionKey?: string; nowSeconds: number },
+): Promise<string> {
+    const { attempts, maxAttempts, status, consumedAt } = orderPaymentRecoveryChallenges;
     const challenge = await db
-        .select()
+        .select({ key: orderPaymentRecoveryChallenges.challengeKey, orderId: orderPaymentRecoveryChallenges.orderId })
         .from(orderPaymentRecoveryChallenges)
+        .innerJoin(orders, eq(orders.id, orderPaymentRecoveryChallenges.orderId))
         .where(and(
-            eq(orderPaymentRecoveryChallenges.orderId, input.orderId),
+            input.order,
+            isNull(orders.deletedAt),
             startsWithText(orderPaymentRecoveryChallenges.challengeKey, input.keyPrefix),
         ))
         .orderBy(desc(orderPaymentRecoveryChallenges.updatedAt))
+        .limit(1)
         .get();
-    if (!challenge) throw new ValidationError("There's no active code. Send a new code.", { attemptsLeft: 0 });
-
-    const codeHash = await hashRecoveryOtpCode(input.code, challenge.challengeKey, input.encryptionKey);
-    const consumed = await db.update(orderPaymentRecoveryChallenges)
+    // Without a challenge the same work runs against a key no challenge has.
+    const challengeKey = challenge?.key ?? `${input.keyPrefix}none`;
+    const codeHash = await hashRecoveryOtpCode(input.code, challengeKey, input.encryptionKey);
+    const right = sql`${orderPaymentRecoveryChallenges.codeHash} = ${codeHash}`;
+    const [checked] = await db.update(orderPaymentRecoveryChallenges)
         .set({
-            status: "consumed",
-            attempts: sql`${orderPaymentRecoveryChallenges.attempts} + 1`,
-            consumedAt: input.nowSeconds,
+            status: sql`case when ${right} then 'consumed' when ${attempts} + 1 >= ${maxAttempts} then 'locked' else ${status} end`,
+            attempts: sql`${attempts} + 1`,
+            consumedAt: sql`case when ${right} then ${input.nowSeconds} else ${consumedAt} end`,
             updatedAt: input.nowSeconds,
         })
         .where(and(
-            eq(orderPaymentRecoveryChallenges.challengeKey, challenge.challengeKey),
+            eq(orderPaymentRecoveryChallenges.challengeKey, challengeKey),
             eq(orderPaymentRecoveryChallenges.status, "pending"),
             gt(orderPaymentRecoveryChallenges.expiresAt, input.nowSeconds),
-            sql`${orderPaymentRecoveryChallenges.attempts} < ${orderPaymentRecoveryChallenges.maxAttempts}`,
-            eq(orderPaymentRecoveryChallenges.codeHash, codeHash),
+            sql`${attempts} < ${maxAttempts}`,
         ))
-        .returning({ challengeKey: orderPaymentRecoveryChallenges.challengeKey });
-    if (consumed[0]) return;
-    await recordWrongOrderOtpAttempt(db, {
-        challengeKey: challenge.challengeKey,
-        orderId: input.orderId,
-        method: challenge.method,
-        channel: challenge.channel,
-        identifierHash: challenge.identifierHash,
-        codeHash,
-        nowSeconds: input.nowSeconds,
-    });
+        .returning({ codeHash: orderPaymentRecoveryChallenges.codeHash });
+    if (!challenge || checked?.codeHash !== codeHash) throw codeRefused();
+    return challenge.orderId;
 }
 
 export async function cleanupExpiredOrderPaymentRecoveryChallenges(
@@ -346,7 +344,7 @@ export async function persistOrderOtpChallenge(
             codeHash,
             status: "pending",
             attempts: 0,
-            maxAttempts: OTP_MAX_ATTEMPTS,
+            maxAttempts: CODE_MAX_ATTEMPTS,
             resendAvailableAt,
             expiresAt,
             consumedAt: null,
@@ -366,7 +364,7 @@ export async function persistOrderOtpChallenge(
                 codeHash,
                 status: "pending",
                 attempts: 0,
-                maxAttempts: OTP_MAX_ATTEMPTS,
+                maxAttempts: CODE_MAX_ATTEMPTS,
                 resendAvailableAt,
                 expiresAt,
                 consumedAt: null,
@@ -395,71 +393,6 @@ export async function persistOrderOtpChallenge(
     }
 
     return { challengeKey, identifierMasked, expiresAt, resendAvailableAt };
-}
-
-export async function recordWrongOrderOtpAttempt(
-    db: Database,
-    input: {
-        challengeKey: string;
-        orderId: string;
-        method: RecoveryMethod;
-        channel: CustomerAuthOtpChannel;
-        identifierHash: string;
-        codeHash: string;
-        nowSeconds: number;
-    },
-): Promise<never> {
-    const wrongRows = await db.update(orderPaymentRecoveryChallenges)
-        .set({
-            attempts: sql`${orderPaymentRecoveryChallenges.attempts} + 1`,
-            status: sql`case when ${orderPaymentRecoveryChallenges.attempts} + 1 >= ${orderPaymentRecoveryChallenges.maxAttempts} then 'locked' else ${orderPaymentRecoveryChallenges.status} end`,
-            updatedAt: input.nowSeconds,
-        })
-        .where(and(
-            eq(orderPaymentRecoveryChallenges.challengeKey, input.challengeKey),
-            eq(orderPaymentRecoveryChallenges.orderId, input.orderId),
-            eq(orderPaymentRecoveryChallenges.method, input.method),
-            eq(orderPaymentRecoveryChallenges.channel, input.channel),
-            eq(orderPaymentRecoveryChallenges.identifierHash, input.identifierHash),
-            eq(orderPaymentRecoveryChallenges.status, "pending"),
-            gt(orderPaymentRecoveryChallenges.expiresAt, input.nowSeconds),
-            sql`${orderPaymentRecoveryChallenges.attempts} < ${orderPaymentRecoveryChallenges.maxAttempts}`,
-            ne(orderPaymentRecoveryChallenges.codeHash, input.codeHash),
-        ))
-        .returning({
-            attempts: orderPaymentRecoveryChallenges.attempts,
-            maxAttempts: orderPaymentRecoveryChallenges.maxAttempts,
-            status: orderPaymentRecoveryChallenges.status,
-        });
-
-    const wrong = wrongRows[0];
-    if (wrong) {
-        const attemptsLeft = Math.max(0, wrong.maxAttempts - wrong.attempts);
-        if (wrong.status === "locked" || attemptsLeft === 0) {
-            throw new ValidationError(OTP_LOCKED_MESSAGE, { attemptsLeft: 0 });
-        }
-        throw new ValidationError("That code isn't right. Check it and try again.", { attemptsLeft });
-    }
-
-    const existing = await db.select()
-        .from(orderPaymentRecoveryChallenges)
-        .where(eq(orderPaymentRecoveryChallenges.challengeKey, input.challengeKey))
-        .get();
-
-    if (!existing) {
-        throw new ValidationError("There's no active code. Send a new code.", { attemptsLeft: 0 });
-    }
-    if (existing.status === "consumed") {
-        throw new ValidationError("That code was already used. Send a new code.", { attemptsLeft: 0 });
-    }
-    if (existing.status === "locked" || existing.attempts >= existing.maxAttempts) {
-        throw new ValidationError(OTP_LOCKED_MESSAGE, { attemptsLeft: 0 });
-    }
-    if (existing.expiresAt <= input.nowSeconds) {
-        throw new ValidationError("That code has expired. Send a new code.", { attemptsLeft: 0 });
-    }
-
-    throw new ValidationError("That code couldn't be checked. Send a new code.", { attemptsLeft: 0 });
 }
 
 const RECOVERY_KEY_PREFIX = "order_payrec:";

@@ -1,27 +1,34 @@
 // Public "Track your order". The order number alone shows nothing (audit R2
 // F5): with the last 4 digits of the phone saved on the order, or its email,
 // it opens a status view (first name, items, totals, tracking; the API route
-// rate-limits it per IP and per order). Anything more is proven by a one-time
+// rate-limits it per IP and per order). After a day's wrong contacts for one
+// order (`ORDER_LOOKUP_MISS_LIMIT`, every address together) the contact check
+// is closed for it and only a code opens it. Anything more is proven by a one-time
 // code sent through a channel the merchant chose in Customer accounts to a
 // contact SAVED on the order (never to what the visitor types). A correct
 // code issues a private receipt proof, so the buyer lands on the normal
 // receipt from any device.
-import { and, eq, isNull, or, type SQL } from "drizzle-orm";
+import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { orders } from "@scalius/database/schema";
-import { NotFoundError, ValidationError } from "@scalius/core/errors";
+import { NotFoundError, RateLimitError, ValidationError } from "@scalius/core/errors";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { parseOrderNumberSearch } from "@scalius/shared/order-utils";
-import type { CustomerAuthOtpChannel } from "@scalius/shared/customer-auth-policy";
+import { ORDER_LOOKUP_CODE_ONLY_REASON, type CustomerAuthOtpChannel } from "@scalius/shared/customer-auth-policy";
 import type { EmailRuntimeContext } from "../../integrations/email";
 import type { AppProviders } from "../../integrations/provider-port";
 import {
+  BASE_RESEND_COOLDOWN_SECONDS,
   buildOtpDelivery,
   chooseOrderCodeChannel,
+  countOrderLookupMiss,
   createAuthOtpDeliveryKey,
   deriveCustomerAuthOtpDeliveryCode,
-  enforceOtpSendRateLimits,
+  enforceOtpContactRateLimit,
+  enforceOtpSenderRateLimits,
   gateOtpStoreChannelSend,
+  orderLookupMissesFullQuery,
+  orderLookupMissKey,
   type OtpDelivery,
 } from "../customers";
 import {
@@ -35,7 +42,8 @@ import { otpHmacSha256Hex } from "../../utils/credential-encryption";
 
 const ORDER_LOOKUP_PURPOSE = "order_lookup";
 const ORDER_LOOKUP_KEY_PREFIX = "order_lookup:";
-const WRONG_CODE_MESSAGE = "That code isn't right. Check it and try again.";
+/** For a right and a wrong contact alike once the order takes codes only. */
+const CODE_IF_RIGHT_MESSAGE = "If the order number and contact are right, we sent a code to the contact on the order.";
 /** One answer for every miss, so a number that doesn't exist looks like any other. */
 export const ORDER_LOOKUP_NOT_FOUND_MESSAGE = "We couldn't find an order with that number and contact. Check them and try again.";
 
@@ -80,13 +88,19 @@ export interface SendOrderLookupOtpInput {
 
 export interface SendOrderLookupOtpResult {
     message: string;
-    /** Masked contact the code went to ("01•••••678" or "b•••@example.com"). */
-    destination: string;
-    channel: CustomerAuthOtpChannel;
+    /** Masked contact the code went to ("01•••••678" or "b•••@example.com"); null when the answer does not say whether one went out. */
+    destination: string | null;
+    channel: CustomerAuthOtpChannel | null;
     resendAfterSeconds: number;
-    otpDelivery: OtpDelivery;
+    otpDelivery: OtpDelivery | null;
     challengeKey?: string;
     deliveryKey?: string;
+    /**
+     * The order takes codes only: the answer is the same for a right and a
+     * wrong contact, and the caller runs this after it is sent, so its time
+     * is the same too. The code to send, or null when nothing goes out.
+     */
+    afterAnswer?: () => Promise<OtpDelivery | null>;
 }
 
 export interface VerifyOrderLookupOtpResult {
@@ -131,20 +145,56 @@ export function orderLookupContactMatches(
     });
 }
 
+type LookupOrder = NonNullable<Awaited<ReturnType<typeof findOrderByReference>>>;
+
 /**
- * The order a reference names, when the contact is one saved on it. Null for
- * a miss of either, so a wrong contact looks like a wrong number.
+ * The order a reference names when the contact is one saved on it (null for a
+ * miss of either), and, when its day of wrong contacts is full, the seconds
+ * left of it. One round trip, the same for every reference.
  */
-export async function findOrderByReferenceAndContact(db: Database, reference: string, contact: string) {
-    const order = await findOrderByReference(db, reference);
-    return order && orderLookupContactMatches(order, contact) ? order : null;
+async function readLookup(db: Database, input: { reference: string; contact: string; hashKey?: string; nowSeconds: number }): Promise<{ order: LookupOrder | null; codeOnlyFor: number | null }> {
+    const missKey = await orderLookupMissKey(orderReferenceKey(input.reference), input.hashKey);
+    const [found, full] = await db.batch([
+        orderByReferenceQuery(db, orderReferenceCondition(input.reference) ?? sql`1 = 0`),
+        orderLookupMissesFullQuery(db, missKey, input.nowSeconds),
+    ]);
+    const order = found[0] ?? null;
+    return {
+        order: order && orderLookupContactMatches(order, input.contact) ? order : null,
+        codeOnlyFor: full[0] ? Math.max(1, full[0].endsAt - input.nowSeconds) : null,
+    };
 }
 
-/** The order a reference names, with the contacts codes may go to. Null when none. */
-export async function findOrderByReference(db: Database, reference: string) {
-    const condition = orderReferenceCondition(reference);
-    if (!condition) return null;
-    return await db
+function codeOnly(waitSeconds: number): RateLimitError {
+    return new RateLimitError("Too many wrong tries for this order. Open it with a code sent to the contact on it.", waitSeconds, ORDER_LOOKUP_CODE_ONLY_REASON);
+}
+
+/** Counts a miss and names it: a wrong contact looks like a wrong number. */
+async function lookupMissed(db: Database, input: { reference: string; hashKey?: string; nowSeconds: number }): Promise<never> {
+    const waitSeconds = await countOrderLookupMiss(db, { referenceKey: orderReferenceKey(input.reference), hashKey: input.hashKey, nowSeconds: input.nowSeconds });
+    throw waitSeconds === null ? new NotFoundError(ORDER_LOOKUP_NOT_FOUND_MESSAGE) : codeOnly(waitSeconds);
+}
+
+/**
+ * The order a visitor names by its number and a contact saved on it. A miss
+ * counts against the order's day, whatever the address; a full day refuses a
+ * right contact too, before saying anything, and only a code opens the order.
+ *
+ * @throws {NotFoundError} for a miss of either
+ * @throws {RateLimitError} with reason `order_lookup_code_only` once the day is full
+ */
+export async function findOrderByReferenceAndContact(
+    db: Database,
+    input: { reference: string; contact: string; encryptionKey?: string },
+): Promise<LookupOrder> {
+    const lookup = { reference: input.reference, contact: input.contact, hashKey: input.encryptionKey, nowSeconds: Math.floor(Date.now() / 1000) };
+    const { order, codeOnlyFor } = await readLookup(db, lookup);
+    if (codeOnlyFor !== null) throw codeOnly(codeOnlyFor);
+    return order ?? await lookupMissed(db, lookup);
+}
+
+function orderByReferenceQuery(db: Database, condition: SQL) {
+    return db
         .select({
             id: orders.id,
             customerPhone: orders.customerPhone,
@@ -153,7 +203,14 @@ export async function findOrderByReference(db: Database, reference: string) {
         })
         .from(orders)
         .where(and(condition, isNull(orders.deletedAt)))
-        .get() ?? null;
+        .limit(1);
+}
+
+/** The order a reference names, with the contacts codes may go to. Null when none. */
+export async function findOrderByReference(db: Database, reference: string) {
+    const condition = orderReferenceCondition(reference);
+    if (!condition) return null;
+    return await orderByReferenceQuery(db, condition).get() ?? null;
 }
 
 async function buildLookupChallengeKey(orderId: string, channel: CustomerAuthOtpChannel, target: string, encryptionKey?: string) {
@@ -163,22 +220,48 @@ async function buildLookupChallengeKey(orderId: string, channel: CustomerAuthOtp
     )}`;
 }
 
+/**
+ * Sends a code to a contact saved on the order, for a visitor who typed one
+ * (the last 4 digits of its phone, or its email). A miss counts against the
+ * order's day like any other. Once the day is full this stays open for the
+ * buyer, but no longer says whether the contact was right: one answer for
+ * every order and contact, and the code goes out after it (`afterAnswer`).
+ */
 export async function sendOrderLookupOtp(
     db: Database,
     input: SendOrderLookupOtpInput,
 ): Promise<SendOrderLookupOtpResult> {
-    const lookup = parseLookupReference(input.reference);
+    const { referenceKey } = parseLookupReference(input.reference);
     const deliveryEncryptionKey = requireRecoveryDeliveryEncryptionKey(input.credentialEncryptionKey);
-    const allowance = await enforceOtpSendRateLimits(db, {
+    await enforceOtpSenderRateLimits(db, {
         ip: input.ip,
-        identifiers: [`lookup-order:${lookup.referenceKey}`],
+        identifiers: [`lookup-order:${referenceKey}`],
         hashKey: input.encryptionKey,
     });
+    const lookup = { reference: input.reference, contact: input.contact, hashKey: input.encryptionKey, nowSeconds: Math.floor(Date.now() / 1000) };
+    const { order, codeOnlyFor } = await readLookup(db, lookup);
+    if (codeOnlyFor !== null) {
+        return {
+            message: CODE_IF_RIGHT_MESSAGE,
+            destination: null,
+            channel: null,
+            resendAfterSeconds: BASE_RESEND_COOLDOWN_SECONDS,
+            otpDelivery: null,
+            afterAnswer: async () => order ? (await sendCodeToOrder(db, order, input, deliveryEncryptionKey)).otpDelivery : null,
+        };
+    }
+    return sendCodeToOrder(db, order ?? await lookupMissed(db, lookup), input, deliveryEncryptionKey);
+}
 
-    // The visitor proved a contact saved on the order; the code still goes to
-    // the saved contact, never to anything the visitor typed.
-    const order = await findOrderByReferenceAndContact(db, input.reference, input.contact);
-    if (!order) throw new NotFoundError(ORDER_LOOKUP_NOT_FOUND_MESSAGE);
+/** The code goes to the saved contact, never to anything the visitor typed. */
+async function sendCodeToOrder(
+    db: Database,
+    order: LookupOrder,
+    input: SendOrderLookupOtpInput,
+    deliveryEncryptionKey: string,
+): Promise<SendOrderLookupOtpResult> {
+    // Counted once the visitor proved a contact on the order: a stranger's requests never use it up.
+    const allowance = await enforceOtpContactRateLimit(db, { identifiers: [`lookup-order:${order.id}`], hashKey: input.encryptionKey });
     const { channel, method, target, destination } = await chooseOrderCodeChannel(db, order, input);
 
     const nowSeconds = Math.floor(Date.now() / 1000);
@@ -225,16 +308,13 @@ export async function verifyOrderLookupOtp(
     db: Database,
     input: { reference: string; code: string; encryptionKey?: string },
 ): Promise<VerifyOrderLookupOtpResult> {
-    parseLookupReference(input.reference);
+    const { condition } = parseLookupReference(input.reference);
     const code = input.code?.trim() ?? "";
     if (!/^\d{4,12}$/.test(code)) throw new ValidationError("Enter the 6-digit code.");
 
-    const order = await findOrderByReference(db, input.reference);
-    if (!order) throw new ValidationError(WRONG_CODE_MESSAGE);
-
     const nowSeconds = Math.floor(Date.now() / 1000);
-    await consumeLatestOrderOtpChallenge(db, {
-        orderId: order.id,
+    const orderId = await consumeLatestOrderOtpChallenge(db, {
+        order: condition,
         keyPrefix: ORDER_LOOKUP_KEY_PREFIX,
         code,
         encryptionKey: input.encryptionKey,
@@ -243,10 +323,10 @@ export async function verifyOrderLookupOtp(
 
     const receiptToken = createOrderReceiptToken();
     const receipt = await recordOrderReceipt(db, {
-        orderId: order.id,
+        orderId,
         token: receiptToken,
         source: ORDER_LOOKUP_PURPOSE,
         nowSeconds,
     });
-    return { orderId: order.id, receiptToken, expiresAt: receipt.expiresAt };
+    return { orderId, receiptToken, expiresAt: receipt.expiresAt };
 }

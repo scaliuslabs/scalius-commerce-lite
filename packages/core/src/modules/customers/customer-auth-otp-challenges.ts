@@ -1,8 +1,10 @@
 import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { customerAuthOtpChallenges } from "@scalius/database/schema";
-import type { Database } from "@scalius/database/client";
+import { batchGuardedInteger, type Database } from "@scalius/database/client";
+import type { BatchItem } from "drizzle-orm/batch";
 import { and, eq, gt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { RateLimitError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
+import { CODE_REFUSED_REASON } from "@scalius/shared/customer-auth-policy";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { maskOtpIdentifier } from "./otp-delivery-receipts";
 import { OTP_RESEND_COOLDOWN_REASON } from "./customer-auth-rate-limit";
@@ -26,7 +28,14 @@ function extendedChallengeExpiry(now: number, seconds: number): SQL<number> {
     return sql`case when ${absolute} < ${requested} then ${absolute} else ${requested} end`;
 }
 
-export const OTP_LOCKED_MESSAGE = "Too many wrong codes. Send a new code to try again.";
+/**
+ * The one answer to every code that does not work (wrong, replaced, expired,
+ * used, locked, never sent), for a sign-in and for an order alike: which of
+ * them it was tells a stranger who signs in here and which orders exist.
+ */
+export function codeRefused(): ValidationError {
+    return new ValidationError("That code isn't right or can't be used anymore. Check the latest code we sent, or send a new one.", { reason: CODE_REFUSED_REASON });
+}
 
 export interface PersistCustomerAuthOtpChallengeInput {
     otpKey: string;
@@ -59,27 +68,21 @@ export interface PersistedCustomerAuthOtpChallenge {
     resendAfterSeconds: number;
 }
 
-export interface ClaimCustomerAuthOtpChallengeInput {
+export interface CheckCustomerAuthOtpCodeInput {
     otpKey: string;
     method: CustomerAuthOtpMethod;
     channel: CustomerAuthOtpChannel;
     identifier: string;
     code: string;
     encryptionKey?: string;
-    /**
-     * False checks the code without using it up (a new buyer still has to add
-     * their details); the code then stays valid for the details step.
-     */
-    consume?: boolean;
-    /** With `consume: false`: false checks the code and leaves its expiry as issued. */
+    /** False leaves the code's expiry as issued; otherwise a right code stays usable for the account details step. */
     extend?: boolean;
 }
 
-export interface ClaimedCustomerAuthOtpChallenge {
+/** A code that was right: `spendCheckedOtpCode` uses it up with the writes it allows. */
+export interface CheckedCustomerAuthOtpCode {
     otpKey: string;
-    method: CustomerAuthOtpMethod;
-    channel: CustomerAuthOtpChannel;
-    identifier: string;
+    codeHash: string;
 }
 
 export interface CleanupExpiredCustomerAuthOtpChallengesResult {
@@ -116,7 +119,6 @@ export async function persistCustomerAuthOtpChallenge(
         deliveryTargetEncrypted,
         deliveryNameEncrypted: null,
         codeHash,
-        previousCodeHash: null,
         status: "pending" as const,
         attempts: 0,
         maxAttempts: input.maxAttempts,
@@ -140,7 +142,6 @@ export async function persistCustomerAuthOtpChallenge(
                 deliveryTargetEncrypted: values.deliveryTargetEncrypted,
                 deliveryNameEncrypted: null,
                 codeHash: values.codeHash,
-                previousCodeHash: sql`${customerAuthOtpChallenges.codeHash}`,
                 status: "pending",
                 attempts: 0,
                 maxAttempts: values.maxAttempts,
@@ -179,105 +180,71 @@ export async function persistCustomerAuthOtpChallenge(
     return { ...row, resendAfterSeconds: Math.max(0, row.resendAvailableAt - now) };
 }
 
-export async function claimCustomerAuthOtpChallenge(
+/** A challenge whose code can still be entered at `now`. */
+function usableChallenge(otpKey: string, now: number): SQL {
+    return and(
+        eq(customerAuthOtpChallenges.otpKey, otpKey),
+        eq(customerAuthOtpChallenges.status, "pending"),
+        gt(customerAuthOtpChallenges.expiresAt, now),
+        gt(sql`${customerAuthOtpChallenges.createdAt} + ${MAX_CHALLENGE_LIFETIME_SECONDS}`, now),
+        sql`${customerAuthOtpChallenges.attempts} < ${customerAuthOtpChallenges.maxAttempts}`,
+    )!;
+}
+
+/**
+ * Checks a code without using it up. Always one statement: a right code keeps
+ * its attempts, a wrong one counts (the last allowed one locks the challenge),
+ * a dead or missing challenge matches no row; everything but a right code is
+ * `codeRefused`.
+ */
+export async function checkCustomerAuthOtpCode(
     db: Database,
-    input: ClaimCustomerAuthOtpChallengeInput,
-): Promise<ClaimedCustomerAuthOtpChallenge> {
+    input: CheckCustomerAuthOtpCodeInput,
+): Promise<CheckedCustomerAuthOtpCode> {
     const now = Math.floor(Date.now() / 1000);
     const codeHash = await hashOtpCode(input.code, input.otpKey, input.encryptionKey);
     const identifierHash = await hashCustomerAuthOtpIdentifier(input.identifier, input.encryptionKey);
-
-    const consume = input.consume !== false;
-    const consumedRows = await db.update(customerAuthOtpChallenges)
-        .set(consume
-            ? {
-                status: "consumed",
-                attempts: sql`${customerAuthOtpChallenges.attempts} + 1`,
-                consumedAt: now,
-                updatedAt: now,
-            }
-            // A check that keeps the code for the account details step extends it; a plain check never does.
-            : input.extend === false ? { updatedAt: now } : { expiresAt: extendedChallengeExpiry(now, ACCOUNT_DETAILS_WINDOW_SECONDS), updatedAt: now })
-        .where(and(
-            eq(customerAuthOtpChallenges.otpKey, input.otpKey),
-            eq(customerAuthOtpChallenges.method, input.method),
-            eq(customerAuthOtpChallenges.channel, input.channel),
-            eq(customerAuthOtpChallenges.identifierHash, identifierHash),
-            eq(customerAuthOtpChallenges.status, "pending"),
-            gt(customerAuthOtpChallenges.expiresAt, now),
-            gt(sql`${customerAuthOtpChallenges.createdAt} + ${MAX_CHALLENGE_LIFETIME_SECONDS}`, now),
-            sql`${customerAuthOtpChallenges.attempts} < ${customerAuthOtpChallenges.maxAttempts}`,
-            eq(customerAuthOtpChallenges.codeHash, codeHash),
-        ))
-        .returning({
-            otpKey: customerAuthOtpChallenges.otpKey,
-            method: customerAuthOtpChallenges.method,
-            channel: customerAuthOtpChallenges.channel,
-        });
-
-    const consumed = consumedRows[0];
-    if (consumed) return { ...consumed, identifier: input.identifier };
-
-    const wrongRows = await db.update(customerAuthOtpChallenges)
+    const { attempts, maxAttempts, status, expiresAt } = customerAuthOtpChallenges;
+    const right = sql`${customerAuthOtpChallenges.codeHash} = ${codeHash}`;
+    const [checked] = await db.update(customerAuthOtpChallenges)
         .set({
-            attempts: sql`${customerAuthOtpChallenges.attempts} + 1`,
-            status: sql`case when ${customerAuthOtpChallenges.attempts} + 1 >= ${customerAuthOtpChallenges.maxAttempts} then 'locked' else ${customerAuthOtpChallenges.status} end`,
+            attempts: sql`case when ${right} then ${attempts} else ${attempts} + 1 end`,
+            status: sql`case when ${right} or ${attempts} + 1 < ${maxAttempts} then ${status} else 'locked' end`,
+            // A right code waits for the account details step; a plain check never extends it.
+            ...(input.extend === false ? {} : {
+                expiresAt: sql`case when ${right} then ${extendedChallengeExpiry(now, ACCOUNT_DETAILS_WINDOW_SECONDS)} else ${expiresAt} end`,
+            }),
             updatedAt: now,
         })
         .where(and(
-            eq(customerAuthOtpChallenges.otpKey, input.otpKey),
+            usableChallenge(input.otpKey, now),
             eq(customerAuthOtpChallenges.method, input.method),
             eq(customerAuthOtpChallenges.channel, input.channel),
             eq(customerAuthOtpChallenges.identifierHash, identifierHash),
-            eq(customerAuthOtpChallenges.status, "pending"),
-            gt(customerAuthOtpChallenges.expiresAt, now),
-            gt(sql`${customerAuthOtpChallenges.createdAt} + ${MAX_CHALLENGE_LIFETIME_SECONDS}`, now),
-            sql`${customerAuthOtpChallenges.attempts} < ${customerAuthOtpChallenges.maxAttempts}`,
-            ne(customerAuthOtpChallenges.codeHash, codeHash),
         ))
-        .returning({
-            attempts: customerAuthOtpChallenges.attempts,
-            maxAttempts: customerAuthOtpChallenges.maxAttempts,
-            status: customerAuthOtpChallenges.status,
-            previousCodeHash: customerAuthOtpChallenges.previousCodeHash,
-        });
+        .returning({ codeHash: customerAuthOtpChallenges.codeHash });
+    if (checked?.codeHash !== codeHash) throw codeRefused();
+    return { otpKey: input.otpKey, codeHash };
+}
 
-    const wrong = wrongRows[0];
-    if (wrong) {
-        const attemptsLeft = Math.max(0, wrong.maxAttempts - wrong.attempts);
-        if (wrong.status === "locked" || attemptsLeft === 0) {
-            throw new ValidationError(OTP_LOCKED_MESSAGE, { attemptsLeft: 0 });
-        }
-        if (wrong.previousCodeHash === codeHash) {
-            throw new ValidationError("That code was replaced by a newer one. Enter the latest code we sent.", { attemptsLeft });
-        }
-        throw new ValidationError("That code isn't right. Check it and try again.", { attemptsLeft });
-    }
+/** The batch's marker when a checked code was used, replaced or ended since. */
+export const CHECKED_CODE_GONE = "CHECKED_CODE_GONE";
 
-    const existing = await db.select()
-        .from(customerAuthOtpChallenges)
-        .where(eq(customerAuthOtpChallenges.otpKey, input.otpKey))
-        .get();
-
-    if (
-        !existing ||
-        existing.method !== input.method ||
-        existing.channel !== input.channel ||
-        existing.identifierHash !== identifierHash
-    ) {
-        throw new ValidationError("There's no active code for this contact. Send a new code.", { attemptsLeft: 0 });
-    }
-    if (existing.status === "consumed") {
-        throw new ValidationError("That code was already used. Send a new code.", { attemptsLeft: 0 });
-    }
-    if (existing.status === "locked" || existing.attempts >= existing.maxAttempts) {
-        throw new ValidationError(OTP_LOCKED_MESSAGE, { attemptsLeft: 0 });
-    }
-    if (Math.min(existing.expiresAt, existing.createdAt + MAX_CHALLENGE_LIFETIME_SECONDS) <= now) {
-        throw new ValidationError("That code has expired. Send a new code.", { attemptsLeft: 0 });
-    }
-
-    throw new ValidationError("That code couldn't be checked. Send a new code.", { attemptsLeft: 0 });
+/**
+ * Uses up a checked code inside the batch it allows: the whole batch fails
+ * (`CHECKED_CODE_GONE`) unless the code still stands, so a code allows its
+ * writes once, and a batch that fails for another reason leaves it usable.
+ */
+export function spendCheckedOtpCode(db: Database, checked: CheckedCustomerAuthOtpCode): BatchItem<"sqlite"> {
+    const now = Math.floor(Date.now() / 1000);
+    const { attempts, otpKey, codeHash } = customerAuthOtpChallenges;
+    const stands = and(usableChallenge(checked.otpKey, now), eq(codeHash, checked.codeHash))!;
+    return db.update(customerAuthOtpChallenges).set({
+        status: "consumed",
+        attempts: batchGuardedInteger(stands, sql`${attempts} + 1`, CHECKED_CODE_GONE),
+        consumedAt: now,
+        updatedAt: now,
+    }).where(eq(otpKey, checked.otpKey)) as BatchItem<"sqlite">;
 }
 
 /** Keeps the latest pending code usable, at most 30 minutes from its issuance. */
