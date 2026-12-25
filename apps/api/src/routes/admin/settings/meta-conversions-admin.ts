@@ -167,7 +167,7 @@ const saveSettingsRoute = createRoute({
     operationId: "dashboard.meta_conversions.update",
     permission: PERMISSIONS.ANALYTICS_EDIT,
     agent: { revision: "required", risk: "security", batch: "forbidden", limits: { response: 16_384 } },
-    when: "Use when connecting or changing Meta Pixel + Conversions API: pixel id, access token, test event code.",
+    when: "Use when connecting the Facebook (Meta) pixel and conversions API: pixel id, access token, test code.",
     tags: ["Admin - Meta Conversions"],
     summary: "Save Meta Conversions API settings",
     request: { body: jsonBody(metaConversionsSettingsSchema) },

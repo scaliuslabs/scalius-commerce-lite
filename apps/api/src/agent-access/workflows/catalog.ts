@@ -1,7 +1,6 @@
 import type { AgentOperationManifestEntry } from "../../openapi/agent-operation-manifest";
 import { inlineComponentSchemaRefs, type ComponentSchemas } from "@scalius/shared/openapi-schema-refs";
 import { CURATED_AGENT_WORKFLOW_CARDS } from "./cards";
-import { AGENT_WORKFLOW_CONTROLS } from "./controls";
 import { DASHBOARD_AGENT_WORKFLOW_ROUTES } from "./routes-dashboard";
 import { AGENT_STOREFRONT_INTENT_ROUTES } from "./routes-storefront";
 import {
@@ -9,7 +8,6 @@ import {
   AGENT_WORKFLOW_CATALOG_VERSION,
   type AgentWorkflowCard,
   type AgentWorkflowCatalog,
-  type AgentWorkflowControl,
   type AgentWorkflowCoverageEntry,
   type AgentWorkflowIntentRoute,
   type AgentWorkflowMutationSemantics,
@@ -76,7 +74,6 @@ const MUTATION_METHODS: Readonly<
 export type BuildAgentWorkflowCatalogOptions = {
   cards?: readonly AgentWorkflowCard[];
   routes?: readonly AgentWorkflowIntentRoute[];
-  controls?: readonly AgentWorkflowControl[];
   requireCuratedCards?: boolean;
   /**
    * The component schemas the manifest's `$ref`s point to. Workflow checks
@@ -1179,23 +1176,6 @@ export function validateAgentWorkflowRoutes(
     if (route.requiresConfirmation !== hasMutation) {
       throw new Error(`Workflow route ${route.id} confirmation does not match its operation risks.`);
     }
-    if (route.fixedCalendarDays !== undefined) {
-      if (route.kind !== "read") {
-        throw new Error(`Workflow route ${route.id} fixedCalendarDays requires a read route.`);
-      }
-      if (route.workflowId === undefined) {
-        throw new Error(`Workflow route ${route.id} fixedCalendarDays requires a card-backed read route.`);
-      }
-      if (
-        !Number.isSafeInteger(route.fixedCalendarDays) ||
-        route.fixedCalendarDays < 1 ||
-        route.fixedCalendarDays > 366
-      ) {
-        throw new Error(
-          `Workflow route ${route.id} fixedCalendarDays requires an integer from 1 to 366.`,
-        );
-      }
-    }
 
     if (route.workflowId) {
       const card = cardsById.get(route.workflowId);
@@ -1213,138 +1193,9 @@ export function validateAgentWorkflowRoutes(
           );
         }
       }
-      if (route.fixedCalendarDays !== undefined) {
-        const calendarSteps = card.phases.flatMap((phase) => phase.steps).filter((step) => {
-          if (!isRecord(step.input.template)) return false;
-          const query = step.input.template.query;
-          return isRecord(query) && Object.hasOwn(query, "days");
-        });
-        if (calendarSteps.length !== 1) {
-          throw new Error(
-            `Workflow route ${route.id} fixedCalendarDays requires exactly one fixed card query.days input.`,
-          );
-        }
-        const calendarStep = calendarSteps[0]!;
-        const query = (calendarStep.input.template as { query: Record<string, unknown> }).query;
-        if (query.days !== route.fixedCalendarDays) {
-          throw new Error(
-            `Workflow route ${route.id} fixedCalendarDays does not match its card query.days input.`,
-          );
-        }
-        if (!calendarStep.output?.selectors.some((selector) =>
-          selector.exactItems === route.fixedCalendarDays
-        )) {
-          throw new Error(
-            `Workflow route ${route.id} fixedCalendarDays requires a matching exactItems projection.`,
-          );
-        }
-      }
     }
     if (new TextEncoder().encode(JSON.stringify(route)).byteLength > 2 * 1024) {
       throw new Error(`Workflow route ${route.id} exceeds the 2 KiB compact-route limit.`);
-    }
-  }
-}
-
-export function validateAgentWorkflowControls(
-  controls: readonly AgentWorkflowControl[],
-  manifest: readonly AgentOperationManifestEntry[],
-): void {
-  const operations = operationMap(manifest);
-  const controlIds = new Set<string>();
-
-  for (const control of controls) {
-    if (!WORKFLOW_ID_PATTERN.test(control.id)) {
-      throw new Error(`Workflow control ${control.id} has an invalid stable ID.`);
-    }
-    if (controlIds.has(control.id)) throw new Error(`Duplicate workflow control ID ${control.id}.`);
-    controlIds.add(control.id);
-    assertExactKeys(
-      control,
-      new Set([
-        "id",
-        "surface",
-        "title",
-        "summary",
-        "examples",
-        "tags",
-        "disposition",
-        "reasonCode",
-        "trigger",
-        "safeOperationIds",
-        "forbiddenOperationIds",
-        "requiresFacts",
-        "requiresConfirmation",
-        "requiresVerification",
-        "rules",
-      ]),
-      `Workflow control ${control.id}`,
-    );
-    if (control.surface !== "any" && !WORKFLOW_SURFACES.has(control.surface)) {
-      throw new Error(`Workflow control ${control.id} has invalid surface ${control.surface}.`);
-    }
-    assertCompactText(control.title, `Workflow control ${control.id} title`, 120);
-    assertCompactText(control.summary, `Workflow control ${control.id} summary`, 500);
-    assertCompactTextList(control.examples, `Workflow control ${control.id} examples`, {
-      max: 5,
-      itemMax: 500,
-    });
-    assertCompactTextList(control.tags, `Workflow control ${control.id} tags`, {
-      max: 12,
-      itemMax: 60,
-    });
-    assertCompactTextList(control.rules, `Workflow control ${control.id} rules`, {
-      max: 8,
-      itemMax: 300,
-    });
-    if (!/^[a-z][a-z0-9_]{2,79}$/.test(control.reasonCode)) {
-      throw new Error(`Workflow control ${control.id} has invalid reasonCode.`);
-    }
-    assertExactKeys(
-      control.trigger,
-      new Set(["allOf", "ignoreWhenNegated"]),
-      `Workflow control ${control.id} trigger`,
-    );
-    if (control.trigger.allOf.length < 1 || control.trigger.allOf.length > 8) {
-      throw new Error(`Workflow control ${control.id} has invalid trigger groups.`);
-    }
-    for (const [groupIndex, group] of control.trigger.allOf.entries()) {
-      assertCompactTextList(group, `Workflow control ${control.id} trigger[${groupIndex}]`, {
-        max: 8,
-        itemMax: 80,
-      });
-    }
-    for (const [label, operationIds] of [
-      ["safe", control.safeOperationIds],
-      ["forbidden", control.forbiddenOperationIds],
-    ] as const) {
-      if (operationIds.length > 20 || new Set(operationIds).size !== operationIds.length) {
-        throw new Error(`Workflow control ${control.id} has invalid ${label} operations.`);
-      }
-      for (const operationId of operationIds) {
-        const operation = requireRunnableOperation(
-          operations,
-          operationId,
-          `Workflow control ${control.id}`,
-        );
-        if (
-          label === "safe" &&
-          control.surface !== "any" &&
-          !operationAllowedForRoute(control.surface, operation)
-        ) {
-          throw new Error(
-            `Workflow control ${control.id} has wrong-surface safe operation ${operationId}.`,
-          );
-        }
-      }
-    }
-    if (control.safeOperationIds.some((operationId) =>
-      control.forbiddenOperationIds.includes(operationId)
-    )) {
-      throw new Error(`Workflow control ${control.id} has overlapping safe and forbidden operations.`);
-    }
-    if (new TextEncoder().encode(JSON.stringify(control)).byteLength > 2 * 1024) {
-      throw new Error(`Workflow control ${control.id} exceeds the 2 KiB compact-control limit.`);
     }
   }
 }
@@ -1427,16 +1278,6 @@ function availableCuratedRoutes(
   );
 }
 
-function availableWorkflowControls(
-  manifest: readonly AgentOperationManifestEntry[],
-): AgentWorkflowControl[] {
-  const available = new Set(manifest.map((operation) => operation.operationId));
-  return AGENT_WORKFLOW_CONTROLS.filter((control) =>
-    [...control.safeOperationIds, ...control.forbiddenOperationIds]
-      .every((operationId) => available.has(operationId))
-  );
-}
-
 /** Manifest entries with their schemas' component references resolved inline. */
 function withInlineSchemas(
   manifest: readonly AgentOperationManifestEntry[],
@@ -1468,14 +1309,7 @@ export function buildAgentWorkflowCatalog(
       ? CURATED_AGENT_WORKFLOW_ROUTES
       : availableCuratedRoutes(manifest, cards))
   )].sort((left, right) => left.id.localeCompare(right.id));
-  const controls = [...(
-    options.controls ??
-    (options.requireCuratedCards
-      ? AGENT_WORKFLOW_CONTROLS
-      : availableWorkflowControls(manifest))
-  )].sort((left, right) => left.id.localeCompare(right.id));
   validateAgentWorkflowRoutes(routes, cards, manifest);
-  validateAgentWorkflowControls(controls, manifest);
   const coverage = buildCoverage(cards, routes, manifest);
   validateAgentWorkflowCoverage(coverage, cards, routes, manifest);
 
@@ -1483,7 +1317,6 @@ export function buildAgentWorkflowCatalog(
     version: AGENT_WORKFLOW_CATALOG_VERSION,
     cards,
     routes,
-    controls,
     coverage: {
       policy: "curated-first-operation-fallback",
       fallback: {

@@ -18,7 +18,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { resolvePnpmExecutable } from "./dev-local-utils.mjs";
@@ -66,9 +66,9 @@ function git(args, input) {
   return result.stdout;
 }
 
-/** Tracked files whose merge attribute names the generated-file driver. */
+/** Files whose merge attribute names the generated-file driver, one a generator has just added included. */
 export function generatedFiles() {
-  const files = git(["ls-files", "-z"]).split("\0").filter(Boolean);
+  const files = git(["ls-files", "-z", "-co", "--exclude-standard"]).split("\0").filter(Boolean);
   const out = git(["check-attr", "-z", "--stdin", "merge"], files.join("\0")).split("\0");
   const covered = [];
   for (let index = 0; index + 2 < out.length; index += 3) {
@@ -112,13 +112,17 @@ export function restoreUnchangedTimes(snapshot) {
   }
 }
 
-function changedGenerated() {
-  return new Set(
-    git(["status", "--porcelain", "-z", "--", ...generatedFiles()])
-      .split("\0")
-      .filter(Boolean)
-      .map((line) => line.slice(3)),
-  );
+/**
+ * The files whose bytes are not what the snapshot holds: rewritten, added or
+ * deleted. Compared with the files as they were, never with the last commit:
+ * a stale file that was already edited or uncommitted is stale all the same.
+ */
+export function changedSince(snapshot, paths) {
+  return [...new Set([...snapshot.keys(), ...paths])].filter((path) => {
+    const before = snapshot.get(path)?.bytes;
+    const now = existsSync(path) ? readFileSync(path) : undefined;
+    return before && now ? !before.equals(now) : before !== now;
+  });
 }
 
 /** TanStack Router's own generator, with the dashboard's Vite plugin options. */
@@ -173,14 +177,14 @@ async function main() {
   const args = process.argv.slice(2);
   if (args.includes("--install")) return install();
   if (args.includes("--list")) return console.log(generatedFiles().join("\n"));
-  const before = changedGenerated();
-  const snapshot = snapshotFiles(generatedFiles().map((file) => join(root, file)));
+  const generated = () => generatedFiles().map((file) => join(root, file));
+  const snapshot = snapshotFiles(generated());
   try {
     for (const generator of GENERATORS) await runGenerator(generator);
   } finally {
     restoreUnchangedTimes(snapshot);
   }
-  const changed = [...changedGenerated()].filter((file) => !before.has(file));
+  const changed = changedSince(snapshot, generated()).map((path) => relative(root, path));
   if (changed.length === 0) {
     console.log("\nGenerated files are current.");
     return;
