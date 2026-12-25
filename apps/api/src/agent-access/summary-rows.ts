@@ -4,7 +4,8 @@
 // manifest is loaded); reading, cleaning and rendering stored rows needs none,
 // so the approvals runtime never loads the agent manifest.
 
-import { APPROVAL_RECORD_KINDS, approvalAction, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
+import { APPROVAL_RECORD_KINDS, approvalAction, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey, BUYER_NAMED_RECORD_KINDS, type ApprovalRecordKind } from "@scalius/shared/agent-approval";
+import { UNTRUSTED_LABEL } from "@scalius/shared/buyer-text";
 import { APPROVAL_VOCABULARY_EN } from "../text-data/approval-vocabulary";
 
 export const SUMMARY_ROW_KINDS = ["change", "address", "price", "money", "target", "setting", "words", "note"] as const;
@@ -139,10 +140,12 @@ type RecordNames = ReadonlyMap<string, string | null>;
 /**
  * The rows as one plain text, for the agent and the CLI, in the approval
  * page's own English words (its action phrases and field labels, never the
- * input's field names), with the records it names by name once they are read.
+ * input's field names), with the records it names by name once they are read. A
+ * name a buyer wrote carries the label every other buyer text an agent reads has.
  */
-export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<{ records: ReadonlyArray<{ id: string; name: string | null }> }> = []): string {
-  const names: RecordNames = new Map(targets.flatMap((target) => target.records.map((record) => [record.id, record.name] as const)));
+export function summaryText(rows: readonly SummaryRow[], targets: ReadonlyArray<{ kind: ApprovalRecordKind; records: ReadonlyArray<{ id: string; name: string | null }> }> = []): string {
+  const names: RecordNames = new Map(targets.flatMap(({ kind, records }) => records.map(({ id, name }) =>
+    [id, name && BUYER_NAMED_RECORD_KINDS.has(kind) ? JSON.stringify({ [UNTRUSTED_LABEL]: name }) : name] as const)));
   const named = (id: string) => names.get(id) ? `${names.get(id)} (${id})` : id;
   return rows.map((row) => {
     switch (row.kind) {

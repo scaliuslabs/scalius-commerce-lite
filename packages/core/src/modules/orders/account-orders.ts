@@ -36,7 +36,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql, type SQL } 
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems, returnedNotChargedMinor, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, parcelItemsSql, readParcelItems, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -96,11 +96,10 @@ export function buildCustomerOrderItemDetailProjection() {
         productId: orderItems.productId,
         variantId: orderItems.variantId,
         quantity: orderItems.quantity,
-        productName: orderItems.productName,
+        ...buyerLineNames(),
         productSlug: products.slug,
         productImageObjectKey: publishedMediaObjectKey(),
         productImageStatus: media.status,
-        variantLabel: orderItems.variantLabel,
         unitPriceMinor: orderItems.unitPriceMinor,
         lineSubtotalMinor: orderItems.lineSubtotalMinor,
         discountAmountMinor: orderItems.discountAmountMinor,
@@ -659,11 +658,10 @@ export async function getCustomerOrders(
                     variantId: orderItems.variantId,
                     quantity: orderItems.quantity,
                     unitPriceMinor: orderItems.unitPriceMinor,
-                    productName: orderItems.productName,
+                    ...buyerLineNames(),
                     productSlug: products.slug,
                     productImageObjectKey: publishedMediaObjectKey(),
                     productImageStatus: media.status,
-                    variantLabel: orderItems.variantLabel,
                     properties: orderItems.properties,
                 })
                 .from(orderItems)
@@ -838,6 +836,7 @@ export async function getCustomerOwnedOrderForDetail(
             paymentHeld: paymentHeldSql(orderId),
             // Whether the order may take a deposit plan (payment recovery), in this statement.
             lineTypes: orderLineTypesSql(),
+            returnedMinor: returnedNotChargedMinorSql(),
             ...buyerOrderViewSelection(),
         })
         .from(orders)
@@ -1277,7 +1276,7 @@ export async function getCustomerOrderDetailForOrder(
             statusLabel: customerOrderStatusLabel(buyerOrderView(buyerOrderFacts(order), "account").status),
             ...orderMoneyAmounts(order),
             balanceDue: amount(getCustomerVisibleBalanceDueMinor(order)),
-            returnedNotCharged: amount(await returnedNotChargedMinor(db, order.id, order)),
+            returnedNotCharged: amount(order.returnedMinor),
             currencyCode: order.currencyCode,
             currencyDecimalPlaces: order.currencyDecimalPlaces,
             subtotalAmountMinor: order.subtotalAmountMinor,

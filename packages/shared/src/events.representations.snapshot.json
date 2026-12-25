@@ -445,6 +445,23 @@
         "type": "string",
         "maxLength": 4000
        },
+       "buyer": {
+        "type": "object",
+        "properties": {
+         "title": {
+          "type": "string"
+         },
+         "variantLabel": {
+          "nullable": true,
+          "type": "string",
+          "maxLength": 4000
+         }
+        },
+        "required": [
+         "title",
+         "variantLabel"
+        ]
+       },
        "sku": {
         "nullable": true,
         "type": "string",
@@ -2458,7 +2475,8 @@
        },
        "title": {
         "type": "string",
-        "maxLength": 4000
+        "maxLength": 4000,
+        "x-scalius-buyer-text": true
        },
        "options": {
         "type": "array",
@@ -2467,11 +2485,13 @@
          "properties": {
           "name": {
            "type": "string",
-           "maxLength": 100
+           "maxLength": 100,
+           "x-scalius-buyer-text": true
           },
           "value": {
            "type": "string",
-           "maxLength": 200
+           "maxLength": 200,
+           "x-scalius-buyer-text": true
           }
          },
          "required": [
@@ -3331,6 +3351,7 @@
          },
          "name": {
           "nullable": true,
+          "x-scalius-buyer-text": true,
           "type": "string",
           "maxLength": 4000
          },

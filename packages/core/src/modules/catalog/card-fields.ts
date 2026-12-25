@@ -22,6 +22,30 @@ export function cardFieldsOfTheme(value: string | null | undefined): string[] {
     return parseStoredStorefrontThemeDocument(value)?.blocks.card.fields ?? [];
 }
 
+/** What a card says beyond its name, photo and price, where a list reads it only for a card that shows it. */
+export interface CardReads {
+    /** Its key specs, pack size, delivery line and swatches (card-facts.ts). */
+    facts: boolean;
+    /** The merchant's own fields the card names (`namespace.key`). */
+    fields: readonly string[];
+}
+export const NO_CARD_READS: CardReads = { facts: false, fields: [] };
+
+/** The published theme's: its card shows a facts line, or an app's skin draws the card and may show any. */
+export function cardReadsOfTheme(value: string | null | undefined): CardReads {
+    const theme = parseStoredStorefrontThemeDocument(value);
+    if (!theme) return NO_CARD_READS;
+    const { settings, fields } = theme.blocks.card;
+    return { facts: settings.facts !== "none" || theme.apps?.skins?.product_card !== undefined, fields: fields ?? [] };
+}
+
+/** The same in a statement of its own, for a list whose reads carry no theme. */
+export async function publishedCardReads(db: Database): Promise<CardReads> {
+    deps.theme();
+    const row = await db.select({ theme: themeSettings.colors }).from(themeSettings).where(eq(themeSettings.id, "default")).get();
+    return cardReadsOfTheme(row?.theme);
+}
+
 export function selectProductCardFields(db: Database, productIds: readonly string[] | SQLWrapper, fields: readonly string[]) {
     deps.customFieldDefinitions("product");
     const ids = Array.isArray(productIds)

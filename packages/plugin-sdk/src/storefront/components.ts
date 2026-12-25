@@ -494,13 +494,6 @@ export function Gallery(): Html {
 export interface ProductModuleProps {
   /** One of the product page's modules (`STOREFRONT_PRODUCT_MODULE_EMBEDS`, the theme's module ids): `spec_table`, `description`, `content_blocks`, … */
   name: StorefrontProductModuleEmbed;
-  /**
-   * `description` only: false draws the details tabs without the
-   * description, for a skin that draws `descriptionHtml` itself where it
-   * likes; the other tabs (additional information, key features) stay the
-   * store's.
-   */
-  description?: boolean;
 }
 
 /**
@@ -508,15 +501,15 @@ export interface ProductModuleProps {
  * skins): the specification table, the details tabs, the content blocks and
  * the rest of `STOREFRONT_PRODUCT_MODULE_EMBEDS`, drawn as the store draws
  * them below the fold (its words, sanitizing and scripts); the store's
- * module below then stays out. Each name renders once; a module the theme's
- * template leaves out, or the product has nothing for, renders nothing.
- * `description` carries the details tabs: do not draw `descriptionHtml` as
- * well, unless you pass `description={false}`, which leaves it out of them.
+ * module below then stays out. The merchant's list decides whether a module
+ * draws, the skin decides where: one the merchant's list leaves out, or the
+ * product has nothing for, renders nothing; each name renders once.
+ * `description` carries the details tabs: do not draw `descriptionHtml` as well.
  *
  *   <aside class="acme-pdp-facts"><ProductModule name="spec_table" /></aside>
  */
 export function ProductModule(props: ProductModuleProps): Html {
-  return embed("product_module", { name: props.name, description: props.name === "description" && props.description === false ? "false" : undefined });
+  return embed("product_module", { name: props.name });
 }
 
 /** The listing's filters, a GET form that works without JavaScript (listing_main skins). */

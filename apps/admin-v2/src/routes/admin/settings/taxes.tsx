@@ -17,7 +17,6 @@ import { taxesMessages } from "~/i18n/settings-taxes";
 import {
   firstTaxOverridesQuery,
   taxConfigurationQueryOptions,
-  taxRegionQueryOptions,
   taxSettingsQueryOptions,
 } from "~/lib/api-query-options/taxes";
 import {
@@ -48,7 +47,7 @@ export const Route = createFileRoute("/admin/settings/taxes")({
     Promise.allSettled([
       queryClient.ensureQueryData(taxConfigurationQueryOptions()),
       ...(region
-        ? [queryClient.ensureQueryData(taxRegionQueryOptions(region))]
+        ? []
         : [queryClient.ensureQueryData(taxSettingsQueryOptions()), queryClient.ensureQueryData(firstTaxOverridesQuery)]),
     ]),
   head: () => settingsHead("taxes"),

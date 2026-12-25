@@ -23,12 +23,12 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { asc } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
-import { shippingProfileRates, taxClasses, taxRates } from "@scalius/database/schema";
+import { shippingProfileRates } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { createAnalyticsContext, getAnalyticsOverview, type SalesMeasures } from "@scalius/core/modules/analytics";
 import { listDeliveryZones, type DeliveryRateView, type DeliveryZoneView } from "@scalius/core/modules/delivery";
 import { listMarkets, readStoreCurrency, type MarketRecord } from "@scalius/core/modules/markets";
-import { getTaxSettingsDocument, listTaxRegions, toTaxRateRecord, type TaxRegionRecord } from "@scalius/core/modules/tax";
+import { getTaxRegion, getTaxRegionsByIds, listTaxRegions, type TaxRegionDetail, type TaxRegionRecord } from "@scalius/core/modules/tax";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import {
   ANALYTICS_GRANULARITIES,
@@ -434,18 +434,8 @@ type TaxRegionData = z.infer<typeof TaxRegionResource>;
 
 const REGION_RANK = { country: 0, admin_area: 1, postal_prefix: 2, place: 3 } as const;
 
-/** The regions as apps read them: their rates, the classes the rates apply to and the store's tax switches. */
-export async function taxRegionResources(db: Database, regions: readonly TaxRegionRecord[]): Promise<TaxRegionData[]> {
-  if (regions.length === 0) return [];
-  const [settings, rates] = await Promise.all([
-    getTaxSettingsDocument(db),
-    db.select().from(taxRates).where(inJsonArray(taxRates.taxRegionId, regions.map((region) => region.id)))
-      .orderBy(asc(taxRates.priority), asc(taxRates.id)),
-  ]);
-  const classIds = [...new Set(rates.map((rate) => rate.taxClassId))];
-  const classes = new Map((classIds.length === 0 ? [] : await db.select({ id: taxClasses.id, name: taxClasses.name, isExempt: taxClasses.isExempt })
-    .from(taxClasses).where(inJsonArray(taxClasses.id, classIds))).map((row) => [row.id, row]));
-  return regions.map((region) => ({
+export function taxRegionResource(region: TaxRegionDetail): TaxRegionData {
+  return {
     id: region.id,
     countryCode: region.countryCode,
     kind: region.kind,
@@ -454,16 +444,12 @@ export async function taxRegionResources(db: Database, regions: readonly TaxRegi
     place: region.placeId && region.placeType ? { id: region.placeId, type: region.placeType, name: region.placeName } : null,
     providerId: region.providerId,
     revision: region.version,
-    taxEnabled: settings.enabled,
-    taxShipping: settings.taxShipping,
-    rates: rates.filter((rate) => rate.taxRegionId === region.id).map(toTaxRateRecord).map((rate) => ({
+    taxEnabled: region.taxEnabled,
+    taxShipping: region.taxShipping,
+    rates: region.rates.map((rate) => ({
       id: rate.id,
       name: rate.name,
-      taxClass: {
-        id: rate.taxClassId,
-        name: classes.get(rate.taxClassId)?.name ?? rate.taxClassId,
-        isExempt: classes.get(rate.taxClassId)?.isExempt ?? false,
-      },
+      taxClass: rate.taxClass,
       rateBps: rate.rateBps,
       priority: rate.priority,
       isCompound: rate.isCompound,
@@ -473,7 +459,7 @@ export async function taxRegionResources(db: Database, regions: readonly TaxRegi
     })),
     createdAt: iso(region.createdAt),
     updatedAt: iso(region.updatedAt),
-  }));
+  };
 }
 
 const regionSortKey = (region: TaxRegionRecord) => `${region.countryCode}:${REGION_RANK[region.kind]}`;
@@ -481,7 +467,7 @@ const regionSortKey = (region: TaxRegionRecord) => `${region.countryCode}:${REGI
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.list",
   permission: PERMISSIONS.TAXES_VIEW,
-  when: "Use when an app needs where the store collects tax and each region's rates, tax classes and compound or combinable rules.",
+  when: "Use when asked where the store collects tax, or for its tax rates: each country and region with its rates and the class each applies to.",
   method: "get",
   path: "/tax-regions",
   tags: ["App API - Tax"],
@@ -507,14 +493,17 @@ app.openapi(createRoute({
     limit: query.limit,
     id: (region) => region.id,
     sort: { kind: "text", value: regionSortKey },
-  }, (items) => taxRegionResources(db, items));
+  }, async (items) => {
+    const regions = new Map((await getTaxRegionsByIds(db, items.map((region) => region.id))).map((region) => [region.id, taxRegionResource(region)]));
+    return items.flatMap((region) => regions.get(region.id) ?? []);
+  });
   return ok(c, { taxRegions: page.items, nextCursor: page.nextCursor });
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.tax_regions.get",
   permission: PERMISSIONS.TAXES_VIEW,
-  when: "Use when an app reads one tax region with its rates and the tax class each applies to.",
+  when: "Use when reading one tax region with its rates and the tax class each applies to.",
   method: "get",
   path: "/tax-regions/{id}",
   tags: ["App API - Tax"],
@@ -522,12 +511,7 @@ app.openapi(createRoute({
   request: { params: idParam },
   responses: { 200: jsonResponse("The tax region", successEnvelope(z.object({ taxRegion: TaxRegionResource }))) },
 }), async (c) => {
-  const { id } = c.req.valid("param");
-  const db = c.get("db");
-  const record = (await listTaxRegions(db)).find((candidate) => candidate.id === id);
-  if (!record) throw new NotFoundError("Tax region not found");
-  const [taxRegion] = await taxRegionResources(db, [record]);
-  return ok(c, { taxRegion: taxRegion! });
+  return ok(c, { taxRegion: taxRegionResource(await getTaxRegion(c.get("db"), c.req.valid("param").id)) });
 });
 
 // ─── Analytics summary ──────────────────────────────────────────────────────

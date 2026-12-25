@@ -413,6 +413,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
         productName: string | null;
         productImage: string | null;
         variantLabel: string | null;
+        /** The line as its buyer read it ("Blaue Decke (Blau / L)"), when not by these names. */
+        buyerName: string | null;
         /** Stock is tracked for this line (cancel/return restock counts only these). */
         inventoryTracked: boolean;
         unitPriceMinor: number | null;
@@ -697,6 +699,8 @@ export interface OrderLine {
     quantity: number;
     productName: string | null;
     variantLabel: string | null;
+    /** The names its buyer read, where they are not those (`orderLineBuyerText`). */
+    buyerText?: string | null;
     inventoryTracked?: boolean;
     /** Historical image/poster Media asset selected before the order batch. */
     productImageMediaId: string | null;

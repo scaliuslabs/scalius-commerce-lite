@@ -65,6 +65,7 @@ import { createStorefrontTaxAuthorityReadPlan, type StorefrontTaxAuthoritySnapsh
 import { resolveCheckoutPriceScope, type CheckoutMarketAuthority } from "../price-lists";
 import type { AppLinePricer } from "./app-line-prices";
 import { presentTransformedCart, type CartTransformer } from "./cart-transform";
+import { orderBuyerRead, translateCartRows } from "../products";
 import {
   ga4MeasurementDocument,
   ga4ServerEnabled,
@@ -216,6 +217,8 @@ export interface StorefrontCheckoutAuthorityInput {
     calculatedRates?: CalculatedRateOptions;
     customerEmail?: string | null;
     customerPhone?: string | null;
+    /** The storefront presence the buyer orders on: each line's names there ride its product's and SKU's rows (`orderBuyerRead`). */
+    presence?: string | null;
     /** The billed country: the order's market when nothing physical ships (MARKETS-DESIGN D5). */
     billingCountryCode?: string | null;
     /** The signed-in buyer: segment price lists price their members (awaited only when one applies). */
@@ -223,7 +226,7 @@ export interface StorefrontCheckoutAuthorityInput {
     /**
      * The sales channel the order sells from (MARKETS-DESIGN D6): its
      * publications and its locations' stock; absent: the online store.
-     * Every input of one batch sells from the same channel.
+     * Every input of one batch sells from the same channel, on the same presence.
      */
     salesChannelId?: string;
     /**
@@ -379,6 +382,7 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
     if (inputs.some((input) => (input.salesChannelId ?? ONLINE_STORE_CHANNEL_ID) !== salesChannelId)) {
         throw new Error("Checkout authority batch inputs must sell from one sales channel.");
     }
+    const buyerRead = orderBuyerRead(inputs[0]!.presence);
     const allItems = inputs.flatMap((input) => input.items);
     const productIds = uniqueNonEmpty(allItems.map((item) => item.productId));
     const variantIds = uniqueNonEmpty(allItems.map((item) => item.variantId));
@@ -414,8 +418,8 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
     const statements = [
         selectSettingsDocuments(db, CHECKOUT_SETTINGS_DOCUMENTS),
         selectSettingsDocuments(db, [checkoutDocument]),
-        selectStorefrontCartProductRows(db, productIds, salesChannelId, undefined, variantIds),
-        selectStorefrontCartVariantRows(db, variantIds, salesChannelId),
+        selectStorefrontCartProductRows(db, productIds, salesChannelId, undefined, variantIds, buyerRead),
+        selectStorefrontCartVariantRows(db, variantIds, salesChannelId, buyerRead),
         selectCheckoutProductMediaProjectionRows(db, productIds, variantIds),
         selectActiveDeliveryLocationRowsByIds(db, locationIds),
         selectDeliveryRateRowsByIds(db, shippingMethodIds, regionDestinations),
@@ -483,12 +487,11 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
             const metaPurchaseEnabled = meta.isEnabled
                 && meta.pixelId.trim().length > 0
                 && (meta.accessToken.trim().length > 0 || Boolean(metaRead.secretErrors.accessToken));
-            const productRows = Array.isArray(results[2])
-                ? results[2] as StorefrontCartProductRow[]
-                : [];
-            const variantRows = Array.isArray(results[3])
-                ? results[3] as StorefrontCartVariantRow[]
-                : [];
+            const { productRows, variantRows } = translateCartRows(
+                buyerRead,
+                Array.isArray(results[2]) ? results[2] as StorefrontCartProductRow[] : [],
+                Array.isArray(results[3]) ? results[3] as StorefrontCartVariantRow[] : [],
+            );
             const mediaByProduct = resolveCheckoutAuthorityStage(
                 "CHECKOUT_MEDIA_PROJECTION",
                 () => resolveProductMediaProjectionRows(
@@ -583,6 +586,7 @@ export function createStorefrontCheckoutAuthorityBatchReadPlan(
                             currencyCode: currency.currencyCode,
                             priceIncrementMinor: currency.priceIncrementMinor,
                             priceScope,
+                            buyerRead,
                             purchaseOptions: input.purchaseOptions?.(),
                             lineInputs: input.lineInputs?.(),
                             deferSubmittedPriceCheck: input.deferSubmittedPriceCheck?.() ?? false,

@@ -1,3 +1,4 @@
+import { buyerLineNames } from "../order-kernel";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import {
   agentStorefrontContexts,
@@ -661,10 +662,9 @@ export async function getAgentStorefrontReceipt(
       productId: orderItems.productId,
       variantId: orderItems.variantId,
       quantity: orderItems.quantity,
-      productName: orderItems.productName,
+      ...buyerLineNames(),
       productImageObjectKey: publishedMediaObjectKey(),
       productImageStatus: media.status,
-      variantLabel: orderItems.variantLabel,
       unitPriceMinor: orderItems.unitPriceMinor,
       lineSubtotalMinor: orderItems.lineSubtotalMinor,
       discountAmountMinor: orderItems.discountAmountMinor,

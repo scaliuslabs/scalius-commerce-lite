@@ -23,6 +23,7 @@ export * from "./app-facts";
 export * from "./stock-held";
 export * from "./attribute-apps";
 export * from "./buyer-lines";
+export * from "./buyer-text";
 export * from "./handed-over";
 export * from "./parcel-contents";
 export * from "./return-owed";

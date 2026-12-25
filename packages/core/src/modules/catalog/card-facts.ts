@@ -10,7 +10,7 @@
 // their card media (`loadCatalogCardData`), and homepage and collection plans
 // put it in the batch they already run (`selectProductCardFactRows` with the same id
 // subquery as their media statement).
-import { selectProductCardFields, resolveProductCardFields, type ProductCardFieldsById } from "./card-fields";
+import { selectProductCardFields, resolveProductCardFields, type CardReads, type ProductCardFieldsById } from "./card-fields";
 import type { StorefrontCustomFieldRow } from "../custom-fields";
 import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
@@ -52,8 +52,8 @@ export interface ProductCardOptionFact {
 
 export interface ProductCardFacts {
     brand: { name: string; slug: string } | null;
-    /** At most CARD_KEY_SPECS_MAX key specs, in spec-table order: the attribute name, its display value (a number carries its unit), the unit of a number attribute and its number (for writing it in the page's digits). */
-    keySpecRows: Array<{ label: string; value: string; unit: string | null; number: number | null }>;
+    /** At most CARD_KEY_SPECS_MAX key specs, in spec-table order: the attribute's handle (`key`, the same in every language) and name, its display value (a number carries its unit), the unit of a number attribute and its number (for writing it in the page's digits). */
+    keySpecRows: Array<{ key: string; label: string; value: string; unit: string | null; number: number | null }>;
     /** Option axes in position order, only those with two or more values. */
     options: ProductCardOptionFact[];
     /** Units sold in the last 30 days (`product_sales_stats`), only from CARD_SOLD_MIN. */
@@ -88,7 +88,7 @@ export interface ProductCardFactRow {
     brandSlug: string | null;
     sold: number | null;
     packSize: string | null;
-    /** `[label, value, unit, number, rank]` per key spec. */
+    /** `[label, value, unit, number, rank, key]` per key spec. */
     specs: string | unknown[] | null;
     /** `[name, kind, count, position]` per option axis. */
     axes: string | unknown[] | null;
@@ -201,9 +201,9 @@ export function selectProductCardFactRows(db: Database, productIds: readonly str
                 ORDER BY CASE pack."slug" ${sql.raw(packRank)} ELSE 99 END
                 LIMIT 1
             ) AS TEXT) AS pack_size,
-            (SELECT json_group_array(json_array(ranked_spec.label, ranked_spec.value, ranked_spec.unit, ranked_spec.spec_number, ranked_spec.spec_rank))
+            (SELECT json_group_array(json_array(ranked_spec.label, ranked_spec.value, ranked_spec.unit, ranked_spec.spec_number, ranked_spec.spec_rank, ranked_spec.spec_key))
             FROM (
-                SELECT spec."name" AS label, COALESCE(spec_enum."value", spec_value."value") AS value, spec."unit" AS unit,
+                SELECT spec."name" AS label, spec."slug" AS spec_key, COALESCE(spec_enum."value", spec_value."value") AS value, spec."unit" AS unit,
                     CASE WHEN spec."value_type" = 'number' THEN spec_value."value_number" END AS spec_number,
                     ROW_NUMBER() OVER (
                         ORDER BY spec_group."id" IS NULL, spec_group."sort_order", spec_group."name", spec."sort_order", spec."name", spec."id"
@@ -292,7 +292,7 @@ export function resolveProductCardFacts(
 ): (productId: string) => ProductCardFacts {
     const byProduct = new Map<string, {
         brand: ProductCardFacts["brand"];
-        specs: Array<{ rank: number; label: string; value: string; unit: string | null; number: number | null }>;
+        specs: Array<{ rank: number; key: string; label: string; value: string; unit: string | null; number: number | null }>;
         axes: Array<ProductCardOptionFact & { position: number }>;
         swatches: Array<{ position: number; rank: number; label: string; hex: string | null }>;
         sold: number | null;
@@ -317,12 +317,12 @@ export function resolveProductCardFacts(
         if (sold >= CARD_SOLD_MIN) facts.sold = sold;
         const packSize = clean(row.packSize);
         if (packSize) facts.packSize = packSize;
-        for (const [rawLabel, rawValue, unit, number, rank] of jsonRows(row.specs)) {
+        for (const [rawLabel, rawValue, unit, number, rank, key] of jsonRows(row.specs)) {
             const label = clean(text(rawLabel));
             const value = clean(text(rawValue));
             if (!label || !value) continue;
             facts.specs.push({
-                rank: Number(rank) || 0, label, value, unit: clean(text(unit)) || null,
+                rank: Number(rank) || 0, key: text(key) ?? "", label, value, unit: clean(text(unit)) || null,
                 number: number === null || number === undefined || !Number.isFinite(Number(number)) ? null : Number(number),
             });
         }
@@ -355,7 +355,7 @@ export function resolveProductCardFacts(
         const keySpecRows = [...facts.specs]
             .sort((left, right) => left.rank - right.rank)
             .slice(0, CARD_KEY_SPECS_MAX)
-            .map(({ label, value, unit, number }) => ({ label, value, unit, number }));
+            .map(({ key, label, value, unit, number }) => ({ key, label, value, unit, number }));
         return {
             brand: facts.brand,
             keySpecRows,
@@ -378,11 +378,61 @@ export function resolveProductCardFacts(
     };
 }
 
+/** What the cards of some products read beside their rows, before the page's market says how amounts read. */
+export interface CatalogCardRows {
+    media: Map<string, ProductMediaProjection[]>;
+    factRows: ProductCardFactRow[];
+    /** Null when the facts were not asked for. */
+    deliveryFeeMinor: number | null;
+    fields: ProductCardFieldsById;
+}
+
 /**
- * A listing page's card media and card facts in one batch per chunk of 90
- * products (the media chunk): the same round trips the media read alone
- * took, so listings stay inside their D1 budget.
+ * The card media of `productIds`, with their facts and the merchant's fields
+ * where `reads` asks, in one batch per chunk of 90 products (the media
+ * chunk): the same round trips the media read alone took.
  */
+export async function readCatalogCardRows(
+    db: Database,
+    productIds: readonly string[],
+    presence: string | null,
+    reads: CardReads,
+): Promise<CatalogCardRows> {
+    const uniqueIds = [...new Set(productIds.map((id) => id.trim()).filter(Boolean))];
+    const media = new Map<string, ProductMediaProjection[]>();
+    const factRows: ProductCardFactRow[] = [];
+    const fieldRows: StorefrontCustomFieldRow[] = [];
+    let deliveryFeeMinor: number | null = null;
+    for (let index = 0; index < uniqueIds.length; index += PRODUCT_MEDIA_QUERY_CHUNK) {
+        const chunk = uniqueIds.slice(index, index + PRODUCT_MEDIA_QUERY_CHUNK);
+        const [mediaRows, ...rest] = await safeBatch(db, [
+            selectProductMediaProjectionRows(db, chunk),
+            ...(reads.facts ? [selectProductCardFactRows(db, chunk)] : []),
+            ...(reads.facts && index === 0 ? [selectCardDeliveryFee(db, presence)] : []),
+            ...(reads.fields.length ? [selectProductCardFields(db, chunk, reads.fields)] : []),
+        ] as unknown as Parameters<typeof safeBatch>[1]);
+        for (const [productId, projections] of resolveProductMediaProjectionRows(mediaRows as ProductMediaProjectionRow[])) {
+            media.set(productId, [...(media.get(productId) ?? []), ...projections]);
+        }
+        if (reads.facts) factRows.push(...(rest[0] as ProductCardFactRow[]));
+        if (reads.facts && index === 0) deliveryFeeMinor = cardDeliveryFeeOf(rest[1]);
+        if (reads.fields.length) fieldRows.push(...(rest.at(-1) as StorefrontCustomFieldRow[]));
+    }
+    return { media, factRows, deliveryFeeMinor, fields: resolveProductCardFields(fieldRows) };
+}
+
+/** Each product's facts of `rows`, its delivery fee in the page's market. */
+export function catalogCardFacts(
+    rows: CatalogCardRows,
+    products: ReadonlyArray<{ id: string; freeDelivery?: boolean | number | null }>,
+    decimalPlaces: number,
+    presentShopAmount?: (shopMinor: number) => number,
+): (productId: string) => ProductCardFacts {
+    const freeDelivery = new Set(products.filter((product) => Boolean(product.freeDelivery)).map((product) => product.id));
+    return resolveProductCardFacts(rows.factRows, decimalPlaces, { deliveryFeeMinor: rows.deliveryFeeMinor, presentShopAmount }, freeDelivery);
+}
+
+/** A listing page's card media, facts and fields: every listing card has its facts. */
 export async function loadCatalogCardData(
     db: Database,
     products: ReadonlyArray<{ id: string; freeDelivery?: boolean | number | null }>,
@@ -391,26 +441,6 @@ export async function loadCatalogCardData(
     presentShopAmount?: (shopMinor: number) => number,
     cardFields: readonly string[] = [],
 ): Promise<{ media: Map<string, ProductMediaProjection[]>; facts: (productId: string) => ProductCardFacts; fields: ProductCardFieldsById }> {
-    const uniqueIds = [...new Set(products.map((product) => product.id.trim()).filter(Boolean))];
-    const media = new Map<string, ProductMediaProjection[]>();
-    const factRows: ProductCardFactRow[] = [];
-    const fieldRows: StorefrontCustomFieldRow[] = [];
-    let deliveryFeeMinor: number | null = null;
-    for (let index = 0; index < uniqueIds.length; index += PRODUCT_MEDIA_QUERY_CHUNK) {
-        const chunk = uniqueIds.slice(index, index + PRODUCT_MEDIA_QUERY_CHUNK);
-        const [mediaRows, chunkFacts, ...rest] = await safeBatch(db, [
-            selectProductMediaProjectionRows(db, chunk),
-            selectProductCardFactRows(db, chunk),
-            ...(index === 0 ? [selectCardDeliveryFee(db, presence)] : []),
-            ...(cardFields.length ? [selectProductCardFields(db, chunk, cardFields)] : []),
-        ] as Parameters<typeof safeBatch>[1]);
-        for (const [productId, projections] of resolveProductMediaProjectionRows(mediaRows as ProductMediaProjectionRow[])) {
-            media.set(productId, [...(media.get(productId) ?? []), ...projections]);
-        }
-        factRows.push(...(chunkFacts as ProductCardFactRow[]));
-        if (index === 0) deliveryFeeMinor = cardDeliveryFeeOf(rest[0]);
-        if (cardFields.length) fieldRows.push(...(rest.at(-1) as StorefrontCustomFieldRow[]));
-    }
-    const freeDelivery = new Set(products.filter((product) => Boolean(product.freeDelivery)).map((product) => product.id));
-    return { media, facts: resolveProductCardFacts(factRows, decimalPlaces, { deliveryFeeMinor, presentShopAmount }, freeDelivery), fields: resolveProductCardFields(fieldRows) };
+    const rows = await readCatalogCardRows(db, products.map((product) => product.id), presence, { facts: true, fields: cardFields });
+    return { media: rows.media, facts: catalogCardFacts(rows, products, decimalPlaces, presentShopAmount), fields: rows.fields };
 }

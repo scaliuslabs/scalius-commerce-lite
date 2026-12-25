@@ -1,4 +1,5 @@
-// A buyer's cart check reads its lines in the page's language (`CartBuyerRead`):
+// A cart's or an order's lines as their buyer reads them. A buyer's cart check
+// reads its lines in the page's language (`CartBuyerRead`):
 // every line's product name and option label, and a kit line's contents
 // (`kitItems` on the cart check's line: each item's name and option values,
 // its units per kit and its picture, in the kit's order). Built from the rows
@@ -6,23 +7,27 @@
 // carry their translations as a column when a presence asks, its SKUs their
 // option values in place of their label, and a kit's components their option
 // values (`kitComponentsSql` with `items`). No statement of its own; a check at
-// the store's own language reads what it read before, a kit's options aside.
+// the store's own language reads what it read before, a kit's options aside. An
+// order (placed or amended) reads the same rows and keeps both names: the
+// merchant's as the record, the buyer's beside them (`orderBuyerRead`).
 import { sql, type SQL } from "drizzle-orm";
-import {
-    parseVariantOptionValues,
-    resolveSkuImageRepresentation,
-    variantOptionLabelSql,
-    variantOptionValuesSql,
-    type KitComponentRef,
-    type KitItem,
-    type ProductMediaProjection,
-} from "../products";
-import { applyTranslation, foldedProductChains, productTranslationRowsSql, type TranslationScope } from "../translations";
+import { parseVariantOptionValues, variantOptionValuesSql, type KitComponentRef, type KitItem } from "./kits";
+import { resolveSkuImageRepresentation, type ProductMediaProjection } from "./media";
+import { variantOptionLabelSql } from "./option-model";
+import { applyTranslation, foldedProductChains, productTranslationRowsSql, translationScope, type TranslationScope } from "../translations";
 import type { TranslationRow } from "@scalius/shared/translations";
 
 /** A buyer's cart check: its lines read in the presence's language, a kit line answers its items. */
 export interface CartBuyerRead {
     translation: TranslationScope | null;
+    /** The order's own validation: its lines keep the merchant's names, and only `words` reads as the buyer does. */
+    order?: true;
+}
+
+/** What placing or amending an order reads of the buyer's language: nothing at the store's own. */
+export function orderBuyerRead(presence: string | null | undefined): CartBuyerRead | undefined {
+    const translation = translationScope(presence);
+    return translation ? { translation, order: true } : undefined;
 }
 
 /** The product rows' column of their translations (product, SKUs, options, values), only when a presence asks. */
@@ -51,12 +56,13 @@ function optionWords(chains: Chains | null) {
  * The cart's rows in the presence's language: each product's name, and each
  * cart SKU's options and label (its values in option order, " / " between, as
  * `variantOptionLabelSql` writes it). Every line, issue and kit item of the
- * check then reads one language. Without a buyer's read, the rows as they are.
+ * check then reads one language. An order's rows keep the merchant's names, the
+ * buyer's beside them. Without a buyer's read, the rows as they are.
  */
 export function translateCartRows<
     P extends { id: string; name: string; translations?: string | null },
     V extends { productId: string; optionLabel: string | null; optionValues?: string | null },
->(read: CartBuyerRead | undefined, productRows: readonly P[], variantRows: readonly V[]): { productRows: P[]; variantRows: Array<V & { options?: KitItem["options"] }>; chains: Map<string, Chains> } {
+>(read: CartBuyerRead | undefined, productRows: readonly P[], variantRows: readonly V[]): { productRows: Array<P & { buyerName?: string }>; variantRows: Array<V & { options?: KitItem["options"] }>; chains: Map<string, Chains> } {
     const chains = new Map<string, Chains>();
     if (!read) return { productRows: [...productRows], variantRows: [...variantRows], chains };
     for (const row of productRows) {
@@ -66,12 +72,15 @@ export function translateCartRows<
         chains,
         productRows: productRows.map((row) => {
             const own = chains.get(row.id);
-            return own ? { ...row, name: applyTranslation({ name: row.name }, own.get(`product:${row.id}`) ?? [], { name: "name" }).name } : row;
+            if (!own) return row;
+            const buyerName = applyTranslation({ name: row.name }, own.get(`product:${row.id}`) ?? [], { name: "name" }).name;
+            return read.order ? { ...row, buyerName } : { ...row, name: buyerName };
         }),
         variantRows: variantRows.map((row) => {
             if (!row.optionValues) return row;
             const options = parseVariantOptionValues(row.optionValues, optionWords(chains.get(row.productId) ?? null));
-            return { ...row, options, optionLabel: options.map((option) => option.value).join(" / ") || null };
+            const named = read.order ? parseVariantOptionValues(row.optionValues) : options;
+            return { ...row, options, optionLabel: named.map((option) => option.value).join(" / ") || null };
         }),
     };
 }

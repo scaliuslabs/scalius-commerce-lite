@@ -1,6 +1,6 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
-import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinor, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { orders, orderItems, media } from "@scalius/database/schema";
@@ -336,6 +336,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       paymentTermsDays: orders.paymentTermsDays,
       pickupReadyAt: orders.pickupReadyAt,
       ...orderMoneySelection(orders),
+      returnedMinor: returnedNotChargedMinorSql(),
       ...buyerOrderViewSelection(),
       holdExpired: checkoutHoldExpiredSql(),
       createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,
@@ -352,8 +353,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
         variantId: orderItems.variantId,
         properties: orderItems.properties,
         unitPriceMinor: orderItems.unitPriceMinor,
-        productName: orderItems.productName,
-        variantLabel: orderItems.variantLabel,
+        ...buyerLineNames(),
         quantity: orderItems.quantity,
         productImageObjectKey: publishedMediaObjectKey(),
         productImageStatus: media.status,
@@ -386,7 +386,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       total: money.totalAmount,
       paid: money.paidAmount,
       balanceDue: money.balanceDue,
-      returnedNotCharged: fromMinor(await returnedNotChargedMinor(db, order.id, order), places),
+      returnedNotCharged: fromMinor(order.returnedMinor, places),
       // A kit's item split into two lines is one row (`foldBuyerOrderLines`).
       items: foldBuyerOrderLines(items).map((item) => ({
         productName: item.productName,
@@ -628,6 +628,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       holdExpired: checkoutHoldExpiredSql(),
       paymentHeld: paymentHeldSql(id),
       lineTypes: orderLineTypesSql(),
+      returnedMinor: returnedNotChargedMinorSql(),
       ...buyerOrderViewSelection(),
       createdAt: sql<number>`CAST(${orders.createdAt} AS INTEGER)`,
       updatedAt: sql<number>`CAST(${orders.updatedAt} AS INTEGER)`
@@ -647,10 +648,9 @@ app.openapi(getOrderReceiptRoute, async (c) => {
         productId: orderItems.productId,
         variantId: orderItems.variantId,
         quantity: orderItems.quantity,
-        productName: orderItems.productName,
+        ...buyerLineNames(),
         productImageObjectKey: publishedMediaObjectKey(),
         productImageStatus: media.status,
-        variantLabel: orderItems.variantLabel,
         unitPriceMinor: orderItems.unitPriceMinor,
         lineSubtotalMinor: orderItems.lineSubtotalMinor,
         discountAmountMinor: orderItems.discountAmountMinor,
@@ -786,7 +786,7 @@ app.openapi(getOrderReceiptRoute, async (c) => {
       paymentStatus: order.paymentStatus,
       paidAmount: money.paidAmount,
       balanceDue: fromMinor(getCustomerVisibleBalanceDueMinor(order), order.currencyDecimalPlaces),
-      returnedNotCharged: fromMinor(await returnedNotChargedMinor(db, id, order), order.currencyDecimalPlaces),
+      returnedNotCharged: fromMinor(order.returnedMinor, order.currencyDecimalPlaces),
       paymentTerms: presentBuyerPaymentTerms(order),
       giftCardTenders,
       // The summary's add-on rows from the real lines, before any fold (a split kit item's add-on once).

@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "57893d33-8762-4b13-a9b4-8bd93e62dd90",
-  "prevId": "530bca76-eb2c-40f9-9078-d8ee9de1198a",
+  "id": "cf711fee-00a4-482b-98ab-179ae59f06b5",
+  "prevId": "d364767d-1e3c-4b3f-bd43-72e80ea7fcfe",
   "tables": {
     "account": {
       "name": "account",
@@ -10287,6 +10287,13 @@
         },
         "variant_label": {
           "name": "variant_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "buyer_text": {
+          "name": "buyer_text",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

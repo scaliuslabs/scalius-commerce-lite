@@ -9,6 +9,7 @@ const productCardFactsSchema = z.object({
     description: "The published brand entity.",
   }),
   keySpecRows: z.array(z.object({
+    key: z.string().openapi({ description: "The attribute's handle: the same in every language, and kept when its name changes." }),
     label: z.string().openapi({ description: "The attribute's name." }),
     value: z.string().openapi({ description: "Its display value, as the specification table writes it (a number carries its unit)." }),
     unit: z.string().nullable().openapi({ description: "A number attribute's unit; null otherwise." }),
@@ -37,5 +38,5 @@ const productCardFactsSchema = z.object({
   }),
 }).openapi("ProductCardFacts");
 
-/** Listing and homepage cards carry their facts; other product reads leave them out. */
+/** Listing and homepage cards carry their facts, recommendations when the read asks for the theme's card. */
 export const optionalProductCardFacts = productCardFactsSchema.optional();

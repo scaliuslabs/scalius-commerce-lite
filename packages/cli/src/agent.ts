@@ -195,8 +195,8 @@ function isPageCursor(cursor: string | undefined): boolean {
 }
 
 async function localOperation(runtime: Runtime, profile: ResolvedProfile, operationId: string): Promise<IndexedOperation> {
-  const { operations } = await getIndexedOperations(runtime, profile);
-  return findOperation(operations, operationId);
+  const { document, operations } = await getIndexedOperations(runtime, profile);
+  return findOperation(operations, operationId, document);
 }
 
 export async function readPage(
@@ -743,8 +743,8 @@ export async function batch(
   if (audiences.size !== 1) throw new CliError(5, "mixed_audience_batch", "Every step must use the same dashboard or storefront audience.");
   const audience = [...audiences][0]!;
   const profile = await profileFor(runtime, audience, output.profile);
-  const { operations } = await getIndexedOperations(runtime, profile);
-  const resolved = steps.map((step) => ({ step, operation: findOperation(operations, step.operationId) }));
+  const { document, operations } = await getIndexedOperations(runtime, profile);
+  const resolved = steps.map((step) => ({ step, operation: findOperation(operations, step.operationId, document) }));
   const reads = resolved.filter(({ operation }) => operation.agent.risk === "read").length;
   if (reads !== 0 && reads !== resolved.length) {
     throw new CliError(5, "mixed_batch", "A batch is all reads or all writes: split the reads from the changes.");

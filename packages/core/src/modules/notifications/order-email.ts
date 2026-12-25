@@ -3,7 +3,7 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
-import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnedNotChargedMinor, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
+import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
@@ -167,6 +167,7 @@ function orderFactStatements(db: Database, orderId: string) {
     discountAmountMinor: orders.discountAmountMinor,
     taxAmountMinor: orders.taxAmountMinor,
     totalAmountMinor: orders.totalAmountMinor,
+    returnedMinor: returnedNotChargedMinorSql(),
     taxLabel: orders.taxLabel,
     pricesIncludeTax: orders.pricesIncludeTax,
     pickupAddress: orders.pickupAddress,
@@ -185,6 +186,7 @@ function orderFactStatements(db: Database, orderId: string) {
     variantId: orderItems.variantId,
     productName: orderItems.productName,
     variantLabel: orderItems.variantLabel,
+    buyerText: orderItems.buyerText,
     quantity: orderItems.quantity,
     unitPriceMinor: orderItems.unitPriceMinor,
     lineSubtotalMinor: orderItems.lineSubtotalMinor,
@@ -301,9 +303,10 @@ function resolveShipment(shipments: Awaited<ReturnType<typeof shipmentStatement>
 /** The items of the return a message names. */
 function returnItemsStatement(db: Database, type: OrderNotificationType, orderId: string, returnId: string) {
   if ((type !== "return_approved" && type !== "return_received") || !returnId) return null;
+  const { productName: name, variantLabel } = buyerLineNames();
   return db.select({
-    name: orderItems.productName,
-    variantLabel: orderItems.variantLabel,
+    name,
+    variantLabel,
     quantity: type === "return_approved" ? orderReturnLines.approvedQuantity : orderReturnLines.receivedQuantity,
   }).from(orderReturnLines).innerJoin(orderItems, eq(orderItems.id, orderReturnLines.orderItemId)).where(and(eq(orderReturnLines.orderId, orderId), eq(orderReturnLines.returnId, returnId)));
 }
@@ -359,8 +362,7 @@ export async function readOrderMessageContext(input: OrderMessageInput, db: Data
 
 /**
  * The order's message context in one round trip (its facts, the store's
- * identity and, for a shipped message, its parcel), and one more for an order
- * with part of its total neither paid nor due; null when the order is gone.
+ * identity and, for a shipped message, its parcel); null when the order is gone.
  */
 export async function findOrderMessageContext(input: OrderMessageInput, db: Database): Promise<OrderMessageContext | null> {
   const queuedTrackingId = String(input.data?.trackingId ?? "").trim();
@@ -384,7 +386,6 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   const shipmentRows = input.type === "order_shipped" ? results[documentsAt + 1] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
   const shipment = shipmentRows ? resolveShipment(shipmentRows, String(input.data?.shipmentId ?? ""), queuedTrackingId) : null;
   const { order, items, lines, discounts, giftCards } = facts;
-  const returnedMinor = await returnedNotChargedMinor(db, input.orderId, order);
   const returned = tellsOfReturn(input.type) ? (results.at(-1) as unknown as Awaited<ReturnType<typeof refundOwedStatement>>)[0] : undefined;
   const refundOwed = returned && returned.owedMinor > 0 ? returned : null;
   // What the message is about when that is not the whole order: one parcel of several, or a return's items.
@@ -417,7 +418,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   }
 
   // The buyer's words, numbers and dates, and the store's for staff.
-  const presentIn = (lang: MessageLanguage, reader: ReaderLocale) => {
+  const presentIn = (lang: MessageLanguage, reader: ReaderLocale, bought: typeof items) => {
     const format = readerFormat(reader);
     // Resolved from the whole checkout language, so once and not for every line.
     const words = messageLineWords(order, lang);
@@ -445,7 +446,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
 
     // The apps' add-ons as their own summary rows, the receipt's rows and words: Subtotal is then the items alone, and so is each row.
     const addOns = money ? addOnDocumentRows(order.subtotalAmountMinor, buyerOrderAddOnTotals(lines, order.subtotalAmountMinor, lang).rows, {
-      money, language: lang, lines: items.map((item) => ({ grossSubtotalMinor: item.lineSubtotalMinor, addOns: item.addOns })),
+      money, language: lang, lines: bought.map((item) => ({ grossSubtotalMinor: item.lineSubtotalMinor, addOns: item.addOns })),
     }) : null;
     const addOnsInSummary = (addOns?.rows.length ?? 0) > 0;
     const mode = orderDeliveryMode(order);
@@ -457,7 +458,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       discountMinor: order.discountAmountMinor,
       discounts,
       giftCards,
-      returnedMinor,
+      returnedMinor: order.returnedMinor,
     }, orderSummaryRowWords(lang), money) : null;
     // A closed order owes nothing, whatever its balance column says.
     const owes = !["refunded", "partially_refunded", "nothing_due", "paid"].includes(payment.state);
@@ -480,7 +481,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         support_status: status,
         pickup_address: order.pickupAddress?.trim() ?? "",
         pickup_hours: order.pickupHours?.trim() ?? "",
-        pending_downloads: pendingDownloadNames(items),
+        pending_downloads: pendingDownloadNames(bought),
         items: partItemsText(partItems, lang, format),
         // What the buyer paid, said only with a refund still to come.
         paid_amount: money && refundOwed ? money(order.paidAmountMinor + refundOwed.refundedMinor) : "",
@@ -488,7 +489,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       facts: {
         reader,
         store: { name: store.name, logoUrl: store.logoUrl, accent: store.accent },
-        items: items.map((item) => {
+        items: bought.map((item) => {
           // The row's own amounts: what the apps charged on it is a summary row, never part of its price (`rowItemsOnly`).
           const own = rowItemsOnly({ unitPriceMinor: item.unitPriceMinor, grossSubtotalMinor: item.lineSubtotalMinor }, item, addOnsInSummary)!;
           return {
@@ -530,7 +531,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       },
     };
   };
-  const buyer = presentIn(language, scope.reader);
+  const buyer = presentIn(language, scope.reader, items.map(asBuyerReads));
   const owes = PAY_NOW_EVENTS.has(input.type) && !CLOSED_STATUSES.has(order.status) && order.paymentStatus !== "refunded"
     && order.balanceDueMinor > 0 && order.paymentHeld === 0 && currency !== null;
   const takesOnlinePayment = owes && ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some(isOnlinePaymentMethod);
@@ -546,7 +547,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       : null,
     ...buyer,
     // Staff read the store's language and numbers: the same facts in them, when the buyer's differ.
-    staff: scope.reader === store.reader ? buyer : presentIn(store.language, store.reader),
+    staff: scope.reader === store.reader ? buyer : presentIn(store.language, store.reader, items),
   };
 }
 

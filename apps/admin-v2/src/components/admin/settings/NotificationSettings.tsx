@@ -1,5 +1,5 @@
 import { isEmailAddress } from "@scalius/shared/text-scan";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
 import { isTemplatedNotificationType, type NotificationType } from "@scalius/core/modules/notifications/browser";
@@ -35,6 +35,8 @@ import {
   emailQuery,
   smsQuery,
 } from "~/lib/api-query-options/settings-screens";
+import { toast } from "~/lib/toast";
+import { useCommand } from "~/lib/use-command";
 import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { notificationEventMessages } from "~/i18n/notification-events";
@@ -182,6 +184,39 @@ export function WebPushAddressNotice() {
         {t("httpsNeeded")}{" "}
         <Link to="/admin/settings/store" hash="webAddresses" className="text-link hover:underline">{t("httpsNeededAction")}</Link>
       </p>
+    </Alert>
+  );
+}
+
+/** Offered once, where the merchant is when SMS starts to work: buyers hear by SMS that their order is sent and delivered. Either answer saves the rules. */
+export function SmsOffer() {
+  const t = useMessages(notificationsMessages);
+  const common = useMessages(settingsMessages);
+  const queryClient = useQueryClient();
+  const canEdit = useCanEditNotifications();
+  const offered = useQuery(customerRulesQuery).data?.smsOffer === true;
+  const answer = useCommand({
+    mutationFn: async (on: boolean) => {
+      // The saved rules, never an unsaved draft of them.
+      const saved = await queryClient.fetchQuery({ ...customerRulesQuery, staleTime: 0 });
+      const config = buildCustomerNotificationConfig(saved.channels);
+      if (on) for (const event of ["order_shipped", "order_delivered"] as const) config[event].sms = true;
+      return apiData(putApiV1AdminSettingsNotificationChannels({
+        body: { channels: serializeCustomerNotificationConfig(config), expectedRevision: saved.revision },
+      }));
+    },
+    onSuccess: (_, on) => { if (on) toast.success(t("smsOfferOn")); },
+    onError: (error) => toast.error(error instanceof Error ? error.message : common("saveFailed")),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: customerRulesQuery.queryKey }),
+  });
+  if (!canEdit || !offered) return null;
+  return (
+    <Alert variant="info" data-sms-offer>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p className="min-w-0 flex-1 basis-60">{t("smsOffer")}</p>
+        <Button type="button" size="sm" disabled={answer.isPending} onClick={() => answer.mutate(true)}>{t("smsOfferYes")}</Button>
+        <Button type="button" variant="ghost" size="sm" disabled={answer.isPending} onClick={() => answer.mutate(false)}>{t("smsOfferNo")}</Button>
+      </div>
     </Alert>
   );
 }

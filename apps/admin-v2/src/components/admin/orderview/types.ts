@@ -21,6 +21,8 @@ export interface OrderItem {
   productName: string | null;
   productImage: string | null;
   variantLabel: string | null;
+  /** The line as its buyer read it, when the order was placed in another language. */
+  buyerName?: string | null;
   /** How the line reaches the buyer, frozen when the order was placed. */
   fulfillmentType: FulfillmentType;
   /** Units handed over so far (sent, picked up, performed or delivered digitally). */

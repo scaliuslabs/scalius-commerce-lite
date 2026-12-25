@@ -88,6 +88,12 @@ const orderLineSchema = z.object({
   title: text.nullable(),
   variantLabel: text.nullable(),
   /**
+   * The names the buyer read, when the order was placed in another language than
+   * the store's: name the line so in what you write to them. Absent where they
+   * are `title` and `variantLabel`, which stay the record of the sale.
+   */
+  buyer: z.object({ title: z.string(), variantLabel: text.nullable() }).optional(),
+  /**
    * The SKU code the line was sold under, frozen when the line was created
    * (0179); for lines created before 0179, the SKU's current code. Null for a
    * line without a SKU.
@@ -600,9 +606,10 @@ export const paymentRepresentationSchema = z.object({
 const checkoutLineSchema = z.object({
   productId: id,
   variantId: id.nullable(),
-  title: text,
+  /** As the buyer's browser saved it, like the options: nothing checked it against the catalogue. */
+  title: buyerText(text),
   /** The variant's option labels the buyer picked (`Size: M`). */
-  options: z.array(z.object({ name: z.string().max(100), value: z.string().max(200) })),
+  options: z.array(z.object({ name: buyerText(z.string().max(100)), value: buyerText(z.string().max(200)) })),
   quantity: z.number().int(),
   unitPriceMinor: minor,
   totalMinor: minor,
@@ -808,7 +815,7 @@ export const conversationMessageRepresentationSchema = z.object({
   attachments: z.array(z.object({
     kind: state,
     mediaType: text.nullable(),
-    name: text.nullable(),
+    name: buyerText(text.nullable()),
     sizeBytes: z.number().int().nullable(),
     ref: text.nullable(),
     url: text.nullable(),

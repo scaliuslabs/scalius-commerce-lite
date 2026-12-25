@@ -30,7 +30,8 @@ import {
   type ProductGridPhoneLayout,
 } from "@/lib/product-card-layout";
 import { capPhoneSizesDensity, scaleSizes } from "@/lib/responsive-image";
-import { CARD_IMAGE_DIMENSIONS, cardPhotoFit, productCardModel, type ProductCardProduct } from "./card-model";
+import { coverSizes } from "@scalius/shared/responsive-sizes";
+import { CARD_IMAGE_DIMENSIONS, productCardModel, type ProductCardProduct } from "./card-model";
 import CardMedia from "./parts/CardMedia.astro";
 import Badge from "@/components/ui/Badge.astro";
 import Button from "@/components/ui/Button.astro";
@@ -98,14 +99,16 @@ const containerWidth = containerWidthOverride ?? buildStorefrontThemeTokens(reso
 const loading = productCardImageLoading(productGridFirstRow(grid, containerWidth, maxColumns), { index, aboveFold });
 const filterColumnPx = filterColumnOverride
   ?? (context === "beside-filters" ? listingFilterColumnPx(resolved.blocks.listing.filters) : 0);
-// The theme's fit, unless covering the box would cut this photo (a panorama
-// in a square): then it is drawn whole (cardPhotoFit).
-const fit = cardPhotoFit(card.imageFit, product.imageAspect, CARD_IMAGE_DIMENSIONS[card.imageRatio]);
-// A contained photo is drawn inside a 6% margin (product-card.css), so it
-// asks for that much less; DPR-3 phones fetch about 2x pixels.
-const drawn = fit === "contain" ? 0.88 : 1;
+// The fit is the merchant's choice, whatever the photo's shape. A contained
+// photo is drawn inside a 6% margin (product-card.css), so it asks for that
+// much less; one wider than the box it covers is drawn as tall as the box, so
+// it asks for more (coverSizes, at most twice); DPR-3 phones fetch about 2x pixels.
+const box = CARD_IMAGE_DIMENSIONS[card.imageRatio];
+const contained = card.imageFit === "contain";
+const wider = (product.imageAspect ?? 0) / (box.width / box.height);
+const drawn = contained ? 0.88 : Math.min(2, Math.max(1, wider));
 const slotSizes = sizesOverride ?? productCardImageSizes(grid, containerWidth, context, phoneLayout, maxColumns, filterColumnPx);
-const sizes = capPhoneSizesDensity(scaleSizes(slotSizes, drawn));
+const sizes = capPhoneSizesDensity(contained ? scaleSizes(slotSizes, drawn) : coverSizes(slotSizes, 1, { width: drawn, height: 1 }));
 const imageMaxWidth = sizesOverride ? undefined : Math.ceil(
   productCardImageMaxCssWidth(grid, containerWidth, context, phoneLayout, maxColumns, filterColumnPx) * 2 * drawn,
 );
@@ -139,12 +142,12 @@ const appBadges = Astro.props.appBadges === true;
   data-theme-component="product-card"
   class="product-card"
   data-surface={card.surface}
-  data-fit={fit}
+  data-fit={card.imageFit}
   data-action={card.action}
 >
   {/* The card's styles, unless the head linked them (lib/surface-sheets.ts); inside the card, so a grid counts no extra child. */}
   <SurfaceSheet surface="card" />
-  <CardMedia model={model} dimensions={CARD_IMAGE_DIMENSIONS[card.imageRatio]} sizes={sizes} loading={loading}>
+  <CardMedia model={model} dimensions={box} sizes={sizes} loading={loading}>
     {(model.soldOut || model.percentOff || appBadges) && (
       <div class="product-card-badges">
         {model.soldOut ? <Badge kind="sold-out" /> : model.percentOff ? <Badge kind="sale" label={model.percentOff} /> : null}

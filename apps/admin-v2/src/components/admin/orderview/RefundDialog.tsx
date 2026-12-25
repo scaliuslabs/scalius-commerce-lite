@@ -15,7 +15,7 @@ import {
 } from "~/components/ui/dialog";
 import { ChoiceField, Field } from "~/components/ui/field";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { MoneyInput } from "~/components/admin/shared/MoneyInput";
+import { MoneyInput, useUnreadAmount } from "~/components/admin/shared/MoneyInput";
 import { Label } from "~/components/ui/label";
 import { NumberInput } from "~/components/ui/number-input";
 import { useMessages } from "~/i18n";
@@ -136,6 +136,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const notice = mutation.notice({ orderId: order.id });
   // The most the server said this refund can be (gift cards the order sold were spent).
   const decimalPlaces = order.currencyDecimalPlaces;
+  const unread = useUnreadAmount(order.currencyCode);
   const refusal = giftCardRefundLimit(mutation.error, decimalPlaces);
   // The true maximum from the start (the payments read, for a refund naming no lines), then what
   // the server said for the lines named: naming gift-card units not issued yet can raise it.
@@ -170,7 +171,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
   const cancelsOrder = valid && toMinor(value, decimalPlaces) >= toMinor(paid, decimalPlaces) && fullRefundCancelsOrder(order);
   const unsent = valid ? unsentAfterRefund(order, lineQuantities, toMinor(value, decimalPlaces), toMinor(ownPaid, decimalPlaces)) : null;
   const asksPurpose = !namesLines && asksWhatRefundIsFor(order, amount);
-  const problem = (): string | null => (valid ? null : t("refund.amountInvalid", { amount: money(limit) }));
+  const problem = (): string | null => (valid ? null : unread(amount) ?? t("refund.amountInvalid", { amount: money(limit) }));
   // The confirm button echoes the live amount, e.g. "Record ৳500 cash refund", only while it is valid.
   const confirmLabel = settlement === "store_credit"
     ? valid ? g("refundTo.issueAmount", { amount: money(value) }) : g("refundTo.issue")

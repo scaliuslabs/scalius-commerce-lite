@@ -37,7 +37,7 @@ import { AppSkinSettings, SectionSkinSettings } from "./AppSkinSettings";
 
 export { AppSectionSettings } from "./AppSectionSettings";
 export { ThemeTranslations } from "./ThemeTranslations";
-export { SectionLeftOutNotice } from "./SectionLeftOutNotice";
+export { SectionLeftOutNotice, WordsContrastNotice } from "./SectionLeftOutNotice";
 export { addBlock, newSection } from "./new-content";
 export { knownSectionSamples, warmSectionSamples } from "./use-section-samples";
 export { SectionStyleSettings } from "./SectionStyleSettings";
