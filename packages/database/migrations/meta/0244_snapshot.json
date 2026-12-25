@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
-  "prevId": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
+  "id": "6808b920-568b-43a5-b7af-96af2d4d551b",
+  "prevId": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
   "tables": {
     "account": {
       "name": "account",
@@ -16098,8 +16098,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "media_type": {
-          "name": "media_type",
+        "_old_media_type": {
+          "name": "_old_media_type",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -16148,6 +16148,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "media_type": {
+          "name": "media_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'image/webp'"
         }
       },
       "indexes": {
@@ -16230,7 +16238,11 @@
         },
         "conversation_attachments_media_type_check": {
           "name": "conversation_attachments_media_type_check",
-          "value": "\"conversation_attachments\".\"media_type\" = 'image/webp'"
+          "value": "\"conversation_attachments\".\"_old_media_type\" = 'image/webp'"
+        },
+        "conversation_attachments_photo_type_check": {
+          "name": "conversation_attachments_photo_type_check",
+          "value": "\"conversation_attachments\".\"media_type\" IN ('image/webp', 'image/jpeg')"
         },
         "conversation_attachments_size_bounds": {
           "name": "conversation_attachments_size_bounds",

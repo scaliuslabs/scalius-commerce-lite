@@ -66,7 +66,7 @@ app.openapi(createRoute({
   path: "/warranties/{id}/claim-attachments",
   tags: ["Customer Auth"],
   summary: "Upload one photo (JPEG, PNG or WebP, 5 MB or less) for the claim this form is about to open",
-  description: "Multipart form with `file` and the claim form's `clientKey`. The photo is re-encoded to WebP (metadata removed), stays private, and is attached by id when the claim is opened within an hour.",
+  description: "Multipart form with `file` and the claim form's `clientKey`. The photo is stored without its metadata (no place, no date), stays private, and is attached by id when the claim is opened within an hour.",
   request: { params: warrantyParam, body: { required: true, ...claimAttachmentUploadRequest } },
   responses: { 201: jsonResponse("Staged photo", successEnvelope(attachmentUploadResponseSchema)) },
   errors: [409, 503],
@@ -74,12 +74,12 @@ app.openapi(createRoute({
   const customer = await customerId(c);
   const form = await readAttachmentForm(c);
   await enforceBuyerWriteLimits(c, "upload", { customerId: customer });
-  const image = await readAttachmentImage(form);
+  const photo = await readAttachmentImage(form);
   const staged = await stageWarrantyClaimAttachment(c.get("db"), c.env.BUCKET, {
     warrantyId: c.req.valid("param").id,
     clientKey: formText(form, "clientKey") ?? "",
     actor: { kind: "customer", customerId: customer },
-    ...image,
+    photo,
   });
   return created(c, {
     attachmentId: staged.id,

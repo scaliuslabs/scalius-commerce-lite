@@ -19782,7 +19782,7 @@ export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdError 
 
 export type GetApiV1CustomerAuthConversationsByIdAttachmentsByAttachmentIdResponses = {
     /**
-     * The re-encoded image
+     * The photo
      */
     200: Blob | File;
 };
@@ -28298,7 +28298,7 @@ export type GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdError 
 
 export type GetApiV1OrdersReceiptByIdConversationAttachmentsByAttachmentIdResponses = {
     /**
-     * The re-encoded image
+     * The photo
      */
     200: Blob | File;
 };
@@ -30028,7 +30028,7 @@ export type GetApiV1OrdersReceiptByIdWarrantyClaimsByClaimIdAttachmentsByAttachm
 
 export type GetApiV1OrdersReceiptByIdWarrantyClaimsByClaimIdAttachmentsByAttachmentIdResponses = {
     /**
-     * The re-encoded image
+     * The photo
      */
     200: Blob | File;
 };
@@ -83916,7 +83916,7 @@ export type GetApiV1AdminConversationsByIdAttachmentsByAttachmentIdError = GetAp
 
 export type GetApiV1AdminConversationsByIdAttachmentsByAttachmentIdResponses = {
     /**
-     * The re-encoded image
+     * The photo
      */
     200: Blob | File;
 };

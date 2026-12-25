@@ -937,7 +937,7 @@ export const postApiV1CustomerAuthConversationsByIdMessages = <ThrowOnError exte
 /**
  * Upload one image (JPEG, PNG or WebP, 5 MB or less) for a conversation
  *
- * Multipart form with `file` and either `conversationId` or `orderId` (the owned order whose thread to use). The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.
+ * Multipart form with `file` and either `conversationId` or `orderId` (the owned order whose thread to use). The image is stored without its metadata (no place, no date) and stays private; attach it by id on the next post within an hour.
  */
 export const postApiV1CustomerAuthConversationAttachments = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthConversationAttachmentsData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthConversationAttachmentsResponses, PostApiV1CustomerAuthConversationAttachmentsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthConversationAttachmentsResponses, PostApiV1CustomerAuthConversationAttachmentsErrors, ThrowOnError>({
     ...formDataBodySerializer,
@@ -1153,7 +1153,7 @@ export const getApiV1CustomerAuthWarranties = <ThrowOnError extends boolean = fa
 /**
  * Upload one photo (JPEG, PNG or WebP, 5 MB or less) for the claim this form is about to open
  *
- * Multipart form with `file` and the claim form's `clientKey`. The photo is re-encoded to WebP (metadata removed), stays private, and is attached by id when the claim is opened within an hour.
+ * Multipart form with `file` and the claim form's `clientKey`. The photo is stored without its metadata (no place, no date), stays private, and is attached by id when the claim is opened within an hour.
  */
 export const postApiV1CustomerAuthWarrantiesByIdClaimAttachments = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CustomerAuthWarrantiesByIdClaimAttachmentsData, ThrowOnError>): RequestResult<PostApiV1CustomerAuthWarrantiesByIdClaimAttachmentsResponses, PostApiV1CustomerAuthWarrantiesByIdClaimAttachmentsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CustomerAuthWarrantiesByIdClaimAttachmentsResponses, PostApiV1CustomerAuthWarrantiesByIdClaimAttachmentsErrors, ThrowOnError>({
     ...formDataBodySerializer,
@@ -1684,7 +1684,7 @@ export const postApiV1OrdersReceiptByIdSupportRequests = <ThrowOnError extends b
 /**
  * Upload one image (JPEG, PNG or WebP, 5 MB or less) for the order's conversation
  *
- * Multipart form with `file`. The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.
+ * Multipart form with `file`. The image is stored without its metadata (no place, no date) and stays private; attach it by id on the next post within an hour.
  */
 export const postApiV1OrdersReceiptByIdConversationAttachments = <ThrowOnError extends boolean = false>(options: Options<PostApiV1OrdersReceiptByIdConversationAttachmentsData, ThrowOnError>): RequestResult<PostApiV1OrdersReceiptByIdConversationAttachmentsResponses, PostApiV1OrdersReceiptByIdConversationAttachmentsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1OrdersReceiptByIdConversationAttachmentsResponses, PostApiV1OrdersReceiptByIdConversationAttachmentsErrors, ThrowOnError>({
     ...formDataBodySerializer,
@@ -8098,7 +8098,7 @@ export const getApiV1AdminConversationsSummary = <ThrowOnError extends boolean =
 /**
  * Upload one image (JPEG, PNG or WebP, 5 MB or less) for a conversation
  *
- * Multipart form with `file` and either `conversationId` or `orderId`. The image is re-encoded to WebP (metadata removed) and stays private.
+ * Multipart form with `file` and either `conversationId` or `orderId`. The image is stored without its metadata (no place, no date) and stays private.
  */
 export const postApiV1AdminConversationsAttachments = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConversationsAttachmentsData, ThrowOnError>): RequestResult<PostApiV1AdminConversationsAttachmentsResponses, PostApiV1AdminConversationsAttachmentsErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminConversationsAttachmentsResponses, PostApiV1AdminConversationsAttachmentsErrors, ThrowOnError>({
     ...formDataBodySerializer,
