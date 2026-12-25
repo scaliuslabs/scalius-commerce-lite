@@ -6,7 +6,7 @@
 // the adapter puts it: `dist/server/chunks/entrypoints_*.mjs` or
 // `dist/server/entry.mjs`): a source path such as
 // `src/layouts/Layout.astro?astro&type=script&index=0&lang.ts` maps to a
-// chunk under `dist/client/_astro/<BUILD_ID>/`, or to inline code (none
+// chunk under `dist/client/_astro/`, or to inline code (none
 // today: astro.config.mjs never inlines a page script, which the page policy
 // would not name). From there the walk follows each chunk's
 // static imports (what loads with it) and its dynamic imports together with

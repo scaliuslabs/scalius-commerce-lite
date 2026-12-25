@@ -6,9 +6,10 @@
 // listed in `undescribed`, and the page does not offer Approve for it
 // (approval-census.test.ts holds every operation that can ask to the
 // vocabulary, in English and Bangla).
-import { approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey } from "@scalius/shared/agent-approval";
+import { approvalAction, approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey } from "@scalius/shared/agent-approval";
 import { BUILT_IN_ROLE_NAMES } from "@scalius/shared/built-in-roles";
 import { getDecimalPlaces } from "@scalius/shared/currency";
+import { foreignHosts, visibleText, type ForeignHost } from "@scalius/shared/visible-text";
 import { dateLocale, formatDateTime as formatDateTimeIn, formatNumber as formatNumberIn, numberLocale } from "@scalius/shared/locale-format";
 import type { PermissionName } from "@scalius/core/auth/rbac/types";
 import { formatList } from "@scalius/shared/locale-words";
@@ -38,7 +39,7 @@ function exactAmount(amount: number, currencyCode: string, number: (value: numbe
 
 /** One row of what the change does, as the platform wrote it from the operation's schema. */
 export interface ChangeRow {
-  kind: "change" | "money" | "target" | "setting" | "words" | "note";
+  kind: "change" | "price" | "money" | "target" | "setting" | "words" | "note";
   operationId: string;
   field: string | null;
   text: string;
@@ -55,6 +56,19 @@ export interface ChangeRow {
   record?: string;
   /** A list's rows (an order's items): each value's entry, so the page shows one line per entry. */
   entries?: number[];
+  /** A price row: of each id in `values`, its price before (null: none), after, and from how many units. */
+  prices?: Array<readonly [before: string | null, after: string, fromQuantity: number] | readonly unknown[]>;
+}
+
+/** One price the change sets, beside the price now. */
+export interface PriceLine {
+  name: string;
+  before: string | null;
+  after: string;
+  /** "−99.8%"; null for a price where there was none. */
+  change: string | null;
+  /** Halved or worse, doubled or more, or new: looks like a mistake until it is read. */
+  large: boolean;
 }
 
 /** One fact the page shows: its label and its value, in words. */
@@ -62,12 +76,21 @@ interface ApprovalLine {
   kind: "money" | "setting" | "words" | "target" | "note" | "entry";
   label: string;
   value: string;
+  /** Too long to take in at a glance: shown whole, and opened before Approve is offered. */
+  long?: true;
 }
+
+/** From here a text is opened before it can be approved. */
+const LONG_TEXT = 240;
 
 export interface ApprovalDescription {
   /** What the assistant wants to do, one phrase per operation ("refund money on an order"). */
   actions: string[];
   lines: ApprovalLine[];
+  /** Every price it changes, the largest change first. */
+  prices: PriceLine[];
+  /** Web addresses in it that are not the plain letters they look like. */
+  hosts: ForeignHost[];
   /** What could not be put in words or shown in full (fields, values, operations, rows): the change cannot be approved. */
   undescribed: string[];
   /** Why, in words, once per reason. */
@@ -210,12 +233,32 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
     describeRow(row, values);
     for (let index = before; index < lines.length; index += 1) madeFrom[index] = row;
   }
-  return { actions, lines: withEntryLines(rows, lines), undescribed, reasons: [...reasons] };
+  // Every value the owner reads: what it says a browser would open, by its real name.
+  const hosts = new Map(rows.flatMap((row) => [...(row.values ?? []), row.before]).flatMap((value) => typeof value === "string" ? foreignHosts(value) : []).map((host) => [host.shown, host]));
+  return { actions, lines: withEntryLines(rows, lines), prices: priceLines(), hosts: [...hosts.values()], undescribed, reasons: [...reasons] };
+
+  /** Every price, the one that moves most first: a wrong one is seen before the ordinary ones. */
+  function priceLines(): PriceLine[] {
+    return rows.filter((row) => row.kind === "price").flatMap((row) => (row.prices ?? []).map((price, index) => {
+      const [before, after, from] = price as readonly [string | null, string, number];
+      const id = String((row.values ?? [])[index] ?? "");
+      const name = recordText(named.get(id) ?? null, id);
+      const moved = before === null || Number(before) === 0 ? null : Number(after) / Number(before) - 1;
+      return {
+        name: from > 1 ? t("changePriceFrom", { name, count: from }) : name,
+        before: before === null || !row.currency ? null : savedMoney(before, row.currency),
+        after: row.currency ? savedMoney(after, row.currency) : after,
+        change: moved === null ? null : number(moved, { style: "percent", maximumFractionDigits: 1, signDisplay: "exceptZero" }),
+        large: moved === null || moved <= -0.5 || moved >= 1,
+        size: moved === null ? Number.POSITIVE_INFINITY : Math.abs(Math.log(Math.max(1 + moved, 1e-9))),
+      };
+    })).sort((left, right) => right.size - left.size).map(({ size: _size, ...line }) => line);
+  }
 
   function describeRow(row: ChangeRow, values: readonly unknown[]): void {
     switch (row.kind) {
       case "change": {
-        const action = APPROVAL_ACTIONS[locale][row.operationId];
+        const action = approvalAction(APPROVAL_ACTIONS[locale], row.operationId, rows);
         if (action) actions.push(action);
         else cannot(`operation ${row.operationId}`, "changeWhyNoWords");
         break;
@@ -260,16 +303,20 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         lines.push({ kind: "target", label: label(row.field), value: list(ids.map((id) => idWords(row, id))) });
         break;
       }
-      case "words":
-        lines.push({ kind: "words", label: label(row.field), value: typeof values[0] === "string" ? values[0] : row.text });
+      case "price":
+        // Its table is shown whole below; a price without its currency cannot be read.
+        if (!row.currency || row.prices?.length !== values.length) cannot("prices", "changeWhyMoney");
         break;
-      case "setting":
-        lines.push({
-          kind: "setting",
-          label: label(row.field),
-          value: row.before !== undefined ? `${oneValue(row.field ?? "", row.before, row.type)} → ${settingValue(row, values)}` : settingValue(row, values),
-        });
+      case "words": {
+        const value = typeof values[0] === "string" ? values[0] : row.text;
+        lines.push({ kind: "words", label: label(row.field), value, ...(value.length > LONG_TEXT || value.includes("\n") ? { long: true as const } : {}) });
         break;
+      }
+      case "setting": {
+        const value = row.before !== undefined ? `${oneValue(row.field ?? "", row.before, row.type)} → ${settingValue(row, values)}` : settingValue(row, values);
+        lines.push({ kind: "setting", label: label(row.field), value, ...(value.length > LONG_TEXT ? { long: true as const } : {}) });
+        break;
+      }
       case "note":
         lines.push({ kind: "note", label: t("changeRowNote"), value: noteValue(row) });
         break;
@@ -282,7 +329,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
    * from rows with `entries` give way to an entry's line, in the first one's place.
    */
   function withEntryLines(source: readonly ChangeRow[], made: ApprovalLine[]): ApprovalLine[] {
-    const grouped = source.filter((row) => row.entries && row.entries.length === (row.kind === "money" ? 1 : (row.values ?? []).length));
+    const grouped = source.filter((row) => row.entries && row.entries.length === (row.kind === "money" && !row.values ? 1 : (row.values ?? []).length));
     if (grouped.length === 0) return made;
     const entryNumbers = [...new Set(grouped.flatMap((row) => row.entries!))].sort((a, b) => a - b);
     const entryLines: ApprovalLine[] = entryNumbers.map((entry) => ({
@@ -293,8 +340,9 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         if (at.length === 0) return [];
         const fieldLabel = row.field ? approvalFieldLabel(row.field, locale) ?? t("changeFieldUnknown") : t("changeRowNote");
         if (row.kind === "money") {
-          const amount = Number(row.amount);
+          const amount = Number(row.values ? row.values[at[0]!] : row.amount);
           const code = row.currency ?? null;
+          if (row.values && code) return [`${fieldLabel}: ${list(at.map((index) => savedMoney(String(row.values![index]), code)))}`];
           return [`${fieldLabel}: ${code && Number.isFinite(amount) ? exactAmount(amount, code, number) : t("changeFieldUnknown")}`];
         }
         const values = at.map((index) => (row.values ?? [])[index]);
@@ -340,7 +388,8 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
       cannot(`value ${field}=${value}`, "changeWhyNoWords");
       return t("changeFieldUnknown");
     }
-    return value;
+    // Nothing unseen in it: a character that draws nothing stands as its code.
+    return visibleText(value);
   }
 
   function settingValue(row: ChangeRow, values: readonly unknown[]): string {

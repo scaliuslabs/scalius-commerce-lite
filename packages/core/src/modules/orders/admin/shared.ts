@@ -6,7 +6,6 @@ import {
     orderItems,
     orderInvoices,
     orderReturns,
-    orderReturnLines,
     orderSupportRequests,
     orderHolds,
     orderTaxSnapshots,
@@ -23,7 +22,6 @@ import {
     paymentDisputes,
     OrderStatus,
     PaymentMethod,
-    PaymentRecordStatus,
     PaymentStatus,
     ShipmentStatus,
 } from "@scalius/database/schema";
@@ -31,7 +29,8 @@ import {
   isOnlinePaymentMethod,
   onlinePaymentMethodCondition,
   PAYMENT_BLOCKED_ORDER_STATUSES,
-  setAsideRowSql,
+    paymentTakenCondition,
+    paymentUnderwayCondition,
 } from "../../payments";
 import { sql, eq, inArray, isNull, and, notInArray, type SQL } from "drizzle-orm";
 import { PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
@@ -46,7 +45,7 @@ import type {
     OrderShipmentRecoverySummary,
     OrderShipmentSummary,
 } from "../types";
-import { hasActiveShipmentClaim, isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveRefundAttemptForOrderColumnCondition } from "../../order-kernel";
+import { hasActiveShipmentClaim, isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveRefundAttemptForOrderColumnCondition, refundedMinorSql, returnOwedMinorSql } from "../../order-kernel";
 import { COURIER_REPORT_HELD, PROVIDER_OUTCOME_UNKNOWN } from "../../delivery";
 
 // ─────────────────────────────────────────
@@ -87,8 +86,8 @@ export function orderEditEvidenceSelection() {
         shipmentClaimId: orders.shipmentClaimId,
         archivedAt: orders.archivedAt,
         hasTaxSnapshot: exists(sql`${orderTaxSnapshots}`, sql`${orderTaxSnapshots.orderId}`),
-        hasPaymentHistory: exists(sql`${orderPayments}`, sql`${orderPayments.orderId}`),
-        hasPaymentSessionHistory: exists(sql`${paymentSessionAttempts}`, sql`${paymentSessionAttempts.orderId}`),
+        hasPaymentHistory: sql<number>`${paymentTakenCondition(OUTER_ORDER_ID)}`,
+        hasPaymentUnderway: sql<number>`${paymentUnderwayCondition(OUTER_ORDER_ID)}`,
         // One column for both facts: the order page's read is at D1's limit of 100.
         parcels: sql<number | null>`(SELECT MAX(CASE WHEN ${parcelOutCondition()} THEN 2 ELSE 1 END)
             FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${OUTER_ORDER_ID})`.mapWith(Number),
@@ -222,18 +221,18 @@ export function paymentRecoveryLifecycleCondition() {
     END`;
 }
 
-export function isActivePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
+function isActivePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
     return attempt.status === "processing"
         && attempt.claimExpiresAt !== null
         && attempt.claimExpiresAt > nowSeconds;
 }
 
-export function isStalePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
+function isStalePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
     return attempt.status === "processing"
         && (attempt.claimExpiresAt === null || attempt.claimExpiresAt <= nowSeconds);
 }
 
-export function findLatestAttempt(
+function findLatestAttempt(
     attempts: OrderListPaymentAttemptRow[],
     predicate: (attempt: OrderListPaymentAttemptRow) => boolean,
 ) {
@@ -519,10 +518,9 @@ export interface OrderListFactsRow {
     onHold: number | boolean;
     codStatus: string | null;
     codDeliveryAttempts: number | null;
-    returnedValueMinor: number;
+    /** What the order owes for returned goods (order-kernel/return-owed.ts). */
+    returnOwedMinor: number;
     refundedMinor: number;
-    /** Return value staff chose to keep (a restocking fee), from `refund_kept` timeline entries. */
-    keptMinor: number;
     /** Money banks withdrew in disputes and kept (`orders.disputed_minor`). */
     disputedMinor: number;
     /** A dispute on the order is still open (the bank has not decided): nothing is lost yet. */
@@ -534,9 +532,8 @@ export interface OrderListFactsRow {
 
 /**
  * Per-order facts the list and detail both show: where the order came from,
- * the open customer request, the cash-on-delivery state, and the value of
- * received returns versus what was already refunded (the "refund owed"
- * amount, ORD-05).
+ * the open customer request, the cash-on-delivery state, and what is owed for
+ * returned goods (order-kernel/return-owed.ts).
  */
 export function orderListFactsSelection() {
     const outerOrderId = sql`${orders.id}`;
@@ -571,37 +568,8 @@ export function orderListFactsSelection() {
         )`,
         codStatus: codTracking.codStatus,
         codDeliveryAttempts: codTracking.deliveryAttempts,
-        // Divided once per item, over all its returns: units sent back one at a time are worth the whole line.
-        returnedValueMinor: sql<number>`COALESCE((
-            SELECT SUM(
-                (${orderItems.lineSubtotalMinor} - ${orderItems.discountAmountMinor}
-                  + CASE WHEN ${orders.pricesIncludeTax} = 1 THEN 0 ELSE ${orderItems.taxAmountMinor} END)
-                * came_back.units / ${orderItems.quantity}
-            )
-            FROM (
-                SELECT ${orderReturnLines.orderItemId} AS item_id, CAST(SUM(${orderReturnLines.receivedQuantity}) AS INTEGER) AS units
-                FROM ${orderReturnLines}
-                INNER JOIN ${orderReturns} ON ${orderReturns.id} = ${orderReturnLines.returnId}
-                WHERE ${orderReturnLines.orderId} = ${outerOrderId}
-                  AND ${orderReturns.status} NOT IN ('cancelled', 'rejected')
-                GROUP BY ${orderReturnLines.orderItemId}
-            ) AS came_back
-            INNER JOIN ${orderItems} ON ${orderItems.id} = came_back.item_id
-            WHERE ${orderItems.quantity} > 0
-        ), 0)`,
-        refundedMinor: sql<number>`COALESCE((
-            SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments}
-            WHERE ${orderPayments.orderId} = ${outerOrderId}
-              AND ${orderPayments.paymentType} = 'refund'
-              AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
-              AND NOT ${setAsideRowSql()}
-        ), 0)`,
-        // Through order_events(order_id, created_at): an order has few entries.
-        keptMinor: sql<number>`COALESCE((
-            SELECT SUM(CAST(json_extract(${orderEvents.data}, '$.amountMinor') AS INTEGER)) FROM ${orderEvents}
-            WHERE ${orderEvents.orderId} = ${outerOrderId}
-              AND ${orderEvents.kind} = 'refund_kept'
-        ), 0)`,
+        returnOwedMinor: returnOwedMinorSql(),
+        refundedMinor: refundedMinorSql(),
     };
 }
 
@@ -611,13 +579,6 @@ export function presentOrderListFacts(order: OrderListFactsRow & {
     currencyDecimalPlaces: number;
 }) {
     const refundedMinor = Number(order.refundedMinor) || 0;
-    const capturedMinor = order.paidAmountMinor + refundedMinor;
-    // What a bank took back in a dispute is with the buyer already, as a refund is.
-    const wentBackMinor = refundedMinor + (Number(order.disputedMinor) || 0);
-    const refundDueMinor = Math.max(
-        0,
-        Math.min(Number(order.returnedValueMinor) || 0, capturedMinor) - wentBackMinor - (Number(order.keptMinor) || 0),
-    );
     return {
         orderNumber: order.orderNumber,
         currencyCode: order.listCurrencyCode,
@@ -630,7 +591,7 @@ export function presentOrderListFacts(order: OrderListFactsRow & {
         cod: order.paymentMethod === PaymentMethod.COD && order.codStatus
             ? { status: order.codStatus, deliveryAttempts: order.codDeliveryAttempts ?? 0 }
             : null,
-        refundDue: fromMinor(refundDueMinor, order.currencyDecimalPlaces),
+        refundDue: fromMinor(Number(order.returnOwedMinor) || 0, order.currencyDecimalPlaces),
         refundedAmount: fromMinor(refundedMinor, order.currencyDecimalPlaces),
         // The store's loss to disputes, never owed by the buyer.
         disputedAmount: fromMinor(Number(order.disputedMinor) || 0, order.currencyDecimalPlaces),

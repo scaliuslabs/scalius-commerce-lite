@@ -139,21 +139,44 @@ function selectPublishedLook(db: Database) {
   )).where(eq(themeSettings.id, "default")).limit(1);
 }
 
-/** The statements a store identity is read from, for a caller's own batch (`resolveStoreIdentity`). */
+const RUN_IDENTITY = Symbol("scalius.runStoreIdentity");
+
+/** What a run's first message read of the store, for its later ones. */
+interface RunStoreIdentity {
+  results?: readonly unknown[];
+}
+
+const runIdentityOf = (db: Database | undefined) => (db as unknown as { [RUN_IDENTITY]?: RunStoreIdentity } | undefined)?.[RUN_IDENTITY];
+
+/**
+ * A handle for one run that sends many messages: they all speak for one
+ * store, so its identity is read with the first and shared by the rest. What
+ * may change between two messages (a blocked provider, a template) is still
+ * read for each (`withScopedReads`).
+ */
+export function withRunStoreIdentity(db: Database): Database {
+  return Object.create(db, { [RUN_IDENTITY]: { value: {} satisfies RunStoreIdentity } }) as Database;
+}
+
+/** The statements a store identity is read from, for a caller's own batch (`resolveStoreIdentity`); none once the run holds it. */
 export function storeIdentityStatements(db: Database) {
+  if (runIdentityOf(db)?.results) return [];
   return [
     selectSettingsDocuments(db, [businessDocument, platformDocument]),
     selectPublishedLook(db),
     selectStoreLanguage(db),
-  ] as const;
+  ];
 }
 
 /**
  * The store identity from the results of `storeIdentityStatements`, in order.
- * With `db`, a scoped handle keeps the documents it read (`withScopedReads`).
+ * With `db`, a scoped handle keeps the documents it read (`withScopedReads`)
+ * and a run keeps them all (`withRunStoreIdentity`).
  */
 export async function resolveStoreIdentity(results: readonly unknown[], db?: Database): Promise<StoreIdentity> {
-  const [rows, lookRows, languageRows] = results as [
+  const run = runIdentityOf(db);
+  if (run && results.length > 0) run.results = results;
+  const [rows, lookRows, languageRows] = (run?.results ?? results) as [
     Awaited<ReturnType<typeof selectSettingsDocuments>>,
     Array<{ accent: string | null; objectKey: string | null; kind: string | null }>,
     Array<{ locale: string | null }>,
@@ -180,7 +203,18 @@ export async function resolveStoreIdentity(results: readonly unknown[], db?: Dat
 
 /** The store's name, logo and message language: one round trip. */
 export async function readStoreIdentity(db: Database): Promise<StoreIdentity> {
-  return resolveStoreIdentity(await safeBatch(db, storeIdentityStatements(db)), db);
+  const statements = storeIdentityStatements(db);
+  return resolveStoreIdentity(statements.length > 0 ? await safeBatch(db, statements) : [], db);
+}
+
+/** What an app is told of the store: its name and message language, not its logo or colours. One round trip. */
+export async function readStoreNameAndLanguage(db: Database): Promise<Pick<StoreIdentity, "name" | "language">> {
+  const [rows, languageRows] = await safeBatch(db, [
+    selectSettingsDocuments(db, [businessDocument, platformDocument]),
+    selectStoreLanguage(db),
+  ]) as [Awaited<ReturnType<typeof selectSettingsDocuments>>, Array<{ locale: string | null }>];
+  const [business, platform] = await Promise.all([businessDocument.fromRows(rows), platformDocument.fromRows(rows)]);
+  return { name: storeDisplayName(business.value, platform.value.storefrontUrl), language: languageOf(languageRows) };
 }
 
 function absoluteHttpUrl(value: string): string | null {

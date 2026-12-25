@@ -7,6 +7,7 @@ import { pageLanguage } from "./store-time-zone";
 // the code went, and counts down resend and rate-limit waits. The code field
 // appears only once a code was actually sent.
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
+import { CODE_MAX_ATTEMPTS, CODE_REFUSED_REASON } from "@scalius/shared/customer-auth-policy";
 
 import {
   DEFAULT_RESEND_AFTER_SECONDS,
@@ -42,6 +43,8 @@ export function enhanceOrderCodeForm(
   if (!submit || !message) return;
 
   let codeSent = form.dataset.codeSent === "true";
+  /** Refusals of the code sent last. */
+  let refusedCodes = 0;
   const timers = new Map<HTMLElement, number>();
   // Our own inline messages replace the browser's tooltip.
   form.noValidate = true;
@@ -186,6 +189,7 @@ export function enhanceOrderCodeForm(
           setMessage(sentMessage);
           return;
         }
+        refusedCodes = 0;
         showCodeStep();
         setMessage(sentMessage);
         const orderNumber = orderLine?.querySelector("[data-order-number]");
@@ -203,7 +207,6 @@ export function enhanceOrderCodeForm(
       status: status || 502,
       message: typeof data.message === "string" ? data.message : undefined,
       retryAfterSeconds: positiveSeconds(data.retryAfterSeconds),
-      attemptsLeft: typeof data.attemptsLeft === "number" ? data.attemptsLeft : undefined,
       reason: typeof data.reason === "string" ? data.reason : undefined,
     };
     if (storeContact && failureNeedsStoreContact({ status: failure.status, errorCode: typeof data.errorCode === "string" ? data.errorCode : undefined })) storeContact.hidden = false;
@@ -234,6 +237,7 @@ export function enhanceOrderCodeForm(
     }
     setMessage(getOrderCodeFailureText(copy, failure, operation, text.unavailable), "danger");
     if (button && (button !== resend || !timers.has(resend))) button.disabled = false;
-    if (failure.attemptsLeft === 0) allowResendNow();
+    // The code's last wrong try: only a new one works, and it can be sent now.
+    if (failure.reason === CODE_REFUSED_REASON && ++refusedCodes >= CODE_MAX_ATTEMPTS) allowResendNow();
   })());
 }

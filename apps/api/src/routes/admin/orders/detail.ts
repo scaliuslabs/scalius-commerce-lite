@@ -10,7 +10,6 @@ import { listGiftCardPaymentLinks } from "../../shared/gift-card-payment-links";
 import { relatedObjectsProjection, withRelatedObjects } from "../related-objects";
 import { relatedObjectRecordSchema } from "../../../schemas/related-objects";
 import { appOwnedField, protectedField as pii } from "../../../schemas/protected";
-import { requestPaymentProviders } from "../../../plugins/providers/payment";
 import {
     ORDER_COMMENT_MAX_LENGTH,
     ORDER_EVENT_KINDS,
@@ -21,12 +20,10 @@ import {
     listOrderTimelinePage,
     orderBillingAddressSelection,
     orderShippingAddressSelection,
-    previewOrderPaymentRecoveryLink,
     releaseOrderHold,
     recordOrderEvent,
     restoreOrder,
     updateOrderDetails,
-    type OrderPaymentRecoveryPreview,
     updateOrderDetailsSchema,
     restoreOrderSchema,
     getOrderLocationCover,
@@ -40,7 +37,6 @@ import {
     readStoredCustomization,
 } from "@scalius/core/modules/products";
 import { withoutSkuCost } from "@scalius/core/modules/inventory";
-import { presencePath } from "@scalius/shared/markets";
 import { fromMinor } from "@scalius/shared/money";
 import { presentOrderLineFulfilment } from "@scalius/core/modules/orders/browser";
 import {
@@ -53,7 +49,7 @@ import {
     orders,
 } from "@scalius/database/schema";
 import { and, eq, sql } from "drizzle-orm";
-import { NotFoundError, ServiceUnavailableError } from "../../../utils/api-error";
+import { NotFoundError } from "../../../utils/api-error";
 import { ok, created, noContent } from "../../../utils/api-response";
 import {
   jsonBody,
@@ -68,7 +64,6 @@ import {
     orderDetailSchema,
     orderEditReadinessSchema,
     orderItemSchema,
-    orderPaymentRecoverySchema,
     orderRefundAttemptSchema,
     orderShippingAddressShape,
     productVariantSchema,
@@ -116,40 +111,6 @@ import { buyerText } from "@scalius/shared/buyer-text";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const recoveryLinkPaymentTypeSchema = z.enum(["full", "deposit", "balance"]);
-
-function resolveStorefrontUrl(env: Env): URL {
-    const configuredUrl = env.STOREFRONT_URL?.trim();
-    if (!configuredUrl) {
-        throw new ServiceUnavailableError("Storefront URL is not configured.");
-    }
-
-    try {
-        const url = new URL(configuredUrl);
-        if (url.protocol !== "https:" && url.protocol !== "http:") {
-            throw new Error("Unsupported storefront URL protocol");
-        }
-        return url;
-    } catch {
-        throw new ServiceUnavailableError("Storefront URL is invalid.");
-    }
-}
-
-function buildPaymentRecoveryUrl(
-    storefrontUrl: URL,
-    result: OrderPaymentRecoveryPreview,
-): string {
-    const url = new URL(presencePath(result.presence, "/payment-recovery"), storefrontUrl);
-    url.searchParams.set("orderId", result.orderId);
-    url.searchParams.set("payment", result.gateway);
-    url.searchParams.set("result", "failed");
-    if (result.paymentType) url.searchParams.set("paymentType", result.paymentType);
-    if (typeof result.depositAmount === "number" && Number.isFinite(result.depositAmount)) {
-        url.searchParams.set("depositAmount", String(result.depositAmount));
-    }
-    return url.toString();
-}
 
 const orderPaymentSchema = z.object({
     id: z.string(),
@@ -222,18 +183,6 @@ const paymentSessionAttemptSchema = z.object({
     activeProcessing: z.boolean(),
     staleProcessing: z.boolean(),
 });
-
-const paymentRecoveryLinkResponseSchema = successEnvelope(z.object({
-    orderId: z.string(),
-    url: z.string().url(),
-    expiresAt: timestampSchema.nullable(),
-    accessMode: z.literal("buyer_verified_receipt"),
-    note: z.string(),
-    gateway: z.string(),
-    paymentType: recoveryLinkPaymentTypeSchema.nullable(),
-    depositAmount: z.number().nullable(),
-    paymentRecovery: orderPaymentRecoverySchema,
-}));
 
 const orderFormDataSchema = z.object({
     id: z.string(),
@@ -442,45 +391,6 @@ app.openapi(releaseHoldRoute, async (c) => {
         reason: hold.reason,
         placedAt: new Date(hold.createdAt * 1000).toISOString(),
         releasedAt: hold.releasedAt === null ? null : new Date(hold.releasedAt * 1000).toISOString(),
-    });
-});
-
-// ─── POST /:id/payment-recovery-link ─────────────────────────────────────────
-
-const createPaymentRecoveryLinkRoute = createRoute({
-    operationId: "dashboard.orders.payment_recovery_link",
-    permission: PERMISSIONS.ORDERS_EDIT,
-    agent: { risk: "security", batch: "forbidden" },
-    when: "Use when a buyer's online payment failed and they need a recovery link to pay.",
-    method: "post",
-    path: "/{id}/payment-recovery-link",
-    tags: ["Admin - Orders"],
-    summary: "Issue a hosted-payment receipt recovery link",
-    request: { params: z.object({ id: z.string() }) },
-    responses: { 201: jsonResponse("Hosted-payment recovery link issued", paymentRecoveryLinkResponseSchema) },
-    onlyErrors: [400, 401, 403, 404, 409, 503],
-});
-
-app.openapi(createPaymentRecoveryLinkRoute, async (c) => {
-    const db = c.get("db");
-    const orderId = c.req.valid("param").id;
-    const storefrontUrl = resolveStorefrontUrl(c.env);
-    const recoveryLink = await previewOrderPaymentRecoveryLink(db, orderId, {
-        // An app's hosted gateway can be recovered like a built-in one (read only when one is named).
-        paymentProviders: () => requestPaymentProviders(c),
-    });
-    const url = buildPaymentRecoveryUrl(storefrontUrl, recoveryLink);
-
-    return created(c, {
-        orderId: recoveryLink.orderId,
-        url,
-        expiresAt: null,
-        accessMode: "buyer_verified_receipt" as const,
-        note: "This clean recovery URL contains no private receipt proof. The buyer must verify the order contact before this browser receives receipt access.",
-        gateway: recoveryLink.gateway,
-        paymentType: recoveryLink.paymentType,
-        depositAmount: recoveryLink.depositAmount,
-        paymentRecovery: recoveryLink.paymentRecovery,
     });
 });
 

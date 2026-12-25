@@ -103,14 +103,17 @@ export function variantInput<T extends Pick<DraftVariant, "price" | "compareAt">
 
 /**
  * What new rows start from: the product's price and compare-at price. A
- * product getting its first option also hands its one SKU's barcode to the
- * first row (the labels already printed keep scanning).
+ * product getting its first option also hands over its one SKU: the first row
+ * takes the barcode (the labels already printed keep scanning) and the code
+ * typed on a new product, every row the weight and whether it is counted.
  */
 export type VariantSeed = {
   price: number;
   compareAt: number | null;
+  sku?: string;
   barcode?: string | null;
   barcodeType?: DraftVariant["barcodeType"];
+  weight?: number | null;
   /** Whether new rows count stock (a service starts untracked). */
   trackInventory?: boolean;
 };
@@ -430,13 +433,14 @@ export function materializeVariants(
     const pair = sharedPrice !== undefined
       ? { price: sharedPrice, compareAt: shared("compareAt") ?? null }
       : { price: sibling.price, compareAt: sibling.compareAt };
-    // The product's own SKU becomes the first row: its barcode goes with it.
-    const keepsSimpleBarcode = !sourceRows.length && index === 0 && Boolean(seed.barcode);
+    // The product's own SKU becomes the first row: its code and barcode go with it.
+    const isSimpleSku = !sourceRows.length && index === 0;
+    const keepsSimpleBarcode = isSimpleSku && Boolean(seed.barcode);
     return {
       id: draftId(`sku_${index}`),
       selectedOptionValueIds,
       imageId: shared("imageId") ?? null,
-      sku: generatedSku(productName, valueLabel, selectedOptionValueIds, index),
+      sku: (isSimpleSku && seed.sku) || generatedSku(productName, valueLabel, selectedOptionValueIds, index),
       ...pair,
       stock: expandingFrom.length === 1
         ? (firstProjection ? inherited?.stock ?? 0 : 0)
@@ -444,7 +448,7 @@ export function materializeVariants(
           ? mergingFrom.reduce((total, row) => total + row.stock, 0)
           : firstProjection ? simpleStock : 0,
       trackInventory: shared("trackInventory") ?? seed.trackInventory ?? true,
-      weight: shared("weight") ?? null,
+      weight: shared("weight") ?? seed.weight ?? null,
       barcode: keepsSimpleBarcode ? seed.barcode! : null,
       barcodeType: keepsSimpleBarcode ? seed.barcodeType ?? null : null,
       ...(shared("fulfillmentKind") ? { fulfillmentKind: shared("fulfillmentKind") } : {}),

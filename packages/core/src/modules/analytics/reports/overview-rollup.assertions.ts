@@ -14,7 +14,8 @@ async function span(db: Database): Promise<[number, number] | null> {
 
 /** Incremental facts equal a rebuild, and every sealed day's buckets equal its facts. */
 export async function assertRollupProjection(db: Database): Promise<void> {
-  const drift = async (text: string) => Number((await db.all<{ drift: number }>(sql.raw(text)))[0]?.drift);
+  // Every order at once, which the store never compares: the comment keeps it out of the statement census.
+  const drift = async (text: string) => Number((await db.all<{ drift: number }>(sql.raw(`${text} /* fixture_every_order */`)))[0]?.drift);
   expect(await drift(analyticsFactsDriftSql("1 = 1"))).toBe(0);
   const days = await span(db);
   if (days) expect(await drift(analyticsBucketDriftSql(days[0], days[1]))).toBe(0);

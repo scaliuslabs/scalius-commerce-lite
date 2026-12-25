@@ -22,6 +22,9 @@ interface OrderFormState {
   savedShippingMethod?: { id: string; name: string; kind?: "delivery" | "pickup" | null } | null;
   /** The API refused the address once: the delivery card offers keeping it, marked. */
   addressRefused?: boolean;
+  /** Email the customer the order once it is saved (asked where their email is typed). */
+  notifyCustomer?: boolean;
+  onNotifyCustomerChange?: (notify: boolean) => void;
   /** Totals from the form values, shown until a current server quote exists. */
   localTotals: {
     subtotal: number;

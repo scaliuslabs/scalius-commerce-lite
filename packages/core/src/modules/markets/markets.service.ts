@@ -58,7 +58,7 @@ import {
     isMarketFxRateFresh,
 } from "@scalius/shared/presentment";
 import { readStoreCurrency } from "./pricing";
-import { checkoutCopyFollowsDefaultWrites, ensureStoreLanguageWrites, storeLanguageWriteError } from "../translations";
+import { checkoutCopyInUseWrites, ensureStoreLanguageWrites, storeLanguageWriteError } from "../translations";
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -510,7 +510,7 @@ export async function updateMarket(
                 writes.push(...ensureStoreLanguageWrites(db, [locale], { publish: true }));
                 writes.push(db.update(marketPresences).set({ locale })
                     .where(and(eq(marketPresences.marketId, id), eq(marketPresences.kind, "subfolder"), eq(marketPresences.value, ""))));
-                writes.push(...checkoutCopyFollowsDefaultWrites(db, locale));
+                writes.push(...checkoutCopyInUseWrites(db));
             }
         } else {
             const presence = update.presence ? cleanPresence(update.presence) : null;
@@ -729,6 +729,6 @@ export function backupMarketSetupWrites(db: Database, setup: {
         ...ensureStoreLanguageWrites(db, [setup.locale], { publish: true }),
         db.update(marketPresences).set({ locale: setup.locale })
             .where(and(eq(marketPresences.marketId, BACKUP_MARKET_ID), eq(marketPresences.kind, "subfolder"), eq(marketPresences.value, ""))),
-        ...checkoutCopyFollowsDefaultWrites(db, setup.locale),
+        ...checkoutCopyInUseWrites(db),
     ];
 }

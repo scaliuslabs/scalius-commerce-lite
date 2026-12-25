@@ -1,10 +1,7 @@
-// Shared by the two "prove it's your order with a code" pages: Track your
-// order (order number, then a code for full details) and Finish paying
-// (payment-recovery link).
+// Track your order: the order number, then a code for full details.
 // Browser-safe: no transport imports.
-import { checkoutText } from "@/lib/checkout-text";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
-import { isCodeStillValidRefusal } from "@scalius/shared/customer-auth-policy";
+import { CODE_REFUSED_REASON, isCodeStillValidRefusal, ORDER_LOOKUP_CODE_ONLY_REASON } from "@scalius/shared/customer-auth-policy";
 import { toLatinDigits } from "@scalius/shared/phone-input";
 import { checkoutRateLimitedText, pageWait, positiveSeconds } from "@/lib/rate-limit-wait";
 
@@ -30,8 +27,7 @@ export interface OrderCodeFailure {
   errorCode: string;
   message?: string;
   retryAfterSeconds?: number;
-  attemptsLeft?: number;
-  /** `details.reason`: a refused send whose last code still works says so. */
+  /** `details.reason`: a refused code, a refused send whose last code still works, an order that takes codes only. */
   reason?: string;
 }
 
@@ -77,24 +73,20 @@ function formatCountdown(seconds: number): string {
 export { formatCountdown, positiveSeconds };
 
 /**
- * Buyer copy for a failed send or verify. Waits and remaining attempts come
- * from the active checkout language. API prose never enters the page.
+ * Buyer copy for a failed lookup, send or verify, in the active checkout
+ * language. API prose never enters the page.
  */
 export function getOrderCodeFailureText(
   copy: CheckoutLanguageData,
-  failure: Pick<OrderCodeFailure, "status" | "message" | "retryAfterSeconds" | "attemptsLeft">,
+  failure: Pick<OrderCodeFailure, "status" | "message" | "retryAfterSeconds" | "reason">,
   operation: "send" | "verify",
   unavailableText: string,
 ): string {
+  if (failure.reason === ORDER_LOOKUP_CODE_ONLY_REASON) return copy.trackOrderCodeOnlyText;
   if (failure.status === 429) return checkoutRateLimitedText(copy, copy.paymentRecoveryRateLimitedText, failure.retryAfterSeconds);
   if (operation === "send" && failure.status === 404) return copy.trackOrderNotFoundText;
   if (operation === "send" && failure.status === 409) return unavailableText;
-  if (operation === "verify" && typeof failure.attemptsLeft === "number") {
-    if (failure.attemptsLeft <= 0) return copy.orderCodeExpiredText;
-    return failure.attemptsLeft === 1
-      ? copy.orderCodeWrongOneAttemptText
-      : checkoutText(copy.orderCodeWrongAttemptsText, { count: failure.attemptsLeft });
-  }
+  if (failure.reason === CODE_REFUSED_REASON) return copy.orderCodeRefusedText;
   if (failure.status === 503) return unavailableText;
   return operation === "send" ? copy.paymentRecoverySendFailedText : copy.paymentRecoveryVerificationFailedText;
 }

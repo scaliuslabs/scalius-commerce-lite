@@ -85,6 +85,8 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
     { id: "migrations", name: "Migration metadata guard", cmd: "pnpm --filter @scalius/database check:migrations", group: "checks" },
     { id: "rules", name: "Rulebook check", cmd: "node rules/cli.mjs check", group: "checks" },
     { id: "impact", name: "Rule impact", cmd: `node rules/cli.mjs impact --base ${base}`, group: "checks" },
+    // Not a CI job: GitHub's own scheduled runs, which nobody watches.
+    { id: "scheduled", name: "Scheduled workflows are green", cmd: "node scripts/scheduled-checks.mjs", group: "checks", broad: true, release: true },
     // The theme and app contract: every seal test, then the judge against the last release tag. In --quick.
     // Each seal test records what it generated (SCALIUS_CONTRACT_RUN); the judge requires one record per seal.
     { id: "contract", name: "Contract seals and judge", cmd: `SCALIUS_CONTRACT_RUN=ci-$$ pnpm exec vitest run ${CONTRACT_TESTS.join(" ")} --maxWorkers=2 && node scripts/contract-lock.mjs judge --run ci-$$`, group: "contract" },
@@ -106,7 +108,8 @@ export function ciSteps({ base, scripts, reportDir = "<run>/suite-report", bundl
       id: "statement-census",
       name: "Statement census on PostgreSQL and Turso",
       cmd: "pnpm exec vitest run packages/database/__tests__/statement-census.postgres-native.test.ts packages/database/__tests__/statement-census.turso.test.ts --maxWorkers=2",
-      env: { SCALIUS_STATEMENT_CENSUS_INPUT: censusDir },
+      // The release tier's recording is the whole census: an exception whose statement did not run is refused.
+      env: { SCALIUS_STATEMENT_CENSUS_INPUT: censusDir, ...(release ? { SCALIUS_TEST_TIER: "release" } : {}) },
       broad: true,
       postgres: true,
     },

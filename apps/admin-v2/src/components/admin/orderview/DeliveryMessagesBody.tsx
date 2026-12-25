@@ -82,7 +82,7 @@ export function DeliveryMessagesBody({ order }: { order: Order }) {
   return (
     <Card data-testid="delivery-messages">
       <CardHeader>
-        <CardTitle>{t("title")}</CardTitle>
+        <CardTitle as="h2">{t("title")}</CardTitle>
         <CardDescription>{t(listed ? "note" : "closedNote")}</CardDescription>
       </CardHeader>
       {!listed ? (

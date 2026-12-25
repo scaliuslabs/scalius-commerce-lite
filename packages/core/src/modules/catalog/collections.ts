@@ -8,7 +8,7 @@ import { SITEMAP_PAGE_SIZE, sitemapPageBounds, sitemapPagination, type SitemapPa
 // in modules/collections.
 
 import { filterNull } from "../../utils/in-json-array";
-import { cardFieldsOfTheme, cardFieldsThemeSql, selectProductCardFields, resolveProductCardFields, type ProductCardFieldsById } from "./card-fields";
+import { cardFieldsOfTheme, cardFieldsThemeSql, selectProductCardFields, resolveProductCardFields } from "./card-fields";
 import { collections, products, categories, productVariants } from "@scalius/database/schema";
 import { sql, and, isNull, eq, inArray, asc, desc, max, getTableColumns, type SQL, type SQLWrapper } from "drizzle-orm";
 import { safeBatch, type Database } from "@scalius/database/client";
@@ -39,7 +39,7 @@ import {
   type StorefrontCustomFieldRow,
 } from "../custom-fields";
 import { getStorefrontCollectionProducts, listingSortWithoutDefault, storefrontCollectionVisibleCountQuery } from "./listing";
-import { resolveProductCardFacts, selectProductCardFactRows, type ProductCardFactRow } from "./card-facts";
+import { cardDeliveryFeeOf, resolveProductCardFacts, selectCardDeliveryFee, selectProductCardFactRows, type PageCardFacts, type ProductCardFactRow } from "./card-facts";
 import {
     buildCollectionProductSelect,
     resolveProductCards,
@@ -455,8 +455,8 @@ export function planCollectionProducts(
     productIdQueries: SQLWrapper[];
     /** The statements whose rows are cards (`priceCardRowsInResults`). */
     productRowSlots: number[];
-    /** `presentShopAmount`: a shop-currency fee in the page market's currency (none at the root). */
-    resolve(results: readonly unknown[], presentShopAmount?: (shopMinor: number) => number, fields?: ProductCardFieldsById): Map<string, CollectionProductResult>;
+    /** `page`: the delivery fee the caller reads once in the same batch (`selectCardDeliveryFee`), its currency and the cards' fields. */
+    resolve(results: readonly unknown[], page: PageCardFacts): Map<string, CollectionProductResult>;
 } {
     const allProductIds = new Set<string>();
     const categoryProductLimitsById = new Map<string, number>();
@@ -519,7 +519,7 @@ export function planCollectionProducts(
             : ids;
         productIdQueries.push(scopedIds);
         mediaSlots.push(push(selectProductMediaProjectionRows(db, scopedIds)));
-        factSlots.push(push(selectProductCardFactRows(db, scopedIds, translation?.presence ?? null)));
+        factSlots.push(push(selectProductCardFactRows(db, scopedIds)));
         return productSlots.length - 1;
     };
 
@@ -558,7 +558,7 @@ export function planCollectionProducts(
         statements,
         productIdQueries,
         productRowSlots: productSlots,
-        resolve(results, presentShopAmount, fields) {
+        resolve(results, page) {
             const rowsOf = (list: number | null) =>
                 list === null ? [] : results[productSlots[list]!] as RawProduct[];
             const mediaRows = mediaSlots.flatMap((slot) => results[slot] as ProductMediaProjectionRow[]);
@@ -573,11 +573,11 @@ export function planCollectionProducts(
                 resolveProductCardFacts(
                     factSlots.flatMap((slot) => results[slot] as ProductCardFactRow[]),
                     storeDecimalPlacesFromCode(allRows[0]?.storeCurrencyCode),
+                    page,
                     new Set(allRows.filter((row) => row.freeDelivery).map((row) => row.id)),
-                    presentShopAmount,
                 ),
                 translation,
-                fields,
+                page.fields,
             );
 
             const specificProductsById = new Map<string, ResolvedProduct>();
@@ -586,13 +586,12 @@ export function planCollectionProducts(
                 if (resolved) specificProductsById.set(prod.id, resolved);
             }
 
-            // Every member of a category's window has one `product` fact row
-            // (the fact statement reads the window's ids), shown or not.
+            // Every member of a category's window has one fact row (the fact
+            // statement reads the window's ids), shown or not.
             const windowIdsByCategoryId = new Map<string, string[]>();
             const categoryProductsByCategoryId = new Map<string, ResolvedProduct[]>();
             categoryProductLimits.forEach(({ categoryId }, index) => {
                 windowIdsByCategoryId.set(categoryId, (results[factSlots[categoryLists[index]!]!] as ProductCardFactRow[])
-                    .filter((fact) => fact.kind === "product")
                     .map((fact) => fact.productId));
                 const resolvedProducts = rowsOf(categoryLists[index]!)
                     .filter((prod) => prod.id && prod.categoryId === categoryId)
@@ -690,7 +689,9 @@ export async function resolveCollectionProductsBatch(
 ): Promise<Map<string, CollectionProductResult>> {
     deps.collections(parsedCollections.map(({ id }) => id));
     const plan = planCollectionProducts(db, parsedCollections.map(({ id, config }) => ({ key: id, config })), translation);
-    return plan.resolve(plan.statements.length > 0 ? await safeBatch(db, plan.statements) : []);
+    if (plan.statements.length === 0) return plan.resolve([], { deliveryFeeMinor: null });
+    const results = await safeBatch(db, [...plan.statements, selectCardDeliveryFee(db, translation?.presence ?? null)]);
+    return plan.resolve(results, { deliveryFeeMinor: cardDeliveryFeeOf(results.at(-1)) });
 }
 
 /** The most collections `/collections` lists (a directory, not a paged catalogue). */
@@ -740,7 +741,8 @@ export async function listPublicCollectionDirectory(db: Database, translation: T
         collectionMembershipForConfig(normalizeCollectionConfig(row.config)),
     ));
     const results = await safeBatch(db, [...plan.statements, ...counts] as Parameters<typeof safeBatch>[1]);
-    const resolved = plan.resolve(results);
+    // Only a photo is taken from the cards: no delivery line.
+    const resolved = plan.resolve(results, { deliveryFeeMinor: null });
     return rows.flatMap((row, index) => {
         const productCount = Number((results[plan.statements.length + index] as Array<{ count: number }> | undefined)?.[0]?.count ?? 0);
         if (productCount === 0) return [];

@@ -80,7 +80,7 @@ export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: 
   return (
     <Card>
       <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle>{t("returns.title")}</CardTitle>
+        <CardTitle as="h2">{t("returns.title")}</CardTitle>
         {canRequest && query.isSuccess ? (
           <Button type="button" size="sm" variant="outline" onClick={() => setDialog("create")}>
             {t("returns.new")}

@@ -15,13 +15,14 @@ import { Field } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
-import { useMessages } from "~/i18n";
+import { formatNumber, useMessages } from "~/i18n";
 import { orderDetailLabel } from "~/i18n/order-detail";
 import { orderPaymentDialogMessages } from "~/i18n/order-payment-dialogs";
 import { resourceMessages } from "~/i18n/resource";
 import { isOrderConflict, orderErrorMessage, useRecordOrderPayment } from "~/lib/api-mutations/orders";
 import { readAdminApiError } from "~/lib/admin-api-error";
 import { MoneyInput } from "../shared/MoneyInput";
+import { formatOrderTimestamp } from "./formatters";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 /**
@@ -35,8 +36,23 @@ function openPaymentOf(error: unknown): "running" | "page" | null {
   return (refusal.details as { status?: unknown } | undefined)?.status === "processing" ? "running" : "page";
 }
 
+/** The order a `payment_reference_used` refusal names: this transaction is already recorded there; null for any other error. */
+function reusedReferenceOf(error: unknown): { orderNumber: number | null; sameOrder: boolean } | null {
+  const refusal = readAdminApiError(error);
+  if (refusal?.code !== "payment_reference_used") return null;
+  const details = refusal.details as { orderNumber?: unknown; sameOrder?: unknown } | undefined;
+  return { orderNumber: typeof details?.orderNumber === "number" ? details.orderNumber : null, sameOrder: details?.sameOrder === true };
+}
+
+/** When a `courier_booking` refusal ends by itself, as a time to show; null for any other error. */
+function bookingEndsAt(error: unknown): string | null {
+  const refusal = readAdminApiError(error);
+  const until = refusal?.code === "courier_booking" ? (refusal.details as { until?: unknown } | undefined)?.until : null;
+  return typeof until === "number" ? formatOrderTimestamp(until) : null;
+}
+
 /**
- * Money received against an invoice (net terms). Each opening mounts it fresh
+ * Money received by hand on an order that owes it. Each opening mounts it fresh
  * (the card keys it by session) with its own request key, so a retry after a
  * lost answer records the payment once.
  */
@@ -47,6 +63,7 @@ export function RecordPaymentDialog({
   orderVersion,
   currencyCode,
   balanceDue,
+  invoice,
   money,
 }: {
   open: boolean;
@@ -56,6 +73,8 @@ export function RecordPaymentDialog({
   currencyCode: string;
   /** Major units. */
   balanceDue: number;
+  /** A pay-later invoice: usually paid by bank transfer, any other order by a wallet. */
+  invoice: boolean;
   money: (major: number) => string;
 }) {
   const t = useMessages(orderPaymentDialogMessages);
@@ -63,7 +82,7 @@ export function RecordPaymentDialog({
   const mutation = useRecordOrderPayment();
   const [amount, setAmount] = useState<number | null>(balanceDue);
   const [amountError, setAmountError] = useState<string | null>(null);
-  const [via, setVia] = useState<RecordedPaymentVia>("bank_transfer");
+  const [via, setVia] = useState<RecordedPaymentVia>(invoice ? "bank_transfer" : "mobile_wallet");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
 
@@ -74,8 +93,13 @@ export function RecordPaymentDialog({
   };
 
   const openPayment = mutation.isError ? openPaymentOf(mutation.error) : null;
+  const reused = mutation.isError ? reusedReferenceOf(mutation.error) : null;
+  const bookingEnds = mutation.isError ? bookingEndsAt(mutation.error) : null;
+  // What staff chose to record in spite of; one answer stays while the next is asked.
+  const [anyway, setAnyway] = useState<{ allowOpenAttempt?: true; allowReusedReference?: true }>({});
 
-  function send(anyway: boolean) {
+  function send(allowed: typeof anyway) {
+    setAnyway(allowed);
     mutation.mutate({
       orderId,
       amountMinor: typedMinor(amount!, currencyCode),
@@ -83,11 +107,11 @@ export function RecordPaymentDialog({
       ...(reference.trim() ? { reference: reference.trim() } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
       expectedRevision: orderVersion,
-      ...(anyway ? { allowOpenAttempt: true } : {}),
+      ...allowed,
     }, {
       onSuccess: onClose,
-      // Changed in another tab: close; the page banner shows the latest. Another payment open: stay and say so.
-      onError: (error) => { if (isOrderConflict(error) && !openPaymentOf(error)) onClose(); },
+      // Changed in another tab: close; the page banner shows the latest. Anything staff can answer or wait out: stay and say so.
+      onError: (error) => { if (isOrderConflict(error) && !openPaymentOf(error) && !reusedReferenceOf(error) && !bookingEndsAt(error)) onClose(); },
     });
   }
 
@@ -99,7 +123,7 @@ export function RecordPaymentDialog({
       document.getElementById("recordPaymentAmount")?.focus();
       return;
     }
-    send(false);
+    send({});
   }
 
   return (
@@ -112,20 +136,33 @@ export function RecordPaymentDialog({
         <form id="order-record-payment" method="post" className="space-y-4" onSubmit={submit} noValidate>
           <CommandKeyNotice notice={mutation.notice({ orderId })} target="order" startOver={{ kind: "payment", onClick: () => mutation.forget({ orderId }) }} />
           {openPayment === "running" ? <Alert variant="destructive"><AlertDescription>{t("netTerms.paymentRunning")}</AlertDescription></Alert> : null}
+          {bookingEnds ? <Alert variant="warning"><AlertDescription>{t("netTerms.courierBooking", { time: bookingEnds })}</AlertDescription></Alert> : null}
           {openPayment === "page" ? (
             <Alert variant="destructive">
               <AlertDescription>
                 <div className="flex flex-col items-start gap-2">
                   <p>{t("netTerms.pageOpen", { amount: money(amount ?? 0) })}</p>
                   <p>{t("netTerms.recordAnywayHelp")}</p>
-                  <Button type="button" variant="outline" size="sm" onClick={() => send(true)} loading={mutation.isPending}>
+                  <Button type="button" variant="outline" size="sm" onClick={() => send({ ...anyway, allowOpenAttempt: true })} loading={mutation.isPending}>
                     {t("netTerms.recordAnyway", { amount: money(amount ?? 0) })}
                   </Button>
                 </div>
               </AlertDescription>
             </Alert>
           ) : null}
-          {mutation.isError && !openPayment ? <Alert variant="destructive"><AlertDescription>{orderErrorMessage(mutation.error)}</AlertDescription></Alert> : null}
+          {reused ? (
+            <Alert variant="destructive">
+              <AlertDescription>
+                <div className="flex flex-col items-start gap-2">
+                  <p>{reused.sameOrder ? t("netTerms.referenceHere") : t("netTerms.referenceUsed", { order: reused.orderNumber === null ? "" : `#${formatNumber(reused.orderNumber, { useGrouping: false })}` })}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={() => send({ ...anyway, allowReusedReference: true })} loading={mutation.isPending}>
+                    {t("netTerms.recordAnyway", { amount: money(amount ?? 0) })}
+                  </Button>
+                </div>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          {mutation.isError && !openPayment && !reused && !bookingEnds ? <Alert variant="destructive"><AlertDescription>{orderErrorMessage(mutation.error)}</AlertDescription></Alert> : null}
           <Field
             id="recordPaymentAmount"
             label={t("netTerms.amount")}

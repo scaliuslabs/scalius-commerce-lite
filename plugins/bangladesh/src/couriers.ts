@@ -639,26 +639,30 @@ const steadfast = defineCourierProvider({
     }
   },
 
-  // Positive-only: a failed or empty lookup never means "not booked".
+  // Only Steadfast's own 404 is "not found". A lookup that failed (no answer, a refused key, an error, an answer that
+  // can't be read) throws: the platform then keeps the order's booking lock, or a second cash parcel could go out.
   async findShipment({ orderId }, ctx) {
+    const { baseUrl, headers } = steadfastHeaders(ctx);
+    let status: number;
+    let data: Record<string, unknown> | null;
     try {
-      const { baseUrl, headers } = steadfastHeaders(ctx);
       const response = await ctx.http.fetch(`${baseUrl}/status_by_invoice/${encodeURIComponent(orderId)}`, { method: "GET", headers });
-      if (!response.ok) {
-        return { found: false, message: "Steadfast did not confirm a shipment for this order. The recovery lock remains active." };
-      }
-      const data = await response.json();
-      if (!OBJECT(data) || data.status !== 200 || typeof data.delivery_status !== "string" || !data.delivery_status.trim()) {
-        return { found: false, message: "Steadfast returned no usable shipment confirmation. The recovery lock remains active." };
-      }
-      return {
-        found: true,
-        externalId: null,
-        tracking: { status: mapSteadfastStatus(data.delivery_status), rawStatus: clip(data.delivery_status, 100), updatedAt: now() },
-      };
+      status = response.status;
+      data = parseJsonObject(await response.text());
     } catch {
-      return { found: false, message: "Steadfast lookup could not be completed. The recovery lock remains active." };
+      throw new ProviderError("retryable", "Steadfast could not be asked about this order.", { code: "steadfast_lookup_failed" });
     }
+    if (status === 404 || (status === 200 && data?.status === 404)) {
+      return { found: false, message: "Steadfast did not confirm a shipment for this order. The recovery lock remains active." };
+    }
+    if (status !== 200 || data?.status !== 200 || typeof data.delivery_status !== "string" || !data.delivery_status.trim()) {
+      throw new ProviderError("retryable", `Steadfast gave no usable answer about this order (HTTP ${status}).`, { code: "steadfast_lookup_failed" });
+    }
+    return {
+      found: true,
+      externalId: null,
+      tracking: { status: mapSteadfastStatus(data.delivery_status), rawStatus: clip(data.delivery_status, 100), updatedAt: now() },
+    };
   },
 
   /**

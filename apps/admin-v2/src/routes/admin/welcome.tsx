@@ -22,10 +22,11 @@ export const Route = createFileRoute("/admin/welcome")({
 
 function StoreSetupPage() {
   const { status } = Route.useLoaderData();
+  const { user } = Route.useRouteContext();
   return (
     <main className="flex h-full flex-col items-center overflow-y-auto bg-background px-4 py-10">
       <Card className="w-full max-w-lg p-6 sm:mt-[8vh] sm:p-8">
-        <StoreSetupForm status={status} />
+        <StoreSetupForm status={status} email={user.email} />
       </Card>
     </main>
   );

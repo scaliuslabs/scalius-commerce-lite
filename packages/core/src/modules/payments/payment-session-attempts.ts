@@ -1,6 +1,6 @@
-import type { Database } from "@scalius/database/client";
-import { paymentSessionAttempts } from "@scalius/database/schema";
-import { and, desc, eq, gt, isNotNull, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
+import { orders, paymentSessionAttempts } from "@scalius/database/schema";
+import { and, desc, eq, gt, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { AppError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
@@ -34,8 +34,23 @@ export interface BuildPaymentSessionAttemptIdentityInput {
 }
 
 export interface ClaimPaymentSessionAttemptInput extends PaymentSessionAttemptIdentity {
+  /** The version of the order the amount was read from: the claim holds only on it. */
+  orderVersion: number;
   providerCorrelationId?: string | null;
 }
+
+/**
+ * The order is no longer the one the payment was worked out from (staff
+ * changed it), or another payment of it is being set up right now: nothing
+ * was claimed. The caller reads the order again and decides anew.
+ */
+export class PaymentClaimLostError extends ConflictError {
+  constructor() {
+    super("The order changed while the payment was starting. Try again.");
+  }
+}
+
+const PAYMENT_CLAIM_GUARD = "payment_claim_order_moved";
 
 export interface ClaimedPaymentSessionAttempt {
   id: string;
@@ -187,127 +202,123 @@ function resolveAttemptProof(input: BuildPaymentSessionAttemptIdentityInput): {
   };
 }
 
+const LAPSED_CLAIM = or(isNull(paymentSessionAttempts.claimExpiresAt), lte(paymentSessionAttempts.claimExpiresAt, sql`unixepoch()`));
+const CLAIMED_COLUMNS = {
+  id: paymentSessionAttempts.id,
+  attemptKey: paymentSessionAttempts.attemptKey,
+  claimId: paymentSessionAttempts.claimId,
+  attempts: paymentSessionAttempts.attempts,
+  providerCorrelationId: paymentSessionAttempts.providerCorrelationId,
+};
+
+/**
+ * One claim's batch, all or nothing: the order is still the one the amount
+ * was read from and no other payment of it is being set up (whatever the
+ * method: a second page would take the money twice); a claim whose lease ran
+ * out makes way; then the claim itself. Staff changes to an order wait while
+ * a claim runs (payment-session-guard.ts), so between the two an order's
+ * payment is never started for a total it no longer has.
+ */
+async function claimInBatch(
+  db: Database,
+  input: ClaimPaymentSessionAttemptInput,
+  claim: ReturnType<typeof insertClaim> | ReturnType<typeof retryClaim>,
+): Promise<ClaimedPaymentSessionAttempt | null> {
+  try {
+    const [, , rows] = await safeBatch(db, [
+      buildBatchGuard(db, sql`EXISTS (
+        SELECT 1 FROM ${orders} WHERE ${orders.id} = ${input.orderId} AND ${orders.version} = ${input.orderVersion} AND ${orders.deletedAt} IS NULL
+      ) AND NOT EXISTS (
+        SELECT 1 FROM ${paymentSessionAttempts} WHERE ${paymentSessionAttempts.orderId} = ${input.orderId}
+          AND ${paymentSessionAttempts.attemptKey} <> ${input.attemptKey}
+          AND ${paymentSessionAttempts.status} = 'processing'
+          AND ${paymentSessionAttempts.claimExpiresAt} > unixepoch()
+      )`, PAYMENT_CLAIM_GUARD),
+      sessionTransition(db, "claim_superseded", and(
+        eq(paymentSessionAttempts.orderId, input.orderId),
+        ne(paymentSessionAttempts.attemptKey, input.attemptKey),
+        LAPSED_CLAIM,
+      ), { lastError: "Its setup never finished; a newer payment of the order was started." }),
+      claim,
+    ] as const) as unknown as [unknown, unknown, ClaimedPaymentSessionAttempt[]];
+    return rows[0] ?? null;
+  } catch (error: unknown) {
+    if (isBatchGuardError(error, PAYMENT_CLAIM_GUARD)) throw new PaymentClaimLostError();
+    throw error;
+  }
+}
+
+const claimLease = () => ({
+  claimId: createPaymentSessionClaimId(),
+  claimExpiresAt: sql`unixepoch() + ${PAYMENT_SESSION_ATTEMPT_LEASE_SECONDS}`,
+  lastError: null,
+});
+
+function insertClaim(db: Database, input: ClaimPaymentSessionAttemptInput) {
+  return db.insert(paymentSessionAttempts).values(openSessionValues({
+    id: createPaymentSessionAttemptId(),
+    attemptKey: input.attemptKey,
+    providerStartedAt: null,
+    orderId: input.orderId,
+    gateway: input.gateway,
+    paymentType: input.paymentType,
+    amountMinor: input.amountMinor,
+    currency: input.currency,
+    requestHash: input.requestHash,
+    providerCorrelationId: input.providerCorrelationId ?? null,
+    attempts: 1,
+    ...claimLease(),
+    createdAt: sql`unixepoch()`,
+    updatedAt: sql`unixepoch()`,
+  })).onConflictDoNothing().returning(CLAIMED_COLUMNS);
+}
+
+/**
+ * The same attempt asked again: only one that never got a provider session
+ * (its provider reference is never overwritten) or whose claim lapsed.
+ */
+function retryClaim(db: Database, input: ClaimPaymentSessionAttemptInput, existing: AttemptRow) {
+  return sessionTransition(db, "claim_retried", and(
+    eq(paymentSessionAttempts.attemptKey, input.attemptKey),
+    or(
+      and(eq(paymentSessionAttempts.status, "failed"), isNull(paymentSessionAttempts.providerSessionId)),
+      and(eq(paymentSessionAttempts.status, "processing"), LAPSED_CLAIM),
+    ),
+  ), {
+    ...claimLease(),
+    providerCorrelationId: input.providerCorrelationId ?? existing.providerCorrelationId,
+    attempts: sql`${paymentSessionAttempts.attempts} + 1`,
+  }).returning(CLAIMED_COLUMNS);
+}
+
+/** Claims the attempt, replays the page it already opened, or says it is being set up. */
 export async function claimPaymentSessionAttempt<TResponse>(
   db: Database,
   input: ClaimPaymentSessionAttemptInput,
 ): Promise<PaymentSessionAttemptClaimResult<TResponse>> {
-  const claimId = createPaymentSessionClaimId();
-  const inserted = await db
-    .insert(paymentSessionAttempts)
-    .values(openSessionValues({
-      id: createPaymentSessionAttemptId(),
-      attemptKey: input.attemptKey,
-      providerStartedAt: null,
-      orderId: input.orderId,
-      gateway: input.gateway,
-      paymentType: input.paymentType,
-      amountMinor: input.amountMinor,
-      currency: input.currency,
-      requestHash: input.requestHash,
-      providerCorrelationId: input.providerCorrelationId ?? null,
-      attempts: 1,
-      claimId,
-      claimExpiresAt: sql`unixepoch() + ${PAYMENT_SESSION_ATTEMPT_LEASE_SECONDS}`,
-      lastError: null,
-      createdAt: sql`unixepoch()`,
-      updatedAt: sql`unixepoch()`,
-    }))
-    .onConflictDoNothing()
-    .returning({
-      id: paymentSessionAttempts.id,
-      attemptKey: paymentSessionAttempts.attemptKey,
-      attempts: paymentSessionAttempts.attempts,
-      providerCorrelationId: paymentSessionAttempts.providerCorrelationId,
-    });
-
-  if (inserted[0]?.id) {
-    return {
-      status: "claimed",
-      attempt: {
-        id: inserted[0].id,
-        attemptKey: inserted[0].attemptKey,
-        claimId,
-        attempts: inserted[0].attempts,
-        providerCorrelationId: inserted[0].providerCorrelationId,
-      },
-    };
-  }
+  const inserted = await claimInBatch(db, input, insertClaim(db, input));
+  if (inserted) return { status: "claimed", attempt: inserted };
 
   const existing = await selectPaymentSessionAttemptByKey(db, input.attemptKey);
-  const replay = replayPaymentSessionAttempt<TResponse>(existing);
   // A replay is not a new payment attempt: it never extends the order's hold.
-  if (replay) return replay;
-  if (existing && isFreshProcessingAttempt(existing)) return processingResultFromAttempt(existing);
-  if (existing?.status === "provider_processing") return providerProcessingResult(existing);
+  const settled = existing && standingAttempt<TResponse>(existing);
+  if (settled) return settled;
+  const reclaimed = existing && await claimInBatch(db, input, retryClaim(db, input, existing));
+  if (reclaimed) return { status: "claimed", attempt: reclaimed };
 
-  if (existing) {
-    const competingLive = await selectLivePaymentSessionAttemptForOrder(db, input);
-    if (competingLive?.attemptKey && competingLive.attemptKey !== input.attemptKey) {
-      if (isFreshProcessingAttempt(competingLive)) return processingResultFromAttempt(competingLive);
-
-      const cleared = await clearStaleCompetingLivePaymentSessionAttempt(db, competingLive);
-      if (!cleared) {
-        const latestLive = await selectLivePaymentSessionAttemptForOrder(db, input);
-        if (latestLive?.status === "processing") return processingResultFromAttempt(latestLive);
-      }
-    }
-  }
-
-  // The same attempt asked again: only one that never got a provider session
-  // (its provider reference is never overwritten) or whose claim lapsed.
-  const reclaimed = await sessionTransition(db, "claim_retried",
-      and(
-        eq(paymentSessionAttempts.attemptKey, input.attemptKey),
-        or(
-          and(eq(paymentSessionAttempts.status, "failed"), isNull(paymentSessionAttempts.providerSessionId)),
-          and(
-            eq(paymentSessionAttempts.status, "processing"),
-            or(
-              isNull(paymentSessionAttempts.claimExpiresAt),
-              lte(paymentSessionAttempts.claimExpiresAt, sql`unixepoch()`),
-            ),
-          ),
-        ),
-      ), {
-      claimId,
-      claimExpiresAt: sql`unixepoch() + ${PAYMENT_SESSION_ATTEMPT_LEASE_SECONDS}`,
-      providerCorrelationId: input.providerCorrelationId ?? existing?.providerCorrelationId ?? null,
-      attempts: sql`${paymentSessionAttempts.attempts} + 1`,
-      lastError: null,
-    })
-    .returning({
-      id: paymentSessionAttempts.id,
-      attemptKey: paymentSessionAttempts.attemptKey,
-      attempts: paymentSessionAttempts.attempts,
-      providerCorrelationId: paymentSessionAttempts.providerCorrelationId,
-    });
-
-  if (reclaimed[0]?.id) {
-    return {
-      status: "claimed",
-      attempt: {
-        id: reclaimed[0].id,
-        attemptKey: reclaimed[0].attemptKey,
-        claimId,
-        attempts: reclaimed[0].attempts,
-        providerCorrelationId: reclaimed[0].providerCorrelationId,
-      },
-    };
-  }
-
+  // Another request of the same attempt was faster.
   const latest = await selectPaymentSessionAttemptByKey(db, input.attemptKey);
-  const latestReplay = replayPaymentSessionAttempt<TResponse>(latest);
-  if (latestReplay) return latestReplay;
-
-  if (latest?.status === "processing") return processingResultFromAttempt(latest);
-
-  if (!latest) {
-    const racedLiveClaim = await resolveLivePaymentSessionClaim<TResponse>(db, input, claimId);
-    if (racedLiveClaim) return racedLiveClaim;
-    throw new ServiceUnavailableError("Payment session attempt state is unavailable. Please try again.");
-  }
-
+  const now = latest && standingAttempt<TResponse>(latest);
+  if (now) return now;
+  // Its page was closed after its slot was chosen (another tab opened a page by another method): the next try takes the next slot.
+  if (latest) throw new PaymentClaimLostError();
   throw new ServiceUnavailableError("Payment session attempt state is unavailable. Please try again.");
+}
+
+/** What an attempt that stands answers: its page again, or that it is being set up or paid; null when it can be claimed. */
+function standingAttempt<TResponse>(row: AttemptRow): PaymentSessionAttemptClaimResult<TResponse> | null {
+  if (row.status === "provider_processing") return providerProcessingResult(row);
+  return replayPaymentSessionAttempt<TResponse>(row) ?? (isFreshProcessingAttempt(row) ? processingResultFromAttempt(row) : null);
 }
 
 /**
@@ -441,103 +452,10 @@ async function selectPaymentSessionAttemptByKey(
     .get();
 }
 
-async function resolveLivePaymentSessionClaim<TResponse>(
-  db: Database,
-  input: ClaimPaymentSessionAttemptInput,
-  claimId: string,
-): Promise<PaymentSessionAttemptClaimResult<TResponse> | null> {
-  const live = await selectLivePaymentSessionAttemptForOrder(db, input);
-  if (live?.status !== "processing") return null;
-  if (isFreshProcessingAttempt(live)) return processingResultFromAttempt(live);
-
-  const reclaimed = await sessionTransition(db, "claim_rekeyed",
-      and(
-        eq(paymentSessionAttempts.orderId, input.orderId),
-        eq(paymentSessionAttempts.gateway, input.gateway),
-        eq(paymentSessionAttempts.paymentType, input.paymentType),
-        // A lapsed claim never got a provider session: nothing payable is rekeyed.
-        isNull(paymentSessionAttempts.providerSessionId),
-        or(
-          isNull(paymentSessionAttempts.claimExpiresAt),
-          lte(paymentSessionAttempts.claimExpiresAt, sql`unixepoch()`),
-        ),
-      ), {
-      attemptKey: input.attemptKey,
-      providerStartedAt: null,
-      orderId: input.orderId,
-      gateway: input.gateway,
-      paymentType: input.paymentType,
-      amountMinor: input.amountMinor,
-      currency: input.currency,
-      requestHash: input.requestHash,
-      providerCorrelationId: input.providerCorrelationId ?? null,
-      attempts: sql`${paymentSessionAttempts.attempts} + 1`,
-      claimId,
-      claimExpiresAt: sql`unixepoch() + ${PAYMENT_SESSION_ATTEMPT_LEASE_SECONDS}`,
-      lastError: null,
-    })
-    .returning({
-      id: paymentSessionAttempts.id,
-      attemptKey: paymentSessionAttempts.attemptKey,
-      attempts: paymentSessionAttempts.attempts,
-      providerCorrelationId: paymentSessionAttempts.providerCorrelationId,
-    });
-
-  if (reclaimed[0]?.id) {
-    return {
-      status: "claimed",
-      attempt: {
-        id: reclaimed[0].id,
-        attemptKey: reclaimed[0].attemptKey,
-        claimId,
-        attempts: reclaimed[0].attempts,
-        providerCorrelationId: reclaimed[0].providerCorrelationId,
-      },
-    };
-  }
-
-  const latest = await selectLivePaymentSessionAttemptForOrder(db, input);
-  if (latest?.status === "processing") return processingResultFromAttempt(latest);
-  return null;
-}
-
-async function selectLivePaymentSessionAttemptForOrder(
-  db: Database,
-  input: Pick<ClaimPaymentSessionAttemptInput, "orderId" | "gateway" | "paymentType">,
-): Promise<AttemptRow | undefined> {
-  return await db
-    .select()
-    .from(paymentSessionAttempts)
-    .where(
-      and(
-        eq(paymentSessionAttempts.orderId, input.orderId),
-        eq(paymentSessionAttempts.gateway, input.gateway),
-        eq(paymentSessionAttempts.paymentType, input.paymentType),
-        eq(paymentSessionAttempts.status, "processing"),
-      ),
-    )
-    .get();
-}
-
-async function clearStaleCompetingLivePaymentSessionAttempt(
-  db: Database,
-  live: Pick<AttemptRow, "id">,
-): Promise<boolean> {
-  const cleared = await sessionTransition(db, "claim_superseded", and(
-    eq(paymentSessionAttempts.id, live.id),
-    or(
-      isNull(paymentSessionAttempts.claimExpiresAt),
-      lte(paymentSessionAttempts.claimExpiresAt, sql`unixepoch()`),
-    ),
-  ), { lastError: "Superseded by a newer payment session single-flight claim." }).returning({ id: paymentSessionAttempts.id });
-
-  return Boolean(cleared[0]?.id);
-}
-
 function replayPaymentSessionAttempt<TResponse>(
-  row: AttemptRow | undefined,
+  row: AttemptRow,
 ): PaymentSessionAttemptClaimResult<TResponse> | null {
-  if (!row || row.status !== "created") return null;
+  if (row.status !== "created") return null;
   if (!row.responsePayload) {
     throw new ServiceUnavailableError("Payment session replay payload is unavailable. Please try again.");
   }

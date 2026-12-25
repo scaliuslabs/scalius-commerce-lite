@@ -13,7 +13,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect, type SearchableSelectLoader } from "~/components/ui/searchable-select";
 import { MediaManager } from "~/components/admin/media-manager";
-import { useServerFieldError } from "~/components/admin/shared/SaveBar";
+import { useFieldProblem } from "~/components/admin/shared/SaveBar";
 import { apiData } from "~/lib/api";
 import { categoryFormOptionsQueryOptions } from "~/lib/api-query-options/categories";
 import { collectionsByIdsQueryOptions } from "~/lib/api-query-options/collections";
@@ -57,7 +57,7 @@ export function LinkField({ id, label, help, value, onChange, error, nullable = 
 }) {
   const t = useMessages(onlineStoreMessages);
   const [left, setLeft] = useState(false);
-  const server = useServerFieldError(id);
+  const server = useFieldProblem(id);
   const text = value ?? "";
   const unusable = text.trim() !== "" && canonicalStorefrontLink(text) !== text;
   const shown = error ?? server.error ?? (unusable && (left || server.revealed) ? t("linkInvalid") : undefined);
@@ -135,7 +135,7 @@ export function MediaField({ id, label, help, mediaId, previews, onPick, onRemov
 }) {
   const t = useMessages(onlineStoreMessages);
   const fields = useMessages(fieldMessages);
-  const server = useServerFieldError(id);
+  const server = useFieldProblem(id);
   const shown = error ?? server.error;
   const preview = mediaId ? previews.get(mediaId) : undefined;
   return (

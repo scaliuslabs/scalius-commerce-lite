@@ -22,8 +22,10 @@ export interface GiftCardIssuedMessage {
     currencyCode: string;
     expiresAt: number | null;
     message: string | null;
-    /** Who sent it (the buyer's name) when the card goes to someone else. */
+    /** Who sent it (the buyer's name) when a bought card goes to someone else. */
     senderName: string | null;
+    /** Store credit given as a refund: the buyer's own money back, not a gift. */
+    isRefund: boolean;
     recipient: { name: string | null; email: string | null; phone: string | null };
     orderId: string | null;
     orderNumber: number | null;
@@ -52,6 +54,7 @@ export async function resolveGiftCardIssuedMessage(
         recipientEmail: giftCards.recipientEmail,
         recipientPhone: giftCards.recipientPhone,
         customerId: giftCards.customerId,
+        source: giftCards.source,
         sourceOrderId: giftCards.sourceOrderId,
     }).from(giftCards).where(eq(giftCards.id, input.giftCardId)).get();
     if (!card || card.status !== "active") return null;
@@ -92,7 +95,8 @@ export async function resolveGiftCardIssuedMessage(
         currencyCode: card.currencyCode,
         expiresAt: card.expiresAt,
         message: card.message,
-        senderName: hasRecipient && order ? order.customerName : null,
+        senderName: hasRecipient && order && card.source === "purchase" ? order.customerName : null,
+        isRefund: card.source === "refund",
         recipient,
         orderId: card.sourceOrderId,
         orderNumber: order?.orderNumber ?? null,
