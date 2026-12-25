@@ -10449,38 +10449,6 @@ export type GetApiV1AgentArtifactsByArtifactIdResponses = {
     200: unknown;
 };
 
-export type GetApiV1AttributesCategoryByCategoryIdData = {
-    body?: never;
-    path: {
-        categoryId: string;
-    };
-    query?: never;
-    url: '/api/v1/attributes/category/{categoryId}';
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdErrors = {
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdError = GetApiV1AttributesCategoryByCategoryIdErrors[keyof GetApiV1AttributesCategoryByCategoryIdErrors];
-
-export type GetApiV1AttributesCategoryByCategoryIdResponses = {
-    /**
-     * Category-specific filterable attributes
-     */
-    200: {
-        success: true;
-        data: {
-            facets: Array<CatalogFacet>;
-        };
-    };
-};
-
-export type GetApiV1AttributesCategoryByCategoryIdResponse = GetApiV1AttributesCategoryByCategoryIdResponses[keyof GetApiV1AttributesCategoryByCategoryIdResponses];
-
 export type GetApiV1AttributesCategorySlugByCategorySlugData = {
     body?: never;
     path: {
@@ -12350,43 +12318,6 @@ export type GetApiV1ArticlesSlugBySlugResponses = {
 };
 
 export type GetApiV1ArticlesSlugBySlugResponse = GetApiV1ArticlesSlugBySlugResponses[keyof GetApiV1ArticlesSlugBySlugResponses];
-
-export type GetApiV1AnalyticsConfigurationsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/analytics/configurations';
-};
-
-export type GetApiV1AnalyticsConfigurationsErrors = {
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AnalyticsConfigurationsError = GetApiV1AnalyticsConfigurationsErrors[keyof GetApiV1AnalyticsConfigurationsErrors];
-
-export type GetApiV1AnalyticsConfigurationsResponses = {
-    /**
-     * Active analytics configurations
-     */
-    200: {
-        success: true;
-        data: {
-            analytics: Array<{
-                id: string;
-                type: string;
-                config: string;
-                usePartytown: boolean;
-                location: string;
-                [key: string]: unknown;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AnalyticsConfigurationsResponse = GetApiV1AnalyticsConfigurationsResponses[keyof GetApiV1AnalyticsConfigurationsResponses];
 
 export type PostApiV1MetaEventsData = {
     body: {
@@ -19145,56 +19076,6 @@ export type PostApiV1CustomerAuthConversationsResponses = {
 
 export type PostApiV1CustomerAuthConversationsResponse = PostApiV1CustomerAuthConversationsResponses[keyof PostApiV1CustomerAuthConversationsResponses];
 
-export type GetApiV1CustomerAuthConversationsUnreadData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/customer-auth/conversations/unread';
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadError = GetApiV1CustomerAuthConversationsUnreadErrors[keyof GetApiV1CustomerAuthConversationsUnreadErrors];
-
-export type GetApiV1CustomerAuthConversationsUnreadResponses = {
-    /**
-     * Unread count
-     */
-    200: {
-        success: true;
-        data: {
-            unread: number;
-        };
-    };
-};
-
-export type GetApiV1CustomerAuthConversationsUnreadResponse = GetApiV1CustomerAuthConversationsUnreadResponses[keyof GetApiV1CustomerAuthConversationsUnreadResponses];
-
 export type GetApiV1CustomerAuthConversationsByIdData = {
     body?: never;
     path: {
@@ -22846,69 +22727,6 @@ export type PostApiV1AbandonedCheckoutsRecoverResponses = {
 };
 
 export type PostApiV1AbandonedCheckoutsRecoverResponse = PostApiV1AbandonedCheckoutsRecoverResponses[keyof PostApiV1AbandonedCheckoutsRecoverResponses];
-
-export type PostApiV1AbandonedCheckoutsCleanupData = {
-    body: {
-        checkoutId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/abandoned-checkouts/cleanup';
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupError = PostApiV1AbandonedCheckoutsCleanupErrors[keyof PostApiV1AbandonedCheckoutsCleanupErrors];
-
-export type PostApiV1AbandonedCheckoutsCleanupResponses = {
-    /**
-     * Abandoned checkout cleaned up
-     */
-    200: {
-        success: true;
-        data: {
-            message: string;
-        };
-    };
-};
-
-export type PostApiV1AbandonedCheckoutsCleanupResponse = PostApiV1AbandonedCheckoutsCleanupResponses[keyof PostApiV1AbandonedCheckoutsCleanupResponses];
 
 export type PostApiV1MarketingSubscribeData = {
     body: {
@@ -39949,9 +39767,9 @@ export type PutApiV1AdminResourcesTaxClassificationsData = {
         items: Array<{
             productId: string;
             /**
-             * A SKU of the product; omitted or null: the product itself.
+             * A SKU of the product; null: the product itself, and with it every SKU without a class of its own.
              */
-            variantId?: string | null;
+            variantId: string | null;
             /**
              * An active class; null: a product uses the store's default class, a SKU its product's.
              */
@@ -51263,65 +51081,6 @@ export type PostApiV1AdminMediaUploadsByIdCompleteResponses = {
 };
 
 export type PostApiV1AdminMediaUploadsByIdCompleteResponse = PostApiV1AdminMediaUploadsByIdCompleteResponses[keyof PostApiV1AdminMediaUploadsByIdCompleteResponses];
-
-export type PostApiV1AdminMediaUploadsReconcileData = {
-    body?: never;
-    path?: never;
-    query?: {
-        limit?: number;
-    };
-    url: '/api/v1/admin/media/uploads/reconcile';
-};
-
-export type PostApiV1AdminMediaUploadsReconcileErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type PostApiV1AdminMediaUploadsReconcileError = PostApiV1AdminMediaUploadsReconcileErrors[keyof PostApiV1AdminMediaUploadsReconcileErrors];
-
-export type PostApiV1AdminMediaUploadsReconcileResponses = {
-    /**
-     * Reconciliation result
-     */
-    200: {
-        success: true;
-        data: {
-            scanned: number;
-            expired: number;
-            retrySessionIds: Array<string>;
-            hasMore: boolean;
-        };
-    };
-};
-
-export type PostApiV1AdminMediaUploadsReconcileResponse = PostApiV1AdminMediaUploadsReconcileResponses[keyof PostApiV1AdminMediaUploadsReconcileResponses];
 
 export type GetApiV1AdminMediaByIdData = {
     body?: never;
