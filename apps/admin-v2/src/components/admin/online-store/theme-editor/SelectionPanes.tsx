@@ -36,6 +36,9 @@ import { AppSkinSettings, SectionSkinSettings } from "./AppSkinSettings";
 
 export { AppSectionSettings } from "./AppSectionSettings";
 export { ThemeTranslations } from "./ThemeTranslations";
+export { SectionLeftOutNotice } from "./SectionLeftOutNotice";
+export { addBlock, newSection } from "./new-content";
+export { knownSectionSamples, warmSectionSamples } from "./use-section-samples";
 export { SectionStyleSettings } from "./SectionStyleSettings";
 
 // The buyer's pages' choices load only when one of those parts is selected.

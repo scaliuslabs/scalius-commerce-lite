@@ -46,7 +46,9 @@ import { appValuesInvalid } from "../schema-form/app-settings";
 import { useFitReason } from "../use-fit-reason";
 import { EDITOR_PARTS, PRODUCT_MODULES, isSamplePage, moduleId, pageMain, pageSections, pageShowsSharedParts, pageTemplate, type EditorPage } from "./editor-pages";
 import { blockId } from "./editor-selection";
-import { blockList, canAddBlock, canRemoveBlock, pageItems, type AppSectionEntry } from "./editor-state";
+import type { AppSectionEntry } from "./section-names";
+import { blockList, canAddBlock, canRemoveBlock, pageItems } from "./editor-state";
+import { useSectionName } from "./section-names";
 import type { TreeGroupModel, TreeItemModel } from "./LayerTree";
 
 type Theme = StorefrontThemeDocument;
@@ -90,17 +92,6 @@ function blockSummary(item: unknown): string {
     if (typeof value === "string" && value.trim()) return value.trim().slice(0, 60);
   }
   return "";
-}
-
-export function useSectionName(apps: ReadonlyMap<string, AppSectionEntry>) {
-  const store = useMessages(onlineStoreCommonMessages);
-  // The merchant's own heading names a section; its type otherwise.
-  return (section: Section): string => {
-    if (isStorefrontAppSection(section)) return apps.get(section.settings.app)?.section.name ?? section.settings.app;
-    const settings = section.settings as { title?: unknown; heading?: unknown };
-    const own = [settings.title, settings.heading].find((value): value is string => typeof value === "string" && value.trim() !== "");
-    return own?.trim() || store(`section_${section.type}` as MessageKey);
-  };
 }
 
 export function useBlockName() {
