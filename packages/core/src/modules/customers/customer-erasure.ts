@@ -20,11 +20,16 @@
 // - its orders (by `customer_id` or `account_owner_customer_id`): contact,
 //   recipient, street lines, phones and notes; the region (country, admin
 //   area, locality, postal code, Bangladesh place ids) stays for tax and
-//   reporting; tracking signals (IP, user agent, click ids) are deleted and
-//   delivery match signals cleared; abandoned checkouts of those orders, or
+//   reporting; the app checkout answers go; tracking signals (IP, user agent,
+//   click ids) are deleted and delivery match signals cleared; abandoned
+//   checkouts of those orders, or
 //   whose stored or typed phone or typed email is one of the buyer's own
 //   contacts (never a recipient's phone),
 //   are deleted;
+// - what people wrote on those orders (customer-erasure-text.ts): what the
+//   buyer typed for a line (engraving, a gift card's recipient), comments and
+//   reasons on the timeline, returns, requests, holds and refunds, courier
+//   notes, whom each message went to, and the copies a staff edit kept;
 // - reviews on those orders: the display name becomes the fallback name;
 // - conversations of the customer and of those orders: the buyer's message
 //   bodies become ERASED_TEXT (their search terms are deleted) and a store
@@ -33,8 +38,8 @@
 //   deleted, ciphertext and all;
 // - files the buyer uploaded for those orders (buyer uploads, migration
 //   0201): their rows are deleted and their objects become delete tasks;
-// - sign-in code delivery receipts sent to the buyer's own or their orders'
-//   email or phone: deleted, found by the keyed hash the receipts keep (so
+// - sign-in codes and their delivery receipts for the buyer's own or their
+//   orders' email or phone: deleted, found by the keyed hash both keep (so
 //   erasure needs the credential key, as sending a code does).
 //
 // Outside the database (migration 0186, `customer_erasure_tasks`): the batch
@@ -49,10 +54,11 @@
 // no-op) and makes failed tasks due now. The database refuses any write that
 // gives an erased record personal data back (migration 0191).
 //
-// Kept: issued invoices and tax snapshots (legal records, as issued), order
-// amendment snapshots and payment provider records (the provider's copy is
-// the merchant's to remove at the provider), gift cards the buyer bought for
-// someone else, and ids everywhere.
+// Kept: issued invoices and tax snapshots (legal records, as issued), payment
+// provider records (the provider's copy is the merchant's to remove at the
+// provider), gift cards with their code and balance, published review texts,
+// and ids everywhere. The full list, with a reason each, is
+// customer-erasure-columns.d1.test.ts `KEPT`.
 
 import {
   abandonedCheckouts,
@@ -67,6 +73,7 @@ import {
   conversationSearchTerms,
   conversations,
   customerAddresses,
+  customerAuthOtpChallenges,
   customerErasureTasks,
   customerHistory,
   customerIdentities,
@@ -94,6 +101,7 @@ import { REVIEW_FALLBACK_DISPLAY_NAME } from "@scalius/shared/reviews";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
+import { scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
 import { eraseSignIn } from "./sign-in-writes";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -311,7 +319,7 @@ function orderStillNamesBuyer(): SQL {
     OR ${orders.customerWhatsapp} IS NOT NULL OR ${orders.shippingAddressLine2} IS NOT NULL OR ${orders.shippingCompany} IS NOT NULL
     OR ${orders.shippingName} IS NOT NULL OR ${orders.shippingPhone} IS NOT NULL OR ${orders.billingName} IS NOT NULL
     OR ${orders.billingCompany} IS NOT NULL OR ${orders.billingAddressLine2} IS NOT NULL OR ${orders.billingPhone} IS NOT NULL
-    OR ${orders.notes} IS NOT NULL OR ${scrubbedText(orders.shippingAddress)} OR ${scrubbedText(orders.billingAddress)}
+    OR ${orders.notes} IS NOT NULL OR ${orders.attributes} <> '{}' OR ${scrubbedText(orders.shippingAddress)} OR ${scrubbedText(orders.billingAddress)}
     OR ${scrubbedText(orders.shippingDependentLocality)} OR ${scrubbedText(orders.billingDependentLocality)})`;
 }
 
@@ -348,15 +356,9 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     db.delete(buyerUploads).where(sql`${buyerUploads.orderId} IS NOT NULL AND ${orderIdSet(buyerUploads.orderId)}`),
     // First: it matches the contacts the statements below clear.
     db.delete(abandonedCheckouts).where(abandonedCheckoutsOfBuyer(scope)),
-    // A buyer agent's storefront context keeps the phone it gave discount.apply
-    // (0235) until its codes, the context or its order end: cleared here when it
-    // is one of theirs, matched like the snapshots above. The table holds the
-    // contexts of grants not yet purged and a week of browsers' (swept after).
-    db.update(agentStorefrontContexts).set({ customerPhone: null })
-      .where(and(
-        isNotNull(agentStorefrontContexts.customerPhone),
-        buyerPhoneOnRecord(scope, sql`${agentStorefrontContexts.customerPhone}`),
-      )),
+    // Before the sessions go. A context keeps the phone a buyer agent gave discount.apply (0235),
+    // matched like the snapshots above.
+    scrubStorefrontCarts(db, scope, buyerPhoneOnRecord(scope, sql`${agentStorefrontContexts.customerPhone}`)),
     // Erased first: the address-book delete below then announces no update. How the
     // customer signs in (contacts, proofs, a reset's recovery mark, linked identities)
     // is cleared by its one writer, which advances the version: an in-flight sign-in fails.
@@ -377,7 +379,10 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     // The account's order totals (an erased account keeps none: the triggers skip it after).
     db.delete(accountOrderTotals).where(inIds(accountOrderTotals.customerId)),
     ...(scope.otpReceiptHashes.length > 0
-      ? [db.delete(authOtpDeliveryReceipts).where(inJsonArray(authOtpDeliveryReceipts.identifierHash, scope.otpReceiptHashes))]
+      ? [
+          db.delete(authOtpDeliveryReceipts).where(inJsonArray(authOtpDeliveryReceipts.identifierHash, scope.otpReceiptHashes)),
+          db.delete(customerAuthOtpChallenges).where(inJsonArray(customerAuthOtpChallenges.identifierHash, scope.otpReceiptHashes)),
+        ]
       : []),
     db.delete(customerPaymentMethods).where(inIds(customerPaymentMethods.customerId)),
     db.delete(customerMarketingConsents).where(inIds(customerMarketingConsents.customerId)),
@@ -404,9 +409,11 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
       billingDependentLocality: scrubbed(orders.billingDependentLocality),
       billingPhone: null,
       notes: null,
+      attributes: "{}",
       version: sql`${orders.version} + 1`,
       updatedAt: now,
     }).where(and(theirOrders, orderStillNamesBuyer())),
+    ...scrubOrderText(db, scope),
     db.delete(orderTrackingSignals).where(orderIdSet(orderTrackingSignals.orderId)),
     // The delivery messages staff wrote for them (sealed sign-ins, instructions): deleted.
     db.delete(orderLineMessages).where(orderIdSet(orderLineMessages.orderId)),

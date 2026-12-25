@@ -28,6 +28,7 @@ import {
   type PaymentProvidersSource,
 } from "./gateways/registry";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
+import { EXTERNAL_REFUND_REASON } from "@scalius/shared/refund-reasons";
 import { webhookEventMove } from "./webhook-events";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql } from "./payment-state";
 import { canOperateExistingPayments, type GatewayProviderRefund, type GatewayRefundProbe } from "./gateways/port";
@@ -700,7 +701,7 @@ async function insertExternalRefundAttempt(
         gateway: provider,
         amountMinor: params.amountMinor,
         currency: params.sourcePayment.currency || params.refund.currency,
-        reason: "External provider refund",
+        reason: EXTERNAL_REFUND_REASON,
         requestHash: `external:${provider}:${params.refund.id}:${params.refund.amountMinor}:${params.refund.currency}`,
         providerIdempotencyKey: `external:${provider}:${params.refund.id}`,
         refundReference: `${provider}-external:${params.refund.id}`,

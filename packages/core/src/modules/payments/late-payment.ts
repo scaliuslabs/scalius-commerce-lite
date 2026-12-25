@@ -13,14 +13,12 @@ import { notificationOutbox, orderPayments, orders, refundAttempts } from "@scal
 import { ValidationError } from "@scalius/core/errors";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
+import { LATE_PAYMENT_REFUND_REASON } from "@scalius/shared/refund-reasons";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES } from "../order-kernel";
 import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
 import { LATE_PAYMENT_METADATA_KEY, latePaymentEventStatement, latePaymentOf } from "./process-payment";
 import { processRefund, refundNotificationOutboxId, type RefundResult } from "./refund-service";
-
-/** The refund reason of an automatic late-payment refund (the dashboard words it). */
-export const LATE_PAYMENT_REFUND_REASON = "late_payment";
 
 /** The refund request key of one late payment: one refund per payment row, ever. */
 export function latePaymentRefundKey(paymentId: string): string {
