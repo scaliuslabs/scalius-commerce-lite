@@ -1,5 +1,6 @@
 // Checkout status polling for in-flight and duplicate checkouts (derived cst_ tokens only).
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { orders, checkoutAttempts } from "@scalius/database/schema";
 import { eq, sql } from "drizzle-orm";
 import { getCheckoutAttemptRequestKeyFromStatusToken, isEndedCheckoutOrder } from "@scalius/core/modules/checkout";
@@ -12,6 +13,10 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 // ─── GET /status/:token ──────────────────────────────────────────────────────
 
 const getOrderStatusRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    reason: "Opaque browser checkout-attempt polling is transport recovery; retry storefront.checkout.submit with the same idempotency key or use continuation status.",
+  },
   method: "get",
   path: "/status/{token}",
   tags: ["Orders"],
@@ -48,9 +53,6 @@ const getOrderStatusRoute = createRoute({
 
 app.openapi(getOrderStatusRoute, async (c) => {
   const statusToken = c.req.valid("param").token;
-  c.header("Cache-Control", "no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
 
   const requestKey = getCheckoutAttemptRequestKeyFromStatusToken(statusToken);
   if (!requestKey) {

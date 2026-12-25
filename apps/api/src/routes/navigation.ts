@@ -1,4 +1,5 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import {
   getNavigationPlacementManifest,
   getPublishedNavigationPlacements,
@@ -11,7 +12,7 @@ import { NotFoundError } from "../utils/api-error";
 import { publicTranslation } from "../utils/public-market";
 
 import { ok } from "../utils/api-response";
-import { conflictResponse, successEnvelope, errorResponses } from "../schemas/responses";
+import { conflictResponse, errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -36,18 +37,16 @@ const getNavigationRoute = createRoute({
   tags: ["Navigation"],
   summary: "Get navigation menu items",
   operationId: "storefront.navigation.get",
+  when: "Use when reading the storefront's navigation menu links.",
   request: {
     query: z.object({
       type: z.enum(["header", "footer", "all"]).optional().default("all").openapi({ description: "Navigation type" })
     })
   },
   responses: {
-    200: {
-      description: "Navigation data",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        navigation: z.record(z.string(), z.unknown()),
-      })) } },
-    },
+    200: jsonResponse("Navigation data", successEnvelope(z.object({
+      navigation: z.record(z.string(), z.unknown()),
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   }
@@ -82,23 +81,21 @@ const getCategoryNavigationRoute = createRoute({
   tags: ["Navigation"],
   summary: "Get the reachable category tree",
   operationId: "storefront.navigation.categories_get",
+  when: "Use when reading the category menu buyers can reach.",
   description:
     `Published categories whose every ancestor is published and whose published subtree holds a public product, flat with parentId, top levels first; at most ${CATEGORY_NAVIGATION_NODE_LIMIT} nodes, so a node's parent is always included. The storefront's /categories index; the header gets a budget-sized cut of the same tree with the layout.`,
   responses: {
-    200: {
-      description: "Category tree",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        nodes: z.array(z.object({
-          id: z.string(),
-          name: z.string(),
-          slug: z.string(),
-          parentId: z.string().nullable(),
-          canonicalPath: z.string().nullable(),
-          imageUrl: z.string().nullable(),
-        })).max(CATEGORY_NAVIGATION_NODE_LIMIT),
-        truncated: z.boolean(),
-      })) } },
-    },
+    200: jsonResponse("Category tree", successEnvelope(z.object({
+      nodes: z.array(z.object({
+        id: z.string(),
+        name: z.string(),
+        slug: z.string(),
+        parentId: z.string().nullable(),
+        canonicalPath: z.string().nullable(),
+        imageUrl: z.string().nullable(),
+      })).max(CATEGORY_NAVIGATION_NODE_LIMIT),
+      truncated: z.boolean(),
+    }))),
     500: errorResponses[500],
   },
 });
@@ -111,13 +108,11 @@ const getPlacementManifestRoute = createRoute({
   tags: ["Navigation"],
   summary: "Get the current published navigation placement manifest",
   operationId: "storefront.navigation.placements_list",
+  when: "Use when reading which menus show in the header and footer.",
   responses: {
-    200: {
-      description: "Published navigation placements",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        placements: z.array(z.record(z.string(), z.unknown())),
-      })) } },
-    },
+    200: jsonResponse("Published navigation placements", successEnvelope(z.object({
+      placements: z.array(z.record(z.string(), z.unknown())),
+    }))),
     500: errorResponses[500],
   },
 });
@@ -138,23 +133,18 @@ const getPublishedMenuRoute = createRoute({
   tags: ["Navigation"],
   summary: "Get one bounded published menu tree",
   operationId: "storefront.navigation.menu_get",
-  request: {
-    params: z.object({ menuId: z.string().min(1) }),
-    query: publishedMenuQuerySchema,
-  },
+  when: "Use when reading one published menu tree.",
+  request: { params: z.object({ menuId: z.string().min(1) }), query: publishedMenuQuerySchema },
   responses: {
-    200: {
-      description: "Published menu tree",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        id: z.string(),
-        name: z.string(),
-        handle: z.string(),
-        publishedRevision: z.number().int().positive(),
-        dependencyRevision: z.number().int().positive(),
-        checksum: z.string(),
-        items: z.array(publicNavigationItemSchema),
-      })) } },
-    },
+    200: jsonResponse("Published menu tree", successEnvelope(z.object({
+      id: z.string(),
+      name: z.string(),
+      handle: z.string(),
+      publishedRevision: z.number().int().positive(),
+      dependencyRevision: z.number().int().positive(),
+      checksum: z.string(),
+      items: z.array(publicNavigationItemSchema),
+    }))),
     404: errorResponses[404],
     409: conflictResponse,
     500: errorResponses[500],
@@ -180,6 +170,7 @@ const getPublishedMenuItemsRoute = createRoute({
   tags: ["Navigation"],
   summary: "Get one parent-paged published menu projection",
   operationId: "storefront.navigation.items_list",
+  when: "Use when reading one level of a published menu.",
   request: {
     params: z.object({ menuId: z.string().min(1) }),
     query: publishedMenuQuerySchema.extend({
@@ -189,18 +180,15 @@ const getPublishedMenuItemsRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Published menu item page",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        menu: z.record(z.string(), z.unknown()),
-        parentId: z.string().nullable(),
-        items: z.array(publicNavigationLeafSchema.extend({
-          position: z.number().int(),
-          childCount: z.number().int().nonnegative(),
-        })),
-        nextCursor: z.string().nullable(),
-      })) } },
-    },
+    200: jsonResponse("Published menu item page", successEnvelope(z.object({
+      menu: z.record(z.string(), z.unknown()),
+      parentId: z.string().nullable(),
+      items: z.array(publicNavigationLeafSchema.extend({
+        position: z.number().int(),
+        childCount: z.number().int().nonnegative(),
+      })),
+      nextCursor: z.string().nullable(),
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   },
@@ -244,22 +232,20 @@ const getNavigationByIdRoute = createRoute({
   tags: ["Navigation"],
   summary: "Get navigation menu by ID",
   operationId: "storefront.navigation.menu_get_by_id",
+  when: "Use when reading a navigation menu by its id.",
   request: {
     params: z.object({
       id: z.string(),
     }),
   },
   responses: {
-    200: {
-      description: "Navigation menu data",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        menu: z.object({
-          id: z.string(),
-          name: z.string(),
-          items: z.array(publicNavigationItemSchema),
-        }),
-      })) } },
-    },
+    200: jsonResponse("Navigation menu data", successEnvelope(z.object({
+      menu: z.object({
+        id: z.string(),
+        name: z.string(),
+        items: z.array(publicNavigationItemSchema),
+      }),
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   }

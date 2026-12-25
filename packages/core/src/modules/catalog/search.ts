@@ -133,7 +133,7 @@ export async function searchStorefrontProducts(
     deps.search();
     deps.listMembership("all");
 
-    const conditions: SQL[] = publicProductBaseConditions();
+    const conditions: SQL[] = publicProductBaseConditions({ named: Boolean(search) });
     const searchCondition = search ? searchMatch(db, "products", search) : null;
     if (search) {
         conditions.push(searchCondition ?? sql`0 = 1`);

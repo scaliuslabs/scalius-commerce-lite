@@ -12,7 +12,7 @@ import { loadPageWithLayout } from "@/lib/page-data";
 import { applyRequestThemeBindings, resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { EMPTY_HOMEPAGE_SECTION_DATA } from "@/lib/homepage-sections";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
-import { formatMoney } from "@/lib/currency";
+import { pageMoney } from "@/lib/currency";
 import { buildAbsoluteStorefrontSeoUrl } from "@/lib/seo-base-url";
 import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 import { homeSectionsShowDeliveryFacts, storefrontLandingSlugSchema } from "@scalius/shared/storefront-theme";
@@ -49,7 +49,7 @@ const deliveryFacts = homeSectionsShowDeliveryFacts(sections)
     shippingMethods,
     checkoutConfig,
     returnPolicy: layoutData.seo?.returnPolicy,
-    formatMoney: (amount) => formatMoney(amount, { code: currency.code, symbol: currency.symbol }),
+    formatMoney: pageMoney(currency),
     // Only delivery to the page's market's countries is stated.
     countries: presenceMarketCountries(layoutData.markets, getRuntimePresence()),
   })

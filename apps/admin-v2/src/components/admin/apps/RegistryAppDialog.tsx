@@ -1,5 +1,5 @@
 // A registry app's listing and the way to install it. With one-click install
-// (Workers Paid) the Install button downloads, verifies and installs it, then
+// (a store with live installs) the Install button downloads, verifies and installs it, then
 // opens its page, where the usual access review turns it on. Without it, the
 // operator's command, then a deploy. The developer line says whether this
 // store trusts who signed the release.
@@ -22,12 +22,12 @@ import { useCommand } from "~/lib/use-command";
 interface RegistryAppDialogProps {
   /** The last app opened stays while the dialog closes. */
   app: RegistryApp | null;
-  installMode: "dashboard" | "command";
+  liveInstalls: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function RegistryAppDialog({ app, installMode, open, onOpenChange }: RegistryAppDialogProps) {
+export function RegistryAppDialog({ app, liveInstalls, open, onOpenChange }: RegistryAppDialogProps) {
   const t = useMessages(appsLifecycleMessages);
   const main = useMessages(installedAppsMessages);
   const queryClient = useQueryClient();
@@ -46,7 +46,7 @@ export function RegistryAppDialog({ app, installMode, open, onOpenChange }: Regi
     onError: (error) => {
       const code = appErrorCode(error);
       toast.error(
-        code === "installation_sandbox_required" ? t("sandboxRequired")
+        code === "live_installs_unavailable" ? t("liveInstallsOff")
           : code === "installation_exists" ? t("installExists")
             : code === "retained_data_other_developer" ? t("retainedDataOtherDeveloper")
               : code === "signature_untrusted" || code === "signature_invalid" || code === "signature_missing" || code === "package_invalid" ? t("installUnverified")
@@ -103,8 +103,8 @@ export function RegistryAppDialog({ app, installMode, open, onOpenChange }: Regi
                   </AlertDescription>
                 </Alert>
               )}
-              {app.compatible && installMode === "dashboard" ? <p className="text-body text-muted-foreground">{t("registryInstallIntro")}</p> : null}
-              {app.compatible && installMode === "command" ? (
+              {app.compatible && liveInstalls ? <p className="text-body text-muted-foreground">{t("registryInstallIntro")}</p> : null}
+              {app.compatible && !liveInstalls ? (
                 <div className="flex flex-col gap-2 border-t pt-4">
                   <p className="text-body">{t("commandIntro")}</p>
                   <pre className="overflow-x-auto rounded-lg bg-muted px-3 py-2"><code>{app.installCommand}</code></pre>
@@ -114,14 +114,14 @@ export function RegistryAppDialog({ app, installMode, open, onOpenChange }: Regi
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" disabled={install.isPending} onClick={() => onOpenChange(false)}>
-                {main(installMode === "command" || !app.compatible ? "done" : "cancel")}
+                {main(!liveInstalls || !app.compatible ? "done" : "cancel")}
               </Button>
-              {app.compatible && installMode === "command" ? (
+              {app.compatible && !liveInstalls ? (
                 <Button type="button" onClick={() => void copy(app.installCommand)}>
                   {t("copyCommand")}
                 </Button>
               ) : null}
-              {app.compatible && installMode === "dashboard" ? (
+              {app.compatible && liveInstalls ? (
                 <Button type="button" loading={install.isPending} disabled={!trusted} onClick={() => install.mutate()}>
                   {t("registryInstall")}
                 </Button>

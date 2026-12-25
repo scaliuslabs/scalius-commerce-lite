@@ -50,7 +50,7 @@ export const appsLifecycleMessages = defineMessages({
     heldAsk: "Ask the store owner to hand the data over or delete it.",
     handOverAndInstall: "Hand over data and install",
     updateUnreachable: "The registry couldn't be reached. Try again later.",
-    sandboxRequired: "Installing and updating from the dashboard needs the paid plan. Ask your developer to run the command and deploy.",
+    liveInstallsOff: "This store adds and updates apps through your developer. Send them the command, and they will update the store.",
 
     developerVerified: "Trusted by you: {name}",
     developerOfficial: "Signed by Scalius",
@@ -114,7 +114,7 @@ export const appsLifecycleMessages = defineMessages({
     packageInvalid: "This file isn't a valid app package.",
     signatureInvalid: "The signature doesn't match this app's code, so it wasn't installed. Don't install this file.",
     incompatible: "This app needs a newer version of Scalius.",
-    sourceConflict: "This app is part of your store's code. Ask your developer to update it.",
+    sourceConflict: "This app is built in. Ask your developer to update it.",
 
     registriesIntro: "Registries list the apps you can install. Trusted developers are the people whose signed apps this store accepts.",
     remove: "Remove",
@@ -189,7 +189,7 @@ export const appsLifecycleMessages = defineMessages({
     heldAsk: "ডেটা হস্তান্তর বা ডিলিট করতে স্টোরের মালিককে বলুন।",
     handOverAndInstall: "ডেটা হস্তান্তর করে ইনস্টল করুন",
     updateUnreachable: "রেজিস্ট্রিতে পৌঁছানো যায়নি। পরে আবার চেষ্টা করুন।",
-    sandboxRequired: "ড্যাশবোর্ড থেকে ইনস্টল ও আপডেট করতে পেইড প্ল্যান লাগে। আপনার ডেভেলপারকে কমান্ডটি চালিয়ে ডিপ্লয় করতে বলুন।",
+    liveInstallsOff: "এই স্টোরে অ্যাপ যোগ ও আপডেট করেন আপনার ডেভেলপার। তাঁকে কমান্ডটি পাঠান, তিনি স্টোর আপডেট করবেন।",
 
     developerVerified: "আপনি বিশ্বাস করেন: {name}",
     developerOfficial: "Scalius-এর সই",
@@ -253,7 +253,7 @@ export const appsLifecycleMessages = defineMessages({
     packageInvalid: "এটি সঠিক অ্যাপ প্যাকেজ ফাইল নয়।",
     signatureInvalid: "সইটি অ্যাপের কোডের সঙ্গে মেলেনি, তাই ইনস্টল হয়নি। এই ফাইল ইনস্টল করবেন না।",
     incompatible: "এই অ্যাপের জন্য Scalius-এর নতুন ভার্সন দরকার।",
-    sourceConflict: "এই অ্যাপ আপনার স্টোরের কোডেরই অংশ। আপডেট করতে আপনার ডেভেলপারকে বলুন।",
+    sourceConflict: "এই অ্যাপটি বিল্ট-ইন। আপডেট করতে আপনার ডেভেলপারকে বলুন।",
 
     registriesIntro: "রেজিস্ট্রিতে ইনস্টল করার মতো অ্যাপের তালিকা থাকে। বিশ্বস্ত ডেভেলপার হলেন তাঁরা, যাঁদের সই করা অ্যাপ এই স্টোর মেনে নেয়।",
     remove: "সরান",

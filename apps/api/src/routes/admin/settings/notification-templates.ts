@@ -4,7 +4,8 @@
 // send time (digital delivery, gift card, review request). Test sends render a
 // draft with sample data.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
     TEMPLATED_NOTIFICATION_TYPES,
@@ -25,12 +26,13 @@ import { getActiveSmsProvider } from "@scalius/core/integrations/sms";
 import { normalizeBdMobile } from "@scalius/shared/phone-input";
 import { MARKET_LOCALE_PATTERN } from "@scalius/shared/markets";
 import { ok } from "../../../utils/api-response";
-import { successEnvelope, errorResponses, conflictResponse } from "../../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ValidationError } from "../../../utils/api-error";
 import { requireWithinRateLimit } from "../../../utils/rate-limit";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
 import { requestActorId, requestStaffUser, requireStaffId } from "../request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -78,14 +80,14 @@ app.openapi(createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.notifications.templates_get",
+    // The wording of customer messages: either notification permission.
+    permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT] },
+    when: "Use when reading the wording of customer emails and SMS per order event.",
     tags: ["Admin - Settings"],
     summary: "Get customer notification templates",
     request: { query: z.object({ locale: localeSchema.optional() }) },
     responses: {
-        200: {
-            description: "Templates",
-            content: { "application/json": { schema: successEnvelope(templatesInLanguageSchema.extend({ store: previewStoreSchema })) } },
-        },
+        200: jsonResponse("Templates", successEnvelope(templatesInLanguageSchema.extend({ store: previewStoreSchema }))),
         ...errorResponses,
     },
 }), async (c) => {
@@ -107,29 +109,21 @@ app.openapi(createRoute({
     method: "put",
     path: "/",
     operationId: "dashboard.notifications.templates_update",
+    permission: { anyOf: [PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT] },
+    agent: { impact: "security", revision: "required" },
+    when: "Use when changing the wording of customer emails or SMS for one order event.",
     tags: ["Admin - Settings"],
     summary: "Save the customer message templates for one event",
     request: {
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        event: eventSchema,
-                        email: emailTemplateSchema.optional(),
-                        sms: smsTemplateSchema.optional(),
-                        locale: localeSchema.optional(),
-                        expectedRevision: z.number().int().nonnegative(),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            event: eventSchema,
+            email: emailTemplateSchema.optional(),
+            sms: smsTemplateSchema.optional(),
+            locale: localeSchema.optional(),
+            expectedRevision: z.number().int().nonnegative(),
+        }).strict()),
     },
-    responses: {
-        200: { description: "Saved templates", content: { "application/json": { schema: successEnvelope(templatesSchema) } } },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Saved templates", successEnvelope(templatesSchema)), ...errorResponses, 409: conflictResponse },
 }), async (c) => {
     const { expectedRevision, ...input } = c.req.valid("json");
     return ok(c, await saveNotificationTemplate(c.get("db"), input, { expectedRevision }));
@@ -156,16 +150,13 @@ app.openapi(createRoute({
     method: "post",
     path: "/test",
     operationId: "dashboard.notifications.template_test_send",
+    permission: { anyOf: [PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT] },
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when sending yourself a test of a customer message template.",
     tags: ["Admin - Settings"],
     summary: "Send a draft template with sample data (email to yourself, SMS to a number you enter)",
-    request: { body: { required: true, content: { "application/json": { schema: testSendSchema } } } },
-    responses: {
-        200: {
-            description: "Test sent",
-            content: { "application/json": { schema: successEnvelope(z.object({ sentTo: z.string() })) } },
-        },
-        ...errorResponses,
-    },
+    request: { body: jsonBody(testSendSchema) },
+    responses: { 200: jsonResponse("Test sent", successEnvelope(z.object({ sentTo: z.string() }))), ...errorResponses },
 }), async (c) => {
     const db = c.get("db");
     const input = c.req.valid("json");

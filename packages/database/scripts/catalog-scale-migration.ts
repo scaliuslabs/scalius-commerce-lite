@@ -59,14 +59,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const rendered = renderCatalogScaleMigration(migrationDdl(readFileSync(CATALOG_SCALE_MIGRATION_PATHS.sqlite, "utf8")));
   writeFileSync(CATALOG_SCALE_MIGRATION_PATHS.sqlite, rendered.sqlite);
   writeFileSync(CATALOG_SCALE_MIGRATION_PATHS.postgres, rendered.postgres);
-  const contractPath = new URL("../src/schema-contract.ts", import.meta.url);
-  const { version, name } = CATALOG_SCALE_MIGRATION;
-  let contract = readFileSync(contractPath, "utf8")
-    .replace(/export const CURRENT_DATABASE_SCHEMA = \{\n {2}version: \d+,\n {2}name: "[^"]+",/, `export const CURRENT_DATABASE_SCHEMA = {\n  version: ${version},\n  name: "${name}",`);
-  const entry = `  {\n    version: ${version},\n    name: "${name}",\n    sourceSha256: "${rendered.digest}",\n  },\n`;
-  contract = contract.includes(`    version: ${version},\n    name: "${name}",`)
-    ? contract.replace(new RegExp(` {2}\\{\\n {4}version: ${version},[\\s\\S]*?\\n {2}\\},\\n`), entry)
-    : contract.replace("] as const;", `${entry}] as const;`);
-  writeFileSync(contractPath, contract);
   process.stdout.write(`Generated ${name}: digest ${rendered.digest}\n`);
 }

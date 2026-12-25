@@ -1,10 +1,13 @@
 # Operation registry and the stable app API
 
-One registry row per `/api/v1` operation (`entry.ts` has the row shape and its
-defaults). A declared operation (`define.ts`, `operations/`) carries its row
-with its route, permission, "Use when" line and prepare; the rest still keep
-theirs in the domain tables (`declared.census.test.ts` counts them down). `openapi-contract.ts` turns each row into `x-scalius-agent`
-metadata; the plugin dispatch, the MCP server and the CLI read that metadata.
+Every `/api/v1` operation is one `createRoute` call (`openapi/route.ts`): beside
+its path and schemas, `permission` is the staff permission it needs, `agent`
+says how it deviates from the defaults in `entry.ts`, and `when` is its "Use
+when" line. `openapi-contract.ts` expands them (`index.ts`) into the
+`x-scalius-agent` and `x-scalius-rbac` metadata; the admin boundary, the plugin
+dispatch, the MCP server and the CLI read what is generated from it. A write
+whose approval runs its request mapping first also declares `input` and
+`prepare` (`define.ts`, `operations/`).
 
 ## Tiers
 
@@ -70,10 +73,9 @@ beta.
 Routing and gating fields (`x-scalius-agent`, every manifest entry):
 
 - `when`: one "Use when ..." line (at most 240 characters) per executable
-  operation, kept in `when-dashboard-a.ts`, `when-dashboard-b.ts` and
-  `when-storefront.ts` beside the rows. Write it in the merchant's words, not
+  operation, in its route. Write it in the merchant's words, not
   with a sample value from a test task; the contract test fails on a missing
-  one or one naming an unknown operation. `scalius_search`
+  one. `scalius_search`
   (`workflows/resolver-core.ts` `createWorkflowSearch`) ranks with it and
   `scalius_describe` shows it; the resolver's own index leaves it out.
 - `dryRun`: `native` (the route takes `dryRun: true` and writes nothing),
@@ -84,7 +86,7 @@ Routing and gating fields (`x-scalius-agent`, every manifest entry):
   `money-impact.test.ts` classifies every executable write one way or the
   other.
 - `confirmation`: `required` for destructive and financial risk, and for any
-  row that adds the gate (gift-card writes). Both agent lanes pass one gate
+  operation that adds the gate (gift-card writes). Both agent lanes pass one gate
   at the admin boundary (`agent-access/confirm-gate.ts`): MCP settles it with
   the owner's dashboard approval (`agent-access/mcp/confirm.ts`), direct REST with the
   `Scalius-Approval` header naming the approval its owner gave at the

@@ -1,8 +1,8 @@
 /**
  * A `file` answer's value (its upload ids) and the ceilings a declaration may
  * name: what a buyer page reads to show a line's files. Apart from
- * buyer-uploads.ts, which bounds a declaration by the deployment's plan, so
- * reading a line's words never downloads the plan profile table.
+ * buyer-uploads.ts, which bounds a declaration by the deployment's capacity, so
+ * reading a line's words never downloads the capacity table.
  */
 
 /** What a `file` input may accept: still images and PDF documents. */
@@ -15,7 +15,7 @@ export const BUYER_UPLOAD_ID_PATTERN = /^bup_[A-Za-z0-9_-]{24}$/u;
 export const BUYER_UPLOAD_VALUE_SEPARATOR = ",";
 
 /**
- * The absolute ceilings a manifest may declare (the Paid plan's). The
+ * The absolute ceilings a manifest may declare (standard capacity's). The
  * deployment's plan bounds them again at run time (`buyerUploadBounds`): the
  * platform takes the lower value, as it does for an app's `limits`.
  */

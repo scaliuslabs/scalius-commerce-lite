@@ -4,7 +4,7 @@ import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 import { getCheckoutConfig, isCheckoutConfigReadFailure, getShippingMethods, getThemePreviewHomepageSections, type LayoutData } from "@/lib/api";
 import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
-import { formatMoney } from "@/lib/currency";
+import { pageMoney } from "@/lib/currency";
 import { EMPTY_HOMEPAGE_SECTION_DATA, homepageContent } from "@/lib/homepage-sections";
 
 export async function readThemePreviewContent(token: string, sections: StorefrontSection[], layout: LayoutData, presence: string | null, pageSlug?: string) {
@@ -18,7 +18,7 @@ export async function readThemePreviewContent(token: string, sections: Storefron
   if (delivery && (shippingMethods === null || checkoutConfig === null || isCheckoutConfigReadFailure(checkoutConfig))) return null;
   const facts = delivery ? buildDeliveryFacts({
     shippingMethods, checkoutConfig, returnPolicy: layout.seo?.returnPolicy,
-    formatMoney: (amount) => formatMoney(amount, { code: currencyCode, symbol: currencySymbol }),
+    formatMoney: pageMoney({ code: currencyCode, symbol: currencySymbol }),
     countries: presenceMarketCountries(layout.markets, presence),
   }) : [];
   return { content: homepageContent(data, facts), currencySymbol, currencyCode };

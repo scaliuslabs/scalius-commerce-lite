@@ -180,6 +180,7 @@ export async function restoreCartLines(
       variantId: line.variantId,
       name: line.productName,
       price: line.unitPrice,
+      ...(currencyCode ? { currency: currencyCode } : {}),
       quantity,
       slug: lines[line.index]?.productSlug ?? undefined,
       image: line.productImage ?? undefined,

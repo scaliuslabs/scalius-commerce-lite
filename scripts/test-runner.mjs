@@ -84,6 +84,12 @@ export function runPlan(args, env = process.env) {
   return plan;
 }
 
+/** The arguments a pass gives Vitest. The serial pass runs its files one at a time, whatever worker count the run asked for. */
+export function passArgs(pass, args) {
+  if (pass !== "serial") return args;
+  return ["--maxWorkers=1", ...args.filter((arg, index) => !/^--max-?workers(?:=|$)/iu.test(arg) && !/^--max-?workers$/iu.test(args[index - 1] ?? ""))];
+}
+
 /** Runs one pass and writes its report; the exit status. */
 function runPass(pnpm, { pass, env: added }, passed, report) {
   const env = { ...process.env, ...added, [TEST_PASS_ENV]: pass };
@@ -106,7 +112,7 @@ function runPass(pnpm, { pass, env: added }, passed, report) {
   // Errors outside the tests, one line each (vitest.config.ts): a later run must not reuse this one's results then.
   const unhandled = report ? join(report.dir, `${pass}.unhandled`) : undefined;
   if (!reused || files.length > 0) {
-    const result = spawnSync(pnpm, ["exec", "vitest", "run", "--passWithNoTests", ...(pass === "serial" ? ["--maxWorkers=1"] : []), ...files, ...passed, ...reportArgs(report?.dir, pass, passed)], {
+    const result = spawnSync(pnpm, ["exec", "vitest", "run", "--passWithNoTests", ...files, ...passArgs(pass, passed), ...reportArgs(report?.dir, pass, passed)], {
       stdio: "inherit",
       env: { ...env, ...(unhandled ? { SCALIUS_TEST_UNHANDLED: unhandled } : {}) },
     });

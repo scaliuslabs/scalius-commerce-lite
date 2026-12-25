@@ -3,7 +3,8 @@
 // merges them, how their answers combine there, and the merchant's way to
 // reorder them (core plugins/function-order.ts). Registered before `/{id}`
 // in apps.ts.
-import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
+import { z, type OpenAPIHono } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import {
   functionPointOrders,
   listPluginInstallations,
@@ -11,9 +12,10 @@ import {
   type FunctionPointOrder,
 } from "@scalius/core/modules/plugins";
 import { PLUGIN_FUNCTION_POINTS, PLUGIN_ID_PATTERN } from "@scalius/shared/plugins";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { syncBundledPlugins } from "../../plugins/bundled-sync";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const functionPointAppSchema = z.object({
   id: z.string(),
@@ -60,14 +62,17 @@ export function registerFunctionOrderRoutes(app: OpenAPIHono<{ Bindings: Env }>)
     method: "get",
     path: "/function-order",
     operationId: "dashboard.apps.function_order_get",
+    // The order apps run in at each checkout function point: reordering decides which app's price or decision wins.
+    permission: PERMISSIONS.APPS_VIEW,
+    // The order apps run in at checkout function points: reordering changes
+    // which app's price or decision wins at checkout, so it runs alone.
+    agent: { limits: { response: 65_536 }, stability: "internal" },
+    when: "Use when asked which apps run at checkout, in what order, or which app's price or decision wins when two apps overlap.",
     tags: ["Admin - Apps"],
     summary: "The order apps run in at each checkout function point",
     description: "Every checkout function point at least one installed app implements, its apps in the order checkout runs and merges them, and how their answers combine there.",
     responses: {
-      200: {
-        description: "The checkout order",
-        content: { "application/json": { schema: successEnvelope(z.object({ points: z.array(functionPointOrderSchema) })) } },
-      },
+      200: jsonResponse("The checkout order", successEnvelope(z.object({ points: z.array(functionPointOrderSchema) }))),
       401: errorResponses[401],
       403: errorResponses[403],
     },
@@ -82,25 +87,21 @@ export function registerFunctionOrderRoutes(app: OpenAPIHono<{ Bindings: Env }>)
     method: "put",
     path: "/function-order",
     operationId: "dashboard.apps.function_order_update",
+    permission: PERMISSIONS.APPS_MANAGE,
+    agent: { risk: "security", batch: "forbidden", limits: { request: 16_384, response: 65_536 }, stability: "internal" },
+    when: "Use when the merchant wants one app to run before another at a checkout point; send every app in the new order (or null) with the revision function_order_get read.",
     tags: ["Admin - Apps"],
     summary: "Set the order apps run in at one checkout function point",
     description: "appIds names every installed app implementing the point, once each, first to run first; null resets the point to the apps' own priorities. expectedRevision is the point's revision the save started from. Apps installed later run after the ordered ones until placed. 409 when the apps at the point changed, or the order changed since expectedRevision was read (another tab or merchant saved first): reload and try again.",
     request: {
-      body: {
-        required: true,
-        content: {
-          "application/json": {
-            schema: z.object({
-              point: z.enum(PLUGIN_FUNCTION_POINTS),
-              appIds: z.array(z.string().regex(PLUGIN_ID_PATTERN)).max(100).nullable(),
-              expectedRevision: z.string().max(10_000).openapi({ description: "The point's revision as read (GET /function-order)." }),
-            }),
-          },
-        },
-      },
+      body: jsonBody(z.object({
+        point: z.enum(PLUGIN_FUNCTION_POINTS),
+        appIds: z.array(z.string().regex(PLUGIN_ID_PATTERN)).max(100).nullable(),
+        expectedRevision: z.string().max(10_000).openapi({ description: "The point's revision as read (GET /function-order)." }),
+      })),
     },
     responses: {
-      200: { description: "Saved", content: { "application/json": { schema: successEnvelope(z.object({ point: functionPointOrderSchema })) } } },
+      200: jsonResponse("Saved", successEnvelope(z.object({ point: functionPointOrderSchema }))),
       400: errorResponses[400],
       401: errorResponses[401],
       403: errorResponses[403],
