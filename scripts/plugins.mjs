@@ -13,20 +13,22 @@
 //   pnpm plugin add <path | zip | package>                     pack, check and bundle an app: a folder anywhere, the upload ZIP or a dist folder
 //   pnpm plugin add <vendor.name> --registry <index url> [--version <v>]   install a signed release from a registry
 //   pnpm plugin trust <name> <public key>                      trust a developer's signing key
-//   pnpm plugin remove <plugin id>                             stop bundling a plugin
+//   pnpm plugin remove <plugin id>                             stop bundling a plugin, and delete the folder add made
+//   pnpm plugin check                                          the packed apps in installed-apps/ are what was added (each build and deploy runs it)
 //   pnpm plugin list                                           what is bundled, and whether it is current
 //   pnpm plugin build [plugin id ...]                          repack bundled plugins, regenerate the wrapper (app folders: pack each into dist/)
 //   pnpm plugin live-installs <on|off>                         add apps while the store runs (on), or only by a deploy (off)
 //   pnpm plugin wrangler-config [--local] [--capacity standard]        print the API Wrangler config to use
 
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   ASSETS_GEN,
   ASSETS_GEN_TEXT,
   BUNDLED_GEN,
   CATALOG_GEN,
+  INSTALLED_DIR,
   LOCKFILE,
   SANDBOX_RUNTIME_GEN,
   SANDBOX_RUNTIME_GEN_TEXT,
@@ -44,17 +46,20 @@ import {
   writeIfChanged,
   writeStorefrontGenerated,
 } from "./plugin-build.mjs";
+import { installedOrigin } from "./plugin-package.mjs";
 import {
   installFromRegistry,
   installLocalRelease,
   isPackedRelease,
+  moveInstalledRelease,
+  packageFolderName,
   parseCommandArgs,
   trustedKeysWith,
   shownPath,
   userPath,
 } from "./plugin-registry.mjs";
 import { scaffoldFiles } from "./plugin-scaffold.mjs";
-import { authoringHelp, buildApps, buildsFolders, PLUGIN_ID, runAuthoring } from "./plugin-authoring.mjs";
+import { authoringHelp, buildApps, buildsFolders, PLUGIN_ID, printNotes, runAuthoring } from "./plugin-authoring.mjs";
 import { stripJsonc } from "./check-worker-env.mjs";
 import { isCommittedHost, resolveHost, withHost } from "./capacity.mjs";
 
@@ -76,7 +81,32 @@ export function apiWranglerConfig(host, { local = false } = {}) {
   return generated;
 }
 
+/** Whether a lockfile source is a packed app `add` installed: in `installed-apps/`, or in `plugins/`, where 2.0.0-rc.2 and older put it. */
+function isInstalledRelease(source) {
+  return isPathSource(source) && installedOrigin(resolve(root, source)) !== null;
+}
+
+/** Every folder `add` made for an app, in both places. */
+function installedFolders(id) {
+  return [INSTALLED_DIR, join(root, "plugins")]
+    .map((parent) => join(parent, packageFolderName(id)))
+    .filter((directory) => installedOrigin(directory)?.id === id);
+}
+
+/** Moves the listed packed apps an older `add` put among our sources in `plugins/`. */
+async function moveOldInstalls(lockfile) {
+  for (const plugin of lockfile.plugins) {
+    const from = isPathSource(plugin.source) ? resolve(root, plugin.source) : null;
+    if (!from || dirname(from) !== join(root, "plugins") || !isInstalledRelease(plugin.source)) continue;
+    const moved = await moveInstalledRelease(from, INSTALLED_DIR);
+    rmSync(from, { recursive: true, force: true });
+    console.log(`Moved ${plugin.id} from ${plugin.source} to ${relative(root, moved)}, where packed apps live now.`);
+    plugin.source = normalizeSource(moved);
+  }
+}
+
 async function regenerate(lockfile) {
+  await moveOldInstalls(lockfile);
   writeIfChanged(LOCKFILE, renderLockfile(lockfile));
   const bundled = writeIfChanged(BUNDLED_GEN, renderBundledGen(lockfile));
   const sandboxRuntime = renderSandboxRuntimeGen(await buildSandboxRuntime());
@@ -102,7 +132,7 @@ function normalizeSource(source) {
 /**
  * A path `add` installs as a packed release first: anything outside this
  * repository (an app folder, packed here, or what `pnpm plugin pack` wrote)
- * and an upload ZIP anywhere. It becomes `plugins/<vendor>-<name>/`.
+ * and an upload ZIP anywhere. It becomes `installed-apps/<vendor>-<name>/`.
  */
 function installsAsRelease(path) {
   return relative(root, path).startsWith("..") || isPackedRelease(path) && statSync(path).isFile();
@@ -114,7 +144,7 @@ async function add(source) {
   const path = [userPath(source), resolve(root, source)].find((candidate) => existsSync(candidate));
   if (path) {
     if (installsAsRelease(path)) {
-      const installed = await installLocalRelease({ source: path, pluginsDir: join(root, "plugins") });
+      const installed = await installLocalRelease({ source: path, pluginsDir: INSTALLED_DIR });
       console.log(`Installed ${installed.id}@${installed.version} from ${shownPath(path)} as ${relative(root, installed.directory)}${installed.signer ? ` (signed by "${installed.signer.name}", key ${installed.signer.fingerprint})` : " (unsigned)"}.`);
       return bundle(installed.directory);
     }
@@ -130,15 +160,47 @@ async function bundle(source) {
   const entry = { id: packed.id, version: packed.version, source: normalized, sha256: packed.sha256 };
   lockfile.plugins = [...lockfile.plugins.filter((plugin) => plugin.id !== packed.id), entry];
   await regenerate(lockfile);
+  // An app that is now built from somewhere else leaves no second copy behind.
+  for (const directory of installedFolders(packed.id)) if (directory !== resolve(root, entry.source)) removeInstalled(directory);
+  printNotes(packed.notes);
+  if (isInstalledRelease(entry.source)) console.log(`Commit ${relative(root, resolve(root, entry.source))} with scalius.plugins.json and the generated files: a deploy ships what is committed.`);
   console.log(`Bundled ${packed.id}@${packed.version} (${packed.sha256.slice(0, 12)}).
 A running pnpm dev reloads both Workers by itself: open Apps in the dashboard, then activate it. On a deployed store: pnpm run deploy.`);
 }
 
+/** Deletes a folder `add` made (nothing of the author's is in it), and `installed-apps/` with the last one. */
+function removeInstalled(directory) {
+  rmSync(directory, { recursive: true, force: true });
+  if (existsSync(INSTALLED_DIR) && readdirSync(INSTALLED_DIR).length === 0) rmSync(INSTALLED_DIR, { recursive: true });
+}
+
+/**
+ * The packed apps this store builds in, judged again before each build and
+ * deploy (plugin-package.mjs): each is there, holds the files it was added
+ * with, and passes the checks it passed then.
+ */
+async function check() {
+  let checked = 0;
+  for (const { id, version, source } of readLockfile().plugins) {
+    if (!isPathSource(source)) continue;
+    if (!existsSync(resolve(root, source))) throw new Error(`${id} is listed in scalius.plugins.json, but ${source} is not here. Commit that folder where the app was added, or run pnpm plugin remove ${id}.`);
+    if (!isInstalledRelease(source)) continue;
+    if (dirname(resolve(root, source)) !== INSTALLED_DIR) throw new Error(`${id} is a packed app in ${source}, which now holds only sources. Run pnpm plugin build: it moves the app to installed-apps/. Then commit.`);
+    const packed = await packPlugin(source);
+    if (packed.id !== id || packed.version !== version) throw new Error(`${source} holds ${packed.id}@${packed.version}, but scalius.plugins.json lists ${id}@${version}. Run pnpm plugin build.`);
+    checked += 1;
+  }
+  console.log(`Packed apps: ${checked === 0 ? "none" : `${checked} checked`}.`);
+}
+
 async function remove(id) {
+  if (!id) throw new Error("Usage: pnpm plugin remove <plugin id>");
   const lockfile = readLockfile();
-  const next = lockfile.plugins.filter((plugin) => plugin.id !== id);
-  if (next.length === lockfile.plugins.length) throw new Error(`${id} is not bundled.`);
-  await regenerate({ ...lockfile, plugins: next });
+  const removed = lockfile.plugins.find((plugin) => plugin.id === id);
+  // An older remove left the folder: it goes too.
+  if (!removed && installedFolders(id).length === 0) throw new Error(`${id} is not bundled.`);
+  await regenerate({ ...lockfile, plugins: lockfile.plugins.filter((plugin) => plugin !== removed) });
+  for (const directory of installedFolders(id)) removeInstalled(directory);
   console.log(`Removed ${id}. Deploy to drop its code; uninstall it in the dashboard first.`);
 }
 
@@ -195,7 +257,7 @@ async function addFromRegistry(id, flags) {
     id,
     indexUrl,
     version: typeof flags.get("--version") === "string" ? flags.get("--version") : null,
-    pluginsDir: join(root, "plugins"),
+    pluginsDir: INSTALLED_DIR,
     lockfilePath: LOCKFILE,
   });
   console.log(`Downloaded ${installed.id}@${installed.version} from "${installed.registryName}"; signature by ${installed.signer.name} (key ${installed.signer.id}) verified.`);
@@ -222,6 +284,8 @@ async function main(argv) {
       const parsed = parseCommandArgs(rest);
       return parsed.flags.has("--registry") ? addFromRegistry(parsed.positional[0], parsed.flags) : add(parsed.positional[0]);
     }
+    case "check":
+      return check();
     case "remove":
       return remove(positional[0]);
     case "list":

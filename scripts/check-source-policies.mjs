@@ -18,6 +18,13 @@ const codeExtensions = new Set([".ts", ".tsx", ".astro", ".mjs", ".js"]);
 /** The SDK build's git-ignored staging folders (scripts/build-plugin-sdk.mjs), built while tests run. */
 const BUILD_STAGING = /^\.dist-(?:build|old)-/;
 
+/**
+ * The storefront parts of the built-in apps as `pnpm plugin` compiled them (scripts/plugin-build.mjs): the
+ * apps' code and the SDK's, not the repository's. Our own apps' sources are judged in `plugins/`; an app
+ * from outside (`installed-apps/`, in no policy's paths) by the package checks (scripts/plugin-package.mjs).
+ */
+const COMPILED_APPS = resolve(root, "apps/storefront/src/extensions/bundled");
+
 /** Files under `path` (a file or directory), skipping tests, declarations, build output and generated code. */
 export function codeFiles(path, extensions = codeExtensions) {
   const absolute = resolve(root, path);
@@ -25,9 +32,9 @@ export function codeFiles(path, extensions = codeExtensions) {
   return readdirSync(absolute, { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === "generated" || entry.name === "testing" || BUILD_STAGING.test(entry.name)) return [];
     const child = resolve(absolute, entry.name);
+    if (child === COMPILED_APPS) return [];
     if (entry.isDirectory()) return codeFiles(child, extensions);
-    // `.gen.js` is an app's compiled storefront module (scripts/plugin-build.mjs): the app's code, not the repository's.
-    if (!extensions.has(extname(entry.name)) || /\.test\.|\.d\.ts$|\.gen\.js$/.test(entry.name)) return [];
+    if (!extensions.has(extname(entry.name)) || /\.test\.|\.d\.ts$/.test(entry.name)) return [];
     return [child];
   });
 }

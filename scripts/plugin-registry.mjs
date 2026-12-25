@@ -10,11 +10,12 @@
 //            then bundles (the small capacity install path).
 
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 import { loadPluginContract, packPlugin, pluginPackageDir, readLockfile } from "./plugin-build.mjs";
 import { CLI, loadRegistryContract } from "./plugin-host.mjs";
+import { installedOrigin, PACKAGE_DECLARATION, requirePackage, writePackageRecord } from "./plugin-package.mjs";
 // A package's sizes and file count are the store's own (readPluginPackageZip): a package that packs is one a store accepts.
 import { PLUGIN_PACKAGE_FILE_MAX_BYTES, PLUGIN_PACKAGE_MAX_BYTES, PLUGIN_PACKAGE_MAX_ENTRIES } from "../packages/shared/src/plugins/package-limits.ts";
 
@@ -223,7 +224,7 @@ export async function packSigned(source, { key = null, developer = null } = {}) 
   }
   const zipPath = join(dist, `${manifest.id}-${manifest.version}.zip`);
   writeFileSync(zipPath, writeZip(files));
-  return { id: manifest.id, version: manifest.version, sha256, dist, zipPath, signature, files: files.map(([name]) => name) };
+  return { id: manifest.id, version: manifest.version, sha256, dist, zipPath, signature, files: files.map(([name]) => name), notes: packed.notes };
 }
 
 // ── Index ────────────────────────────────────────────────────────────────
@@ -405,6 +406,7 @@ export async function installFromRegistry({ id, indexUrl, version = null, plugin
   const patternIssues = contract.pluginManifestPolicyIssues(parsed.manifest);
   if (patternIssues.length > 0) throw new Error(`The release's manifest is invalid: ${patternIssues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
   if (parsed.manifest.id !== entry.id || parsed.manifest.version !== entry.version) throw new Error("The release's manifest names another app or version than its listing.");
+  refuseReservedId(registry, entry.id);
   const compatible = contract.pluginCompatibility(entry.manifest);
   if (!compatible.ok) throw new Error(compatible.message);
 
@@ -424,7 +426,7 @@ export async function installFromRegistry({ id, indexUrl, version = null, plugin
     storefront.push({ path, bytes });
   }
 
-  const directory = writeReleasePackage(pluginsDir, {
+  const directory = await writeReleasePackage(pluginsDir, {
     id: entry.id,
     version: entry.version,
     code,
@@ -438,48 +440,66 @@ export async function installFromRegistry({ id, indexUrl, version = null, plugin
 
 /**
  * Writes a checked release as a local package (`<pluginsDir>/<vendor>-<name>/`):
- * package.json (its `scalius` field says where the release came from),
- * plugin.js, manifest.json, its listing images and compiled storefront files.
- * Replaces only a folder an earlier install made.
+ * package.json (its `scalius` field says where the release came from and what
+ * each file held), plugin.js with its types, manifest.json, its listing images
+ * and compiled storefront files. It is written beside its place and packed
+ * there first, so an app that fails leaves the one before it untouched.
+ * Replaces only a folder an earlier install of the same app made.
  */
-function writeReleasePackage(pluginsDir, { id, version, code, manifest, assets, storefront, origin }, registry) {
+async function writeReleasePackage(pluginsDir, { id, version, code, manifest, assets, storefront, origin }, registry) {
   const directory = join(pluginsDir, packageFolderName(id));
-  const marker = join(directory, "package.json");
   if (existsSync(directory)) {
-    let installed = false;
-    try {
-      const scalius = JSON.parse(readFileSync(marker, "utf8")).scalius;
-      installed = scalius?.registry !== undefined || scalius?.local !== undefined;
-    } catch {
-      // Not a package folder: refused below.
-    }
+    const installed = installedOrigin(directory);
     if (!installed) throw new Error(`${directory} already exists and was not installed by pnpm plugin add; move it first.`);
+    if (installed.id !== id) throw new Error(`${directory} holds ${installed.id}, whose folder name is the same as ${id}'s. A store cannot build in both.`);
+  }
+  const files = [
+    ["plugin.js", code],
+    ["plugin.d.ts", PACKAGE_DECLARATION],
+    ["manifest.json", `${JSON.stringify(manifest, null, 2)}\n`],
+    ...assets.map((asset) => [asset.path, asset.bytes]),
+    ...storefront.map((file) => {
+      if (!registry.STOREFRONT_FILE_PATH.test(file.path)) throw new Error(`Unsafe storefront path ${file.path}.`);
+      return [`storefront/${file.path}`, file.bytes];
+    }),
+  ];
+  const staged = `${directory}.new`;
+  rmSync(staged, { recursive: true, force: true });
+  try {
+    for (const [path, bytes] of files) {
+      const target = join(staged, path);
+      if (relative(staged, target).startsWith("..")) throw new Error(`Unsafe path ${path}.`);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, bytes);
+    }
+    writePackageRecord(staged, { name: `@scalius/plugin-${packageFolderName(id)}`, version, origin, files });
+    await packPlugin(staged);
     rmSync(directory, { recursive: true, force: true });
-  }
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(marker, `${JSON.stringify({
-    name: `@scalius/plugin-${packageFolderName(id)}`,
-    version,
-    private: true,
-    type: "module",
-    exports: { ".": "./plugin.js" },
-    scalius: origin,
-  }, null, 2)}\n`);
-  writeFileSync(join(directory, "plugin.js"), code);
-  writeFileSync(join(directory, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const asset of assets) {
-    const target = join(directory, asset.path);
-    if (relative(directory, target).startsWith("..")) throw new Error(`Unsafe asset path ${asset.path}.`);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, asset.bytes);
-  }
-  for (const file of storefront) {
-    const target = join(directory, "storefront", file.path);
-    if (relative(directory, target).startsWith("..") || !registry.STOREFRONT_FILE_PATH.test(file.path)) throw new Error(`Unsafe storefront path ${file.path}.`);
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, file.bytes);
+    renameSync(staged, directory);
+  } catch (error) {
+    rmSync(staged, { recursive: true, force: true });
+    throw error;
   }
   return directory;
+}
+
+/**
+ * Installs again, into `pluginsDir`, the package an older `pnpm plugin add`
+ * left at `from` (its files as they are, its record with each file's digest).
+ */
+export async function moveInstalledRelease(from, pluginsDir) {
+  const registry = await loadRegistryContract();
+  const { files: _files, ...origin } = installedOrigin(from);
+  const code = readFileSync(join(from, "plugin.js"));
+  if (sha256Of(code) !== origin.sha256) throw new Error(`${from}/plugin.js was changed after the app was added. Add the app again: ${CLI} add <its folder or ZIP>.`);
+  const manifest = JSON.parse(readFileSync(join(from, "manifest.json"), "utf8"));
+  const read = (digests, folder) => Object.keys(digests).map((path) => ({ path, bytes: readFileSync(join(from, folder, path)) }));
+  const text = code.toString("utf8");
+  return writeReleasePackage(pluginsDir, {
+    id: manifest.id, version: manifest.version, code, manifest, origin,
+    assets: read(registry.sealedAssetDigests(text), "."),
+    storefront: read(registry.sealedStorefrontDigests(text), "storefront"),
+  }, registry);
 }
 
 // ── Install a packed app from this machine ───────────────────────────────
@@ -547,10 +567,17 @@ function releaseFiles(path) {
     .map(([name, file]) => [name, readFileSync(file)]));
 }
 
+/** The part of an app id a store keeps for the apps bundled with Scalius, refused as its upload refuses it. */
+function refuseReservedId(registry, id) {
+  if (id.startsWith(`${registry.FIRST_PARTY_PLUGIN_VENDOR}.`)) throw new Error(`${id}: app ids under ${registry.FIRST_PARTY_PLUGIN_VENDOR}.* are reserved for apps bundled with Scalius. Name the app after yourself: <your name>.<app>.`);
+}
+
 /**
  * Checks a packed release the way a store checks an upload: the manifest
- * parses and is compatible, each sealed listing image and storefront file
- * matches the bundle, and a signature, when there is one, matches the code,
+ * parses, meets the store's policy and is compatible, its id is not one of
+ * ours, each sealed listing image and storefront file matches the bundle, the
+ * manifest and the budgets, the code holds nothing a store refuses
+ * (plugin-package.mjs), and a signature, when there is one, matches the code,
  * the manifest and the key it names. The operator who runs `pnpm plugin add`
  * decides to trust it, as a Super Admin does for an unsigned upload.
  */
@@ -570,17 +597,21 @@ export async function readPackedRelease(path) {
   }
   const parsed = contract.parsePluginManifest(manifest);
   if (!parsed.ok) throw new Error(`The app's manifest is invalid: ${parsed.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
+  const policyIssues = contract.pluginManifestPolicyIssues(parsed.manifest);
+  if (policyIssues.length > 0) throw new Error(`The app's manifest is invalid: ${policyIssues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
   const compatible = contract.pluginCompatibility(manifest);
   if (!compatible.ok) throw new Error(compatible.message);
+  refuseReservedId(registry, parsed.manifest.id);
   const sha256 = sha256Of(code);
   const text = code.toString("utf8");
-  const sealed = (digests, prefix) => Object.entries(digests).map(([name, digest]) => {
-    const bytes = files.get(`${prefix}${name}`);
-    if (!bytes || sha256Of(bytes) !== digest) throw new Error(`${prefix}${name} is missing or does not match the bundle. Pack the app again.`);
+  const assets = Object.entries(registry.sealedAssetDigests(text)).map(([name, digest]) => {
+    const bytes = files.get(`assets/${name}`);
+    if (!bytes || sha256Of(bytes) !== digest) throw new Error(`assets/${name} is missing or does not match the bundle. Pack the app again.`);
     return { path: name, bytes };
   });
-  const assets = sealed(registry.sealedAssetDigests(text), "assets/");
-  const storefront = sealed(registry.sealedStorefrontDigests(text), "storefront/");
+  const storefront = [...await registry.verifyStorefrontFiles(parsed.manifest, text, async (name) => files.get(`storefront/${name}`) ?? null)]
+    .map(([name, bytes]) => ({ path: name, bytes }));
+  const notes = requirePackage([["plugin.js", text], ...storefront.map((file) => [`storefront/${file.path}`, file.bytes])], manifest.id);
   let signer = null;
   const signatureBytes = files.get("signature.json");
   if (signatureBytes) {
@@ -593,7 +624,7 @@ export async function readPackedRelease(path) {
     if (!check.ok) throw new Error("The signature does not match the code and manifest. Do not install this package. Nothing was installed.");
     signer = { keyId: key.id, name: key.name, fingerprint: registry.pluginKeyFingerprint(key.id) };
   }
-  return { id: manifest.id, version: manifest.version, sha256, code, manifest, assets, storefront, signer };
+  return { id: manifest.id, version: manifest.version, sha256, code, manifest, assets, storefront, signer, notes };
 }
 
 /**
@@ -606,11 +637,11 @@ export async function installLocalRelease({ source, pluginsDir }) {
   const registry = await loadRegistryContract();
   const releasePath = isPackedRelease(source) ? source : (await packSigned(source)).dist;
   const release = await readPackedRelease(releasePath);
-  const directory = writeReleasePackage(pluginsDir, {
+  const directory = await writeReleasePackage(pluginsDir, {
     ...release,
     origin: { local: resolve(source), id: release.id, sha256: release.sha256, ...(release.signer ? { keyId: release.signer.keyId, signer: release.signer.name } : {}) },
   }, registry);
-  return { directory, id: release.id, version: release.version, sha256: release.sha256, signer: release.signer };
+  return { directory, id: release.id, version: release.version, sha256: release.sha256, signer: release.signer, notes: release.notes };
 }
 
 /** Adds a developer key to the lockfile's `trustedKeys` content. */
