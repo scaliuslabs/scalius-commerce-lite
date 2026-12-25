@@ -31,6 +31,8 @@ export function applyCheckoutButtonState(
      * (an order is never placed without delivery).
      */
     deliveryBlockedMessage?: string;
+    /** What the last press or check was told, under a button that stays on. */
+    openMessage?: string;
     /** The visible reason line under the button. */
     reasonElement?: HTMLElement | null;
   },
@@ -47,21 +49,21 @@ export function applyCheckoutButtonState(
   submitButton.classList.toggle("opacity-50", disabled);
   submitButton.classList.toggle("cursor-not-allowed", disabled);
   submitButton.removeAttribute("title");
-  const reason = !disabled
-    ? ""
-    : options.checkoutUnavailable
-      ? options.unavailableMessage
-      : options.isEmpty
-        ? options.emptyMessage
-        : options.cartBlocked
-          ? options.cartBlockedMessage || options.cartAttentionMessage || ""
-          : options.cartRulesBlocked
-            ? options.cartRulesBlockedMessage || ""
-            : options.checkoutPending
-              ? options.checkoutPendingMessage || ""
-              : options.discountValidationPending
-                ? options.discountValidationPendingMessage || ""
-                : options.deliveryBlockedMessage || "";
+  const said = options.checkoutUnavailable
+    ? options.unavailableMessage
+    : options.isEmpty
+      ? options.emptyMessage
+      : options.cartBlocked
+        ? options.cartBlockedMessage || options.cartAttentionMessage || ""
+        : options.cartRulesBlocked
+          ? options.cartRulesBlockedMessage || ""
+          : options.checkoutPending
+            ? options.checkoutPendingMessage || ""
+            : options.discountValidationPending
+              ? options.discountValidationPendingMessage || ""
+              : options.deliveryBlockedMessage || "";
+  // A button that is off never stands without a sentence.
+  const reason = disabled ? said || options.cartAttentionMessage || options.unavailableMessage : options.openMessage || "";
   const line = options.reasonElement;
   if (!line) return;
   if (line.textContent !== reason) line.textContent = reason;

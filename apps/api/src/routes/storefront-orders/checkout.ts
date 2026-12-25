@@ -6,7 +6,7 @@ import { minorMoney } from "@scalius/shared/money-field";
 import { AgentStorefrontContextRevisionConflictError, assertContextCartNotOrdered } from "@scalius/core/modules/agent-storefront";
 import { contextBillingFallback } from "./tax-quote";
 import { contextCartFields, lazyCallCustomerId, type CheckoutHandlerContext, type ContextCheckoutCall } from "./context-checkout";
-import { PaymentMethod, PaymentStatus, InventoryPool } from "@scalius/database/schema";
+import { OrderStatus, PaymentMethod, PaymentStatus, InventoryPool } from "@scalius/database/schema";
 import { discountCodesSchema } from "../../schemas/storefront-discounts";
 import { isPaymentMethodId, type PaymentProviders } from "@scalius/core/modules/payments";
 import { parseContactPhone } from "@scalius/shared/customer-utils";
@@ -919,6 +919,7 @@ export async function submitContextCheckout(
           },
           language: data.marketingConsent.language,
           channels: data.marketingConsent.channels,
+          ...(result.commitPayload.orderData.status === OrderStatus.INCOMPLETE ? { waitsForOrder: result.orderId } : {}),
         }, { env: c.env as never, send: notificationSender(c) })
         : null,
     ]);

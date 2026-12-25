@@ -93,6 +93,8 @@ interface SendRun {
 }
 
 const sendRun = (left: number, room = () => true): SendRun => ({ left, done: new Set(), tried: [], open: [], room });
+/** The least time between two looks at an order that waits for its payment. */
+const PAYMENT_CHECK_SECONDS = 5 * 60;
 /** Earlier messages one that goes may let go (about 5 database calls each) before they take places of their own. */
 const EARLIER_LET_GO_FREE = 3;
 
@@ -189,7 +191,7 @@ interface Dispatched {
   /** The buyer's channels that failed. */
   failed: string[];
   held: HeldChannel[];
-  /** The channels on which an earlier message goes first. */
+  /** The channels on which an earlier message goes first, or that wait for the order to be placed. */
   waiting: string[];
   /** It went to a provider, or tried to: not only let go. */
   sent: boolean;
@@ -298,7 +300,9 @@ async function sendOne(
     if (held.length + waiting.length > 0) {
       const channels = [...held.map(({ channel }) => channel), ...waiting];
       // It goes when the last of those before it is tried again; behind a blocked channel, when that one is.
-      const untils = earlier.map(({ until }) => until);
+      // One that waits for its order's payment is looked at again after as long as it has waited: a few times a day at most.
+      const now = Math.floor(Date.now() / 1000);
+      const untils = earlier.length > 0 ? earlier.map(({ until }) => until) : [now + Math.max(PAYMENT_CHECK_SECONDS, now - claim.createdAt)];
       const until = held.length > 0 || untils.includes(null) ? null : Math.max(...untils as number[]);
       await holdNotificationOutbox(db, claim, channels, until);
       stillOpen(channels, until);
