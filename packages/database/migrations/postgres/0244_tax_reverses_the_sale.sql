@@ -1,4 +1,4 @@
--- See ../0242_tax_reverses_the_sale.sql. Both triggers of 0188 run this function.
+-- See ../0244_tax_reverses_the_sale.sql. Both triggers of 0188 run this function.
 CREATE OR REPLACE FUNCTION scalius_compat."tax_document_refund_fn"()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -28,4 +28,4 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_tax_reverses_the_sale', '7ca12d446dbbb94ed10a60c71a11bdc4f3b85487bed4a458b61c7ff7b16c6b05');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (244, '0244_tax_reverses_the_sale', '7ca12d446dbbb94ed10a60c71a11bdc4f3b85487bed4a458b61c7ff7b16c6b05');

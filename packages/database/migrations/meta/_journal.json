@@ -1700,7 +1700,21 @@
       "idx": 242,
       "version": "6",
       "when": 1798149600003,
-      "tag": "0242_tax_reverses_the_sale",
+      "tag": "0242_order_list_shop_total",
+      "breakpoints": true
+    },
+    {
+      "idx": 243,
+      "version": "6",
+      "when": 1798149600004,
+      "tag": "0243_message_outcomes",
+      "breakpoints": true
+    },
+    {
+      "idx": 244,
+      "version": "6",
+      "when": 1798149600003,
+      "tag": "0244_tax_reverses_the_sale",
       "breakpoints": true
     }
   ]
