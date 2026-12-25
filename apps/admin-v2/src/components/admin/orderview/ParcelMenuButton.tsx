@@ -1,10 +1,9 @@
-import { lazy, Suspense, useState } from "react";
+import { useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
-
-const ParcelActionsMenu = lazy(() => import("./parcel-parts").then((module) => ({ default: module.ParcelActionsMenu })));
+import { ParcelPart } from "./ParcelPart";
 
 /** The menu of a parcel that asks nothing: a button and no more, until somebody presses it. */
 export function ParcelMenuButton(parcel: { orderId: string; shipmentId: string; again: boolean; courier: string }) {
@@ -18,8 +17,8 @@ export function ParcelMenuButton(parcel: { orderId: string; shipmentId: string; 
   );
   if (!wanted) return button;
   return (
-    <Suspense fallback={button}>
+    <ParcelPart waiting={button}>{({ ParcelActionsMenu }) => (
       <ParcelActionsMenu {...parcel} trigger={<Button variant="ghost" size="icon-sm" aria-label={label} title={label}><MoreHorizontal className="size-4" /></Button>} />
-    </Suspense>
+    )}</ParcelPart>
   );
 }

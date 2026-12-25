@@ -49,6 +49,7 @@ import { getOrderItemName } from "./order-returns/shared";
 import { CancelBooking, cancellableCourier } from "./CancelBooking";
 import { asksForStaff, canBeBack, canSendAgain, silentDays } from "./parcel-asks";
 import { ParcelMenuButton } from "./ParcelMenuButton";
+import { ParcelPart } from "./ParcelPart";
 import { useMarkDelivered } from "./MarkDelivered";
 import { OperationalReadNotice } from "./OperationalReadNotice";
 import { formatCurrencyAmount, formatOrderDate } from "./formatters";
@@ -61,10 +62,6 @@ import { courierStatusKey, isSettledShipment } from "@scalius/shared/shipment-st
 
 // The courier check: its form loads when the merchant first opens it.
 const CourierCheckDialog = lazy(() => import("./CourierCheckDialog").then((module) => ({ default: module.CourierCheckDialog })));
-// What a parcel asks, with its words: only for one that does.
-const ParcelBack = lazy(() => import("./parcel-parts").then((module) => ({ default: module.ParcelBack })));
-const CourierReportDecision = lazy(() => import("./parcel-parts").then((module) => ({ default: module.CourierReportDecision })));
-
 /** The room of a question and its buttons while they load, so what stands below stays where it is. */
 const AskRoom = () => <div aria-hidden="true" className="h-40 sm:h-20" />;
 
@@ -182,7 +179,7 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
         </div>
       ) : null}
       {asksReport ? (
-        <Suspense fallback={<AskRoom />}>
+        <ParcelPart waiting={<AskRoom />}>{({ CourierReportDecision }) => (
           <CourierReportDecision
             order={order}
             items={shipmentLines(shipmentId, order.fulfillments ?? [], order.items).map((line) => `${formatNumber(line.quantity)} × ${line.name}`)}
@@ -197,7 +194,7 @@ function ShipmentRecoveryNotice({ order, canManage, onCourierCheck }: {
               report: { status: asksReport.reportedStatus, rawStatus: asksReport.rawStatus },
             })}
           />
-        </Suspense>
+        )}</ParcelPart>
       ) : null}
     </div>
   );
@@ -262,7 +259,7 @@ function ShipmentRow({
           showLastChecked={refreshable}
           refreshDisabledReason={canManage && refreshable ? refreshBlockedReason : undefined}
         />
-        <span className="flex items-center gap-1 text-muted-foreground">
+        <span className="flex flex-wrap items-center justify-end gap-1 text-muted-foreground">
           {formatOrderDate(shipment.createdAt)}
           {back && !asksForStaff(shipment) ? <ParcelMenuButton orderId={shipment.orderId} shipmentId={shipment.id} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} /> : null}
         </span>
@@ -315,9 +312,9 @@ function ShipmentRow({
       ) : null}
       {cancel ? <CancelBooking orderId={shipment.orderId} shipmentId={shipment.id} {...cancel} /> : null}
       {back && asksForStaff(shipment) ? (
-        <Suspense fallback={<AskRoom />}>
+        <ParcelPart waiting={<AskRoom />}>{({ ParcelBack }) => (
           <ParcelBack orderId={shipment.orderId} shipment={shipment} again={back.again} courier={provider ?? t("fulfill.defaultCourier")} lines={shipmentLines(shipment.id, fulfillments, items)} askedFor={askedFor} />
-        </Suspense>
+        )}</ParcelPart>
       ) : null}
     </li>
   );
