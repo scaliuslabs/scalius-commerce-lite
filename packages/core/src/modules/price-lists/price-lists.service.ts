@@ -610,6 +610,7 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
     if (unsaid.length > 0) {
         const broken = await db.select({ variantId: priceListPrices.variantId }).from(priceListPrices).where(and(
             eq(priceListPrices.priceListId, id),
+            eq(priceListPrices.currencyCode, currency),
             sql`${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(unsaid)}))`,
             sql`${priceListPrices.minQuantity} > 1`,
         )).limit(1).get();

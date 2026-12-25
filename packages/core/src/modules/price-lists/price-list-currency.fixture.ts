@@ -24,8 +24,8 @@ export async function expectEachCurrencyToKeepItsPrices(db: Database): Promise<v
     await set(1, { v_tea: [420, 400], v_cup: [150] });
     await updateMarket(db, market.id, { expectedRevision: 1, currencyCode: "INR", fxRate: "0.7" });
     await set(2, { v_tea: [300], v_cup: [99.5] });
-    // Priced again, only the rupees change.
-    await set(3, { v_tea: [310] });
+    // Priced again, only the rupees change; the taka's quantity breaks do not ask which quantity this rupee price is for.
+    await setPriceListPrices(db, list.id, { expectedRevision: 3, set: [{ variantId: "v_tea", prices: [{ amount: 310 }] }] });
     expect(await stored()).toEqual(["v_cup BDT 1 15000", "v_cup INR 1 9950", "v_tea BDT 1 42000", "v_tea BDT 10 40000", "v_tea INR 1 31000"]);
     await set(4, {}, ["v_cup"]);
     expect(await stored()).toEqual(["v_tea BDT 1 42000", "v_tea BDT 10 40000", "v_tea INR 1 31000"]);
