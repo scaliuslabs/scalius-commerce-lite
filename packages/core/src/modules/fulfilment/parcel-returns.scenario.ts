@@ -5,7 +5,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { expect } from "vitest";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, inventoryMovements, orderEvents, orderPayments, orderReturns, orders, productVariants } from "@scalius/database/schema";
+import { deliveryShipments, inventoryMovements, orderEvents, orderFulfillments, orderPayments, orderReturns, orders, productVariants } from "@scalius/database/schema";
 import { AppError, ConflictError } from "@scalius/core/errors";
 import { isOrderOver } from "@scalius/shared/order-due";
 import { COURIER_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
@@ -17,6 +17,7 @@ import { adjustStock, setStock } from "../inventory";
 import { approveOrderReturn, cancelOrderReturn, createOrderReturn, getOrderDetails, getOrderReturn, receiveOrderReturn, updateOrderStatus } from "../orders";
 import { processCodAction } from "./delivery-outcomes";
 import { askedOfParcels, expectAWayOn } from "./parcel-asks.scenario";
+import { voidOrderFulfilment } from "./ledger";
 import { canBeBack, sendParcelAgain, takeParcelBack } from "./parcel-back";
 import { readCarried } from "./parcel-units";
 import { reconcileOrderShipment, resolveCourierReport } from "./reconcile";
@@ -93,7 +94,7 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
     .from(deliveryShipments).where(eq(deliveryShipments.orderId, id)).orderBy(deliveryShipments.createdAt, deliveryShipments.id).all();
 
   for (let step = 0; step < steps; step += 1) {
-    const move = random(20);
+    const move = random(23);
     const each = await parcels();
     const now = await readOrder(db, id);
     if (move < 7) {
@@ -157,9 +158,12 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
         if (await tried("cash", () => processCodAction(db, id, { action: "collected", collectedBy: "Rider", collectedAmountMinor: Math.round(details.balanceDue * 100) }))) money += Math.round(details.balanceDue * 100);
       } else if (details.paidAmount > 0) {
         const amountMinor = Math.round(details.paidAmount * 100);
-        const all = Object.fromEntries(Object.entries(now.lines).map(([line, { quantity, refunded }]) => [line, quantity - refunded]));
+        const all = random(2) === 0 ? {} : Object.fromEntries(Object.entries(now.lines).map(([line, { quantity, refunded }]) => [line, quantity - refunded]));
         if (await tried("all the money goes back", () => refund(db, id, all, { amountMinor }))) money -= amountMinor;
       }
+    } else if (move >= 20) {
+      const [own] = await ownHandOvers(db, id);
+      if (own) await tried("the own parcel is taken back", () => voidOrderFulfilment(db, id, own).then(({ replayed }) => replayed ? "already" : "taken"));
     } else {
       const parcel = pick(each.filter((one) => one.provider !== null));
       if (parcel && random(2) === 0) await tried("our cancel of the booking", () => cancelBooking(db, id, parcel.id).then(({ outcome }) => outcome));
@@ -171,11 +175,15 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
     const [sent, back, left] = [units(after, "sent"), units(after, "back"), units(after, "left")];
     const why = `seed ${seed} ${id}: ${log.join(" | ")} -> ${JSON.stringify({ status: after.status, lines: after.lines, off, held })}`;
     expect(off, `the shelf: ${why}`).toBe(sent - back);
-    if (["confirmed", "shipped"].includes(after.status)) expect(held, `held for it: ${why}`).toBe(left);
-    if (isOrderOver((await getOrderDetails(db, id))!)) expect(held, `held for an order that is over: ${why}`).toBe(0);
+    const over = isOrderOver((await getOrderDetails(db, id))!);
+    if (["confirmed", "shipped"].includes(after.status) && !over) expect(held, `held for it: ${why}`).toBe(left);
+    if (over) expect(held, `held for an order that is over: ${why}`).toBe(0);
     // Back is received: an order is returned exactly when every unit that left was, and none is left to send.
-    if (after.status === "returned") expect([sent - back, left], why).toEqual([0, 0]);
-    // One that sent nothing and whose units were all refunded is staff's to cancel.
+    // (Of one whose money went back in one sum, no item named, what never left is nobody's any more.)
+    if (after.status === "returned") expect([sent - back, over && held === 0 ? 0 : left], why).toEqual([0, 0]);
+    // Nobody pays or sends one that has nothing out and all its money back: it is not open.
+    if (sent === back && over) expect(["confirmed", "shipped"], `open for ever: ${why}`).not.toContain(after.status);
+    // One that sent nothing and whose units were all refunded, its delivery kept, is staff's to cancel.
     if (["confirmed", "shipped"].includes(after.status)) expect(sent === 0 || left > 0 || sent > back, `nothing of it is anywhere: ${why}`).toBe(true);
     for (const parcel of await parcels()) {
       if (parcel.returningAt === null) continue;
@@ -195,7 +203,7 @@ export async function walkOrder(db: Database, id: string, seed: number, steps: n
 
 /** Everything a long enough run must have met. */
 export const WALK_MEETS = ["courier", "it is here", "counted", "send it again", "booked", "booked again", "a return is asked for", "a return is accepted", "a return is refused", "a return is received", "a return is called off",
-  "all the money goes back", "cash", "our cancel of the booking", "the order is cancelled", "lives again", "back of an order that was over"] as const;
+  "all the money goes back", "cash", "our cancel of the booking", "the own parcel is taken back", "the order is cancelled", "lives again", "back of an order that was over"] as const;
 
 /** An order of the walk's own: some kurtas and mugs, paid before or in cash, some sent with the shop's rider, the rest booked. */
 export async function openWalkOrder(db: Database, open: (sql: string) => unknown, id: string, seed: number): Promise<void> {
@@ -208,6 +216,12 @@ export async function openWalkOrder(db: Database, open: (sql: string) => unknown
   const over = seed % 5 === 4;
   if (over) await paidWith(db, open, id, PAID_WITH[random(PAID_WITH.length)]!);
   if (kurta > 1 && random(3) === 0) await send(db, id, { kurta: 1 });
+  // Some have a part with the shop's own rider and nothing booked, the money back or not.
+  if (kurta > 1 && seed % 5 === 3) {
+    if ((await askedOfParcels(db, id)).parcels.length === 0) await send(db, id, { kurta: 1 });
+    if (random(2) === 0 && (await readOrder(db, id)).heldMinor > 0) await EITHER_WAY["all the money goes back, no item named"]!(db, id);
+    return;
+  }
   await bookParcel(db, id);
   if (over) {
     const clicks = [EITHER_WAY["all the money goes back"]!, EITHER_WAY["our cancel of the booking"]!];
@@ -254,6 +268,9 @@ async function paidByCard(db: Database, id: string): Promise<boolean> {
 type Click = (db: Database, id: string) => Promise<unknown>;
 const parcelOf = async (db: Database, id: string, booked: boolean) => (await db.select({ id: deliveryShipments.id }).from(deliveryShipments)
   .where(and(eq(deliveryShipments.orderId, id), booked ? sql`${deliveryShipments.providerId} IS NOT NULL` : sql`${deliveryShipments.providerId} IS NULL`)).orderBy(deliveryShipments.createdAt, deliveryShipments.id).get())?.id ?? "none";
+/** The hand-overs to the shop's own rider that stand, oldest first. */
+const ownHandOvers = async (db: Database, id: string) => (await db.select({ id: orderFulfillments.id }).from(orderFulfillments).innerJoin(deliveryShipments, eq(deliveryShipments.id, orderFulfillments.shipmentId))
+  .where(and(eq(orderFulfillments.orderId, id), eq(orderFulfillments.status, "active"), sql`${deliveryShipments.providerId} IS NULL`)).orderBy(orderFulfillments.createdAt, orderFulfillments.id).all()).map((row) => row.id);
 /**
  * Presses that may come in either order: what each does does not wait for the
  * other. That another parcel is delivered is none of them: the order is
@@ -272,6 +289,7 @@ const EITHER_WAY: Record<string, Click> = {
   "the booking is sent again": async (db, id) => sendParcelAgain(db, { orderId: id, shipmentId: await parcelOf(db, id, true), actorId: null }),
   "the booking is here": async (db, id) => takeParcelBack(db, { orderId: id, shipmentId: await parcelOf(db, id, true), actorId: null }),
   "the own parcel is here": async (db, id) => takeParcelBack(db, { orderId: id, shipmentId: await parcelOf(db, id, false), actorId: null }),
+  "the own parcel is taken back": async (db, id) => voidOrderFulfilment(db, id, (await ownHandOvers(db, id))[0] ?? "none").then(() => undefined),
   "the order is cancelled": (db, id) => updateOrderStatus(db, id, "cancelled"),
 };
 

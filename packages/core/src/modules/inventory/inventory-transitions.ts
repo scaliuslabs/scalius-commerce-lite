@@ -1053,7 +1053,7 @@ export async function prepareTakenBackStock(
     const snapshot = await readTransitionSnapshot(db, orderId);
     const status = becomes ?? snapshot?.order.status ?? "";
     // Nothing of a sent or a cancelled order is left to hold: its units only go back on the shelf.
-    const staysSent = becomes === "shipped";
+    const staysSent = becomes === "shipped" || becomes === "delivered" || becomes === "returned";
     const holdsNothing = staysSent || becomes === "cancelled";
     // A closed order's stock came back with its return or cancel.
     if (!snapshot || !(isStockReservableStatus(status) || holdsNothing) || !["reserved", "deducted"].includes(snapshot.order.inventoryAction)) {

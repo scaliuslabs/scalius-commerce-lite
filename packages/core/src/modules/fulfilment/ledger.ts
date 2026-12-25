@@ -61,6 +61,7 @@ import {
   prepareTakenBackStock,
   type OpenOrderStock,
 } from "../inventory";
+import { onceTakenBack } from "./parcel-units";
 import { type BookedParcel, parcelWhereabouts, shipmentMove, shipmentMoveSources } from "../delivery";
 import { COURIER_HAS_PARCEL_STATUSES, isSettledShipment } from "@scalius/shared/shipment-state";
 import { timeId } from "../../utils/time-id";
@@ -716,7 +717,8 @@ async function readFulfilment(db: Database, orderId: string, fulfillmentId: stri
  * Voids one fulfilment of an order that is still confirmed (nothing
  * delivered yet): its units go back on the unfulfilled list, to send again or
  * cancel (R3-ORD-04), and back on the shelf they left, held for the order
- * again. A courier-booked parcel's status belongs to the courier.
+ * again, unless its money is back; the order then stands as `onceTakenBack`
+ * says. A courier-booked parcel's status belongs to the courier.
  */
 export async function voidOrderFulfilment(
     db: Database,
@@ -756,6 +758,7 @@ export async function voidOrderFulfilment(
     }
     if (fulfilment.returned) throw new ValidationError("Some of these items already came back. Record a return for the rest instead.");
     assertNoActiveShipmentClaim(order);
+    const { status } = await onceTakenBack(db, order, fulfilment.lines);
     const claimedVersion = order.version + 1;
     const claimCondition = and(
         eq(orders.id, orderId),
@@ -773,6 +776,7 @@ export async function voidOrderFulfilment(
             eq(orderFulfillments.status, "active"),
         )) as Statement,
         db.update(orders).set({
+            status: status as typeof OrderStatus.CONFIRMED,
             fulfillmentStatus: orderFulfilmentStatusSql(orderId),
             version: claimedVersion,
             updatedAt: sql`unixepoch()`,
@@ -795,7 +799,7 @@ export async function voidOrderFulfilment(
     }
     try {
         const { results: [, , claimed] } = await commitWithStock<[unknown, unknown, Array<{ fulfillmentStatus: string }>]>(
-            db, statements, () => prepareTakenBackStock(db, orderId, fulfilment.lines, fulfilment.locationId));
+            db, statements, () => prepareTakenBackStock(db, orderId, fulfilment.lines, fulfilment.locationId, status));
         return {
             orderId,
             fulfillmentId,
