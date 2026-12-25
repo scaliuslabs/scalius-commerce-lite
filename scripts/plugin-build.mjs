@@ -65,21 +65,12 @@ export function readLockfile(path = LOCKFILE) {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
     if (parsed?.version !== 1 || !Array.isArray(parsed.plugins)) throw new Error("Unsupported lockfile version.");
-    return { version: 1, sandbox: parsed.sandbox === true, plugins: parsed.plugins, trustedKeys: readTrustedKeys(parsed.trustedKeys) };
+    if ("sandbox" in parsed) throw new Error('scalius.plugins.json: "sandbox" is gone; replace it with "liveInstalls": true, or false to add apps only by a deploy.');
+    return { version: 1, liveInstalls: parsed.liveInstalls !== false, plugins: parsed.plugins, trustedKeys: readTrustedKeys(parsed.trustedKeys) };
   } catch (error) {
-    if (error?.code === "ENOENT") return { version: 1, sandbox: false, plugins: [], trustedKeys: [] };
+    if (error?.code === "ENOENT") return { version: 1, liveInstalls: true, plugins: [], trustedKeys: [] };
     throw error;
   }
-}
-
-/**
- * The sandbox (the Worker Loader that runs uploaded apps) is on when the
- * lockfile says so or the operator asks for it for one run. `pnpm dev` then
- * gives both local Workers the loader, as a Paid deploy does: the API for
- * uploaded apps' server code, the storefront for their storefront parts.
- */
-export function pluginSandboxEnabled(lockfile, env = process.env, args = []) {
-  return args.includes("--plugin-sandbox") || env.SCALIUS_PLUGIN_SANDBOX === "1" || lockfile.sandbox === true;
 }
 
 /** Developer keys the operator trusts for `pnpm plugin add --registry` (`{ id, name, publicKey }`); malformed entries are dropped. */
@@ -96,9 +87,9 @@ export function renderLockfile(lockfile) {
     .sort((left, right) => left.id.localeCompare(right.id));
   const trustedKeys = readTrustedKeys(lockfile.trustedKeys).sort((left, right) => left.id.localeCompare(right.id));
   return `${JSON.stringify({
-    $comment: "Plugins compiled into the API Worker (bundled loader). Maintained by `pnpm plugin`; deploy after changing it. `sandbox: true` deploys with the Dynamic Worker loader (Workers Paid).",
+    $comment: "The store's built-in apps, compiled into its Workers. Maintained by `pnpm plugin`; deploy after changing it. `liveInstalls: false` turns off adding apps while the store runs.",
     version: 1,
-    sandbox: lockfile.sandbox === true,
+    liveInstalls: lockfile.liveInstalls !== false,
     plugins,
     ...(trustedKeys.length > 0 ? { trustedKeys } : {}),
   }, null, 2)}\n`;

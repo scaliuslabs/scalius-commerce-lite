@@ -168,7 +168,7 @@ export function pluginWithinRateLimit(env: Env, purpose: "api" | "http", pluginI
 }
 
 /**
- * The app's messages a minute (`planLimits().plugins.messagesPerMinute`):
+ * The app's messages a minute (`storeLimits().plugins.messagesPerMinute`):
  * the standard limiter (60 a minute per key) over that many / 60 shards
  * picked at random. Fails closed: without the binding nothing is sent.
  */

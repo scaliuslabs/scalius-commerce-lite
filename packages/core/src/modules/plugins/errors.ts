@@ -46,7 +46,7 @@ export type PluginErrorCode =
   /** Deleting an app's data refused: the draft or live theme shows one of its product fields on cards. */
   | "custom_field_in_theme"
   | "installation_incompatible"
-  | "installation_sandbox_required"
+  | "live_installs_unavailable"
   | "installation_source_conflict"
   | "function_order_mismatch"
   | "function_order_changed";
@@ -111,7 +111,7 @@ const STATUS: Partial<Record<PluginErrorCode, number>> = {
   "retained_data_other_developer": 409,
   "custom_field_in_theme": 409,
   "installation_incompatible": 409,
-  "installation_sandbox_required": 409,
+  "live_installs_unavailable": 409,
   "installation_source_conflict": 409,
   "function_order_mismatch": 409,
   "function_order_changed": 409,

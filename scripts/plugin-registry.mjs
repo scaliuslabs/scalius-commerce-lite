@@ -7,7 +7,7 @@
 // - index:   a static registry folder (index.json + each release's files);
 // - install: download one release from a registry, check its SHA-256 and
 //            signature, and write it as a local package that `pnpm plugin add`
-//            then bundles (the Workers Free install path).
+//            then bundles (the small capacity install path).
 
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
