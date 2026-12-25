@@ -808,8 +808,12 @@ export async function handleDashboardAuthRequest(
   });
   // Staff email (reset links, sign-in codes) may go through an app sender the
   // merchant chose.
+  let codeNotSent = false;
   const auth = createAuth(authEnv, {
     appProviders: backgroundAppProviders(authEnv, getDb(authEnv), ctx, getCredentialEncryptionKey(authEnv as unknown as Record<string, unknown>)),
+    onStaffCodeNotSent: () => {
+      codeNotSent = true;
+    },
   });
 
   if (method === "POST" && route === RESET_PASSWORD_SESSION_PATH) {
@@ -865,13 +869,15 @@ export async function handleDashboardAuthRequest(
   const signInGate = isSignIn ? await gateSignIn(authEnv, request) : null;
   if (signInGate && "refused" in signInGate) return signInGate.refused;
   let response = await withRetryAfter(await runWithRetry((attempt) => auth.handler(attempt), routed, isSignIn));
+  // Only someone past the password gets here, so this tells a stranger nothing about an account.
+  if (codeNotSent) response = json({ code: "CODE_NOT_SENT", message: "The code could not be emailed. Use a backup code, or check the store's email settings." }, 503);
   // Better Auth answers 429 (its own limit, its two-step lockout) before checking anything.
   const checked = response.status !== 429;
   if (isSignIn) response = await offerAccountTwoFactorMethods(authEnv, request, response);
   if (signInGate) response = await settleSignIn(authEnv, signInGate, response, checked);
   if (verifiesSecondFactor) await markTwoFactorVerified(authEnv, response);
   if (proofAttempt && (response.ok || !checked)) await proofAttempt.refund();
-  // Nothing was sent: Better Auth refused the request (no challenge, its own limit).
+  // Nothing was sent: no sender took the code, or Better Auth refused the request (no challenge, its own limit).
   if (sendAttempt && !response.ok) await sendAttempt.refund();
   if (holder) await signOutOthersIfTwoStepTurnedOn(authEnv, holder, response);
   return withNoStore(response);

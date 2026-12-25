@@ -95,6 +95,7 @@ export const authMessages = defineMessages({
     locked: "Too many wrong codes. For your security, try again in 15 minutes.",
     signInExpired: "Your sign-in timed out. Sign in again.",
     sendFailed: "Couldn't send the code. Try again.",
+    codeNotSent: "We couldn't email the code. Try again, or ask the store owner to check the store's email settings.",
     // Two-step setup
     setupTwoFactorTitle: "Turn on two-step verification",
     setupTwoFactorDescription: "Each time you sign in, we'll also send a code to {email}. Confirm your password to start.",
@@ -211,6 +212,7 @@ export const authMessages = defineMessages({
     locked: "অনেকবার ভুল কোড দেওয়া হয়েছে। নিরাপত্তার জন্য ১৫ মিনিট পরে আবার চেষ্টা করুন।",
     signInExpired: "সাইন ইনের সময় শেষ। আবার সাইন ইন করুন।",
     sendFailed: "কোড পাঠানো যায়নি। আবার চেষ্টা করুন।",
+    codeNotSent: "কোড ইমেইল করা যায়নি। আবার চেষ্টা করুন, অথবা স্টোরের মালিককে স্টোরের ইমেইল সেটিংস দেখতে বলুন।",
     setupTwoFactorTitle: "দুই ধাপে যাচাই চালু করুন",
     setupTwoFactorDescription: "প্রতিবার সাইন ইনের সময় {email} ঠিকানায় একটি কোডও পাঠানো হবে। শুরু করতে পাসওয়ার্ড দিন।",
     sendCode: "কোড পাঠান",

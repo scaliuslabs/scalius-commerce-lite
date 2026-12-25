@@ -184,9 +184,11 @@ export function TwoFactorForm({ next }: { next?: string } = {}) {
       ? t("totpDescription")
       : method === "backup"
         ? t("backupDescription")
-        : email
-          ? t("emailDescription", { email })
-          : t("emailDescriptionGeneric");
+        : failure?.key === "codeNotSent"
+          ? undefined
+          : email
+            ? t("emailDescription", { email })
+            : t("emailDescriptionGeneric");
   const codeMessage = fieldError ? t(fieldError) : null;
   // Only the methods this account has, plus backup codes, which every account gets.
   const available: VerifyTwoFactorMethod[] = pendingMethods.length > 0 ? [...pendingMethods, "backup"] : ["totp", "email", "backup"];
@@ -197,6 +199,9 @@ export function TwoFactorForm({ next }: { next?: string } = {}) {
       <form method="post" action="/auth/two-factor" onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
         <AuthAlert message={failure}>
           {failure?.key === "signInExpired" ? <SignOutButton label="backToSignIn" /> : null}
+          {failure?.key === "codeNotSent" ? (
+            <button type="button" className={linkClassName} onClick={() => switchMethod("backup")}>{t("useBackup")}</button>
+          ) : null}
         </AuthAlert>
         {method === "backup" ? (
           <Field id="backup-code" label={t("backupCodeLabel")} error={codeMessage}>

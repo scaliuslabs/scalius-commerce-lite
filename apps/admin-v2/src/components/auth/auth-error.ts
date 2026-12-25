@@ -57,7 +57,7 @@ export function readAuthFailure(error: unknown): AuthFailure {
 
 /**
  * The message for a failed auth request. Connection problems, rate limits,
- * the 2FA lockout and server faults read the same on every screen; `pick`
+ * the 2FA lockout, a code no sender took and server faults read the same on every screen; `pick`
  * names the screen's own messages (wrong password, wrong code). A rate limit
  * says how long to wait when the server told us (`X-Retry-After`, or the wait
  * in the refusal's body).
@@ -72,6 +72,7 @@ export function authFailureMessage(
   // Better Auth answers the 2FA lockout with 429 too; it lasts 15 minutes.
   if (failure.code === "ACCOUNT_TEMPORARILY_LOCKED") return { key: "locked" };
   if (failure.status === 429) return rateLimitWait(retryAfter || failure.retryAfterSeconds);
+  if (failure.code === "CODE_NOT_SENT") return { key: "codeNotSent" };
   if (failure.status !== null && failure.status >= 500) return { key: "unavailable" };
   return { key: pick(failure) ?? "unavailable" };
 }
