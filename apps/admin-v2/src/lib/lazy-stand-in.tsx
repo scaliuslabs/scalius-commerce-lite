@@ -61,7 +61,8 @@ export function standIn(load: () => Promise<{ default: Part }>, first: unknown, 
       return left;
     }, [wanted, place]);
     const kind = classifyFailure(error);
-    // Asked twice and still not there: only the page's newest version has the file.
+    // Asked twice and still not there: the page itself is asked for. A new version has replaced the file, or this
+    // browser keeps the first failure of a file in memory and never asks the line again. Without it such a press does nothing.
     const again = () => kind === "updated" && tries > 1 ? window.location.reload() : ask();
     const told = !Arrived && failed && wanted;
     useRetryWhenOnline(ask, told && !asking && retriesWhenOnline(kind));
