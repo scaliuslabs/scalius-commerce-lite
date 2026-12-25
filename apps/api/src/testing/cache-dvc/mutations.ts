@@ -85,6 +85,8 @@ type Row = Record<string, SQLInputValue | null>;
 
 const ID_PREFIXES = /^(p|cat|col|brd|media|page|art|menu|nav|promo|ov|opt|v|pmed|attr|atv|atg|loc|zone|ship|tax|rate|lang|an|hero|pcode|pcond|peff|pred|prc|pcb|pbd|pav|o|oi|cus|oty|obj)_/;
 const UNIQUE_HINT = /slug|sku|handle|code|barcode|name|key|path|normalized|checksum|token|value|label|title|filename|object_key/;
+/** Codes of a fixed shape, shared by many rows: a changed one is refused, and none is unique alone. */
+const SHARED_CODE = /^(?:country|currency)_code$/;
 const MAX_ATTEMPTS = 12;
 /**
  * Table operations no single-row write can perform, with the reason. Every
@@ -353,7 +355,7 @@ export class RowMutator {
           if (alternative !== undefined) source[column.name] = alternative;
         } else if (attempt >= 4 && typeof value === "number" && column.shape === "integer" && column.enumValues === null) {
           source[column.name] = value + attempt;
-        } else if (attempt > 0 && typeof value === "string" && UNIQUE_HINT.test(column.name) && !column.references
+        } else if (attempt > 0 && typeof value === "string" && UNIQUE_HINT.test(column.name) && !SHARED_CODE.test(column.name) && !column.references
           && column.enumValues === null && column.shape !== "json" && !looksLikeJson(value)) {
           source[column.name] = uniqueVariant(value, suffix);
         }

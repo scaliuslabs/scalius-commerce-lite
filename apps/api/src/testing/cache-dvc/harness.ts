@@ -1073,7 +1073,7 @@ export class DvcHarness {
   }
 
   /** Runs the projection drain until nothing is queued (bounded: each run moves at least one chunk or stops). */
-  private async settleAfterResponseWork(): Promise<void> {
+  async settleAfterResponseWork(): Promise<void> {
     for (let run = 0; run < 20; run += 1) {
       const queued = await projectionRebuildDueProbe(this.db).all();
       if (queued.length === 0) return;
