@@ -367,7 +367,9 @@ app.openapi(deleteClassRoute, async (c) => {
 });
 
 const rateBodySchema = z.object({
-  taxClassId: z.string().min(1).max(180),
+  taxClassId: z.string().min(1).max(180).optional().openapi({ description: "The rate's tax class. Send it or `newTaxClassName`, one of the two." }),
+  newTaxClassName: z.string().trim().min(1).max(120).optional()
+    .openapi({ description: "Starts a tax class of this name with the rate, in one step; the store's default class when it has none." }),
   taxRegionId: z.string().min(1).max(180),
   name: z.string().trim().min(1).max(120),
   rateBps: z.number().int().min(0).max(10_000),

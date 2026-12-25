@@ -12,12 +12,10 @@ import { toast } from "~/lib/toast";
 import {
   deleteApiV1AdminTaxesRatesById,
   deleteApiV1AdminTaxesRegionsById,
-  postApiV1AdminTaxesClasses,
   postApiV1AdminTaxesRates,
   postApiV1AdminTaxesRegions,
   putApiV1AdminTaxesRatesById,
   putApiV1AdminTaxesRegionsById,
-  putApiV1AdminTaxesSettings,
 } from "@scalius/api-client/sdk";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
@@ -133,18 +131,6 @@ interface RateDraft {
   isActive: boolean;
 }
 
-/** The group a store's first rate belongs to: made here, and the default for products when none is chosen. */
-async function standardGroup(config: TaxConfigurationPayload, name: string): Promise<string> {
-  const { taxClass } = await apiData(postApiV1AdminTaxesClasses({ body: { name, isExempt: false } }));
-  const { version, enabled, taxShipping, defaultTaxClassId, shippingTaxClassId, displayLabel, providerId } = config.settings;
-  if (!defaultTaxClassId) {
-    await apiData(putApiV1AdminTaxesSettings({
-      body: { expectedVersion: version, enabled, taxShipping, defaultTaxClassId: taxClass.id, shippingTaxClassId, displayLabel, providerId },
-    }));
-  }
-  return taxClass.id;
-}
-
 function RateForm({ rate, country, regions, config }: {
   rate: TaxRateRecord | null;
   country: TaxRegionRecord;
@@ -180,9 +166,8 @@ function RateForm({ rate, country, regions, config }: {
   const inCountry = draft.taxRegionId === country.id;
 
   const save = useCommand({
-    mutationFn: async () => {
+    mutationFn: () => {
       const body = {
-        taxClassId: draft.taxClassId || await standardGroup(config, t("standardGroupName")),
         taxRegionId: draft.taxRegionId,
         name: draft.name.trim(),
         rateBps: rateBps!,
@@ -193,8 +178,9 @@ function RateForm({ rate, country, regions, config }: {
         isActive: draft.isActive,
       };
       return rate
-        ? apiData(putApiV1AdminTaxesRatesById({ path: { id: rate.id }, body: { ...body, expectedVersion: rate.version } }))
-        : apiData(postApiV1AdminTaxesRates({ body }));
+        ? apiData(putApiV1AdminTaxesRatesById({ path: { id: rate.id }, body: { ...body, taxClassId: draft.taxClassId, expectedVersion: rate.version } }))
+        // The first rate starts the group it belongs to, in the same step.
+        : apiData(postApiV1AdminTaxesRates({ body: { ...body, ...(draft.taxClassId ? { taxClassId: draft.taxClassId } : { newTaxClassName: t("standardGroupName") }) } }));
     },
     onSuccess: refresh,
   });
