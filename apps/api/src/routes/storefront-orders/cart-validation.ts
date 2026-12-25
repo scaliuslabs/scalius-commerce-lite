@@ -29,7 +29,6 @@ import {
   storefrontLinePropertiesHashes,
   summarizeStorefrontCartFulfilment,
   validateStorefrontDeliveryPreflight,
-  giftCardTenderRates,
 } from "@scalius/core/modules/checkout";
 import { listActiveCheckoutRegistrations } from "@scalius/core/modules/plugins";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
@@ -64,7 +63,7 @@ import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 import { requestCourierProviders } from "../../plugins/providers/courier";
 import type { Database } from "@scalius/database/client";
 import type { StorefrontGiftCardIssue } from "@scalius/core/modules/orders";
-import { shopPresentment, type StoreCurrencyRate } from "@scalius/shared/presentment";
+import { shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 
 
@@ -271,11 +270,10 @@ async function giftCardHandleIssues(
   db: Database,
   handles: readonly string[],
   masterSecret: string | null,
-  currencyCode: string,
-  rates: StoreCurrencyRate[] | null,
+  money: PresentmentMoney,
 ): Promise<StorefrontGiftCardIssue[]> {
   if (handles.length === 0) return [];
-  const resolution = await resolveGiftCardTenderCards(db, { handles, masterSecret, currencyCode, ...(rates ? { rates } : {}) });
+  const resolution = await resolveGiftCardTenderCards(db, { handles, masterSecret, money });
   const usable = new Set(resolution.cards.map((card) => card.handle));
   const unusable = new Set(resolution.unusableHandles);
   return handles.flatMap((handle): StorefrontGiftCardIssue[] => {
@@ -425,8 +423,7 @@ export async function validateContextCart(
     db,
     (data.giftCards ?? []).map((card) => card.handle),
     readMasterSecret(c.env),
-    money.currencyCode,
-    giftCardTenderRates(money),
+    money,
   );
   const propertiesHashes = await storefrontLinePropertiesHashes(result);
   // The methods the cart may use where it is handed over (paymentCountryOf):
