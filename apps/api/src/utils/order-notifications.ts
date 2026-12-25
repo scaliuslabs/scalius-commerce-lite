@@ -183,7 +183,8 @@ export async function sendOrderNotificationsForStatus(options: {
             orderId,
             notificationType,
             data: shipmentId || trackingId ? { ...(shipmentId ? { shipmentId } : {}), ...(trackingId ? { trackingId } : {}) } : undefined,
-            dedupeKey: shipmentId && !version ? `shipment:${shipmentId}:order_${options.newStatus}` : buildOrderStatusNotificationDedupeKey({
+            // "Sent" is said once a parcel, whatever the order's status does after: its booking has the same key.
+            dedupeKey: shipmentId && (!version || options.newStatus === "shipped") ? `shipment:${shipmentId}:order_${options.newStatus}` : buildOrderStatusNotificationDedupeKey({
                 orderId,
                 notificationType,
                 previousStatus: options.previousStatusByOrderId?.[orderId],

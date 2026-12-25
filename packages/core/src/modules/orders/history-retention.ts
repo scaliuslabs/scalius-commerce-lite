@@ -5,7 +5,7 @@
 // that starts at the oldest expired row and stops at its limit, so a run
 // reads about the rows it deletes, never the store's history.
 import { and, asc, eq, inArray, like, lt, notInArray, sql, type SQLWrapper } from "drizzle-orm";
-import { courierReportOutcome, SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
+import { courierReportLanding, SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
 import { safeBatch, type Database } from "@scalius/database/client";
 import {
     checkoutAttempts,
@@ -67,14 +67,14 @@ export const ORDER_HISTORY_RETENTION_DAYS = {
 export const ORDER_HISTORY_RETENTION_LIMIT = 350;
 
 const FINISHED_NOTIFICATION_STATUSES = ["sent", "dead_lettered"] as const;
-/** Courier updates kept as long as their order: how the parcel ended. */
-const KEPT_COURIER_UPDATES = SETTLED_SHIPMENT_STATUSES.map((status) => `courier.${status}`);
+/** Courier updates kept as long as their order: how the parcel ended, and that it turned back (one that arrives again would turn a delivered parcel back). */
+const KEPT_COURIER_UPDATES = [...SETTLED_SHIPMENT_STATUSES, "returning"].map((status) => `courier.${status}`);
 /**
  * Parcels whose open updates may be forgotten: one that arrives again is only
  * recorded. An open parcel, or a cancelled booking (its rider may still pick
  * it up), would move by it, so theirs stay and answer it as a duplicate.
  */
-const ENDED_SHIPMENT_STATUSES = SETTLED_SHIPMENT_STATUSES.filter((status) => courierReportOutcome(status, "in_transit") === "record");
+const ENDED_SHIPMENT_STATUSES = SETTLED_SHIPMENT_STATUSES.filter((status) => courierReportLanding(status, "in_transit", true).outcome === "record");
 const FINISHED_REVIEW_REQUEST_STATUSES = ["queued", "skipped"] as const;
 
 export interface OrderHistoryRetentionResult {

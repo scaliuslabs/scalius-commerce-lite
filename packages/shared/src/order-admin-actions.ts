@@ -133,8 +133,8 @@ export interface OrderActionFacts extends OrderMoneyFacts {
   unitsLeft: { ship: number; pickup: number; service: number };
   /** Ship units already with a courier or rider. */
   shipUnitsSent: number;
-  /** Units handed over so far, of every kind. */
-  unitsHandedOver: number;
+  /** Units that left, of every kind, and are not back: those of a parcel on its way back are out too. */
+  unitsOut: number;
   /** The buyer collects the order at a pickup point. */
   pickupOrder: boolean;
   /** Staff said the pickup order is ready to collect. */
@@ -216,7 +216,7 @@ export interface OrderAdminActions {
   /** Mark a pickup order ready to collect (the buyer is told). */
   pickupReady: OrderActionState;
   /** The cash at the door: an unpaid online order the buyer will pay in cash instead, collected, a failed attempt, returned to sender. */
-  cod: { start: OrderActionState; collect: OrderActionState; fail: OrderActionState; return: OrderActionState };
+  cod: { start: OrderActionState; collect: OrderActionState; fail: OrderActionState };
   refund: OrderActionState;
   next: OrderNextStep | null;
 }
@@ -238,7 +238,7 @@ function moveState(facts: OrderActionFacts, target: GenericAdminOrderStatusTarge
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
   if (target === "cancelled") {
-    if (facts.unitsHandedOver > 0) return blocked("handed_over");
+    if (facts.unitsOut > 0) return blocked("handed_over");
     // Gift-card tender only: cancelling gives the cards back, no refund first.
     if (facts.giftCardOnly) return OK;
     if (!orderHoldsNoMoney(facts)) return blocked("cancel_needs_refund");
@@ -319,7 +319,7 @@ function codState(facts: OrderActionFacts, status: string, action: OrderCodActio
     const wasCash = facts.paymentPlanStatus !== null ? facts.paymentPlanStatus === "completed" : facts.codStatus !== null;
     if (!takesCashAtDoor(facts) && !wasCash) return blocked(facts.paymentPlanStatus !== null ? "deposit_not_paid" : "not_cash_on_delivery");
   } else if (facts.codStatus === null) {
-    // A failed attempt and a return to sender move the cash record; without one there is none to move.
+    // A failed attempt moves the cash record; without one there is none to move.
     return blocked("not_cash_on_delivery");
   }
   // A part-sent order has a parcel out too: its failed attempt is recorded the same way.
@@ -363,7 +363,6 @@ export function orderAdminActions(facts: OrderActionFacts): OrderAdminActions {
     start: startCashState(facts, status),
     collect: codState(facts, status, "collected"),
     fail: codState(facts, status, "failed"),
-    return: codState(facts, status, "returned"),
   };
   return {
     moves,

@@ -7,16 +7,20 @@ import {
     ShipmentStatus,
 } from "@scalius/database/schema";
 import {
+  applyCourierReport,
   type BookedParcel,
   courierFor,
   type CourierProvidersSource,
   lookupShipmentByMerchantOrderId,
   COURIER_REPORT_HELD,
   courierReportLine,
+  ORDER_SYNC_FAILED,
+  parcelWhereabouts,
   PROVIDER_OUTCOME_UNKNOWN,
   shipmentMove,
+  takeKeptWord,
 } from "../delivery";
-import { isCourierShipmentStatus } from "@scalius/shared/shipment-state";
+import { courierReportLanding, isCourierShipmentStatus } from "@scalius/shared/shipment-state";
 import type { CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 import {
   assertNoActivePaymentSessionAttempt,
@@ -30,7 +34,7 @@ import {
   validateTransition,
 } from "../order-kernel";
 import { sql, eq, and, type SQL } from "drizzle-orm";
-import { AppError, NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
+import { AppError, ForbiddenError, NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
 import {
   type OrderShipmentReconciliationResult,
   reconcileInventoryForStatus,
@@ -38,8 +42,11 @@ import {
   type UnknownShipmentResolutionResult,
 } from "../orders";
 import { parseShipmentMetadata, clearShipmentClaim } from "./shared";
-import { commitCourierBooking, recordCourierBookingFulfilment } from "./ledger";
+import { commitCourierBooking, recordCourierBookingFulfilment, syncCourierFulfilmentFromShipment } from "./ledger";
 import { followParcel } from "./parcel-cancel";
+import { giveOrderItsLifeBack, readClosedOrderQuestion } from "./order-lives-again";
+import { takeParcelBack } from "./parcel-back";
+import { askWhereUnitsAre, readCarried } from "./parcel-units";
 import { resolveExpiredShipmentClaim } from "./bulk";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -65,6 +72,9 @@ function cleanShipmentRecoveryMetadata(metadata: Record<string, unknown>): strin
     return Object.keys(next).length > 0 ? JSON.stringify(next) : null;
 }
 
+/** The state a courier's word leaves a parcel in: only staff say that one is back (`takeParcelBack`). */
+const saidOf = (status: CourierShipmentStatus): CourierShipmentStatus => status === ShipmentStatus.RETURNED ? ShipmentStatus.RETURNING : status;
+
 /**
  * The courier state a held shipment is restored to: the first courier state
  * its recorded facts name (the provider status it was held with, the
@@ -81,12 +91,12 @@ function safeFinalizedShipmentStatus(
         stringField(metadata, "order_status"),
         stringField(metadata, "status"),
     ].find(isCourierShipmentStatus);
-    if (explicitStatus) return { status: explicitStatus, hasExplicitProviderState: true };
+    if (explicitStatus) return { status: saidOf(explicitStatus), hasExplicitProviderState: true };
 
     // A held row's raw status is usually its recovery reason, never a state; a reason that happens to end like one is skipped.
     const rawStatus = shipment.rawStatus?.trim();
     if (isCourierShipmentStatus(rawStatus) && !rawStatus.endsWith("_failed")) {
-        return { status: rawStatus, hasExplicitProviderState: true };
+        return { status: saidOf(rawStatus), hasExplicitProviderState: true };
     }
 
     return { status: ShipmentStatus.PENDING, hasExplicitProviderState: false };
@@ -487,6 +497,9 @@ function holdsReport(shipmentId: string, report: ResolvedCourierReport) {
         AND ${field("$.reconciliation.rawProviderStatus")} = ${report.rawStatus})`;
 }
 
+/** What a decision did, beyond the repair: the order that lives again (nobody is told), or the messages the press wrote. */
+export type CourierReportDecision = OrderShipmentReconciliationResult & { livesAgain?: { returnedMinor: number; countedOut: number }; outboxIds?: string[] };
+
 /**
  * Staff's decision on a courier's report, for the report they saw (state and
  * words; any other is refused as changed):
@@ -497,15 +510,47 @@ function holdsReport(shipmentId: string, report: ResolvedCourierReport) {
  * - `keep` restores a held shipment to the state it was in (its
  *   `restore_<previous>` move), moves nothing else, remembers the report as
  *   dismissed (the same report arriving again is recorded, not held again),
- *   and sets it aside on the order's timeline.
+ *   and sets it aside on the order's timeline;
+ * - `back` keeps it so too, and takes what the parcel carries into the shop.
+ *
+ * A delivered parcel of an order that was over: `apply` gives the order its
+ * life back first (`giveOrderItsLifeBack`).
  */
 export async function resolveCourierReport(
     db: Database,
     orderId: string,
     shipmentId: string,
-    decision: "apply" | "keep",
+    decision: "apply" | "keep" | "back",
     report: ResolvedCourierReport,
-): Promise<OrderShipmentReconciliationResult> {
+    staff: { actorId: string | null; changesOrders: boolean } = { actorId: null, changesOrders: true },
+): Promise<CourierReportDecision> {
+    const settled = await settleCourierReport(db, orderId, shipmentId, decision, report, staff);
+    if (decision !== "back") return settled;
+    // "It came back": the parcel is as it was before the word, and what it still carries comes in with the press.
+    const { lines } = await readCarried(db, orderId, shipmentId);
+    if (lines.every((line) => line.carried === 0)) return settled;
+    const back = await takeParcelBack(db, { orderId, shipmentId, actorId: staff.actorId });
+    return { ...settled, orderStatus: back.orderStatus, orderStatusChanged: back.orderStatus !== settled.orderStatus, availabilityTransitionVariantIds: back.availabilityTransitionVariantIds, outboxIds: back.outboxIds };
+}
+
+/** Applies the report the parcel is held with; of an order that was over, the order lives again first. */
+async function applyHeldReport(db: Database, orderId: string, shipmentId: string, report: ResolvedCourierReport, staff: { actorId: string | null; changesOrders: boolean }): Promise<CourierReportDecision> {
+    if (!staff.changesOrders && await readClosedOrderQuestion(db, orderId, shipmentId, report.status)) {
+        throw new ForbiddenError("Only staff who may change an order's status can say that the customer has it.");
+    }
+    const again = await giveOrderItsLifeBack(db, { orderId, shipmentId, reportedStatus: report.status, actorId: staff.actorId });
+    const result = await reconcileOrderShipment(db, orderId, shipmentId, { applyCourierReport: report });
+    return again ? { ...result, orderStatusChanged: true, livesAgain: again } : result;
+}
+
+async function settleCourierReport(
+    db: Database,
+    orderId: string,
+    shipmentId: string,
+    decision: "apply" | "keep" | "back",
+    report: ResolvedCourierReport,
+    staff: { actorId: string | null; changesOrders: boolean },
+): Promise<CourierReportDecision> {
     const shipment = await db.select({
         orderId: deliveryShipments.orderId, status: deliveryShipments.status, rawStatus: deliveryShipments.rawStatus,
         metadata: deliveryShipments.metadata, trackingId: deliveryShipments.trackingId, courierName: deliveryShipments.courierName,
@@ -535,13 +580,13 @@ export async function resolveCourierReport(
             metadata: JSON.stringify({ ...metadata, dismissedReport: undefined, reconciliation }),
         }).returning({ id: deliveryShipments.id });
         if (held.length === 0) throw courierReportChanged();
-        return reconcileOrderShipment(db, orderId, shipmentId, { applyCourierReport: report });
+        return applyHeldReport(db, orderId, shipmentId, report, staff);
     }
 
     const held = asRecord(metadata.reconciliation);
     // Compared exactly, as the guard in the write compares them (the courier's words may be empty).
     if (held?.providerStatus !== report.status || held?.rawProviderStatus !== report.rawStatus) throw courierReportChanged();
-    if (decision === "apply") return reconcileOrderShipment(db, orderId, shipmentId, { applyCourierReport: report });
+    if (decision === "apply") return applyHeldReport(db, orderId, shipmentId, report, staff);
 
     const previous = stringField(held, "previousStatus");
     if (!isCourierShipmentStatus(previous)) throw new ConflictError("The state this shipment was in is not known; apply the courier's report instead.");
@@ -561,6 +606,7 @@ export async function resolveCourierReport(
         }, sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.id} = ${shipmentId} AND ${deliveryShipments.status} = ${previous})`),
     ]) as unknown as [Array<{ id: string }>, unknown];
     if (restored.length === 0) throw courierReportChanged();
+    await askWhereUnitsAre(db, shipmentId);
     return {
         status: "repaired",
         orderId,
@@ -583,6 +629,7 @@ export async function resolveCourierReport(
  */
 async function restoreHeldShipment(db: Database, shipmentId: string, to: CourierShipmentStatus, metadata: Record<string, unknown>, guard?: SQL): Promise<void> {
     const written = await shipmentMove(db, to, "store", and(eq(deliveryShipments.id, shipmentId), guard), {
+        ...parcelWhereabouts(ShipmentStatus.RECONCILE_REQUIRED, to, to),
         rawStatus: to,
         metadata: cleanShipmentRecoveryMetadata(metadata),
     }).returning({ id: deliveryShipments.id });
@@ -599,7 +646,13 @@ async function restoreHeldShipment(db: Database, shipmentId: string, to: Courier
 async function followCourierStatus(db: Database, orderId: string, shipmentId: string, status: string): Promise<string | null> {
     if (status === ShipmentStatus.PENDING) return null;
     await followParcel(db, shipmentId, status);
-    return (await db.select({ status: orders.status }).from(orders).where(eq(orders.id, orderId)).get())?.status ?? null;
+    const now = await db.select({ status: orders.status, parcel: deliveryShipments.status, metadata: deliveryShipments.metadata }).from(orders)
+        .innerJoin(deliveryShipments, eq(deliveryShipments.id, shipmentId)).where(eq(orders.id, orderId)).get();
+    // It is held again: whoever pressed reads what still stands in the way.
+    if (now?.parcel === ShipmentStatus.RECONCILE_REQUIRED) {
+        throw new ConflictError(stringField(asRecord(parseShipmentMetadata(now.metadata).reconciliation), "error") ?? "The order could not follow this parcel. Reload to see what it waits for.");
+    }
+    return now?.status ?? null;
 }
 
 export async function reconcileOrderShipment(
@@ -608,6 +661,23 @@ export async function reconcileOrderShipment(
     shipmentId: string,
     /** Apply a courier's report held for staff: the one they saw, guarded in the restore itself. */
     options: { applyCourierReport?: ResolvedCourierReport } = {},
+): Promise<OrderShipmentReconciliationResult> {
+    const result = await repairShipment(db, orderId, shipmentId, options);
+    // What the courier said while the parcel waited for staff follows now, as its push would have.
+    const kept = result.status === "repaired" ? await takeKeptWord(db, shipmentId) : null;
+    if (!kept) return result;
+    const applied = await applyCourierReport(db, shipmentId, kept);
+    if (applied.outcome === "applied") await followParcel(db, shipmentId, applied.status);
+    const now = await db.select({ shipmentStatus: deliveryShipments.status, orderStatus: orders.status }).from(deliveryShipments)
+        .innerJoin(orders, eq(orders.id, deliveryShipments.orderId)).where(eq(deliveryShipments.id, shipmentId)).get();
+    return now ? { ...result, ...now, orderStatusChanged: result.orderStatusChanged || now.orderStatus !== result.orderStatus } : result;
+}
+
+async function repairShipment(
+    db: Database,
+    orderId: string,
+    shipmentId: string,
+    options: { applyCourierReport?: ResolvedCourierReport },
 ): Promise<OrderShipmentReconciliationResult> {
     // Repair settles an expired booking claim first (as the maintenance sweep
     // would): released when its attempt booked nothing, otherwise it becomes
@@ -662,6 +732,7 @@ export async function reconcileOrderShipment(
             trackingId: deliveryShipments.trackingId,
             metadata: deliveryShipments.metadata,
             courierName: deliveryShipments.courierName,
+            pickedUpAt: deliveryShipments.pickedUpAt,
         })
         .from(deliveryShipments)
         .where(eq(deliveryShipments.id, shipmentId))
@@ -744,19 +815,22 @@ export async function reconcileOrderShipment(
             targetOrderStatus,
         );
 
+        await syncCourierFulfilmentFromShipment(db, shipmentId, shipmentStatusForSync);
         await restoreHeldShipment(db, shipmentId, shipmentStatusForSync, metadata);
 
         if (order.shipmentClaimId === shipmentId) {
             await clearShipmentClaim(db, orderId, shipmentId);
         }
+        // The order may have been refused before it moved: it follows the parcel now.
+        const followed = await followCourierStatus(db, orderId, shipmentId, shipmentStatusForSync) ?? targetOrderStatus;
 
         return {
             status: "repaired",
             orderId,
             shipmentId,
-            orderStatus: targetOrderStatus,
+            orderStatus: followed,
             shipmentStatus: shipmentStatusForSync,
-            orderStatusChanged,
+            orderStatusChanged: orderStatusChanged || followed !== order.status,
             inventoryReconciled: true,
             claimCleared: order.shipmentClaimId === shipmentId,
             trackingId: shipment.trackingId,
@@ -780,7 +854,12 @@ export async function reconcileOrderShipment(
             && (order.status === OrderStatus.SHIPPED || order.status === OrderStatus.DELIVERED)
             && reason === "expired_order_shipment_claim";
         if (!leftover && !courierReport) throw new ConflictError("Shipment is no longer the active order shipment recovery claim.");
-        const restored = safeFinalizedShipmentStatus(shipment, metadata).status;
+        const reported = safeFinalizedShipmentStatus(shipment, metadata).status;
+        // Where the report lands over what the parcel was: the rest of a partly delivered one comes back, and the order asks how much.
+        const was = stringField(asRecord(metadata.reconciliation), "previousStatus");
+        const landing = courierReport && was ? courierReportLanding(was, reported, shipment.pickedUpAt !== null || was !== ShipmentStatus.CANCELLED) : null;
+        // A word that came after the held one and says nothing new leaves the parcel as it was.
+        const restored = landing?.outcome === "move" ? landing.status : landing?.outcome === "record" && isCourierShipmentStatus(was) ? was : reported;
         await restoreHeldShipment(db, shipmentId, restored, metadata,
             options.applyCourierReport ? holdsReport(shipmentId, options.applyCourierReport) : undefined);
         const followed = await followCourierStatus(db, orderId, shipmentId, restored);
@@ -963,8 +1042,9 @@ export async function sweepExpiredShipmentClaims(
  * Before a courier push for a booked shipment is applied: the push proves the
  * booking exists, so an order still claimed by it (a booking whose invocation
  * died before finishing) is finished first. `in_flight`: the booking may still
- * be finishing, the courier should send again; `unresolved`: the shipment
- * waits for staff, nothing may be written over it.
+ * be finishing, the courier should send again; `unresolved`: it could not be
+ * finished now, and the courier should too. A shipment held for staff is
+ * `ready`: the push is kept with the hold, and nothing is written over it.
  */
 export async function settleShipmentClaimForCourierPush(
     db: Database,
@@ -979,20 +1059,21 @@ export async function settleShipmentClaimForCourierPush(
     if (!shipment) return { state: "unresolved" };
     // A courier's report held for staff is theirs to decide: another push never
     // repairs it, but goes on to be kept with the hold (the courier's latest word).
-    if (shipment.status === ShipmentStatus.RECONCILE_REQUIRED && shipment.rawStatus === COURIER_REPORT_HELD) return { state: "ready" };
+    // Nor one whose order could not follow it: staff put right what refused it.
+    const held = shipment.status === ShipmentStatus.RECONCILE_REQUIRED;
+    if (held && (shipment.rawStatus === COURIER_REPORT_HELD || shipment.rawStatus === ORDER_SYNC_FAILED)) return { state: "ready" };
     const order = await db
         .select({ shipmentClaimId: orders.shipmentClaimId, shipmentClaimExpiresAt: orders.shipmentClaimExpiresAt })
         .from(orders)
         .where(eq(orders.id, shipment.orderId))
         .get();
     if (order?.shipmentClaimId !== shipmentId) {
-        if (shipment.status !== ShipmentStatus.RECONCILE_REQUIRED) return { state: "ready" };
         // Held for staff, unless it is a finished booking another finisher re-marked.
-        if (order?.shipmentClaimId) return { state: "unresolved" };
+        if (!held || order?.shipmentClaimId) return { state: "ready" };
         try {
             return { state: "ready", finalized: await reconcileOrderShipment(db, shipment.orderId, shipmentId) };
         } catch {
-            return { state: "unresolved" };
+            return { state: "ready" };
         }
     }
     if (isShipmentClaimLeaseLive(order, nowSeconds) && !isShipmentClaimHeld(order)) return { state: "in_flight" };
@@ -1000,6 +1081,6 @@ export async function settleShipmentClaimForCourierPush(
         return { state: "ready", finalized: await reconcileOrderShipment(db, shipment.orderId, shipmentId) };
     } catch (error) {
         console.error(`[fulfilment] Shipment ${shipmentId} could not be finished before its courier push:`, error);
-        return { state: "unresolved" };
+        return { state: held ? "ready" : "unresolved" };
     }
 }

@@ -52,6 +52,8 @@ function toOrderShipment(shipment: OrderShipmentDto, fallbackTimestamp: OrderTim
       : null,
     shipmentAmount: typeof raw.shipmentAmount === "number" ? raw.shipmentAmount : null,
     isFinalShipment: typeof raw.isFinalShipment === "boolean" ? raw.isFinalShipment : null,
+    pickedUpAt: shipment.pickedUpAt,
+    returningAt: shipment.returningAt,
     createdAt,
     updatedAt,
     lastChecked: shipment.lastChecked ?? updatedAt,

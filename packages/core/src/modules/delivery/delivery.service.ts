@@ -901,12 +901,12 @@ export async function checkShipmentStatus(
       // The courier's answer is its report, applied as a push is: a settled
       // parcel takes only a correction, and any other report holds it for
       // staff with the report; a shipment held meanwhile keeps waiting.
-      const applied = await applyCourierReport(db, shipmentId, {
+      await applyCourierReport(db, shipmentId, {
         status: statusResult.status,
         rawStatus: statusResult.rawStatus,
         details: statusResult.metadata,
       });
-      if (applied.outcome !== "applied") stored = await storedStatus(db, shipmentId);
+      stored = await storedStatus(db, shipmentId);
     } else {
       // No answer is no report: an open shipment reads `unknown`, a settled or held one keeps its last word.
       const written = await shipmentMove(db, ShipmentStatus.UNKNOWN, "courier", eq(deliveryShipments.id, shipmentId), {

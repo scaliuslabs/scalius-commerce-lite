@@ -20,15 +20,17 @@ import { receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return
 
 /**
  * A hand-over with an item of which units came back, or are coming back, on a
- * return: undone, they could be back in the store twice. No record says which
- * parcel a returned unit was in, so none that holds the item is undone,
- * whatever its courier says later; its units come back on a return too.
+ * return: undone, they could be back in the store twice. Only the return of a
+ * parcel that came back says which parcel its units were in; for any other
+ * none that holds the item is undone, whatever its courier says later, and its
+ * units come back on a return too.
  */
-export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
+export function handOverReturnedSql(fulfillmentId: SQLiteColumn, shipmentId: SQLiteColumn): SQL<boolean> {
   return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines}
     INNER JOIN ${orderReturnLines} ON ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
     INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
     WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')
+      AND NOT (${qualifiedColumn(orderReturns.source)} = 'courier_return' AND ${qualifiedColumn(orderReturns.sourceReferenceId)} <> COALESCE(${qualifiedColumn(shipmentId)}, ''))
       AND CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END > 0)`;
 }
 

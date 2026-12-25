@@ -174,8 +174,16 @@ export interface ShipmentRecovery {
   canRepair: boolean;
   unknownOutcome?: boolean;
   /** Reason `courier_report`: the report staff apply or set aside. */
-  courierReport?: { previousStatus: string; reportedStatus: string; rawStatus: string } | null;
+  courierReport?: HeldCourierReport | null;
   updatedAt: OrderTimestamp | null;
+}
+
+export type ClosedOrder = { orderStatus: string; returnedAmount: number; totalAmount: number; neverLeft: Array<{ orderItemId: string; quantity: number }>; takenIn: { at: OrderTimestamp | null; by: string | null } | null };
+
+export interface HeldCourierReport {
+  previousStatus: string;
+  reportedStatus: string;
+  rawStatus: string;
 }
 
 interface PaymentRecovery {
@@ -448,6 +456,12 @@ export interface OrderShipment {
   courierCharge?: number | null;
   labelUrl?: string | null;
   isFinalShipment?: boolean | null;
+  /** The courier has the parcel, since then (Unix seconds). */
+  pickedUpAt?: number | null;
+  /** The parcel, or the rest of a partly delivered one, is on its way back, since then (Unix seconds). */
+  returningAt?: number | null;
+  /** Its courier delivered it although the order was over, or staff have its items. */
+  closedOrder?: ClosedOrder;
   createdAt: OrderTimestamp;
   updatedAt?: OrderTimestamp;
   lastChecked?: OrderTimestamp | null;

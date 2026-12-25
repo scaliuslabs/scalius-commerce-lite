@@ -1,0 +1,232 @@
+// Test-only: parcels, returns, money given back and the courier's words in
+// every order of each other, on SQLite and PostgreSQL. No model of its own
+// beside the rows: what is asked after every step is that the ledger, the
+// lines, the parcels, the money and what the order offers say one thing.
+import { and, eq, sql } from "drizzle-orm";
+import { expect } from "vitest";
+import type { Database } from "@scalius/database/client";
+import { deliveryShipments, inventoryMovements, orderEvents, orderPayments, orderReturns, orders } from "@scalius/database/schema";
+import { AppError } from "@scalius/core/errors";
+import { COURIER_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
+import { approveOrderReturn, cancelOrderReturn, createOrderReturn, getOrderDetails, getOrderReturn, receiveOrderReturn, updateOrderStatus } from "../orders";
+import { processCodAction } from "./delivery-outcomes";
+import { askedOfParcels, expectAWayOn } from "./parcel-asks.scenario";
+import { canBeBack, sendParcelAgain, takeParcelBack } from "./parcel-back";
+import { readCarried } from "./parcel-units";
+import { resolveCourierReport } from "./reconcile";
+import { bookParcel, cancelBooking, push, readOrder, refund, refundedUnitsOrder, send } from "./refunded-units.scenario";
+
+const PRICE = 50_000;
+const STAFF = { type: "admin" as const, id: null };
+
+/** mulberry32: one seed, one walk. */
+function randomOf(seed: number) {
+  let state = seed * 2_654_435_761 >>> 0;
+  return (bound: number) => {
+    state = state + 0x6d2b79f5 >>> 0;
+    let t = Math.imul(state ^ state >>> 15, state | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return Math.floor(((t ^ t >>> 14) >>> 0) / 4_294_967_296 * bound);
+  };
+}
+
+/** Units of the order off the shelf and held for it, by the stock's own ledger. */
+async function ledgerOf(db: Database, id: string) {
+  const row = await db.select({
+    off: sql<number>`coalesce(sum(CASE ${inventoryMovements.type} WHEN 'deducted' THEN ${inventoryMovements.quantity} WHEN 'restored' THEN -${inventoryMovements.quantity} ELSE 0 END), 0)`.mapWith(Number),
+    held: sql<number>`coalesce(sum(${inventoryMovements.reservedStockDelta}), 0)`.mapWith(Number),
+  }).from(inventoryMovements).where(eq(inventoryMovements.orderId, id)).get();
+  return row!;
+}
+/** What the shop's accounts say came in and went out for the order. */
+async function wallet(db: Database, id: string): Promise<number> {
+  const rows = await db.select({ type: orderPayments.paymentType, status: orderPayments.status, amount: orderPayments.amountMinor }).from(orderPayments).where(eq(orderPayments.orderId, id)).all();
+  return rows.reduce((sum, row) => sum + (row.type === "refund" ? row.status === "refunded" ? -row.amount : 0 : row.status === "succeeded" ? row.amount : 0), 0);
+}
+const units = (order: Awaited<ReturnType<typeof readOrder>>, pick: "sent" | "back" | "left") => Object.values(order.lines).reduce((sum, line) => sum + line[pick], 0);
+
+/** One order through `steps` random moves of the courier, staff and the buyer. Answers what was met. */
+export async function walkOrder(db: Database, id: string, seed: number, steps: number, seen: Set<string>): Promise<void> {
+  const random = randomOf(seed);
+  const pick = <T>(items: readonly T[]): T => items[random(items.length)]!;
+  const log: string[] = [];
+  /** What a move answers, or its refusal: any other error ends the walk. */
+  const tried = async (what: string, act: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      const answer = await act();
+      log.push(`${what}: ${typeof answer === "string" ? answer : "done"}`);
+      seen.add(what.split(",")[0]!);
+      return true;
+    } catch (error) {
+      if (!(error instanceof AppError)) throw new Error(`seed ${seed} ${id}: ${log.join(" | ")} | ${what}: ${(error as Error).stack}`);
+      log.push(`${what}: no (${error.message.slice(0, 40)})`);
+      return false;
+    }
+  };
+  let money = await wallet(db, id);
+  const parcels = () => db.select({ id: deliveryShipments.id, returningAt: deliveryShipments.returningAt, provider: deliveryShipments.providerId, status: deliveryShipments.status })
+    .from(deliveryShipments).where(eq(deliveryShipments.orderId, id)).orderBy(deliveryShipments.createdAt, deliveryShipments.id).all();
+
+  for (let step = 0; step < steps; step += 1) {
+    const move = random(20);
+    const each = await parcels();
+    const now = await readOrder(db, id);
+    if (move < 7) {
+      const parcel = pick(each.filter((one) => one.provider !== null));
+      const word = pick(COURIER_SHIPMENT_STATUSES);
+      if (parcel) await tried(`courier, ${word}`, () => push(db, parcel.id, word));
+    } else if (move < 10) {
+      const { report, parcels: held } = await askedOfParcels(db, id);
+      const waiting = held.find((one) => one.status === "reconcile_required");
+      if (report && waiting) {
+        const decision = pick(["apply", "back", "keep"] as const);
+        const closed = ["cancelled", "returned", "refunded"].includes(now.status);
+        if (await tried(`${decision}${closed ? " of an order that was over" : ""}, ${report.reportedStatus}`, () => resolveCourierReport(db, id, waiting.id, decision, { status: report.reportedStatus, rawStatus: report.rawStatus }))
+          && closed && decision === "apply" && (await readOrder(db, id)).status === "delivered") {
+          seen.add("lives again");
+          const lived = (await getOrderDetails(db, id))!;
+          const back = units(await readOrder(db, id), "back");
+          expect(lived.balanceDue * 100, `${id} ${log.join(" | ")}`).toBe(Math.max(0, lived.totalAmount * 100 - back * PRICE));
+        }
+      }
+    } else if (move < 13) {
+      const parcel = pick(each);
+      if (parcel) {
+        const { lines } = await readCarried(db, id, parcel.id);
+        const partial = parcel.status === "partial_delivered";
+        await tried(partial ? "counted" : "it is here", () => takeParcelBack(db, {
+          orderId: id, shipmentId: parcel.id, actorId: null,
+          ...(partial ? { lines: lines.map((line) => { const quantity = random(line.carried + 1); return { orderItemId: line.orderItemId, quantity, good: quantity }; }) } : {}),
+        }).then(({ outcome }) => outcome));
+      }
+    } else if (move === 13) {
+      const parcel = pick(each);
+      if (now.status === "confirmed" && units(now, "left") > 0) await tried("booked", () => bookParcel(db, id));
+      else if (parcel && await tried("send it again", () => sendParcelAgain(db, { orderId: id, shipmentId: parcel.id, actorId: null }).then(({ outcome }) => outcome))) {
+        const waits = await readOrder(db, id);
+        if (waits.status === "confirmed" && units(waits, "left") > 0) await tried("booked again", () => bookParcel(db, id));
+      }
+    } else if (move < 18) {
+      const open = await db.select({ id: orderReturns.id, status: orderReturns.status }).from(orderReturns)
+        .where(and(eq(orderReturns.orderId, id), sql`${orderReturns.status} IN ('requested', 'approved', 'receiving')`)).orderBy(orderReturns.id).all();
+      const one = pick(open);
+      if (!one || random(3) === 0) {
+        const line = pick(Object.keys(now.lines));
+        await tried("a return is asked for", () => createOrderReturn(db, id, { commandKey: `ask-${seed}-${step}-${id}`, expectedOrderVersion: now.version, reason: "Size", lines: [{ orderItemId: `${id}_${line}`, quantity: 1 + random(now.lines[line]!.quantity) }] }, STAFF));
+      } else {
+        const asked = await getOrderReturn(db, id, one.id);
+        const keys = { expectedVersion: asked.version };
+        if (one.status === "requested") {
+          const yes = random(4) > 0;
+          await tried(yes ? "a return is accepted" : "a return is refused", () => approveOrderReturn(db, id, one.id, { ...keys, commandKey: `yes-${seed}-${step}-${id}`, lines: asked.lines.map((line) => ({ lineId: line.id, approvedQuantity: yes ? line.requestedQuantity : 0, rejectedQuantity: yes ? 0 : line.requestedQuantity })) }, STAFF));
+        } else if (random(4) === 0) {
+          await tried("a return is called off", () => cancelOrderReturn(db, id, one.id, { ...keys, commandKey: `off-${seed}-${step}-${id}`, reason: "Kept" } as never, STAFF));
+        } else {
+          const lines = asked.lines.flatMap((line) => { const quantity = random(line.approvedQuantity - line.receivedQuantity + 1); return quantity > 0 ? [{ lineId: line.id, receivedQuantity: quantity, restockQuantity: quantity, damagedQuantity: 0 }] : []; });
+          if (lines.length > 0) await tried("a return is received", () => receiveOrderReturn(db, id, one.id, { ...keys, commandKey: `in-${seed}-${step}-${id}`, lines }, STAFF));
+        }
+      }
+    } else if (move === 18) {
+      const details = (await getOrderDetails(db, id))!;
+      if (details.paymentMethod === "cod") {
+        if (await tried("cash", () => processCodAction(db, id, { action: "collected", collectedBy: "Rider", collectedAmountMinor: Math.round(details.balanceDue * 100) }))) money += Math.round(details.balanceDue * 100);
+      } else if (details.paidAmount > 0) {
+        const amountMinor = Math.round(details.paidAmount * 100);
+        const all = Object.fromEntries(Object.entries(now.lines).map(([line, { quantity, refunded }]) => [line, quantity - refunded]));
+        if (await tried("all the money goes back", () => refund(db, id, all, { amountMinor }))) money -= amountMinor;
+      }
+    } else {
+      const parcel = pick(each.filter((one) => one.provider !== null));
+      if (parcel && random(2) === 0) await tried("our cancel of the booking", () => cancelBooking(db, id, parcel.id).then(({ outcome }) => outcome));
+      else await tried("the order is cancelled", () => updateOrderStatus(db, id, "cancelled"));
+    }
+
+    const after = await readOrder(db, id);
+    const { off, held } = await ledgerOf(db, id);
+    const [sent, back, left] = [units(after, "sent"), units(after, "back"), units(after, "left")];
+    const why = `seed ${seed} ${id}: ${log.join(" | ")} -> ${JSON.stringify({ status: after.status, lines: after.lines, off, held })}`;
+    expect(off, `the shelf: ${why}`).toBe(sent - back);
+    if (["confirmed", "shipped"].includes(after.status)) expect(held, `held for it: ${why}`).toBe(left);
+    if (["cancelled", "returned", "refunded"].includes(after.status)) expect(held, `held for an order that is over: ${why}`).toBe(0);
+    // Back is received: an order is returned exactly when every unit that left was, and none is left to send.
+    if (after.status === "returned") expect([sent - back, left], why).toEqual([0, 0]);
+    // One that sent nothing and whose units were all refunded is staff's to cancel.
+    if (["confirmed", "shipped"].includes(after.status)) expect(sent === 0 || left > 0 || sent > back, `nothing of it is anywhere: ${why}`).toBe(true);
+    for (const parcel of await parcels()) {
+      if (parcel.returningAt === null) continue;
+      const { lines } = await readCarried(db, id, parcel.id);
+      // No line: its order was over and its money back when the courier turned out to have it, so by the books nothing left. It comes back all the same, and one press ends it.
+      expect(lines.length === 0 || lines.some((line) => line.carried > 0), `a parcel with no unit out is shown as coming back: ${why}`).toBe(true);
+      if (lines.length === 0) expect(canBeBack(parcel), why).toBe(true);
+    }
+    expect(await wallet(db, id), `the accounts: ${why}`).toBe(money);
+    const told = await db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(orderEvents).where(and(eq(orderEvents.orderId, id), sql`${orderEvents.data} LIKE '%"buyerHasIt":true%'`)).get();
+    if (told!.n > 1) seen.add("lives again twice");
+    await expectAWayOn(db, id, why);
+  }
+  const status = await db.select({ status: orders.status }).from(orders).where(eq(orders.id, id)).get();
+  seen.add(`ends ${status!.status}`);
+}
+
+/** Everything a long enough run must have met. */
+export const WALK_MEETS = ["courier", "it is here", "counted", "send it again", "booked", "booked again", "a return is asked for", "a return is accepted", "a return is refused", "a return is received", "a return is called off",
+  "all the money goes back", "cash", "our cancel of the booking", "the order is cancelled", "lives again", "back of an order that was over"] as const;
+
+/** An order of the walk's own: some kurtas and mugs, paid before or in cash, some sent with the shop's rider, the rest booked. */
+export async function openWalkOrder(db: Database, open: (sql: string) => unknown, id: string, seed: number): Promise<void> {
+  const random = randomOf(seed + 7_919);
+  const [kurta, mug] = [1 + random(3), random(3)];
+  await open(refundedUnitsOrder(id, { kurta, ...(mug ? { mug } : {}) }));
+  if (random(2) === 0) await open(paidInCash(id));
+  if (kurta > 1 && random(3) === 0) await send(db, id, { kurta: 1 });
+  await bookParcel(db, id);
+  // A third of the bookings are called off at once: the order can be cancelled, and its courier may have the parcel all the same.
+  if (random(3) === 0) {
+    const booked = (await db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(and(eq(deliveryShipments.orderId, id), sql`${deliveryShipments.providerId} IS NOT NULL`)).get())!;
+    await cancelBooking(db, id, booked.id);
+    if (random(2) === 0) await updateOrderStatus(db, id, "cancelled").catch((error: unknown) => { if (!(error instanceof AppError)) throw error; });
+  }
+}
+
+/** Turns an order of `refundedUnitsOrder` into one paid at the door. */
+const paidInCash = (id: string): string => `UPDATE orders SET payment_method = 'cod', payment_status = 'unpaid', balance_due_minor = total_amount_minor, paid_amount_minor = 0 WHERE id = '${id}';
+  DELETE FROM order_payments WHERE order_id = '${id}'; INSERT INTO cod_tracking (id, order_id, cod_status) VALUES ('cod_${id}', '${id}', 'pending');`;
+
+/** Both ends of the press, and the press beside whatever else moves the order at that moment. */
+export async function assertPressRaces(db: Database, open: (sql: string) => unknown, rounds: number): Promise<Set<string>> {
+  const seen = new Set<string>();
+  const here = (id: string, shipmentId: string) => takeParcelBack(db, { orderId: id, shipmentId, actorId: null });
+  const again = (id: string, shipmentId: string) => sendParcelAgain(db, { orderId: id, shipmentId, actorId: null });
+  type Act = (id: string, booked: string, own: string) => Promise<unknown>;
+  const races: Record<string, [Act, Act]> = {
+    "here twice": [here, here], "here and again": [here, again], "again and here": [again, here], "again twice": [again, again],
+    "two parcels": [(id, _booked, own) => here(id, own), here], "two parcels again": [(id, _booked, own) => again(id, own), again],
+    "here and delivered": [here, (_id, booked) => push(db, booked, "delivered")], "again and delivered": [again, (_id, booked) => push(db, booked, "delivered")],
+    "here and returned": [here, (_id, booked) => push(db, booked, "returned")], "here and refund": [here, (id) => refund(db, id, { kurta: 1 })],
+    "again and refund": [again, (id) => refund(db, id, { kurta: 1 })], "here and cancel": [here, (id) => updateOrderStatus(db, id, "cancelled")],
+  };
+  for (const [name, acts] of Object.entries(races)) for (let round = 0; round < rounds; round += 1) {
+    const id = `race_${name.replaceAll(" ", "_")}_${round}`;
+    await open(refundedUnitsOrder(id, { kurta: 3 }));
+    await send(db, id, { kurta: 1 });
+    const own = (await db.select({ id: deliveryShipments.id }).from(deliveryShipments).where(eq(deliveryShipments.orderId, id)).get())!.id;
+    const booked = await bookParcel(db, id);
+    await push(db, booked, "returning");
+    const results = await Promise.allSettled(acts.map((act) => act(id, booked, own)));
+    const why = `${name} ${round}: ${results.map((result) => result.status === "fulfilled" ? JSON.stringify((result.value as { outcome?: string } | null)?.outcome ?? result.value) : String(result.reason)).join(" | ")}`;
+    for (const result of results) if (result.status === "rejected") expect(result.reason, why).toBeInstanceOf(AppError);
+    const presses = results.flatMap((result, index) => result.status === "fulfilled" && [here, again].includes(acts[index] as typeof here) ? [result.value as Awaited<ReturnType<typeof here>>] : []);
+    if (acts.every((act) => [here, again].includes(act as typeof here)) && presses.length === 2) {
+      // One end wins, and the other press reads which.
+      expect(presses.map(({ outcome }) => outcome).sort(), why).toEqual(["already", "taken"]);
+      const won = presses.findIndex(({ outcome }) => outcome === "taken");
+      expect(presses[1 - won]!.ended?.as, why).toBe(acts[won] === here ? "returned" : "sent_again");
+      seen.add(`${name}: ${won === 0 ? "first" : "second"}`);
+    }
+    const order = await readOrder(db, id);
+    expect((await ledgerOf(db, id)).off, why).toBe(units(order, "sent") - units(order, "back"));
+    if (order.status === "returned") expect(units(order, "sent") - units(order, "back"), why).toBe(0);
+    await expectAWayOn(db, id, why);
+  }
+  return seen;
+}

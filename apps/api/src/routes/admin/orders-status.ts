@@ -10,11 +10,15 @@ import {
     markOrderDelivered,
     processCodAction,
     reconcileOrderShipment,
+    readClosedOrderQuestion,
     resolveCourierReport,
+    sendParcelAgain,
+    takeParcelBack,
     resolveUnknownOrderShipment,
 } from "@scalius/core/modules/fulfilment";
 import {
     GENERIC_ADMIN_ORDER_STATUS_TARGETS,
+    heldCourierReport,
     keepOwedRefund,
     recordOrderEvent,
     settlePaymentIssue,
@@ -43,7 +47,7 @@ import {
 } from "../../schemas/responses";
 import { optionalOrderRevisionSchema, orderResourceSchema, readOrderResource } from "./order-resource";
 import { deliveryShipmentSchema } from "../../schemas/entities";
-import { nullableTimestampSchema } from "../../schemas/timestamps";
+import { nullableTimestampSchema, timestampSchema } from "../../schemas/timestamps";
 
 import { autoFulfilAfterResponse } from "../../background/auto-fulfil";
 import { getOrderNotificationTypeForStatus, sendOrderNotificationsForStatus } from "../../utils/order-notifications";
@@ -391,9 +395,6 @@ const codActionSchema = z.discriminatedUnion("action", [
         reason: z.enum(["not_home", "refused", "no_cash", "wrong_address", "other"]),
         notes: z.string().trim().optional(),
     }),
-    z.object({
-        action: z.literal("returned"),
-    }),
 ]);
 
 const postCodRoute = createRoute({
@@ -401,11 +402,11 @@ const postCodRoute = createRoute({
     // Collecting the cash also needs the right to record payments; the handler asks by action.
     permission: { anyOf: [PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT] },
     agent: { risk: "financial", openWorld: true, batch: "forbidden" },
-    when: "Use when an unpaid online order will be paid in cash instead (start), the rider or courier brought the cash of a cash on delivery order (collected), or the buyer refused the parcel, or it failed or came back; refunds need the cash first.",
+    when: "Use when an unpaid online order will be paid in cash instead (start), the rider or courier brought the cash of a cash on delivery order (collected), or a delivery failed; refunds need the cash first.",
     method: "post",
     path: "/{id}/cod",
     tags: ["Admin - Orders"],
-    summary: "Turn an unpaid online order into cash on delivery, collect its cash, or record a failed or returned delivery",
+    summary: "Turn an unpaid online order into cash on delivery, collect its cash, or record a failed delivery",
     request: { params: z.object({ id: z.string() }), body: jsonBody(codActionSchema) },
     responses: { 200: jsonResponse("COD action processed", codActionResponseSchema) },
     onlyErrors: [400, 401, 403, 404, 409],
@@ -415,11 +416,11 @@ app.openapi(postCodRoute, async (c) => {
     const db = c.get("db");
     const orderId = c.req.valid("param").id;
     const data = c.req.valid("json");
-    // Collected cash is a recorded payment; a failed or returned delivery is an order edit.
+    // Collected cash is a recorded payment; a failed delivery is an order edit.
     if (data.action === "collected") requireRecordPayment(c);
     else if (!c.get("adminPermissions").has(PERMISSIONS.ORDERS_EDIT)) throw new ForbiddenError("You don't have permission to edit orders.");
-    // Collected and returned write their timeline line and customer message
-    // in the same batch as the cash or the status they announce.
+    // Collected writes its timeline line and customer message in the same
+    // batch as the cash it announces.
     const result = await processCodAction(db, orderId, data, { actorId: requestStaffId(c) });
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, outboxIds, ...responseData } = result;
 
@@ -444,7 +445,10 @@ const getShipmentsRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Get order shipments",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Order shipments", successEnvelope(z.array(enhancedShipmentSchema))) },
+    responses: { 200: jsonResponse("Order shipments", successEnvelope(z.array(enhancedShipmentSchema.extend({
+        closedOrder: z.object({ orderStatus: z.string(), returnedAmount: z.number(), totalAmount: z.number(), neverLeft: z.array(z.object({ orderItemId: z.string(), quantity: z.number().int() })), takenIn: z.object({ at: nullableTimestampSchema, by: z.string().nullable() }).nullable() }).optional()
+            .openapi({ description: "Only on a parcel its courier delivered although the order was over, or staff have its items: who has it is staff's to say (shipment_reconcile)." }),
+    })))) },
     onlyErrors: [],
 });
 
@@ -453,10 +457,14 @@ app.openapi(getShipmentsRoute, async (c) => {
     const db = c.get("db");
     const shipments = await getShipments(db, orderId);
 
+    // Held for a decision is one parcel of an order at most: no other reads anything more.
+    const held = shipments.find((shipment) => heldCourierReport(shipment));
+    const closedOrder = held ? await readClosedOrderQuestion(db, orderId, held.id, heldCourierReport(held)!.reportedStatus) : null;
     const enhancedShipments = shipments.map((shipment) => ({
         ...shipment,
         providerName: shipment.providerName || shipment.providerType,
-        lastChecked: shipment.lastChecked || shipment.updatedAt
+        lastChecked: shipment.lastChecked || shipment.updatedAt,
+        ...(closedOrder && shipment.id === held!.id ? { closedOrder } : {}),
     }));
 
     return ok(c, enhancedShipments);
@@ -668,13 +676,67 @@ app.openapi(cancelShipmentRoute, async (c) => {
     return ok(c, { outcome, courierName, message, shipmentStatus });
 });
 
+// ─── POST /:id/shipments/{shipmentId}/back ────────────────────────────────────
+
+const shipmentBackRoute = createRoute({
+    operationId: "dashboard.orders.shipment_back",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    // Units go on sale and an order's money changes: approved like a return's receipt.
+    agent: { impact: "money", openWorld: true, batch: "forbidden" },
+    when: "Use when a parcel is in the shop again, or never left: puts its items back in stock. Only for a parcel somebody has seen.",
+    method: "post",
+    path: "/{id}/shipments/{shipmentId}/back",
+    tags: ["Admin - Orders"],
+    summary: "Take a parcel back into the shop",
+    description: "Makes one received return of what the parcel carried and puts the units back where they left, whatever its courier said last. The order becomes returned once nothing of it is left with the buyer, on its way or unsent; a cancelled order stays cancelled. A second call answers `already` and changes nothing.",
+    request: {
+        params: z.object({ id: z.string(), shipmentId: z.string() }),
+        body: jsonBody(z.object({
+            lines: z.array(z.object({
+                orderItemId: z.string().min(1).max(180),
+                quantity: z.number().int().min(0).max(100_000).openapi({ description: "Units that came back." }),
+                good: z.number().int().min(0).max(100_000).openapi({ description: "Of them, those that can be sold again. The others count as damaged or missing." }),
+            }).strict()).min(1).max(500).optional().openapi({
+                description: "Only when something is not as expected. Left out, every unit is back and good. A partly delivered parcel needs it: its courier does not say how many units the buyer kept.",
+            }),
+            notes: z.string().trim().max(500).optional(),
+            sendAgain: z.boolean().optional().openapi({
+                description: "The units stay this order's, to be sent to the same customer again: the order goes back to confirmed, nothing is returned or put on sale, and the customer is told nothing. Not with `lines`, and not for a delivered, cancelled or refunded order.",
+            }),
+        }).strict().refine((body) => !(body.sendAgain && body.lines), { message: "Send the parcel again whole, or say what came back; not both." })),
+    },
+    responses: {
+        200: jsonResponse("The parcel is back", successEnvelope(z.object({
+            outcome: z.enum(["taken", "already"]),
+            returnId: z.string().nullable(),
+            orderStatus: z.string(),
+            restockedQuantity: z.number().int(),
+            ended: z.object({ as: z.enum(["returned", "sent_again"]), at: timestampSchema, by: z.string().nullable() }).nullable()
+                .openapi({ description: "With `already`: the end that won, when, and who pressed. Null when no press ended the parcel." }),
+        }))),
+    },
+    onlyErrors: [400, 401, 403, 404, 409],
+});
+
+app.openapi(shipmentBackRoute, async (c) => {
+    const { id: orderId, shipmentId } = c.req.valid("param");
+    const { lines, notes, sendAgain } = c.req.valid("json");
+    const actorId = requestStaffId(c);
+    const { outcome, ended, returnId, orderStatus, restockedQuantity, outboxIds } = sendAgain
+        ? await sendParcelAgain(c.get("db"), { orderId, shipmentId, actorId })
+        : await takeParcelBack(c.get("db"), { orderId, shipmentId, actorId, lines, notes: notes || null });
+    await sendCommittedNotifications(c, outboxIds);
+    return ok(c, { outcome, ended, returnId, orderStatus, restockedQuantity });
+});
+
 // ─── POST /:id/shipments/{shipmentId}/reconcile ─────────────────────────────
 
 const reconcileShipmentRoute = createRoute({
     operationId: "dashboard.orders.shipment_reconcile",
     permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
-    agent: { openWorld: true, batch: "forbidden" },
-    when: "Use when a shipment's sync lock is stuck.",
+    // An order that was over can live again and ask for its price: approved like money.
+    agent: { impact: "money", openWorld: true, batch: "forbidden" },
+    when: "Use when a shipment's sync lock is stuck, or its courier's report waits for a decision.",
     method: "post",
     path: "/{id}/shipments/{shipmentId}/reconcile",
     tags: ["Admin - Orders"],
@@ -687,7 +749,9 @@ const reconcileShipmentRoute = createRoute({
                 "application/json": {
                     // A courier's report needs staff's choice (apply it, or keep the shipment as it was), for the report they saw.
                     schema: z.object({
-                        courierReport: z.enum(["apply", "keep"]).optional(),
+                        courierReport: z.enum(["apply", "keep", "back"]).optional().openapi({
+                            description: "`apply`: what the courier says is true. A delivered parcel of a cancelled or refunded order makes the order delivered again, with the price of the units that left and the delivery due (units that never left are off it); nobody is told, and it needs the right to change an order's status. `keep`: the parcel stays as it was. `back`: as `keep`, and what the parcel carries is taken back into the shop.",
+                        }),
                         report: z.object({ status: z.string().min(1).max(64), rawStatus: z.string().max(200) }).strict().optional(),
                     }).strict().refine((body) => !body.courierReport || body.report, { message: "Name the courier's report you decide on.", path: ["report"] }),
                 },
@@ -702,11 +766,15 @@ app.openapi(reconcileShipmentRoute, async (c) => {
     const { id: orderId, shipmentId } = c.req.valid("param");
     const body = c.req.valid("json");
     const db = c.get("db");
+    const permissions = c.get("adminPermissions") as ReadonlySet<string> | undefined;
 
     const result = body.courierReport && body.report
-        ? await resolveCourierReport(db, orderId, shipmentId, body.courierReport, body.report)
-        : await reconcileOrderShipment(db, orderId, shipmentId);
-    const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, ...responseData } = result;
+        ? await resolveCourierReport(db, orderId, shipmentId, body.courierReport, body.report, { actorId: requestStaffId(c), changesOrders: Boolean(permissions?.has(PERMISSIONS.ORDERS_CHANGE_STATUS)) })
+        : { ...await reconcileOrderShipment(db, orderId, shipmentId), livesAgain: undefined, outboxIds: undefined };
+    const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, livesAgain, outboxIds, ...responseData } = result;
+    if (outboxIds) await sendCommittedNotifications(c, outboxIds);
+    // The buyer hears nothing of an order that lives again: staff speak to him first.
+    if (livesAgain || outboxIds) return ok(c, responseData);
 
     await notifyRepairedOrder(c, orderId, shipmentId, result, "orders-shipment-reconcile");
 

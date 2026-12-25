@@ -5129,5 +5129,12 @@
   "change": "sdk.packages/shared/src/plugins/reader-text.d.ts#TypeAliasDeclaration:AppText: an existing signature changed or gained a required member.",
   "reason": "Pre-release (one way to say a sentence, Dec 25, 2026): an `AppText` may be `{ words, values }`. Every text you wrote still fits. Only code that takes one apart itself (`text.en`) must read it with `t(where, text)` instead.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.protocol.snapshot.json",
+  "from": "6b664d5bac9b8e1c",
+  "change": "machines.shipment.moves.returned: it no longer leaves \"delivered\".",
+  "reason": "Pre-release (a parcel's units are on sale only once it is in the shop, Dec 25, 2026): a delivered parcel its courier brings back is `returning` until staff have it, and `returned` then. A courier app reports as before; the store decides where its word lands.",
+  "type": "break"
  }
 ]

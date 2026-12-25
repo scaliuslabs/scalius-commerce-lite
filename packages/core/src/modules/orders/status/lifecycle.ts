@@ -42,15 +42,16 @@ import {
   noActivePaymentSessionAttemptForOrderIdCondition,
   noRefundLocksOrderForIdCondition,
   noActiveShipmentClaimCondition,
-  nothingHandedOverCondition,
+  nothingOutCondition,
+  unitsOutSql,
   validateTransition,
   shipmentClaimShipmentStatusSql,
   unitsLeftSql,
 } from "../../order-kernel";
-import { sql, eq, and, inArray, ne, type SQL } from "drizzle-orm";
+import { sql, eq, and, inArray, isNotNull, ne, type SQL } from "drizzle-orm";
 import { shipmentMove } from "../../delivery";
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
-import { AppError, NotFoundError, ValidationError, ConflictError, OrderRevisionConflictError } from "@scalius/core/errors";
+import { NotFoundError, ValidationError, ConflictError, OrderRevisionConflictError } from "@scalius/core/errors";
 import {
     canProcessOrderCodAction,
     normalizeOrderStatus,
@@ -225,7 +226,7 @@ export async function releaseCancelledOrderGiftCards(
 const COD_ACTION_REFUSALS: Record<OrderCodAction, string> = {
     collected: "Cash can be recorded once the order is sent with a courier.",
     failed: "A failed delivery can be recorded only while the order is with the courier.",
-    returned: "Only an order that was sent can be marked returned.",
+    returned: "Only an order that was sent can come back.",
 };
 
 /**
@@ -238,10 +239,6 @@ export function assertOrderCodActionAllowed(
     context: { requiresShipping?: boolean } = {},
 ): void {
     if (canProcessOrderCodAction(status, action, context)) return;
-    // A second click from a tab opened before the first: say what happened, not what is allowed.
-    if (action === "returned" && status === OrderStatus.RETURNED) {
-        throw new AppError(409, "conflict", "This order is already marked returned.", { reason: "order_already_returned" });
-    }
     throw new ValidationError(action === "collected" && context.requiresShipping === false
         ? "Confirm the order before recording the cash."
         : COD_ACTION_REFUSALS[action]);
@@ -392,7 +389,7 @@ async function refuseOrderMove(
             await assertNoActivePaymentSessionAttempt(db, orderId);
             break;
         case "handed_over":
-            await assertNothingHandedOver(db, orderId);
+            await assertNothingOut(db, orderId);
             break;
         case "cancel_needs_refund":
             throw new ValidationError(CANCELLATION_REQUIRES_REFUND_MESSAGE);
@@ -542,7 +539,7 @@ async function attemptOrderStatusChange(
         // Validate the status transition before applying any side effects
         validateTransition("order", currentStatus, nextStatus);
         if (nextStatus === OrderStatus.CANCELLED) {
-            await assertNothingHandedOver(db, orderId);
+            await assertNothingOut(db, orderId);
             giftCardTenders = await giftCardOnlyTenders(db, orderId, existingOrder);
             if (!giftCardTenders) {
                 await assertGenericCancellationPaymentSafe(db, orderId, existingOrder);
@@ -552,7 +549,7 @@ async function attemptOrderStatusChange(
 
     const before = options.before ? await options.before() : null;
     // What `before` writes was prepared from its own read: the order must be
-    // the one this change validated (a return to sender in between is a conflict).
+    // the one this change validated (a parcel taken back in between is a conflict).
     if (before && before.fromVersion !== existingOrder.version) {
         throw new ConflictError(ORDER_CHANGED_MESSAGE);
     }
@@ -580,7 +577,7 @@ async function attemptOrderStatusChange(
                 giftCardTenders
                     ? giftCardOnlyCancellationPaymentCondition(orderId, existingOrder.paidAmountMinor)
                     : noUnsafeCancellationPaymentCondition(orderId),
-                nothingHandedOverCondition(orderId),
+                nothingOutCondition(orderId),
             ]
             : []),
     )!;
@@ -711,21 +708,24 @@ async function attemptOrderStatusChange(
 }
 
 /**
- * Units handed over are out of the building (with a courier, collected at the
- * counter, or a service performed): cancelling would put them back into
- * sellable stock (R2-ORD-02, Wave A F8). They must come back as a return, or
- * the fulfilment be voided, first.
+ * Units out of the building (with a courier, collected at the counter, or a
+ * service performed) keep an order open: they must come back as a return, or
+ * the hand-over be voided, first. A parcel on its way back is not back: its
+ * courier may still deliver it.
  */
-async function assertNothingHandedOver(db: Database, orderId: string): Promise<void> {
+async function assertNothingOut(db: Database, orderId: string): Promise<void> {
     const rows = await db.select({
         type: orderItems.fulfillmentType,
-        handedOver: sql<number>`coalesce(sum(${orderItems.fulfilledQuantity}), 0)`,
+        handedOver: sql<number>`coalesce(sum(${unitsOutSql()}), 0)`,
     }).from(orderItems).where(eq(orderItems.orderId, orderId)).groupBy(orderItems.fulfillmentType).all();
     const byType = new Map<string, number>(rows.map((row) => [row.type, Number(row.handedOver) || 0]));
     const count = (type: string) => byType.get(type) ?? 0;
     const units = (quantity: number) => (quantity === 1 ? "1 item is" : `${quantity} items are`);
     if (count("ship") > 0) {
-        throw new ValidationError(`${units(count("ship"))} with the courier. Cancel the booking with the courier if nobody has picked it up, or mark ${count("ship") === 1 ? "it" : "them"} returned or delivered first.`);
+        const comingBack = await db.select({ id: deliveryShipments.id }).from(deliveryShipments)
+            .where(and(eq(deliveryShipments.orderId, orderId), isNotNull(deliveryShipments.returningAt))).limit(1).get();
+        if (comingBack) throw new ValidationError('This order\'s parcel is on its way back. Press "It is here" once you have it, or "Send it again".');
+        throw new ValidationError(`${units(count("ship"))} with the courier. Cancel the booking with the courier if nobody has picked it up, or press "It is here" on the parcel once it is back.`);
     }
     if (count("pickup") > 0) {
         throw new ValidationError(`${count("pickup") === 1 ? "1 item was" : `${count("pickup")} items were`} picked up. Take ${count("pickup") === 1 ? "it" : "them"} back as a return first.`);

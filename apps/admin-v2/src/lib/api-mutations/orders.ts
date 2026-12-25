@@ -26,6 +26,7 @@ import {
   postApiV1AdminOrdersByIdReturnsByReturnIdReceive,
   postApiV1AdminOrdersByIdReturnsByReturnIdReconcile,
   postApiV1AdminOrdersByIdShipments,
+  postApiV1AdminOrdersByIdShipmentsByShipmentIdBack,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdCancel,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile,
   postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknown,
@@ -39,7 +40,7 @@ import {
   putApiV1AdminOrdersByIdStatus,
   putApiV1AdminOrdersByIdSupportRequestsByRequestIdStatus,
 } from "@scalius/api-client/sdk";
-import { translate } from "~/i18n";
+import { formatDateTime, translate } from "~/i18n";
 import { classifyAdminError, readAdminApiError } from "../admin-api-error";
 import { orderToastMessages, type OrderToastMessageKey } from "~/i18n/order-toasts";
 import { apiData, type ApiBody, type ApiResult } from "../api";
@@ -215,9 +216,12 @@ export function isOrderConflict(error: unknown): boolean {
 
 /** A refusal the API names by its reason, worded from the dashboard's own catalog. */
 function reasonMessage(error: unknown): string | null {
-  const details = readAdminApiError(error)?.details as { reason?: unknown; collectedBy?: unknown } | undefined;
-  if (details?.reason === "order_already_returned") return msg("error.alreadyReturned");
+  const details = readAdminApiError(error)?.details as { reason?: unknown; collectedBy?: unknown; quantity?: unknown; requestedAt?: unknown } | undefined;
   if (details?.reason === "courier_report_changed") return msg("error.courierReportChanged");
+  if (details?.reason === "parcel_taken_in") return msg("error.parcelTakenIn");
+  if (details?.reason === "open_return" && typeof details.requestedAt === "string") {
+    return msg("error.openReturn", { count: Number(details.quantity), date: formatDateTime(new Date(details.requestedAt), { dateStyle: "medium" }) });
+  }
   if (details?.reason === "cod_already_collected" && typeof details.collectedBy === "string") {
     return msg("error.codAlreadyCollectedBy", { name: details.collectedBy });
   }
@@ -431,11 +435,25 @@ export const useReconcileShipment = () => useOrderCommand({
   done: "toast.shipmentRepaired", failure: "banner", stock: true,
   // `courierReport`: staff's decision on a courier's report the shipment is held for.
   // `report`: the courier's report staff saw (its state and words); a different one is refused as changed.
-  mutationFn: ({ orderId, shipmentId, courierReport, report }: OrderShipmentRef & { courierReport?: "apply" | "keep"; report?: { status: string; rawStatus: string } }) =>
+  mutationFn: ({ orderId, shipmentId, courierReport, report }: OrderShipmentRef & { courierReport?: "apply" | "keep" | "back"; report?: { status: string; rawStatus: string } }) =>
     apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdReconcile({
       path: { id: orderId, shipmentId },
       body: courierReport && report ? { courierReport, report } : {},
     })),
+});
+
+/** Takes a parcel back into the shop, whole and good unless `lines` say otherwise, or to send it to the same customer again. */
+export const useParcelBack = () => useOrderCommand({
+  subject: ({ shipmentId }) => shipmentId, failure: "banner", explainConflict: true, stock: true,
+  mutationFn: ({ orderId, shipmentId, lines, sendAgain }: OrderShipmentRef & Pick<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdBack>, "lines" | "sendAgain">) =>
+    apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdBack({ path: { id: orderId, shipmentId }, body: { ...(lines ? { lines } : {}), ...(sendAgain ? { sendAgain } : {}) } })),
+  onSuccess: ({ outcome, ended, restockedQuantity }, { sendAgain }) => {
+    if (outcome === "taken" && sendAgain) toast.success(msg("toast.parcelAgain"));
+    else if (outcome === "taken") toast.success(msg("toast.parcelBack", { count: restockedQuantity }));
+    // Two people at once: both read the end that won.
+    else if (ended) toast.info(msg(ended.by ? `toast.parcelEnded.${ended.as}` : `toast.parcelEnded.${ended.as}.nobody`, { name: ended.by ?? "", time: formatDateTime(new Date(ended.at), { dateStyle: "medium", timeStyle: "short" }) }));
+    else toast.info(msg("toast.parcelBackAlready"));
+  },
 });
 
 /** Asks the courier to cancel a booked parcel; the card says every answer but its yes. */
@@ -469,14 +487,14 @@ export const useResolveUnknownShipment = () => useOrderCommand({
     })),
 });
 
-const COD_TOASTS: Partial<Record<string, OrderToastMessageKey>> = { start: "toast.codStarted", collected: "toast.codCollected", failed: "toast.codFailed" };
+const COD_TOASTS: Record<ApiBody<typeof postApiV1AdminOrdersByIdCod>["action"], OrderToastMessageKey> = { start: "toast.codStarted", collected: "toast.codCollected", failed: "toast.codFailed" };
 
 /**
- * Cash collected, failed delivery or returned by the courier; dialogs show failures inline.
+ * Cash collected or a failed delivery; dialogs show failures inline.
  * Already recorded in another tab: the dialog closes and the banner says by whom (R3-ORD-10).
  */
 export const useUpdateOrderCod = () => useOrderCommand({
-  done: (_result, { action }) => COD_TOASTS[action] ?? "toast.codReturned",
+  done: (_result, { action }) => COD_TOASTS[action],
   failure: "dialog", explainConflict: true, stock: ({ action }) => action === "collected",
   mutationFn: ({ orderId, ...body }: OrderRef & ApiBody<typeof postApiV1AdminOrdersByIdCod>) =>
     apiData(postApiV1AdminOrdersByIdCod({ path: { id: orderId }, body })),

@@ -7836,7 +7836,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `orderId` | string | yes | 1 to 128 characters |
 | `status` | "requested" \| "approved" \| "receiving" \| "completed" \| "rejected" \| "cancelled" | yes |  |
 | `reason` | string | yes | at most 4000 characters |
-| `source` | "admin" \| "support_request" \| "cod_return_to_sender" \| "app" | yes |  |
+| `source` | "admin" \| "support_request" \| "cod_return_to_sender" \| "app" \| "courier_return" | yes |  |
 | `appId` | string \| null | yes | 1 to 128 characters |
 | `revision` | integer | yes |  |
 | `requestedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |

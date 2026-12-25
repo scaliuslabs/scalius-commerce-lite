@@ -35,7 +35,7 @@ export function unitsHandedOverForGood(order: Pick<Order, "items">): number {
 export function shippedCancelReason(
   order: Pick<Order, "items" | "shipments" | "deliveryProviders">,
   t: (
-    key: "cancel.booked" | "cancel.shippedOne" | "cancel.shippedMany" | "cancel.handedOverOne" | "cancel.handedOverMany",
+    key: "cancel.booked" | "cancel.comingBack" | "cancel.shippedOne" | "cancel.shippedMany" | "cancel.handedOverOne" | "cancel.handedOverMany",
     vars: { count: number },
   ) => string,
 ): string | null {
@@ -43,5 +43,6 @@ export function shippedCancelReason(
   const shipped = unitsWithCourier(order) - handedOver;
   if (handedOver > 0) return t(handedOver === 1 ? "cancel.handedOverOne" : "cancel.handedOverMany", { count: handedOver });
   if (shipped > 0 && bookingsCanBeCancelled(order)) return t("cancel.booked", { count: shipped });
+  if (shipped > 0 && order.shipments?.some((shipment) => shipment.returningAt)) return t("cancel.comingBack", { count: shipped });
   return shipped === 0 ? null : t(shipped === 1 ? "cancel.shippedOne" : "cancel.shippedMany", { count: shipped });
 }

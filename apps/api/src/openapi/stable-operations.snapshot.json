@@ -41875,7 +41875,8 @@
       "admin",
       "support_request",
       "cod_return_to_sender",
-      "app"
+      "app",
+      "courier_return"
      ]
     },
     "appId": {
