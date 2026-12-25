@@ -7,10 +7,11 @@
  */
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
 import { isRecord } from "@/lib/is-record";
+import { normalizeText } from "@/lib/cart/item-options";
 
 export const TAX_QUOTE_MAX_ITEMS = 99;
 export const MAX_ID_LENGTH = 180;
-export const MAX_NAME_LENGTH = 200;
+export const MAX_NAME_LENGTH = 255;
 export const MAX_CODE_LENGTH = 50;
 /** Mirrors the API's `MAX_SUBMITTED_DISCOUNT_CODES`. */
 export const MAX_DISCOUNT_CODES = 5;
@@ -151,6 +152,18 @@ export function requiredString(value: unknown, maxLength: number): string {
   return normalized;
 }
 
+/** Words the page only shows (a name, a title, a message): cut to length, never a reason to refuse a quote. */
+export function displayText(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") fail();
+  return normalizeText(value, maxLength) ?? "";
+}
+
+/** Words the page shows with their line breaks (a delivery option's description), cut the same way. */
+export function displayLines(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") fail();
+  return value.split("\n").map((line) => normalizeText(line, maxLength) ?? "").join("\n").trim().slice(0, maxLength);
+}
+
 export function positiveQuantity(value: unknown): number {
   if (
     typeof value !== "number" ||
@@ -219,7 +232,7 @@ export function parseQuotedShippingRate(
   if (decimalPlaces !== null) assertAmountMatchesMinor(amount, amountMinor, decimalPlaces);
   return {
     id: requiredString(value.id, MAX_ID_LENGTH),
-    name: requiredString(value.name, MAX_SHIPPING_METHOD_NAME_LENGTH),
+    name: displayText(value.name, MAX_SHIPPING_METHOD_NAME_LENGTH),
     kind: parseQuotedRateKind(value.kind),
     amount,
     amountMinor,
@@ -236,7 +249,7 @@ function parseOffer(value: unknown): CheckoutDiscountOffer {
   if (!Array.isArray(value.products) || value.products.length > 3) fail();
   return {
     promotionId: requiredString(value.promotionId, MAX_ID_LENGTH),
-    title: requiredString(value.title, 160),
+    title: displayText(value.title, 160),
     code: value.code === null ? null : requiredString(value.code, MAX_CODE_LENGTH),
     kind: value.kind,
     percentOff: nonNegativeAmount(value.percentOff),
@@ -247,7 +260,7 @@ function parseOffer(value: unknown): CheckoutDiscountOffer {
       return {
         id: requiredString(product.id, MAX_ID_LENGTH),
         slug: requiredString(product.slug, MAX_ID_LENGTH),
-        name: requiredString(product.name, MAX_NAME_LENGTH),
+        name: displayText(product.name, MAX_NAME_LENGTH),
         variantId: product.variantId === null ? null : requiredString(product.variantId, MAX_ID_LENGTH),
         price: product.price === null ? null : nonNegativeAmount(product.price),
       };
@@ -263,7 +276,7 @@ export function bundleDiscountLine(bundles: unknown, amount: number): CheckoutDi
   if (!Array.isArray(bundles) || bundles.length > TAX_QUOTE_MAX_ITEMS) fail();
   const labels = [...new Set(bundles.flatMap((bundle) =>
     isRecord(bundle) && typeof bundle.label === "string" && bundle.label.trim()
-      ? [requiredString(bundle.label, 60)]
+      ? [displayText(bundle.label, 60)]
       : []))];
   return {
     promotionId: BUNDLE_DISCOUNT_LINE_ID,
@@ -307,11 +320,11 @@ export function parseDiscountFacts(data: Record<string, unknown>): CheckoutDisco
       return {
         promotionId,
         ...(appId !== null ? { appId } : {}),
-        title: requiredString(line.title, 160),
+        title: displayText(line.title, 160),
         code: line.code === null ? null : requiredString(line.code, MAX_CODE_LENGTH),
         amount: nonNegativeAmount(line.amount),
         shippingAmount: nonNegativeAmount(line.shippingAmount),
-        ...(line.replaces === undefined ? {} : { replaces: requiredString(line.replaces, 160) }),
+        ...(line.replaces === undefined ? {} : { replaces: displayText(line.replaces, 160) }),
       };
     }),
     // A newer API's offer kind or rejection reason never fails the quote: the offer is left out, and the
@@ -322,10 +335,10 @@ export function parseDiscountFacts(data: Record<string, unknown>): CheckoutDisco
       return {
         code: requiredString(rejection.code, MAX_CODE_LENGTH),
         reason: REJECTED_CODE_REASONS.has(rejection.reason as CheckoutRejectedCodeReason) ? rejection.reason as CheckoutRejectedCodeReason : "later",
-        message: requiredString(rejection.message, 300),
+        message: displayText(rejection.message, 300),
         ...(typeof rejection.shortfallAmount === "number" ? { shortfallAmount: nonNegativeAmount(rejection.shortfallAmount) } : {}),
         ...(typeof rejection.shortfallQuantity === "number" ? { shortfallQuantity: positiveQuantity(Math.min(rejection.shortfallQuantity, MAX_QUANTITY)) } : {}),
-        ...(typeof rejection.conflictsWith === "string" ? { conflictsWith: requiredString(rejection.conflictsWith, 160) } : {}),
+        ...(typeof rejection.conflictsWith === "string" ? { conflictsWith: displayText(rejection.conflictsWith, 160) } : {}),
         ...(rejection.offer !== undefined && !isLaterOffer(rejection.offer) ? { offer: parseOffer(rejection.offer) } : {}),
         ...(rejection.requiresCustomerPhone === true ? { requiresCustomerPhone: true } : {}),
         ...(rejection.bundleSavesMore === true ? { bundleSavesMore: true as const } : {}),

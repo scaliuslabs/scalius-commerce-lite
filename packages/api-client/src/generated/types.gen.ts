@@ -1599,6 +1599,10 @@ export type StorefrontCartValidation = {
             help?: string;
             type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
             maxLength?: number;
+            /**
+             * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
+             */
+            digits?: boolean;
             options?: Array<{
                 value: string;
                 label: string;
@@ -12857,6 +12861,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                 customizationRequiredChoiceText: string;
                 customizationRequiredCheckText: string;
                 customizationTooLongText: string;
+                customizationDigitsText: string;
                 customizationCounterText: string;
                 customizationSurchargeText: string;
                 customizationOptionalText: string;
@@ -12979,6 +12984,10 @@ export type GetApiV1StorefrontLayoutResponses = {
                     help?: string;
                     type: 'text' | 'textarea' | 'select' | 'checkbox' | 'file';
                     maxLength?: number;
+                    /**
+                     * `text`: numbers and nothing else; Bangla digits are saved as 0-9.
+                     */
+                    digits?: boolean;
                     options?: Array<{
                         value: string;
                         label: string;
@@ -16378,7 +16387,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 };
             };
             /**
-             * The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Where no method but cash is listed, a key, a download or a gift card can be bought only with one: without any, the storefront stops it early. Read only when every enabled method is cash on delivery; false on any other store.
+             * The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.
              */
             giftCardsLive: boolean;
         };
@@ -18604,6 +18613,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
             timeline: Array<{
                 id: string;
                 type: 'order' | 'payment' | 'refund' | 'request';
+                /**
+                 * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
+                 */
+                requestType?: string;
                 status: string;
                 label: string;
                 happenedAt: NullableTimestamp;
@@ -22790,12 +22803,20 @@ export type PostApiV1AbandonedCheckoutsRecoverResponses = {
         success: true;
         data: {
             presence: string | null;
+            discountCodes: Array<string>;
             lines: Array<{
                 productId: string;
                 variantId: string | null;
                 quantity: number;
                 title: string;
                 slug: string | null;
+                properties: Array<{
+                    key: string;
+                    value: string;
+                    label: string;
+                    revision?: string;
+                }>;
+                purchaseOptions: Array<string>;
             }>;
         };
     };
@@ -24972,6 +24993,10 @@ export type GetApiV1ProductsBySlugResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
+                        /**
+                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
+                         */
+                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -26587,6 +26612,10 @@ export type PostApiV1OrdersLookupStatusResponses = {
                     timeline: Array<{
                         id: string;
                         type: 'order' | 'payment' | 'refund' | 'request';
+                        /**
+                         * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
+                         */
+                        requestType?: string;
                         status: string;
                         label: string;
                         happenedAt: NullableTimestamp;
@@ -27811,6 +27840,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     timeline: Array<{
                         id: string;
                         type: 'order' | 'payment' | 'refund' | 'request';
+                        /**
+                         * A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words.
+                         */
+                        requestType?: string;
                         status: string;
                         label: string;
                         happenedAt: NullableTimestamp;
@@ -77747,6 +77780,10 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
+                        /**
+                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
+                         */
+                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -81005,6 +81042,10 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
                         required: boolean;
                         help: string | null;
                         maxLength: number | null;
+                        /**
+                         * text only: numbers and nothing else; Bangla digits are saved as 0-9.
+                         */
+                        digits?: true;
                         price: number;
                         priceMinor: number;
                         options: Array<{
@@ -84369,6 +84410,10 @@ export type PostApiV1AdminProductsData = {
                 help?: string | null;
                 maxLength?: number;
                 /**
+                 * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
+                 */
+                digits?: boolean;
+                /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */
                 price?: number;
@@ -86262,6 +86307,10 @@ export type GetApiV1AdminProductsByIdResponses = {
                     required: boolean;
                     help: string | null;
                     maxLength: number | null;
+                    /**
+                     * text only: numbers and nothing else; Bangla digits are saved as 0-9.
+                     */
+                    digits?: true;
                     price: number;
                     priceMinor: number;
                     options: Array<{
@@ -86454,6 +86503,10 @@ export type PutApiV1AdminProductsByIdData = {
                 required?: boolean;
                 help?: string | null;
                 maxLength?: number;
+                /**
+                 * text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9.
+                 */
+                digits?: boolean;
                 /**
                  * Added to one unit's price when the buyer uses this input, in major units.
                  */

@@ -82,4 +82,3 @@ export function useGroupName() {
   const t = useMessages(taxesMessages);
   return (group: TaxClassRecord) => (group.isExempt ? t("taxFreeName", { name: group.name }) : group.name);
 }
-

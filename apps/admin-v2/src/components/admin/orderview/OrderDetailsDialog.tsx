@@ -72,7 +72,7 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
   const merge = useMessages(realtimeMergeMessages);
   const mutation = useUpdateOrderDetails();
   const schema = useMemo(() => z.object({
-    customerName: z.string().trim().min(3, t("details.nameInvalid")).max(100, t("details.nameInvalid")),
+    customerName: z.string().trim().min(1, t("details.nameInvalid")).max(100, t("details.nameInvalid")),
     customerPhone: adminPhoneSchema(),
     customerEmail: z.union([z.literal(""), z.email(t("details.emailInvalid"))]),
   }), [t]);

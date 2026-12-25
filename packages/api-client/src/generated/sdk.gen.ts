@@ -1341,7 +1341,7 @@ export const postApiV1AbandonedCheckouts = <ThrowOnError extends boolean = false
 /**
  * Read the lines a checkout recovery link puts back in the cart
  *
- * The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug) and market presence: no contact, no prices (the cart prices them again). Anything else is not found.
+ * The storefront's /cart/recover/{token} page posts the link's token (cr1.…) here. A valid, unexpired token of a checkout that still exists answers its lines (product, variant, quantity, title, slug, the buyer's inputs and purchase options), the discount codes and market presence: no contact, no prices (the cart checks and prices them again). Anything else is not found.
  */
 export const postApiV1AbandonedCheckoutsRecover = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AbandonedCheckoutsRecoverData, ThrowOnError>): RequestResult<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AbandonedCheckoutsRecoverResponses, PostApiV1AbandonedCheckoutsRecoverErrors, ThrowOnError>({
     url: '/api/v1/abandoned-checkouts/recover',
