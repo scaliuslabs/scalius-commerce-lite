@@ -259,7 +259,7 @@ async function fieldChanges(
       if (value === undefined) return conservative;
       query[name] = String(value);
     }
-    const result = await dispatchAgentOperation({ operation: read, input: { path: params, ...(Object.keys(query).length > 0 ? { query } : {}) }, principal, env, ctx, prepaid: true });
+    const result = await dispatchAgentOperation({ operation: read, input: { path: params, ...(Object.keys(query).length > 0 ? { query } : {}) }, principal, env, ctx });
     if (!result.ok) return conservative;
     data = unlabelUntrusted(result.data);
   } catch {
