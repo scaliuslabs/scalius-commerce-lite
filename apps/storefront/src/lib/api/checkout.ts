@@ -182,3 +182,15 @@ export function canPlaceCashHere(config: CheckoutConfig): boolean {
   if (config.unavailable || config.partialPaymentEnabled) return false;
   return config.gateways.some((gateway) => gateway.id === "cod");
 }
+
+/**
+ * Whether an order's buyer went through a payment step: cash is placed on the
+ * cart page (no step) unless the store offered another way to pay beside it,
+ * asked an advance, or a gift card paid part. The invoice does not count: a
+ * guest is never offered it.
+ */
+export function orderPassedPaymentStep(order: { paymentMethod?: string | null; paidByGiftCard: boolean }, config: CheckoutConfig): boolean {
+  if (order.paymentMethod !== "cod" || order.paidByGiftCard) return true;
+  if (config.unavailable) return false;
+  return !canPlaceCashHere(config) || config.gateways.some((gateway) => gateway.id !== "cod" && gateway.id !== "net_terms");
+}

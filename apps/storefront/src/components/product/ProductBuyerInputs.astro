@@ -5,7 +5,7 @@
 // URL). The product controller takes over the same form once it runs.
 import type { ProductCustomizationField } from "@/lib/api";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
-import { counterText, surchargeText, type BuyerInputCopy } from "./lib/buyer-inputs";
+import { counterText, DIGITS_PATTERN, surchargeText, type BuyerInputCopy } from "./lib/buyer-inputs";
 import { BUYER_INPUT_FIELD_PREFIX } from "./lib/buy-form";
 import BuyerUploadField from "../apps/BuyerUploadField.astro";
 import { buyerUploadField } from "@/lib/buyer-uploads/model";
@@ -43,7 +43,7 @@ const describedBy = (field: ProductCustomizationField) =>
   id={formId}
   method="post"
   action={`/buy/${encodeURIComponent(slug)}`}
-  class="space-y-3"
+  class="grid gap-3"
   data-product-buy-form
   data-sx-buy-form
   data-buyer-inputs
@@ -146,6 +146,9 @@ const describedBy = (field: ProductCustomizationField) =>
           <input
             id={id(field.key, "")}
             type="text"
+            inputmode={field.digits ? "numeric" : undefined}
+            pattern={field.digits ? DIGITS_PATTERN : undefined}
+            title={field.digits ? copy.customizationDigitsText : undefined}
             name={name}
             maxlength={field.maxLength ?? undefined}
             required={field.required}

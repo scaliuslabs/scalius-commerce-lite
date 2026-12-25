@@ -1058,14 +1058,15 @@ export async function loadOrderExportDetails(db: Database, orderIds: readonly st
         }
         for (const item of itemRows) {
             const currency = currencies.get(item.orderId);
-            const decimals = currency?.currencyDecimalPlaces ?? 2;
+            if (!currency) continue;
+            const decimals = currency.currencyDecimalPlaces;
             details.get(item.orderId)?.lines.push({
                 productName: item.productName,
                 variantLabel: item.variantLabel,
                 quantity: item.quantity,
                 unitPrice: fromMinor(item.unitPriceMinor, decimals),
                 lineTotal: fromMinor(item.lineSubtotalMinor, decimals),
-                properties: formatOrderCsvLineProperties(item.properties, currency?.currencyCode ?? "BDT", decimals),
+                properties: formatOrderCsvLineProperties(item.properties, currency.currencyCode, decimals),
             });
         }
     }

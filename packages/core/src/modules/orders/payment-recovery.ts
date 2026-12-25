@@ -8,6 +8,7 @@ import {
 } from "@scalius/database/schema";
 import { RateLimitError, ServiceUnavailableError, ValidationError } from "@scalius/core/errors";
 import { CODE_RECENTLY_SENT_REASON, type CustomerAuthOtpChannel } from "@scalius/shared/customer-auth-policy";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import type { EmailRuntimeContext } from "../../integrations/email";
 import type { AppProviders } from "../../integrations/provider-port";
 import {
@@ -471,7 +472,7 @@ export async function hashRecoveryOtpCode(
 ): Promise<string> {
     return otpHmacSha256Hex(
         requireOtpHashKey(encryptionKey),
-        `order-payment-recovery-code:${challengeKey}:${code.trim()}`,
+        `order-payment-recovery-code:${challengeKey}:${toLatinDigits(code.trim())}`,
     );
 }
 

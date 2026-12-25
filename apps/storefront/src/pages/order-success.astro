@@ -27,12 +27,13 @@ import {
   type OrderItem,
   type LayoutData,
 } from "@/lib/api";
-import { getCheckoutConfig, isCodOnly, type CheckoutConfig } from "@/lib/api/checkout";
+import { getCheckoutConfig, orderPassedPaymentStep, type CheckoutConfig } from "@/lib/api/checkout";
 import {
   createPurchaseTrackingPayload,
   getOrderSuccessNextSteps,
   getOrderSuccessViewState,
   isOrderStatusView,
+  readReceiptGiftCardTenders,
   shouldClearCheckoutCartForOrder,
 } from "@/lib/order-success-state";
 import {
@@ -292,7 +293,7 @@ const orderRecommendations = order && showsSuccessHero && !statusView
     {!statusView && (
       <CheckoutProgress
         current={order.paymentMethod !== "cod" && paymentAwaited ? "payment" : "confirmation"}
-        paymentRequired={!(order.paymentMethod === "cod" && isCodOnly(checkoutConfig))}
+        paymentRequired={orderPassedPaymentStep({ paymentMethod: order.paymentMethod, paidByGiftCard: readReceiptGiftCardTenders(order).length > 0 }, checkoutConfig)}
         copy={copy}
       />
     )}

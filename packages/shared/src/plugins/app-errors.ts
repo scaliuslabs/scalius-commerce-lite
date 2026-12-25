@@ -238,7 +238,7 @@ export const APP_ERROR_CODES = {
   customer_roles_limit: { status: 409, meaning: "The customer holds the most app roles they may." },
   jobs_undeclared: { status: 404, meaning: "The manifest declares no such job." },
   jobs_invalid: { status: 422, meaning: "The job input is malformed." },
-  jobs_limit: { status: 429, meaning: "The app runs the most jobs it may." },
+  jobs_limit: { status: 429, meaning: "The app has as many jobs running, or waiting for their time, as it may." },
   jobs_not_found: { status: 404, meaning: "The job does not exist." },
   jobs_key_reused: { status: 422, meaning: "The job key was used for a different input." },
   jobs_unavailable: { status: 501, meaning: "This platform version does not run app background jobs." },

@@ -14,7 +14,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { hasAppPaymentMethod, useAppPaymentMethodNames, useOrderPaymentProvider } from "~/hooks/use-app-payment-method-names";
 import { BANGLADESH_PACK_ID } from "~/lib/bangladesh-pack";
-import { useCurrency } from "~/hooks/use-currency";
+import { useOrderMoney } from "~/hooks/use-order-currency";
 import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { formatNumber, useMessages } from "~/i18n";
@@ -42,7 +42,6 @@ import { giftCardTenderLines } from "./gift-card-tender-lines";
 import { OrderSummaryRows } from "./OrderItemsCard";
 import type { Order, OrderRefundAttempt, OrderTimestamp } from "./types";
 import { fromMinor } from "@scalius/shared/money";
-import { orderCurrencyCode } from "~/lib/typed-money";
 
 // The refund form loads the first time it opens.
 const RefundDialog = lazy(() => import("./RefundDialog"));
@@ -78,7 +77,7 @@ function time(value: unknown): string | null {
 export function PaymentCard({ order, request }: { order: Order; request?: OrderActionRequest | null }) {
   const t = useMessages(orderDetailMessages);
   const o = useMessages(orderMessages);
-  const { fmt } = useCurrency();
+  const { fmt } = useOrderMoney(order);
   const isHydrated = useHydrated();
   const cardRef = useRef<HTMLDivElement>(null);
   const orderActions = useOrderActionPermissions();
@@ -165,7 +164,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   const grossPaid = paid + refundedAmount;
   // Gift-card tender shows as its own rows: "Paid · <method>" counts only
   // the money the order's own method took (never the card's share).
-  const paidDecimalPlaces = order.currencyDecimalPlaces ?? 2;
+  const paidDecimalPlaces = order.currencyDecimalPlaces;
   const giftCardLines = giftCardTenderLines(payments);
   const giftCardHeldMinor = giftCardLines
     .filter((line) => line.kind === "tender" && line.state !== "released")
@@ -456,7 +455,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
                 ) : null}
                 {codTracking.deliveryAttempts > 0 ? <Row label={t("cod.attempts")} value={formatNumber(codTracking.deliveryAttempts)} /> : null}
                 {codTracking.collectedBy ? <Row label={t("cod.collectedBy")} value={codTracking.collectedBy} /> : null}
-                {codTracking.collectedAmountMinor ? <Row label={t("cod.collectedAmount")} value={money(fromMinor(codTracking.collectedAmountMinor, order.currencyDecimalPlaces ?? 2))} /> : null}
+                {codTracking.collectedAmountMinor ? <Row label={t("cod.collectedAmount")} value={money(fromMinor(codTracking.collectedAmountMinor, order.currencyDecimalPlaces))} /> : null}
                 {codTracking.codStatus === "failed" && codTracking.failureReason ? <Row label={t("cod.failureReason")} value={orderDetailLabel(t, "cod.reason.", codTracking.failureReason)} /> : null}
                 {codTracking.codStatus === "failed" && codTracking.failureNote ? <Row label={t("cod.notes")} value={codTracking.failureNote} /> : null}
               </dl>
@@ -576,7 +575,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             delivered={["delivered", "completed"].includes(order.status.toLowerCase())}
             collectTitle={collectTitle}
             cashAmount={cashCollectionAmount}
-            currencyCode={orderCurrencyCode(order)}
+            currencyCode={order.currencyCode}
             amountDue={presentation.amountDue}
             sentUnits={sentUnits}
             money={money}
@@ -595,7 +594,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             onClose={() => setRecordOpen(false)}
             orderId={order.id}
             orderVersion={order.version}
-            currencyCode={orderCurrencyCode(order)}
+            currencyCode={order.currencyCode}
             balanceDue={presentation.amountDue}
             money={money}
           />

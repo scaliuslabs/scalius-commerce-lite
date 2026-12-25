@@ -16,6 +16,7 @@
  *   address country); this module never loads phone metadata.
  */
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "./markets";
+import { toLatinDigits } from "./phone-input";
 
 /** The fields a country's rules can allow, require or order. */
 export const ADDRESS_FIELDS = [
@@ -134,9 +135,9 @@ export function normalizeAddressText(value: string | null | undefined): string |
   return text ? text : null;
 }
 
-/** A postal code as stored: upper case, single spaces. */
+/** A postal code as stored: upper case, single spaces, Latin digits however they were typed ("১২১৩" is "1213"). */
 export function normalizePostalCode(value: string | null | undefined): string | null {
-  return normalizeAddressText(value)?.toUpperCase() ?? null;
+  return normalizeAddressText(toLatinDigits(value ?? ""))?.toUpperCase() ?? null;
 }
 
 /** Whether a postal code matches a country's pattern (a missing pattern accepts anything). */

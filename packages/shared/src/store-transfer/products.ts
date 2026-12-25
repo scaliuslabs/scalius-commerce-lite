@@ -25,14 +25,12 @@ import { isWholeUnitIncrement, type PricingCurrency } from "../currency-policy";
 import { roundToIncrementMinor } from "../money";
 import type { ImportIssue } from "./issues";
 import { majorMoney } from "../money-field";
+import { PRODUCT_IMPORT_BATCH_MAX, PRODUCT_IMAGE_BATCH_MAX } from "./product-batches";
+
+export * from "./product-batches";
 
 export const PRODUCT_IMPORT_MODES = ["create", "upsert", "price"] as const;
 export type ProductImportMode = (typeof PRODUCT_IMPORT_MODES)[number];
-
-/** Products per request; the server may still stop early and hand back the rest. */
-export const PRODUCT_IMPORT_BATCH_MAX = 50;
-/** What the dashboard sends per request (well under the request byte ceiling). */
-export const PRODUCT_IMPORT_BATCH_DEFAULT = 10;
 export const PRODUCT_IMPORT_MAX_IMAGES = 250;
 /** Product text limits the editor enforces. */
 export const PRODUCT_TITLE_MIN = 1;
@@ -141,10 +139,6 @@ export const productImportBatchSchema = z.object({
 });
 export type ProductImportBatch = z.infer<typeof productImportBatchSchema>;
 
-/** Images fetched per request (each is a remote download and an upload). */
-export const PRODUCT_IMAGE_BATCH_MAX = 20;
-export const PRODUCT_IMAGE_BATCH_DEFAULT = 6;
-
 /**
  * Remote images to attach to imported products. Each URL is fetched once per
  * store (media are named after the URL), so re-sending an image that is
@@ -164,15 +158,6 @@ export const productImageBatchSchema = z.object({
   message: `Send at most ${PRODUCT_IMPORT_MAX_IMAGES} images per request.`,
 });
 export type ProductImageBatch = z.infer<typeof productImageBatchSchema>;
-
-/** The image jobs for imported products: every image, with the SKUs that use it. */
-export function productImageJobs(item: ProductImportItem): ProductImageBatch["items"][number]["images"] {
-  return item.images.map((image) => ({
-    url: image.url,
-    alt: image.alt,
-    skus: item.variants.flatMap((variant) => variant.imageUrl === image.url && variant.sku ? [variant.sku] : []),
-  }));
-}
 
 type RuleIssue = { message: string; path: (string | number)[]; code: string };
 

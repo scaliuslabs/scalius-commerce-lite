@@ -172,7 +172,7 @@ export function BuyerInputsCard({ form, readOnly = false, savedInvalid = false, 
         {schema ? (
           <section className="space-y-2 border-t pt-4" aria-label={t("buyerInputsPreview")}>
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-heading-sm">{t("buyerInputsPreview")}</h3>
+              <h2 className="text-heading-sm">{t("buyerInputsPreview")}</h2>
               <Button type="button" variant="ghost" size="sm" aria-expanded={previewOpen} onClick={() => setPreviewOpen((value) => !value)}>
                 {t(previewOpen ? "hidePreview" : "showPreview")}
               </Button>

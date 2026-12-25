@@ -281,8 +281,7 @@ export const aiAccessMessages = defineMessages({
     pairAnother: "Connect another tool",
     draftingTitle: "Drafting with AI",
     draftingDescription: "An app with your own AI key adds Draft with AI to the theme editor: it drafts sections you then check and publish. Scalius has no built-in AI and keeps no AI key. A connected AI agent can draft sections too.",
-    draftingEmpty: "No app drafts with AI yet. Install an AI app, or connect an agent above.",
-    draftingBrowse: "Browse apps",
+    draftingEmpty: "No app drafts with AI yet. You can connect an agent above.",
 
     setupTitle: "Connect an AI assistant",
     setupHelp: "Run this in a terminal and approve once. Works with Claude Code, Codex, Cursor.",
@@ -574,8 +573,7 @@ export const aiAccessMessages = defineMessages({
     pairAnother: "আরেকটি টুল যুক্ত করুন",
     draftingTitle: "এআই দিয়ে খসড়া",
     draftingDescription: "আপনার নিজের এআই কি দিয়ে চলা একটি অ্যাপ থিম এডিটরে এআই দিয়ে খসড়া যোগ করে: এটি সেকশনের খসড়া করে, আপনি দেখে পাবলিশ করেন। Scalius-এ নিজস্ব এআই নেই এবং কোনো এআই কি রাখে না। যুক্ত করা এআই এজেন্টও সেকশনের খসড়া করতে পারে।",
-    draftingEmpty: "এখনো কোনো অ্যাপ এআই দিয়ে খসড়া করে না। একটি এআই অ্যাপ ইনস্টল করুন, অথবা ওপরে একটি এজেন্ট যুক্ত করুন।",
-    draftingBrowse: "অ্যাপস দেখুন",
+    draftingEmpty: "এখনো কোনো অ্যাপ এআই দিয়ে খসড়া করে না। ওপরে একটি এজেন্ট যুক্ত করতে পারেন।",
 
     setupTitle: "একটি AI অ্যাসিস্ট্যান্ট যুক্ত করুন",
     setupHelp: "টার্মিনালে এটি চালান এবং একবার অনুমোদন দিন। Claude Code, Codex, Cursor-এর সাথে কাজ করে।",

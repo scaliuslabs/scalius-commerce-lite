@@ -351,8 +351,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     customerRecord: { id: string; name: string; phone: string | null; kind: "account" | "guest" | "merchant" } | null;
     balanceDue: number | null;
     deletedAt: Date | null;
-    currencyCode: string | null;
-    currencyDecimalPlaces: number | null;
+    currencyCode: string;
+    currencyDecimalPlaces: number;
     subtotalAmountMinor: number | null;
     shippingAmountMinor: number | null;
     shippingMethodId: string | null;

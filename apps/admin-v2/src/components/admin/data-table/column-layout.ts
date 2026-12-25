@@ -222,7 +222,7 @@ export function useColumnLayout<TData extends TableRowData>(
     setSaved(key ? readSavedLayout(key) : null);
   }, [key]);
 
-  const all = table.getAllLeafColumns().filter((column) => column.getIsVisible());
+  const all = table.getAllLeafColumns();
   const configurable = all.filter(isConfigurable);
   const standIns = all.filter(isStandIn);
   const byId = new Map(all.map((column) => [column.id, column]));

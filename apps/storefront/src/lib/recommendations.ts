@@ -1,5 +1,5 @@
 import type { ProductRecommendationReason, ProductRecommendations } from "@/lib/api/types";
-import { browserApiUrl } from "@/lib/api/browser-url";
+import { marketApiUrl } from "@/lib/api/browser-url";
 import { readInBackground } from "@/lib/background-read";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { isProductRecommendations } from "./recommendation-shape";
@@ -66,7 +66,7 @@ export async function fetchRecommendationsFromBrowser(
   try {
     // Throttled, it waits and tries again; still throttled, the drawer simply shows no row.
     const response = await readInBackground(() => fetch(
-      browserApiUrl(`/products/recommendations?${recommendationQuery(productIds, limit)}`),
+      marketApiUrl(`/products/recommendations?${recommendationQuery(productIds, limit)}`),
       { headers: { Accept: "application/json" }, signal },
     ), { signal });
     if (!response?.ok) return null;

@@ -63,8 +63,8 @@ export const productSummarySchema = z.object({
   category: z.object({ name: z.string().openapi({ description: "The category name; empty when the product has none." }) }),
   variantCount: z.number(),
   onHand: z.number().nullable().openapi({ description: "Tracked on-hand units across live SKUs; null when no SKU tracks quantity." }),
-  available: z.number().nullable().openapi({ description: "Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity." }),
-  hasVariantDiscount: z.boolean().openapi({ description: "Some SKUs carry their own discount." }),
+  available: z.number().nullable().openapi({ description: "Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them." }),
+  hasVariantDiscount: z.boolean().openapi({ description: "Some SKUs are on sale and others are not." }),
   hasStockHistory: z.boolean().openapi({ description: "Trash lists only: stock history blocks permanent delete." }),
   mediaCount: z.number(),
   primaryImage: z.string().nullable(),
@@ -473,7 +473,7 @@ export const orderSummarySchema = z.object({
   customerId: z.string().nullable(),
   totalAmount: z.number(),
   /** The order's currency: its market's (MARKETS-DESIGN step 6). Its amounts are in it. */
-  currencyCode: z.string().optional(),
+  currencyCode: z.string(),
   shippingCharge: z.number(),
   discountAmount: z.number(),
   status: z.string(),
@@ -622,8 +622,8 @@ export const orderDetailSchema = z.object({
   totalAmount: z.number(),
   shippingCharge: z.number(),
   discountAmount: z.number(),
-  currencyCode: z.string().nullable(),
-  currencyDecimalPlaces: z.number().int().nullable(),
+  currencyCode: z.string(),
+  currencyDecimalPlaces: z.number().int(),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),

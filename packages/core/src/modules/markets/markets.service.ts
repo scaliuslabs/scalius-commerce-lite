@@ -9,6 +9,7 @@
 // exchange rate and its currency's increment; the dashboard creates subfolder
 // presences only.
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { removedNamesStatements } from "../../search";
 import { handleOrNumberedCopy } from "../../utils/text-match";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
@@ -652,6 +653,8 @@ export async function deleteMarket(db: Database, id: string, expectedRevision: n
     try {
         await safeBatch(db, [
             revisionGuard(db, id, expectedRevision),
+            // Its translations go with it, and search forgets their names.
+            ...removedNamesStatements(db, { marketId: id }),
             db.delete(markets).where(and(eq(markets.id, id), eq(markets.isBackup, false))),
         ] as never);
     } catch (error) {

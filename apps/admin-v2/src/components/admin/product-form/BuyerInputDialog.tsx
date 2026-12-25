@@ -165,6 +165,14 @@ export function BuyerInputDialog({ open, onOpenChange, initial, others, currency
                 {t(draft.type === "checkbox" ? "inputRequiredCheckbox" : "inputRequired")}
               </Label>
             </div>
+            {draft.type === "text" ? (
+              <div className="flex items-start gap-3">
+                <span className="flex h-lh items-center">
+                  <Checkbox id="buyer-input-digits" checked={draft.digits} onCheckedChange={(checked) => update({ digits: checked === true })} />
+                </span>
+                <Label htmlFor="buyer-input-digits">{t("inputDigits")}</Label>
+              </div>
+            ) : null}
             {text || draft.type === "checkbox" ? (
               <FieldRow>
                 {text ? (

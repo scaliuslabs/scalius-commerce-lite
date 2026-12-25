@@ -47,6 +47,7 @@ import { enhanceBillingAddress } from "../checkout/billing-address-rules";
 import { enhanceShippingMethods, fetchDeliveryRates } from "../checkout/shipping-methods";
 import {
   applyCheckoutDeliveryMode,
+  cashOnDeliveryDescription,
   checkoutTransferPath,
   readCheckoutDeliveryMode,
 } from "../checkout/delivery-mode";
@@ -94,6 +95,7 @@ import { formatCount } from "@/lib/store-time-zone";
 const realImports: Record<string, unknown> = {
   formatCount,
   onTextEdit,
+  cashOnDeliveryDescription,
   codPaymentStep,
   createSubmit,
   onHistoryRestore,
