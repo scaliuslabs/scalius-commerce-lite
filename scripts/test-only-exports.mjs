@@ -28,7 +28,7 @@ const KEPT = {
     "AGENT_PROMPT_MAX_BYTES", "DEFAULT_EMI_SETTINGS", "ORDER_LINE_MESSAGE_CIPHERTEXT_MAX", "PLATFORM_CONFIG_PUBLIC_PATH", "PLUGIN_BULK_ACTION_MAX_IDS",
     "PLUGIN_UPLOAD_LIFETIME_SECONDS", "PRODUCT_FEED_ROW_PREVIEW_MAX_OUTCOMES", "STALE_INCOMPLETE_ORDER_SWEEP_LIMIT", "THEME_DOCUMENT_MAX_BYTES",
     "applyInventoryForStatusChange", "attributeFacetValueKey", "buildCheckoutAttemptIdentity", "buildInventoryOperationRequestHash", "calculateTaxQuote",
-    "clearExpiredRows", "confirmSummary", "countOtpStoreChannelSend", "createPostgresDatabase", "createTursoDatabase", "deriveRuntimeSecretsFromEnv",
+    "confirmSummary", "countOtpStoreChannelSend", "createPostgresDatabase", "createTursoDatabase", "deriveRuntimeSecretsFromEnv",
     "emptyPluginGrantRequest", "exportAnalyticsReportCsv", "feedPositionFrom", "flushTrackingDeliveries", "foldInventoryLedgerV2", "getAllowedCountries",
     "getAvailableOrderStatusTransitions", "getObjectRecord", "getPageBySlug", "getPluginKv", "isPluginCronSchedule", "isWarrantyCode",
     "listApprovedEventPlugins", "listDuePluginEventDeliveries", "listDueWebhookDeliveries", "listOrderDisputes", "listOrderTimeline", "listPluginMigrations",
