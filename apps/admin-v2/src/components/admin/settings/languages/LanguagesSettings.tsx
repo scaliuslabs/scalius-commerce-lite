@@ -123,9 +123,9 @@ export function LanguagesSettings() {
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    {language.servedAt.length > 0 ? (
+                    {language.livePaths.length > 0 ? (
                       <span className="flex flex-wrap gap-1">
-                        {language.servedAt.map((presence) => (
+                        {language.livePaths.map((presence) => (
                           presence === ""
                             ? <span key="root" className="text-body">{t("rootAddress")}</span>
                             : <code key={presence}>/{presence}</code>

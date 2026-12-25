@@ -29,7 +29,7 @@ export interface StoreLanguage {
    * serves in every published language its own market has no other address for
    * (`languageSubfolderServedSql`).
    */
-  servedAt: string[];
+  livePaths: string[];
   /** How many resources have a translation in it (every market). */
   translatedResources: number;
 }
@@ -76,7 +76,7 @@ export async function listStoreLanguages(db: Database): Promise<StoreLanguage[]>
       published: Boolean(row.published),
       isDefault: row.locale === defaultLocale,
       presences,
-      servedAt: row.published ? [...new Set([...presences, ...subfolder])] : [],
+      livePaths: row.published ? [...new Set([...presences, ...subfolder])] : [],
       translatedResources: Number(countRows.find((count) => count.locale === row.locale)?.count ?? 0),
     };
   }).sort((left, right) => Number(right.isDefault) - Number(left.isDefault) || (left.locale < right.locale ? -1 : 1));

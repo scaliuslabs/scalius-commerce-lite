@@ -8335,7 +8335,7 @@ export type StoreLanguage = {
     /**
      * Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished.
      */
-    servedAt: Array<string>;
+    livePaths: Array<string>;
     /**
      * Resources with a translation in this language (any market).
      */
