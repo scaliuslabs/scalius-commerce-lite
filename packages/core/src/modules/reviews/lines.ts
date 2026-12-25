@@ -2,6 +2,7 @@
 // the account's "reviews to write" count and list, and the one line read the
 // submit path trusts. Each is bounded by an order (≤ 90 ids per statement) or
 // by the account-owner index on orders.
+import { buyerLineNames } from "../order-kernel";
 import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { chunkForD1, safeBatch, type Database } from "@scalius/database/client";
 import {
@@ -170,9 +171,9 @@ export async function listReviewableLines(db: Database, buyer: ReviewBuyer): Pro
       orderNumber: orders.orderNumber,
       orderItemId: orderItems.id,
       productId: orderItems.productId,
-      productName: sql<string>`coalesce(${orderItems.productName}, ${products.name}, '')`,
+      productName: sql<string>`coalesce(${buyerLineNames().productName}, ${products.name}, '')`,
       productSlug: products.slug,
-      variantLabel: orderItems.variantLabel,
+      variantLabel: buyerLineNames().variantLabel,
       imageObjectKey: sql<string | null>`CASE WHEN ${media.status} IN ('ready', 'trashed') THEN ${publishedMediaObjectKey()} END`,
       fulfilledAt: firstFulfilledAtSql(),
     })

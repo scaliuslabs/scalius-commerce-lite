@@ -3,10 +3,29 @@
 // one unit a step dearer); the buyer bought one item, so every buyer surface
 // (receipt, account order, order lookup, messages, invoices, courier items)
 // shows them as one row. Staff views and apps keep the real lines.
+//
+// So are its names: every buyer surface selects `buyerLineNames` (./buyer-text).
+import { sql } from "drizzle-orm";
 import { fromMinor } from "@scalius/shared/money";
 import { readOrderLineBundle, readOrderLineProperties, type OrderLineBundle } from "@scalius/shared/line-properties";
 import { buyerLineAddOns, type BuyerLineAddOn } from "@scalius/shared/add-on-folding";
 import { LINE_ADJUSTMENT_KEY } from "@scalius/shared/line-identity";
+
+/**
+ * An order line's names as its buyer read them, else the merchant's: what
+ * every surface the buyer sees selects, in place of `product_name` and
+ * `variant_label` (`alias`: the line's table in a subquery). `kitTitle` (null: the frozen one) names its kit's row
+ * (`foldBuyerOrderLines`).
+ */
+export function buyerLineNames(alias = "order_items") {
+  const column = (name: string) => sql.raw(`"${alias}"."${name}"`);
+  const text = column("buyer_text");
+  return {
+    productName: sql<string | null>`COALESCE(json_extract(${text}, '$.name'), ${column("product_name")})`,
+    variantLabel: sql<string | null>`CASE WHEN ${text} IS NULL THEN ${column("variant_label")} ELSE json_extract(${text}, '$.label') END`,
+    kitTitle: sql<string | null>`json_extract(${text}, '$.kit')`,
+  };
+}
 
 /** What the fold reads of an order line. */
 export interface BuyerFoldableLine {
@@ -16,6 +35,8 @@ export interface BuyerFoldableLine {
   /** The frozen `order_items.properties` JSON: its `_bundle` entry names the kit. */
   properties: string | null;
   unitPriceMinor: number;
+  /** The kit's title as the buyer read it (`buyerLineNames`); absent: the frozen one. */
+  kitTitle?: string | null;
 }
 
 /** The keys of `T` holding an amount or a count (`number` or `number | null`). */
@@ -99,14 +120,15 @@ export function foldBuyerOrderLines<
     const addOns = buyerLineAddOns(members.map((line, index) => ({
       entries: readOrderLineProperties(line.properties), quantity: line.quantity, bundle: bundles[index] ?? null,
     })), bundle);
+    const { kitTitle, ...shown } = first;
     const row: Record<string, unknown> = {
-      ...(first as object),
+      ...shown,
       properties: buyerRowEntries(anchor.properties),
       quantity,
       unitPriceMinor: rest.length === 0 ? first.unitPriceMinor : wholeUnit(unitsTotalMinor, quantity),
       unitsTotalMinor,
       lineIds: members.map((line) => line.id),
-      bundle,
+      bundle: bundle && kitTitle ? { ...bundle, title: kitTitle } : bundle,
       addOns,
     };
     if (rest.length > 0) {

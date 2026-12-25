@@ -1,6 +1,6 @@
 // Order lookup OTP, the guest receipt, and the account-owner receipt proof.
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
-import { buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, readCheckoutAttributeApps, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { orders, orderItems, media } from "@scalius/database/schema";
@@ -351,8 +351,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
         variantId: orderItems.variantId,
         properties: orderItems.properties,
         unitPriceMinor: orderItems.unitPriceMinor,
-        productName: orderItems.productName,
-        variantLabel: orderItems.variantLabel,
+        ...buyerLineNames(),
         quantity: orderItems.quantity,
         productImageObjectKey: publishedMediaObjectKey(),
         productImageStatus: media.status,
@@ -647,10 +646,9 @@ app.openapi(getOrderReceiptRoute, async (c) => {
         productId: orderItems.productId,
         variantId: orderItems.variantId,
         quantity: orderItems.quantity,
-        productName: orderItems.productName,
+        ...buyerLineNames(),
         productImageObjectKey: publishedMediaObjectKey(),
         productImageStatus: media.status,
-        variantLabel: orderItems.variantLabel,
         unitPriceMinor: orderItems.unitPriceMinor,
         lineSubtotalMinor: orderItems.lineSubtotalMinor,
         discountAmountMinor: orderItems.discountAmountMinor,

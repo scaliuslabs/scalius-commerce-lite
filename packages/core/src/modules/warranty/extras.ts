@@ -3,6 +3,7 @@
 // its tab count. Each read is bounded by one order (the order index) or by the
 // account-owner index on orders. The caller has already proven access.
 
+import { buyerLineNames } from "../order-kernel";
 import { chunkForD1, type Database } from "@scalius/database/client";
 import {
   media,
@@ -200,8 +201,7 @@ export async function listBuyerWarranties(
       ...warrantySelect,
       orderNumber: orders.orderNumber,
       productId: orderItems.productId,
-      productName: orderItems.productName,
-      variantLabel: orderItems.variantLabel,
+      ...buyerLineNames(),
       imageObjectKey: sql<string | null>`CASE WHEN ${media.status} IN ('ready', 'trashed') THEN ${publishedMediaObjectKey()} END`,
     })
     .from(orderItemWarranties)

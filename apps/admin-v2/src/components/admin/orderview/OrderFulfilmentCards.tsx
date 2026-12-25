@@ -205,6 +205,7 @@ function LineRow({ line, money, order, returned }: {
           {item.productName || t("items.unnamed")}
         </Link>
         {item.variantLabel ? <p className="text-muted-foreground">{item.variantLabel}</p> : null}
+        {item.buyerName ? <p className="text-muted-foreground">{t("items.buyerName", { name: item.buyerName })}</p> : null}
         <LineProperties item={item} money={money.major} />
         <p className="text-muted-foreground tabular-nums">
           {free ? <><s>{unit}</s> {money.minor(0)}</> : unit} × {formatNumber(quantity)}

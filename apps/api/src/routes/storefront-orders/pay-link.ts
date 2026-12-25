@@ -12,7 +12,7 @@ import { createRoute } from "../../openapi/route";
 import { eq } from "drizzle-orm";
 import { media, orderItems, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
-import { foldBuyerOrderLines, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
+import { buyerLineNames, foldBuyerOrderLines, returnedNotChargedMinorSql } from "@scalius/core/modules/order-kernel";
 import { isPayLinkToken, orderLineTypesSql, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
@@ -143,8 +143,7 @@ app.openapi(createRoute({
       variantId: orderItems.variantId,
       properties: orderItems.properties,
       unitPriceMinor: orderItems.unitPriceMinor,
-      productName: orderItems.productName,
-      variantLabel: orderItems.variantLabel,
+      ...buyerLineNames(),
       quantity: orderItems.quantity,
       imageKey: publishedMediaObjectKey(),
       imageStatus: media.status,

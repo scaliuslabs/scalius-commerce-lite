@@ -17,7 +17,7 @@ import {
 } from "@scalius/database/schema";
 import { ConflictError, ValidationError } from "@scalius/core/errors";
 import { listOrderRefundAttempts, summarizeActiveRefundOperation } from "../payments";
-import { noActiveRefundAttemptForOrderIdCondition } from "../order-kernel";
+import { buyerLineNames, noActiveRefundAttemptForOrderIdCondition } from "../order-kernel";
 import {
   cancellationUnavailableReason,
   CUSTOMER_REQUEST_ACTION_COPY,
@@ -113,8 +113,7 @@ export async function readReturnableOrderLines(db: Database, orderId: string): P
   return returnableOrderLines(await db
     .select({
       id: orderItems.id,
-      productName: orderItems.productName,
-      variantLabel: orderItems.variantLabel,
+      ...buyerLineNames(),
       fulfillmentType: orderItems.fulfillmentType,
       fulfilledQuantity: orderItems.fulfilledQuantity,
     })

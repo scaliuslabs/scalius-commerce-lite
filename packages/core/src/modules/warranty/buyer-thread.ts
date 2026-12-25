@@ -2,6 +2,7 @@
 // receipt (which has no inbox) and the account. Access derives from the
 // claim's order exactly like the thread's own access rule (404 otherwise).
 
+import { buyerLineNames } from "../order-kernel";
 import type { Database } from "@scalius/database/client";
 import { orderItems, orders, warrantyClaims } from "@scalius/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -42,8 +43,7 @@ export async function readBuyerClaimThread(
       resolution: warrantyClaims.resolution,
       createdAt: warrantyClaims.createdAt,
       closedAt: warrantyClaims.closedAt,
-      productName: orderItems.productName,
-      variantLabel: orderItems.variantLabel,
+      ...buyerLineNames(),
     })
     .from(warrantyClaims)
     .innerJoin(orders, and(eq(orders.id, warrantyClaims.orderId), isNull(orders.deletedAt)))
