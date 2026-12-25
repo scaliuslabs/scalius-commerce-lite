@@ -10,6 +10,7 @@ import { moneyMarkerOf } from "@scalius/shared/money-field";
 import { utf8ByteLength } from "../limits";
 import { isConfirmGated } from "./confirm";
 import { FULL_DESCRIBE_MAX_BYTES, describeOperation } from "./operations";
+import { isRecord } from "@scalius/shared/record";
 
 export type AgentDryRunSupport = "native" | `preview:${string}` | "none";
 export type AgentDescribeDetail = "compact" | "full" | "examples";
@@ -21,10 +22,6 @@ const MAX_FIELDS = 40;
 const MAX_ENUM_INLINE = 6;
 const EXAMPLE_MAX_BYTES = 1024;
 const FULL_EXAMPLE_MAX_BYTES = 2048;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 /**
  * A schema with its component reference resolved. `allOf` (a reference plus

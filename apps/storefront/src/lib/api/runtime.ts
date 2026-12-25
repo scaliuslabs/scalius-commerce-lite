@@ -37,7 +37,7 @@ import {
 import type { LayoutData } from "./storefront";
 import type { PendingReadBatch } from "./transport";
 import { currentPageDependencies, type PageDependencies } from "../page-dependencies";
-import { presenceOfRenderRequest } from "../market-presence";
+import { presenceOfRenderRequest } from "../render-presence";
 
 /** Bindings and secrets the middleware hands to the request runtime. */
 export interface RequestRuntimeEnv extends MasterSecretEnvironment {

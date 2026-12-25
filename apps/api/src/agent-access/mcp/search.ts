@@ -401,7 +401,7 @@ async function operationHits(
 }
 
 /** A hit that can answer a data question: a control to honour, or a read whose every step only reads. */
-export function answersQuestion(hit: SearchHit): boolean {
+export function answersQuestion(hit: ListedHit): boolean {
   if (hit.kind === "control") return true;
   const steps = hit.kind === "operation" ? [hit.id] : hit.operationIds ?? [];
   return steps.length > 0 && steps.every((operationId) => AGENT_OPERATIONS_BY_ID[operationId]?.risk === "read");

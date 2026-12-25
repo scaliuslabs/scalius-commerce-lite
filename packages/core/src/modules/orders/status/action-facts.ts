@@ -152,6 +152,8 @@ export function orderActionFactsSelection() {
         serviceLeft: units("service", "left").as("action_service_left"),
         shipSent: units("ship", "handedOver").as("action_ship_sent"),
         handedOver: units(null, "handedOver").as("action_handed_over"),
+        autoLines: sql<number>`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${OUTER}
+            AND ${orderItems.fulfillmentType} IN ('digital', 'gift_card'))`.mapWith(Number).as("action_auto_lines"),
         latestShipmentStatus: sql<string | null>`(SELECT ${deliveryShipments.status} FROM ${deliveryShipments}
             WHERE ${deliveryShipments.orderId} = ${OUTER} ORDER BY ${deliveryShipments.createdAt} DESC, ${deliveryShipments.id} DESC LIMIT 1)`.as("action_latest_shipment_status"),
         latestShipmentRawStatus: sql<string | null>`(SELECT ${deliveryShipments.rawStatus} FROM ${deliveryShipments}
@@ -203,6 +205,8 @@ export interface OrderActionFactsRow {
     serviceLeft: number;
     shipSent: number;
     handedOver: number;
+    /** Some line is sent once paid (a download, a gift card). */
+    autoLines: number;
     latestShipmentStatus: string | null;
     latestShipmentRawStatus: string | null;
     refundLocksOrder: number;
@@ -247,6 +251,7 @@ export function orderActionsFromFacts(facts: OrderActionFactsRow, nowSeconds = M
             { fulfillmentType: "ship", left: facts.shipLeft, handedOver: facts.shipSent },
             { fulfillmentType: "pickup", left: facts.pickupLeft, handedOver: 0 },
             { fulfillmentType: "service", left: facts.serviceLeft, handedOver: facts.handedOver - facts.shipSent },
+            ...(facts.autoLines ? [{ fulfillmentType: "digital", left: 0, handedOver: 0 }] : []),
         ]),
         latestShipment: latestShipment && { status: latestShipment.status },
         refundLocksOrder: Boolean(facts.refundLocksOrder),
