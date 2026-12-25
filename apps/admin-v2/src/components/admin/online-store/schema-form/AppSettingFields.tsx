@@ -24,7 +24,7 @@ import { NumberInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
 import { Textarea } from "~/components/ui/textarea";
-import { useServerFieldError } from "~/components/admin/shared/SaveBar";
+import { useFieldProblem } from "~/components/admin/shared/SaveBar";
 import { useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeEditorFull } from "~/i18n/theme-editor-panes";
@@ -346,7 +346,7 @@ function AppSettingInput({ id, field, value, error, media, onChange }: {
 }) {
   const t = useMessages(themeEditorFull);
   const store = useMessages(onlineStoreMessages);
-  const server = useServerFieldError(id);
+  const server = useFieldProblem(id);
   const shown = error ?? server.error;
   const set = (next: AppSettingValue | undefined) => {
     server.clear();

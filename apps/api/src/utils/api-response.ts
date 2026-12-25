@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { isDatabaseError } from "@scalius/database/errors";
-import { AppError, ServiceUnavailableError } from "./api-error";
+import { isDatabaseError, NUL_CHARACTER } from "@scalius/database/errors";
+import { AppError, ServiceUnavailableError, ValidationError } from "./api-error";
 import { logOpsEvent } from "./ops-log";
 
 /** Standard error response shape */
@@ -17,6 +17,7 @@ export interface ApiErrorResponse {
 type ErrorStatusCode = 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 428 | 429 | 500 | 503;
 
 const INTERNAL_ERROR_MESSAGE = "Internal Server Error";
+export const NUL_MESSAGE = "This text has a character that can't be saved (NUL). Remove it and send it again.";
 
 function safeUnexpectedErrorMetadata(err: unknown): {
   errorName: string;
@@ -78,6 +79,8 @@ export function errorResponseFromError(err: unknown): {
   // left nothing behind, so the caller may send it again (checkout is
   // idempotent by its request id).
   if (isDatabaseError(err, "write_conflict")) err = busy();
+  // A text no provider stores, from a form, an import or an app: the caller's to fix.
+  if (isDatabaseError(err, "check", [NUL_CHARACTER])) err = new ValidationError(NUL_MESSAGE);
   if (err instanceof AppError) {
     return {
       body: {
@@ -124,6 +127,7 @@ export function logApiError(
   request?: { method?: string; path?: string; requestId?: string; cfRay?: string },
 ): void {
   if (isDatabaseError(err, "write_conflict")) err = busy();
+  if (isDatabaseError(err, "check", [NUL_CHARACTER])) return;
   if (err instanceof AppError) {
     if (err.status < 500) return;
 

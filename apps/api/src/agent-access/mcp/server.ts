@@ -138,14 +138,15 @@ const stepReferenceSchema = z.object({
   $step: z.string().regex(AGENT_STEP_ID_PATTERN),
   pointer: z.string().regex(AGENT_STEP_POINTER_PATTERN).optional(),
 }).strict();
-const strictInputSchema = z.object({
+const inputShape = {
   path: z.record(z.string(), pathValueSchema)
     .refine((value) => Object.keys(value).length <= 50, "At most 50 path parameters are allowed").optional(),
   query: z.record(z.string(), queryValueSchema)
     .refine((value) => Object.keys(value).length <= 100, "At most 100 query parameters are allowed").optional(),
   body: z.unknown().optional(),
   idempotencyKey: z.string().min(8).max(200).optional(),
-}).strict();
+};
+const strictInputSchema = z.strictObject(inputShape);
 const strictStepInputSchema = z.object({
   path: z.record(z.string(), z.union([pathValueSchema, stepReferenceSchema]))
     .refine((value) => Object.keys(value).length <= 50, "At most 50 path parameters are allowed").optional(),
@@ -155,18 +156,43 @@ const strictStepInputSchema = z.object({
   idempotencyKey: z.union([z.string().min(8).max(200), stepReferenceSchema]).optional(),
 }).strict();
 
-/** Tool arguments are shape-checked here; `strictInputSchema` validates each input before dispatch. */
-const inputArgSchema = z.object({
-  path: z.record(z.string(), z.unknown()).optional(),
-  query: z.record(z.string(), z.unknown()).optional(),
-  body: z.unknown().optional(),
-  idempotencyKey: z.string().optional(),
-});
-const stepArgSchema = z.object({
-  id: z.string().max(64),
-  operationId: z.string().max(240),
-  input: inputArgSchema.optional(),
-});
+/**
+ * An object that refuses a key it does not take and says where the key
+ * belongs. A key dropped without a word is a change nobody meant: `dryRun`
+ * written inside `input` would run for real.
+ */
+function only<T extends z.ZodRawShape>(name: string, shape: T, place: (key: string) => string | null = () => null) {
+  return z.strictObject(shape, {
+    error: (issue) => issue.code !== "unrecognized_keys" ? undefined : (issue as unknown as { keys: string[] }).keys
+      .map((key) => `Nothing ran: ${name} does not take ${key}. ${place(key) ?? `It takes ${Object.keys(shape).join(", ")}.`}`).join(" "),
+  });
+}
+
+/**
+ * The arguments of scalius_read and scalius_write: one operation with its
+ * input, or steps, beside the tool's own. Shape-checked here;
+ * `strictInputSchema` validates each input before dispatch.
+ */
+function callArgs<T extends z.ZodRawShape>(own: T) {
+  const beside = (key: string) => key in own ? `${key} is an argument of the call: put it beside operationId or steps.` : null;
+  const input = only("input", {
+    path: z.record(z.string(), z.unknown()).optional(),
+    query: z.record(z.string(), z.unknown()).optional(),
+    body: z.unknown().optional(),
+    idempotencyKey: z.string().optional(),
+  }, (key) => beside(key) ?? "The operation's own fields go in input.path, input.query or input.body, as scalius_describe shows.");
+  const inside = (key: string) => key in inputShape ? `Put it inside input: {"input": {"${key}": ...}}.` : null;
+  return only("the call", {
+    operationId: z.string().max(240).optional(),
+    input: input.optional(),
+    steps: z.array(only("a step", {
+      id: z.string().max(64),
+      operationId: z.string().max(240),
+      input: input.optional(),
+    }, (key) => inside(key) ?? beside(key))).max(AGENT_MAX_BATCH_STEPS).optional(),
+    ...own,
+  }, inside);
+}
 
 /** One small output schema shared by every tool (2026-07-28 allows any JSON). */
 const toolOutputSchema = z.object({ ok: z.boolean() }).passthrough();
@@ -1058,20 +1084,14 @@ async function withInputContract<R>(deps: McpServerDependencies, result: R): Pro
 
 // ─── Tools ───────────────────────────────────────────────────────────────────
 
-const readArgsSchema = z.object({
-  operationId: z.string().max(240).optional(),
-  input: inputArgSchema.optional(),
-  steps: z.array(stepArgSchema).max(AGENT_MAX_BATCH_STEPS).optional(),
+const readArgsSchema = callArgs({
   select: z.array(z.string().max(200)).max(AGENT_MAX_SELECT_POINTERS).optional(),
   limit: z.number().int().min(1).max(250).optional(),
   cursor: z.string().max(2048).optional(),
   maxBytes: z.number().int().min(1024).max(AGENT_MAX_RESULT_BYTES).optional(),
   inline: z.boolean().optional(),
 });
-const writeArgsSchema = z.object({
-  operationId: z.string().max(240).optional(),
-  input: inputArgSchema.optional(),
-  steps: z.array(stepArgSchema).max(AGENT_MAX_BATCH_STEPS).optional(),
+const writeArgsSchema = callArgs({
   dryRun: z.boolean().optional(),
   requestApproval: z.boolean().optional(),
   approvalId: z.string().regex(APPROVAL_ID_PATTERN).optional(),
@@ -1391,7 +1411,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   const areas = areaNames(deps.surface);
   server.registerTool("scalius_search", {
     description: `Find how to do a goal. query: the goal in plain English (translate it first), answered with ranked workflows (a confident one inlines its plan) and operations this connection can run; confirm means the owner approves it. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
-    inputSchema: listed(z.object({
+    inputSchema: listed(only("scalius_search", {
       query: z.string().trim().min(1).max(500).optional(),
       area: z.string().trim().min(1).max(60).optional(),
       limit: z.number().int().min(1).max(10).optional(),
@@ -1404,15 +1424,15 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   }, async ({ query, area, limit }) => traceTool("scalius_search", { query: query ?? area, limit }, async () => {
     try {
       const principal = await requireToolPrincipal(deps);
-      if ((query === undefined) === (area === undefined)) {
-        throw new AgentDispatchError("invalid_input", "Send query (a goal in English) or area (one area's name), not both.", 400);
-      }
-      if (area !== undefined) {
+      if (query === undefined) {
+        if (area === undefined) throw new AgentDispatchError("invalid_input", "Send query (a goal in English) or area (one area's name).", 400);
         const listing = await listArea(area, deps.surface, principal);
         if (!listing) throw new AgentDispatchError("invalid_input", `No area is named ${area}. Areas: ${areas.join(", ")}.`, 400);
         return toolResult({ ok: true, ...listing });
       }
-      return toolResult({ ok: true, ...(await tracePhase("search.rank", () => searchCapabilities({ query: query!, limit, surface: deps.surface, principal }))) });
+      const found = await tracePhase("search.rank", () => searchCapabilities({ query, limit, surface: deps.surface, principal }));
+      // A guessed area could hide the right operation, so a query always searches them all, and the answer says so.
+      return toolResult({ ok: true, ...found, ...(area !== undefined ? { note: "Searched every area. To list one, send area without query." } : {}) });
     } catch (error) {
       return errorResult(error);
     }
@@ -1420,7 +1440,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   server.registerTool("scalius_describe", {
     description: "How to call up to 5 operations: purpose, inputs (! = required), write rules, one example input, response fields. detail full gives the exact schemas; a scalius://schemas/... id opens a shared one. A workflow id from scalius_search answers its steps and rules.",
-    inputSchema: listed(z.object({
+    inputSchema: listed(only("scalius_describe", {
       ids: z.array(z.string().max(240)).min(1).max(5),
       detail: z.enum(["compact", "full", "examples"]).optional(),
     }), {
@@ -1470,7 +1490,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   server.registerTool("scalius_answer", {
     description: "Answer a common store-data question in one bounded call. If unavailable, the top scalius_search hits come back instead.",
-    inputSchema: listed(z.object({ question: z.string().trim().min(1).max(4_000) }), {
+    inputSchema: listed(only("scalius_answer", { question: z.string().trim().min(1).max(4_000) }), {
       type: "object",
       required: ["question"],
       properties: { question: { type: "string" } },

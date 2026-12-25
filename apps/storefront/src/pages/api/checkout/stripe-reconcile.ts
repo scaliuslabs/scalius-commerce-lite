@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { shouldRejectCrossOriginCookieRequest } from "@scalius/shared/request-origin-guard";
 import { apiFetch } from "@/lib/api/transport";
-import { readOrderReceiptCookie } from "@/lib/order-receipt-cookie";
+import { readOrderPaymentProofs } from "@/lib/order-receipt-cookie";
 import { FORM_REQUEST_MAX_BYTES, payloadTooLargeResponse, readBoundedJson } from "@/lib/bounded-body";
 import { relayApiAnswer } from "@/lib/rate-limited";
 
@@ -34,7 +34,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!body.ok && body.reason === "too_large") return payloadTooLargeResponse();
   const payload = body.ok ? body.value : null;
   const orderId = readOrderId(payload);
-  const receiptToken = readOrderReceiptCookie(request.headers.get("cookie"), orderId);
+  const [receiptToken = ""] = readOrderPaymentProofs(request.headers.get("cookie"), orderId);
   if (!orderId || !receiptToken) {
     return json({ error: "Private receipt proof is missing for this order." }, 400);
   }

@@ -522,7 +522,7 @@ function ComboboxView({
           ) : options.length === 0 ? (
             <div className="px-3 py-5 text-center">
               <p className="text-body text-muted-foreground">{emptyMessage ?? t("empty")}</p>
-              {emptyAction && query.trim() ? (
+              {emptyAction ? (
                 <button
                   type="button"
                   onClick={() => {

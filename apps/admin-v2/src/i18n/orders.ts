@@ -46,6 +46,7 @@ export const orderMessages = defineMessages({
     "method.net_terms": "Invoice",
     "method.stripe": "Card (Stripe)",
     "method.gift_card": "Gift card",
+    "method.none": "Nothing to pay",
     // Paid as it was placed (marked paid, a point-of-sale sale): cash, a transfer or a card terminal.
     "method.manual": "Recorded payment",
     "request.cancel_pre_shipment": "Cancellation requested",
@@ -110,6 +111,7 @@ export const orderMessages = defineMessages({
     "method.net_terms": "ইনভয়েস",
     "method.stripe": "কার্ড (Stripe)",
     "method.gift_card": "গিফট কার্ড",
+    "method.none": "কিছু পরিশোধের নেই",
     "method.manual": "রেকর্ড করা পেমেন্ট",
     "request.cancel_pre_shipment": "বাতিলের অনুরোধ",
     "request.return": "ফেরতের অনুরোধ",
@@ -203,6 +205,7 @@ export const PAYMENT_METHOD_KEYS: Record<BuiltInOrderPaymentMethod, OrderMessage
   net_terms: "method.net_terms",
   manual: "method.manual",
   gift_card: "method.gift_card",
+  none: "method.none",
   stripe: "method.stripe",
 };
 /** "Delivery", "Pickup", or "No delivery" (nothing physical: a service). */

@@ -1,15 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CUSTOMER_TAG_MAX_LENGTH, CUSTOMER_TAGS_PER_CUSTOMER_MAX } from "@scalius/shared/customer-marketing";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
-import { useSaveBar } from "~/components/admin/shared/SaveBar";
+import { useSaveBar, SaveNeedsFixes } from "~/components/admin/shared/SaveBar";
 import { saveCustomerTags } from "~/lib/api-mutations/customers";
 import type { CustomerDto } from "~/lib/api-query-options/customers";
 import { queryKeys } from "~/lib/query-keys";
 import { useMessages } from "~/i18n";
 import { customersMessages } from "~/i18n/customers";
-import { TagInput } from "./TagInput";
+import { TagInput, type TagInputHandle } from "./TagInput";
 import { sameTags } from "./tag-input";
 import { Field } from "~/components/ui/field";
 
@@ -22,8 +22,7 @@ export function CustomerTagsCard({ customerId, tags: loaded, canEdit }: { custom
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState<string[]>(() => [...loaded]);
   const [tags, setTags] = useState<string[]>(() => [...loaded]);
-  /** Text left in the field: one too long to be a tag stays there, so Save waits for it. */
-  const [pendingText, setPendingText] = useState(false);
+  const input = useRef<TagInputHandle>(null);
   const dirty = canEdit && !sameTags(tags, saved);
 
   // A fresh read replaces the tags only while there are no edits.
@@ -38,11 +37,14 @@ export function CustomerTagsCard({ customerId, tags: loaded, canEdit }: { custom
   useSaveBar({
     label: t("tags"),
     dirty,
-    invalid: !canEdit || pendingText,
+    locked: !canEdit,
     save: async () => {
-      const result = await saveCustomerTags(customerId, tags);
+      // Text still in the field is a tag too; one too long to be a tag stays there, and says so.
+      const { tags: sent, rejected } = input.current?.flush() ?? { tags, rejected: false };
+      if (rejected) throw new SaveNeedsFixes();
+      const result = await saveCustomerTags(customerId, sent);
       setSaved(result.tags);
-      setTags((current) => (sameTags(current, tags) ? result.tags : current));
+      setTags((current) => (sameTags(current, sent) ? result.tags : current));
       queryClient.setQueryData<CustomerDto>(queryKeys.customers.detail(customerId), (customer) =>
         customer ? { ...customer, tags: result.tags } : customer);
       void queryClient.invalidateQueries({ queryKey: queryKeys.customers.list() });
@@ -64,7 +66,7 @@ export function CustomerTagsCard({ customerId, tags: loaded, canEdit }: { custom
               id="customer-tags"
               value={tags}
               onChange={setTags}
-              onPendingTextChange={setPendingText}
+              handle={input}
               max={CUSTOMER_TAGS_PER_CUSTOMER_MAX}
               aria-describedby="customer-tags-help"
             />

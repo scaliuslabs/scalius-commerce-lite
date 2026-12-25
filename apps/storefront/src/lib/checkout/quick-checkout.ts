@@ -311,12 +311,6 @@ export function quickCheckoutQuoteInput(
 ): Record<string, unknown> | null {
   if (mode !== "none" && !rateId) return null;
   if (mode === "delivery" && !hasQuickCheckoutDestination(form)) return null;
-  let customerPhone: string | undefined;
-  try {
-    customerPhone = validateAndFormatPhone(form.customerPhone, undefined, { defaultCountry: quickCheckoutPhoneCountry(form, mode) });
-  } catch {
-    customerPhone = undefined;
-  }
   return {
     cartItems: form.cartItems,
     ...(form.attributes ? { attributes: form.attributes } : {}),
@@ -335,13 +329,12 @@ export function quickCheckoutQuoteInput(
     // Nothing physical: taxed at the billing country, region and postal code.
     ...billingQuoteFields(mode, form.billing),
     discountCodes: form.discountCode ? JSON.stringify([form.discountCode]) : "[]",
-    ...(customerPhone ? { customerPhone } : {}),
   };
 }
 
 /**
  * A short key of the buyer's choices a quote prices (lines, address, delivery
- * option, discount code, phone): the page keeps the key of the total it
+ * option, discount code): the page keeps the key of the total it
  * shows. A different total for the same key means the store changed it; a
  * different key means the buyer did (another delivery option), which is not
  * an error: the page shows the new total to confirm.
@@ -382,12 +375,13 @@ export function quickCheckoutOrderForm(
   form: QuickCheckoutForm,
   mode: QuickCheckoutMode,
   rateId: string,
-  quote: Pick<CheckoutTaxQuote, "discounts" | "items" | "shippingRateToken">,
+  quote: Pick<CheckoutTaxQuote, "discounts" | "items" | "shippingRateToken"> & Partial<Pick<CheckoutTaxQuote, "allowedPaymentMethods">>,
 ): FormData {
   const data = new FormData();
   const codes = quote.discounts.flatMap(({ code }) => (code ? [code] : []));
   const values: Record<string, string> = {
     formIntent: "checkout",
+    ...(quote.allowedPaymentMethods?.[0] === "none" ? { nothingToPay: "1" } : {}),
     cartItems: repriceQuickCheckoutLines(form.cartItems, quote),
     checkoutId: form.checkoutId,
     expectedQuoteFingerprint: form.expectedQuoteFingerprint,

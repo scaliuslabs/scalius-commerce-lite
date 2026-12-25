@@ -102,7 +102,6 @@ export interface StorefrontCheckoutPricingInput {
    * its session): its order pays no tax. Ignored without that account.
    */
   taxExemption?: TaxExemption | null;
-  customerPhone?: string | null;
   /**
    * The buyer's contact as the order keeps it, for cart.validate's
    * `contact` (each app sees only the fields its scopes reveal). Absent on
@@ -288,7 +287,6 @@ export async function quotePlatformDiscount(
     codes: readonly string[];
     customerId?: string | null;
     segmentCustomerId?: string | null;
-    customerPhone?: string | null;
     shippingMinor: number;
     shippingShares?: Array<{ profileId: string; amountMinor: number }>;
     shippingKnown?: boolean;
@@ -299,7 +297,6 @@ export async function quotePlatformDiscount(
     codes: [...input.codes],
     customerId: input.customerId,
     segmentCustomerId: input.segmentCustomerId ?? null,
-    customerPhone: input.customerPhone,
     ...(input.shippingKnown === undefined ? {} : { shippingKnown: input.shippingKnown }),
     cart: {
       currencyCode: input.currency.code,
@@ -344,7 +341,6 @@ export async function priceStorefrontCheckout(
     codes: input.discountCodes,
     customerId: input.customerId,
     segmentCustomerId: input.segmentCustomerId ?? null,
-    customerPhone: input.customerPhone,
     shippingMinor,
     shippingShares,
   });

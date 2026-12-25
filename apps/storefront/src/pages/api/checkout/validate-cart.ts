@@ -105,12 +105,11 @@ function normalizeOptions(payload: unknown): CartValidationOptions {
  * answers the cart's discounts; absent, none is asked for. The API checks the
  * codes exactly (how many, how long); this only keeps the shape.
  */
-function discountOptions(payload: unknown): Pick<CartValidationOptions, "discountCodes" | "customerPhone"> | null {
+function discountOptions(payload: unknown): Pick<CartValidationOptions, "discountCodes"> | null {
   if (!isRecord(payload) || payload.discountCodes === undefined) return {};
   const codes = payload.discountCodes;
   if (!Array.isArray(codes) || codes.length > 10 || codes.some((code) => typeof code !== "string" || code.length > 64)) return null;
-  const phone = optionalString(payload, "customerPhone");
-  return { discountCodes: codes as string[], ...(phone && phone.length <= 32 ? { customerPhone: phone } : {}) };
+  return { discountCodes: codes as string[] };
 }
 
 /** Whether the cart's buyer answers pass what the API takes together (`CART_LINE_INPUT_LIMITS`). */

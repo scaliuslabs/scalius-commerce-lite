@@ -1250,6 +1250,35 @@ export class DvcHarness {
     }
   }
 
+  /**
+   * Changes every column of every table the cached parts read, and adds and
+   * removes a row of each, in random order. With one part a change costs one
+   * check instead of the whole catalogue's, so many of these find what the one
+   * pass of `sweep` meets by luck: a row that decides an answer only together
+   * with others.
+   */
+  async sweepReads(rng: Rng): Promise<void> {
+    const read = new Set([...this.partCache.values()].flatMap((entry) => [...entry.tables]));
+    const tables = [...this.model.values()].filter((table) => read.has(table.name) && !TRIGGER_OWNED_TABLES.has(table.name));
+    const plan = tables.flatMap((table) => [
+      ...table.columns.filter((column) => !(column.pk > 0 && table.pkColumns.length === 1)).map((column) => () => this.mutator.update(table.name, column.name)),
+      () => this.mutator.insert(table.name),
+      () => this.mutator.delete(table.name),
+    ]);
+    for (const apply of rng.sample(plan, plan.length)) {
+      this.step += 1;
+      this.stats.steps += 1;
+      this.config.setSystemTime(this.now);
+      const mutation = apply();
+      if (!mutation) continue;
+      this.stats.mutations += 1;
+      this.stats.writes += 1;
+      this.remember(`sweep ${mutation.description}`);
+      this.now += 250;
+      await this.verifyParts(false);
+    }
+  }
+
   /** The promotion boundaries of the seed, for the scheduled-time scenario. */
   static promotionBoundariesMs(): number[] {
     return DVC_IDS.promotionBoundaries.map((seconds) => seconds * 1000);

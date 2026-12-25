@@ -6,7 +6,7 @@ import { safeBatch, type Database } from "@scalius/database/client";
 import { inventoryLevels, inventoryLocations, orderItems, orders } from "@scalius/database/schema";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { ConflictError, NotFoundError } from "@scalius/core/errors";
+import { ConflictError, NotFoundError, OrderRevisionConflictError } from "@scalius/core/errors";
 import {
   getDefaultInventoryLocation,
   type InventoryLocationRef,
@@ -112,7 +112,7 @@ export async function setOrderFulfillmentLocation(
     }).from(orders).where(and(eq(orders.id, orderId), isNull(orders.deletedAt))).get();
     if (!order) throw new NotFoundError("Order not found");
     if (order.version !== data.expectedVersion) {
-        throw new ConflictError("This order changed. Reload to see the latest.");
+        throw new OrderRevisionConflictError();
     }
     if (order.fulfillmentLocationId === data.locationId) {
         return {
@@ -176,7 +176,7 @@ export async function setOrderFulfillmentLocation(
     )`);
     const [updated] = await safeBatch(db, [update, event] as const);
     const row = updated[0];
-    if (!row) throw new ConflictError("This order changed. Reload to see the latest.");
+    if (!row) throw new OrderRevisionConflictError();
     return {
         id: orderId,
         version: row.version,

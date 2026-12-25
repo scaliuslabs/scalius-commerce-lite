@@ -27,8 +27,7 @@ import { giftCardCheckoutCopy } from "./checkout/gift-cards";
 
 
 /** `orders.payment_method` of an order its gift cards paid in full (Wave B §4.3). */
-export const GIFT_CARD_PAYMENT_METHOD = "gift_card";
-export { RECORDED_PAYMENT_METHOD };
+const GIFT_CARD_PAYMENT_METHOD = "gift_card";
 
 /** One gift card that paid part of the order, as the receipt shows it (never a code). */
 export interface ReceiptGiftCardTender {
@@ -78,7 +77,7 @@ export function formatOrderSuccessPaymentMethod(
 const FAILED_PAYMENT_RESULTS = new Set(["failed", "cancelled"]);
 
 /** The return says the payment failed or was cancelled. */
-export function isFailedPaymentResult(result: string | null | undefined): boolean {
+function isFailedPaymentResult(result: string | null | undefined): boolean {
   return FAILED_PAYMENT_RESULTS.has(normalize(result));
 }
 export type OrderSuccessStateKind = BuyerOrderKind;
@@ -125,7 +124,7 @@ function isOnlineMethod(paymentMethod: string | null | undefined): boolean {
 function isPrepaidPaymentMethod(paymentMethod: string | null | undefined): boolean {
   const method = normalize(paymentMethod);
   const kind = orderPaymentKind(method);
-  return isOnlineMethod(method) || kind === "gift_card" || kind === "paid_to_store";
+  return isOnlineMethod(method) || kind === "gift_card" || kind === "none" || kind === "paid_to_store";
 }
 
 type OrderDeliveryFacts = Partial<Pick<OrderFulfilmentView, "requiresShipping" | "shippingMethodKind">>;

@@ -3,7 +3,7 @@ import { safeBatch, type Database } from "@scalius/database/client";
 import { orders } from "@scalius/database/schema";
 import { sql, eq, inArray, isNotNull, isNull, and } from "drizzle-orm";
 import type { ArchiveOrdersInput } from "../validation";
-import { NotFoundError, ValidationError, ConflictError } from "@scalius/core/errors";
+import { NotFoundError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import {
   assertNoActivePaymentSessionAttemptsForOrders,
   assertNoRefundLocksOrders,
@@ -33,7 +33,7 @@ export async function restoreOrder(db: Database, id: string, expectedVersion: nu
     if (order.deletedAt) throw new ValidationError("This legacy-deleted order cannot be restored from the archive.");
     if (!order.archivedAt) throw new ValidationError("Order is not archived");
     if (order.version !== expectedVersion) {
-        throw new ConflictError("Order was modified by another request. Reload and try again.");
+        throw new OrderRevisionConflictError();
     }
 
     const restored = await db
@@ -52,7 +52,7 @@ export async function restoreOrder(db: Database, id: string, expectedVersion: nu
         .returning({ id: orders.id });
 
     if (restored.length === 0) {
-        throw new ConflictError("Order was modified by another request. Reload and try again.");
+        throw new OrderRevisionConflictError();
     }
 }
 
@@ -105,7 +105,7 @@ export async function archiveOrders(
             throw new ValidationError("One or more orders are already archived. Reload and try again.");
         }
         if (order.version !== requestById.get(order.id)) {
-            throw new ConflictError("One or more orders changed. Reload and review them before archiving.");
+            throw new OrderRevisionConflictError("One or more orders changed. Reload and review them before archiving.");
         }
         const statusReason = getOrderArchiveStatusBlockedReason(order.status);
         if (statusReason) throw new ValidationError(statusReason, { orderId: order.id });
@@ -138,6 +138,6 @@ export async function archiveOrders(
     );
     const results = await safeBatch(db, statements as SQLiteBatchItem[]) as { id: string }[][];
     if (results.some((result) => !result || result.length === 0)) {
-        throw new ConflictError("One or more orders changed. Reload and try again.");
+        throw new OrderRevisionConflictError("One or more orders changed. Reload and try again.");
     }
 }

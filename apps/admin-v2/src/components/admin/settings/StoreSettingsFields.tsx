@@ -62,6 +62,7 @@ import {
   type UrlKey,
 } from "./store-settings-shared";
 import { LazyPart } from "~/components/admin/states/loading-sign";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 const ImageField = lazy(() => import("../online-store/ImageField").then((module) => ({ default: module.ImageField })));
 
@@ -119,6 +120,8 @@ function contactProblem(key: keyof Business, value: string, policy?: PhoneCountr
 }
 
 function useBusinessForm() {
+  const t = useMessages(storeSettingsMessages);
+  const fieldErrors = useMessages(fieldErrorMessages);
   const common = useMessages(settingsMessages);
   const policy = useQuery(countriesQuery).data;
   return useSettingsForm<Business>({
@@ -130,12 +133,21 @@ function useBusinessForm() {
     toDraft: (values) => ({ ...values, phone: normalizeBdLandline(values.phone) ?? normalizeAdminPhone(values.phone) }),
     errorMessage: common("saveFailed"),
     canEdit: useCanEditStore(),
-    isValid: (values) =>
-      isValidLogo(values.invoiceLogoUrl) &&
-      values.socialLinks.every((link) => isSafeSocialDestination(link.url)) &&
-      isValidInvoicePrefix(values.invoicePrefix) &&
-      !contactProblem("email", values.email) &&
-      !contactProblem("phone", values.phone, policy),
+    // One document, edited in three dialogs: a problem in another one is named by its field.
+    problems: (values) => {
+      const email = contactProblem("email", values.email);
+      const phone = contactProblem("phone", values.phone, policy);
+      const at = (field: string, where: string, message: string | false | null) =>
+        message ? [{ target: `business-${field}`, where, message }] : [];
+      return [
+        ...at("email", t("email"), email && t(email)),
+        ...at("phone", t("phone"), phone && t(phone)),
+        ...at("invoicePrefix", t("invoicePrefix"), !isValidInvoicePrefix(values.invoicePrefix) && fieldErrors("maxLength", { count: INVOICE_PREFIX_MAX })),
+        ...at("invoiceLogoUrl", t("invoiceLogo"), !isValidLogo(values.invoiceLogoUrl) && t("logoUrlInvalid")),
+        ...values.socialLinks.flatMap((link, index) =>
+          at(`socialLinks.${index}.url`, link.label.trim() || t("socialProfile", { number: index + 1 }), !isSafeSocialDestination(link.url) && t("socialUrlInvalid"))),
+      ];
+    },
     // `socialLinks.2.url` marks that profile's field (ids follow the list order).
     fields: (path) => `business-${path}`,
     // The store's name in the top bar and settings list comes with the storefront URL.
@@ -146,15 +158,12 @@ function useBusinessForm() {
 export type BusinessKey = Exclude<keyof Business, "invoiceLogoUrl" | "invoiceFooterText" | "socialLinks">;
 
 export function BusinessFields({ fields }: { fields: Array<{ key: BusinessKey; label: string; help?: string; type?: string }> }) {
-  const t = useMessages(storeSettingsMessages);
   const { values, setValue } = useBusinessForm();
-  const policy = useQuery(countriesQuery).data;
   return fields.map(({ key, label, help, type }) => {
     const id = `business-${key}`;
-    const problem = contactProblem(key, values[key], policy);
     const describedBy = help ? `${id}-note` : undefined;
     return (
-      <SettingsField key={key} id={id} label={label} help={help} error={problem ? t(problem) : null}>
+      <SettingsField key={key} id={id} label={label} help={help}>
         {key === "phone" ? (
           <AdminPhoneInput
             id={id}
@@ -184,7 +193,6 @@ export function BusinessFields({ fields }: { fields: Array<{ key: BusinessKey; l
 export function InvoiceFields() {
   const t = useMessages(storeSettingsMessages);
   const common = useMessages(settingsMessages);
-  const fieldErrors = useMessages(fieldErrorMessages);
   const { values, setValue } = useBusinessForm();
   const logoUrl = values.invoiceLogoUrl.trim() ? normalizePublicMediaUrl(values.invoiceLogoUrl) : null;
   const prefix = values.invoicePrefix.trim() || "INV";
@@ -194,7 +202,6 @@ export function InvoiceFields() {
         id="business-invoicePrefix"
         label={t("invoicePrefix")}
         help={t("invoicePreview", { example: `${prefix}-00001` })}
-        error={isValidInvoicePrefix(values.invoicePrefix) ? null : fieldErrors("maxLength", { count: INVOICE_PREFIX_MAX })}
       >
         <Input
           id="business-invoicePrefix"
@@ -217,7 +224,7 @@ export function InvoiceFields() {
             capability="image"
             onSelect={(file) => setValue("invoiceLogoUrl", file.url)}
             trigger={
-              <Button type="button" variant="outline">
+              <Button id="business-invoiceLogoUrl" type="button" variant="outline">
                 {logoUrl ? t("changeLogo") : t("chooseLogo")}
               </Button>
             }
@@ -294,7 +301,6 @@ export function SocialProfileFields() {
                   <SettingsField
                     id={urlId}
                     label={t("socialUrl")}
-                    error={isSafeSocialDestination(link.url) ? null : t("socialUrlInvalid")}
                   >
                     <Input
                       id={urlId}
@@ -404,15 +410,17 @@ export function WebAddressFields() {
     defaultValues: {} as Platform,
     errorMessage: common("saveFailed"),
     canEdit: useCanEditStore(),
-    isValid: (draft) => editable.every((key) => !urlError(key, draft[key] ?? "")),
+    problems: (draft) => problemsAt(draft.storefrontUrl === undefined ? {} : Object.fromEntries(editable.map((key) => {
+      const error = urlError(key, draft[key] ?? "");
+      return [`platform-${key}`, error && t(error)];
+    }))),
     fields: (path) => `platform-${path}`,
   });
   const field = (key: UrlKey) => {
     const [label, help] = URL_LABELS[key];
     if (!editable.includes(key)) return <ReadOnlyValue key={key} label={t(label)} value={values[key] || t("notSet")} help={common("ownerOnly")} />;
-    const error = urlError(key, values[key] ?? "");
     return (
-      <SettingsField key={key} id={`platform-${key}`} label={t(label)} help={t(help)} error={error ? t(error) : null}>
+      <SettingsField key={key} id={`platform-${key}`} label={t(label)} help={t(help)}>
         <Input
           id={`platform-${key}`}
           type="url"
@@ -422,7 +430,6 @@ export function WebAddressFields() {
           spellCheck={false}
           placeholder="https://"
           value={values[key] ?? ""}
-          aria-invalid={Boolean(error)}
           aria-describedby={`platform-${key}-note`}
           onChange={(event) => setValue(key, event.target.value)}
         />

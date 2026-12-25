@@ -25,7 +25,10 @@ import {
 import { buildOtpDelivery, type OtpDelivery } from "./otp-transport";
 import { createAuthOtpDeliveryKey } from "./otp-delivery-receipts";
 import {
-    claimCustomerAuthOtpChallenge,
+    CHECKED_CODE_GONE,
+    checkCustomerAuthOtpCode,
+    codeRefused,
+    spendCheckedOtpCode,
     persistCustomerAuthOtpChallenge,
     cleanupExpiredCustomerAuthOtpChallenges,
     buildCustomerAuthOtpStorageKey,
@@ -51,6 +54,7 @@ import {
 import { parseContactPhone, validateAndFormatPhone, type PhoneCountryPolicy } from "@scalius/shared/customer-utils";
 import { isQualifiedProviderId, type IdentityExchangeOutput } from "@scalius/shared/plugins/providers";
 import {
+    CODE_MAX_ATTEMPTS,
     newAccountPhoneNeed,
     phoneOrNull,
     resolveSignInChannel,
@@ -73,7 +77,6 @@ import { otpHmacSha256Hex } from "../../utils/credential-encryption";
 export const COOKIE_NAME = "cs_tok";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days
 export const OTP_TTL_SECONDS = 60 * 5; // 5 minutes
-const OTP_MAX_ATTEMPTS = 5;
 
 export {
     cleanupExpiredCustomerAuthOtpChallenges,
@@ -466,11 +469,22 @@ async function recoveryOwner(db: Database, rows: RecoveryRows): Promise<ProofOwn
 
 /**
  * Whether a contact belongs to an account that already proved it (a verified
- * email or phone): the store's code ceiling never holds back its codes.
+ * email or phone, or the contact of a standing sign-in reset): the store's
+ * code ceiling never holds back its codes. Asked before any code is entered,
+ * so it is the same two index searches in one round trip for every contact.
  */
 export async function isProvenAccountContact(db: Database, method: "email" | "phone", identifier: string): Promise<boolean> {
     const normalized = method === "email" ? identifier.trim().toLowerCase() : identifier.trim();
-    return (await resolveProofOwner(db, method, normalized)).kind === "account";
+    const [proven, recovered] = await db.batch([
+        db.select({ id: customers.id }).from(customers).where(and(
+            method === "email" ? sql`lower(${customers.email}) = ${normalized}` : eq(customers.phone, normalized),
+            isNotNull(method === "email" ? customers.emailVerifiedAt : customers.phoneVerifiedAt),
+            isNull(customers.deletedAt),
+            isNotNull(customers.accountClaimedAt),
+        )).limit(1),
+        recoveryOwnerQuery(db, method, normalized),
+    ] as unknown as Parameters<Database["batch"]>[0]) as unknown as [Array<{ id: string }>, RecoveryRows];
+    return proven.length > 0 || recovered.length === 1;
 }
 
 // ─────────────────────────────────────────
@@ -558,7 +572,7 @@ export async function sendOtp(
             contactEncryptionKey: input.credentialEncryptionKey,
             ttlSeconds: OTP_TTL_SECONDS,
             resendCooldownSeconds: allowance.resendCooldownSeconds,
-            maxAttempts: OTP_MAX_ATTEMPTS,
+            maxAttempts: CODE_MAX_ATTEMPTS,
             holdBack: heldBack,
         }),
     }));
@@ -581,13 +595,17 @@ export async function sendOtp(
 }
 
 /**
- * Checks a one-time code and signs the buyer in. One flow for everyone:
+ * Checks a one-time code and signs the buyer in. The code is checked before
+ * anything about the contact is read, so whoever does not hold it gets one
+ * answer from the same statements for every contact (`codeRefused`). Then one
+ * flow for everyone:
  * - the proven identifier already has an account → signed in;
  * - a proven phone matches an unclaimed CRM profile → that profile becomes
  *   the buyer's account;
- * - otherwise the code is kept (not used up) and the buyer is asked for their
- *   name (and phone, for email sign-ups); the second call with `account`
- *   creates the account.
+ * - otherwise the buyer is asked for their name (and phone, for email
+ *   sign-ups); the second call with `account` creates the account.
+ * The code is used up with the sign-in's own writes, so it signs in once and
+ * a sign-in that could not be written leaves it usable.
  * On every sign-in, guest orders whose contact matches an identifier the
  * account has VERIFIED are added to its order history.
  */
@@ -601,33 +619,26 @@ export async function verifyOtp(
     const { identity, phoneCountryPolicy } = await readSignInPolicy(db);
     const identifier = normalizeIdentifier(input.method, input.identifier, phoneCountryPolicy);
     const channel = resolveSignInChannel(identity.channels, input.method, input.channel);
-    if (!channel) throw new ValidationError("There's no active code. Send a new code.");
-    const otpKey = await buildCustomerAuthOtpStorageKey(channel, identifier, input.encryptionKey);
-    const challengeInput = {
-        otpKey,
+    if (!channel) throw codeRefused();
+    const checked = await checkCustomerAuthOtpCode(db, {
+        otpKey: await buildCustomerAuthOtpStorageKey(channel, identifier, input.encryptionKey),
         method: input.method,
         channel,
         identifier,
         code: input.code,
         encryptionKey: input.encryptionKey,
-    };
+    });
     const owner = await resolveProofOwner(db, input.method, identifier);
+    if (owner.kind === "deleted") throw new ValidationError("This account was closed. Contact the store to restore it.");
     let newAccount: Awaited<ReturnType<typeof prepareNewAccount>> = null;
-    if (owner.kind === "none" || owner.kind === "deleted") {
-        // Prove the code first (wrong codes still count), so nothing about
-        // accounts is revealed to someone who doesn't hold it.
-        await claimCustomerAuthOtpChallenge(db, { ...challengeInput, consume: false });
-        if (owner.kind === "deleted") {
-            throw new ValidationError("This account was closed. Contact the store to restore it.");
-        }
+    if (owner.kind === "none") {
         const latestOrder = await latestOrderForProvenContact(db, input.method, identifier);
         newAccount = await prepareNewAccount(db, input, identifier, identity, phoneCountryPolicy, latestOrder);
         if (!newAccount) return { status: "needs_account_details", suggestion: suggestNewAccount(latestOrder) };
     }
-    await claimCustomerAuthOtpChallenge(db, challengeInput);
 
     const authenticatedAt = new Date();
-    const statements: SQLiteBatchItem[] = [];
+    const statements: SQLiteBatchItem[] = [spendCheckedOtpCode(db, checked)];
     let row: CustomerRow;
     let address: CustomerAddressRowValue | null;
     let isNewUser = false;
@@ -966,10 +977,10 @@ export async function verifyAccountPhoneCode(
         });
     }
     const channel = resolveSignInChannel(identity.channels, "phone");
-    if (!channel) throw new ValidationError("There's no active code. Send a new code.");
+    if (!channel) throw codeRefused();
     const bind = phoneChangeBinding(account.id, phone);
     const currentChannel = current.method === "email" ? "email" as const : channel;
-    const claims: Array<Parameters<typeof claimCustomerAuthOtpChallenge>[1]> = [
+    const codes: Array<Parameters<typeof checkCustomerAuthOtpCode>[1]> = [
         {
             otpKey: await buildCustomerAuthOtpStorageKey(channel, boundIdentifier(phone, bind), input.encryptionKey),
             method: "phone", channel, identifier: phone, code: input.code, encryptionKey: input.encryptionKey,
@@ -980,10 +991,10 @@ export async function verifyAccountPhoneCode(
         },
     ];
     // Both codes are checked before either is used up (a check never extends a code's life).
-    for (const claim of claims) await claimCustomerAuthOtpChallenge(db, { ...claim, consume: false, extend: false });
+    const checked: SQLiteBatchItem[] = [];
+    for (const code of codes) checked.push(spendCheckedOtpCode(db, await checkCustomerAuthOtpCode(db, { ...code, extend: false })));
     // Only a buyer holding both codes learns whether the number is proven on another account; neither code is used up then.
     await assertPhoneFree(db, account.id, phone);
-    for (const claim of claims) await claimCustomerAuthOtpChallenge(db, claim);
 
     const joining = await db.select({ count: sql<number>`count(*)` }).from(orders).where(and(
         eq(orders.customerPhone, phone),
@@ -996,6 +1007,7 @@ export async function verifyAccountPhoneCode(
     let session: CustomerSession;
     try {
         session = await createSessionForCustomer(db, proven, loaded!.address, input.sessionHashKey, [
+            ...checked,
             // Two finishes of one change race: only the one whose session is still live writes.
             ...(input.callerSessionTokenHash ? [buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${customerSessions}
                 WHERE ${customerSessions.tokenHash} = ${input.callerSessionTokenHash} AND ${customerSessions.revokedAt} IS NULL)`, CALLER_SESSION_ENDED) as SQLiteBatchItem] : []),
@@ -1014,7 +1026,7 @@ export async function verifyAccountPhoneCode(
             phoneChangedHistory(db, { accountId: account.id }) as SQLiteBatchItem,
         ]);
     } catch (error) {
-        if (error instanceof ValidationError) {
+        if (error instanceof ContactJustProvenError) {
             throw new ConflictError("This phone number is verified on another account. Sign in with it instead.", { field: "phone", reason: "phone_on_another_account" });
         }
         throw error;
@@ -1038,6 +1050,9 @@ export async function verifyAccountPhoneCode(
 }
 
 const CALLER_SESSION_ENDED = "CALLER_SESSION_ENDED";
+
+/** Another account proved the contact between this one's check and its write. */
+class ContactJustProvenError extends ValidationError {}
 
 type NoticeTarget = { method: "email" | "phone"; channel: "email" | "sms"; identifier: string };
 
@@ -1313,10 +1328,11 @@ async function createSessionForCustomer(
         joins = probe !== null && (results.at(-1) as unknown[]).length > 0;
     } catch (error: unknown) {
         if (isBatchGuardError(error, CALLER_SESSION_ENDED)) throw new UnauthorizedError("Your session ended. Sign in again.");
+        if (isBatchGuardError(error, CHECKED_CODE_GONE)) throw codeRefused();
         if (isSignInChangedError(error)) throw signInChangedConflict();
         // Only a proven identifier is unique: a concurrent sign-up proved it first.
         if (isDatabaseError(error, "unique", ["customers_verified_phone_unique", "customers_verified_email_unique", "customers.phone"])) {
-            throw new ValidationError("This contact was just used to create an account. Sign in instead.");
+            throw new ContactJustProvenError("This contact was just used to create an account. Sign in instead.");
         }
         console.warn("[CustomerAuth] Account/session persistence failed:", error instanceof Error ? error.name : typeof error);
         throw new ServiceUnavailableError("We couldn't sign you in. Please try again.");

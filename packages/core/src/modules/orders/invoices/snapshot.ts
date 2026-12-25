@@ -202,6 +202,10 @@ export interface InvoiceDocument {
    * invoice itself never changes; this is printed under it as a credit.
    */
   refundedSinceIssue?: number;
+  /** The order was cancelled or came back (live state, never frozen): the document says so, and that nothing is due. */
+  orderClosedAs?: "cancelled" | "returned";
+  /** The buyer's note on the order, for the packing slip (live; an invoice does not print it). */
+  deliveryNote?: string;
 }
 
 export function formatInvoiceNumber(prefix: string, number: number): string {

@@ -30,6 +30,7 @@ import {
   SaveScope,
   useSaveBar,
   type SaveScopeState,
+  problemsAt,
 } from "~/components/admin/shared/SaveBar";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
@@ -183,7 +184,7 @@ function CustomFieldsEditor({ ownerType, ownerId, canEdit }: EditorProps) {
   const inScope = useSaveBar({
     label: t("cardTitle"),
     dirty,
-    invalid: Object.keys(problems).length > 0,
+    problems: problemsAt(Object.fromEntries(Object.entries(problems).map(([id, message]) => [`custom-field-${id}`, message]))),
     save,
     discard,
     reload: async () => {
