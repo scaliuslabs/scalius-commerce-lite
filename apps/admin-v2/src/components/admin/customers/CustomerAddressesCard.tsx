@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { formatPhone } from "~/lib/phone-display";
-import { adminPhoneError, toE164Phone } from "~/lib/admin-phone-schema";
+import { adminPhoneError, toE164Phone } from "~/lib/admin-phone";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";

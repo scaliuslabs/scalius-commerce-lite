@@ -1,5 +1,5 @@
 import { lazy, useEffect, useState, type ReactNode } from "react";
-import { scriptNeedsConsentType } from "@scalius/shared/tracking-consent";
+import { scriptNeedsConsentType } from "@scalius/shared/script-consent-type";
 import { providerLabel } from "~/i18n/provider-copy";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";

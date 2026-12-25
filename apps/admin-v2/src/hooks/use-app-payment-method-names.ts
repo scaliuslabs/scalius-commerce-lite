@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { appPortQuery } from "~/lib/api-query-options/app-providers";
 import { appPaymentMethodNames, appPaymentProvidersQuery } from "~/lib/api-query-options/payment-providers";

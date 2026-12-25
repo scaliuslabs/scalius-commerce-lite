@@ -2,7 +2,7 @@
 import { nameSchema } from "@scalius/shared/name";
 import { z } from "zod";
 import { readQuotedHtmlAttribute } from "@scalius/shared/html-attributes";
-import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/tracking-consent";
+import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/script-consent-type";
 
 export const analyticsScriptTypes = [
     "google_analytics",

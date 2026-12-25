@@ -7,7 +7,7 @@ import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Skeleton } from "~/components/ui/skeleton";
 import { ORDER_STATUSES } from "@scalius/shared/order-state";
-import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { useAppPaymentMethodNames } from "~/hooks/use-app-payment-method-names";
 import { SearchableSelect, type SearchableSelectOption } from "~/components/ui/searchable-select";
 import { formatDateOnly, parseDateOnly } from "~/lib/date-only";

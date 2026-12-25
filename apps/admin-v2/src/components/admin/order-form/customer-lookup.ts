@@ -5,7 +5,7 @@ import {
   type DeliveryHierarchyField,
 } from "@scalius/shared/place-fields";
 import { getStoreRegion } from "~/lib/store-time-zone";
-import { toE164Phone } from "~/lib/admin-phone-schema";
+import { toE164Phone } from "~/lib/admin-phone";
 
 /** A place as the delivery-locations API returns it (the canonical `level`, not a type name). */
 export interface PlaceRecord {

@@ -26,13 +26,15 @@ import { getServerFnError } from "~/lib/api-helpers";
 import type { GiftCardDetail } from "~/lib/api-query-options/gift-cards";
 import { GiftCardCustomerPicker } from "./GiftCardCustomerPicker";
 import { Field, FieldRow } from "~/components/ui/field";
-import { adjustmentFor, type AdjustDirection, type AdjustErrors } from "./gift-card-drafts";
 import {
+  adjustmentFor,
   formatGiftCardMoney,
   giftCardExpiresAtFromDay,
   giftCardLastDay,
   isValidExpiryDay,
   todayStoreDay,
+  type AdjustDirection,
+  type AdjustErrors,
 } from "./gift-card-format";
 import { useAdjustGiftCard, useUpdateGiftCard } from "./use-gift-card-mutations";
 import { DateInput } from "~/components/ui/date-input";

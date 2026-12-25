@@ -14,16 +14,17 @@ export const HOT_ROUTES = [
 /**
  * Libraries that load on demand, never as part of a route's first render
  * (module path patterns). `allow`: routes (a list or a pattern) whose own job needs it first
- * (the scanner's QR engine). `only`: forbidden on these routes alone (phone
- * metadata belongs to phone forms; drag and drop to reordering screens). The
- * plan never packs them with other code, so a screen loads one only by asking.
+ * (the scanner's QR engine). `only`: forbidden on these routes alone (drag and
+ * drop belongs to reordering screens). The plan never packs them with other code, so a screen loads one only by asking.
  */
 export const LAZY_ONLY_MODULES = [
   { name: "Tiptap / ProseMirror", pattern: /node_modules\/(?:@tiptap|prosemirror-)/ },
   { name: "html5-qrcode", pattern: /node_modules\/html5-qrcode\//, allow: ["scanner.tsx"] },
   { name: "html2pdf", pattern: /node_modules\/html2pdf/ },
   { name: "@dnd-kit", pattern: /node_modules\/@dnd-kit\//, only: HOT_ROUTES },
-  { name: "libphonenumber-js metadata", pattern: /node_modules\/libphonenumber-js\/.*metadata/, only: [...HOT_ROUTES, "admin/settings/store.tsx"] },
+  // The phone rules (~/lib/admin-phone). Only screens that open on a phone field or on every country's name check a number
+  // at once; one that shows or dials a stored number does not, and a dialog brings them when it opens.
+  { name: "libphonenumber-js metadata", pattern: /node_modules\/libphonenumber-js\/.*metadata/, allow: /^admin\/(?:customers|orders)\/(?:new|\$\w+\/edit)\.tsx$|^admin\/settings\/markets(?:_\.\$marketId)?\.tsx$|^admin\/welcome\.tsx$/ },
   { name: "store settings editing copy", pattern: /\/i18n\/settings-store-fields\.ts$/, only: ["admin/settings/store.tsx"] },
   { name: "invoice printing copy", pattern: /\/i18n\/order-invoice\.ts$/, only: HOT_ROUTES },
   { name: "order address editing copy", pattern: /\/i18n\/order-address-edit\.ts$/, only: ["admin/orders/$orderId/index.tsx"] },

@@ -14,7 +14,7 @@ import { createSelectColumn } from "~/components/admin/data-table/columns/column
 import { localeWidth } from "~/components/admin/data-table/column-layout";
 import { DataTableRowActions } from "~/components/admin/data-table/DataTableRowActions";
 import { fulfilmentBadge, paymentBadgeBesideStatus, type OrderBadge } from "~/components/admin/orderview/status-badges";
-import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { useAppPaymentMethodNames } from "~/hooks/use-app-payment-method-names";
 import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { useMessages } from "~/i18n";

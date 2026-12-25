@@ -24,6 +24,11 @@ export function compactPhone(raw: string): string {
   return toLatinDigits(raw).replace(/[\s().-]/g, "");
 }
 
+/** Whether a typed number names its own country (`+44 …`), so no country is needed to read it. */
+export function phoneNamesItsCountry(input: string): boolean {
+  return compactPhone(input).startsWith("+");
+}
+
 /** `+8801XXXXXXXXX` for a valid Bangladesh mobile number, else null. */
 export function normalizeBdMobile(raw: string): string | null {
   const match = BD_MOBILE.exec(compactPhone(raw));
