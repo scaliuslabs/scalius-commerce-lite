@@ -266,6 +266,7 @@ app.openapi(createCustomerRoute, async (c) => {
 const bulkDeleteRoute = createRoute({
     operationId: "dashboard.customers.bulk_delete",
     permission: PERMISSIONS.CUSTOMERS_DELETE,
+    optionPermissions: { permanent: PERMISSIONS.CUSTOMERS_DELETE },
     agent: { risk: "destructive", batch: "forbidden" },
     when: "Use when moving several customers to trash at once.",
     method: "post",
