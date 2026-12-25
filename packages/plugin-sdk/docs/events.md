@@ -2,7 +2,7 @@
 
 # Event reference
 
-Every topic an app may subscribe to (`events` in the manifest), 44 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
+Every topic an app may subscribe to (`events` in the manifest), 43 in all. A handler gets `{ id, topic, apiVersion, occurredAt, resource: { type, id }, facts }`. Facts are ids, states and quantities, never contact data or money: read the resource with `ctx.api` for the rest. Delivery is at least once, so key your work by `event.id`. A fact a later release adds is additive: never refuse an event for a key you do not know.
 
 An event is written in the same transaction as the change, and only while an app or a webhook subscribes to its topic. One change may send several topics: a cancelled order sends `order.updated` and `order.cancelled`. While a checkout waits for its online payment (`status: "incomplete"`), its order sends no `order.created`, `order.updated`, `order.paid` or `order.cancelled`; `payment.updated` and `discount.redeemed` may already name it.
 
@@ -13,7 +13,6 @@ An event is written in the same transaction as the change, and only while an app
 | [`order.paid`](#order-paid) | `order` | `orders.get` |
 | [`order.cancelled`](#order-cancelled) | `order` | `orders.get` |
 | [`order.expired`](#order-expired) | `order` | `orders.get` |
-| [`order.fulfilled`](#order-fulfilled) | `order` | `orders.get` |
 | [`order.refunded`](#order-refunded) | `order` | `orders.get` |
 | [`return.updated`](#return-updated) | `return` | `returns.get` |
 | [`product.created`](#product-created) | `product` | `products.get` |
@@ -68,7 +67,7 @@ Resource: `order`.
 
 ## order.updated
 
-Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. It can also follow `order.expired`, for an order you never heard of: that checkout goes to the bin, or its money comes late.
+Sent when something you can see on a placed order changes: a status, an amount, the payment method, the contact, an address, the delivery method, the note, the invoice number, archiving; also when a line is exchanged at the same total. Sent beside `order.paid` and `order.cancelled`. Tags, holds and custom fields send nothing. An order that ended unpaid can still send it when money comes late.
 
 Resource: `order`.
 
@@ -115,23 +114,9 @@ Resource: `order`.
 | --- | --- | --- | --- |
 | `orderId` | string | yes | 1 to 128 characters |
 
-## order.fulfilled
-
-Sent at every hand-over, a part of the order included; `lines` says which units. The same moment and lines as `fulfillment.created`. It does not mean that the whole order is sent: read `fulfillmentStatus`.
-
-Resource: `order`.
-
-| Field | Type | Required | Notes |
-| --- | --- | --- | --- |
-| `orderId` | string | yes | 1 to 128 characters |
-| `fulfillmentId` | string | yes | 1 to 128 characters |
-| `kind` | string | yes | 1 to 64 characters |
-| `locationId` | string \| null | yes |  |
-| `lines` | { orderItemId: string, variantId: string \| null, quantity: integer }[] | yes | at most 500 items |
-
 ## order.refunded
 
-Sent for each payment whose money went back, so a refund over two payments sends two. Also for refunds made at the provider, outside the store.
+Sent for each payment whose money went back, so a refund over two payments sends two. Also for refunds made at the provider, outside the store, and for late money of an order that ended unpaid.
 
 Resource: `order`.
 
@@ -274,7 +259,7 @@ Resource: `customer`.
 
 ## fulfillment.created
 
-Sent at every hand-over: a parcel sent, a pickup collected, a service done, a counter sale. `lines` are its units.
+Sent at every hand-over, a part of an order included: a parcel sent, a pickup collected, a service done, a counter sale. `lines` are its units. Whether the whole order is sent says its `fulfillmentStatus`.
 
 Resource: `fulfillment`.
 
@@ -608,3 +593,13 @@ Resource: `warranty`.
 | `orderItemId` | string | yes | 1 to 128 characters |
 | `appId` | string \| null | yes |  |
 | `quantity` | integer | yes | more than 0 to 9007199254740991 |
+
+## Gone
+
+Events that left. An app built while one existed still installs and runs, and never hears it; `defineManifest`, `validate` and `pack` refuse it in a new build.
+
+| Topic | Listen to |
+| --- | --- |
+| `order.fulfilled` | `fulfillment.created` |
+| `customer.redact_requested` | `customer.erased` |
+| `customer.data_requested` | nothing takes its place |

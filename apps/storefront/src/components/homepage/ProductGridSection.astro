@@ -10,15 +10,14 @@ import ProductCard from "@/components/cards/ProductCard.astro";
 import ProductGrid from "@/components/cards/ProductGrid.astro";
 import Container from "@/components/ui/Container.astro";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
 
 interface Props {
   title: string;
   products: Product[];
   href: string | null;
   hrefLabel?: string;
-  currencySymbol?: string;
-  currencyCode?: string;
+  currencySymbol: string;
+  currencyCode: string;
   aboveFold?: boolean;
   headingId?: string;
   /** A homepage grid collection. */
@@ -32,8 +31,8 @@ const {
   products,
   href,
   hrefLabel,
-  currencySymbol = DEFAULT_CURRENCY.symbol,
-  currencyCode = DEFAULT_CURRENCY.code,
+  currencySymbol,
+  currencyCode,
   aboveFold = false,
   headingId,
   collection,

@@ -11,16 +11,14 @@ import { isReady } from "@scalius/shared/readiness";
 import { and, eq, sql } from "drizzle-orm";
 import { inJsonArray } from "../../utils/in-json-array";
 import { getEmailRuntimeSettings, sendEmail } from "../../integrations/email";
-import type { EmailRuntimeContext, EmailRuntimeSettings, SendEmailResult } from "../../integrations/email";
-import { SAVED_KEY_UNREADABLE, type AppProviders } from "../../integrations/provider-port";
+import type { EmailRuntimeContext, EmailRuntimeSettings } from "../../integrations/email";
+import { ProviderError, type MessageSent } from "@scalius/shared/plugins/providers";
+import { SAVED_KEY_UNREADABLE, SENDER_NOT_SET_UP, sendFailureOf, type AppProviders } from "../../integrations/provider-port";
 import type { SmsProviderReadiness } from "../../integrations/sms";
-import { getFirebaseAdminMessaging } from "../../integrations/firebase/admin";
+import { FCM_DEVICE_GONE, getFirebaseAdminMessaging, type FcmAnswer } from "../../integrations/firebase/admin";
 import { pushCollapseKey } from "../../integrations/push-collapse-key";
 import { readFirebaseSettings } from "../../integrations/firebase/settings";
-import {
-    normalizeWhatsAppRecipient,
-    type SendWhatsAppTemplateMessageResult,
-} from "../../integrations/whatsapp";
+import { normalizeWhatsAppRecipient } from "../../integrations/whatsapp";
 import { resolveWhatsAppSender, type WhatsAppSender } from "../../integrations/whatsapp-sender";
 import {
     claimOrderNotificationDeliveryReceipt,
@@ -37,7 +35,6 @@ import {
     type OrderNotificationDeliveryTarget,
 } from "./order-notification-delivery-receipts";
 import {
-    isNotificationProviderBreakerFailure,
     markNotificationProviderBlocked,
     notificationProviderPause,
     resumeNotificationProvider,
@@ -118,12 +115,6 @@ interface AdminPushOptions {
     outboxId?: string;
 }
 
-interface FcmSendError {
-    code?: string;
-    message?: string;
-    status?: string;
-}
-
 export interface OrderNotificationChannelOutcome {
     channel: OrderNotificationDeliveryChannel;
     provider: string;
@@ -141,15 +132,9 @@ export interface OrderNotificationDispatchResult {
     hasRetryableFailure: boolean;
 }
 
-export interface DeliverySendResult {
-    success: boolean;
-    provider: string;
-    providerMessageId?: string | null;
-    providerStatus?: string | null;
-    rawResponse?: string | null;
-    retryable?: boolean;
-    /** No provider was asked: the store has none that can send here. */
-    notSetUp?: boolean;
+/** What a send answers: the message was taken (by `provider`, when the channel has several). Not taken, it throws. */
+export interface DeliverySent extends MessageSent {
+    provider?: string;
 }
 
 const EMPTY_DISPATCH_RESULT: OrderNotificationDispatchResult = {
@@ -164,31 +149,6 @@ const CUSTOMER_CHANNELS = new Set(["email", "sms", "whatsapp", "push"]);
 /** The skipped-receipt reason when every customer channel is off for the event. */
 export const NOTIFICATION_TURNED_OFF = "notification_turned_off";
 
-const NON_RETRYABLE_DISPATCH_ERROR_PATTERNS = [
-    /no configured .*provider/i,
-    /no active .*provider/i,
-    /provider .*not ready/i,
-    /could not be decrypted/i,
-    /credential/i,
-    /auth(?:orization|entication)?\s+(?:required|failed|error)/i,
-    /unauthori[sz]ed/i,
-    /forbidden/i,
-    /invalid\s+(?:api\s*)?(?:key|token|credential)/i,
-    /api\s*(?:key|token)\s+(?:invalid|expired|missing|not configured)/i,
-    /\b(?:http|status|code|error)?\s*(?:400|401|402|403|404|405|422)\b/i,
-    /not configured/i,
-    /permission/i,
-    /sender/i,
-    /sender id mismatch/i,
-    /mismatched credential/i,
-    /invalid[_\s-]?grant/i,
-    /private key/i,
-    /service account/i,
-    /insufficient\s+(?:balance|credit)/i,
-    /\bbalance\b/i,
-    /account\s+(?:expired|suspended|inactive|disabled)/i,
-];
-
 /** The dashboard order page (BETTER_AUTH_URL is the dashboard origin from Platform settings). */
 export function resolveDashboardOrderLink(env: object | undefined, orderId: string): string | null {
     return resolveDashboardLink(env, `/admin/orders/${encodeURIComponent(orderId)}`);
@@ -197,80 +157,6 @@ export function resolveDashboardOrderLink(env: object | undefined, orderId: stri
 function credentialEncryptionKeyFromEnv(env: Env): string | undefined {
     const source = env as unknown as Record<string, unknown>;
     return source.CREDENTIAL_ENCRYPTION_KEY as string | undefined;
-}
-
-function normalizeFcmErrorPart(value: unknown): string {
-    if (value === undefined || value === null) return "";
-    return String(value)
-        .toLowerCase()
-        .replace(/[_/-]+/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-}
-
-function getPermanentInvalidFcmTokenReason(error: FcmSendError | undefined): string | undefined {
-    if (!error) return undefined;
-
-    const code = normalizeFcmErrorPart(error.code);
-    const status = normalizeFcmErrorPart(error.status);
-    const message = normalizeFcmErrorPart(error.message);
-    const combined = [code, status, message].filter(Boolean).join(" ");
-    const compact = combined.replace(/[^a-z0-9]+/g, "");
-
-    if (code === "messaging invalid registration token") {
-        return "messaging/invalid-registration-token";
-    }
-
-    if (code === "messaging invalid argument" && !combined.includes("registration token")) {
-        return undefined;
-    }
-
-    if (
-        code === "messaging registration token not registered" ||
-        code === "messaging unregistered" ||
-        status === "unregistered" ||
-        compact.includes("notregistered") ||
-        combined.includes("device unregistered") ||
-        combined.includes("requested entity was not found") ||
-        combined.includes("token not registered") ||
-        (combined.includes("registration token") && combined.includes("not registered"))
-    ) {
-        return "messaging/registration-token-not-registered";
-    }
-
-    if (combined.includes("registration token") && combined.includes("invalid")) {
-        return "messaging/invalid-registration-token";
-    }
-
-    return undefined;
-}
-
-function isPermanentInvalidFcmTokenError(error: FcmSendError | undefined): boolean {
-    return getPermanentInvalidFcmTokenReason(error) !== undefined;
-}
-
-function getFcmProviderSetupFailureReason(error: FcmSendError | undefined): string | undefined {
-    if (!error) return undefined;
-
-    const normalized = [error.code, error.status, error.message]
-        .map(normalizeFcmErrorPart)
-        .filter(Boolean)
-        .join(" ");
-    if (!normalized || !isNotificationProviderBreakerFailure(normalized)) return undefined;
-
-    const code = String(error.code ?? error.status ?? "fcm_provider_setup_failure").trim();
-    const message = String(error.message ?? "").replace(/\s+/g, " ").trim();
-    return message ? `${code}: ${message}` : code;
-}
-
-/**
- * FCM takes no idempotency key, so only its quota rejection and its 503
- * ("not processed") prove nothing was sent. Any other server error or a lost
- * answer may follow a delivered push: it is recorded as skipped and never sent
- * again.
- */
-function fcmFailureIsRepeatable(error: FcmSendError | undefined): boolean {
-    return error?.code === "messaging/message-rate-exceeded" || error?.code === "messaging/server-unavailable";
 }
 
 /**
@@ -403,26 +289,19 @@ async function sendAdminFcmNotice(
                 notice.userId ? eq(adminFcmTokens.userId, notice.userId) : undefined)))
             .map((row) => row.token);
         if (tokens.length === 0) return 0;
-        const response = await messaging.sendEachForMulticast({
+        const answers = await messaging.sendEachForMulticast({
             notification: { title: notice.title, body: notice.body },
             ...(notice.link ? { webpush: { fcmOptions: { link: notice.link } } } : {}),
             data: { ...notice.data, ...(notice.link ? { link: notice.link } : {}) },
             ...(notice.tag ? { collapseKey: notice.tag } : {}),
             tokens,
         });
-        const setupFailure = response.responses
-            .map((answer) => answer.success ? undefined : getFcmProviderSetupFailureReason(answer.error))
-            .find((reason) => reason !== undefined);
-        if (setupFailure) {
-            await blockProviderForMerchantActionableFailure(db, { channel: "push", provider: "fcm", reason: setupFailure });
-        }
-        await deactivateInvalidFcmTokens(db, tokens, response.responses);
-        return response.responses.filter((answer) => answer.success).length;
+        await afterFcmAnswers(db, tokens, answers);
+        return answers.filter((answer) => !answer.error).length;
     } catch (error: unknown) {
-        if (isNonRetryableDispatchError(error)) {
-            await blockProviderForMerchantActionableFailure(db, { channel: "push", provider: "fcm", reason: normalizeError(error) });
-        }
-        console.warn("[Notifications] Admin push notice was not sent:", error instanceof Error ? error.message : error);
+        const failure = sendFailureOf(error);
+        if (failure.category === "misconfigured") await blockChannel(db, { channel: "push", provider: "fcm", reason: failure.message });
+        console.warn("[Notifications] Admin push notice was not sent:", failure.message);
         return 0;
     }
 }
@@ -494,12 +373,12 @@ async function sendStaffWebPush(db: Database, env: Env, spec: AdminPushSpec, per
                 continue;
             }
             const outcome = await deliverWebPush(db, sender, subscription, payload, { staffRequirement: permission, topic: pushCollapseKey(spec.outboxId) });
-            const result = { provider: "webpush", providerStatus: outcome, rawResponse: outcome };
+            const result = { provider: "webpush", rawStatus: outcome };
             outcomes.push(outcome === "sent"
-                ? await markAcceptedOutcome(db, target, claim.receipt, { success: true, ...result })
+                ? await markAcceptedOutcome(db, target, claim.receipt, result)
                 : outcome === "retry"
-                    ? await markFailedOutcome(db, target, claim.receipt, new Error("web_push_retry"), result)
-                    : await markSkippedOutcome(db, target, claim.receipt, `web_push_${outcome}`, result));
+                    ? await markFailedOutcome(db, target, claim.receipt, new ProviderError("retryable", "web_push_retry"))
+                    : await markSkippedOutcome(db, target, claim.receipt, `web_push_${outcome}`, outcome));
         }
         return outcomes;
     } catch (error: unknown) {
@@ -577,8 +456,7 @@ async function sendAdminFcmPush(
         };
 
         if (!options.outboxId) {
-            const response = await messaging.sendEachForMulticast(messagePayload);
-            await deactivateInvalidFcmTokens(db, tokens, response.responses);
+            await afterFcmAnswers(db, tokens, await messaging.sendEachForMulticast(messagePayload));
             return buildDispatchResult(outcomes);
         }
 
@@ -607,182 +485,46 @@ async function sendAdminFcmPush(
             return buildDispatchResult(outcomes);
         }
 
-        let response: Awaited<ReturnType<typeof messaging.sendEachForMulticast>>;
+        let answers: FcmAnswer[];
         try {
-            response = await messaging.sendEachForMulticast({
+            answers = await messaging.sendEachForMulticast({
                 ...messagePayload,
                 tokens: claimedTargets.map((entry) => entry.token),
             });
-        } catch (sendError: unknown) {
-            const nonRetryable = isNonRetryableDispatchError(sendError);
-            if (nonRetryable) {
-                await blockProviderForMerchantActionableFailure(db, {
-                    channel: "push",
-                    provider: "fcm",
-                    reason: normalizeError(sendError),
-                });
-            }
-            for (const entry of claimedTargets) {
-                outcomes.push(
-                    nonRetryable
-                        ? await markSkippedOutcome(
-                            db,
-                            entry.target,
-                            entry.receipt,
-                            normalizeError(sendError),
-                            {
-                                provider: "fcm",
-                                providerStatus: normalizeError(sendError),
-                                rawResponse: normalizeError(sendError),
-                            },
-                        )
-                        : await markFailedOutcome(
-                            db,
-                            entry.target,
-                            entry.receipt,
-                            sendError,
-                            {
-                                provider: "fcm",
-                                providerStatus: "messaging/unknown-error",
-                                rawResponse: normalizeError(sendError),
-                            },
-                        ),
-                );
-            }
-            return buildDispatchResult(outcomes);
+        } catch (error: unknown) {
+            // The account's sign-in failed, so no device was sent anything.
+            const failure = sendFailureOf(error);
+            answers = claimedTargets.map(() => ({ error: failure }));
         }
-        const invalidTokens: string[] = [];
-        let fcmProviderSetupFailureBlocked = false;
-
-        for (let index = 0; index < claimedTargets.length; index += 1) {
-            const entry = claimedTargets[index];
-            const resp = response.responses[index];
-            if (!entry || !resp) continue;
-
-            if (resp.success) {
-                outcomes.push(await markAcceptedOutcome(db, entry.target, entry.receipt, {
-                    success: true,
-                    provider: "fcm",
-                    providerMessageId: resp.messageId,
-                    providerStatus: "accepted",
-                }));
+        for (const [index, { target, receipt }] of claimedTargets.entries()) {
+            const { error, messageId } = { messageId: undefined, ...answers[index]! };
+            if (!error) {
+                outcomes.push(await markAcceptedOutcome(db, target, receipt, { providerRef: messageId, rawStatus: "accepted" }));
                 continue;
             }
-
-            const errorCode = resp.error?.code ?? "messaging/unknown-error";
-            const errorMessage = resp.error?.message ?? "Unknown FCM error";
-
-            const invalidTokenReason = getPermanentInvalidFcmTokenReason(resp.error);
-            if (invalidTokenReason) {
-                console.warn(`[Notifications] FCM token #${index} expired/invalid (${errorCode}) - will deactivate`);
-                const outcome = await markSkippedOutcome(
-                    db,
-                    entry.target,
-                    entry.receipt,
-                    invalidTokenReason,
-                    {
-                        provider: "fcm",
-                        providerStatus: errorCode,
-                        rawResponse: errorMessage,
-                    },
-                );
-                outcomes.push(outcome);
-                if (!outcome.retryable) {
-                    invalidTokens.push(entry.token);
-                }
-            } else {
-                const providerSetupFailureReason = getFcmProviderSetupFailureReason(resp.error);
-                if (providerSetupFailureReason) {
-                    if (!fcmProviderSetupFailureBlocked) {
-                        fcmProviderSetupFailureBlocked = true;
-                        await blockProviderForMerchantActionableFailure(db, {
-                            channel: "push",
-                            provider: "fcm",
-                            reason: providerSetupFailureReason,
-                        });
-                        console.warn(
-                            `[Notifications] FCM provider setup failure for ${claimedTargets.length} admin push receipt(s); ` +
-                                `skipping until Firebase settings are saved: ${compactProviderLogDetail(providerSetupFailureReason)}`,
-                        );
-                    }
-                    outcomes.push(await markSkippedOutcome(
-                        db,
-                        entry.target,
-                        entry.receipt,
-                        providerSetupFailureReason,
-                        {
-                            provider: "fcm",
-                            providerStatus: errorCode,
-                            rawResponse: errorMessage,
-                        },
-                    ));
-                    continue;
-                }
-
-                console.error(`[Notifications] FCM send failed for token #${index}:`, errorCode, errorMessage);
-                if (!fcmFailureIsRepeatable(resp.error)) {
-                    outcomes.push(await markSkippedOutcome(
-                        db,
-                        entry.target,
-                        entry.receipt,
-                        "fcm_delivery_unconfirmed",
-                        {
-                            provider: "fcm",
-                            providerStatus: errorCode,
-                            rawResponse: errorMessage,
-                        },
-                    ));
-                    continue;
-                }
-                outcomes.push(await markFailedOutcome(
-                    db,
-                    entry.target,
-                    entry.receipt,
-                    new Error(`${errorCode}: ${errorMessage}`),
-                    {
-                        provider: "fcm",
-                        providerStatus: errorCode,
-                        rawResponse: errorMessage,
-                    },
-                ));
-            }
+            const goesAgain = error.category === "retryable" && !error.uncertain;
+            outcomes.push(goesAgain
+                ? await markFailedOutcome(db, target, receipt, error)
+                : await markSkippedOutcome(db, target, receipt, error));
         }
-
-        if (invalidTokens.length > 0) {
-            await deactivateFcmTokens(db, invalidTokens);
-        }
+        await afterFcmAnswers(db, claimedTargets.map((entry) => entry.token), answers);
 
         return buildDispatchResult(outcomes);
     } catch (error: unknown) {
-        console.error(
-            `[Notifications] Push notification failed for ${spec.logLabel}:`,
-            error instanceof Error ? error.message : error,
-        );
-        const nonRetryable = isNonRetryableDispatchError(error);
-        if (nonRetryable) {
-            await blockProviderForMerchantActionableFailure(db, {
-                channel: "push",
-                provider: "fcm",
-                reason: normalizeError(error),
-            });
-        }
-        if (options.outboxId && nonRetryable) {
-            try {
-                outcomes.push(await recordSkippedDelivery({
-                    db,
-                    outboxId: options.outboxId,
-                    ...receiptFields,
-                    recipient: spec.setupRecipient,
-                    recipientMasked: "admin-fcm",
-                    reason: normalizeError(error),
-                }));
-                return buildDispatchResult(outcomes);
-            } catch (receiptError: unknown) {
-                console.error(
-                    `[Notifications] Failed to record push setup receipt for ${spec.logLabel}:`,
-                    receiptError instanceof Error ? receiptError.message : receiptError,
-                );
-            }
+        const failure = sendFailureOf(error);
+        console.error(`[Notifications] Push notification failed for ${spec.logLabel}:`, failure.message);
+        const refused = failure.category === "misconfigured";
+        if (refused) await blockChannel(db, { channel: "push", provider: "fcm", reason: failure.message });
+        if (options.outboxId && refused) {
+            outcomes.push(await recordSkippedDelivery({
+                db,
+                outboxId: options.outboxId,
+                ...receiptFields,
+                recipient: spec.setupRecipient,
+                recipientMasked: "admin-fcm",
+                reason: failure.message,
+            }));
+            return buildDispatchResult(outcomes);
         }
         return buildDispatchResult([
             ...outcomes,
@@ -790,11 +532,25 @@ async function sendAdminFcmPush(
                 channel: "push",
                 provider: "fcm",
                 recipientMasked: "admin-fcm",
-                status: nonRetryable ? "skipped" : "failed",
-                error: normalizeError(error),
-                retryable: Boolean(options.outboxId) && !nonRetryable,
+                status: refused ? "skipped" : "failed",
+                error: failure.message,
+                retryable: Boolean(options.outboxId) && !refused,
             },
         ]);
+    }
+}
+
+/**
+ * After a push: devices FCM no longer knows are switched off, and an account
+ * FCM refused for every device pauses the channel (for one device among
+ * others, only that device belongs to another project).
+ */
+async function afterFcmAnswers(db: Database, tokens: readonly string[], answers: readonly FcmAnswer[]): Promise<void> {
+    const gone = tokens.filter((_, index) => answers[index]?.error?.code === FCM_DEVICE_GONE);
+    if (gone.length > 0) await deactivateFcmTokens(db, gone);
+    const refusal = answers.find((answer) => answer.error?.category === "misconfigured")?.error;
+    if (refusal && answers.every((answer) => answer.error)) {
+        await blockChannel(db, { channel: "push", provider: "fcm", reason: refusal.message });
     }
 }
 
@@ -927,22 +683,19 @@ export async function sendOrderNotificationEmail(
                     provider: "email",
                     recipient: email,
                     recipientMasked: maskEmail(email),
-                    send: async (target) => emailResultToDeliveryResult(await sendEmail({
+                    send: async (target) => sendEmail({
                         ...await composeEmail(),
                         to: email,
                         idempotencyKey: target.receiptKey,
-                    }, await emailRuntime(db, options))),
+                    }, await emailRuntime(db, options)),
                 }));
             }
         } else {
             try {
-                const result = await sendEmail({
+                await sendEmail({
                     ...await composeEmail(),
                     to: email,
                 }, await emailRuntime(db, options));
-                if (result && !result.success) {
-                    console.error(`[Notifications] Email did not send for ${type} (order ${orderId}): ${result.rawStatus}`);
-                }
             } catch (emailError: unknown) {
                 console.error(`[Notifications] Email failed for ${type} (order ${orderId}):`, emailError);
             }
@@ -970,9 +723,9 @@ export async function sendOrderNotificationEmail(
                 }
             } else {
                 const smsReadiness = await getSmsProviderReadiness(db, options.encryptionKey, options.appProviders);
-                const readinessProviderName = smsReadiness.activeProvider ?? "sms";
+                const smsProvider = isReady(smsReadiness) ? await getActiveSmsProvider(db, options.encryptionKey, options.appProviders) : null;
 
-                if (!isReady(smsReadiness)) {
+                if (!smsProvider) {
                     const reason = smsNotReadyReason(smsReadiness);
                     if (outboxId) {
                         outcomes.push(await notReadyDelivery({
@@ -981,7 +734,7 @@ export async function sendOrderNotificationEmail(
                             orderId,
                             notificationType: type,
                             channel: "sms",
-                            provider: readinessProviderName,
+                            provider: smsReadiness.activeProvider ?? "sms",
                             recipient: `sms-setup:${orderId}:${type}`,
                             recipientMasked: "sms-setup",
                             reason,
@@ -992,8 +745,7 @@ export async function sendOrderNotificationEmail(
                         );
                     }
                 } else {
-                    const smsProvider = await getActiveSmsProvider(db, options.encryptionKey, options.appProviders);
-                    const providerName = smsProvider?.id ?? readinessProviderName;
+                    const providerName = smsProvider.id;
 
                     if (outboxId) {
                         const blocked = await pausedDelivery({
@@ -1018,75 +770,29 @@ export async function sendOrderNotificationEmail(
                                 provider: providerName,
                                 recipient: customerPhone,
                                 recipientMasked: maskPhone(customerPhone),
-                                send: async (target) => {
-                                    if (!smsProvider) {
-                                        return {
-                                            success: false,
-                                            provider: "sms",
-                                            providerStatus: "missing_sms_provider",
-                                            rawResponse: "No active SMS provider configured",
-                                            retryable: false,
-                                        };
-                                    }
-                                    const smsResult = await smsProvider.send({
-                                        to: customerPhone,
-                                        text: await smsMessage(),
-                                        idempotencyKey: createProviderClientReference(target),
-                                    }, {});
-                                    if (smsResult.success) {
-                                        console.log(`[Notifications] SMS sent via ${smsProvider.id} for ${type} (order ${orderId}), ref=${smsResult.providerRef}`);
-                                    } else {
-                                        console.error(`[Notifications] SMS failed via ${smsProvider.id} for ${type} (order ${orderId}): ${smsResult.rawStatus}`);
-                                    }
-                                    return {
-                                        success: smsResult.success,
-                                        provider: smsProvider.id,
-                                        providerMessageId: smsResult.providerRef,
-                                        providerStatus: smsResult.rawStatus,
-                                        rawResponse: smsResult.rawStatus,
-                                        retryable: smsResult.retryable,
-                                    };
-                                },
+                                send: async (target) => smsProvider.send({
+                                    to: customerPhone,
+                                    text: await smsMessage(),
+                                    idempotencyKey: createProviderClientReference(target),
+                                }, {}),
                             }));
                         }
-                    } else if (smsProvider) {
-                        const smsResult = await smsProvider.send({ to: customerPhone, text: await smsMessage() }, {});
-                        if (smsResult.success) {
-                            console.log(`[Notifications] SMS sent via ${smsProvider.id} for ${type} (order ${orderId}), ref=${smsResult.providerRef}`);
-                        } else {
-                            console.error(`[Notifications] SMS failed via ${smsProvider.id} for ${type} (order ${orderId}): ${smsResult.rawStatus}`);
-                        }
                     } else {
-                        console.warn(`[Notifications] SMS channel enabled for ${type} but no SMS provider configured`);
+                        await smsProvider.send({ to: customerPhone, text: await smsMessage() }, {});
                     }
                 }
             }
         } catch (smsError: unknown) {
             console.error(`[Notifications] SMS dispatch failed for ${type} (order ${orderId}): ${compactProviderLogDetail(smsError)}`);
             if (outboxId) {
-                const reason = normalizeError(smsError);
-                if (isNonRetryableDispatchStatus(reason)) {
-                    outcomes.push(await recordSkippedDelivery({
-                        db,
-                        outboxId,
-                        orderId,
-                        notificationType: type,
-                        channel: "sms",
-                        provider: "sms",
-                        recipient: `sms-setup:${orderId}:${type}`,
-                        recipientMasked: "sms-setup",
-                        reason,
-                    }));
-                } else {
-                    outcomes.push({
-                        channel: "sms",
-                        provider: "sms",
-                        recipientMasked: "unknown",
-                        status: "failed",
-                        error: reason,
-                        retryable: true,
-                    });
-                }
+                outcomes.push({
+                    channel: "sms",
+                    provider: "sms",
+                    recipientMasked: "unknown",
+                    status: "failed",
+                    error: normalizeError(smsError),
+                    retryable: true,
+                });
             }
         }
     }
@@ -1151,7 +857,7 @@ export async function sendOrderNotificationEmail(
                     } else {
                         const providerName = sender.provider;
                         const orderTemplate = await getOrderWhatsAppTemplateSettings(db);
-                        const send = async (idempotencyKey?: string): Promise<DeliverySendResult> => sendOrderWhatsAppTemplate({
+                        const send = async (idempotencyKey?: string) => sendOrderWhatsAppTemplate({
                             sender,
                             template: orderTemplate,
                             orderNumber: (await context()).variables.order_number ?? `#${orderId}`,
@@ -1189,14 +895,7 @@ export async function sendOrderNotificationEmail(
                                 }));
                             }
                         } else {
-                            const result = await send();
-                            if (result.success) {
-                                console.log(`[Notifications] WhatsApp sent for ${type} (order ${orderId}), ref=${result.providerMessageId}`);
-                            } else {
-                                console.error(
-                                    `[Notifications] WhatsApp failed for ${type} (order ${orderId}): ${compactProviderLogDetail(result.providerStatus ?? result.rawResponse ?? "provider_failure")}`,
-                                );
-                            }
+                            await send();
                         }
                     }
                 }
@@ -1204,29 +903,14 @@ export async function sendOrderNotificationEmail(
         } catch (whatsappError: unknown) {
             console.error(`[Notifications] WhatsApp dispatch failed for ${type} (order ${orderId}): ${compactProviderLogDetail(whatsappError)}`);
             if (outboxId) {
-                const reason = normalizeError(whatsappError);
-                if (isNonRetryableDispatchStatus(reason)) {
-                    outcomes.push(await recordSkippedDelivery({
-                        db,
-                        outboxId,
-                        orderId,
-                        notificationType: type,
-                        channel: "whatsapp",
-                        provider: "whatsapp",
-                        recipient: `whatsapp-setup:${orderId}:${type}`,
-                        recipientMasked: "whatsapp-setup",
-                        reason,
-                    }));
-                } else {
-                    outcomes.push({
-                        channel: "whatsapp",
-                        provider: "whatsapp",
-                        recipientMasked: "unknown",
-                        status: "failed",
-                        error: reason,
-                        retryable: true,
-                    });
-                }
+                outcomes.push({
+                    channel: "whatsapp",
+                    provider: "whatsapp",
+                    recipientMasked: "unknown",
+                    status: "failed",
+                    error: normalizeError(whatsappError),
+                    retryable: true,
+                });
             }
         }
     }
@@ -1284,10 +968,8 @@ async function sendOrderWebPush(options: {
         if (isQualifiedProviderId(pushProvider)) {
             const { path, ...message } = await options.message();
             const notification = { ...message, url: `${path}/account/orders/${encodeURIComponent(orderId)}` };
-            const send = async (idempotencyKey?: string): Promise<DeliverySendResult> => {
-                const result = await sendAppPush(options.appProviders, pushProvider, { audience: "customer", to: [customerId], notification, ...(idempotencyKey ? { idempotencyKey } : {}) });
-                return { success: result.success, provider: pushProvider, providerMessageId: result.providerRef, providerStatus: result.rawStatus, rawResponse: result.rawStatus, retryable: result.retryable, notSetUp: result.notSetUp };
-            };
+            const send = async (idempotencyKey?: string) =>
+                sendAppPush(options.appProviders, pushProvider, { audience: "customer", to: [customerId], notification, ...(idempotencyKey ? { idempotencyKey } : {}) });
             if (!options.receipt) {
                 await send();
                 return [];
@@ -1335,12 +1017,12 @@ async function sendOrderWebPush(options: {
                 continue;
             }
             const outcome = await deliverWebPush(db, sender, subscription, payload, { urgency: "high", topic: pushCollapseKey(options.receipt.outboxId) });
-            const result = { provider: "webpush", providerStatus: outcome, rawResponse: outcome };
+            const result = { provider: "webpush", rawStatus: outcome };
             outcomes.push(outcome === "sent"
-                ? await markAcceptedOutcome(db, target, claim.receipt, { success: true, ...result })
+                ? await markAcceptedOutcome(db, target, claim.receipt, result)
                 : outcome === "retry"
-                    ? await markFailedOutcome(db, target, claim.receipt, new Error("web_push_retry"), result)
-                    : await markSkippedOutcome(db, target, claim.receipt, `web_push_${outcome}`, result));
+                    ? await markFailedOutcome(db, target, claim.receipt, new ProviderError("retryable", "web_push_retry"))
+                    : await markSkippedOutcome(db, target, claim.receipt, `web_push_${outcome}`, outcome));
         }
         return outcomes;
     } catch (error: unknown) {
@@ -1444,10 +1126,7 @@ export async function sendStaffOrderEmails(
         };
         if (!options.outboxId) {
             try {
-                const result = await sendEmail({ ...await compose(), to: recipient }, await emailContext());
-                if (!result.success) {
-                    console.error(`[Notifications] Staff order email did not send for order ${order.id}: ${compactProviderLogDetail(result.rawStatus)}`);
-                }
+                await sendEmail({ ...await compose(), to: recipient }, await emailContext());
             } catch (error: unknown) {
                 console.error(`[Notifications] Staff order email failed for order ${order.id}: ${compactProviderLogDetail(error)}`);
             }
@@ -1457,11 +1136,11 @@ export async function sendStaffOrderEmails(
         const blocked = await pausedDelivery(receipt);
         outcomes.push(blocked ?? await dispatchWithReceipt({
             ...receipt,
-            send: async (delivery) => emailResultToDeliveryResult(await sendEmail({
+            send: async (delivery) => sendEmail({
                 ...await compose(),
                 to: recipient,
                 idempotencyKey: delivery.receiptKey,
-            }, await emailContext())),
+            }, await emailContext()),
         }));
     }
     return buildDispatchResult(outcomes);
@@ -1476,16 +1155,14 @@ async function sendOrderWhatsAppTemplate(options: {
     customerPhone: string;
     data?: Record<string, unknown>;
     idempotencyKey?: string;
-}): Promise<DeliverySendResult> {
-    const result = await options.sender.sendTemplate({
+}): Promise<MessageSent> {
+    return options.sender.sendTemplate({
         to: options.customerPhone,
         templateName: options.template.templateName,
         languageCode: options.template.languageCode,
         bodyParameters: buildOrderWhatsAppBodyParameters(options),
         ...(options.idempotencyKey ? { idempotencyKey: options.idempotencyKey } : {}),
     });
-
-    return whatsAppResultToDeliveryResult(result, options.sender.provider);
 }
 
 function buildOrderWhatsAppBodyParameters(options: {
@@ -1501,17 +1178,6 @@ function buildOrderWhatsAppBodyParameters(options: {
         templateText(label, "Order Update", 80),
         templateText(options.data?.trackingId, "-", 120),
     ];
-}
-
-function whatsAppResultToDeliveryResult(result: SendWhatsAppTemplateMessageResult, provider: string): DeliverySendResult {
-    return {
-        success: result.success,
-        provider,
-        providerMessageId: result.providerRef,
-        providerStatus: result.rawStatus,
-        rawResponse: result.rawResponse ?? result.rawStatus,
-        retryable: result.retryable,
-    };
 }
 
 function templateText(value: unknown, fallback: string, maxLength: number): string {
@@ -1536,11 +1202,12 @@ export interface DeliveryReceiptTarget extends DeliveryReceiptSubject {
 export async function dispatchWithReceipt(options: DeliveryReceiptTarget & {
     /** Shares one receipt across outbox rows (`OrderNotificationDeliveryTargetInput.receiptKey`). */
     receiptKey?: string;
-    send: (target: OrderNotificationDeliveryTarget) => Promise<DeliverySendResult>;
+    /** Answers once the message was taken; throws a `ProviderError` when it was not. */
+    send: (target: OrderNotificationDeliveryTarget) => Promise<DeliverySent>;
     /**
      * Values the message carries that must never be recorded (gift-card codes,
      * licence keys): scrubbed from every provider status and error before it
-     * reaches a receipt, an outcome or the outbox; the raw response is dropped.
+     * reaches a receipt, an outcome or the outbox.
      */
     redact?: readonly string[];
 }): Promise<OrderNotificationChannelOutcome> {
@@ -1550,43 +1217,41 @@ export async function dispatchWithReceipt(options: DeliveryReceiptTarget & {
         return outcomeFromUnclaimedReceipt(target, claim.reason);
     }
 
-    const send = options.redact
-        ? redactingSend(options.send, options.redact)
-        : options.send;
+    const clean = (text: string) => (options.redact ? redactSecrets(text, options.redact) : text);
+    let sent: DeliverySent;
     try {
-        const result = await send(target);
-        if (!result.success) {
-            if (!isDeliveryFailureRetryable(result)) {
-                return await refusedOutcome(options, target, claim.receipt, result.providerStatus ?? result.rawResponse ?? "provider_non_retryable_failure", result);
-            }
-            return await markFailedOutcome(options.db, target, claim.receipt, new Error(result.rawResponse ?? result.providerStatus ?? "Provider send failed"), result);
-        }
-        return await markAcceptedOutcome(options.db, target, claim.receipt, result);
+        sent = await options.send(target);
     } catch (error: unknown) {
-        if (isNonRetryableDispatchError(error)) {
-            const status = normalizeError(error);
-            return await refusedOutcome(options, target, claim.receipt, status, { provider: options.provider, providerStatus: status, rawResponse: status });
-        }
-        return await markFailedOutcome(options.db, target, claim.receipt, error);
+        const { category, message, code, uncertain } = sendFailureOf(error);
+        return failedSendOutcome(options, target, claim.receipt, new ProviderError(category, clean(message), { code, uncertain }));
     }
+    return markAcceptedOutcome(options.db, target, claim.receipt, { ...sent, ...(sent.rawStatus ? { rawStatus: clean(sent.rawStatus) } : {}) });
 }
 
-/** A refusal no retry fixes: about the store's sender it blocks the channel and the message waits; about this message it ends here. */
-async function refusedOutcome(
+/**
+ * What becomes of a message that did not go: refused for the store's own
+ * account it blocks the channel and waits; with no sender set up, refused
+ * itself or possibly sent already it ends here; anything else is tried again.
+ */
+async function failedSendOutcome(
     options: DeliveryReceiptTarget,
     target: OrderNotificationDeliveryTarget,
     receipt: OrderNotificationDeliveryReceiptClaim,
-    reason: string,
-    result: Omit<DeliverySendResult, "success">,
+    failure: ProviderError,
 ): Promise<OrderNotificationChannelOutcome> {
-    if (result.notSetUp) await endBlock(options);
-    const blocked = !result.notSetUp && await blockProviderForMerchantActionableFailure(options.db, { channel: options.channel, provider: options.provider, reason });
-    if (!blocked || options.forStaff) return markSkippedOutcome(options.db, target, receipt, reason, result);
+    if (failure.category === "retryable" && !failure.uncertain) return markFailedOutcome(options.db, target, receipt, failure);
+    if (failure.category !== "misconfigured") return markSkippedOutcome(options.db, target, receipt, failure);
+    if (failure.code === SENDER_NOT_SET_UP) {
+        await endBlock(options);
+        return markSkippedOutcome(options.db, target, receipt, failure);
+    }
+    await blockChannel(options.db, { channel: options.channel, provider: options.provider, reason: failure.message });
+    if (options.forStaff) return markSkippedOutcome(options.db, target, receipt, failure);
     // Best effort: a receipt left claimed is free again after its lease.
-    await returnOrderNotificationDeliveryReceipt(options.db, receipt, buildProviderBlockedReason(reason)).catch((error: unknown) => {
+    await returnOrderNotificationDeliveryReceipt(options.db, receipt, buildProviderBlockedReason(failure.message)).catch((error: unknown) => {
         console.error(`[Notifications] Failed to return the ${target.channel} receipt:`, error instanceof Error ? error.name : "error");
     });
-    return heldOutcome(target, reason);
+    return heldOutcome(target, failure.message);
 }
 
 const REDACTED = "[redacted]";
@@ -1608,22 +1273,6 @@ export function redactSecrets(text: string, secrets: readonly string[]): string 
         redacted = redacted.split(needle).join(REDACTED);
     }
     return redacted;
-}
-
-function redactingSend(
-    send: (target: OrderNotificationDeliveryTarget) => Promise<DeliverySendResult>,
-    secrets: readonly string[],
-): (target: OrderNotificationDeliveryTarget) => Promise<DeliverySendResult> {
-    const clean = (value: string | null | undefined) => (value == null ? value : redactSecrets(value, secrets));
-    return async (target) => {
-        let result: DeliverySendResult;
-        try {
-            result = await send(target);
-        } catch (error: unknown) {
-            throw new Error(redactSecrets(normalizeError(error), secrets));
-        }
-        return { ...result, providerStatus: clean(result.providerStatus), rawResponse: null };
-    };
 }
 
 /**
@@ -1652,7 +1301,7 @@ export async function notReadyDelivery(options: DeliveryReceiptTarget & { reason
     }
     const paused = await pausedDelivery(options);
     if (paused) return paused;
-    await blockProviderForMerchantActionableFailure(options.db, options);
+    await blockChannel(options.db, options);
     return blockedOutcome(options, options.reason);
 }
 
@@ -1687,28 +1336,17 @@ function heldOutcome(target: Pick<OrderNotificationDeliveryTarget, "channel" | "
     };
 }
 
-/** Whether the refusal blocked the channel (it is about the store's own sender). */
-async function blockProviderForMerchantActionableFailure(
+/** Pauses a channel whose provider refuses the store's own account. */
+async function blockChannel(
     db: Database,
-    options: {
-        channel: OrderNotificationDeliveryChannel;
-        provider: string;
-        reason: string;
-    },
-): Promise<boolean> {
-    if (!isNotificationProviderBreakerFailure(options.reason)) return false;
-
-    await markNotificationProviderBlocked(db, {
-        channel: options.channel,
-        provider: options.provider,
-        reason: options.reason,
-    }).catch((error: unknown) => {
+    options: { channel: OrderNotificationDeliveryChannel; provider: string; reason: string },
+): Promise<void> {
+    await markNotificationProviderBlocked(db, options).catch((error: unknown) => {
         console.error(
             `[Notifications] Failed to block ${options.channel}/${options.provider} provider after setup failure:`,
             error instanceof Error ? error.message : error,
         );
     });
-    return true;
 }
 
 export async function recordSkippedDelivery(options: DeliveryReceiptTarget & { reason: string }): Promise<OrderNotificationChannelOutcome> {
@@ -1745,75 +1383,42 @@ async function markAcceptedOutcome(
     db: Database,
     target: OrderNotificationDeliveryTarget,
     receipt: OrderNotificationDeliveryReceiptClaim,
-    result: DeliverySendResult,
+    sent: DeliverySent,
 ): Promise<OrderNotificationChannelOutcome> {
+    const outcome = {
+        channel: target.channel,
+        provider: sent.provider ?? target.provider,
+        recipientMasked: target.recipientMasked,
+        providerMessageId: sent.providerRef,
+        providerStatus: sent.rawStatus,
+    };
     try {
         // The message is out: a receipt that does not say so sends it again once its claim ends.
-        await retryIdempotentWrite(() => markOrderNotificationDeliveryReceiptAccepted(db, receipt, {
-            provider: result.provider,
-            providerMessageId: result.providerMessageId,
-            providerStatus: result.providerStatus,
-            rawResponse: result.rawResponse,
-        }));
+        await retryIdempotentWrite(() => markOrderNotificationDeliveryReceiptAccepted(db, receipt, outcome));
         // A trial send the provider took ends its channel's block.
         await endBlock({ db, channel: target.channel, provider: target.provider });
-        return {
-            channel: target.channel,
-            provider: result.provider,
-            recipientMasked: target.recipientMasked,
-            status: "accepted",
-            providerMessageId: result.providerMessageId,
-            providerStatus: result.providerStatus,
-            retryable: false,
-        };
+        return { ...outcome, status: "accepted", retryable: false };
     } catch (error: unknown) {
         console.error(`[Notifications] Failed to mark ${target.channel} receipt accepted:`, error);
-        return {
-            channel: target.channel,
-            provider: result.provider,
-            recipientMasked: target.recipientMasked,
-            status: "failed",
-            providerMessageId: result.providerMessageId,
-            providerStatus: result.providerStatus,
-            error: normalizeError(error),
-            retryable: true,
-        };
+        return { ...outcome, status: "failed", error: normalizeError(error), retryable: true };
     }
 }
 
+/** Ends a receipt whose message does not go (again): `reason` is the failure, or why nobody was asked. */
 async function markSkippedOutcome(
     db: Database,
     target: OrderNotificationDeliveryTarget,
     receipt: OrderNotificationDeliveryReceiptClaim,
-    reason: string,
-    result: Omit<DeliverySendResult, "success">,
+    reason: ProviderError | string,
+    providerStatus = typeof reason === "string" ? reason : reason.message,
 ): Promise<OrderNotificationChannelOutcome> {
+    const outcome = { channel: target.channel, provider: target.provider, recipientMasked: target.recipientMasked, providerStatus };
     try {
-        await markOrderNotificationDeliveryReceiptSkipped(db, receipt, reason, {
-            provider: result.provider,
-            providerMessageId: result.providerMessageId,
-            providerStatus: result.providerStatus,
-            rawResponse: result.rawResponse,
-        });
-        return {
-            channel: target.channel,
-            provider: result.provider,
-            recipientMasked: target.recipientMasked,
-            status: "skipped",
-            providerMessageId: result.providerMessageId,
-            providerStatus: result.providerStatus ?? reason,
-            retryable: false,
-        };
+        await markOrderNotificationDeliveryReceiptSkipped(db, receipt, normalizeError(reason), outcome);
+        return { ...outcome, status: "skipped", retryable: false };
     } catch (error: unknown) {
         console.error(`[Notifications] Failed to mark ${target.channel} receipt skipped:`, error);
-        return {
-            channel: target.channel,
-            provider: result.provider,
-            recipientMasked: target.recipientMasked,
-            status: "failed",
-            error: normalizeError(error),
-            retryable: true,
-        };
+        return { ...outcome, status: "failed", error: normalizeError(error), retryable: true };
     }
 }
 
@@ -1821,85 +1426,18 @@ async function markFailedOutcome(
     db: Database,
     target: OrderNotificationDeliveryTarget,
     receipt: OrderNotificationDeliveryReceiptClaim,
-    error: unknown,
-    result: Omit<DeliverySendResult, "success"> = { provider: target.provider },
+    failure: ProviderError,
 ): Promise<OrderNotificationChannelOutcome> {
     if (receipt.attempts >= MAX_ORDER_NOTIFICATION_DELIVERY_ATTEMPTS) {
-        const rawResponse = result.rawResponse ?? result.providerStatus ?? normalizeError(error);
-        await blockProviderForMerchantActionableFailure(db, {
-            channel: target.channel,
-            provider: result.provider,
-            reason: rawResponse,
-        });
-        return await markSkippedOutcome(
-            db,
-            target,
-            receipt,
-            buildAttemptLimitReason(rawResponse),
-            {
-                provider: result.provider,
-                providerMessageId: result.providerMessageId,
-                providerStatus: "delivery_attempt_limit_reached",
-                rawResponse,
-            },
-        );
+        return markSkippedOutcome(db, target, receipt, `delivery_attempt_limit_reached: ${failure.message}`, "delivery_attempt_limit_reached");
     }
-
+    const outcome = { channel: target.channel, provider: target.provider, recipientMasked: target.recipientMasked, providerStatus: failure.message };
     try {
-        await markOrderNotificationDeliveryReceiptFailed(db, receipt, error, {
-            provider: result.provider,
-            providerMessageId: result.providerMessageId,
-            providerStatus: result.providerStatus,
-            rawResponse: result.rawResponse,
-        });
+        await markOrderNotificationDeliveryReceiptFailed(db, receipt, failure, outcome);
     } catch (markError: unknown) {
         console.error(`[Notifications] Failed to mark ${target.channel} receipt failed:`, markError);
     }
-
-    return {
-        channel: target.channel,
-        provider: result.provider,
-        recipientMasked: target.recipientMasked,
-        status: "failed",
-        providerMessageId: result.providerMessageId,
-        providerStatus: result.providerStatus,
-        error: normalizeError(error),
-        retryable: true,
-    };
-}
-
-export function emailResultToDeliveryResult(result: SendEmailResult): DeliverySendResult {
-    return {
-        success: result.success,
-        provider: result.provider,
-        providerMessageId: result.providerRef,
-        providerStatus: result.rawStatus,
-        rawResponse: result.rawStatus,
-        notSetUp: result.provider === "log",
-        retryable: result.success
-            ? false
-            : result.retryable === false || isNonRetryableDispatchStatus(result.rawStatus)
-                ? false
-                : undefined,
-    };
-}
-
-function isDeliveryFailureRetryable(result: DeliverySendResult): boolean {
-    if (result.retryable !== undefined) return result.retryable;
-    const providerText = [result.providerStatus, result.rawResponse]
-        .filter((value): value is string => Boolean(value))
-        .join(" ");
-    return !isNonRetryableDispatchStatus(providerText);
-}
-
-function isNonRetryableDispatchError(error: unknown): boolean {
-    return isNonRetryableDispatchStatus(normalizeError(error));
-}
-
-function isNonRetryableDispatchStatus(value: string | null | undefined): boolean {
-    const status = value?.trim();
-    if (!status) return false;
-    return NON_RETRYABLE_DISPATCH_ERROR_PATTERNS.some((pattern) => pattern.test(status));
+    return { ...outcome, status: "failed", error: failure.message, retryable: true };
 }
 
 function outcomeFromUnclaimedReceipt(
@@ -1934,37 +1472,8 @@ export function buildDispatchResult(outcomes: OrderNotificationChannelOutcome[])
     };
 }
 
-function buildAttemptLimitReason(rawResponse: string): string {
-    const detail = rawResponse.trim();
-    return detail
-        ? `delivery_attempt_limit_reached: ${detail}`
-        : "delivery_attempt_limit_reached";
-}
-
 function buildProviderBlockedReason(reason: string): string {
     return `provider_blocked_until_settings_save: ${reason}`;
-}
-
-async function deactivateInvalidFcmTokens(
-    db: Database,
-    tokens: string[],
-    responses: Array<{ success: boolean; error?: { code: string; message: string } }>,
-): Promise<void> {
-    const invalidTokens: string[] = [];
-    responses.forEach((resp, index) => {
-        if (!resp.error) return;
-        if (isPermanentInvalidFcmTokenError(resp.error)) {
-            console.warn(`[Notifications] FCM token #${index} expired/invalid (${resp.error.code}) - will deactivate`);
-            const failedToken = tokens[index];
-            if (failedToken) invalidTokens.push(failedToken);
-        } else {
-            console.error(`[Notifications] FCM send failed for token #${index}:`, resp.error.code, resp.error.message);
-        }
-    });
-
-    if (invalidTokens.length > 0) {
-        await deactivateFcmTokens(db, invalidTokens);
-    }
 }
 
 async function deactivateFcmTokens(db: Database, invalidTokens: string[]): Promise<void> {

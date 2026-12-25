@@ -1842,6 +1842,27 @@
       "when": 1798161076217,
       "tag": "0262_bulk_runs_due",
       "breakpoints": true
+    },
+    {
+      "idx": 263,
+      "version": "6",
+      "when": 1798161076218,
+      "tag": "0263_discount_guards_trust_revision",
+      "breakpoints": true
+    },
+    {
+      "idx": 264,
+      "version": "6",
+      "when": 1798161076219,
+      "tag": "0264_one_handover_event",
+      "breakpoints": true
+    },
+    {
+      "idx": 265,
+      "version": "6",
+      "when": 1798149600007,
+      "tag": "0265_refund_beyond_cost",
+      "breakpoints": true
     }
   ]
 }

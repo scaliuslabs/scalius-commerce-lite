@@ -285,7 +285,8 @@
                "customer",
                "order",
                "line.variantId",
-               "line.productId"
+               "line.productId",
+               "discountCode"
               ]
              },
              {
@@ -362,7 +363,8 @@
                "customer",
                "order",
                "line.variantId",
-               "line.productId"
+               "line.productId",
+               "discountCode"
               ]
              },
              {
@@ -6108,7 +6110,8 @@
                  "customer",
                  "order",
                  "line.variantId",
-                 "line.productId"
+                 "line.productId",
+                 "discountCode"
                 ]
                },
                {
@@ -6185,7 +6188,8 @@
                  "customer",
                  "order",
                  "line.variantId",
-                 "line.productId"
+                 "line.productId",
+                 "discountCode"
                 ]
                },
                {

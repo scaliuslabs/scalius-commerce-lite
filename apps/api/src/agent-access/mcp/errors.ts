@@ -444,6 +444,10 @@ function recoveryOf(input: RecoveryInput): Recovery {
   }
   if (status >= 500) {
     const write = operation ? operation.risk !== "read" : false;
+    // A busy store (503) saved nothing; any other failure of a write may have, and a second send would act twice without a key.
+    if (write && status !== 503 && operation?.idempotency === "none") {
+      return { retry: "after_read", hint: `This change may have been saved. ${read ? `Read ${read}` : "Read the record it changes"} first, and send it again only if it is missing.` };
+    }
     return {
       retry: "same",
       retryAfterMs: 2_000,

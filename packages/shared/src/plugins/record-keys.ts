@@ -59,11 +59,13 @@ const ORDER_CREATING_POINTS: readonly string[] = ["cart.validate", "checkout.dis
 
 /** Why `key` can never name a record at `place`, or null when it can. `inList`: it is a value of a list's `where`. */
 export function recordKeyMisplaced(key: unknown, place: RecordKeyPlace, inList: boolean): string | null {
+  const page = "slot" in place ? STOREFRONT_UI_SLOT_PAGES[place.slot] : null;
+  if (key === "discountCode" && "slot" in place && (page === "order" || page === "account")) return `\`discountCode\` names no record on ${place.slot}: codes are typed at checkout.`;
   if (key !== "order") return null;
   if ("point" in place) {
     if (inList) return `\`order\` lists no record at ${place.point}: there is no order yet.`;
     return ORDER_CREATING_POINTS.includes(place.point) ? null
       : `\`order\` names no record at ${place.point}: there is no order yet, and only ${ORDER_CREATING_POINTS.join(" and ")} can create one.`;
   }
-  return STOREFRONT_UI_SLOT_PAGES[place.slot] === "order" ? null : `\`order\` names no record on ${place.slot}: that page shows no order.`;
+  return page === "order" ? null : `\`order\` names no record on ${place.slot}: that page shows no order.`;
 }

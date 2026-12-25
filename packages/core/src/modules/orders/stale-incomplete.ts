@@ -262,8 +262,7 @@ export async function archiveStaleIncompleteOrders(
             }
 
             validateTransition("order", order.status, OrderStatus.CANCELLED);
-            const claimedVersion = order.version + 1;
-            const finalizedVersion = claimedVersion + 1;
+            const archivedVersion = order.version + 1;
             // Every gift card goes back: the order's money as its ledger will read after the release.
             const released = release.releasedMinor > 0
                 ? deriveOrderPaymentState({
@@ -288,19 +287,14 @@ export async function archiveStaleIncompleteOrders(
                 await safeBatch(db, [
                     // The claim's own precondition first: a lost claim writes nothing.
                     buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimable})`, STALE_ORDER_CLAIM_CONFLICT),
+                    // The cancel and the archive are one write: apps hear `order.expired` and no update after it.
                     db.update(orders)
                         .set({
                             status: OrderStatus.CANCELLED,
-                            version: claimedVersion,
-                            updatedAt: sql`unixepoch()`,
-                        })
-                        .where(claimable),
-                    ...(inventory?.statements ?? []),
-                    db.update(orders)
-                        .set({
                             // Money that came late and staff must return (its automatic refund failed) keeps the order in view.
                             deletedAt: sql`CASE WHEN ${lateMoneyToReturnSql(sweptOrderId)} THEN NULL ELSE unixepoch() END`,
-                            inventoryAction: "restored",
+                            // The stock's own statements move it from the action they read.
+                            ...(inventory ? {} : { inventoryAction: "restored" }),
                             ...(released
                                 ? {
                                     paidAmountMinor: released.paidAmountMinor,
@@ -308,20 +302,17 @@ export async function archiveStaleIncompleteOrders(
                                     paymentStatus: released.paymentStatus,
                                 }
                                 : {}),
-                            version: finalizedVersion,
+                            version: archivedVersion,
                             updatedAt: sql`unixepoch()`,
                         })
-                        .where(and(
-                            eq(orders.id, order.id),
-                            eq(orders.version, claimedVersion),
-                            eq(orders.status, OrderStatus.CANCELLED),
-                        )),
+                        .where(claimable),
+                    ...(inventory?.statements ?? []),
                     ...(release.statements.length > 0
                         ? [
                             buildBatchGuard(db, sql`EXISTS (
                                 SELECT 1 FROM ${orders}
                                 WHERE ${orders.id} = ${order.id}
-                                  AND ${orders.version} = ${finalizedVersion}
+                                  AND ${orders.version} = ${archivedVersion}
                                   AND ${orders.status} = ${OrderStatus.CANCELLED}
                             )`, STALE_GIFT_CARD_RELEASE_CONFLICT),
                             ...release.statements,
@@ -339,14 +330,14 @@ export async function archiveStaleIncompleteOrders(
                                 SELECT 1 FROM ${orders}
                                 WHERE ${orders.id} = ${order.id}
                                   AND ${orders.status} = ${OrderStatus.CANCELLED}
-                                  AND ${orders.version} = ${finalizedVersion}
+                                  AND ${orders.version} = ${archivedVersion}
                                   AND ${orders.paymentMethod} = ${paymentMethod}
                                   AND ${orders.paymentStatus} = ${finalPaymentStatus}
                             )`,
                         )),
                     ...(pastHoldCap ? [requestSessionCancelStatement(db, order.id, sql`EXISTS (
                         SELECT 1 FROM ${orders} WHERE ${orders.id} = ${order.id}
-                          AND ${orders.version} = ${finalizedVersion} AND ${orders.status} = ${OrderStatus.CANCELLED}
+                          AND ${orders.version} = ${archivedVersion} AND ${orders.status} = ${OrderStatus.CANCELLED}
                     )`)] : []),
                     db.insert(abandonedCheckouts).values({
                         id: `ab_ch_sys_${order.id}`,

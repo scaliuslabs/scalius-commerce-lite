@@ -11,6 +11,7 @@ import {
 } from "node:sqlite";
 import { drizzle } from "drizzle-orm/d1";
 
+import { withD1Errors } from "../d1-adapter";
 import { refuseNulValues, sqliteDatabaseError } from "../errors";
 import { observeD1Prepare } from "../read-observer";
 import * as schema from "../schema";
@@ -399,6 +400,6 @@ export function createSqliteD1Database(
 ): SqliteTestDatabase {
   const sqlite = options.sqlite ?? createMigratedSqlite(options);
   const binding = createSqliteD1Binding(sqlite, options);
-  // Observed like the production D1 request client, so read capture works in tests.
-  return { sqlite, binding, db: drizzle(observeD1Prepare(binding), { schema }) as unknown as Database };
+  // Observed and counted like the production D1 request client, so read capture and a request's writes work in tests.
+  return { sqlite, binding, db: drizzle(observeD1Prepare(withD1Errors(binding)), { schema }) as unknown as Database };
 }

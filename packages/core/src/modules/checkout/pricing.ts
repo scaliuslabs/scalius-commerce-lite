@@ -46,6 +46,8 @@ import {
   collectCheckoutRuleErrors,
   combineDiscountAllocations,
   loadAppFunctionCartFacts,
+  appliedDiscountClaims,
+  discountCodeClaims,
   platformDiscountClasses,
   resolveAppDiscounts,
   wantsAppCart,
@@ -53,6 +55,7 @@ import {
   type AppDiscountResolution,
   type AppliedAppDiscount,
   type AppObjectCommit,
+  type DiscountCodeClaim,
   type CheckoutAppFunctions,
   type CheckoutPaymentMethodOption,
   type CheckoutRateOption,
@@ -290,11 +293,14 @@ export async function quotePlatformDiscount(
     shippingMinor: number;
     shippingShares?: Array<{ profileId: string; amountMinor: number }>;
     shippingKnown?: boolean;
+    /** Typed codes apps gave out for a store discount (`discountCodeClaims`). */
+    claims?: readonly DiscountCodeClaim[];
   },
 ): Promise<{ typed: StorefrontDiscountQuote; lineIds: string[] } & BundlePromotionInterplay> {
   const lines = promotionCartLines(input.items);
   const discount = await quoteStorefrontDiscount(db, {
     codes: [...input.codes],
+    ...(input.claims?.length ? { claims: input.claims } : {}),
     customerId: input.customerId,
     segmentCustomerId: input.segmentCustomerId ?? null,
     ...(input.shippingKnown === undefined ? {} : { shippingKnown: input.shippingKnown }),
@@ -334,7 +340,9 @@ export async function priceStorefrontCheckout(
   const apps = input.apps;
   const lineIds = cartValidation.items.map((item) => buildStorefrontTaxAllocationLineId(item.index, item.variantId));
 
+  let claims: DiscountCodeClaim[] = [];
   const platformPricing = (shippingMinor: number, shippingShares?: Array<{ profileId: string; amountMinor: number }>) => quotePlatformDiscount(db, {
+    claims,
     items: cartValidation.items,
     currency: { code: currency.code, priceIncrementMinor: currency.priceIncrementMinor },
     money: cartValidation.money,
@@ -377,6 +385,7 @@ export async function priceStorefrontCheckout(
         apps,
         points: ["cart.validate", "checkout.discounts", "checkout.shipping_rates", "checkout.payment_methods", PLUGIN_EXTENSION_RUN],
         attributes: input.attributes,
+        discountCodes: input.discountCodes,
       }),
       wantsRates ? listRateOptions(db, input) : Promise.resolve([] as CheckoutRateOption[]),
     ]);
@@ -422,6 +431,9 @@ export async function priceStorefrontCheckout(
         : Promise.resolve([]),
     ]);
     ruleErrors = collectCheckoutRuleErrors(validations, appLineTargets(cartValidation.items, lineIds), apps);
+    // Codes the apps gave out for a store discount: price the store's discounts again, now with them.
+    claims = discountCodeClaims(discounts, input.discountCodes);
+    if (claims.length > 0) platform = await platformPricing(shippingMinor, shippingShares);
 
     if (rates.length > 0 && shippingMethod) {
       const adjusted = applyAppShippingRateOperations(rateOptions, rates, currency.priceIncrementMinor, apps);
@@ -470,6 +482,7 @@ export async function priceStorefrontCheckout(
         submittedCodes: input.discountCodes,
         results: discounts,
         platformClasses: platformDiscountClasses(platform),
+        appliedClaims: appliedDiscountClaims(claims, platform.discount),
         apps,
       });
       appDiscounts = resolution.applied;
@@ -612,6 +625,7 @@ export async function checkStorefrontCartRules(
     apps,
     points: ["cart.validate", PLUGIN_EXTENSION_RUN],
     attributes: input.attributes,
+    discountCodes: [],
   });
   const cart = safeAppCart(() => buildAppFunctionCart({
     currency: { ...input.currency, ...(cartValidation.money ? { priceIncrementMinor: cartValidation.money.incrementMinor } : {}) },
@@ -675,6 +689,11 @@ export async function previewStorefrontAppDiscounts(
     platformClasses?: ReturnType<typeof platformDiscountClasses>;
     shippingMinor: number;
     discountCodes: readonly string[];
+    /**
+     * Prices the store's discounts again with codes the apps gave out for
+     * them; the caller keeps that quote as its own.
+     */
+    withClaims: (claims: readonly DiscountCodeClaim[]) => Promise<BundlePromotionInterplay>;
     /** The channel apps see (a buyer agent's cart previews as "agent"). */
     channel?: FunctionCart["channel"];
   },
@@ -690,6 +709,7 @@ export async function previewStorefrontAppDiscounts(
     apps,
     points: ["checkout.discounts"],
     attributes: input.attributes,
+    discountCodes: input.discountCodes,
   });
   const platformLines = new Map((input.platformAllocation?.lines ?? []).map((line) => [line.lineId, line.amountMinor]));
   const cart = safeAppCart(() => buildAppFunctionCart({
@@ -716,21 +736,27 @@ export async function previewStorefrontAppDiscounts(
     attributes: input.attributes,
   }));
   if (!cart) return null;
+  const results = await apps.run("checkout.discounts", { cart });
+  const claims = discountCodeClaims(results, input.discountCodes);
+  const claimed = claims.length > 0 ? await input.withClaims(claims) : null;
+  const allocation = claimed ? claimed.allocation : input.platformAllocation;
+  const taken = new Map((allocation?.lines ?? []).map((line) => [line.lineId, line.amountMinor]));
   return resolveAppDiscounts({
     currencyCode: input.currency.code,
     priceIncrementMinor: input.currency.priceIncrementMinor,
     lines: input.lines.map((line) => ({
       lineId: line.lineId,
       grossMinor: line.unitPriceMinor * line.quantity,
-      platformDiscountMinor: platformLines.get(line.lineId) ?? 0,
+      platformDiscountMinor: taken.get(line.lineId) ?? 0,
       giftCard: line.giftCard,
       ...(line.bundle?.kit && line.bundle.id ? { kit: line.bundle.id } : {}),
     })),
     shippingMinor: input.shippingMinor,
-    platformShippingDiscountMinor: input.platformAllocation?.shippingMinor ?? 0,
+    platformShippingDiscountMinor: allocation?.shippingMinor ?? 0,
     submittedCodes: input.discountCodes,
-    results: await apps.run("checkout.discounts", { cart }),
-    ...(input.platformClasses ? { platformClasses: input.platformClasses } : {}),
+    results,
+    ...(claimed ? { platformClasses: platformDiscountClasses(claimed), appliedClaims: appliedDiscountClaims(claims, claimed.discount) }
+      : input.platformClasses ? { platformClasses: input.platformClasses } : {}),
     apps,
   });
 }

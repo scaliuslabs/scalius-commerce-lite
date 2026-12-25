@@ -5,7 +5,7 @@
 import { localizedPaths } from "@/lib/localized-paths";
 import Layout from "../layouts/Layout.astro";
 import { getPageRenderData, getLayoutData } from "../lib/api";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
 import TemplateSections from "@/components/homepage/TemplateSections.astro";
 import ThemeEditorMark from "@/components/ThemeEditorMark.astro";
@@ -141,8 +141,8 @@ const pageTemplate = pageRequestTheme.resolved.pages.templates.page;
 const templateProps = {
   template: pageTemplate,
   data: templateData,
-  currencySymbol: layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol,
-  currencyCode: layoutData?.currency?.code ?? DEFAULT_CURRENCY.code,
+  currencySymbol: layoutCurrency(layoutData).symbol,
+  currencyCode: layoutCurrency(layoutData).code,
   preview: pageRequestTheme.preview !== null,
   languageCode: layoutData?.storefrontCopy?.languageCode,
 };

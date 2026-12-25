@@ -38,11 +38,16 @@ export default definePlugin({
           // The message may have gone: the platform resends it under the same key.
           throw new ProviderError("retryable", "Acme SMS could not be reached.", { uncertain: true });
         }
-        if (response.status === 401) throw new ProviderError("misconfigured", "Acme SMS refused the API key.");
         const body = JSON.parse(await response.text()) as { id?: string; error?: string };
-        if (response.ok && body.id) return { success: true, providerRef: body.id };
-        // A 4xx (an invalid number) never succeeds on a retry.
-        return { success: false, rawStatus: body.error ?? `HTTP ${response.status}`, retryable: response.status >= 500 };
+        // Answer only when the gateway took the message.
+        if (response.ok && body.id) return { providerRef: body.id };
+        const reason = body.error ?? `Acme SMS answered HTTP ${response.status}.`;
+        // The key or an unpaid account: the store's messages wait until the merchant acts.
+        if (response.status === 401 || response.status === 402) throw new ProviderError("misconfigured", reason);
+        // Nothing went, and the same message can pass later.
+        if (response.status === 429 || response.status >= 500) throw new ProviderError("retryable", reason);
+        // This one message: an invalid number.
+        throw new ProviderError("declined", reason);
       },
     }),
   },

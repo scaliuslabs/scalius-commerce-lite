@@ -439,7 +439,7 @@ Admin pages, cards, actions and widgets are drawn by the dashboard from a declar
 - `ui.resourcePicker(name, label, resource, { multiple?, max?, value?, placeholder? })`: products, variants (SKUs), customers, collections, categories or orders found through the dashboard's own search and named by the dashboard, never by your app. Sends the id or null; with `multiple: true` a list of up to `max` ids (at most 50). Staff who may not see that resource see the field read-only.
 - `ui.fileField(name, label, { accept?, maxBytes? })`: the dashboard uploads the file first and the form sends its upload id; read it with `ctx.uploads.read`.
 - **`visibleWhen`.** Any input, and a `ui.section` inside a form, takes `visibleWhen: ui.when(field).equals(value)` (also `.notEquals(value)`, `.in([values])`, `.truthy()` and `.truthy(false)`), naming an input before it in the same form. While it does not hold, the input (or every input in the section) is not drawn, not checked and **not sent**: its key is absent from `values`, so your route never sees a stale answer staff could not see, and must not require it. Conditions compare the value the form would send: a list equals a value it holds and is `in` a list it shares one with, money compares its `amountMinor`, and a hidden input reads as null, so a chain of conditions hides together.
-- **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing).
+- **Test it.** `adminUi(harness, route)` from `@scalius/plugin-sdk/testing` runs an admin route and checks its answer as the dashboard does (throwing with the issues staff would see); `nodes("chart")` finds blocks. `submitForm(harness, document, answers, { form?, resource? })` fills in a form, applies `visibleWhen` and the dashboard's checks, and sends exactly the body the dashboard would (or reports `problems` and sends nothing). `pressAction(harness, document, "Delete")` presses a button the same way.
 
 ### Full screens
 
@@ -539,7 +539,7 @@ A recipient field is a `single_line_text` field of your own object that leads an
 | `no_contact` | The customer has no address on this channel |
 | `quiet_hours` | Marketing only: it is night where the customer is |
 | `limit` | The customer had the week's marketing messages, from every app together, or your app sent its messages of the minute (marketing only: any other message throws `rate_limited`) |
-| `provider_failed` | The provider certainly did not take it |
+| `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
 | `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
 
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
@@ -617,7 +617,7 @@ An order is read as it stands now, never as it was bought. Build for these from 
 - **It can change, and a paid order can owe again.** Lines, totals and `balanceDueMinor` may change after the order is placed and after `order.paid`. `lines[].quantity` is the units on the line now (units returned or refunded still count; read them with `returns.list` and `refunds.list`). A line kept through a change keeps its `id`, a line taken off is gone, and a line added has a new one.
 - **`order.paid` can come again for one order**, with another `event.id`: an order that owes again is paid again. What may happen once per order or line (send a key, write a warranty, earn points) is keyed by the order's or the line's id, never by `event.id`. A line without its key is one still to deliver.
 - **Only a placed order is an order.** Drafts and quotes are not: `orders.get` and `orders.list` never return one, and no `order.*` event is sent for one (`orders.quote` answers a price and keeps nothing). A checkout still waiting for its online payment is an order at `status: "incomplete"`: the reads return it, and `order.created` is sent when it leaves that stage (never for one cancelled there).
-- **A location belongs to a fulfilment.** The units of one order may leave from several places, in several parcels: read `locationId` and `lines` on each of `fulfillments.list`, or on the `order.fulfilled` event. The order names no location of its own; an in-person sale names its counter in `pointOfSale`.
+- **A location belongs to a fulfilment.** The units of one order may leave from several places, in several parcels: read `locationId` and `lines` on each of `fulfillments.list`, or on the `fulfillment.created` event. The order names no location of its own; an in-person sale names its counter in `pointOfSale`.
 - **`paymentTerms.dueAt` is the final date**, when everything still owed is due. Part of it may be due earlier; what is owed is `balanceDueMinor`.
 
 ### Abandoned checkouts
@@ -655,6 +655,7 @@ With the Sensitive `write_webhooks` scope, an app keeps up to 5 webhook endpoint
 | An admin route answers something the dashboard cannot read | Staff are told: for a button or form also that it may have been done. The reason is in the app's log |
 | Buyer UI extension fails | Omitted; it never blocks checkout |
 | Storefront component or skin fails or is late | Core draws its own unit (or nothing for a section); the page is not cached |
+| An app's page (`/apps/<id>/…`) has a mistake in its `{ page }` or `{ redirect }`, or its route fails | The buyer sees the store's own error page, never JSON |
 | Provider operation fails | Follows the `ProviderError` category: `declined`, `retryable` (with `uncertain`), `misconfigured`. Anything else counts as retryable and uncertain. |
 | Provider settings incomplete or unreadable | That provider is not ready; its siblings keep working |
 | Data update fails | The previous version is restored (bundled: `failed`) |

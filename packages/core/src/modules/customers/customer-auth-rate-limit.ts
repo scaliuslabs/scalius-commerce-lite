@@ -1,4 +1,3 @@
-import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { customerAuthOtpRateLimits } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import { and, eq, gt, gte, lt, lte, or, sql } from "drizzle-orm";
@@ -35,13 +34,6 @@ const MAX_RESEND_COOLDOWN_SECONDS = 10 * 60;
 
 export const OTP_RATE_LIMIT_MESSAGE = "Too many codes.";
 export const OTP_CONTACT_CEILING_MESSAGE = "Too many codes. Enter the latest code we sent.";
-
-export interface CleanupExpiredCustomerAuthOtpRateLimitsResult {
-    scanned: number;
-    deleted: number;
-    limit: number;
-    hasMore: boolean;
-}
 
 export interface OtpSendAllowance {
     /** Cooldown before the next code for these contacts, escalating with recent sends. */
@@ -307,15 +299,6 @@ async function consumeRateLimitBucket(
         .where(eq(customerAuthOtpRateLimits.key, key))
         .get();
     return { retryAfterSeconds: Math.max(1, (row?.windowExpiresAt ?? windowExpiresAt) - nowSeconds) };
-}
-
-export async function cleanupExpiredCustomerAuthOtpRateLimits(
-    db: Database,
-    nowSeconds = currentUnixSeconds(),
-    options: { limit?: number } = {},
-): Promise<CleanupExpiredCustomerAuthOtpRateLimitsResult> {
-    const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-    return sweepExpiredRows(db, customerAuthOtpRateLimits, customerAuthOtpRateLimits.key, lte(customerAuthOtpRateLimits.windowExpiresAt, nowSeconds), limit);
 }
 
 async function buildCustomerAuthOtpRateLimitKey(

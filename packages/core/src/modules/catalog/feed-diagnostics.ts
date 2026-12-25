@@ -123,7 +123,7 @@ export interface ProductFeedDiagnosticScanInput {
     truncated: boolean;
     sampleLimitPerReason: number;
     storefrontBaseUrl?: string | null;
-    currencyCode?: string;
+    currencyCode: string;
     /** The store's price increment (feed prices are what checkout charges); absent, the currency's default. */
     priceIncrementMinor?: number;
 }
@@ -250,7 +250,7 @@ export function buildProductFeedDiagnosticsFromScan({
     truncated,
     sampleLimitPerReason,
     storefrontBaseUrl,
-    currencyCode = "BDT",
+    currencyCode,
     priceIncrementMinor = defaultPriceIncrementMinor(currencyCode),
 }: ProductFeedDiagnosticScanInput): ProductFeedDiagnosticsReport {
     const summaries = createReasonSummaries();
@@ -400,11 +400,11 @@ export async function getProductFeedDiagnostics(
         scanLimit?: number;
         sampleLimitPerReason?: number;
         storefrontBaseUrl?: string | null;
-        currencyCode?: string;
+        currencyCode: string;
         priceIncrementMinor?: number;
         /** The catalogue channel diagnosed (default: the Google feed). */
         channel?: CatalogChannelId;
-    } = {},
+    },
 ): Promise<ProductFeedDiagnosticsReport> {
     const channel = options.channel ?? GOOGLE_CHANNEL_ID;
     const productId = sql.raw('"products"."id"');

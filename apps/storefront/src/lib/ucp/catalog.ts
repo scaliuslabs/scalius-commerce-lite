@@ -19,7 +19,8 @@ import {
 import { getBaseUrl, xmlDataUnavailableResponse } from "@/lib/sitemap-utils";
 import { normalizeResourceCanonicalPath } from "@scalius/shared/seo-canonical";
 import { resolveCatalogDiscoveryImageUrl } from "@scalius/shared/catalog-discovery-media";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { getDecimalPlaces } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 import { htmlToPlainText } from "@scalius/shared/html-sanitize";
 import { presenceOfPath, presencePath, stripPresencePath } from "@scalius/shared/markets";
 import { resolveUcpPresence } from "./context";
@@ -333,11 +334,11 @@ export function ucpProfileNotConfiguredResponse(): Response {
   return ucpErrorResponse(404, "not_configured", UCP_NEEDS_STORE_URL, undefined, "unrecoverable");
 }
 
-function layoutCurrency(layout: LayoutData): UcpCatalogContext["currency"] {
-  const code = (layout.currency?.code ?? DEFAULT_CURRENCY.code).toUpperCase();
+function ucpCurrency(layout: LayoutData): UcpCatalogContext["currency"] {
+  const code = layoutCurrency(layout).code.toUpperCase();
   const decimalPlaces = Number.isInteger(layout.currency?.decimalPlaces)
     ? layout.currency!.decimalPlaces!
-    : DEFAULT_CURRENCY.decimalPlaces;
+    : getDecimalPlaces(code);
   // UCP prices are what checkout charges: at the page market's increment.
   const priceIncrementMinor = resolvePriceIncrementMinor(code, layout.currency?.priceIncrementMinor);
   return { code, decimalPlaces, priceIncrementMinor };
@@ -357,7 +358,7 @@ async function getUcpCatalogContext(buyerContext?: unknown): Promise<UcpCatalogC
   let layout = await getLayoutData();
   if (!layout) return null;
 
-  const resolution = resolveUcpPresence(layout.markets, layoutCurrency(layout).code, buyerContext);
+  const resolution = resolveUcpPresence(layout.markets, ucpCurrency(layout).code, buyerContext);
   if (resolution.presence) {
     renderForPresence(resolution.presence);
     layout = await getLayoutData();
@@ -369,7 +370,7 @@ async function getUcpCatalogContext(buyerContext?: unknown): Promise<UcpCatalogC
   return {
     baseUrl,
     presence: resolution.presence,
-    currency: layoutCurrency(layout),
+    currency: ucpCurrency(layout),
     messages: resolution.messages,
     policies,
     seller: buildUcpSeller(layout.business, policies),

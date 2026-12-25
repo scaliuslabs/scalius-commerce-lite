@@ -13,7 +13,9 @@
 
 import {
   PROVIDER_OPERATIONS,
+  ProviderError,
   isQualifiedProviderId,
+  providerErrorOf,
   type ProviderCountries,
   type ProviderKind,
   type ProviderPort,
@@ -35,12 +37,6 @@ export type BoundProvider<K extends ProviderKind> = ProviderPort<K, ProviderCall
   readonly countries?: ProviderCountries;
   /** The chat channels a messaging provider carries (`whatsapp`, ...); absent for other ports. */
   readonly channels?: readonly string[];
-  /**
-   * An app's promise that a send repeated under the same `idempotencyKey` is
-   * applied once (its descriptor's `dedupesOnIdempotencyKey`); only such a
-   * provider's send that may already have gone is ever repeated. Absent: not.
-   */
-  readonly dedupesOnIdempotencyKey?: boolean;
 };
 
 /** A built-in call: the adapter's saved settings travel with the call. */
@@ -83,11 +79,34 @@ export function isAppProviderId(id: string): boolean {
 }
 
 /**
- * The status of a message no sender took because the key the store saved can
- * no longer be opened (the encryption key changed): the merchant did set the
- * channel up, so it counts as a refusal of the store's own account.
+ * The code (and reason) of a message no sender took because the key the store
+ * saved can no longer be opened (the encryption key changed): the merchant did
+ * set the channel up, so its messages wait.
  */
 export const SAVED_KEY_UNREADABLE = "saved_key_unreadable";
+/** The code of a message for a channel the store never set up, or turned off: nobody was asked, and nothing waits. */
+export const SENDER_NOT_SET_UP = "sender_not_set_up";
+
+/** The failure of a message there is no sender for, and whether only its saved key is in the way. */
+export function noSender(reason: string, unreadableKey?: boolean): ProviderError {
+  return unreadableKey
+    ? new ProviderError("misconfigured", SAVED_KEY_UNREADABLE, { code: SAVED_KEY_UNREADABLE })
+    : new ProviderError("misconfigured", reason, { code: SENDER_NOT_SET_UP });
+}
+
+/**
+ * Why a send failed. A sender throws a `ProviderError`; anything else came
+ * from the store before a sender was asked (a failed read, a message that
+ * could not be written), so nothing went and it is tried again.
+ */
+export function sendFailureOf(error: unknown): ProviderError {
+  return providerErrorOf(error) ?? new ProviderError("retryable", error instanceof Error ? error.message : String(error), { code: "send_not_started" });
+}
+
+/** The message may have reached its buyer: it is never sent again. */
+export function mayHaveGone(failure: ProviderError): boolean {
+  return failure.category === "retryable" && failure.uncertain;
+}
 
 /** An app provider a merchant chose: callable, or why it cannot be used now (merchant-facing). */
 export type AppProviderChoice<K extends AppProviderKind> =

@@ -365,6 +365,7 @@ export function ScannerApp({ token }: ScannerAppProps) {
     setFlash(state);
     flashTimer.current = setTimeout(() => setFlash(null), 500);
   }, []);
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
 
   // ---- Receive mode (purchase orders and transfers) ----
   const receiveFeedback = useMemo(() => ({ flash: showFlash, beep, haptic }), [showFlash, beep, haptic]);
