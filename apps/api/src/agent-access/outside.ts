@@ -54,7 +54,7 @@ export const READ_BY_BUYERS: ReadonlySet<string> = new Set([
 ]);
 
 /** The read whose answer holds what a write replaces, where it is not the resource's own `.get`. */
-const STORED_BY: Readonly<Record<string, string>> = {
+export const STORED_BY: Readonly<Record<string, string>> = {
   "dashboard.theme.page_draft_update": "dashboard.theme.page_draft_get",
   "dashboard.theme.draft_save": "dashboard.theme.document_get",
   "dashboard.theme.draft_patch": "dashboard.theme.document_get",

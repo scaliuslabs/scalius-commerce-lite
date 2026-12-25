@@ -58,7 +58,7 @@ const NO_SCHEME = new RegExp(`(?<![:\\w/\\\\.])[/\\\\]{2}[^${END}/\\\\]+\\.[^${E
 const BARE_WWW = new RegExp(`(?<![\\w./\\\\@-])www\\.[^${END}]+`, "giu");
 const MAIL = new RegExp(`(?<![a-z0-9+.-])mailto:[^${END}]+`, "giu");
 /** Where HTML and CSS name an address: a browser drops line breaks and tabs inside it. */
-const ATTRIBUTE = /[\s"'/](?:href|src|srcset|action|formaction|poster|data|background|cite|ping|content|xlink:href|manifest|longdesc|profile|srcdoc)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/giu;
+const ATTRIBUTE = /[\s"'/](?:href|src|srcset|action|formaction|poster|data|background|cite|ping|content|xlink:href|manifest|longdesc|profile)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/giu;
 /** A field that holds one address by its name: a bare `evil.com/pay` in it is one. */
 const ADDRESS_KEY = /(?:url|uri|link|href|host|domain|origin|website|endpoint|src|alias(?:es)?)s?$/iu;
 /**
@@ -76,7 +76,7 @@ const ENDINGS = new Set((
 const ALSO_WORDS = new Set("in is it to me my at be no us am so id la".split(" "));
 const EMAIL = /(?<![\w.+-])[\w.+-]{1,64}@((?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,24})/giu;
 /** A number a phone offers to call: international, or a national one from 0 of 10 or 11 digits, spaced or not. */
-const PHONE = /(?<![\d.,/#-])(?:\+|00)?\d(?:[\s().-]{0,2}\d){8,14}(?![\d,/])/gu;
+const PHONE = /(?<![\d.,/#-])(?:\+|00)?\d(?:[\s().-]{0,2}\d){8,14}(?!\d|[,/]\d)/gu;
 const BARE_DOMAIN = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?::\d+)?(?:[/?#].*)?$/u;
 
 /** The host an address leads to, as a browser reads it; null when it leads to none. */

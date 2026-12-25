@@ -836,7 +836,7 @@ async function resolveConfirmation(
     const link = await tracePhase("approval.request", () => requestAgentApproval(getDb(deps.env), deps.env, principal, {
       binding,
       rows,
-      operationIds: steps.filter((step) => isConfirmGated(step.operation, step.changedMoneyFields)).map((step) => step.operation.operationId),
+      operationIds: steps.filter(isStepGated).map((step) => step.operation.operationId),
     }, deps.ctx));
     return {
       kind: "respond",

@@ -68,7 +68,7 @@ export interface GatedStep {
 }
 
 /** The class of this step: its operation's own, or security when only what it reaches outside the shop asks. */
-export function stepApprovalClass(step: GatedStep): ApprovalClass | null {
+function stepApprovalClass(step: GatedStep): ApprovalClass | null {
   return approvalClassOf(step.operation, step.changedMoneyFields) ?? (step.outside ? "security" : null);
 }
 
