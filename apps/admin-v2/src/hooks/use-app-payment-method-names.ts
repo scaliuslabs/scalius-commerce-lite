@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
-import type { AppPaymentProvider } from "~/components/admin/settings/payment-method-rows";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
+import { appPortQuery } from "~/lib/api-query-options/app-providers";
 import { appPaymentMethodNames, appPaymentProvidersQuery } from "~/lib/api-query-options/payment-providers";
 
 /** Installed apps change rarely; an order page needn't re-read them on every visit. */
@@ -29,17 +29,21 @@ export function useAppPaymentMethodNames(needed: boolean): ReadonlyMap<string, s
 }
 
 /**
- * The installed app provider an order's method means, when the staff member may read them:
- * `undefined` while unknown, `null` when its app is not installed.
+ * The app behind an order's method, when the staff member may read them, and
+ * whether it works now (its app runs and its feature is on): `undefined`
+ * while unknown, `null` when no installed app has it.
  */
-export function useOrderPaymentProvider(method: string | null | undefined, needed: boolean): AppPaymentProvider | null | undefined {
+export function useOrderPaymentApp(method: string | null | undefined, needed: boolean): { appName: string; working: boolean } | null | undefined {
   const canRead = useProviderPortAccess("payment").canView;
   const id = method ?? "";
-  const providers = useQuery({
-    ...appPaymentProvidersQuery,
+  const { data } = useQuery({
+    ...appPortQuery("payment"),
     enabled: needed && canRead && isQualifiedProviderId(id),
     staleTime: APP_NAMES_STALE_MS,
   });
-  if (!needed || !canRead || !isQualifiedProviderId(id) || !providers.data) return undefined;
-  return providers.data.find((provider) => provider.id === id) ?? null;
+  if (!needed || !canRead || !isQualifiedProviderId(id) || !data) return undefined;
+  const provider = data.providers.find((entry) => entry.id === id);
+  if (provider) return { appName: provider.appName, working: provider.readiness?.enabled !== false };
+  const off = data.switchedOff.find((entry) => entry.id === id);
+  return off ? { appName: off.appName, working: false } : null;
 }
