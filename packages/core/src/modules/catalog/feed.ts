@@ -508,7 +508,9 @@ export async function getStorefrontFeedProducts(
     // page needs no pricing join; the page's own availability is read with
     // the enrichment below from a projection scoped to these ids.
     const scannedProducts = await query
-        .orderBy(desc(products.createdAt), desc(products.id))
+        // Every row's deleted_at is NULL here, so it orders nothing. PostgreSQL walks products_public_newest_idx only when
+        // the order names its columns in turn; without this one it sorted every product of the store for each page.
+        .orderBy(products.deletedAt, desc(products.createdAt), desc(products.id))
         .limit(limit + 1)
         .all();
     const hasNextPage = scannedProducts.length > limit;

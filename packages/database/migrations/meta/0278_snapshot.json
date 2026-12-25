@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d364767d-1e3c-4b3f-bd43-72e80ea7fcfe",
-  "prevId": "530bca76-eb2c-40f9-9078-d8ee9de1198a",
+  "id": "aae504c1-78e2-430f-b697-d13f3c9704dd",
+  "prevId": "d364767d-1e3c-4b3f-bd43-72e80ea7fcfe",
   "tables": {
     "account": {
       "name": "account",
@@ -4222,7 +4222,8 @@
           "columns": [
             "is_active",
             "deleted_at",
-            "\"created_at\" DESC"
+            "\"created_at\" DESC",
+            "\"id\" DESC"
           ],
           "isUnique": false
         },
@@ -11100,8 +11101,16 @@
           "notNull": true,
           "autoincrement": false
         },
-        "unsent_quantity": {
-          "name": "unsent_quantity",
+        "back_quantity": {
+          "name": "back_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "lowered_minor": {
+          "name": "lowered_minor",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -11240,6 +11249,14 @@
         },
         "goodwill": {
           "name": "goodwill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "price_reduction": {
+          "name": "price_reduction",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -36232,6 +36249,9 @@
       "products_public_newest_idx": {
         "columns": {
           "\"created_at\" DESC": {
+            "isExpression": true
+          },
+          "\"id\" DESC": {
             "isExpression": true
           }
         }
