@@ -15,6 +15,7 @@ import CheckoutPaymentStep from "@/components/checkout/CheckoutPaymentStep.astro
 import {
   getLayoutData,
   getCheckoutConfig,
+  pageCheckoutConfig,
   getActiveCheckoutLanguage,
   isCheckoutConfigReadFailure,
   type CheckoutLanguageData,
@@ -88,7 +89,7 @@ markPaymentPage(Astro.locals);
   message={copy.processingPaymentMessage}
 />
 
-<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: pageWords("checkout", checkoutLanguage) }} />
+<WindowGlobals values={{ __CHECKOUT_CONFIG__: pageCheckoutConfig(checkoutConfig, { drawn: true }), __CHECKOUT_LANGUAGE__: pageWords("checkout", checkoutLanguage) }} />
 <script>
   import { startCheckoutPage } from "@/lib/checkout";
 

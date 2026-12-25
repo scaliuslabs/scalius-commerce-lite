@@ -44,6 +44,7 @@ import {
   getActiveCheckoutLanguage,
   type CheckoutLanguageData,
   getCheckoutConfig,
+  pageCheckoutConfig,
   getProductRecommendations,
   isCheckoutConfigReadFailure,
   checkoutTakesOrders,
@@ -130,6 +131,8 @@ const physicalDelivery = shippingMethodsResponse === null || !checkoutTakesOrder
 const pickupOnly = hasPickupRates && !hasDeliveryRates;
 // This cacheable shell has no cart. The API owns global readiness; each
 // physical cart proves its destination and delivery option when quoted.
+/** What the page's scripts read: it draws no payment method. */
+const pageConfig = pageCheckoutConfig(checkoutConfig, { drawn: false });
 const checkoutUnavailable = checkoutConfig.unavailable === true || storeMethods(checkoutConfig).length === 0;
 const checkoutUnavailableMessage =
   checkoutConfig.unavailableMessage ||
@@ -421,7 +424,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     data-cod-placeable={codPlaceable && !codOnly ? "true" : undefined}
     data-checkout-unavailable={checkoutUnavailable ? "true" : "false"}
     data-checkout-unavailable-message={checkoutUnavailableMessage}
-    data-gateways={JSON.stringify(storeMethods(checkoutConfig))}
+    data-gateways={JSON.stringify(storeMethods(pageConfig))}
     data-gift-cards-live={checkoutConfig.giftCardsLive === true ? "true" : undefined}
     data-guest-checkout-enabled={checkoutConfig.guestCheckoutEnabled !== false
       ? "true"
@@ -1218,7 +1221,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
 
 {/* The page scripts' config and the phrases they read, after the content so the
     cart paints without waiting for it; only the module scripts read it. */}
-<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: pageWords("cart", lang) }} />
+<WindowGlobals values={{ __CHECKOUT_CONFIG__: pageConfig, __CHECKOUT_LANGUAGE__: pageWords("cart", lang) }} />
 
 <script>
   import { readBuyerAttributes } from "@/lib/buyer-ui/state";

@@ -1,5 +1,6 @@
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { pageLanguage } from "../store-time-zone";
+import { textByLanguage } from "@scalius/shared/plugins/reader-text";
 import { isQualifiedProviderId, parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 
 export type GatewayPresentation = {
@@ -113,8 +114,7 @@ const textOf = (value: unknown): string => (typeof value === "string" ? value.tr
 /** The app's words for its method in the page's language: the exact tag, its language, else as served. */
 function ownWords(gateway: ServedGateway): { name: string; description: string } {
   const words = (typeof gateway.words === "object" && gateway.words !== null ? gateway.words : {}) as Record<string, { name?: unknown; description?: unknown }>;
-  const language = pageLanguage();
-  const own = words[language] ?? words[language.split("-")[0]!];
+  const own = textByLanguage(pageLanguage(), words);
   return { name: textOf(own?.name) || textOf(gateway.name), description: textOf(own?.description) || textOf(gateway.description) };
 }
 

@@ -6,6 +6,7 @@ import type {
 } from "./api/types";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
+import { orderPaymentKind } from "@scalius/shared/order-payment-methods";
 import { appGatewayName, type ServedGateway } from "./checkout/gateway-presentation";
 
 /**
@@ -67,7 +68,9 @@ export function formatOrderSuccessPaymentMethod(
       return copy.orderReceiptPaymentMethodPaidToStoreText;
     default:
       // An app's wallet (`<plugin id>:<provider id>`) by its checkout name.
-      return appGatewayName(normalize(value), gateways) ?? copy.orderReceiptStatusNotAvailableText;
+      return appGatewayName(normalize(value), gateways)
+        // A gateway the platform itself once had: the order was paid online.
+        ?? (orderPaymentKind(normalize(value)) === "online" ? copy.onlinePaymentText : copy.orderReceiptStatusNotAvailableText);
   }
 }
 

@@ -8,7 +8,9 @@ import { getApiV1CheckoutConfig } from "@scalius/api-client/sdk";
 import type { CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 import type { Readiness } from "@scalius/shared/readiness";
 import { paymentMethodFits } from "@scalius/shared/fulfilment";
+import { textByLanguage } from "@scalius/shared/plugins/reader-text";
 import { storeMethods } from "@/lib/checkout/what-can-pay";
+import { pageLanguage } from "@/lib/store-time-zone";
 
 interface GatewayConfig {
   /** A registered gateway id or "cod". */
@@ -115,6 +117,23 @@ export async function getCheckoutConfig(): Promise<CheckoutConfig> {
     },
   );
   return result ?? CHECKOUT_UNAVAILABLE;
+}
+
+/**
+ * The config a page carries for its scripts. What an app's methods look like (their line, provider, mark and words, in
+ * the page's language alone) goes with the list the checkout draws, once, and nowhere else: `drawn` says the page draws it.
+ */
+export function pageCheckoutConfig(config: CheckoutConfig, { drawn }: { drawn: boolean }): CheckoutConfig {
+  const language = pageLanguage();
+  const plain = ({ provider: _provider, description: _description, words: _words, mark: _mark, ...gateway }: GatewayConfig): GatewayConfig => gateway;
+  const inLanguage = ({ words, ...gateway }: GatewayConfig): GatewayConfig => {
+    const own = words && textByLanguage(language, words);
+    return own ? { ...gateway, words: { [language]: own } } : gateway;
+  };
+  const { gateways, storeGateways } = config;
+  return storeGateways
+    ? { ...config, gateways: gateways.map(plain), storeGateways: storeGateways.map(drawn ? inLanguage : plain) }
+    : { ...config, gateways: gateways.map(drawn ? inLanguage : plain) };
 }
 
 /**

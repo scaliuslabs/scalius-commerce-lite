@@ -28,7 +28,7 @@ import {
   type OrderItem,
   type LayoutData,
 } from "@/lib/api";
-import { getCheckoutConfig, orderPassedPaymentStep, type CheckoutConfig } from "@/lib/api/checkout";
+import { getCheckoutConfig, orderPassedPaymentStep, pageCheckoutConfig, type CheckoutConfig } from "@/lib/api/checkout";
 import {
   createPurchaseTrackingPayload,
   getOrderSuccessNextSteps,
@@ -427,7 +427,7 @@ const orderRecommendations = order && showsSuccessHero && !statusView
   if (orderId) void pollPreparingDownloads({ root: document, orderId, laterText });
 </script>
 
-<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: pageWords("order-success", checkoutLanguage) }} />
+<WindowGlobals values={{ __CHECKOUT_CONFIG__: pageCheckoutConfig(checkoutConfig, { drawn: false }), __CHECKOUT_LANGUAGE__: pageWords("order-success", checkoutLanguage) }} />
 
 <script>
   import { emitBuyerEvent } from "@/lib/buyer-events/bus";

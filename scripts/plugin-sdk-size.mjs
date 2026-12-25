@@ -120,7 +120,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "./screen": 2, // 1.0
     // Tooling: they run in Node; the ceiling only stops a runaway.
     "./fixtures": 16.5, // 15.0 (15.0)
-    "./manifest": 1460, // 1446.6 (1394.0)
+    "./manifest": 1475, // 1461.6 (1394.0): the payment mark's check and the providers' words
     // The harness answers every stable operation as the sealed contract does (+105, the wave's operations) and
     // checks and sends an admin screen as the dashboard does (+21, the newer blocks and the form logic).
     // It also runs a full screen and an app's own device outside the dashboard as the store does.
@@ -137,6 +137,7 @@ export const SDK_SIZE_BUDGETS_KIB = {
     "root helper storefront.js": 14.5, // 12.6 (16.6)
     "example cart-recovery plugin.js": 22, // 19.7 (32.8)
     "example chat plugin.js": 23, // 20.9 (33.9)
+    "example country plugin.js": 27, // 25.0
     "example delivery-slots plugin.js": 32, // 30.1 (41.3)
     "example marketplace plugin.js": 42, // 39.8 (52.9)
     "example pixel plugin.js": 19, // 17.1 (30.1)
