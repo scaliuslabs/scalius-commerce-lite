@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const KEPT = {
   "A gate or a generator is built on it": [
-    "ANALYTICS_ENUM_VALUES", "APPROVAL_RECORD_READERS", "CACHE_DEP_UNREAD_KINDS", "FROM_JOBS", "IMPLICIT", "MACHINES", "NOT_MACHINES", "RTL_PSEUDO_LOCALE",
+    "ANALYTICS_ENUM_VALUES", "APPROVAL_RECORD_READERS", "BLIND", "CACHE_DEP_UNREAD_KINDS", "FROM_JOBS", "IMPLICIT", "MACHINES", "NOT_MACHINES", "RTL_PSEUDO_LOCALE",
     "SPOKEN", "STABLE_APP_OPERATION_NAME", "STOREFRONT_THEME_SAVE_REFUSALS", "assertAgentOperationManifestLoaderFresh", "assertCliMediaVariantsFresh",
     "assertOpenApiContractModuleFresh", "assertRoutePermissionsFresh", "betaPortsSeal", "buyerChromeCssProblem", "contractComparator",
     "eventRepresentationAppOwnedPaths", "generateAgentOperationManifestSource", "inertChromeHtml", "isCapabilityScope", "isProtectedDataScope",
