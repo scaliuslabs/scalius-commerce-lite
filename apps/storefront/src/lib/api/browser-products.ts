@@ -8,7 +8,7 @@
  */
 import type { PaginatedResponse, Product } from "./types";
 import { readInBackground } from "@/lib/background-read";
-import { currentPresence } from "@/lib/presence-url";
+import { marketApiUrl } from "./browser-url";
 import {
   normalizeProductListPayload,
   normalizeProductPageData,
@@ -25,20 +25,6 @@ class BrowserReadTimeoutError extends Error {
     super(`Storefront API fetch timed out after ${READ_TIMEOUT_MS}ms`);
     this.name = "StorefrontFetchTimeoutError";
   }
-}
-
-/**
- * The API origin: the public paths below carry `/api/v1` themselves.
- * Layout.astro injects `__API_BASE_URL__` (`browser-url.ts`).
- */
-function apiOrigin(): string {
-  const base = window.__API_BASE_URL__;
-  if (!base) {
-    throw new Error(
-      "PUBLIC_API_URL is not configured. Set the Payment return address in the dashboard under Settings > Store details > Web addresses > Advanced.",
-    );
-  }
-  return base.replace(/\/api\/v1\/?$/, "") || base;
 }
 
 async function fetchWithTimeout(url: string): Promise<Response> {
@@ -126,10 +112,7 @@ export async function fetchProductsByIds(
   limit: number,
 ): Promise<PaginatedResponse<Product> | null> {
   try {
-    // A presence page's market prices the products (MARKETS-DESIGN D5); none at the root.
-    const presence = currentPresence();
-    const query = `ids=${encodeURIComponent(ids)}&limit=${encodeURIComponent(limit)}${presence ? `&presence=${encodeURIComponent(presence)}` : ""}`;
-    const { data, error } = await readPublicJson(`${apiOrigin()}/api/v1/products?${query}`);
+    const { data, error } = await readPublicJson(marketApiUrl(`/products?ids=${encodeURIComponent(ids)}&limit=${encodeURIComponent(limit)}`));
     if (error) {
       console.error("Error fetching all products:", error);
       return null;
@@ -151,9 +134,7 @@ export async function fetchProductBySlugResult(slug: string): Promise<ProductByS
     return { state: "unavailable" };
   }
   try {
-    const { data, error, response } = await readPublicJson(
-      `${apiOrigin()}/api/v1/products/${encodeURIComponent(slug)}`,
-    );
+    const { data, error, response } = await readPublicJson(marketApiUrl(`/products/${encodeURIComponent(slug)}`));
     if (response?.status === 404) return { state: "not_found" };
     if (error || (response && (response.status < 200 || response.status >= 300))) {
       console.error(

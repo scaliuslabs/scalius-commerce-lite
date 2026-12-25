@@ -29,7 +29,7 @@ const orderUpdateBody = z.object({
     description: "The order `revision` you read (orders.get, or any order write's answer); a change since is refused with 409 `order_revision_conflict` and nothing changes.",
   }),
   contact: z.object({
-    name: z.string().trim().min(3).max(100).optional().openapi({ description: "Needs read_customer_names." }),
+    name: z.string().trim().min(1).max(100).optional().openapi({ description: "Needs read_customer_names." }),
     email: z.string().trim().email().max(254).nullable().optional().openapi({ description: "Null removes it. Needs read_customer_emails." }),
     phone: z.string().trim().min(7).max(16).optional().openapi({
       description: "Needs read_customer_phones. A new phone files the order under that phone's customer (unless a storefront account owns the order).",

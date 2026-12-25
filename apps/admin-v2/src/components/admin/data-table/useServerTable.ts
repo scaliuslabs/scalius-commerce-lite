@@ -8,8 +8,6 @@ import {
   type SortingState,
   type Table,
   type TableRowData,
-  type VisibilityState,
-  serverTableFeatures,
   useTable,
 } from "./table-config";
 import {
@@ -92,7 +90,6 @@ export interface UseServerTableOptions<TData extends TableRowData> {
   enableRowSelection?: boolean | ((row: Row<TData>) => boolean);
   enableSorting?: boolean;
   defaultPageSize?: number;
-  initialColumnVisibility?: Record<string, boolean>;
 }
 
 export interface UseServerTableReturn<TData extends TableRowData> {
@@ -126,7 +123,6 @@ export function useServerTable<TData extends TableRowData>({
   enableRowSelection = true,
   enableSorting = true,
   defaultPageSize = 10,
-  initialColumnVisibility = {},
 }: UseServerTableOptions<TData>): UseServerTableReturn<TData> {
   // Show cached rows immediately. Suppress only the immediate duplicate after
   // an intent preload; ordinary route returns and invalidated rows still
@@ -154,7 +150,6 @@ export function useServerTable<TData extends TableRowData>({
 
   // Table state
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(initialColumnVisibility);
   const queryScopeHash = useMemo(() => hashKey(qOpts.queryKey), [qOpts.queryKey]);
   const previousQueryScopeHash = useRef(queryScopeHash);
   const rowSelectionForCurrentScope =
@@ -166,7 +161,7 @@ export function useServerTable<TData extends TableRowData>({
     setRowSelection({});
   }, [queryScopeHash]);
 
-  // Map URL params to TanStack Table state
+  // Map URL params to the table's state
   const paginationState: PaginationState = {
     pageIndex: (currentPage || 1) - 1,
     pageSize: currentLimit || defaultPageSize,
@@ -177,36 +172,21 @@ export function useServerTable<TData extends TableRowData>({
     : [];
 
   const table = useTable({
-    features: serverTableFeatures,
     data,
     columns,
-    // Server-side modes
-    manualPagination: true,
-    manualSorting: true,
     // State
     state: {
       pagination: paginationState,
       sorting: sortingState,
       rowSelection: rowSelectionForCurrentScope,
-      columnVisibility,
     },
     // Page count from server
     pageCount: pagination.totalPages || -1,
     rowCount: pagination.total,
     // Handlers → URL params via callbacks
-    onPaginationChange: (updater) => {
-      const next =
-        typeof updater === "function" ? updater(paginationState) : updater;
-      onPaginationChange(next.pageIndex + 1, next.pageSize);
-    },
-    onSortingChange: (updater) => {
-      const next =
-        typeof updater === "function" ? updater(sortingState) : updater;
-      const col = next[0];
-      onSortingChange(col?.id, col ? (col.desc ? "desc" : "asc") : undefined);
-    },
+    onPaginationChange: (next) => onPaginationChange(next.pageIndex + 1, next.pageSize),
+    onSortingChange: ([sort]) => onSortingChange(sort?.id, sort && (sort.desc ? "desc" : "asc")),
     onRowSelectionChange: setRowSelection,
-    onColumnVisibilityChange: setColumnVisibility,
     // Feature options
     enableRowSelection,
     enableSorting,
@@ -214,7 +194,7 @@ export function useServerTable<TData extends TableRowData>({
   });
 
   // Derived
-  const selectedRows = table.getSelectedRowModel().rows.map((r) => r.original);
+  const selectedRows = table.getSelectedRows().map((r) => r.original);
   const selectedIds = selectedRows.map((r) => (r as { id: string }).id);
   const clearSelection = useCallback(() => setRowSelection({}), []);
   const deselectIds = useCallback((ids: readonly string[]) => {

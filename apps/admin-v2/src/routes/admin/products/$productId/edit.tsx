@@ -22,7 +22,7 @@ import { draftsFromView, viewFromDrafts } from "~/components/admin/product-form/
 import { fulfilmentModeOf } from "~/components/admin/product-form/fulfilment-mode";
 import { RouteErrorComponent } from "~/lib/route-error";
 import { nullForAdminApiNotFound } from "~/lib/admin-api-error";
-import { type ProductRevisionConflict } from "~/lib/admin-api-conflicts";
+import { type RevisionConflict } from "~/lib/admin-api-conflicts";
 import { getServerFnError } from "~/lib/api-helpers";
 import { translate } from "~/i18n";
 import { productMessages } from "~/i18n/products";
@@ -70,7 +70,6 @@ function EditProductPage() {
   const { data: categoryData } = useSuspenseQuery(categoryFormOptionsQueryOptions());
   return (
     <ProductEditor
-      key={productId}
       productId={productId}
       initialProduct={product as ProductDetail}
       categories={categoryData.categories as Category[]}
@@ -133,11 +132,13 @@ function ProductEditor({ productId, initialProduct, categories }: {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [formSnapshot, setFormSnapshot] = useState(initialProduct);
+  // The form as last saved or loaded: what Discard goes back to and a merge starts from.
+  const [savedValues, setSavedValues] = useState(() => toFormValues(initialProduct));
   const [matrixSnapshot, setMatrixSnapshot] = useState(initialProduct);
   const [matrixGeneration, setMatrixGeneration] = useState(0);
   const [aggregateRevision, setAggregateRevision] = useState(initialProduct.aggregateRevision);
   const [formGeneration, setFormGeneration] = useState(0);
-  const [revisionConflict, setRevisionConflict] = useState<ProductRevisionConflict | null>(null);
+  const [revisionConflict, setRevisionConflict] = useState<RevisionConflict | null>(null);
   const [isConflictOpen, setIsConflictOpen] = useState(false);
   const conflictMounted = useOpenedOnce(isConflictOpen);
   const [isReloadingLatest, setIsReloadingLatest] = useState(false);
@@ -171,6 +172,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
         return;
       }
       setFormSnapshot(latest);
+      setSavedValues(toFormValues(latest));
       setMatrixSnapshot(latest);
       setAggregateRevision(latest.aggregateRevision);
       setFormGeneration((value) => value + 1);
@@ -213,33 +215,23 @@ function ProductEditor({ productId, initialProduct, categories }: {
   }, [productId, queryClient]);
 
   const handleProductSaved = useCallback((values: ProductFormValues, revision: number) => {
-    setFormSnapshot((current) => ({
+    // Every field the form loads, as this save sent it; what it only asks per save (keep the old address) is not kept.
+    setSavedValues((current) => ({
       ...current,
-      name: values.name,
-      slug: values.slug,
-      description: values.description,
-      price: values.price ?? 0,
-      categoryId: values.categoryId,
-      brandId: values.brandId,
-      isActive: values.isActive,
-      media: values.media.map(({ effectiveAltText, altText, ...item }) => ({
+      ...Object.fromEntries(Object.keys(current).map((key) => [key, values[key as keyof ProductFormValues]])),
+      slugEdited: true,
+      media: values.media.map((item) => ({
         ...item,
-        altText: altText.trim() || effectiveAltText,
-        contextualAltText: altText.trim() || null,
+        altText: item.altText.trim(),
+        effectiveAltText: item.altText.trim() || item.effectiveAltText,
       })),
-      customizationSchema: viewFromDrafts(values.customizationSchema) as ProductDetail["customizationSchema"],
-      // One kind for the product: every live SKU now has it (a later conflict compares against this).
-      variants: values.fulfillmentKind === "mixed"
-        ? current.variants
-        : current.variants.map((variant) => (variant.deletedAt ? variant : { ...variant, fulfillmentKind: values.fulfillmentKind as Exclude<typeof values.fulfillmentKind, "mixed"> })),
-      aggregateRevision: revision,
+      customizationSchema: draftsFromView(viewFromDrafts(values.customizationSchema) as ProductDetail["customizationSchema"]),
     }));
     setAggregateRevision(revision);
     // A variant draft is saved next by the page, against this new revision.
     if (!matrixDirty) void refreshMatrix();
   }, [matrixDirty, refreshMatrix]);
 
-  const defaultValues = toFormValues(formSnapshot);
   const skus = useMemo(() => productSkuSummaries(matrixSnapshot.variants), [matrixSnapshot]);
 
   /**
@@ -254,7 +246,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
    * choice; a clash in the variants or sections opens the conflict dialog.
    * Returns the revision to save at, or null.
    */
-  const mergeOnConflict = useCallback(async (conflict: ProductRevisionConflict): Promise<number | null> => {
+  const mergeOnConflict = useCallback(async (conflict: RevisionConflict): Promise<number | null> => {
     const reader = draftRef.current;
     if (!reader || conflict.currentRevision === null) return null;
     const latest = await queryClient.fetchQuery({ ...productQueryOptions(productId), staleTime: 0 }) as ProductDetail;
@@ -262,7 +254,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
     const sections = await reader().prepareSectionsRebase();
     const draft = reader();
     const matrix = currentMatrix.current;
-    const before = { ...toFormValues(formSnapshot), [VARIANTS_FIELD]: variantsSignature(matrix.snapshot) };
+    const before = { ...savedValues, [VARIANTS_FIELD]: variantsSignature(matrix.snapshot) };
     const after = { ...toFormValues(latest), [VARIANTS_FIELD]: variantsSignature(latest) };
     const mine: Record<string, unknown> = { ...before };
     for (const key of draft.changed) mine[key] = draft.values[key];
@@ -310,6 +302,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
       }
     }
     setFormSnapshot(latest);
+    setSavedValues(toFormValues(latest));
     setAggregateRevision(latest.aggregateRevision);
     sections.apply();
     draft.rebase(toFormValues(latest), keep, restore as Partial<ProductFormValues>);
@@ -321,7 +314,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
     setRevisionConflict(null);
     setOverlap(null);
     return latest.aggregateRevision;
-  }, [categories, formSnapshot, productId, queryClient]);
+  }, [categories, productId, queryClient, savedValues]);
 
   // Presence: which fields this draft changed (for a clean merge of another save).
   const readChangedFields = useCallback(() => draftRef.current?.().changed ?? [], []);
@@ -339,9 +332,8 @@ function ProductEditor({ productId, initialProduct, categories }: {
       const sections = await draftRef.current().prepareSectionsRebase();
       // Read after the requests, so edits made while loading are included in the check.
       const draft = draftRef.current();
-      const before = toFormValues(formSnapshot);
       const after = toFormValues(latest);
-      const same = (key: keyof ProductFormValues) => sameFormValue(before[key], after[key]);
+      const same = (key: keyof ProductFormValues) => sameFormValue(savedValues[key], after[key]);
       const clashes = draft.changed.filter((key) => !same(key));
       const matrix = currentMatrix.current;
       const variantsChanged = matrix.dirty && variantsSignature(matrix.snapshot) !== variantsSignature(latest);
@@ -350,6 +342,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
         return;
       }
       setFormSnapshot(latest);
+      setSavedValues(toFormValues(latest));
       setAggregateRevision(latest.aggregateRevision);
       sections.apply();
       draft.rebase(after);
@@ -366,7 +359,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
     } finally {
       setIsReloadingLatest(false);
     }
-  }, [formSnapshot, navigate, productId, queryClient]);
+  }, [navigate, productId, queryClient, savedValues]);
 
   return (
     <SkuCostProvider store={costs}>
@@ -375,7 +368,7 @@ function ProductEditor({ productId, initialProduct, categories }: {
       <ProductForm
         key={formGeneration}
         categories={categories}
-        defaultValues={defaultValues}
+        defaultValues={savedValues}
         isEdit
         aggregateRevision={aggregateRevision}
         revisionConflict={revisionConflict}
@@ -390,9 +383,8 @@ function ProductEditor({ productId, initialProduct, categories }: {
         draftRef={draftRef}
         onProductSaved={(values, revision) => {
           // The fields this save changed against the last saved version (names, never values).
-          const before = toFormValues(formSnapshot);
           const changed = (Object.keys(values) as Array<keyof ProductFormValues>)
-            .filter((key) => !sameFormValue(values[key], before[key]));
+            .filter((key) => !sameFormValue(values[key], savedValues[key]));
           handleProductSaved(values, revision);
           announceSave(presenceKey("product", productId), revision, changed);
         }}

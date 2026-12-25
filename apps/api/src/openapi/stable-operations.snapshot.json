@@ -24938,6 +24938,10 @@
            "note": {
             "type": "string",
             "maxLength": 500
+           },
+           "sendUnpaid": {
+            "type": "boolean",
+            "description": "Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused."
            }
           },
           "additionalProperties": false
@@ -40999,6 +41003,13 @@
      },
      "description": "Market web addresses in this language (`en-in`; `''` is the store's own URL)."
     },
+    "livePaths": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished."
+    },
     "translatedResources": {
      "type": "integer",
      "minimum": 0,
@@ -41010,6 +41021,7 @@
     "published",
     "isDefault",
     "presences",
+    "livePaths",
     "translatedResources"
    ]
   },

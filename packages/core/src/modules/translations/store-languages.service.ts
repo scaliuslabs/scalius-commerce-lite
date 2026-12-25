@@ -10,6 +10,7 @@ import { BACKUP_MARKET_ID, checkoutLanguages, marketPresences, storeLanguages, t
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import { MAX_STORE_LANGUAGES, isStoreLocale } from "@scalius/shared/translations";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { removedNamesStatements } from "../../search";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -23,6 +24,13 @@ export interface StoreLanguage {
   isDefault: boolean;
   /** The subfolders that show pages in it (`en-in`; the root is `''`). */
   presences: string[];
+  /**
+   * The web addresses buyers read it at now (`''` is the store's own): none
+   * while unpublished, else its presences and `/<locale>`, which the store
+   * serves in every published language its own market has no other address for
+   * (`languageSubfolderServedSql`).
+   */
+  livePaths: string[];
   /** How many resources have a translation in it (every market). */
   translatedResources: number;
 }
@@ -52,7 +60,7 @@ function cleanLocale(locale: string): string {
 export async function listStoreLanguages(db: Database): Promise<StoreLanguage[]> {
   const [languageRows, presenceRows, countRows] = await Promise.all([
     db.select({ locale: storeLanguages.locale, published: storeLanguages.published }).from(storeLanguages).orderBy(asc(storeLanguages.locale)),
-    db.select({ value: marketPresences.value, locale: marketPresences.locale }).from(marketPresences)
+    db.select({ value: marketPresences.value, locale: marketPresences.locale, marketId: marketPresences.marketId }).from(marketPresences)
       .where(eq(marketPresences.kind, "subfolder")).orderBy(asc(marketPresences.value)),
     db.select({
       locale: translations.locale,
@@ -60,13 +68,19 @@ export async function listStoreLanguages(db: Database): Promise<StoreLanguage[]>
     }).from(translations).groupBy(translations.locale),
   ]);
   const defaultLocale = presenceRows.find((row) => row.value === "")?.locale ?? null;
-  return languageRows.map((row) => ({
-    locale: row.locale,
-    published: Boolean(row.published),
-    isDefault: row.locale === defaultLocale,
-    presences: presenceRows.filter((presence) => presence.locale === row.locale).map((presence) => presence.value),
-    translatedResources: Number(countRows.find((count) => count.locale === row.locale)?.count ?? 0),
-  })).sort((left, right) => Number(right.isDefault) - Number(left.isDefault) || (left.locale < right.locale ? -1 : 1));
+  return languageRows.map((row) => {
+    const own = presenceRows.filter((presence) => presence.locale === row.locale);
+    const presences = own.map((presence) => presence.value);
+    const subfolder = own.some((presence) => presence.marketId === BACKUP_MARKET_ID) ? [] : [row.locale];
+    return {
+      locale: row.locale,
+      published: Boolean(row.published),
+      isDefault: row.locale === defaultLocale,
+      presences,
+      livePaths: row.published ? [...new Set([...presences, ...subfolder])] : [],
+      translatedResources: Number(countRows.find((count) => count.locale === row.locale)?.count ?? 0),
+    };
+  }).sort((left, right) => Number(right.isDefault) - Number(left.isDefault) || (left.locale < right.locale ? -1 : 1));
 }
 
 /** The default language: the root presence's locale ("en" before any market exists). */
@@ -129,7 +143,11 @@ export async function removeStoreLanguage(db: Database, locale: string): Promise
   const current = await getStoreLanguage(db, cleanLocale(locale));
   if (current.presences.length > 0) throw languageInUse();
   try {
-    await db.delete(storeLanguages).where(eq(storeLanguages.locale, current.locale));
+    // Its translations go with it, and search forgets their names in the same batch.
+    await safeBatch(db, [
+      ...removedNamesStatements(db, { locale: current.locale }),
+      db.delete(storeLanguages).where(eq(storeLanguages.locale, current.locale)),
+    ] as never);
   } catch (error) {
     throw storeLanguageWriteError(error);
   }

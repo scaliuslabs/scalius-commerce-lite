@@ -1014,12 +1014,14 @@ export default function CartFlyout({ onReady }: Props) {
       )}
     </>
   );
+  const totalLabel = discountTotal > 0 || addOns.rows.length > 0 ? copy.estimatedTotal : copy.subtotal;
+  const delivers = Object.values(cart.items).some((item) => (item.fulfillmentKind ?? "physical") === "physical");
   const summaryTotal = cart.totalItems > 0 && (
     <>
       <div className="flex items-end justify-between gap-3" data-summary-row="total" data-part="drawer-total">
         <div className="text-sm text-muted-foreground">
           {/* Subtotal is the items alone wherever add-on rows show: the sum below them is the total. */}
-          {discountTotal > 0 || addOns.rows.length > 0 ? copy.estimatedTotal : copy.subtotal}
+          {delivers ? copy.beforeDelivery(totalLabel) : totalLabel}
         </div>
         <div className="text-lg font-semibold text-foreground tabular-nums sm:text-xl" data-cart-total aria-busy={discountsPending || undefined}>
           {discountsPending ? copy.updating : formatMoney(estimate.total)}
