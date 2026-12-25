@@ -5,9 +5,9 @@ import {
   EVENT_TOPICS,
   isEventTopicFilter,
   normalizeEventTopicFilters,
-  type EventTopic,
   type EventTopicFilter,
 } from "@scalius/shared/event-topics";
+import type { EventTopic } from "@scalius/shared/events";
 import { Checkbox } from "~/components/ui/checkbox";
 import { useMessages } from "~/i18n";
 import { webhookTopicMessages } from "~/i18n/settings-webhooks";
