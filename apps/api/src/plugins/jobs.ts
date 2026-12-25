@@ -200,9 +200,10 @@ export async function startPluginJob(
     if (earlier) return earlier;
   }
   const { runningJobs, waitingJobs } = storeLimits().plugins;
-  const fewerThan = (limit: number, scope?: SQL) => sql`(SELECT count(*) FROM (${
+  // A query brings its own brackets into `sql`; a second pair is a statement Turso refuses.
+  const fewerThan = (limit: number, scope?: SQL) => sql`(SELECT count(*) FROM ${
     db.select({ id: bulkRuns.id }).from(bulkRuns).where(and(openAppJobsCondition(pluginId), scope)).limit(limit)
-  }) AS open_jobs) < ${limit}`;
+  } AS open_jobs) < ${limit}`;
   try {
     await safeBatch(db, [
       ...(dueAt === null ? [buildBatchGuard(db, fewerThan(runningJobs, sql`${appJobDueAt} IS NULL`), JOBS_RUNNING_LIMIT)] : []),
