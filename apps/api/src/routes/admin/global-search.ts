@@ -64,7 +64,9 @@ async function ftsRowids(db: Database, keys: SQL | undefined): Promise<number[] 
 
 /** The people a term names (`peopleSearch`, as their lists read it): their newest rowids, or their ids where no FTS5 is. */
 async function peopleCondition(db: Database, source: PeopleSource, term: string): Promise<SQL | undefined> {
-    const keys = peopleSearch(db, source, term)?.keys;
+    const people = peopleSearch(db, source, term);
+    const narrowed = await people?.narrow?.();
+    const keys = narrowed && "found" in narrowed ? narrowed.found : people?.keys;
     return textCondition(db, await ftsRowids(db, keys), () => keys && sql`${sql.raw(source)}.id IN (${keys})`, source);
 }
 

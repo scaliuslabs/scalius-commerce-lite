@@ -443,21 +443,30 @@ function orderSearch(db: Database, term: string): OrderSearch {
     const code = looksLikeDiscountCode(term) ? term : undefined;
     // Merchants also look orders up by the courier's consignment or tracking id.
     const tracked = sql`(lower(${deliveryShipments.trackingId}) = lower(${term}) OR lower(${deliveryShipments.externalId}) = lower(${term}))`;
-    const sources: SQL[] = [
+    const setWith = (peopleKeys: SQL | undefined): NamedSet => ({ key: sql`orders.${key}`, keys: sql.join([
         ...(orderNumberCondition ? [sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}`] : []),
-        ...(people ? [people.keys] : []),
+        ...(peopleKeys ? [peopleKeys] : []),
         // One source: D1 takes five terms in a compound SELECT, and the list's plan adds one.
         sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (${code ? sql`${redeemedCodeOrderIds(code)} UNION ALL ` : sql``}SELECT ${deliveryShipments.orderId} FROM ${deliveryShipments} WHERE ${tracked})`,
-    ];
+    ], sql` UNION ALL `) });
     const identities: SQL[] = [
         ...(orderNumberCondition ? [orderNumberCondition] : []),
         ...(code ? [orderRedeemedCode(code)] : []),
         // The unary `+` keeps SQLite on the two id indexes, which hold no such id for nearly every order.
         sql`EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE +${deliveryShipments.orderId} = ${qualifiedColumn(orders.id)} AND ${tracked})`,
     ];
+    const identified = sql<number>`CASE WHEN ${sql.join(identities, sql` OR `)} THEN 1 ELSE 0 END`;
+    const narrow = people?.narrow;
     return {
-        set: { key: sql`orders.${key}`, keys: sql.join(sources, sql` UNION ALL `) },
-        identified: sql<number>`CASE WHEN ${sql.join(identities, sql` OR `)} THEN 1 ELSE 0 END`,
+        set: setWith(people?.keys),
+        parts: narrow && {
+            rows: async (where) => await db.select({ ...orderSearchText, identified }).from(orders).where(where),
+            narrow: async () => {
+                const narrowed = await narrow();
+                return "found" in narrowed ? { found: setWith(narrowed.found) } : { among: setWith(narrowed.rarest) };
+            },
+        },
+        identified,
         matches: (order) => Number(order.identified) === 1
             || (people?.matches({ text: [order.customerName, order.customerPhone, order.customerEmail, order.id], phone: order.customerPhone, email: order.customerEmail }) ?? false),
     };
