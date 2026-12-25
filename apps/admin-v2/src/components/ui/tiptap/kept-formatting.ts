@@ -17,7 +17,8 @@ const GROUPING = new Set([
 ]);
 const WITHOUT_TEXT = "hr, img, iframe";
 
-function measure(html: string): Map<string, number> {
+function measure(html: SafeHtml): Map<string, number> {
+  // An inert document, only counted: nothing of it reaches the page.
   const { body } = new DOMParser().parseFromString(html, "text/html");
   const amounts = new Map<string, number>();
   const add = (kind: string, amount: number) => amounts.set(kind, (amounts.get(kind) ?? 0) + amount);
@@ -35,7 +36,7 @@ function measure(html: string): Map<string, number> {
   return amounts;
 }
 
-export function losesFormatting(stored: SafeHtml, edited: string): boolean {
+export function losesFormatting(stored: SafeHtml, edited: SafeHtml): boolean {
   const after = measure(edited);
   return [...measure(stored)].some(([kind, amount]) => (after.get(kind) ?? 0) < amount);
 }

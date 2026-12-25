@@ -208,7 +208,7 @@ export function TiptapEditor({
     }
     if (!loadedContentRef.current || reconciliation.shouldApply) {
       loadedContentRef.current = { doc: editorInstance.state.doc, html: content };
-      const loses = losesFormatting(sanitizeHtml(content), editorInstance.getHTML());
+      const loses = losesFormatting(sanitizeHtml(content), sanitizeHtml(editorInstance.getHTML()));
       editorInstance.setEditable(!loses, false);
       setLocked(loses);
     }
