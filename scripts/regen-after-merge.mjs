@@ -41,6 +41,7 @@ export function addressMetadataStale() {
 
 /** The generators, in order: the address table feeds the Worker's text data; the agent contract feeds the SDK contract and the recipes. */
 export const GENERATORS = [
+  { name: "Migration lists", node: ["packages/database/scripts/migration-index.mjs"] },
   { name: "Address metadata", node: [ADDRESS_GENERATOR], when: addressMetadataStale },
   // The API Worker's Text-module copies of shared data (the address table among them).
   { name: "API Worker text data", node: ["scripts/generate-worker-text-data.mjs"] },

@@ -26,10 +26,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && pro
   const result = renderStaffAlertsMigration(ddl);
   writeFileSync(path, result.sqlite);
   writeFileSync(new URL(`../migrations/postgres/${STAFF_ALERTS_MIGRATION}.sql`, import.meta.url), result.postgres);
-  const contractPath = new URL("../src/schema-contract.ts", import.meta.url);
-  let contract = readFileSync(contractPath, "utf8").replace(/version: 141,\n {2}name: "0141_conversation_inbox_counts"/, `version: 142,\n  name: "${STAFF_ALERTS_MIGRATION}"`);
-  const entry = `  {\n    version: 142,\n    name: "${STAFF_ALERTS_MIGRATION}",\n    sourceSha256: "${result.digest}",\n  },\n`;
-  contract = contract.includes('version: 142,\n    name:') ? contract.replace(/ {2}\{\n {4}version: 142,[\s\S]*?\n {2}\},\n/, entry) : contract.replace("] as const;", `${entry}] as const;`);
-  writeFileSync(contractPath, contract);
   process.stdout.write(`Generated ${STAFF_ALERTS_MIGRATION}: ${ddl.length + 1} statements, digest ${result.digest}\n`);
 }

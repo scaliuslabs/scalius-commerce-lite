@@ -1,27 +1,27 @@
-import { readdirSync, readFileSync, rmSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { databaseRoot as ownRoot, FIRST_PROVIDER_NEUTRAL_MIGRATION, ledgerInsert, migrationIndex, sourceSha256 as sourcePayloadSha256, splitStatements } from "./migration-index.mjs";
 import { migrationWriteFindings } from "./migration-writes.mjs";
 
-const databaseRoot = resolve(import.meta.dirname, "..");
+// `--root` checks another copy (the renumber test's).
+const rootFlag = process.argv.indexOf("--root");
+const databaseRoot = rootFlag === -1 ? ownRoot : process.argv[rootFlag + 1];
 const migrationsDir = join(databaseRoot, "migrations");
 const metaDir = join(migrationsDir, "meta");
 const postgresMigrationsDir = join(migrationsDir, "postgres");
-const firstProviderNeutralMigration = 50;
 
 // Drizzle Kit diffs the schema against the newest snapshot only, so meta/
 // keeps just that one (`pnpm db:generate` runs `--prune` to remove the older
 // ones after Drizzle Kit writes a new one; history keeps them). Several
 // snapshots appear only after a merge: they must chain, so two branches that
 // each generated a migration from the same parent fail here, and the later
-// one is rebased and regenerated instead of pruned.
+// one moves with `pnpm db:renumber`, which takes a new snapshot.
 //
-// Hand-written migrations own trigger changes and coordinated table rebuilds;
-// one newer than the newest snapshot is listed here (an id at or below the
-// newest snapshot no longer needs listing). Their exact ledger identity and
-// provider sidecars are checked below; the migration chain remains the
-// canonical schema.
-const allowedMissingSnapshots = new Set(["0049", "0059", "0065", "0066", "0068", "0070", "0071", "0072", "0075", "0077", "0078", "0080", "0081", "0082", "0083", "0084", "0085", "0086", "0087", "0088", "0089", "0090", "0091", "0092", "0093", "0094", "0099", "0100", "0115", "0149", "0151", "0152", "0153", "0154", "0157", "0164", "0166", "0167", "0176", "0180", "0181", "0182", "0183", "0184", "0185", "0186", "0187", "0190", "0191", "0195", "0203", "0205", "0206", "0207", "0217", "0218", "0227", "0228", "0229", "0237"]);
+// A migration newer than the newest snapshot changes no table, index or view:
+// triggers and rows are not in a snapshot. A hand-written one that does starts
+// from `drizzle-kit generate --custom`, which writes its snapshot.
+const CHANGES_SNAPSHOT = /^(?:CREATE|ALTER|DROP)\s+(?:UNIQUE\s+)?(?:TABLE|INDEX|VIEW)\b/i;
 
 const sqlFiles = readdirSync(migrationsDir)
   .filter((file) => /^\d{4}_.+\.sql$/.test(file))
@@ -104,10 +104,9 @@ const chained = errors.length === 0;
 
 for (const id of sqlById.keys()) {
   if (snapshotIds.has(id) || (newestSnapshot !== null && id <= newestSnapshot)) continue;
-  if (!allowedMissingSnapshots.has(id)) {
-    errors.push(
-      `${id} is newer than the newest Drizzle snapshot and is not in the manual-migration allowlist`,
-    );
+  const statements = splitStatements(readFileSync(join(migrationsDir, sqlById.get(id)), "utf8"));
+  if (statements.some((statement) => CHANGES_SNAPSHOT.test(withoutLeadingComments(statement)))) {
+    errors.push(`${sqlById.get(id)} changes a table, index or view and has no Drizzle snapshot`);
   }
 }
 
@@ -129,29 +128,11 @@ if (olderSnapshots.length > 0 && chained) {
   );
 }
 
-for (const id of allowedMissingSnapshots) {
-  if (!sqlById.has(id)) {
-    errors.push(`Allowlisted missing snapshot ${id} has no matching SQL migration`);
-  }
-  if (snapshotIds.has(id)) {
-    errors.push(`Allowlisted missing snapshot ${id} now has a snapshot; remove it from the allowlist`);
-  }
-}
-
-const statementBreakpoint = "--> statement-breakpoint";
-
-function splitUpgradeStatements(sql) {
-  return sql.split(statementBreakpoint).map((statement) => statement.trim()).filter(Boolean);
-}
-
-function sourcePayloadSha256(statements) {
-  const payload = `${statements.slice(0, -1).join(`\n${statementBreakpoint}\n`)}\n`;
-  return createHash("sha256").update(payload).digest("hex");
+function withoutLeadingComments(statement) {
+  return statement.replace(/^\s*(?:--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/\s*)*/g, "").trimStart();
 }
 
 function containsExactSchemaLedgerInsert(statements, file, sourceSha256) {
-  const version = Number(file.slice(0, 4));
-  const name = file.replace(/\.sql$/, "");
   const ledgerStatements = statements.filter((statement) =>
     /^INSERT\s+INTO\s+[`"]?scalius_schema_migrations[`"]?\b/i.test(statement),
   );
@@ -162,16 +143,12 @@ function containsExactSchemaLedgerInsert(statements, file, sourceSha256) {
     .replace(/[`"]+/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  const expected = "INSERT INTO scalius_schema_migrations (version, name, source_sha256) "
-    + `VALUES (${version}, '${name}', '${sourceSha256}')`;
-  return normalized.replace(/;$/, "") === expected;
+  return normalized.replace(/;$/, "") === ledgerInsert(file.replace(/\.sql$/, ""), sourceSha256).replace(/;$/, "");
 }
 
 function unsafeTransactionStatement(statements) {
   return statements.find((statement) => {
-    const executable = statement
-      .replace(/^\s*(?:--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/\s*)*/g, "")
-      .trimStart();
+    const executable = withoutLeadingComments(statement);
     return /^(?:BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|VACUUM|ATTACH|DETACH|PRAGMA|ALTER\s+SYSTEM|CREATE\s+DATABASE|DROP\s+DATABASE)\b/i
       .test(executable)
       || /^(?:CREATE\s+(?:UNIQUE\s+)?INDEX|DROP\s+INDEX|REINDEX)\s+CONCURRENTLY\b/i
@@ -180,11 +157,11 @@ function unsafeTransactionStatement(statements) {
 }
 
 const upgradeFiles = sqlFiles.filter((file) =>
-  Number(file.slice(0, 4)) >= firstProviderNeutralMigration,
+  Number(file.slice(0, 4)) >= FIRST_PROVIDER_NEUTRAL_MIGRATION,
 );
 for (let index = 0; index < upgradeFiles.length; index += 1) {
   const file = upgradeFiles[index];
-  const expectedVersion = firstProviderNeutralMigration + index;
+  const expectedVersion = FIRST_PROVIDER_NEUTRAL_MIGRATION + index;
   if (Number(file.slice(0, 4)) !== expectedVersion) {
     errors.push(`Provider-neutral migrations are not contiguous at ${expectedVersion}`);
   }
@@ -192,7 +169,7 @@ for (let index = 0; index < upgradeFiles.length; index += 1) {
     errors.push(`${file} is missing its PostgreSQL sidecar`);
   }
   const source = readFileSync(join(migrationsDir, file), "utf8");
-  const sourceStatements = splitUpgradeStatements(source);
+  const sourceStatements = splitStatements(source);
   const sourceSha256 = sourcePayloadSha256(sourceStatements);
   if (!containsExactSchemaLedgerInsert(sourceStatements, file, sourceSha256)) {
     errors.push(`${file} does not record its exact schema identity and source digest`);
@@ -202,7 +179,7 @@ for (let index = 0; index < upgradeFiles.length; index += 1) {
   }
   if (postgresSqlFiles.includes(file)) {
     const postgres = readFileSync(join(postgresMigrationsDir, file), "utf8");
-    const postgresStatements = splitUpgradeStatements(postgres);
+    const postgresStatements = splitStatements(postgres);
     if (!containsExactSchemaLedgerInsert(postgresStatements, file, sourceSha256)) {
       errors.push(`${file} PostgreSQL sidecar does not record its exact identity and source digest`);
     }
@@ -215,6 +192,29 @@ for (let index = 0; index < upgradeFiles.length; index += 1) {
 // A new migration declares the existing rows it rewrites (migration-writes.mjs).
 for (const file of sqlFiles) {
   errors.push(...migrationWriteFindings(file, readFileSync(join(migrationsDir, file), "utf8")));
+}
+
+// Stores record the digest of what they ran, so a released migration keeps its
+// bytes, whatever its ledger line and the generated list say. The newest
+// release holds every earlier one's; a checkout without release tags has nothing to compare.
+function git(...args) {
+  const run = spawnSync("git", args, { cwd: databaseRoot, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  return run.status === 0 ? run.stdout.trim() : "";
+}
+// The suffix setting orders v2.0.0-rc.2 before v2.0.0.
+const release = git("-c", "versionsort.suffix=-", "for-each-ref", "--sort=-version:refname", "--count=1", "--format=%(refname:short)", "refs/tags/v*");
+const released = release ? [...git("ls-tree", "-r", release, "migrations").matchAll(/^\d+ blob ([0-9a-f]+)\t(.+\.sql)$/gm)] : [];
+const present = released.filter(([, , file]) => existsSync(join(databaseRoot, file)));
+const hashes = present.length > 0 ? git("hash-object", "--no-filters", "--", ...present.map(([, , file]) => file)).split("\n") : [];
+const unchanged = new Set(present.filter(([, blob], index) => blob === hashes[index]).map(([, , file]) => file));
+for (const [, , file] of released) {
+  if (!unchanged.has(file)) errors.push(`${file} differs from release ${release}: a deployed migration never changes, add a new one`);
+}
+
+for (const [file, content] of migrationIndex(databaseRoot)) {
+  if (!existsSync(join(databaseRoot, file)) || readFileSync(join(databaseRoot, file), "utf8") !== content) {
+    errors.push(`${file} does not match the migration files; run pnpm regen`);
+  }
 }
 
 for (const file of postgresSqlFiles) {
