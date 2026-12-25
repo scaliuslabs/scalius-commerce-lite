@@ -14,6 +14,7 @@ import { useMessages } from "~/i18n";
 import { appActionMessages } from "~/i18n/app-actions";
 import { resourceMessages } from "~/i18n/resource";
 import { APP_BULK_ACTION_MAX_IDS, appActionKey, useAppActionRunner } from "./AppActions";
+import { BulkMenuItem } from "~/components/admin/data-table/BulkMenuItem";
 import type { AppTarget } from "./surfaces";
 
 /**
@@ -51,36 +52,31 @@ export function AppActionsMenu({ target, id, size, extraItems }: { target: AppTa
   );
 }
 
-/** Apps' bulk actions for the selected rows (at most 250); `onDone` clears the selection after one succeeds. */
-export function AppBulkActionsMenu({ target, ids, onDone }: { target: AppTarget; ids: readonly string[]; onDone?: () => void }) {
+/** Apps' bulk actions for the selected rows (at most 250; null: every match, which no app takes); `onDone` clears the selection after one succeeds. */
+export function AppBulkActionsMenu({ target, ids, onDone }: { target: AppTarget; ids: readonly string[] | null; onDone?: () => void }) {
   const t = useMessages(appActionMessages);
+  const r = useMessages(resourceMessages);
   const runner = useAppActionRunner(target, true);
   if (runner.entries.length === 0) return null;
-  const tooMany = ids.length > APP_BULK_ACTION_MAX_IDS;
+  const hint = !ids ? r("tickedRowsOnly") : ids.length > APP_BULK_ACTION_MAX_IDS ? t("tooManySelected", { max: APP_BULK_ACTION_MAX_IDS }) : undefined;
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" size="sm" loading={runner.pending !== null} disabled={ids.length === 0}>
+          <Button type="button" variant="outline" size="sm" loading={runner.pending !== null} disabled={ids?.length === 0}>
             {t("appActions")}
             <ChevronDown aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {runner.entries.map((entry) => (
-            <DropdownMenuItem
+            <BulkMenuItem
               key={appActionKey(entry)}
-              disabled={tooMany}
-              variant={entry.action.destructive ? "destructive" : undefined}
-              onSelect={() => runner.start(entry, ids, onDone)}
-            >
-              {tooMany ? (
-                <span className="flex max-w-64 flex-col">
-                  <span>{entry.action.label}</span>
-                  <span className="text-muted-foreground">{t("tooManySelected", { max: APP_BULK_ACTION_MAX_IDS })}</span>
-                </span>
-              ) : entry.action.label}
-            </DropdownMenuItem>
+              label={entry.action.label}
+              hint={hint}
+              destructive={entry.action.destructive}
+              onSelect={() => { if (ids) runner.start(entry, ids, onDone); }}
+            />
           ))}
         </DropdownMenuContent>
       </DropdownMenu>

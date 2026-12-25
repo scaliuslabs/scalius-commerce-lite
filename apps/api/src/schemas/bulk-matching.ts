@@ -33,7 +33,7 @@ export type MatchingResult = z.infer<typeof matchingResultSchema>;
 
 /** A bulk body names its rows one way: ids or `matching`, never both or neither. */
 export function requireOneSelection(ids: unknown[] | undefined, matching: unknown): void {
-    if ((ids && ids.length > 0) === Boolean(matching)) {
+    if (Boolean(ids?.length) === Boolean(matching)) {
         throw new ValidationError("Send either the rows or matching, not both.", { field: "matching" });
     }
 }

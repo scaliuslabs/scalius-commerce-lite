@@ -16,10 +16,17 @@ export function columnLabel<TData extends TableRowData>(column: Column<TData, un
   return column.columnDef.meta?.label ?? (typeof header === "string" ? header : typeof named === "string" ? named : column.id);
 }
 
-/** Set by `DataTable`, read by the toolbar: the sort and columns menus sit right of the search (Shopify). */
-export const ColumnMenuContext = createContext<{ sortMenu: ReactNode; columnMenu: ReactNode }>({ sortMenu: null, columnMenu: null });
+/** What `DataTable` gives its toolbar: the sort and columns menus, right of the search (Shopify). */
+interface ToolbarParts {
+  sortMenu: ReactNode;
+  columnMenu: ReactNode;
+  /** While the rows are cards, which have no header to tick: the page's rows still to select, and how. */
+  selectPage?: { count: number; select: () => void } | null;
+}
 
-export function useColumnMenu(): { sortMenu: ReactNode; columnMenu: ReactNode } {
+export const ColumnMenuContext = createContext<ToolbarParts>({ sortMenu: null, columnMenu: null });
+
+export function useColumnMenu(): ToolbarParts {
   return useContext(ColumnMenuContext);
 }
 

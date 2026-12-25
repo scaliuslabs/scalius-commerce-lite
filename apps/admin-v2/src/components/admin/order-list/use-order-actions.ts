@@ -9,7 +9,9 @@ import { orderListMessages, pluralKey } from "~/i18n/order-list";
 import { planOrderBulkAction, type OrderBulkAction, type OrderBulkOutcome } from "./order-bulk-actions";
 import type { BulkRunExtras } from "./BulkOrdersDialog";
 import type { CancelReason } from "./CancelOrderDialog";
-import { useArchiveOrdersWithUndo, useOrderBulkRun } from "./use-order-list-mutations";
+import type { BulkRun } from "~/components/admin/data-table/BulkSelection";
+import { resourceMessages } from "~/i18n/resource";
+import { useArchiveOrdersWithUndo, useMatchingOrdersRun, useOrderBulkRun } from "./use-order-list-mutations";
 
 /** The current table selection; read when an action runs, so handlers stay stable. */
 export interface OrderSelection {
@@ -22,17 +24,22 @@ export interface OrderSelection {
 export function useOrderActions(
   permissions: OrderActionPermissions,
   selection: RefObject<OrderSelection>,
+  runMatching: BulkRun["matching"],
 ) {
   const t = useMessages(orderListMessages);
+  const tr = useMessages(resourceMessages);
   const statusMutation = useUpdateOrderStatus();
   const restoreMutation = useRestoreOrder();
   const bulkRun = useOrderBulkRun();
+  const matchingRun = useMatchingOrdersRun(runMatching);
   const archiveMutation = useArchiveOrdersWithUndo({ canUndo: permissions.canRestoreOrders });
 
   const [cancelOrder, setCancelOrder] = useState<OrderListItem | null>(null);
   const [dialog, setDialog] = useState<{
     action: OrderBulkAction;
+    /** The ticked orders; null for every order that matches `matching`. */
     orders: OrderListItem[] | null;
+    matching: Record<string, unknown> | null;
     requestKey: string;
   } | null>(null);
   const [outcome, setOutcome] = useState<OrderBulkOutcome | null>(null);
@@ -90,81 +97,98 @@ export function useOrderActions(
     [permissions.canRestoreOrders, restoreMutation],
   );
 
-  /** Opens a bulk dialog for the selected rows, or for loaded "all matching" orders (null while loading). */
-  const openBulk = useCallback((action: OrderBulkAction, orders: OrderListItem[] | null) => {
+  /** Opens a bulk dialog for the ticked rows, or for every order the list's filter matches. */
+  const openBulk = useCallback((action: OrderBulkAction, target: { orders: OrderListItem[] } | { matching: Record<string, unknown> }) => {
     setOutcome(null);
-    setDialog({ action, orders, requestKey: crypto.randomUUID() });
+    setDialog({ action, orders: null, matching: null, ...target, requestKey: crypto.randomUUID() });
   }, []);
 
-  // Neither a bulk run nor an archive closes its dialog while it runs.
-  const closeBulk = useCallback(
-    () => bulkRun.guardClose(archiveMutation.guardClose(() => setDialog(null)))(false),
-    [archiveMutation, bulkRun],
-  );
+  // A bulk run never closes its dialog while it runs.
+  const closeBulk = useCallback(() => bulkRun.guardClose(() => setDialog(null))(false), [bulkRun]);
 
-  const runBulk = useCallback(
-    (eligible: OrderListItem[], extras: BulkRunExtras) => {
-      // A double click is dropped by the command itself, before React re-renders the disabled button.
-      if (!dialog || eligible.length === 0) return;
-      if (dialog.action === "archive") {
-        // Pass every loaded order so the toast can say how many were skipped.
-        archive(dialog.orders ?? eligible, () => {
+  /** The dialog closes and the bulk bar shows the progress; orders that were refused open it again, by number. */
+  const runMatchingOrders = (open: NonNullable<typeof dialog>, command: Parameters<typeof matchingRun.mutate>[0]["command"]) => {
+    const { action } = open;
+    setDialog(null);
+    matchingRun.mutate({ label: t(`bulkRunning.${action}`), filter: open.matching!, command }, {
+      onSuccess: (result) => {
+        selection.current.clear();
+        const refused = result.failures.length;
+        const said = [
+          result.processed > 0 || (!refused && !result.error)
+            ? t(pluralKey(`bulkDone.${action}`, result.processed), { count: result.processed })
+            : null,
+          refused > 0 ? t("bulkRefused", { count: refused }) : null,
+          action === "archive" && result.skipped > 0 ? t("bulkSkipped", { count: result.skipped }) : null,
+        ].filter(Boolean).join(" · ");
+        const description = result.error ?? (result.stopped ? tr("bulkStopped", { count: result.processed + result.skipped }) : undefined);
+        if (result.error) toast.error(said || result.error, said ? { description } : undefined);
+        else (refused > 0 ? toast.warning : toast.success)(said, { description });
+        if (refused === 0) return;
+        setOutcome({ succeeded: [], done: result.processed, failures: result.failures });
+        setDialog(open);
+      },
+    });
+  };
+
+  const runBulk = (eligible: OrderListItem[], extras: BulkRunExtras) => {
+    // A double click is dropped by the command itself, before React re-renders the disabled button.
+    if (!dialog) return;
+    const { action, requestKey } = dialog;
+    const command = action === "confirm"
+      ? { action, requestKey }
+      : action === "send"
+        ? { action, requestKey, courierName: extras.courierName?.trim(), note: extras.note?.trim() }
+        : action === "ship"
+          ? { action, providerId: extras.providerId ?? "" }
+          : { action };
+    if (dialog.matching) {
+      runMatchingOrders(dialog, command);
+      return;
+    }
+    // Ticked orders are archived at once, with Undo (`archive`), never through this dialog.
+    if (eligible.length === 0 || command.action === "archive") return;
+    const orderIds = eligible.map((order) => order.id);
+    const input = { ...command, orderIds };
+    const skipped = Math.max(0, (dialog.orders?.length ?? orderIds.length) - orderIds.length);
+    bulkRun.mutate(input, {
+      onSuccess: (result) => {
+        if (result.failures.length === 0) {
           selection.current.clear();
           setDialog(null);
-        });
-        return;
-      }
-      const { action, requestKey } = dialog;
-      const orderIds = eligible.map((order) => order.id);
-      const input = action === "confirm"
-        ? { action: "confirm" as const, orderIds, requestKey }
-        : action === "send"
-          ? { action: "send" as const, orderIds, requestKey, courierName: extras.courierName?.trim(), note: extras.note?.trim() }
-          : { action: "ship" as const, orderIds, providerId: extras.providerId ?? "" };
-      const skipped = Math.max(0, (dialog.orders?.length ?? orderIds.length) - orderIds.length);
-      bulkRun.mutate(input, {
-        onSuccess: (result) => {
-          if (result.failures.length === 0) {
-            selection.current.clear();
-            setDialog(null);
-            const done = t(pluralKey(`bulkDone.${action}`, orderIds.length), { count: orderIds.length });
-            toast.success(skipped > 0 ? `${done} · ${t("bulkSkipped", { count: skipped })}` : done);
-            return;
-          }
-          // The result is said as a toast too: how many went through and how many were refused.
-          const refused = t("bulkRefused", { count: result.failures.length });
-          toast.warning(result.succeeded.length > 0
-            ? `${t(pluralKey(`bulkDone.${action}`, result.succeeded.length), { count: result.succeeded.length })} · ${refused}`
-            : refused);
-          // Failed orders stay selected (and in the dialog) so the merchant can look at them or retry.
-          const failed = new Set(result.failures.map((failure) => failure.orderId));
-          selection.current.deselect(result.succeeded);
-          setDialog((current) =>
-            current ? { ...current, orders: current.orders?.filter((order) => failed.has(order.id)) ?? null } : current);
-          setOutcome(result);
-        },
-      });
-    },
-    [archive, bulkRun, dialog, selection, t],
-  );
+          const done = t(pluralKey(`bulkDone.${command.action}`, orderIds.length), { count: orderIds.length });
+          toast.success(skipped > 0 ? `${done} · ${t("bulkSkipped", { count: skipped })}` : done);
+          return;
+        }
+        // The result is said as a toast too: how many went through and how many were refused.
+        const refused = t("bulkRefused", { count: result.failures.length });
+        toast.warning(result.succeeded.length > 0
+          ? `${t(pluralKey(`bulkDone.${command.action}`, result.succeeded.length), { count: result.succeeded.length })} · ${refused}`
+          : refused);
+        // Failed orders stay selected (and in the dialog) so the merchant can look at them or retry.
+        const failed = new Set(result.failures.map((failure) => failure.orderId));
+        selection.current.deselect(result.succeeded);
+        setDialog((current) =>
+          current ? { ...current, orders: current.orders?.filter((order) => failed.has(order.id)) ?? null } : current);
+        setOutcome(result);
+      },
+    });
+  };
 
   return {
     updatingStatusIds: statusMutation.pending,
     changeStatus,
     restore,
     archive,
-    isArchiving: archiveMutation.isPending,
     cancelOrder,
     setCancelOrder,
     dialog,
     openBulk,
-    setDialogOrders: (orders: OrderListItem[]) =>
-      setDialog((current) => (current ? { ...current, orders } : current)),
     closeBulk,
     runBulk,
     outcome,
-    running: bulkRun.isPending || (dialog?.action === "archive" && archiveMutation.isPending),
-    busy: bulkRun.isPending || archiveMutation.isPending,
+    running: bulkRun.isPending,
+    busy: bulkRun.isPending || archiveMutation.isPending || matchingRun.isPending,
     dialogOpen: dialog !== null || cancelOrder !== null,
   };
 }

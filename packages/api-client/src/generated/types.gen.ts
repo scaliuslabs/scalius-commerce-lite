@@ -77859,6 +77859,10 @@ export type GetApiV1AdminOrdersData = {
          */
         paymentRecovery?: 'recoverable' | 'awaiting_payment' | 'processing' | 'needs_attention';
         /**
+         * Only orders at the stage a bulk action takes, as its `matching` reads them: new ones to confirm, confirmed ones with goods left to send or to book a courier for (ship), finished ones to archive
+         */
+        readyFor?: 'archive' | 'confirm' | 'send' | 'ship';
+        /**
          * Show archived orders
          */
         archived?: 'true' | 'false';
@@ -79502,7 +79506,7 @@ export type PostApiV1AdminOrdersArchiveResponse = PostApiV1AdminOrdersArchiveRes
 
 export type PostApiV1AdminOrdersBulkShipData = {
     body: {
-        orderIds: Array<string>;
+        orderIds?: Array<string>;
         providerId: string;
         options?: {
             /**
@@ -79517,6 +79521,50 @@ export type PostApiV1AdminOrdersBulkShipData = {
              * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
              */
             sendUnpaid?: boolean;
+        };
+        /**
+         * Act on every row the list's filter matches instead of an id list, one slice per request.
+         */
+        matching?: {
+            filter: {
+                search?: string;
+                status?: string;
+                /**
+                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+                 */
+                view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
+                openRequest?: boolean;
+                paymentStatus?: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
+                paymentMethod?: string;
+                fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
+                /**
+                 * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
+                 */
+                deliveryMethod?: 'delivery' | 'pickup' | 'none';
+                /**
+                 * Where the order came from: online_store, admin (dashboard), pos, agent (AI agent) or app.
+                 */
+                channel?: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
+                /**
+                 * A stored source slug, e.g. facebook, whatsapp or walk_in.
+                 */
+                channelSource?: string;
+                /**
+                 * Only orders that redeemed this discount code at checkout (case and surrounding spaces ignored).
+                 */
+                discountCode?: string;
+                paymentRecovery?: 'recoverable' | 'awaiting_payment' | 'processing' | 'needs_attention';
+                startDate?: string;
+                endDate?: string;
+                /**
+                 * Filter by an app column the app marks filterable: <app id>/<column id>:<value>, an exact match (up to 3). A money value is in major units of the store currency.
+                 */
+                appFilter?: string | Array<string>;
+            };
+            /**
+             * The `next` of the slice before; leave it out for the first slice.
+             */
+            cursor?: string;
         };
     };
     path?: never;
@@ -79564,6 +79612,10 @@ export type PostApiV1AdminOrdersBulkShipResponses = {
             failureCount: number;
             results: Array<{
                 orderId: string;
+                /**
+                 * With `matching`, the number of an order that was refused, to name it by.
+                 */
+                orderNumber?: number | null;
                 success: boolean;
                 shipment?: {
                     id: string;
@@ -79577,6 +79629,20 @@ export type PostApiV1AdminOrdersBulkShipResponses = {
              * Orders not handled by this request (over the store's per-request size), in the order sent. Send them again in a next request.
              */
             remaining: Array<string>;
+            matching?: {
+                /**
+                 * Rows this slice changed.
+                 */
+                processed: number;
+                /**
+                 * Rows this slice read but left as they were.
+                 */
+                skipped: number;
+                /**
+                 * Send it as matching.cursor for the next slice; null when every matching row is done.
+                 */
+                next: string | null;
+            };
         };
     };
 };
@@ -79585,7 +79651,51 @@ export type PostApiV1AdminOrdersBulkShipResponse = PostApiV1AdminOrdersBulkShipR
 
 export type PostApiV1AdminOrdersBulkConfirmData = {
     body: {
-        orderIds: Array<string>;
+        orderIds?: Array<string>;
+        /**
+         * Act on every row the list's filter matches instead of an id list, one slice per request.
+         */
+        matching?: {
+            filter: {
+                search?: string;
+                status?: string;
+                /**
+                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+                 */
+                view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
+                openRequest?: boolean;
+                paymentStatus?: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
+                paymentMethod?: string;
+                fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
+                /**
+                 * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
+                 */
+                deliveryMethod?: 'delivery' | 'pickup' | 'none';
+                /**
+                 * Where the order came from: online_store, admin (dashboard), pos, agent (AI agent) or app.
+                 */
+                channel?: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
+                /**
+                 * A stored source slug, e.g. facebook, whatsapp or walk_in.
+                 */
+                channelSource?: string;
+                /**
+                 * Only orders that redeemed this discount code at checkout (case and surrounding spaces ignored).
+                 */
+                discountCode?: string;
+                paymentRecovery?: 'recoverable' | 'awaiting_payment' | 'processing' | 'needs_attention';
+                startDate?: string;
+                endDate?: string;
+                /**
+                 * Filter by an app column the app marks filterable: <app id>/<column id>:<value>, an exact match (up to 3). A money value is in major units of the store currency.
+                 */
+                appFilter?: string | Array<string>;
+            };
+            /**
+             * The `next` of the slice before; leave it out for the first slice.
+             */
+            cursor?: string;
+        };
         requestKey?: string;
     };
     path?: never;
@@ -79630,6 +79740,10 @@ export type PostApiV1AdminOrdersBulkConfirmResponses = {
         data: {
             results: Array<{
                 orderId: string;
+                /**
+                 * With `matching`, the number of an order that was refused, to name it by.
+                 */
+                orderNumber?: number | null;
                 success: boolean;
                 error?: string;
             }>;
@@ -79637,6 +79751,20 @@ export type PostApiV1AdminOrdersBulkConfirmResponses = {
              * Orders not handled by this request (over the store's per-request size), in the order sent. Send them again in a next request.
              */
             remaining: Array<string>;
+            matching?: {
+                /**
+                 * Rows this slice changed.
+                 */
+                processed: number;
+                /**
+                 * Rows this slice read but left as they were.
+                 */
+                skipped: number;
+                /**
+                 * Send it as matching.cursor for the next slice; null when every matching row is done.
+                 */
+                next: string | null;
+            };
         };
     };
 };
@@ -79645,7 +79773,51 @@ export type PostApiV1AdminOrdersBulkConfirmResponse = PostApiV1AdminOrdersBulkCo
 
 export type PostApiV1AdminOrdersBulkFulfillData = {
     body: {
-        orderIds: Array<string>;
+        orderIds?: Array<string>;
+        /**
+         * Act on every row the list's filter matches instead of an id list, one slice per request.
+         */
+        matching?: {
+            filter: {
+                search?: string;
+                status?: string;
+                /**
+                 * Order tab: unfulfilled, unpaid (money still expected), overdue (invoices past their due date with money due), cod_to_collect, delivery_failed, returned, ready_for_pickup (marked ready, not collected yet), money_to_return (money the store holds and must give back, none of it already going back: a cancelled order's, a late payment's, or what a refund that failed did not return), disputes (orders with a payment dispute), or refunds_to_resolve (a refund in flight that waits on staff: accepted by the provider but not recorded on the order, unanswered past its window, or its status check needs a person).
+                 */
+                view?: 'unfulfilled' | 'unpaid' | 'cod_to_collect' | 'delivery_failed' | 'returned' | 'ready_for_pickup' | 'overdue' | 'money_to_return' | 'disputes' | 'refunds_to_resolve';
+                openRequest?: boolean;
+                paymentStatus?: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
+                paymentMethod?: string;
+                fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
+                /**
+                 * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
+                 */
+                deliveryMethod?: 'delivery' | 'pickup' | 'none';
+                /**
+                 * Where the order came from: online_store, admin (dashboard), pos, agent (AI agent) or app.
+                 */
+                channel?: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
+                /**
+                 * A stored source slug, e.g. facebook, whatsapp or walk_in.
+                 */
+                channelSource?: string;
+                /**
+                 * Only orders that redeemed this discount code at checkout (case and surrounding spaces ignored).
+                 */
+                discountCode?: string;
+                paymentRecovery?: 'recoverable' | 'awaiting_payment' | 'processing' | 'needs_attention';
+                startDate?: string;
+                endDate?: string;
+                /**
+                 * Filter by an app column the app marks filterable: <app id>/<column id>:<value>, an exact match (up to 3). A money value is in major units of the store currency.
+                 */
+                appFilter?: string | Array<string>;
+            };
+            /**
+             * The `next` of the slice before; leave it out for the first slice.
+             */
+            cursor?: string;
+        };
         courierName?: string;
         note?: string;
         requestKey?: string;
@@ -79692,6 +79864,10 @@ export type PostApiV1AdminOrdersBulkFulfillResponses = {
         data: {
             results: Array<{
                 orderId: string;
+                /**
+                 * With `matching`, the number of an order that was refused, to name it by.
+                 */
+                orderNumber?: number | null;
                 success: boolean;
                 error?: string;
             }>;
@@ -79699,6 +79875,20 @@ export type PostApiV1AdminOrdersBulkFulfillResponses = {
              * Orders not handled by this request (over the store's per-request size), in the order sent. Send them again in a next request.
              */
             remaining: Array<string>;
+            matching?: {
+                /**
+                 * Rows this slice changed.
+                 */
+                processed: number;
+                /**
+                 * Rows this slice read but left as they were.
+                 */
+                skipped: number;
+                /**
+                 * Send it as matching.cursor for the next slice; null when every matching row is done.
+                 */
+                next: string | null;
+            };
         };
     };
 };

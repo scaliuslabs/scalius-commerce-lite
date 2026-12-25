@@ -1,4 +1,4 @@
-import { lazy, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Package } from "lucide-react";
@@ -38,7 +38,6 @@ import {
   productShortcodeAction,
   type ProductListItem,
 } from "~/components/admin/product-list/product-columns";
-import { ProductBulkActions } from "~/components/admin/product-list/ProductBulkActions";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { FilterControl } from "~/components/admin/data-table/FilterControl";
 import { Button } from "~/components/ui/button";
@@ -108,6 +107,8 @@ function listQuery(search: ProductSearch, term: string, app?: { columnsParam?: s
 }
 
 // Loads only when an active app has a column to filter by.
+// The bulk actions and their dialogs load with the first ticked product.
+const ProductBulkActions = lazy(() => import("~/components/admin/product-list/ProductBulkActions").then((module) => ({ default: module.ProductBulkActions })));
 const AppListFilter = lazy(() => import("~/components/admin/apps/AppListFilter").then((module) => ({ default: module.AppListFilter })));
 
 export const Route = createFileRoute("/admin/products/")({
@@ -289,7 +290,9 @@ function ProductsPage() {
           productShortcodeAction(row.slug),
         ]}
         bulkActions={can.canBulkDelete ? (target, done, run) => (
-          <ProductBulkActions target={target} filter={matchingFilter} done={done} run={run} />
+          <Suspense fallback={null}>
+            <ProductBulkActions target={target} filter={matchingFilter} done={done} run={run} />
+          </Suspense>
         ) : undefined}
         lifecycle={{
           canTrash: can.canDelete,

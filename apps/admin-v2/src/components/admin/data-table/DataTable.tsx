@@ -197,7 +197,11 @@ export function DataTable<TData extends TableRowData>({
       return cell ? [cell] : [];
     });
   };
+  const selectable = cardLayout ? rows.filter((row) => row.getCanSelect()) : [];
   const menus = {
+    selectPage: selectable.some((row) => !row.getIsSelected())
+      ? { count: selectable.length, select: () => table.toggleAllPageRowsSelected(true) }
+      : null,
     sortMenu: sortMenu ?? <TableSortMenu table={table} defaultLabel={defaultSortLabel} />,
     columnMenu: <DataTableColumnMenu table={table} layout={layout} />,
   };
@@ -317,7 +321,7 @@ export function DataTable<TData extends TableRowData>({
 
   return (
     <ColumnLayoutContext.Provider value={headerLayout}>
-    <div data-slot="index-table" className={cn(isCard && "overflow-clip rounded-xl bg-card shadow-card", className)}>
+    <div data-slot="index-table" className={cn("max-sm:pb-(--index-bottom-bar)", isCard && "overflow-clip rounded-xl bg-card shadow-card", className)}>
       <ColumnMenuContext.Provider value={menus}>{toolbar}</ColumnMenuContext.Provider>
 
       <div

@@ -9,7 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
-import { useResourceMutation, type BulkRun } from "~/components/admin/resource/ResourceListPage";
+import { useResourceMutation } from "~/components/admin/resource/ResourceListPage";
+import type { BulkRun } from "~/components/admin/data-table/BulkSelection";
 import type { BulkTarget } from "~/lib/bulk-selection";
 import { bulkUpdateCustomerTags } from "~/lib/api-mutations/customers";
 import { queryKeys } from "~/lib/query-keys";

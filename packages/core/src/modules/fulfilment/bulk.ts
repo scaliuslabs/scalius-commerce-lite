@@ -2,7 +2,6 @@
 import type { Database } from "@scalius/database/client";
 import {
     orders,
-    orderItems,
     deliveryShipments,
     OrderStatus,
     ShipmentStatus,
@@ -27,7 +26,7 @@ import {
   orderPaymentPlanStatusSql,
   SHIPMENT_CLAIM_CONFLICT_MESSAGE,
   SHIPMENT_CLAIM_LEASE_SECONDS,
-  unitsLeftSql,
+  shipUnitsLeftCondition,
   validateTransition,
 } from "../order-kernel";
 import { sql, eq, and } from "drizzle-orm";
@@ -66,16 +65,6 @@ export interface CourierBookingResult extends BulkOrderActionResult {
 
 /** Why staff finish a booking: the courier has the parcel, the order does not know it yet. */
 const BOOKING_NOT_FINISHED = "booking_not_finished";
-
-/**
- * The order still has ship units to send: what a courier parcel carries (a
- * pickup, a service or a digital line never ships), as the order's listed
- * `send` action says.
- */
-function shipUnitsLeftCondition(orderId: string) {
-    return sql`EXISTS (SELECT 1 FROM ${orderItems} WHERE ${orderItems.orderId} = ${orderId}
-        AND ${orderItems.fulfillmentType} = 'ship' AND ${unitsLeftSql()} > 0)`;
-}
 
 const NOTHING_TO_SHIP_MESSAGE = "Nothing on this order is left to ship: it was sent or refunded, or needs no courier (a pickup, a service, a digital item).";
 

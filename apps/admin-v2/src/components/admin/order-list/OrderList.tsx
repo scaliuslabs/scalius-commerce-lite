@@ -1,18 +1,17 @@
 import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { toast } from "~/lib/toast";
 import { Archive, Blocks, CircleCheck, Download, MoreHorizontal, Package, Printer, Send, ShoppingBag, Truck } from "lucide-react";
-import { postApiV1AdminOrdersArchive } from "@scalius/api-client/sdk";
 import type { OrderListItem } from "@scalius/core/modules/orders/browser";
 import { Button } from "~/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
 import { DataTable } from "~/components/admin/data-table/DataTable";
 import { IndexBulkBar } from "~/components/admin/data-table/DataTableToolbar";
+import { BulkMenuItem } from "~/components/admin/data-table/BulkMenuItem";
+import { BulkSelectionStatus, useMatchingRun } from "~/components/admin/data-table/BulkSelection";
 import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
 import { useServerTable } from "~/components/admin/data-table/useServerTable";
 import type { Row } from "~/components/admin/data-table/table-config";
@@ -21,13 +20,9 @@ import { appActionMessages } from "~/i18n/app-actions";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useAppListColumns } from "~/components/admin/apps/ui/list-columns";
-import { apiData } from "~/lib/api";
-import { getServerFnError } from "~/lib/api-helpers";
 import { ordersQueryOptions } from "~/lib/api-query-options/orders";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 import { NO_CURSOR, createDataSelector, getCanonicalPageForPagination, isPagingRefusal } from "~/lib/list-helpers";
-import { runMatching } from "~/lib/bulk-selection";
-import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useListSearch } from "~/lib/list-search";
 import { useListPresence } from "~/lib/realtime/list-presence";
 import { translate, useLocale, useMessages } from "~/i18n";
@@ -62,7 +57,7 @@ const selectOrders = createDataSelector<OrderListItem>("orders");
 /** The invoice print page takes at most 90 orders. */
 const PRINT_LIMIT = 90;
 
-/** The list's filter as "archive all matching" sends it: the API reads the orders itself, slice by slice. */
+/** The list's filter as an "all matching" action sends it: the API reads the orders itself, slice by slice. */
 function orderMatchingFilter(filters: ReturnType<typeof orderFilterQuery> & { appFilter?: string }) {
   const { sort: _sort, order: _order, archived: _archived, openRequest, ...rest } = filters;
   const defined = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined && value !== ""));
@@ -95,7 +90,8 @@ export function OrderList({
   const [allMatchingKey, setAllMatchingKey] = useState<string | null>(null);
   const selection = useRef<OrderSelection>({ rows: [], clear: () => {}, deselect: () => {} });
   const refetchRef = useRef<() => Promise<unknown>>(async () => undefined);
-  const actions = useOrderActions(orderActions, selection);
+  const matchingRun = useMatchingRun();
+  const actions = useOrderActions(orderActions, selection, matchingRun.matching);
   const { archive, restore, changeStatus, updatingStatusIds } = actions;
   const appActions = useAppActionRunner("order", true);
   const appCopy = useMessages(appActionMessages);
@@ -142,38 +138,6 @@ export function OrderList({
   const allSelected = pageFullySelected && allMatchingKey === filtersKey && pagination.total > pageRows.length;
   // Past the API's count cap the label reads "1,000+": the server still walks every match.
   const totalIsCapped = pagination.totalIsCapped === true;
-  const selectedCount = allSelected ? pagination.total : selectedRows.length;
-  // "Archive all matching": its progress in the bulk bar, and the confirmation before it.
-  const [matchingDone, setMatchingDone] = useState<number | null>(null);
-  const stopMatching = useRef(false);
-  const [confirmArchiveAll, setConfirmArchiveAll] = useState(false);
-  const archiveAllMatching = async () => {
-    setConfirmArchiveAll(false);
-    stopMatching.current = false;
-    setMatchingDone(0);
-    try {
-      const totals = await runMatching(
-        async (cursor) => {
-          const result = await apiData(postApiV1AdminOrdersArchive({ body: { matching: { filter: orderMatchingFilter(filters) as never, ...(cursor ? { cursor } : {}) } } }));
-          return result.matching ?? { processed: 0, skipped: 0, next: null };
-        },
-        (progress) => setMatchingDone(progress.processed + progress.skipped),
-        () => stopMatching.current,
-      );
-      toast.success(t("ordersArchived"), {
-        description: [
-          totals.skipped > 0 ? t("archiveSkipped", { count: totals.skipped }) : null,
-          totals.stopped ? tr("bulkStopped", { count: totals.processed }) : null,
-        ].filter(Boolean).join(" ") || undefined,
-      });
-      clearAll();
-    } catch (archiveError) {
-      toast.error(getServerFnError(archiveError, t("loadOrdersFailed")));
-    } finally {
-      setMatchingDone(null);
-      void refetch();
-    }
-  };
   const clearAll = useCallback(() => {
     setAllMatchingKey(null);
     clearSelection();
@@ -223,10 +187,11 @@ export function OrderList({
     [dateField, presence],
   );
 
-  const openBulk = (action: OrderBulkAction) => actions.openBulk(action, selectedRows);
+  const openBulk = (action: OrderBulkAction) =>
+    actions.openBulk(action, allSelected ? { matching: orderMatchingFilter(filters) } : { orders: selectedRows });
 
   const archiveSelection = () => {
-    if (allSelected) setConfirmArchiveAll(true);
+    if (allSelected) openBulk("archive");
     else archive(selectedRows, clearAll);
   };
 
@@ -240,21 +205,18 @@ export function OrderList({
     && (allSelected || planOrderBulkAction(selectedRows, "archive").eligible.length > 0);
   // Apps' bulk actions run on the selected rows of this page (at most 250), never "all matching".
   const tooManyForApps = selectedIds.length > APP_BULK_ACTION_MAX_IDS;
-  const appMoreActions = allSelected ? [] : appActions.entries.map((entry) => ({
+  const tickedOnly = allSelected ? tr("tickedRowsOnly") : undefined;
+  const appMoreActions = appActions.entries.map((entry) => ({
     key: `app:${appActionKey(entry)}`,
     icon: Blocks,
     label: entry.action.label,
-    disabled: tooManyForApps || appActions.pending !== null,
-    hint: tooManyForApps ? appCopy("tooManySelected", { max: APP_BULK_ACTION_MAX_IDS }) : undefined,
+    disabled: appActions.pending !== null,
+    hint: tickedOnly ?? (tooManyForApps ? appCopy("tooManySelected", { max: APP_BULK_ACTION_MAX_IDS }) : undefined),
     onSelect: () => appActions.start(entry, selectedIds, clearAll),
   }));
   const moreActions = [
-    !allSelected
-      ? { key: "print", icon: Printer, label: t("printInvoices"), disabled: selectedIds.length > PRINT_LIMIT, hint: undefined, onSelect: () => printDocuments(false) }
-      : null,
-    !allSelected
-      ? { key: "slips", icon: Package, label: t("printSlips"), disabled: selectedIds.length > PRINT_LIMIT, hint: undefined, onSelect: () => printDocuments(true) }
-      : null,
+    { key: "print", icon: Printer, label: t("printInvoices"), disabled: selectedIds.length > PRINT_LIMIT, hint: tickedOnly, onSelect: () => printDocuments(false) },
+    { key: "slips", icon: Package, label: t("printSlips"), disabled: selectedIds.length > PRINT_LIMIT, hint: tickedOnly, onSelect: () => printDocuments(true) },
     orderActions.canExportOrders
       ? { key: "export", icon: Download, label: t("export"), disabled: false, hint: undefined, onSelect: () => exportDialog.setOpen(true) }
       : null,
@@ -273,41 +235,30 @@ export function OrderList({
   ].filter((action) => action !== null);
 
   const selectionStatus = (
-    <>
-      {matchingDone !== null ? (
-        <span className="flex items-center gap-2" role="status" aria-live="polite">
-          {tr("bulkProgress", { label: t("archiving"), count: matchingDone })}
-          <Button variant="link" onClick={() => { stopMatching.current = true; }}>{tr("stop")}</Button>
-        </span>
-      ) : (
-        <span>
-          {allSelected
-            ? tr(totalIsCapped ? "allMatchingSelectedCapped" : "allMatchingSelected", { count: selectedCount })
-            : tr("selected", { count: selectedCount })}
-        </span>
-      )}
-      {matchingDone === null && pageFullySelected && !allSelected && pagination.total > pageRows.length ? (
-        <Button variant="link" onClick={() => setAllMatchingKey(filtersKey)}>
-          {tr(totalIsCapped ? "selectAllMatchingCapped" : "selectAllMatching", { count: pagination.total })}
-        </Button>
-      ) : null}
-    </>
+    <BulkSelectionStatus
+      run={matchingRun}
+      selected={selectedRows.length}
+      total={pagination.total}
+      capped={totalIsCapped}
+      allMatching={allSelected}
+      onSelectAllMatching={pageFullySelected && pagination.total > pageRows.length ? () => setAllMatchingKey(filtersKey) : undefined}
+    />
   );
   const bulkButtons = (
     <>
-      {!showArchived && !allSelected && orderActions.canChangeOrderStatus ? (
+      {!showArchived && orderActions.canChangeOrderStatus ? (
         <Button variant="outline" onClick={() => openBulk("confirm")} disabled={actions.busy}>
           <CircleCheck className="h-4 w-4" />
           {t("confirm")}
         </Button>
       ) : null}
-      {!showArchived && !allSelected && orderActions.canManageOrderShipments ? (
+      {!showArchived && orderActions.canManageOrderShipments ? (
         <Button variant="outline" onClick={() => openBulk("send")} disabled={actions.busy}>
           <Send className="h-4 w-4" />
           {t("markAsSent")}
         </Button>
       ) : null}
-      {!showArchived && !allSelected && orderActions.canBulkShipOrders ? (
+      {!showArchived && orderActions.canBulkShipOrders ? (
         <Button variant="outline" onClick={() => openBulk("ship")} disabled={actions.busy}>
           <Truck className="h-4 w-4" />
           {t("bookCourier")}
@@ -320,17 +271,7 @@ export function OrderList({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {moreActions.map((action) => (
-            <DropdownMenuItem key={action.key} disabled={action.disabled} onSelect={action.onSelect}>
-              <span className="flex h-lh items-center"><action.icon className="h-4 w-4" /></span>
-              {action.hint ? (
-                <span className="flex max-w-64 flex-col">
-                  <span>{action.label}</span>
-                  <span className="text-muted-foreground">{action.hint}</span>
-                </span>
-              ) : action.label}
-            </DropdownMenuItem>
-          ))}
+          {moreActions.map(({ key, ...action }) => <BulkMenuItem key={key} {...action} />)}
         </DropdownMenuContent>
       </DropdownMenu>
     </>
@@ -402,11 +343,11 @@ export function OrderList({
             onChange={onChange}
             appFilterable={appList.filterable.length > 0}
             live={live}
-            bulkBar={selectedRows.length > 0 || matchingDone !== null ? (
+            bulkBar={selectedRows.length > 0 || matchingRun.progress ? (
               <IndexBulkBar
                 status={selectionStatus}
-                actions={matchingDone === null ? bulkButtons : null}
-                onClear={() => { stopMatching.current = true; clearAll(); }}
+                actions={matchingRun.progress ? null : bulkButtons}
+                onClear={() => { matchingRun.stop(); clearAll(); }}
               />
             ) : undefined}
           />}
@@ -423,16 +364,6 @@ export function OrderList({
       )}
 
       {appActions.dialogs}
-
-      <ConfirmDialog
-        open={confirmArchiveAll}
-        onOpenChange={setConfirmArchiveAll}
-        title={t(totalIsCapped ? "archiveAllCappedTitle" : "archiveAllTitle", { count: pagination.total })}
-        description={t("archiveAllBody")}
-        confirmLabel={t("archive")}
-        cancelLabel={tr("cancel")}
-        onConfirm={() => void archiveAllMatching()}
-      />
 
       {cancelLoaded ? (
         <Suspense fallback={null}>
@@ -452,7 +383,8 @@ export function OrderList({
           <BulkOrdersDialog
             action={actions.dialog?.action ?? null}
             orders={actions.dialog?.orders ?? null}
-            selectedCount={actions.dialog?.orders ? actions.dialog.orders.length : selectedCount}
+            matching={actions.dialog?.matching ? filters : null}
+            selectedCount={actions.dialog?.orders ? actions.dialog.orders.length : pagination.total}
             running={actions.running}
             outcome={actions.outcome}
             onOpenChange={(open) => {

@@ -4,7 +4,8 @@ import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
     archiveOrders,
-    listMatchingArchivableOrders,
+    listMatchingOrders,
+    type MatchingOrderAction,
     bulkConfirmOrders,
     recordOrderEvent,
     archiveOrdersSchema,
@@ -16,7 +17,8 @@ import { AppError } from "../../../utils/api-error";
 import { matchingResultSchema, requireOneSelection, type MatchingResult } from "../../../schemas/bulk-matching";
 import { readMatchingCursor } from "@scalius/core/utils/bulk-matching";
 import { storeLimits } from "@scalius/shared/capacity";
-import { orderMatchingFilter, orderMatchingSchema } from "./list";
+import type { Database } from "@scalius/database/client";
+import { orderMatchingFilter, orderMatchingSchema, type OrderMatching } from "./list";
 import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { requestCourierProviders } from "../../../plugins/providers/courier";
@@ -36,8 +38,13 @@ const app = adminRouter();
 
 // ─── Inline response schemas (route-specific, not reusable enough for entities) ──
 
+const orderNumberSchema = z.number().int().nullable().optional().openapi({
+    description: "With `matching`, the number of an order that was refused, to name it by.",
+});
+
 const bulkShipResultItemSchema = z.object({
     orderId: z.string(),
+    orderNumber: orderNumberSchema,
     success: z.boolean(),
     shipment: z.object({ id: z.string(), status: z.string() }).passthrough().optional(),
     error: z.string().optional(),
@@ -63,7 +70,38 @@ const bulkShipResponseSchema = successEnvelope(z.object({
     failureCount: z.number(),
     results: z.array(bulkShipResultItemSchema),
     remaining: remainingOrderIdsSchema,
+    matching: matchingResultSchema.optional(),
 }));
+
+const MATCHING_BULK = "With `matching` instead of the ids, one slice of the orders the list's filter matches that are at this stage: an order refused all the same is in `results` with the reason, and `matching.next` starts the next slice.";
+
+/** The orders a per-row bulk request handles: its ids' share, or one slice of the matching ones. */
+async function ordersForRequest(
+    c: { env: Env },
+    db: Database,
+    action: MatchingOrderAction,
+    data: { orderIds?: string[]; matching?: OrderMatching },
+    perRequest: number,
+) {
+    requireOneSelection(data.orderIds, data.matching);
+    if (!data.matching) return { ...sliceForRequest(data.orderIds!, perRequest), slice: null };
+    const slice = await listMatchingOrders(db, await orderMatchingFilter(db, c.env, data.matching.filter), action, readMatchingCursor(data.matching.cursor), perRequest);
+    return { handled: slice.orders.map((order) => order.id), remaining: [], slice };
+}
+
+/** The answer to a matching slice: what it changed, the refused orders by number, and where the next slice starts. */
+function matchingAnswer<R extends { orderId: string; success: boolean }>(
+    slice: Awaited<ReturnType<typeof listMatchingOrders>> | null,
+    results: R[],
+): { results: Array<R & { orderNumber?: number | null }>; matching?: MatchingResult } {
+    if (!slice) return { results };
+    const numbers = new Map(slice.orders.map((order) => [order.id, order.orderNumber]));
+    const processed = results.filter((result) => result.success).length;
+    return {
+        results: results.map((result) => result.success ? result : { ...result, orderNumber: numbers.get(result.orderId) }),
+        matching: { processed, skipped: results.length - processed, next: slice.next },
+    };
+}
 
 // ─── POST /archive ───────────────────────────────────────────────────────────
 
@@ -105,21 +143,23 @@ app.openapi(archiveOrdersRoute, async (c) => {
         return ok(c, {});
     }
     // Each order checks its own returns and claims: a small slice on small capacity.
-    const slice = await listMatchingArchivableOrders(
+    const slice = await listMatchingOrders(
         db,
         await orderMatchingFilter(db, c.env, data.matching.filter),
+        "archive",
         readMatchingCursor(data.matching.cursor),
         storeLimits().lists.bulkPerRowSlice,
     );
+    const claims = slice.orders.map((order) => ({ id: order.id, expectedVersion: order.version }));
     let processed = 0;
     try {
-        if (slice.claims.length > 0) await archive(slice.claims);
-        processed = slice.claims.length;
+        if (claims.length > 0) await archive(claims);
+        processed = claims.length;
     } catch (error) {
         if (!(error instanceof AppError)) throw error;
         // One order in the slice cannot be archived now (a return in progress,
         // a payment still open): archive the others one by one and skip it.
-        for (const claim of slice.claims) {
+        for (const claim of claims) {
             try {
                 await archive([claim]);
                 processed += 1;
@@ -129,7 +169,7 @@ app.openapi(archiveOrdersRoute, async (c) => {
         }
     }
     return ok(c, {
-        matching: { processed, skipped: slice.claims.length - processed, next: slice.next } satisfies MatchingResult,
+        matching: { processed, skipped: claims.length - processed, next: slice.next } satisfies MatchingResult,
     });
 });
 
@@ -144,8 +184,8 @@ const bulkShipRoute = createRoute({
     path: "/bulk-ship",
     tags: ["Admin - Orders"],
     summary: "Bulk ship orders",
-    description: "Books a courier for each listed order. One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`.",
-    request: { body: jsonBody(bulkShipOrderSchema) },
+    description: "Books a courier for each listed order. One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`. " + MATCHING_BULK,
+    request: { body: jsonBody(bulkShipOrderSchema.extend({ orderIds: bulkShipOrderSchema.shape.orderIds.optional(), matching: orderMatchingSchema.optional() })) },
     responses: { 200: jsonResponse("Bulk ship results", bulkShipResponseSchema) },
     onlyErrors: [400, 401, 403],
 });
@@ -154,8 +194,8 @@ app.openapi(bulkShipRoute, (async (c: AdminRouteContext<typeof bulkShipRoute>) =
     const db = c.get("db");
     const data = c.req.valid("json");
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
-    const { handled, remaining } = sliceForRequest(data.orderIds, storeLimits().bulkOrders.ship);
-    const results = await bulkShipOrders(db, handled, data.providerId, data.options, encryptionKey, requestCourierProviders(c), requestStaffId(c));
+    const { handled, remaining, slice } = await ordersForRequest(c, db, "ship", data, storeLimits().bulkOrders.ship);
+    const results = handled.length === 0 ? [] : await bulkShipOrders(db, handled, data.providerId, data.options, encryptionKey, requestCourierProviders(c), requestStaffId(c));
     const successCount = results.filter((r) => r.success).length;
     // Each parcel's timeline line and message committed with it; the sender takes the messages after the response.
     const outboxIds = results.flatMap((result) => result.outboxIds ?? []);
@@ -166,8 +206,8 @@ app.openapi(bulkShipRoute, (async (c: AdminRouteContext<typeof bulkShipRoute>) =
         totalProcessed: results.length,
         successCount,
         failureCount: results.length - successCount,
-        results: responseResults,
         remaining,
+        ...matchingAnswer(slice, responseResults),
     });
 }) as unknown as AdminRouteHandler<typeof bulkShipRoute>);
 
@@ -181,10 +221,12 @@ const bulkOrderIdsSchema = z.array(z.string().trim().min(1).max(180))
 const bulkActionResponseSchema = successEnvelope(z.object({
     results: z.array(z.object({
         orderId: z.string(),
+        orderNumber: orderNumberSchema,
         success: z.boolean(),
         error: z.string().optional(),
     })),
     remaining: remainingOrderIdsSchema,
+    matching: matchingResultSchema.optional(),
 }));
 
 const bulkConfirmRoute = createRoute({
@@ -196,34 +238,41 @@ const bulkConfirmRoute = createRoute({
     path: "/bulk-confirm",
     tags: ["Admin - Orders"],
     summary: "Confirm several new orders",
-    description: "Confirms each listed new order; each order's status, timeline line and customer message commit together, and a repeat with the same `requestKey` reports the orders it already confirmed as done. One request handles the store's number of orders; the rest come back in `remaining`.",
-    request: { body: jsonBody(z.object({ orderIds: bulkOrderIdsSchema, requestKey: bulkRequestKeySchema })) },
+    description: "Confirms each listed new order; each order's status, timeline line and customer message commit together, and a repeat with the same `requestKey` reports the orders it already confirmed as done. One request handles the store's number of orders; the rest come back in `remaining`. " + MATCHING_BULK,
+    request: { body: jsonBody(z.object({ orderIds: bulkOrderIdsSchema.optional(), matching: orderMatchingSchema.optional(), requestKey: bulkRequestKeySchema })) },
     responses: { 200: jsonResponse("Per-order results", bulkActionResponseSchema) },
     onlyErrors: [400, 401, 403],
 });
 
 app.openapi(bulkConfirmRoute, async (c) => {
     const db = c.get("db");
-    const { orderIds, requestKey: bodyKey } = c.req.valid("json");
+    const { requestKey: bodyKey, ...selection } = c.req.valid("json");
     const requestKey = bodyKey ? await principalBodyKey(c, "dashboard.orders.bulk_confirm", bodyKey) : undefined;
     const actingStaffId = requestStaffId(c);
     const limits = storeLimits().bulkOrders;
-    const { handled, remaining } = sliceForRequest(orderIds, limits.confirm);
+    const { handled, remaining, slice } = await ordersForRequest(c, db, "confirm", selection, limits.confirm);
     const all = await bulkConfirmOrders(db, handled, {
         requestKey,
         actorId: actingStaffId,
         maxStockRepairs: limits.confirmStockRepairs,
     });
     // Orders over the request's stock-repair share go back with the rest.
-    const results = all.filter((result) => !result.deferred);
-    remaining.unshift(...all.filter((result) => result.deferred).map((result) => result.orderId));
+    let results = all.filter((result) => !result.deferred);
+    const deferred = all.findIndex((result) => result.deferred);
+    if (!slice) {
+        remaining.unshift(...all.filter((result) => result.deferred).map((result) => result.orderId));
+    } else if (deferred > 0) {
+        // The next slice starts at the first of them, so an order refused after it is read, and answered, again there.
+        slice.next = all[deferred - 1]!.orderId;
+        results = results.filter((result) => result.success || all.indexOf(result) < deferred);
+    }
     // The messages committed with their orders; one bounded sender takes them
     // after the response, and the scheduled drain sends whatever it leaves.
     const outboxIds = results.flatMap((result) => result.outboxId ? [result.outboxId] : []);
     if (outboxIds.length > 0) await notificationSender(c)(outboxIds);
     return ok(c, {
-        results: results.map(({ orderId, success, error }) => ({ orderId, success, ...(error ? { error } : {}) })),
         remaining,
+        ...matchingAnswer(slice, results.map(({ orderId, success, error }) => ({ orderId, success, ...(error ? { error } : {}) }))),
     });
 });
 
@@ -237,10 +286,11 @@ const bulkFulfillRoute = createRoute({
     path: "/bulk-fulfill",
     tags: ["Admin - Orders"],
     summary: "Mark several confirmed orders as sent with your own courier",
-    description: "One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`.",
+    description: "One request handles the store's number of orders (fewer at small capacity); the rest come back in `remaining`. " + MATCHING_BULK,
     request: {
         body: jsonBody(z.object({
-            orderIds: bulkOrderIdsSchema,
+            orderIds: bulkOrderIdsSchema.optional(),
+            matching: orderMatchingSchema.optional(),
             courierName: z.string().trim().max(120).optional(),
             note: z.string().trim().max(500).optional(),
             requestKey: bulkRequestKeySchema,
@@ -252,10 +302,10 @@ const bulkFulfillRoute = createRoute({
 
 app.openapi(bulkFulfillRoute, async (c) => {
     const db = c.get("db");
-    const { orderIds, courierName, note, requestKey: bodyKey } = c.req.valid("json");
+    const { courierName, note, requestKey: bodyKey, ...selection } = c.req.valid("json");
     const requestKey = bodyKey ? await principalBodyKey(c, "dashboard.orders.bulk_fulfill", bodyKey) : undefined;
     const actingStaffId = requestStaffId(c);
-    const { handled, remaining } = sliceForRequest(orderIds, storeLimits().bulkOrders.send);
+    const { handled, remaining, slice } = await ordersForRequest(c, db, "send", selection, storeLimits().bulkOrders.send);
     const results = await bulkFulfillOrders(db, handled, { courierName, note, requestKey });
 
     for (const result of results) {
@@ -283,8 +333,8 @@ app.openapi(bulkFulfillRoute, async (c) => {
         source: "orders-bulk-fulfill",
     });
     return ok(c, {
-        results: results.map(({ orderId, success, error }) => ({ orderId, success, ...(error ? { error } : {}) })),
         remaining,
+        ...matchingAnswer(slice, results.map(({ orderId, success, error }) => ({ orderId, success, ...(error ? { error } : {}) }))),
     });
 });
 
