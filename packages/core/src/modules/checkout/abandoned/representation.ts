@@ -1,6 +1,6 @@
 // Abandoned checkouts as apps and webhooks see them (`EVENT_REPRESENTATION_SCHEMAS.checkout`),
 // read for a page of ids in one batch: the snapshot rows, and the live
-// customer records with the snapshots' phones and their marketing consents
+// customer records of the snapshots' phones and e-mails with their marketing consents
 // (every list bound as one JSON value). Money comes out in minor units of
 // the page's currency (the store's when an older snapshot did not say).
 // The recovery link is signed only when the caller passes the runtime.
@@ -14,6 +14,7 @@ import { readSavedCart, type SavedCartLine, type SavedCartProperty } from "@scal
 import { buildEventRepresentation, type EventRepresentation } from "@scalius/shared/events";
 import { allProtectedData } from "@scalius/shared/plugins/protected-data";
 import { filterNull, inJsonArray } from "../../../utils/in-json-array";
+import { normalizeContactEmail } from "../../customers";
 import { readStoreCurrency } from "../../markets";
 import { checkoutRecoveryLink, type CheckoutRecoveryEnv } from "./recovery";
 
@@ -74,12 +75,16 @@ export async function readAbandonedCheckoutRepresentations(
   const rows = await db.select().from(abandonedCheckouts).where(inJsonArray(abandonedCheckouts.id, unique));
   if (rows.length === 0) return [];
   const phones = [...new Set(rows.flatMap((row) => row.customerPhone ? [row.customerPhone] : []))];
+  const typedEmails = new Map(rows.map((row) => [row.id, normalizeContactEmail(string(parse(row.checkoutData).customerEmail, 320))]));
+  const emails = [...new Set([...typedEmails.values()].filter((email) => email !== null))];
   const [store, people] = await Promise.all([
     readStoreCurrency(db),
-    phones.length === 0 ? Promise.resolve([]) : db.select({
+    phones.length + emails.length === 0 ? Promise.resolve([]) : db.select({
       id: customers.id,
       phone: customers.phone,
+      email: customers.email,
       claimed: sql<number>`${customers.accountClaimedAt} IS NOT NULL`,
+      emailProven: sql<number>`${customers.emailVerifiedAt} IS NOT NULL`,
       channel: customerMarketingConsents.channel,
       state: customerMarketingConsents.state,
       source: customerMarketingConsents.source,
@@ -87,21 +92,35 @@ export async function readAbandonedCheckoutRepresentations(
       reminderSentAt: customerMarketingConsents.reminderSentAt,
     }).from(customers)
       .leftJoin(customerMarketingConsents, eq(customerMarketingConsents.customerId, customers.id))
-      .where(and(inJsonArray(customers.phone, phones), filterNull(customers.deletedAt), filterNull(customers.mergedIntoCustomerId))),
+      // Each contact leads with its own index; a bare `value` keeps the e-mail's expression index.
+      .where(and(
+        sql`${customers.id} IN (SELECT by_phone.id FROM customers AS by_phone WHERE by_phone.phone IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
+          UNION ALL SELECT by_email.id FROM customers AS by_email WHERE lower(trim(by_email.email)) IN (SELECT value FROM json_each(${JSON.stringify(emails)})))`,
+        filterNull(customers.deletedAt),
+        filterNull(customers.mergedIntoCustomerId),
+      )),
   ]);
+  type Consent = EventRepresentation<"checkout">["marketingConsents"][number];
+  type Person = { id: string; claimed: boolean; consents: Consent[] };
+  const persons = new Map<string, Person>();
   // The phone's record as checkout files a guest under it: the unclaimed
   // profile first, else the account (COMMERCE-HOOKS H16).
-  type Consent = EventRepresentation<"checkout">["marketingConsents"][number];
-  const byPhone = new Map<string, { id: string; claimed: boolean; consents: Consent[] }>();
+  const byPhone = new Map<string, Person>();
+  // The e-mail's own record: the account that proved it, else its guest
+  // record without a phone (where a ticked e-mail box files, `flows.ts`).
+  const byEmail = new Map<string, Person>();
   for (const person of people) {
-    if (!person.phone) continue;
     const claimed = Boolean(Number(person.claimed));
-    let entry = byPhone.get(person.phone);
-    if (!entry || (entry.claimed && !claimed)) {
+    let entry = persons.get(person.id);
+    if (!entry) {
       entry = { id: person.id, claimed, consents: [] };
-      byPhone.set(person.phone, entry);
+      persons.set(person.id, entry);
+      const phoneHolder = person.phone ? byPhone.get(person.phone) : undefined;
+      if (person.phone && (!phoneHolder || (phoneHolder.claimed && !claimed))) byPhone.set(person.phone, entry);
+      const email = normalizeContactEmail(person.email);
+      if (email && (claimed ? Number(person.emailProven) : !person.phone) && !byEmail.get(email)?.claimed) byEmail.set(email, entry);
     }
-    if (entry.id === person.id && person.channel && person.state && person.source) {
+    if (person.channel && person.state && person.source) {
       const subscribedAt = person.state === "subscribed" && person.subscribedAt !== null ? new Date(Number(person.subscribedAt) * 1000) : null;
       entry.consents.push({
         channel: person.channel,
@@ -113,6 +132,14 @@ export async function readAbandonedCheckoutRepresentations(
       });
     }
   }
+  /** Who a message about this checkout goes to: the e-mail's record when only it may be e-mailed, else the phone's. */
+  const recipientOf = (row: (typeof rows)[number]): Person | null => {
+    const email = typedEmails.get(row.id);
+    const phoneRecord = row.customerPhone ? byPhone.get(row.customerPhone) : undefined;
+    const emailRecord = email ? byEmail.get(email) : undefined;
+    const mayEmail = (person?: Person) => person?.consents.some((consent) => consent.channel === "email" && consent.messageAllowed) ?? false;
+    return (mayEmail(emailRecord) && !mayEmail(phoneRecord) ? emailRecord : phoneRecord ?? emailRecord) ?? null;
+  };
   const built = await Promise.all(rows.map(async (row) => {
     const snapshot = parse(row.checkoutData);
     const currency = string(snapshot.currency, 3) ?? store.code;
@@ -124,7 +151,7 @@ export async function readAbandonedCheckoutRepresentations(
     const discountMinor = Math.min(subtotalMinor, minor(cart.discountAmount, places));
     const shipping = record(snapshot.shipping);
     const shippingMinor = shipping && typeof shipping.fee === "number" ? minor(shipping.fee, places) : null;
-    const customer = row.customerPhone ? byPhone.get(row.customerPhone) ?? null : null;
+    const customer = recipientOf(row);
     const link = runtime ? await checkoutRecoveryLink(runtime, { id: row.id, updatedAt: row.updatedAt, presence }) : null;
     return [row.id, buildEventRepresentation("checkout", {
       id: row.id,

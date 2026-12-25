@@ -170,6 +170,8 @@ export const customerMarketingConsents = sqliteTable("customer_marketing_consent
         .on(table.confirmationHash)
         .where(sql`${table.confirmationHash} IS NOT NULL`),
     index("customer_marketing_consents_channel_state_idx").on(table.channel, table.state, table.customerId),
+    // An opt-out covers an address: a link's, and the one a form or a file may not undo.
+    index("customer_marketing_consents_contact_idx").on(table.contact, table.channel),
     check("customer_marketing_consents_channel_check", sql`${table.channel} IN (${sql.raw(inList(MARKETING_CHANNEL_VALUES))})`),
     check("customer_marketing_consents_state_check", sql`${table.state} IN (${sql.raw(inList(MARKETING_CONSENT_STATE_VALUES))})`),
     check("customer_marketing_consents_source_check", sql`${table.source} IN (${sql.raw(inList(MARKETING_CONSENT_SOURCE_VALUES))})`),

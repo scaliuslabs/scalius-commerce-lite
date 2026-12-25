@@ -13,15 +13,16 @@
 // with source `import`, the importing staff member as actor, and the file's
 // own wording as the note (the consent module's audit trigger keeps it). A
 // "no" or a blank is never turned into an unsubscribe, so an import cannot
-// undo a consent the buyer gave in the store.
+// undo a consent the buyer gave in the store; nor can a "yes" undo an
+// opt-out, and the row says so.
 //
 // All writes of a request go to D1 as one batch; if that batch fails, each
 // customer is written on its own so one bad row cannot sink the others.
 
 import type { Database } from "@scalius/database/client";
 import { safeBatch } from "@scalius/database/client";
-import { CUSTOMER_ADDRESS_ID_PREFIX, customerAddresses, customerHistory, customerTagLinks, customers, firstCustomerAddressId } from "@scalius/database/schema";
-import { and, sql } from "drizzle-orm";
+import { CUSTOMER_ADDRESS_ID_PREFIX, customerAddresses, customerHistory, customerMarketingConsents, customerTagLinks, customers, firstCustomerAddressId } from "@scalius/database/schema";
+import { and, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { CUSTOMER_TAGS_PER_CUSTOMER_MAX, MARKETING_CONTACT_CHANNELS } from "@scalius/shared/customer-marketing";
@@ -113,7 +114,7 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
     accountClaimedAt: customers.accountClaimedAt,
     signInVersion: customers.signInVersion,
   };
-  const [phoneRows, emailRows] = await Promise.all([
+  const [phoneRows, emailRows, optedOut] = await Promise.all([
     db.select(columns).from(customers).where(and(
       sql`${customers.phone} IN (SELECT value FROM json_each(${JSON.stringify(phones)}))`,
       // `+`: a live-customer filter, never the index (without statistics SQLite
@@ -124,6 +125,11 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
       // A bare `value`: a CAST on the right-hand side keeps SQLite off the expression index.
       sql`lower(trim(${customers.email})) IN (SELECT value FROM json_each(${JSON.stringify(emails)}))`,
       sql`+${customers.deletedAt} IS NULL`,
+    )),
+    // For the report; the write itself refuses them too (`subscribeStatement`).
+    db.select({ channel: customerMarketingConsents.channel, contact: customerMarketingConsents.contact }).from(customerMarketingConsents).where(and(
+      sql`${customerMarketingConsents.contact} IN (SELECT value FROM json_each(${JSON.stringify([...phones, ...emails])}))`,
+      eq(customerMarketingConsents.state, "unsubscribed"),
     )),
   ]);
   const byPhone = new Map<string, Existing>();
@@ -138,7 +144,7 @@ async function readExisting(db: Database, items: readonly CustomerImportItem[]) 
     const key = lower(row.email)!;
     byEmail.set(key, [...(byEmail.get(key) ?? []), row]);
   }
-  return { byPhone, byEmail };
+  return { byPhone, byEmail, optedOut: new Set(optedOut.map((row) => `${row.channel} ${row.contact}`)) };
 }
 
 function displayName(item: CustomerImportItem): string {
@@ -146,7 +152,7 @@ function displayName(item: CustomerImportItem): string {
   return name.length >= 3 ? name : item.phone;
 }
 
-function consentChanges(item: CustomerImportItem, actorId: string | null, recordEmail: string | null): { changes: Array<ConsentChange & { channel: (typeof MARKETING_CONTACT_CHANNELS)[number] }>; skipped: CustomerImportIssue[] } {
+function consentChanges(item: CustomerImportItem, actorId: string | null, recordEmail: string | null, optedOut: ReadonlySet<string>): { changes: Array<ConsentChange & { channel: (typeof MARKETING_CONTACT_CHANNELS)[number] }>; skipped: CustomerImportIssue[] } {
   const note = (item.consentEvidence ?? "Marked as subscribed in the imported file").slice(0, 500);
   const author = { source: "import" as const, actor: "staff" as const, actorId, note };
   const changes: Array<ConsentChange & { channel: (typeof MARKETING_CONTACT_CHANNELS)[number] }> = [];
@@ -160,7 +166,10 @@ function consentChanges(item: CustomerImportItem, actorId: string | null, record
   }
   if (item.marketing.sms) changes.push({ ...author, channel: "sms", action: "subscribe", contact: item.phone });
   if (item.marketing.whatsapp) changes.push({ ...author, channel: "whatsapp", action: "subscribe", contact: item.phone });
-  return { changes, skipped };
+  const kept = changes.filter((change) => optedOut.has(`${change.channel} ${change.channel === "email" ? item.email?.toLowerCase() : item.phone}`));
+  if (kept.length === 0) return { changes, skipped };
+  skipped.push({ code: "opted_out", message: `Marketing by ${kept.map((change) => change.channel).join(", ")} was not turned on: this customer opted out.` });
+  return { changes: changes.filter((change) => !kept.includes(change)), skipped };
 }
 
 /**
@@ -234,7 +243,8 @@ export async function importCustomers(
     }
     const match = existing.byPhone.get(item.phone);
     const emailOwners = item.email ? existing.byEmail.get(item.email.toLowerCase()) ?? [] : [];
-    const emailConflict = emailOwners.find((owner) => owner.phone !== item.phone);
+    // An e-mail's own guest record (a newsletter reader) has no phone to differ from.
+    const emailConflict = emailOwners.find((owner) => owner.phone !== item.phone && (owner.phone || owner.accountClaimedAt));
     if (!match && emailConflict) {
       result.status = batch.dryRun ? "would_skip" : "skipped";
       result.customerId = emailConflict.id;
@@ -255,7 +265,7 @@ export async function importCustomers(
       if (!match.email && item.email && !emailConflict) updates.email = item.email;
       const addressStatement = Number(match.hasAddress) === 1 ? null : importedAddressStatement(db, match.id, item.address, { newRecord: false });
       const recordEmail = updates.email ?? match.email;
-      const { changes, skipped } = consentChanges(item, actorId, recordEmail);
+      const { changes, skipped } = consentChanges(item, actorId, recordEmail, existing.optedOut);
       result.issues.push(...skipped);
       const hasChanges = Object.keys(updates).length > 0 || addressStatement !== null || item.tags.length > 0 || changes.length > 0;
       if (!hasChanges || batch.dryRun) {
@@ -292,7 +302,7 @@ export async function importCustomers(
     }
 
     // A new customer.
-    const { changes, skipped } = consentChanges(item, actorId, item.email);
+    const { changes, skipped } = consentChanges(item, actorId, item.email, existing.optedOut);
     result.issues.push(...skipped);
     if (batch.dryRun) {
       result.status = "would_create";

@@ -18,6 +18,7 @@ import {
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
+import { storedPhone } from "@scalius/shared/customer-auth-policy";
 import {
   chooseOrderCustomer,
   enforceNewsletterSignupRateLimits,
@@ -58,13 +59,11 @@ function normalizeEmail(value: string | undefined): string | null {
 // ── Newsletter ───────────────────────────────────────────────────────────
 
 /**
- * A newsletter signup: the phone (mandatory customer identity) and an
- * optional e-mail resolve to a customer record by the identity rules
- * (verified phone owner, verified e-mail owner, the phone's guest record,
- * else a new guest record). Only individually selected channels subscribe;
- * e-mail waits for its confirmation link when double opt-in is on.
- * The result depends only on the input and the settings, never on
- * whether the contact was known.
+ * A newsletter signup: each selected channel subscribes the contact typed for
+ * it, under that contact's own record (`applySubscriberChanges`); a contact
+ * without a selected channel is not kept. E-mail waits for its confirmation
+ * link when double opt-in is on. The result depends only on the input and the
+ * settings, never on whether the contact was known or opted out before.
  */
 export async function subscribeToNewsletter(
     db: Database,
@@ -91,7 +90,6 @@ export async function subscribeToNewsletter(
     });
     const settings = await readMarketingConsentSettings(db);
     if (input.channels.includes("email") && !email) throw new ValidationError("Add your email address for email offers.", { field: "email" });
-    const customerId = await resolveSubscriberCustomer(db, { phone, email });
     const consentTextValue = newsletterMarketingConsentText(input.language, input.channels);
     const consentText: ConsentText = { text: consentTextValue, version: await marketingConsentTextVersion("newsletter", consentTextValue) };
     const author = { source: "newsletter" as const, actor: "buyer" as const };
@@ -105,27 +103,50 @@ export async function subscribeToNewsletter(
             contact: email,
             consentText,
             doubleOptIn: settings.emailDoubleOptIn,
-            allowBlankGuestEmail: true,
         }] : []),
     ];
-    await applyConsentChanges(db, { customerId, changes, env: runtime.env, send: runtime.send });
+    await applySubscriberChanges(db, { phone, email }, changes, runtime);
     return { result: input.channels.includes("email") && email && settings.emailDoubleOptIn ? "pending" : "subscribed" };
 }
 
-/** The record a subscriber's contact files under, creating a guest record when there is none. */
-async function resolveSubscriberCustomer(db: Database, contact: { phone: string; email: string | null }): Promise<string> {
+/**
+ * Applies the changes of contacts someone typed without proving them, each
+ * under its contact's own record: the phone's for SMS and WhatsApp, the
+ * e-mail's for e-mail. A form shows only that someone typed the two together:
+ * an e-mail on the phone's record would later receive what the store sends
+ * that person.
+ */
+async function applySubscriberChanges(db: Database, contact: { phone: string; email: string | null }, changes: readonly ConsentChange[], runtime: ConsentRuntime): Promise<void> {
+    const byCustomer = new Map<string, ConsentChange[]>();
+    for (const change of changes) {
+        const customerId = change.channel === "email" && contact.email
+            ? await emailRecord(db, contact.phone, contact.email)
+            : await contactRecord(db, { phone: contact.phone, email: null });
+        byCustomer.set(customerId, [...(byCustomer.get(customerId) ?? []), change]);
+    }
+    for (const [customerId, own] of byCustomer) await applyConsentChanges(db, { customerId, changes: own, env: runtime.env, send: runtime.send });
+}
+
+/** The phone's record when this already is its e-mail, else the e-mail's own. */
+async function emailRecord(db: Database, phone: string, email: string): Promise<string> {
+    const candidates = await selectContactCustomerCandidates(db, { phone, email });
+    const chosen = chooseOrderCustomer(candidates, { phone, email });
+    const holder = candidates.find((row) => row.id === chosen?.customerId && normalizeContactEmail(row.email) === email);
+    return holder?.id ?? contactRecord(db, { phone: null, email });
+}
+
+/** The record one contact files under by the identity rules (`chooseOrderCustomer`), creating its guest record when there is none. */
+async function contactRecord(db: Database, contact: { phone: string; email: null } | { phone: null; email: string }): Promise<string> {
     for (let attempt = 0; attempt < 2; attempt += 1) {
-        const candidates = await selectContactCustomerCandidates(db, contact);
-        const chosen = chooseOrderCustomer(candidates, contact);
+        const chosen = chooseOrderCustomer(await selectContactCustomerCandidates(db, contact), contact);
         if (chosen) return chosen.customerId;
         const id = `cust_${nanoid()}`;
-        // One guest record per phone (customers_guest_phone_unique): a racing
+        const known = { name: "", phone: storedPhone(contact.phone), email: contact.email };
+        // One guest record per phone, and per e-mail without a phone: a racing
         // signup or checkout that created it first wins and is re-resolved.
         const inserted = await insertCustomer(db, {
             id,
-            name: "",
-            phone: contact.phone,
-            email: contact.email,
+            ...known,
             origin: "order",
             totalOrders: 0,
             createdAt: sql`unixepoch()`,
@@ -135,9 +156,7 @@ async function resolveSubscriberCustomer(db: Database, contact: { phone: string;
             await db.insert(customerHistory).values({
                 id: `hist_${nanoid()}`,
                 customerId: id,
-                name: "",
-                email: contact.email,
-                phone: contact.phone,
+                ...known,
                 changeType: "created",
                 actor: "buyer",
                 createdAt: sql`unixepoch()`,
@@ -331,8 +350,8 @@ export interface UnsubmittedCheckoutConsentBox {
 /**
  * The checkout's consent box on a checkout the buyer has not placed (the
  * storefront's autosave), applied when it changes: a newly ticked channel
- * files the typed contact as the newsletter does (the phone's record, else a
- * new guest record, under the signup rate limits) and subscribes it with
+ * files the typed contact as the newsletter does (that contact's own record,
+ * under the signup rate limits) and subscribes it with
  * source `unsubmitted_checkout` and this checkout session, which allows one
  * marketing message, the cart reminder; e-mail waits for its confirmation
  * link with double opt-in, as at checkout. A newly unticked channel revokes
@@ -383,7 +402,6 @@ export async function applyUnsubmittedCheckoutConsent(
         const contacts = ticked.flatMap((channel) => channel === "email" ? (email ? [email] : []) : [phone]);
         if (contacts.length === 0) return { ticked: [], unticked };
         await enforceNewsletterSignupRateLimits(db, { ip: runtime.ip, contacts, hashKey: runtime.rateLimitKey });
-        const customerId = await resolveSubscriberCustomer(db, { phone, email });
         const changes = (await checkoutConsentChanges({
             settings,
             language: input.current?.language,
@@ -391,9 +409,9 @@ export async function applyUnsubmittedCheckoutConsent(
             order: { phone, email, whatsapp: null },
             signedInVerifiedEmail: null,
         })).map((change) => change.action === "subscribe"
-            ? { ...change, source: "unsubmitted_checkout" as const, checkoutSessionId: input.checkoutSessionId, allowBlankGuestEmail: change.channel === "email" }
+            ? { ...change, source: "unsubmitted_checkout" as const, checkoutSessionId: input.checkoutSessionId }
             : change);
-        if (changes.length > 0) await applyConsentChanges(db, { customerId, changes, env: runtime.env, send: runtime.send });
+        await applySubscriberChanges(db, { phone, email }, changes, runtime);
         return { ticked, unticked };
     } catch (error) {
         console.warn(`[Marketing] Unsubmitted checkout consent not recorded: ${error instanceof Error ? error.name : "error"}`);

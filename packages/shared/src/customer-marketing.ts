@@ -3,9 +3,10 @@
 // customer tags and the saved-segment definition. The database CHECKs in
 // `@scalius/database/schema` (customer-marketing.ts) mirror these lists.
 //
-// Identity: a subscriber is a customer record (phone is mandatory for
-// customer identity in Bangladesh), so a newsletter signup always carries a
-// phone and may add an e-mail; there is no separate subscriber identity.
+// Identity: a subscriber is a customer record; there is no separate subscriber
+// identity. A newsletter signup always carries a phone and may add an e-mail:
+// each contact that chose a channel files under its own record, since a form
+// proves neither that the two belong together nor whose they are.
 
 import { checkoutLanguageBaseCode } from "./checkout-language-format";
 import { phoneOrNull } from "./customer-auth-policy";
