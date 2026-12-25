@@ -6,7 +6,7 @@ import {
 import type { AsyncBatchRemoteCallback, AsyncRemoteCallback } from "drizzle-orm/sqlite-proxy";
 import { drizzleRemote } from "./drizzle-clients";
 import { registerDatabaseProvider } from "./provider";
-import { observeStatement, reportDatabaseCall } from "./read-observer";
+import { countDatabaseCall, observeStatement } from "./read-observer";
 import { withNamedRawRows } from "./remote-raw-rows";
 import type { Database } from "./types";
 import { databaseError, type DatabaseError, expressionIndexKey, indexNamed, sqliteDatabaseError, withConstraint } from "./errors";
@@ -204,7 +204,7 @@ export function createTursoDatabase(
     batchOptions: { mode?: string; raw?: boolean },
     kind: "statement" | "batch",
   ): Promise<TursoBatchResult[]> => {
-    reportDatabaseCall();
+    countDatabaseCall();
     if (!options.onOperation) {
       try {
         return await connection.batch(statements, batchOptions);

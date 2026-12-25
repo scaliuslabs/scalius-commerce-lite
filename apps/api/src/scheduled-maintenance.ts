@@ -1,5 +1,5 @@
 import { getDb } from "@scalius/database/client";
-import { runWithReadObserver } from "@scalius/database/read-observer";
+import { runCountingDatabaseCalls, runWithReadObserver, type DatabaseCalls } from "@scalius/database/read-observer";
 import { createEventWriteObserver } from "./middleware/event-dispatch";
 import { publishRealtime, tableChanges } from "./realtime/publish";
 import { compactCacheDeps } from "@scalius/database/cache-dep-writes";
@@ -1043,19 +1043,20 @@ async function runScheduledMaintenanceInner(
   const timed = <T>(operation: string, fn: () => Promise<T>, options?: { logSuccess?: boolean }) =>
     timedScheduledOperation(runContext, operation, fn, options);
   const failures: unknown[] = [];
-  let calls = 0;
+  const calls: DatabaseCalls = { made: 0 };
   let waiting = 0;
   const room = tickCallRoom();
-  const writes = Object.assign(createEventWriteObserver(), { observeCall() { calls += 1; } });
+  const writes = createEventWriteObserver();
+  const counted = <T>(work: () => Promise<T>) => runCountingDatabaseCalls(calls, () => runWithReadObserver(writes, work));
   const publishChanges = () => publishRealtime(env, tableChanges(writes.realtimeTopics));
   const isolated = async (sweep: () => Promise<unknown>) => {
     // The run's database calls are spent: what is due stays due for the next tick.
-    if (calls > room) {
+    if (calls.made > room) {
       waiting += 1;
       return;
     }
     try {
-      await runWithReadObserver(writes, sweep);
+      await counted(sweep);
     } catch (error) {
       failures.push(error);
     }
@@ -1074,7 +1075,7 @@ async function runScheduledMaintenanceInner(
 
   // Every tick: the background drains with due work, each isolated.
   const drains = scheduledDrains(runContext.scheduledAt);
-  const due = await runWithReadObserver(writes, () => timed("due_work_probe", () => readDueDrains(db, drains)));
+  const due = await counted(() => timed("due_work_probe", () => readDueDrains(db, drains)));
   const runDrain = async (drain: BackgroundDrain) => {
     if (drain.due && due && !due.has(drain.name)) return;
     // A probed drain runs because it had due rows: its completion is work done.
@@ -1101,7 +1102,7 @@ async function runScheduledMaintenanceInner(
   // The tick's last work: drains that can wait (the search-text backfill).
   for (const drain of drains) if (drain.last) await runDrain(drain);
 
-  if (waiting > 0) console.warn(`[scheduled] the run is full: ${waiting} jobs wait for the next tick (${calls} database calls)`);
+  if (waiting > 0) console.warn(`[scheduled] the run is full: ${waiting} jobs wait for the next tick (${calls.made} database calls)`);
   await publishChanges();
   if (failures.length > 0) throw failures[0];
 }
