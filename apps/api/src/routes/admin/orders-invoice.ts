@@ -196,12 +196,9 @@ const invoiceDataSchema = z.object({
   deliveryNote: pii("address", z.string()).optional().openapi({ description: "The buyer's note on the order, for the packing slip" }),
   refundedUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units refunded that never came back, by line: the packing slip leaves them out" }),
-<<<<<<< HEAD
   paymentMethodName: z.string().max(200).nullable().openapi({ description: "An app's payment method by its provider's own name; null for a built-in one." }),
-=======
   sentUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units already handed over while others are left, by line: the packing slip leaves them out" }),
->>>>>>> mono-repo
   buyerLanguage: z.enum(["en", "bn"]).openapi({
     description: "The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.",
   }),
