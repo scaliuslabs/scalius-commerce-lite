@@ -2309,12 +2309,14 @@ export const postApiV1AdminResourcesProductsBulkPublish = <ThrowOnError extends 
 /**
  * Get a bulk run's progress
  *
- * The run's status and counts, the before/after of its first 50 changes and its first 50 refusals. A running run continues on its own; read again until it is done or failed.
+ * The run's status and counts, the before/after of its first 50 changes and its first 50 refusals. A running run continues on its own; read again until it is done or failed. A price, status or publish run needs the right to read products, a stock run inventory, a tag run customers; without it the run is not found.
  */
 export const getApiV1AdminResourcesBulkRunsById = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminResourcesBulkRunsByIdData, ThrowOnError>): RequestResult<GetApiV1AdminResourcesBulkRunsByIdResponses, GetApiV1AdminResourcesBulkRunsByIdErrors, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminResourcesBulkRunsByIdResponses, GetApiV1AdminResourcesBulkRunsByIdErrors, ThrowOnError>({ url: '/api/v1/admin/resources/bulk-runs/{id}', ...options });
 
 /**
  * List bulk runs, newest first
+ *
+ * Only the runs over what you may read: price, status and publish runs with products, stock runs with inventory, tag runs with customers.
  */
 export const getApiV1AdminResourcesBulkRuns = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminResourcesBulkRunsData, ThrowOnError>): RequestResult<GetApiV1AdminResourcesBulkRunsResponses, GetApiV1AdminResourcesBulkRunsErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminResourcesBulkRunsResponses, GetApiV1AdminResourcesBulkRunsErrors, ThrowOnError>({ url: '/api/v1/admin/resources/bulk-runs', ...options });
 
