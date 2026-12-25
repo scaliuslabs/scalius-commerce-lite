@@ -169,6 +169,8 @@ export interface ProductListItem {
 export interface StorefrontProductFilterInput {
     category?: string;
     search?: string;
+    /** The language of the page that searches, when it is not the store's own: a category's name in it finds its products. */
+    searchLocale?: string;
     page?: number;
     limit?: number;
     /**
