@@ -3,7 +3,7 @@
 // the installed app providers that can't be offered yet (not activated, not
 // set up). Built from the API's lists, never from a fixed set of ids.
 
-import { parseQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { parseQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 import { appPaymentMethodFallbackName } from "~/lib/app-payment-method";
 import type { ChargeCurrencies, GatewayStatus } from "./payment-method-outcome";
 

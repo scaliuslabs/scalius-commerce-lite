@@ -24,11 +24,12 @@ import { AdminPhoneInput, normalizeAdminPhone } from "~/components/admin/shared/
 import { useMessages } from "~/i18n";
 import { customerPageMessages } from "~/i18n/customer-page";
 import { formMessages } from "~/i18n/forms";
+import { phoneFieldMessages } from "~/i18n/phone-field";
 import { resourceMessages } from "~/i18n/resource";
 import { apiData, type ApiBody } from "~/lib/api";
 import { getServerFnError } from "~/lib/api-helpers";
 import { isCustomerSignInChanged, readCustomerSignInRefusal } from "~/lib/admin-api-conflicts";
-import { phoneProblemKey, toE164Phone } from "~/lib/admin-phone-schema";
+import { phoneProblemKey, toE164Phone } from "~/lib/admin-phone";
 import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { useCommand } from "~/lib/use-command";
@@ -118,6 +119,7 @@ function RecoveryContactForm({ savedPhone, savedEmail, pending, error, onEdit, o
 }) {
   const t = useMessages(customerPageMessages);
   const tf = useMessages(formMessages);
+  const tp = useMessages(phoneFieldMessages);
   const tr = useMessages(resourceMessages);
   const [kind, setKind] = useState<ContactKind>(savedPhone || !savedEmail ? "phone" : "email");
   const [phone, setPhone] = useState(normalizeAdminPhone(savedPhone ?? ""));
@@ -126,7 +128,7 @@ function RecoveryContactForm({ savedPhone, savedEmail, pending, error, onEdit, o
   const refusal = readCustomerSignInRefusal(error);
   const taken = refusal?.reason === "recovery_contact_taken" && refusal.field === kind;
   const fieldError = problem
-    ? tf(problem)
+    ? problem === "emailInvalid" ? tf(problem) : tp(problem)
     : taken
       ? t(kind === "phone" ? "recoveryTakenPhone" : "recoveryTakenEmail")
       : undefined;

@@ -55,7 +55,7 @@ import { useSectionName } from "./theme-editor/section-names";
 import { useTemplateName } from "./use-template-name";
 import { ThemePartsNotShownAlert } from "~/components/admin/apps/ThemeAppParts";
 import { PrivatePagesFallbackAlert } from "./PrivatePagesFallbackAlert";
-import { themePartsNotShown } from "~/components/admin/apps/theme-app-parts";
+import { themePartsNotShown } from "~/components/admin/apps/theme-parts-not-shown";
 
 type Theme = StorefrontThemeDocument;
 type MessageKey = keyof (typeof onlineStoreMessages)["en"];

@@ -3,7 +3,7 @@
 // provider's `<plugin id>:<provider id>`. The API alone says whether a
 // method is enabled and ready; this only keeps arbitrary text out of paths.
 
-import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
 
 const BUILT_IN_METHOD_ID = /^[a-z][a-z0-9_-]{0,63}$/;
 

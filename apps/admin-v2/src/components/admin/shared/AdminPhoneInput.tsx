@@ -1,11 +1,11 @@
 import * as React from "react";
-import { getCountryCallingCode, phoneNamesItsCountry, validateAndFormatPhone } from "@scalius/shared/customer-utils";
-import { normalizeBdMobile, toLatinDigits } from "@scalius/shared/phone-input";
+import { getCountryCallingCode, validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { normalizeBdMobile, phoneNamesItsCountry, toLatinDigits } from "@scalius/shared/phone-input";
 import { Input } from "@/components/ui/input";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useMessages } from "~/i18n";
-import { formMessages } from "~/i18n/forms";
-import { phoneProblemKey } from "~/lib/admin-phone-schema";
+import { phoneFieldMessages } from "~/i18n/phone-field";
+import { phoneProblemKey } from "~/lib/admin-phone";
 import { countryName } from "~/lib/country-name";
 import { getPhoneCountries, getPhoneCountry, useStoreDefaultsVersion } from "~/lib/store-time-zone";
 
@@ -101,7 +101,7 @@ function phoneOfCountry(typed: string, country: string): string {
  */
 const PhoneWithCountry = React.forwardRef<HTMLInputElement, AdminPhoneInputProps & { value: string }>(
   function PhoneWithCountry({ value, onChange, ...props }, ref) {
-    const t = useMessages(formMessages);
+    const t = useMessages(phoneFieldMessages);
     const countryId = React.useId();
     const [country, setCountry] = React.useState("");
     const [typed, setTyped] = React.useState(value);

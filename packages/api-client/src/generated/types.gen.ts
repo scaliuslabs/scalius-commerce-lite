@@ -11479,6 +11479,10 @@ export type GetApiV1CollectionsByIdResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 productCondition: 'new' | 'refurbished' | 'used' | null;
                 cardFacts?: ProductCardFacts;
                 /**
@@ -11521,6 +11525,10 @@ export type GetApiV1CollectionsByIdResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 productCondition: 'new' | 'refurbished' | 'used' | null;
                 cardFacts?: ProductCardFacts;
                 /**
@@ -11916,6 +11924,10 @@ export type GetApiV1BrandsBySlugProductsResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -24532,6 +24544,10 @@ export type GetApiV1ProductsResponses = {
                  * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
                  */
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -25051,6 +25067,10 @@ export type GetApiV1ProductsRecommendationsResponses = {
                  * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
                  */
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -25226,6 +25246,10 @@ export type GetApiV1ProductsBySlugsResponses = {
                  * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
                  */
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 cardFacts?: ProductCardFacts;
                 createdAt: string | null;
                 discountedPrice: number;
@@ -25488,6 +25512,10 @@ export type GetApiV1ProductsBySlugSectionsBySectionResponses = {
                  * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
                  */
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -25864,6 +25892,10 @@ export type GetApiV1ProductsBySlugResponses = {
                      * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
                      */
                     imageAspect: number | null;
+                    /**
+                     * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                     */
+                    chosenVariantId?: string;
                     cardFacts?: ProductCardFacts;
                     /**
                      * Requested storefront-visible card fields, keyed by namespace.key.
@@ -26538,6 +26570,10 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -26589,6 +26625,10 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -26795,6 +26835,10 @@ export type GetApiV1CategoriesBySlugProductSummariesResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                /**
+                 * Only in a listing filtered by a colour: the SKU in that colour the card's photo shows and its link should open.
+                 */
+                chosenVariantId?: string;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
