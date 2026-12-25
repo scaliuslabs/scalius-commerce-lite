@@ -6,12 +6,13 @@
 // off), settings (secrets write-only), deactivation,
 // uninstall (keep or delete data), the plugin log and event deliveries, and
 // the listing images (icon, screenshots) of installed and catalogued apps.
-// RBAC: apps.view / apps.manage (route-permissions/apps.ts); plugins can
+// Plugins can
 // never call these (the `apps` resource is reserved, and they are
 // security-class operations).
 
 import { detachedExecutionContext } from "../../utils/execution-context";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
@@ -81,7 +82,14 @@ import { appSettingField, appSettingFieldSchema, appSettingValueSchema, provider
 import { ConflictError, ForbiddenError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { conflictResponse, errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../schemas/responses";
 import { afterResponse, executionContextOf } from "../../background/after-response";
 import { BUNDLED_PLUGINS } from "../../plugins/bundled.gen";
 import { PLUGIN_CATALOG } from "../../plugins/catalog.gen";
@@ -99,8 +107,8 @@ import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-syn
 import { providerUse, putServicesToUse } from "../../plugins/provider-adoption";
 import { providerConnections } from "../../plugins/provider-connection";
 
-import { isPluginSandboxAvailable } from "../../plugins/loaders/sandbox-availability";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
+import { storeLimits } from "@scalius/shared/capacity";
 import { storefrontAppThemeProblems } from "@scalius/shared/storefront-theme/app-templates";
 import { STOREFRONT_PAGE_TEMPLATES } from "@scalius/shared/storefront-theme/pages";
 import { STOREFRONT_THEME_APP_PARTS_MAX, storefrontThemeAppParts, storefrontThemeAppReferences } from "@scalius/shared/storefront-theme/app-references";
@@ -111,15 +119,17 @@ import { registerAppLifecycleRoutes } from "./apps-lifecycle";
 import { registerRemovedAppDataRoutes } from "./apps-removed-data";
 import { registerFunctionOrderRoutes } from "./apps-function-order";
 import { registerAppUploadRoutes } from "./apps-uploads";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { ANY_STAFF } from "@scalius/core/auth/rbac/route-permissions/shared";
 
 // The plugin host with its lifecycle hooks and the operation catalogue (risk
 // per permission) load only on the requests that need them, never when this
 // route family starts.
 const lifecycle = () => import("../../plugins/lifecycle");
 
-function sandboxAvailable(c: Context<{ Bindings: Env }>): boolean {
+function liveInstalls(c: Context<{ Bindings: Env }>): boolean {
   try {
-    return isPluginSandboxAvailable(c.env, c.executionCtx as unknown as ExecutionContext);
+    return canInstallLive(c.env, c.executionCtx as unknown as ExecutionContext);
   } catch {
     return false;
   }
@@ -132,10 +142,6 @@ const APP_LOG_PAGE_MAX = 100;
 
 const isoOrNull = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
-
-function noStore(c: { header(name: string, value: string): void }) {
-  c.header("Cache-Control", "private, no-store");
-}
 
 // ── Schemas ──
 
@@ -434,7 +440,7 @@ const appDetailSchema = appSummarySchema.extend({
     subrequests: z.number().int().openapi({ description: "Platform calls per run." }),
     invocationsPerMinute: z.number().int(),
     storageBytes: z.number().int().openapi({ description: "The most its storage may hold." }),
-  }).openapi({ description: "What one run may use: the app's own limits within the plan's." }),
+  }).openapi({ description: "What one run may use: the app's own limits within the store's." }),
   storageUsage: z.object({
     bytes: z.number().int(),
     measuredAt: z.string().nullable(),
@@ -584,7 +590,7 @@ async function scopeRows(installation: PluginInstallation, request: Pick<PluginG
 
 function runtimeAvailable(c: Context<{ Bindings: Env }>, installation: PluginInstallation): boolean {
   if (installation.source === "bundled") return Object.prototype.hasOwnProperty.call(BUNDLED_PLUGINS, installation.pluginId);
-  return sandboxAvailable(c);
+  return liveInstalls(c);
 }
 
 /** Each declared feature with its state and what turning it on asks for. */
@@ -640,7 +646,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
   // What approval would approve: blockings the store turned off are given back only by the store.
   const request = pluginApprovableRequest(installation, installation.features);
   const described = describePluginSettings(installation);
-  const caps = planLimits().plugins;
+  const caps = storeLimits().plugins;
   const [approver, lastRuns, scopes, registrySettings, features, uses, connections, usage, circuits, refusing] = await Promise.all([
     installation.activatedBy
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
@@ -837,36 +843,31 @@ const listRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "dashboard.apps.list",
+  permission: PERMISSIONS.APPS_VIEW,
+  agent: { limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when asked which apps or integrations are installed and running in the store.",
   tags: ["Admin - Apps"],
   summary: "List installed apps",
   description: "Apps compiled into this deployment appear as installed (not running) until a Super Admin activates them.",
   responses: {
-    200: {
-      description: "Installed apps",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            apps: z.array(appSummarySchema),
-            available: z.array(appListingSchema).openapi({ description: "First-party apps not bundled into this deployment: each installs with its installCommand, then a deploy." }),
-            sandboxAvailable: z.boolean(),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Installed apps", successEnvelope(z.object({
+      apps: z.array(appSummarySchema),
+      available: z.array(appListingSchema).openapi({ description: "First-party apps not bundled into this deployment: each installs with its installCommand, then a deploy." }),
+      liveInstalls: z.boolean(),
+    }))),
     401: errorResponses[401],
     403: errorResponses[403],
   },
 });
 
 app.openapi(listRoute, async (c) => {
-  noStore(c);
   const db = c.get("db");
   await syncBundledPlugins(db);
   const { installations, unreadable } = await readPluginInstallations(db);
   const apps = [...installations.map(summary), ...unreadable.map(unreadableSummary)].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const installed = new Set(apps.map((entry) => entry.id));
   const available = PLUGIN_CATALOG.filter((entry) => !installed.has(entry.id)).map(catalogListing);
-  return ok(c, { apps, available, sandboxAvailable: sandboxAvailable(c) });
+  return ok(c, { apps, available, liveInstalls: liveInstalls(c) });
 });
 
 /**
@@ -926,6 +927,14 @@ const assetRoute = createRoute({
   method: "get",
   path: "/{id}/assets/{asset}",
   operationId: "dashboard.apps.asset_get",
+  // An app's icon and screenshots: any staff member, since Settings pages
+  // (payments, shipping) show the icon of the app behind a method.
+  permission: { anyOf: ANY_STAFF },
+  agent: {
+    exposure: "excluded",
+    reason: "Image bytes for the dashboard's app cards and app pages; agents read an app's listing from dashboard.apps.list and dashboard.apps.get.",
+    stability: "internal",
+  },
   tags: ["Admin - Apps"],
   summary: "Read an app's icon, one of its screenshots or a provider's icon",
   description: "The image the listing names, checked again before it is served (an SVG cannot run code or load anything). A `v` equal to the app's current fingerprint is cached for a year.",
@@ -1022,21 +1031,20 @@ const surfacesRoute = createRoute({
   method: "get",
   path: "/surfaces",
   operationId: "dashboard.apps.surfaces",
+  permission: PERMISSIONS.APPS_VIEW,
+  agent: { limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when asked what pages, cards, actions or widgets active apps add to the dashboard.",
   tags: ["Admin - Apps"],
   summary: "List what active apps add to the dashboard",
   description: "Pages (navigation entries, with their tabs), resource cards, actions, home widgets and providers of every active app, from their manifests. Their content comes from each app's own admin routes.",
   responses: {
-    200: {
-      description: "Dashboard surfaces of active apps",
-      content: { "application/json": { schema: successEnvelope(z.object({ apps: z.array(appAdminSurfacesSchema) })) } },
-    },
+    200: jsonResponse("Dashboard surfaces of active apps", successEnvelope(z.object({ apps: z.array(appAdminSurfacesSchema) }))),
     401: errorResponses[401],
     403: errorResponses[403],
   },
 });
 
 app.openapi(surfacesRoute, async (c) => {
-  noStore(c);
   const installations = await listPluginInstallations(c.get("db"));
   const apps = installations
     .filter((installation) => installation.status === "active" && installation.grant !== null)
@@ -1096,21 +1104,22 @@ const storefrontProblemsRoute = createRoute({
   method: "get",
   path: "/storefront-problems",
   operationId: "dashboard.apps.storefront_problems_list",
+  // Which apps' storefront parts the store recently drew without: the app
+  // pages and the theme editor (where those parts are placed) both show it.
+  permission: { anyOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.SETTINGS_THEME_EDIT] },
+  agent: { limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when an app's section, block or design does not show on the storefront: which apps' parts the store drew without in the last day, and why.",
   tags: ["Admin - Apps"],
   summary: "List apps whose storefront parts the store recently drew without",
   description: "The newest storefront render problem of each installed app with storefront parts in the last 24 hours: a section, block or skin a page was drawn without (unavailable, late, failed or refused), as written in the app's log. Pages never fail because of it; the store draws its own instead.",
   responses: {
-    200: {
-      description: "Recent storefront problems, newest first",
-      content: { "application/json": { schema: successEnvelope(z.object({ problems: z.array(storefrontProblemSchema) })) } },
-    },
+    200: jsonResponse("Recent storefront problems, newest first", successEnvelope(z.object({ problems: z.array(storefrontProblemSchema) }))),
     401: errorResponses[401],
     403: errorResponses[403],
   },
 });
 
 app.openapi(storefrontProblemsRoute, async (c) => {
-  noStore(c);
   const db = c.get("db");
   const installations = await listPluginInstallations(db);
   const withStorefront = installations.filter((installation) => pluginHasStorefrontModule(installation.manifest.storefront));
@@ -1152,17 +1161,16 @@ const getRoute = createRoute({
   method: "get",
   path: "/{id}",
   operationId: "dashboard.apps.get",
+  permission: PERMISSIONS.APPS_VIEW,
+  agent: { limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when inspecting one installed app: what it asks to access, its settings and its scheduled jobs.",
   tags: ["Admin - Apps"],
   summary: "Get one app: what it asks to access, its settings and its jobs",
   request: { params: idParams },
-  responses: {
-    200: { description: "The app", content: { "application/json": { schema: successEnvelope(z.object({ app: appDetailSchema })) } } },
-    ...readErrors,
-  },
+  responses: { 200: jsonResponse("The app", successEnvelope(z.object({ app: appDetailSchema }))), ...readErrors },
 });
 
 app.openapi(getRoute, async (c) => {
-  noStore(c);
   const installation = await loadApp(c, c.req.valid("param").id);
   return ok(c, { app: await detail(c, installation) });
 });
@@ -1173,31 +1181,27 @@ const activateRoute = createRoute({
   method: "post",
   path: "/{id}/activate",
   operationId: "dashboard.apps.activate",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    batch: "forbidden",
+    revision: "required",
+    limits: { request: 131_072, response: 65_536 },
+    reason: "Approving an app's access to store data, network hosts and the storefront is a Super Admin's consent in the dashboard; agents can read the request and stop or remove apps.",
+    stability: "internal",
+  },
   tags: ["Admin - Apps"],
   summary: "Approve an app's access and start it (Super Admin)",
   description: "Records the approved grant and the approving Super Admin; the app's API writes are recorded as theirs. Runs the app's install (first time) and activate hooks; a failing hook is reported, not fatal.",
-  request: {
-    params: idParams,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({ expectedRevision: revisionSchema, grantKey: z.string().min(2).max(65_536) }),
-        },
-      },
-    },
-  },
+  request: { params: idParams, body: jsonBody(z.object({ expectedRevision: revisionSchema, grantKey: z.string().min(2).max(65_536) })) },
   responses: {
-    200: {
-      description: "Active",
-      content: { "application/json": { schema: successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() })) } },
-    },
+    200: jsonResponse("Active", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() }))),
     ...mutationErrors,
   },
 });
 
 app.openapi(activateRoute, async (c) => {
-  noStore(c);
   const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
   // Consent is a person's: a Super Admin in the dashboard, never an agent or a plugin.
   if (!actor?.id || actor.isSuperAdmin !== true || c.get("agentPrincipal") || c.get("pluginPrincipal")) {
@@ -1209,7 +1213,7 @@ app.openapi(activateRoute, async (c) => {
   if (!runtimeAvailable(c, current)) {
     throw new ConflictError(current.source === "bundled"
       ? "This app's code is not in this deployment. Add it with pnpm plugin add, then deploy."
-      : "Sandboxed apps need Workers Paid with the plugin sandbox turned on.");
+      : "This store runs only built-in apps now. Turn live installs on with a deploy, or build this app in.");
   }
   const { activatePluginWithHooks } = await lifecycle();
   const result = await activatePluginWithHooks(lifecycleContext(c), id, {
@@ -1226,23 +1230,19 @@ const deactivateRoute = createRoute({
   method: "post",
   path: "/{id}/deactivate",
   operationId: "dashboard.apps.deactivate",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: { risk: "security", batch: "forbidden", revision: "required", limits: { request: 16_384, response: 65_536 }, stability: "internal" },
+  when: "Use when the merchant wants an installed app stopped while keeping its data and settings.",
   tags: ["Admin - Apps"],
   summary: "Stop an app (its data and settings stay)",
-  request: {
-    params: idParams,
-    body: { required: true, content: { "application/json": { schema: z.object({ expectedRevision: revisionSchema }) } } },
-  },
+  request: { params: idParams, body: jsonBody(z.object({ expectedRevision: revisionSchema })) },
   responses: {
-    200: {
-      description: "Stopped",
-      content: { "application/json": { schema: successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() })) } },
-    },
+    200: jsonResponse("Stopped", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() }))),
     ...mutationErrors,
   },
 });
 
 app.openapi(deactivateRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   const { deactivatePluginWithHooks } = await lifecycle();
   const result = await deactivatePluginWithHooks(lifecycleContext(c), id, { expectedRevision: c.req.valid("json").expectedRevision });
@@ -1255,27 +1255,28 @@ const functionBlockingRoute = createRoute({
   method: "post",
   path: "/{id}/functions/{point}/blocking",
   operationId: "dashboard.apps.function_blocking_update",
+  // A blocking function's failure policy: letting checkout continue narrows
+  // (manage); blocking again is also Super Admin only (enforced by the route).
+  permission: PERMISSIONS.APPS_MANAGE,
+  // A blocking function's failure policy: letting checkout continue when it
+  // fails only narrows the app's grant, so agents may (the route refuses
+  // blocking again to anyone but a Super Admin in the dashboard).
+  agent: { risk: "security", batch: "forbidden", revision: "required", limits: { request: 4096, response: 65_536 }, stability: "internal" },
+  when: "Use when an app's blocking checkout function is failing and the merchant wants checkout to take orders without it (blocking false); approving it as blocking again is the store owner's step in the dashboard.",
   tags: ["Admin - Apps"],
   summary: "Let checkout continue when an app's function fails, or let it block checkout again",
   description: "For a function the app asks to run as blocking (`onError: \"block\"`). `blocking: false` lets checkout continue when it fails: the store's approval of that blocking is withdrawn (it never grants more), the function keeps running as an optional one, and an update keeps the choice. `blocking: true` approves it as blocking again, a Super Admin's consent like activation. Either change is written to the app's log with who made it.",
   request: {
     params: idParams.extend({ point: z.enum(PLUGIN_FUNCTION_POINTS).openapi({ description: "The function point (`cart.validate`, `cart.line_prices`, …)." }) }),
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ blocking: z.boolean(), expectedRevision: revisionSchema }).strict() } },
-    },
+    body: jsonBody(z.object({ blocking: z.boolean(), expectedRevision: revisionSchema }).strict()),
   },
   responses: {
-    200: {
-      description: "Saved",
-      content: { "application/json": { schema: successEnvelope(z.object({ app: appDetailSchema, changed: z.boolean().openapi({ description: "False when it was already so." }) })) } },
-    },
+    200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema, changed: z.boolean().openapi({ description: "False when it was already so." }) }))),
     ...mutationErrors,
   },
 });
 
 app.openapi(functionBlockingRoute, async (c) => {
-  noStore(c);
   const actor = c.get("user") as { id?: string; name?: string | null; isSuperAdmin?: boolean } | undefined;
   const { id, point } = c.req.valid("param");
   const body = c.req.valid("json");
@@ -1313,25 +1314,25 @@ const featuresListRoute = createRoute({
   method: "get",
   path: "/{id}/features",
   operationId: "dashboard.apps.features_list",
+  // Features: listing is a read; turning one on is also Super Admin only
+  // (enforced by the route: it approves the feature's access).
+  permission: PERMISSIONS.APPS_VIEW,
+  // Features (`manifest.features`): reading them is a plain read; turning one
+  // on approves its access, a Super Admin's consent in the dashboard like
+  // activation; turning one off only narrows access, so agents may.
+  agent: { limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when asked what an app's optional features are, which are on and what access each needs.",
   tags: ["Admin - Apps"],
   summary: "List an app's features: which are on, and what each asks for",
   description: "Each feature starts off. Turning one on asks a Super Admin to approve that feature's own access (dashboard.apps.feature_enable); turning one off revokes it at once.",
   request: { params: idParams },
   responses: {
-    200: {
-      description: "Features",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({ revision: z.number().int(), status: z.enum(["installed", "active", "disabled", "failed"]), features: z.array(appFeatureSchema) })),
-        },
-      },
-    },
+    200: jsonResponse("Features", successEnvelope(z.object({ revision: z.number().int(), status: z.enum(["installed", "active", "disabled", "failed"]), features: z.array(appFeatureSchema) }))),
     ...readErrors,
   },
 });
 
 app.openapi(featuresListRoute, async (c) => {
-  noStore(c);
   const installation = await loadApp(c, c.req.valid("param").id);
   return ok(c, { revision: installation.revision, status: installation.status, features: await featureRows(installation) });
 });
@@ -1340,24 +1341,24 @@ const featureEnableRoute = createRoute({
   method: "post",
   path: "/{id}/features/{featureId}/enable",
   operationId: "dashboard.apps.feature_enable",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: {
+    exposure: "excluded",
+    risk: "security",
+    batch: "forbidden",
+    revision: "required",
+    limits: { request: 131_072, response: 65_536 },
+    reason: "Turning on an app feature approves its access to store data and outside services: a Super Admin's consent in the dashboard. Agents list features and turn them off.",
+    stability: "internal",
+  },
   tags: ["Admin - Apps"],
   summary: "Turn on one of an app's features and approve its access (Super Admin)",
   description: "The app must be on. Approves only this feature's scopes and hosts (grantKey: the feature's, as shown), records the approving Super Admin as the app's acting user, then runs the app's enable hook. Its providers, settings, routes and jobs start with the write.",
-  request: {
-    params: featureParams,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ expectedRevision: revisionSchema, grantKey: z.string().min(2).max(65_536) }) } },
-    },
-  },
-  responses: {
-    200: { description: "On", content: { "application/json": { schema: featureResultSchema } } },
-    ...mutationErrors,
-  },
+  request: { params: featureParams, body: jsonBody(z.object({ expectedRevision: revisionSchema, grantKey: z.string().min(2).max(65_536) })) },
+  responses: { 200: jsonResponse("On", featureResultSchema), ...mutationErrors },
 });
 
 app.openapi(featureEnableRoute, async (c) => {
-  noStore(c);
   const actor = c.get("user") as { id?: string; isSuperAdmin?: boolean } | undefined;
   // Consent is a person's: a Super Admin in the dashboard, never an agent or a plugin.
   if (!actor?.id || actor.isSuperAdmin !== true || c.get("agentPrincipal") || c.get("pluginPrincipal")) {
@@ -1381,21 +1382,17 @@ const featureDisableRoute = createRoute({
   method: "post",
   path: "/{id}/features/{featureId}/disable",
   operationId: "dashboard.apps.feature_disable",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: { risk: "security", batch: "forbidden", revision: "required", limits: { request: 16_384, response: 65_536 }, stability: "internal" },
+  when: "Use when turning off one feature of an installed app and revoking that feature's access.",
   tags: ["Admin - Apps"],
   summary: "Turn off one of an app's features (its access is revoked)",
   description: "Runs the app's disable hook while the feature is still on, then revokes the feature's scopes and hosts and stops its providers, routes and jobs. Its settings stay for when it is turned on again.",
-  request: {
-    params: featureParams,
-    body: { required: true, content: { "application/json": { schema: z.object({ expectedRevision: revisionSchema }) } } },
-  },
-  responses: {
-    200: { description: "Off", content: { "application/json": { schema: featureResultSchema } } },
-    ...mutationErrors,
-  },
+  request: { params: featureParams, body: jsonBody(z.object({ expectedRevision: revisionSchema })) },
+  responses: { 200: jsonResponse("Off", featureResultSchema), ...mutationErrors },
 });
 
 app.openapi(featureDisableRoute, async (c) => {
-  noStore(c);
   const { id, featureId } = c.req.valid("param");
   const body = c.req.valid("json");
   const { setPluginFeatureWithHooks } = await lifecycle();
@@ -1413,32 +1410,24 @@ const settingsRoute = createRoute({
   method: "put",
   path: "/{id}/settings",
   operationId: "dashboard.apps.settings_update",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: { risk: "security", batch: "forbidden", revision: "required", limits: { request: 131_072, response: 65_536 }, stability: "internal" },
+  when: "Use when changing an installed app's settings (API keys, options); replaces its whole settings document.",
   tags: ["Admin - Apps"],
   summary: "Save an app's settings",
   description: "The whole settings document, validated against the app's schema. A secret is write-only: send a new value to set it, null to clear it, or leave it out to keep it. `translations` (translatable settings only, store language code → key → text) replaces the stored translations; left out, they stay.",
   request: {
     params: idParams,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision: revisionSchema,
-            values: z.record(z.string(), settingValueSchema),
-            translations: z.record(z.string(), z.record(z.string(), z.string().nullable())).optional().openapi({ description: "Translatable settings in the store's other languages (code → key → text; empty or null: that language falls back)." }),
-          }),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision: revisionSchema,
+      values: z.record(z.string(), settingValueSchema),
+      translations: z.record(z.string(), z.record(z.string(), z.string().nullable())).optional().openapi({ description: "Translatable settings in the store's other languages (code → key → text; empty or null: that language falls back)." }),
+    })),
   },
-  responses: {
-    200: { description: "Saved", content: { "application/json": { schema: successEnvelope(z.object({ app: appDetailSchema })) } } },
-    ...mutationErrors,
-  },
+  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema }))), ...mutationErrors },
 });
 
 app.openapi(settingsRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
   const installation = await writePluginSettings(c.get("db"), id, body.values, {
@@ -1457,38 +1446,27 @@ const uninstallRoute = createRoute({
   method: "post",
   path: "/{id}/uninstall",
   operationId: "dashboard.apps.uninstall",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: { risk: "security", batch: "forbidden", revision: "required", limits: { request: 16_384, response: 16_384 }, stability: "internal" },
+  when: "Use when the merchant wants an app removed, keeping or deleting its stored data.",
   tags: ["Admin - Apps"],
   summary: "Uninstall an app, keeping or deleting its data",
   description: "keepData true keeps everything the app owns, its settings included, and a reinstall takes it back; until then dashboard.apps.removed_data_list lists it. keepData false permanently deletes it: stored records, key/value data, custom fields (with their values), the roles it granted customers, its jobs, logs, delivery history, settings and files; catalogue items it created stay, and those in the trash are permanently deleted unless the store must keep them (inventory history, orders, a file still shown). Confirm that choice in plain words first. An app compiled into this deployment appears again as installed; remove it from the deployment with pnpm plugin remove.",
-  request: {
-    params: idParams,
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ expectedRevision: revisionSchema, keepData: z.boolean() }) } },
-    },
-  },
+  request: { params: idParams, body: jsonBody(z.object({ expectedRevision: revisionSchema, keepData: z.boolean() })) },
   responses: {
-    200: {
-      description: "Uninstalled",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            id: z.string(),
-            uninstalled: z.literal(true),
-            keepData: z.boolean(),
-            hookError: z.string().nullable(),
-            catalogDeleted: z.number().int().openapi({ description: "Trashed catalogue items it created that were permanently deleted (keepData false)." }),
-            catalogKept: z.number().int().openapi({ description: "Trashed ones the store must keep; they stay in the trash." }),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Uninstalled", successEnvelope(z.object({
+      id: z.string(),
+      uninstalled: z.literal(true),
+      keepData: z.boolean(),
+      hookError: z.string().nullable(),
+      catalogDeleted: z.number().int().openapi({ description: "Trashed catalogue items it created that were permanently deleted (keepData false)." }),
+      catalogKept: z.number().int().openapi({ description: "Trashed ones the store must keep; they stay in the trash." }),
+    }))),
     ...mutationErrors,
   },
 });
 
 app.openapi(uninstallRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
   const { uninstallPluginWithHooks } = await lifecycle();
@@ -1509,6 +1487,9 @@ const logsRoute = createRoute({
   method: "get",
   path: "/{id}/logs",
   operationId: "dashboard.apps.logs_list",
+  permission: PERMISSIONS.APPS_VIEW,
+  agent: { limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when debugging an app: its newest masked log lines.",
   tags: ["Admin - Apps"],
   summary: "An app's newest log lines (masked), newest first",
   request: {
@@ -1519,17 +1500,13 @@ const logsRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Log lines",
-      content: { "application/json": { schema: successEnvelope(z.object({ lines: z.array(appLogLineSchema), nextCursor: z.string().nullable() })) } },
-    },
+    200: jsonResponse("Log lines", successEnvelope(z.object({ lines: z.array(appLogLineSchema), nextCursor: z.string().nullable() }))),
     400: errorResponses[400],
     ...readErrors,
   },
 });
 
 app.openapi(logsRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   const query = c.req.valid("query");
   await requirePluginInstallation(c.get("db"), id);
@@ -1546,6 +1523,9 @@ const deliveriesRoute = createRoute({
   method: "get",
   path: "/{id}/deliveries",
   operationId: "dashboard.apps.deliveries_list",
+  permission: PERMISSIONS.APPS_VIEW,
+  agent: { limits: { response: 65_536 }, stability: "internal" },
+  when: "Use when checking what events were delivered to an app and which failed.",
   tags: ["Admin - Apps"],
   summary: "List an app's deliveries, newest first",
   request: {
@@ -1557,21 +1537,13 @@ const deliveriesRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Deliveries",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({ deliveries: z.array(appDeliverySchema), nextCursor: z.string().nullable() })),
-        },
-      },
-    },
+    200: jsonResponse("Deliveries", successEnvelope(z.object({ deliveries: z.array(appDeliverySchema), nextCursor: z.string().nullable() }))),
     400: errorResponses[400],
     ...readErrors,
   },
 });
 
 app.openapi(deliveriesRoute, async (c) => {
-  noStore(c);
   const { id } = c.req.valid("param");
   await requirePluginInstallation(c.get("db"), id);
   const page = await listPluginEventDeliveries(c.get("db"), id, c.req.valid("query"));
@@ -1582,22 +1554,19 @@ const retryRoute = createRoute({
   method: "post",
   path: "/{id}/deliveries/{deliveryId}/retry",
   operationId: "dashboard.apps.delivery_retry",
+  permission: PERMISSIONS.APPS_MANAGE,
+  agent: { risk: "security", openWorld: true, batch: "forbidden", limits: { request: 16_384, response: 16_384 }, stability: "internal" },
+  when: "Use when a failed or exhausted event delivery to an app should be sent again.",
   tags: ["Admin - Apps"],
   summary: "Send a failed, exhausted or cancelled delivery to the app again",
-  request: {
-    params: idParams.extend({ deliveryId: z.string().min(1).max(64) }),
-  },
+  request: { params: idParams.extend({ deliveryId: z.string().min(1).max(64) }) },
   responses: {
-    200: {
-      description: "The delivery, queued for a fresh retry cycle",
-      content: { "application/json": { schema: successEnvelope(z.object({ delivery: appDeliverySchema })) } },
-    },
+    200: jsonResponse("The delivery, queued for a fresh retry cycle", successEnvelope(z.object({ delivery: appDeliverySchema }))),
     ...mutationErrors,
   },
 });
 
 app.openapi(retryRoute, async (c) => {
-  noStore(c);
   const { id, deliveryId } = c.req.valid("param");
   const db = c.get("db");
   const delivery = await retryPluginEventDelivery(db, id, deliveryId);

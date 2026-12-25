@@ -12,7 +12,7 @@
 //   version (the dataset's own places it no longer lists turn inactive).
 // - Resumable: progress is kept in KV after every chunk. The `load_places`
 //   background job sends it a few chunks a step (each step a run of its own,
-//   well inside the Free plan's 10 s and 50 platform calls per run), so the
+//   well inside small capacity's 10 s and 50 platform calls per run), so the
 //   load never depends on one run's time. Turning the feature on, the
 //   "Load places now" button and the hourly `places_sync` only start that job
 //   (which also loads a newer dataset after an app update, which runs no hook).
@@ -40,7 +40,7 @@ export const PLACES_JOB = "load_places";
 /**
  * A step starts no chunk after this long, and sends at most PLACES_STEP_CHUNKS
  * (two platform calls each: the import and the KV save). However slow the
- * store's writes, a step ends far inside the Free plan's 10 s and 50 calls
+ * store's writes, a step ends far inside small capacity's 10 s and 50 calls
  * per run; the job runs as many steps as the dataset takes.
  */
 export const PLACES_STEP_BUDGET_MS = 3_000;
@@ -189,7 +189,7 @@ export async function runningPlacesLoad(ctx: PluginContext): Promise<PluginJob |
 /**
  * Starts the load when the store lacks this dataset version and none is
  * under way; answers the load that runs (null when there is nothing to load,
- * or the app's running jobs are at the plan's limit: places_sync starts it
+ * or the app's running jobs are at the store's limit: places_sync starts it
  * within the hour). The key folds starts in the same minute (turning the
  * feature on while the hourly job starts) into one job; two loads that
  * still overlap send the same chunks, which the import takes as unchanged.

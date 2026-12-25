@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { buildRouteGroupApp, type RouteGroupParts } from "./route-groups";
+import { privateNoStore } from "../middleware/private-no-store";
 import { checkoutRoutes } from "../routes/checkout";
 import { checkoutGiftCardRoutes } from "../routes/checkout-gift-cards";
 import { publicCheckoutLanguageRoutes } from "../routes/checkout-languages";
@@ -35,7 +36,7 @@ export const publicConfigParts: RouteGroupParts<"public-config"> = {
     shippingMethodRoutes,
     seoRoutes,
   },
-  middleware: {},
+  middleware: { privateNoStore },
 };
 
 export default buildRouteGroupApp("public-config", publicConfigParts);

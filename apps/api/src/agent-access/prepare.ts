@@ -13,26 +13,38 @@
 // still runs its checks when it runs (the record can change in between): a
 // prepare only says "this would be refused" early, it never decides what runs.
 //
-// A declared operation (openapi/operation-registry/define.ts) carries its
-// prepare; the table below keeps the ones not yet declared. Gated operations
-// without a prepare are listed in prepare.census.test.ts, a list that only
-// shrinks.
+// Gated operations without a prepare are listed in prepare.census.test.ts, a
+// list that only shrinks.
 import type { Context } from "hono";
 import type { z } from "@hono/zod-openapi";
 import type { Database } from "@scalius/database/client";
 import type { AgentOperationPolicy } from "../openapi/agent-operation-manifest";
 import type { AgentOperationInput } from "./dispatch-error";
 import { routeConfigForOperation } from "./route-validation";
-import { DECLARED_PREPARED } from "../openapi/operation-registry/declared-index";
 import type { ValidatedRequest } from "../openapi/operation-registry/define";
 
 type Prepare = (c: Context, db: Database, request: ValidatedRequest) => Promise<void>;
 
+/** The prepare a declaration carries (operation-registry/define.ts): its request mapping, then its read-only plan. */
+function declared<Input>(load: () => Promise<{
+  input: (c: Context, db: Database, request: ValidatedRequest) => Promise<Input>;
+  prepare: (c: Context, db: Database, input: Input) => Promise<unknown>;
+}>): Prepare {
+  return async (c, db, request) => {
+    const operation = await load();
+    await operation.prepare(c, db, await operation.input(c, db, request));
+  };
+}
+
 /**
- * The prepares of operations not yet declared (a declared one carries its
- * own: openapi/operation-registry/define.ts), by operation id.
+ * By operation id. Services and declarations load when an agent's change is
+ * prepared, never at the admin boundary's start.
  */
 export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
+  "dashboard.orders.refund": declared(async () => (await import("../openapi/operation-registry/operations/refunds")).ORDER_REFUND),
+  "dashboard.resources.refunds.create": declared(async () => (await import("../openapi/operation-registry/operations/refunds")).APP_REFUND),
+  "dashboard.resources.payments.create": declared(async () => (await import("../openapi/operation-registry/operations/payments")).RECORD_PAYMENT),
+  "dashboard.gift_cards.adjust": declared(async () => (await import("../openapi/operation-registry/operations/gift-cards")).GIFT_CARD_ADJUST),
   "dashboard.orders.cod_update": async (_c, db, { param, json }) => {
     const { prepareCodAction } = await import("@scalius/core/modules/fulfilment");
     await prepareCodAction(db, param.id, json);
@@ -99,18 +111,7 @@ function preparedRequest(operation: AgentOperationPolicy, input: AgentOperationI
 
 /** True when this operation has a prepare. */
 export function hasPrepare(operationId: string): boolean {
-  return DECLARED_PREPARED.has(operationId) || Object.hasOwn(OPERATION_PREPARES, operationId);
-}
-
-/** A declared operation's prepare: its request mapping, then its read-only plan. */
-async function declaredPrepare(operationId: string): Promise<Prepare> {
-  // Loaded when an agent's change is prepared, never at the admin boundary's start.
-  const { DECLARED_OPERATIONS } = await import("../openapi/operation-registry/declared");
-  const operation = DECLARED_OPERATIONS.find((each) => each.operationId === operationId);
-  if (!operation?.prepare) throw new Error(`${operationId} has no declared prepare.`);
-  return async (c, db, request) => {
-    await operation.prepare!(c, db, await operation.input(c, db, request));
-  };
+  return Object.hasOwn(OPERATION_PREPARES, operationId);
 }
 
 /**
@@ -126,8 +127,5 @@ export async function prepareAgentOperation(
   headers: Headers,
 ): Promise<void> {
   if (!hasPrepare(operation.operationId)) return;
-  const prepare = DECLARED_PREPARED.has(operation.operationId)
-    ? await declaredPrepare(operation.operationId)
-    : OPERATION_PREPARES[operation.operationId]!;
-  await prepare(c, db, preparedRequest(operation, input, headers));
+  await OPERATION_PREPARES[operation.operationId]!(c, db, preparedRequest(operation, input, headers));
 }

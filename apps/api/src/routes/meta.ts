@@ -6,7 +6,8 @@
 // database has actually applied, and which opt-in automation contracts are
 // active. It is a probe: it answers while the master secret is missing and
 // during a migration freeze, and it never depends on merchant data.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { asc } from "drizzle-orm";
 import { resolveDatabaseConfiguration } from "@scalius/database/client";
 import { scaliusSchemaMigrations } from "@scalius/database/schema";
@@ -27,7 +28,7 @@ import {
   API_SUPPORTED_MAJORS,
 } from "../release";
 import { ok } from "../utils/api-response";
-import { successEnvelope, errorResponses } from "../schemas/responses";
+import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -123,15 +124,15 @@ const metaRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "system.meta.get",
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    limits: { request: 16_384, response: 16_384 },
+    reason: "Unauthenticated deployment compatibility probe for automation; it carries no merchant capability.",
+  },
   tags: ["Platform"],
   summary: "Get the runtime release, API majors, database schema revision, and automation contracts",
-  responses: {
-    200: {
-      description: "Compatibility discovery document",
-      content: { "application/json": { schema: successEnvelope(metaSchema) } },
-    },
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Compatibility discovery document", successEnvelope(metaSchema)), 500: errorResponses[500] },
 });
 
 app.openapi(metaRoute, async (c) => {

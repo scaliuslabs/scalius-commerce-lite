@@ -340,6 +340,11 @@
   }
 }
 
+/* A word longer than its line breaks on every page of the buyer's own and in the store's dialogs, whoever wrote it (a
+   theme's label, a product's name, an address): never cut at the side, never drawn over its neighbour. Inherited, so
+   any element's own wrapping still wins; the phone tab bar keeps its labels as they are. */
+:where([data-private]:not([data-private="tab-bar"])) { overflow-wrap: break-word; }
+
 /* An app's words never leave their row: everything in an app's buyer UI block, and an add-on row's title and detail
    lines, breaks a long word anywhere and shrinks below its content, in any flex or grid mount and on every surface
    that draws them (cart, drawer, payment step, quick checkout, receipt, account order, the editor's preview). */

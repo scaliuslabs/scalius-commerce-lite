@@ -6,7 +6,8 @@
 // to the shared draft. Every drafted section is validated against the
 // theme's section schemas before it can reach a draft; none goes live
 // until someone publishes.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
   STOREFRONT_PAGE_TEMPLATES,
@@ -42,10 +43,11 @@ import { listPluginInstallations } from "@scalius/core/modules/plugins";
 import { offeredAppTemplateHome, readOfferedAppTemplate, readTemplateUpdateSources } from "../theme-app-templates";
 import { requestAppProviders } from "../../../plugins/providers/app-providers";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, successEnvelope } from "../../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { storefrontSectionListApiSchema, themeUnresolvedHandleApiSchema } from "../../../schemas/storefront-theme";
 import { boundedThemeStatus, themeDraftReceipt, themeDraftReceiptSchema, themeStatusSchema, themeIso } from "./theme-contract";
 import { requestActorId } from "../request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const revisionSchema = z.number().int().nonnegative();
@@ -75,17 +77,13 @@ app.openapi(createRoute({
   summary: "Switch the theme draft to another template (it goes live only when the draft is published)",
   description: "The design the store last had on that template comes back if there is one; otherwise the template's look and homepage take the merchant's content by section type, and a section it has no place for stays on the homepage, hidden. The draft it replaces is kept as a restore point (reason `template`) and as the design of the template it leaves. `plan` says which sections moved, stayed hidden or left the homepage. An app template's catalogue handles resolve against the store; a homepage section naming one the store lacks is left out and listed in `unresolved`.",
   operationId: "dashboard.theme.template_switch",
-  request: {
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({ ...draftRevisionFields, template: templateKeySchema }).strict() } },
-    },
-  },
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  // Builder: switching templates, restore points (the draft before a restore, discard or switch) and drafted sections.
+  agent: { revision: "required", limits: { response: 4096 } },
+  when: "Use when changing the store's theme to another template (built-in or an app's); the draft it replaces stays recoverable.",
+  request: { body: jsonBody(z.object({ ...draftRevisionFields, template: templateKeySchema }).strict()) },
   responses: {
-    200: {
-      description: "The draft's new revision, what the switch did and the template's handles the store lacks",
-      content: { "application/json": { schema: successEnvelope(themeDraftReceiptSchema.extend({ plan: templateSwitchPlanSchema, unresolved: z.array(themeUnresolvedHandleApiSchema).max(200) })) } },
-    },
+    200: jsonResponse("The draft's new revision, what the switch did and the template's handles the store lacks", successEnvelope(themeDraftReceiptSchema.extend({ plan: templateSwitchPlanSchema, unresolved: z.array(themeUnresolvedHandleApiSchema).max(200) }))),
     409: conflictResponse,
     ...errorResponses,
   },
@@ -197,13 +195,16 @@ app.openapi(createRoute({
   summary: "What the installed release of the draft's app template brings to the draft",
   description: "A three-way merge of the draft with the release the store applied (or last reviewed) and the installed release: `improvement` items change what the merchant never touched since; `conflict` items are where the merchant changed it too, and stay theirs unless taken. Null when the draft is on no app template, no active app offers it, or the store is on the installed release. `compare=true` sets the installed release against the draft with no base: every difference is the merchant's choice. One page of items at a time (`offset`). Nothing is written.",
   operationId: "dashboard.theme.template_update_get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  // Template updates: an app's new release of the draft's template, merged with the merchant's work into the draft.
+  agent: { limits: { response: 65_536 } },
+  when: "Use when checking what a theme app's new release would change in the store's theme, item by item.",
   request: { query: templateUpdateQuerySchema },
   responses: {
-    200: { description: "The update, or null", content: { "application/json": { schema: successEnvelope(z.object({ update: z.union([templateUpdateSchema, z.null()]) })) } } },
+    200: jsonResponse("The update, or null", successEnvelope(z.object({ update: z.union([templateUpdateSchema, z.null()]) }))),
     ...errorResponses,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const db = c.get("db");
   const query = c.req.valid("query");
   const read = await templateUpdateFor(db, query.compare === "true");
@@ -237,24 +238,20 @@ app.openapi(createRoute({
   summary: "Take a template update's chosen changes into the draft (it goes live only when the draft is published)",
   description: "Takes exactly the items in `take` into the draft (every other item stays the store's), keeps the draft it replaces as a restore point (reason `app`, naming the template) and records the installed release as the template's base, so the same update is not proposed again. `take: []` records the base alone (the merchant keeps everything as it is). `digest` is the proposal's the merchant reviewed: one that changed since is a conflict. The merged draft passes the save check like any save; `dryRun: true` writes nothing and answers that check's issues for the choice, each with its items.",
   operationId: "dashboard.theme.template_update_apply",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", limits: { request: 65_536, response: 4096 } },
+  when: "Use when taking a theme app update's changes (the improvements and the conflicts the merchant chose) into the theme draft.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            ...draftRevisionFields,
-            digest: z.string().min(1).max(40),
-            take: z.array(z.string().max(400)).max(TEMPLATE_UPDATE_TAKE_MAX).openapi({ description: "The items to take, improvements and conflicts alike; every other item stays the store's." }),
-            dryRun: z.boolean().optional(),
-            compare: z.boolean().optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      ...draftRevisionFields,
+      digest: z.string().min(1).max(40),
+      take: z.array(z.string().max(400)).max(TEMPLATE_UPDATE_TAKE_MAX).openapi({ description: "The items to take, improvements and conflicts alike; every other item stays the store's." }),
+      dryRun: z.boolean().optional(),
+      compare: z.boolean().optional(),
+    }).strict()),
   },
   responses: {
-    200: { description: "The draft's revision (new unless a dry run or nothing taken), how many changes it took, and a dry run's issues", content: { "application/json": { schema: successEnvelope(themeDraftReceiptSchema.extend({ taken: z.number().int().nonnegative(), issues: z.array(templateUpdateIssueSchema).max(20) })) } } },
+    200: jsonResponse("The draft's revision (new unless a dry run or nothing taken), how many changes it took, and a dry run's issues", successEnvelope(themeDraftReceiptSchema.extend({ taken: z.number().int().nonnegative(), issues: z.array(templateUpdateIssueSchema).max(20) }))),
     409: conflictResponse,
     ...errorResponses,
   },
@@ -287,11 +284,11 @@ app.openapi(createRoute({
   summary: "List the theme draft's restore points, newest first",
   description: `The shared draft as it was just before each restore, discard or template switch replaced it (the newest ${THEME_RESTORE_POINT_LIMIT} are kept). Read one with \`document_get\` (\`source=restore-point\`), put it back with \`draft_snapshot_restore\`.`,
   operationId: "dashboard.theme.draft_snapshots_list",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  agent: { limits: { response: 16_384 } },
+  when: "Use when listing the theme draft's restore points.",
   responses: {
-    200: {
-      description: "Restore points",
-      content: { "application/json": { schema: successEnvelope(z.object({ restorePoints: z.array(restorePointSchema).max(THEME_RESTORE_POINT_LIMIT) })) } },
-    },
+    200: jsonResponse("Restore points", successEnvelope(z.object({ restorePoints: z.array(restorePointSchema).max(THEME_RESTORE_POINT_LIMIT) }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -313,25 +310,17 @@ app.openapi(createRoute({
   summary: "Put a restore point back in the draft (it goes live only when the draft is published)",
   description: "The draft it replaces becomes a restore point too, so the restore can be undone. A point that names images deleted from Files since is refused with theme_version_images_missing; send withoutMissingImages to restore it without them.",
   operationId: "dashboard.theme.draft_snapshot_restore",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", limits: { response: 4096 } },
+  when: "Use when putting a theme restore point back into the draft.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            ...draftRevisionFields,
-            id: z.string().regex(/^themerp_[A-Za-z0-9_-]{4,32}$/),
-            withoutMissingImages: z.boolean().optional(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      ...draftRevisionFields,
+      id: z.string().regex(/^themerp_[A-Za-z0-9_-]{4,32}$/),
+      withoutMissingImages: z.boolean().optional(),
+    }).strict()),
   },
-  responses: {
-    200: { description: "Theme revisions", content: { "application/json": { schema: successEnvelope(themeStatusSchema) } } },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Theme revisions", successEnvelope(themeStatusSchema)), 409: conflictResponse, ...errorResponses },
 }), async (c) => {
   const body = c.req.valid("json");
   const actor = requestActorId(c);
@@ -430,40 +419,29 @@ app.openapi(createRoute({
   summary: "Draft theme sections from the merchant's words with an app's AI provider",
   description: `Scalius has no built-in AI and no model key: an app's AI provider (the general \`generate\` port) drafts against the section schemas. Returns up to ${AI_DRAFT_SECTIONS_MAX} sections, each validated against the theme's section schemas and marked as an AI draft; invalid ones are left out and counted. Nothing is saved: the editor adds them to its unsaved draft.`,
   operationId: "dashboard.theme.ai_draft_create",
+  // Drafting changes nothing until the editor saves, but only an editor may ask (it calls the merchant's AI app).
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { openWorld: true, limits: { response: 65_536 } },
+  when: "Use when drafting theme sections from the merchant's words with an app's AI provider.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            providerId: z.string().min(3).max(120),
-            prompt: z.string().trim().min(1).max(AI_GENERATE_PROMPT_MAX),
-            page: aiPageSchema,
-            locale: z.string().regex(/^[a-z]{2}$/).default("en"),
-            limit: z.number().int().min(1).max(AI_DRAFT_SECTIONS_MAX).default(3),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      providerId: z.string().min(3).max(120),
+      prompt: z.string().trim().min(1).max(AI_GENERATE_PROMPT_MAX),
+      page: aiPageSchema,
+      locale: z.string().regex(/^[a-z]{2}$/).default("en"),
+      limit: z.number().int().min(1).max(AI_DRAFT_SECTIONS_MAX).default(3),
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "Drafted sections",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            sections: storefrontSectionListApiSchema,
-            /** Sections the provider returned that were not valid sections of this theme. */
-            rejected: z.number().int().nonnegative(),
-            note: z.string().max(500).nullable(),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Drafted sections", successEnvelope(z.object({
+      sections: storefrontSectionListApiSchema,
+      /** Sections the provider returned that were not valid sections of this theme. */
+      rejected: z.number().int().nonnegative(),
+      note: z.string().max(500).nullable(),
+    }))),
     ...errorResponses,
   },
 }), async (c) => {
-  c.header("Cache-Control", "private, no-store");
   const input = c.req.valid("json");
   const choice = await resolveAppProvider(requestAppProviders(c), "ai", input.providerId);
   if (!choice.provider) throw new ValidationError(choice.issue);
@@ -499,11 +477,11 @@ app.openapi(createRoute({
   summary: "The AI providers of active apps (the theme editor's Draft with AI)",
   description: "Scalius has no built-in AI provider: an app provides one. Empty when no active app does; agents connected to the store can draft sections with `draft_sections` instead.",
   operationId: "dashboard.theme.ai_providers_list",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  // An agent drafts sections itself (draft_sections); the merchant's AI app is reachable too.
+  when: "Use when asked which AI providers can draft theme sections.",
   responses: {
-    200: {
-      description: "Providers",
-      content: { "application/json": { schema: successEnvelope(z.object({ items: z.array(z.object({ id: z.string(), name: z.string(), appName: z.string(), appId: z.string() })) })) } },
-    },
+    200: jsonResponse("Providers", successEnvelope(z.object({ items: z.array(z.object({ id: z.string(), name: z.string(), appName: z.string(), appId: z.string() })) }))),
     ...errorResponses,
   },
 }), async (c) => {
@@ -529,33 +507,22 @@ app.openapi(createRoute({
   summary: "Add drafted sections to the shared theme draft (an AI's draft for the merchant to review)",
   description: `Adds up to ${THEME_DRAFT_SECTIONS_MAX} sections to a page of the shared draft: the homepage, a landing page, or a template before or after its fixed part, after \`afterId\` or at the end. Each is \`{ type, settings }\` from the section registry (read the draft with \`document_get\` to see the shapes); invalid ones are left out and counted, app sections are not accepted. The sections are marked as AI drafts until someone opens them in the editor, and the publish summary names them. Nothing goes live until someone publishes.`,
   operationId: "dashboard.theme.draft_sections",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", limits: { request: 65_536, response: 4096 } },
+  when: "Use when adding drafted sections to the theme draft for the merchant to review.",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            ...draftRevisionFields,
-            scope: draftScopeSchema,
-            afterId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/).nullable().optional(),
-            sections: z.array(z.record(z.string(), z.unknown())).min(1).max(THEME_DRAFT_SECTIONS_MAX),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      ...draftRevisionFields,
+      scope: draftScopeSchema,
+      afterId: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/).nullable().optional(),
+      sections: z.array(z.record(z.string(), z.unknown())).min(1).max(THEME_DRAFT_SECTIONS_MAX),
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "Sections drafted",
-      content: {
-        "application/json": {
-          schema: successEnvelope(themeDraftReceiptSchema.extend({
-            added: z.array(z.string()).max(THEME_DRAFT_SECTIONS_MAX),
-            rejected: z.number().int().nonnegative(),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Sections drafted", successEnvelope(themeDraftReceiptSchema.extend({
+      added: z.array(z.string()).max(THEME_DRAFT_SECTIONS_MAX),
+      rejected: z.number().int().nonnegative(),
+    }))),
     409: conflictResponse,
     ...errorResponses,
   },

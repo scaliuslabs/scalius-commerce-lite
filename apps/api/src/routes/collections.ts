@@ -1,9 +1,21 @@
 import { sitemapQuerySchema } from "../schemas/sitemap";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { collections } from "@scalius/database/schema";
 import { eq, isNull, and } from "drizzle-orm";
 import { NotFoundError } from "../utils/api-error";
-import { successEnvelope, paginationSchema, errorResponses, listingPaginationSchema, listingPageInfoSchema, listingCursorQuerySchema, searchSortSchema, listingReadSortField, LISTING_SORT_DESCRIPTION } from "../schemas/responses";
+import {
+  errorResponses,
+  jsonResponse,
+  LISTING_SORT_DESCRIPTION,
+  listingCursorQuerySchema,
+  listingPageInfoSchema,
+  listingPaginationSchema,
+  listingReadSortField,
+  paginationSchema,
+  searchSortSchema,
+  successEnvelope,
+} from "../schemas/responses";
 import { ok } from "../utils/api-response";
 import { getPublicCollectionCatalog, getPublicCollectionSitemapEntries, listPublicCollectionDirectory } from "@scalius/core/modules/catalog";
 import { marketPresenceQueryField } from "../schemas/markets";
@@ -143,15 +155,14 @@ const listCollectionsRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "storefront.collections.list",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when listing active collections.",
   tags: ["Collections"],
   summary: "List all active collections",
   responses: {
-    200: {
-      description: "Collection list",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        collections: z.array(storefrontCollectionSchema),
-      })) } },
-    },
+    200: jsonResponse("Collection list", successEnvelope(z.object({
+      collections: z.array(storefrontCollectionSchema),
+    }))),
     500: errorResponses[500],
   }
 });
@@ -204,22 +215,21 @@ const collectionDirectoryRoute = createRoute({
   method: "get",
   path: "/directory",
   operationId: "storefront.collections.directory",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when listing the collections a buyer can shop, with product counts.",
   tags: ["Collections"],
   summary: "Active collections a buyer can shop, with their product count and a photo",
   responses: {
-    200: {
-      description: "Collection directory",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        collections: z.array(z.object({
-          id: z.string(),
-          name: z.string(),
-          canonicalPath: z.string().nullable(),
-          productCount: z.number().int(),
-          imageUrl: z.string().nullable(),
-          imageAlt: z.string().nullable(),
-        })),
-      })) } },
-    },
+    200: jsonResponse("Collection directory", successEnvelope(z.object({
+      collections: z.array(z.object({
+        id: z.string(),
+        name: z.string(),
+        canonicalPath: z.string().nullable(),
+        productCount: z.number().int(),
+        imageUrl: z.string().nullable(),
+        imageAlt: z.string().nullable(),
+      })),
+    }))),
     500: errorResponses[500],
   },
 });
@@ -233,22 +243,24 @@ const collectionSitemapRoute = createRoute({
   method: "get",
   path: "/sitemap",
   operationId: "storefront.collections.sitemap",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "XML discovery source of up to 5,000 collection URLs for the storefront sitemap; use storefront.collections.list.",
+  },
   tags: ["Collections"],
   summary: "List collection pages for the XML sitemap",
   description: "Active collections without noIndex or a sitemap exclusion, filtered before the limit, with each page's last change.",
   request: { query: sitemapQuerySchema },
   responses: {
-    200: {
-      description: "Collection sitemap entries",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        collections: z.array(z.object({
-          id: z.string(),
-          canonicalPath: z.string().nullable(),
-          updatedAt: z.string().nullable(),
-        })),
-        pagination: paginationSchema,
-      })) } },
-    },
+    200: jsonResponse("Collection sitemap entries", successEnvelope(z.object({
+      collections: z.array(z.object({
+        id: z.string(),
+        canonicalPath: z.string().nullable(),
+        updatedAt: z.string().nullable(),
+      })),
+      pagination: paginationSchema,
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -263,6 +275,8 @@ const getCollectionByIdRoute = createRoute({
   method: "get",
   path: "/{id}",
   operationId: "storefront.collections.get",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when reading one collection with its products.",
   tags: ["Collections"],
   summary: "Get collection by ID with resolved products",
   request: {
@@ -272,21 +286,18 @@ const getCollectionByIdRoute = createRoute({
     query: collectionCatalogQuerySchema,
   },
   responses: {
-    200: {
-      description: "Collection details with resolved products",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        collection: storefrontCollectionDetailSchema,
-        categories: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
-        products: z.array(collectionProductSchema),
-        featuredProduct: collectionProductSchema.optional(),
-        pagination: listingPaginationSchema,
-        pageInfo: listingPageInfoSchema,
-        priceRange: z.object({ min: z.number().min(0), max: z.number().min(0) }),
-        facets: z.array(productFacetSchema),
-        ratingFacet: ratingFacetSchema,
-        ...listingReadSortField,
-      })) } },
-    },
+    200: jsonResponse("Collection details with resolved products", successEnvelope(z.object({
+      collection: storefrontCollectionDetailSchema,
+      categories: z.array(z.object({ id: z.string(), name: z.string(), slug: z.string() })),
+      products: z.array(collectionProductSchema),
+      featuredProduct: collectionProductSchema.optional(),
+      pagination: listingPaginationSchema,
+      pageInfo: listingPageInfoSchema,
+      priceRange: z.object({ min: z.number().min(0), max: z.number().min(0) }),
+      facets: z.array(productFacetSchema),
+      ratingFacet: ratingFacetSchema,
+      ...listingReadSortField,
+    }))),
     404: errorResponses[404],
     500: errorResponses[500],
   }

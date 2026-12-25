@@ -1,9 +1,9 @@
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { isOnlinePaymentMethod } from "../../payments";
 
 const MAX_TEXT_LENGTH = 500;
 const MAX_NOTES_LENGTH = 1_000;
-const MAX_CART_ITEMS = 100;
 const MAX_OPTIONS_PER_ITEM = 10;
 const MAX_SNAPSHOT_BYTES = 128 * 1024;
 
@@ -78,7 +78,7 @@ export function projectAbandonedCheckoutAgentSummary(
 
         const cart = asRecord(data.cart);
         const itemCount = Array.isArray(cart?.items)
-            ? Math.min(MAX_CART_ITEMS, cart.items.length)
+            ? Math.min(MAX_ORDER_LINES, cart.items.length)
             : 0;
         const hasCustomerContact = hasStoredPhone || Boolean(
             normalizeOptionalPhone(data.customerPhone)
@@ -140,7 +140,7 @@ function cleanMoney(value: unknown): number | undefined {
 function cleanQuantity(value: unknown): number | undefined {
     if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
     const normalized = Math.floor(value);
-    return normalized > 0 && normalized <= 99 ? normalized : undefined;
+    return normalized > 0 && normalized <= MAX_LINE_QUANTITY ? normalized : undefined;
 }
 
 function compact<T extends UnknownRecord>(value: T): T {
@@ -168,7 +168,7 @@ function normalizeCartItems(value: unknown): UnknownRecord[] {
     if (!Array.isArray(value)) return [];
 
     const normalized: UnknownRecord[] = [];
-    for (const candidate of value.slice(0, MAX_CART_ITEMS)) {
+    for (const candidate of value.slice(0, MAX_ORDER_LINES)) {
         const item = asRecord(candidate);
         if (!item) continue;
         const id = cleanText(item.id, 160);

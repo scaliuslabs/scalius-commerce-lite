@@ -7,6 +7,7 @@ import { SITEMAP_PAGE_SIZE, sitemapPageBounds, sitemapPagination, type SitemapPa
 // facts. Collection records, their membership config and admin writes live
 // in modules/collections.
 
+import { filterNull } from "../../utils/in-json-array";
 import { cardFieldsOfTheme, cardFieldsThemeSql, selectProductCardFields, resolveProductCardFields, type ProductCardFieldsById } from "./card-fields";
 import { collections, products, categories, productVariants } from "@scalius/database/schema";
 import { sql, and, isNull, eq, inArray, asc, desc, max, getTableColumns, type SQL, type SQLWrapper } from "drizzle-orm";
@@ -126,7 +127,7 @@ export async function listCollectionProductOptions(
     const selectedProductIdSet = JSON.stringify(selectedProductIds);
     const offset = (page - 1) * limit;
 
-    const whereConditions: SQL[] = [isNull(products.deletedAt)];
+    const whereConditions: SQL[] = [categoryIds.length > 0 ? filterNull(products.deletedAt) : isNull(products.deletedAt)];
     const searchCondition = search
         ? searchMatch(db, "products", search)
         : undefined;

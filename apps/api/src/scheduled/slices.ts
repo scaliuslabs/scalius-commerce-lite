@@ -3,24 +3,24 @@
  * background drains (scheduled-maintenance.ts `BACKGROUND_DRAINS`): the
  * retries and backstop of work first attempted right after the write that
  * created it. A sweep tick also runs the next jobs of the sweep rotation
- * (`MAINTENANCE_SWEEPS`, in list order, wrapping). The plan profile says how
+ * (`MAINTENANCE_SWEEPS`, in list order, wrapping). The capacity says how
  * often a sweep tick comes (`maintenance.sweepEveryMinutes`) and how many
  * jobs it runs (`maintenance.sweepsPerTick`):
  *
- * - Workers Free allows 50 D1 queries per invocation, which the drains and
+ * - small capacity allows 50 D1 queries per invocation, which the drains and
  *   all the jobs together do not fit. Every minute runs the drains and one
  *   job, so each job runs once per rotation (one minute per job).
- * - Paid runs every job on every fifteenth minute.
+ * - Standard capacity runs every job on every fifteenth minute.
  *
  * A manual run (no scheduled time) runs every job.
  */
-import { planLimits, type PlanLimits } from "@scalius/shared/plan-limits";
+import { storeLimits, type StoreLimits } from "@scalius/shared/capacity";
 
 /** The cron's interval (`* * * * *`). */
 export const DRAIN_TICK_MS = 60 * 1_000;
 const HOUR_MS = 60 * 60 * 1_000;
 
-type MaintenanceLimits = PlanLimits["maintenance"];
+type MaintenanceLimits = StoreLimits["maintenance"];
 
 function minuteOf(scheduledAt: number | undefined): number | null {
   return typeof scheduledAt === "number" && Number.isFinite(scheduledAt)
@@ -32,7 +32,7 @@ function minuteOf(scheduledAt: number | undefined): number | null {
 export function dueSweepIndexes(
   scheduledAt: number | undefined,
   count: number,
-  limits: MaintenanceLimits = planLimits().maintenance,
+  limits: MaintenanceLimits = storeLimits().maintenance,
 ): number[] {
   if (count <= 0) return [];
   const minute = minuteOf(scheduledAt);
@@ -44,7 +44,7 @@ export function dueSweepIndexes(
 }
 
 /** How often each of `count` jobs runs, in minutes. */
-export function sweepPeriodMinutes(count: number, limits: MaintenanceLimits = planLimits().maintenance): number {
+export function sweepPeriodMinutes(count: number, limits: MaintenanceLimits = storeLimits().maintenance): number {
   const perTick = Math.max(1, Math.min(limits.sweepsPerTick, count));
   return Math.ceil(count / perTick) * limits.sweepEveryMinutes;
 }
@@ -58,7 +58,7 @@ export function sweepPeriodMinutes(count: number, limits: MaintenanceLimits = pl
 export function firstSweepRunOfHour(
   scheduledAt: number | undefined,
   count: number,
-  limits: MaintenanceLimits = planLimits().maintenance,
+  limits: MaintenanceLimits = storeLimits().maintenance,
 ): boolean {
   if (typeof scheduledAt !== "number" || !Number.isFinite(scheduledAt)) return true;
   return scheduledAt % HOUR_MS < sweepPeriodMinutes(count, limits) * DRAIN_TICK_MS;

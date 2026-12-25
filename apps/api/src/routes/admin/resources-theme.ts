@@ -25,7 +25,8 @@
 // writes with their own receipt fields beside it, and every write takes the
 // draft's `revision` as `expectedRevision` (plus `basePublishedRevision`, the
 // live theme the draft was based on).
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import {
@@ -43,17 +44,17 @@ import { appTemplateKeyParts, offeredAppTemplateHome, readOfferedAppTemplate } f
 import { ConflictError } from "@scalius/core/errors";
 import { ok } from "../../utils/api-response";
 import { AppError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { themeUnresolvedHandleApiSchema } from "../../schemas/storefront-theme";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestActorId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 /** Settings one section-settings write merges (JSON bytes). */
@@ -154,6 +155,13 @@ function themeView(workspace: ThemeWorkspace, landing: string | undefined): z.in
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.theme.get",
+  // The stable app API's theme draft writes (write_themes): reading needs the
+  // theme editor's permission or the settings read; every write the theme edit.
+  permission: { anyOf: [PERMISSIONS.SETTINGS_THEME_EDIT, PERMISSIONS.SETTINGS_GENERAL_VIEW] },
+  // Theme draft writes (routes/admin/resources-theme.ts, write_themes): never
+  // publish. Applying a template replaces the draft's look and homepage, so
+  // agents confirm it; the replaced draft is kept as a restore point.
+  when: "Use when an app reads the theme draft's revisions and the homepage or a landing page's sections before changing them.",
   method: "get",
   path: "/theme",
   tags: ["App API - Theme"],
@@ -164,17 +172,7 @@ app.openapi(createRoute({
       landing: storefrontLandingSlugSchema.optional().openapi({ description: "A landing page's slug; omit for the homepage." }),
     }),
   },
-  responses: {
-    200: {
-      description: "The theme draft",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({ theme: themeSchema })),
-        },
-      },
-    },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The theme draft", successEnvelope(z.object({ theme: themeSchema }))), ...errorResponses },
 }), async (c) => {
   const { landing } = c.req.valid("query");
   return ok(c, { theme: themeView(await getThemeWorkspace(c.get("db")), landing) });
@@ -191,28 +189,21 @@ const applyBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.theme.apply_template",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  when: "Use when a theme app or demo store puts its own template (look, skins and homepage) into the theme draft; staff still publish.",
   method: "post",
   path: "/theme/apply-template",
   tags: ["App API - Theme"],
   summary: "Apply an app's template to the theme draft",
   description: "Applies the template's look, skins and homepage to the shared draft, as the template library does: the design the store last had on this template comes back if there is one, otherwise the merchant's homepage content moves into the template's sections by type and a section it has no place for stays, hidden. Keeps the draft it replaces as a restore point and as the design of the template it leaves. Catalogue handles in the template (`@category:<handle>`, `@collection:<handle>`, `{ kind, handle }` product sources, `/collections/@<handle>` links) resolve now; a homepage section naming a handle the store lacks is left out and listed in `unresolved`. Never publishes.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: applyBody } } },
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(applyBody) },
   responses: {
-    200: {
-      description: "The theme with the template applied (its homepage), the template and the handles left out",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            theme: themeSchema,
-            template: z.string(),
-            unresolved: z.array(themeUnresolvedHandleApiSchema).max(200),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("The theme with the template applied (its homepage), the template and the handles left out", successEnvelope(z.object({
+      theme: themeSchema,
+      template: z.string(),
+      unresolved: z.array(themeUnresolvedHandleApiSchema).max(200),
+    }))),
     409: conflictResponse,
     ...errorResponses,
   },
@@ -258,20 +249,17 @@ const settingsBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.theme.section_settings_set",
+  permission: PERMISSIONS.SETTINGS_THEME_EDIT,
+  agent: { revision: "required", batch: "forbidden", limits: { request: 65_536 } },
+  when: "Use when an app points a homepage section at its collections or categories, or changes one section's settings in the theme draft.",
   method: "post",
   path: "/theme/section-settings",
   tags: ["App API - Theme"],
   summary: "Merge settings into one section of the theme draft",
   description: "Merges `settings` into the section's settings (an app section: its values), resolves catalogue handles, checks the section against its type's schema and the whole draft as a save does, and saves the draft. Never publishes.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: settingsBody } } },
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(settingsBody) },
   responses: {
-    200: {
-      description: "The theme as it now reads (the section's page) and the section",
-      content: { "application/json": { schema: successEnvelope(z.object({ theme: themeSchema, section: sectionSchema })) } },
-    },
+    200: jsonResponse("The theme as it now reads (the section's page) and the section", successEnvelope(z.object({ theme: themeSchema, section: sectionSchema }))),
     409: conflictResponse,
     ...errorResponses,
   },

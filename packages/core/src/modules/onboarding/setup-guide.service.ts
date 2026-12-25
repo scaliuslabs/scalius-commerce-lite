@@ -90,13 +90,15 @@ export async function getSetupGuideFacts(db: Database): Promise<SetupGuideFacts>
                 SELECT 1 FROM ${products} WHERE ${products.isActive} = 0 AND ${products.deletedAt} IS NULL
                 LIMIT ${DRAFT_PRODUCT_COUNT_CAP}
             ))`,
+            // The newest by products_public_newest_idx alone: an id tie-break sorted every product
+            // an import created in the same second before taking one.
             newestDraftProductId: sql<string | null>`(SELECT ${products.id} FROM ${products}
                 WHERE ${products.isActive} = 0 AND ${products.deletedAt} IS NULL
-                ORDER BY ${products.createdAt} DESC, ${products.id} DESC LIMIT 1)`,
+                ORDER BY ${products.createdAt} DESC LIMIT 1)`,
             testOrderProductSlug: sql<string | null>`(SELECT ${products.slug} FROM ${products}
                 WHERE ${products.isActive} = 1 AND ${products.deletedAt} IS NULL AND ${products.isGiftCard} = 0
                   AND NOT (${sampleProductSql()})
-                ORDER BY ${products.createdAt} DESC, ${products.id} DESC LIMIT 1)`,
+                ORDER BY ${products.createdAt} DESC LIMIT 1)`,
             themePublished: sql<number>`EXISTS (SELECT 1 FROM ${themeSettingsVersions} WHERE ${themeSettingsVersions.source} IN ('publish', 'rollback'))`,
             shippingReady: sql<number>`EXISTS (
                 SELECT 1 FROM ${shippingMethods}

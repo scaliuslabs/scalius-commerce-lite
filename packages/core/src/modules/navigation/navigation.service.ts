@@ -62,7 +62,7 @@ export async function getNavigationPreviewProductCount(
         attributeFilters,
     });
 
-    // The listing counts to the plan's cap: past it `count` is a lower bound.
+    // The listing counts to the store's cap: past it `count` is a lower bound.
     return { count: result.pagination.total, countIsCapped: result.pagination.totalIsCapped };
 }
 

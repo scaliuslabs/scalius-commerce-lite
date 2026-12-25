@@ -147,7 +147,7 @@ function hasExpired(warranty: Pick<ClaimableWarranty, "expiresAt">, now: number)
 function assertClaimable(actor: ClaimActor, warranty: ClaimableWarranty, now: number): void {
   if (warranty.voidedAt !== null) {
     throw warrantyNotActive(warranty.appId === null
-      ? "This warranty ended when the delivery was cancelled. Message the store about the order if you need help."
+      ? "This warranty ended when the item was returned or its delivery was cancelled. Message the store about the order if you need help."
       : "This coverage ended when the item was cancelled, refunded or returned. Message the store about the order if you need help.");
   }
   if (actor.kind !== "staff" && hasExpired(warranty, now)) throw warrantyExpired(warranty.expiresAt!);

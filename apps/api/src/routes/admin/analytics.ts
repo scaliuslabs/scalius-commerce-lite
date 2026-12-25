@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import {
     analyticsProviderHealthBrowserStatuses,
@@ -27,10 +28,12 @@ import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-    conflictResponse,
-    errorResponses,
-    paginatedEnvelope,
-    successEnvelope,
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  paginatedEnvelope,
+  successEnvelope,
 } from "../../schemas/responses";
 
 const app = adminRouter();
@@ -62,6 +65,11 @@ const listRoute = createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.analytics.list",
+    // =============================================
+    // Analytics API
+    // =============================================
+    permission: PERMISSIONS.ANALYTICS_VIEW,
+    when: "Use when listing the store's analytics and tracking scripts (GA4, GTM, pixels) and whether each is active.",
     tags: ["Admin - Analytics"],
     summary: "List analytics scripts without executable source",
     request: {
@@ -76,17 +84,7 @@ const listRoute = createRoute({
             order: z.enum(["asc", "desc"]).default("desc"),
         }),
     },
-    responses: {
-        200: {
-            description: "Paginated safe analytics summaries",
-            content: {
-                "application/json": {
-                    schema: paginatedEnvelope("scripts", analyticsSummarySchema),
-                },
-            },
-        },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Paginated safe analytics summaries", paginatedEnvelope("scripts", analyticsSummarySchema)), ...errorResponses },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -101,22 +99,18 @@ const createRouteDefinition = createRoute({
     method: "post",
     path: "/",
     operationId: "dashboard.analytics.create",
+    permission: PERMISSIONS.ANALYTICS_CREATE,
+    agent: { impact: "security" },
+    when: "Use when adding a tracking or analytics script (GA4 from its G- ID alone, Google Tag Manager, TikTok pixel, Cloudflare Web Analytics, custom snippet); Google tags load under Consent Mode v2, denied by default for EEA, UK and Swiss visitors.",
     tags: ["Admin - Analytics"],
     summary: "Create an inactive analytics draft",
-    request: { body: { content: { "application/json": { schema: createAnalyticsSchema } } } },
+    request: { body: jsonBody(createAnalyticsSchema) },
     responses: {
-        201: {
-            description: "Analytics script created",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        id: z.string(),
-                        revision: z.number().int().min(1),
-                        script: analyticsDetailSchema.nullable(),
-                    })),
-                },
-            },
-        },
+        201: jsonResponse("Analytics script created", successEnvelope(z.object({
+            id: z.string(),
+            revision: z.number().int().min(1),
+            script: analyticsDetailSchema.nullable(),
+        }))),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -151,33 +145,29 @@ const providerHealthRoute = createRoute({
     method: "get",
     path: "/health",
     operationId: "dashboard.analytics.health",
+    permission: PERMISSIONS.ANALYTICS_VIEW,
+    agent: { limits: { response: 16_384 } },
+    when: "Use when checking whether GA4, Meta Pixel, TikTok and other tracking providers are configured and ready, without calling them.",
     tags: ["Admin - Analytics"],
     summary: "Get analytics provider readiness without provider calls",
     description: "Check analytics health, operational status, configuration issues, and provider readiness.",
     responses: {
-        200: {
-            description: "Analytics provider health",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        summary: z.object({
-                            totalProviders: z.number().int().nonnegative(),
-                            browserReadyProviders: z.number().int().nonnegative(),
-                            draftProviders: z.number().int().nonnegative(),
-                            blockedProviders: z.number().int().nonnegative(),
-                            notConfiguredProviders: z.number().int().nonnegative(),
-                            serverReadyProviders: z.number().int().nonnegative(),
-                        }),
-                        providers: z.array(z.object({
-                            provider: z.enum(analyticsScriptTypes),
-                            label: z.string(),
-                            browser: providerHealthBrowserSchema,
-                            serverSide: providerHealthServerSchema,
-                        })),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("Analytics provider health", successEnvelope(z.object({
+            summary: z.object({
+                totalProviders: z.number().int().nonnegative(),
+                browserReadyProviders: z.number().int().nonnegative(),
+                draftProviders: z.number().int().nonnegative(),
+                blockedProviders: z.number().int().nonnegative(),
+                notConfiguredProviders: z.number().int().nonnegative(),
+                serverReadyProviders: z.number().int().nonnegative(),
+            }),
+            providers: z.array(z.object({
+                provider: z.enum(analyticsScriptTypes),
+                label: z.string(),
+                browser: providerHealthBrowserSchema,
+                serverSide: providerHealthServerSchema,
+            })),
+        }))),
         ...errorResponses,
     },
 });
@@ -226,13 +216,13 @@ const trackingHealthRoute = createRoute({
     method: "get",
     path: "/tracking-health",
     operationId: "dashboard.analytics.tracking_health",
+    permission: PERMISSIONS.ANALYTICS_VIEW,
+    agent: { limits: { response: 16_384 } },
+    when: "Use when asked whether server tracking (Meta CAPI, GA4, TikTok Events API) is delivering: 24-hour sent/failed/skipped counts, consent outcomes, match-signal coverage and the last error.",
     tags: ["Admin - Analytics"],
     summary: "Get server tracking health for the last 24 hours",
     description: "Per destination (Meta CAPI, GA4 Measurement Protocol, TikTok Events API): configuration, test mode, server events sent, failed, skipped and pending, purchases skipped by consent, match-signal counts and the latest error; across orders: consent outcomes and match-signal coverage (percent of orders carrying em, ph, fbp, fbc, ip, ua, ttp, ttclid and GA ids). Counts only: no identifier or contact data.",
-    responses: {
-        200: { description: "Tracking health", content: { "application/json": { schema: successEnvelope(trackingHealthSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Tracking health", successEnvelope(trackingHealthSchema)), ...errorResponses },
 });
 
 app.openapi(trackingHealthRoute, async (c) => ok(c, await getTrackingHealth(c.get("db"), {
@@ -243,30 +233,22 @@ const testEventRoute = createRoute({
     method: "post",
     path: "/test-event",
     operationId: "dashboard.analytics.send_test_event",
+    // One test event to Meta, GA4 (validation server) or TikTok (audit spec S4).
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    agent: { openWorld: true, batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when proving Meta, GA4 or TikTok server tracking works: sends one test event (Meta/TikTok under the saved test code, GA4 to the validation server) and returns the provider's answer.",
     tags: ["Admin - Analytics"],
     summary: "Send one test event to a tracking destination",
     description: "Meta and TikTok send a ViewContent under their saved test event code (409 without one), so it shows in Events Manager > Test events and never in live data. GA4 sends a sample purchase to the Measurement Protocol validation server and returns its validation messages (nothing is recorded).",
-    request: {
-        body: {
-            required: true,
-            content: { "application/json": { schema: z.object({ destination: z.enum(["meta", "ga4", "tiktok"]) }).strict() } },
-        },
-    },
+    request: { body: jsonBody(z.object({ destination: z.enum(["meta", "ga4", "tiktok"]) }).strict()) },
     responses: {
-        200: {
-            description: "The provider's answer",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({
-                        destination: z.enum(["meta", "ga4", "tiktok"]),
-                        accepted: z.boolean(),
-                        mode: z.enum(["test_event_code", "ga4_validation"]),
-                        eventId: z.string(),
-                        details: z.record(z.string(), z.unknown()),
-                    })),
-                },
-            },
-        },
+        200: jsonResponse("The provider's answer", successEnvelope(z.object({
+            destination: z.enum(["meta", "ga4", "tiktok"]),
+            accepted: z.boolean(),
+            mode: z.enum(["test_event_code", "ga4_validation"]),
+            eventId: z.string(),
+            details: z.record(z.string(), z.unknown()),
+        }))),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -281,16 +263,12 @@ const getByIdRoute = createRoute({
     method: "get",
     path: "/{id}/source",
     operationId: "dashboard.analytics.get",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    when: "Use when reading the source of one analytics or tracking script before editing it.",
     tags: ["Admin - Analytics"],
     summary: "Get analytics script source for the editor",
     request: { params: z.object({ id: z.string() }) },
-    responses: {
-        200: {
-            description: "Analytics script detail",
-            content: { "application/json": { schema: successEnvelope(analyticsDetailSchema) } },
-        },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Analytics script detail", successEnvelope(analyticsDetailSchema)), ...errorResponses },
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -303,21 +281,14 @@ const updateRoute = createRoute({
     method: "put",
     path: "/{id}",
     operationId: "dashboard.analytics.update",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    agent: { impact: "security", revision: "required" },
+    when: "Use when changing an analytics or tracking script's code, provider settings or loading options.",
     tags: ["Admin - Analytics"],
     summary: "Update an analytics script with optimistic concurrency",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: updateAnalyticsSchema } } },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(updateAnalyticsSchema) },
     responses: {
-        200: {
-            description: "Analytics script updated",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({ script: analyticsDetailSchema })),
-                },
-            },
-        },
+        200: jsonResponse("Analytics script updated", successEnvelope(z.object({ script: analyticsDetailSchema }))),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -339,21 +310,14 @@ const toggleRoute = createRoute({
     method: "post",
     path: "/{id}/toggle",
     operationId: "dashboard.analytics.set_active",
+    permission: PERMISSIONS.ANALYTICS_TOGGLE,
+    agent: { impact: "security", openWorld: true, revision: "required", batch: "forbidden", limits: { response: 16_384 } },
+    when: "Use when turning an analytics or tracking script (GA4, pixel, GTM) on or off on the storefront.",
     tags: ["Admin - Analytics"],
     summary: "Activate or deactivate an analytics script with revision protection",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: toggleAnalyticsSchema } } },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(toggleAnalyticsSchema) },
     responses: {
-        200: {
-            description: "Analytics script status updated",
-            content: {
-                "application/json": {
-                    schema: successEnvelope(z.object({ message: z.string(), script: analyticsDetailSchema })),
-                },
-            },
-        },
+        200: jsonResponse("Analytics script status updated", successEnvelope(z.object({ message: z.string(), script: analyticsDetailSchema }))),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -374,17 +338,14 @@ const trashRoute = createRoute({
     method: "delete",
     path: "/{id}",
     operationId: "dashboard.analytics.trash",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
+    when: "Use when removing an analytics or tracking script from the storefront into trash.",
     tags: ["Admin - Analytics"],
     summary: "Move an analytics script to trash",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: analyticsRevisionSchema } } },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(analyticsRevisionSchema) },
     responses: {
-        200: {
-            description: "Analytics script moved to trash",
-            content: { "application/json": { schema: successEnvelope(analyticsSummarySchema) } },
-        },
+        200: jsonResponse("Analytics script moved to trash", successEnvelope(analyticsSummarySchema)),
         ...errorResponses,
         409: conflictResponse,
     },
@@ -404,20 +365,13 @@ const restoreRoute = createRoute({
     method: "post",
     path: "/{id}/restore",
     operationId: "dashboard.analytics.restore",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    agent: { impact: "security", revision: "required", limits: { response: 16_384 } },
+    when: "Use when bringing a trashed analytics or tracking script back (it returns inactive).",
     tags: ["Admin - Analytics"],
     summary: "Restore an analytics script as inactive",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: analyticsRevisionSchema } } },
-    },
-    responses: {
-        200: {
-            description: "Analytics script restored",
-            content: { "application/json": { schema: successEnvelope(analyticsSummarySchema) } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(analyticsRevisionSchema) },
+    responses: { 200: jsonResponse("Analytics script restored", successEnvelope(analyticsSummarySchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(restoreRoute, async (c) => {
@@ -434,17 +388,14 @@ const permanentDeleteRoute = createRoute({
     method: "delete",
     path: "/{id}/permanent",
     operationId: "dashboard.analytics.delete_permanently",
+    permission: PERMISSIONS.ANALYTICS_EDIT,
+    agent: { risk: "destructive", revision: "required", limits: { response: 16_384 } },
+    when: "Use when a trashed analytics or tracking script must be deleted for good.",
     tags: ["Admin - Analytics"],
     summary: "Permanently delete a trashed analytics script",
-    request: {
-        params: z.object({ id: z.string() }),
-        body: { content: { "application/json": { schema: analyticsRevisionSchema } } },
-    },
+    request: { params: z.object({ id: z.string() }), body: jsonBody(analyticsRevisionSchema) },
     responses: {
-        200: {
-            description: "Analytics script permanently deleted",
-            content: { "application/json": { schema: successEnvelope(z.object({ id: z.string() })) } },
-        },
+        200: jsonResponse("Analytics script permanently deleted", successEnvelope(z.object({ id: z.string() }))),
         ...errorResponses,
         409: conflictResponse,
     },

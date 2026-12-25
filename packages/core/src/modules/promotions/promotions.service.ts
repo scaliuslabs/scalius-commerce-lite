@@ -1,3 +1,4 @@
+import { qualifiedColumn } from "../../utils/qualified-column";
 import { chunkForD1, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     orderDiscountAllocations,
@@ -11,7 +12,7 @@ import {
 } from "@scalius/database/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { containsText } from "../../utils/text-match";
 import { COUNT_PROBE_COLUMN, cappedCountQuery, cappedPagination, tooDeepPage } from "../../utils/keyset";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -66,6 +67,14 @@ export function redeemedBySql(customerIds: SQL): SQL {
         OR ${promotionRedemptions.orderId} IN (SELECT ${orders.id} FROM ${orders} WHERE ${orders.customerId} IN ${customerIds}))`;
 }
 
+/**
+ * What a discount's redemptions spent of its budget: those in the budget's
+ * currency. Orders placed in another currency before the budget was set never
+ * count (as `promotion_redemptions_spend_limit_guard`). Reads `promotions` joined.
+ */
+export const budgetSpendSql = () =>
+    sql<number>`coalesce(sum(CASE WHEN ${promotionRedemptions.currencyCode} = ${promotions.budgetCurrencyCode} THEN ${promotionRedemptions.discountAmountMinor} ELSE 0 END), 0)`;
+
 export async function getPromotionUsageStats(
     db: Database,
     promotionId: string,
@@ -73,8 +82,8 @@ export async function getPromotionUsageStats(
 ): Promise<Pick<PromotionAggregate, "redemptionCount" | "customerRedemptionCount" | "discountSpendMinor">> {
     const totalRead = db.select({
         redemptionCount: count(),
-        discountSpendMinor: sql<number>`coalesce(sum(${promotionRedemptions.discountAmountMinor}), 0)`,
-    }).from(promotionRedemptions).where(eq(promotionRedemptions.promotionId, promotionId));
+        discountSpendMinor: budgetSpendSql(),
+    }).from(promotionRedemptions).innerJoin(promotions, eq(promotions.id, promotionRedemptions.promotionId)).where(eq(promotionRedemptions.promotionId, promotionId));
     const customerRead = customerId
         ? db.select({ customerRedemptionCount: count() })
             .from(promotionRedemptions)
@@ -456,7 +465,7 @@ export async function listPromotionPage(
     const limit = Math.min(Math.max(input.limit ?? 50, 1), PROMOTION_LIST_LIMIT);
     const page = Math.max(1, Math.trunc(input.page ?? 1));
     const offset = (page - 1) * limit;
-    const { maxOffset } = planLimits().lists;
+    const { maxOffset } = storeLimits().lists;
     if (offset >= maxOffset) throw tooDeepPage(offset, maxOffset);
     const conditions = [
         ...(input.includeDeleted ? [] : [isNull(promotions.deletedAt)]),
@@ -530,15 +539,22 @@ export async function listPromotionPage(
     return { discounts, pagination };
 }
 
+/** An allocation in the store's currency: a foreign order's at the order's own discount conversion. */
+const shopSavingSql = () => sql`coalesce((
+    SELECT CAST(round(${qualifiedColumn(orderDiscountAllocations.discountAmountMinor)} * 1.0 * fx_order.discount_shop_minor / fx_order.discount_amount_minor) AS INTEGER)
+    FROM orders AS fx_order
+    WHERE fx_order.id = ${qualifiedColumn(orderDiscountAllocations.orderId)} AND fx_order.currency_code <> fx_order.shop_currency AND fx_order.discount_amount_minor > 0
+), ${qualifiedColumn(orderDiscountAllocations.discountAmountMinor)})`;
+
 /**
- * Orders and savings per discount. Allocations cover code and automatic
+ * Orders and savings (in the store's currency) per discount. Allocations cover code and automatic
  * discounts alike (a code order's allocations always sum to its claim).
  */
 function orderUsageQuery(db: Database, ids: string[]) {
     return db.select({
         promotionId: orderDiscountAllocations.promotionId,
         redemptionCount: sql<number>`count(DISTINCT ${orderDiscountAllocations.orderId})`,
-        discountSpendMinor: sql<number>`coalesce(sum(${orderDiscountAllocations.discountAmountMinor}), 0)`,
+        discountSpendMinor: sql<number>`coalesce(sum(${shopSavingSql()}), 0)`,
     }).from(orderDiscountAllocations)
         .where(inArray(orderDiscountAllocations.promotionId, ids))
         .groupBy(orderDiscountAllocations.promotionId);

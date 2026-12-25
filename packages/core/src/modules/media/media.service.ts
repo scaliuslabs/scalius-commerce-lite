@@ -11,6 +11,7 @@ import {
   isDatabaseError,
   type Database,
 } from "@scalius/database/client";
+import { filterEquals, inJsonArray } from "../../utils/in-json-array";
 import {
     abortMediaMultipartUpload,
     buildMediaObjectKey,
@@ -986,7 +987,8 @@ export async function moveMediaFiles(
         version: sql`${media.version} + 1`,
         updatedAt: sql`(unixepoch())`,
     }).where(and(
-        eq(media.status, "ready"),
+        filterEquals(media.status, "ready"),
+        inJsonArray(media.id, items.map(({ id }) => id)),
         sql`EXISTS (
             SELECT 1 FROM json_each(${claims}) AS claim
             WHERE json_extract(claim.value, '$.id') = ${media.id}
@@ -994,11 +996,11 @@ export async function moveMediaFiles(
         )`,
         sql`(
             SELECT count(*)
-            FROM ${media} AS current_media
-            JOIN json_each(${claims}) AS claim
-              ON current_media.id = json_extract(claim.value, '$.id')
-             AND current_media.version = CAST(json_extract(claim.value, '$.expectedVersion') AS INTEGER)
-             AND current_media.status = 'ready'
+            FROM json_each(${claims}) AS claim
+            CROSS JOIN ${media} AS current_media
+            WHERE current_media.id = json_extract(claim.value, '$.id')
+              AND current_media.version = CAST(json_extract(claim.value, '$.expectedVersion') AS INTEGER)
+              AND current_media.status = 'ready'
         ) = ${items.length}`,
     ))
         .returning({ id: media.id });

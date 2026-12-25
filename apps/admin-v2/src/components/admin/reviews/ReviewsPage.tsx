@@ -88,7 +88,12 @@ export function ReviewsPage({ search, onSearchChange }: { search: ReviewSearch; 
   const moderate = useModerateReviews();
 
   const announce = (action: ModerationAction, result: ModerateResult) => {
-    const skipped = result.skipped.length ? t("skipped", { count: result.skipped.length }) : undefined;
+    // Why each one stayed as it was: its buyer has a newer review, or it changed meanwhile.
+    const changed = result.skipped.length - result.replaced.length;
+    const skipped = [
+      result.replaced.length ? t("replaced", { count: result.replaced.length }) : null,
+      changed ? t("skipped", { count: changed }) : null,
+    ].filter(Boolean).join(" ") || undefined;
     if (result.updated.length === 0) {
       toast(skipped ?? t("actionFailed"));
       return;

@@ -23,7 +23,7 @@ Note: Own rider or counter pickup instead: dashboard.orders.fulfillment_create.
 ## Refund 500 on order #1042
 1. read   dashboard.orders.list: query {search:"1042"}
 2. read   dashboard.orders.payments: what was paid and is refundable
-3. write  dashboard.orders.refund [approval]; key; needs path.id: amount 500 (major units), reason
+3. write  dashboard.orders.refund [approval]; key; needs path.id, body.amountMinor: amountMinor 50000 (500.00 in minor units), reason
 4. verify dashboard.orders.payments
 
 ## Cancel order #1043 and put the stock back

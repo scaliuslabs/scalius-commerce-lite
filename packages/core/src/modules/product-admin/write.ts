@@ -103,6 +103,7 @@ import { getProductDetails } from "./read";
 import { COLLECTION_CONFIG_ID_LIMIT, normalizeCollectionConfig, stringifyCollectionConfig } from "../collections/browser";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { sanitizeRichText } from "../../utils/rich-text";
+import { filterNull } from "../../utils/in-json-array";
 
 export type SQLiteBatchItem = BatchItem<"sqlite">;
 
@@ -366,7 +367,7 @@ async function assertRemovedSkuImagesAcknowledged(
         .from(productVariants)
         .where(and(
             eq(productVariants.productId, productId),
-            isNull(productVariants.deletedAt),
+            filterNull(productVariants.deletedAt),
             sql`${productVariants.imageId} IN (
                 SELECT CAST(value AS TEXT) FROM json_each(${removedJson})
             )`,
@@ -414,7 +415,7 @@ function buildProductMediaUpdateStatements(
             updatedAt: sql`unixepoch()`,
         }).where(and(
             eq(productVariants.productId, productId),
-            isNull(productVariants.deletedAt),
+            filterNull(productVariants.deletedAt),
             sql`${productVariants.imageId} IN (
                 SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(clearSkuImageIds)})
             )`,
@@ -510,7 +511,7 @@ async function collectionJoinStatements(db: Database, productId: string, collect
         .from(collections)
         .where(and(
             sql`${collections.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(collectionIds)}))`,
-            isNull(collections.deletedAt),
+            filterNull(collections.deletedAt),
         ));
     const byId = new Map(rows.map((row) => [row.id, row]));
     const statements: SQLiteBatchItem[] = [];

@@ -7,8 +7,8 @@
 		"global_fetch_strictly_public",
 		"disable_nodejs_process_v2"
 	],
-	// No `limits`: the Free config. A Paid deploy (`pnpm run deploy --plan paid`)
-	// adds limits.cpu_ms 30000 to the generated build config (scripts/plan.mjs).
+	// No `limits`: the small capacity config. A standard capacity deploy (`pnpm run deploy --capacity standard`)
+	// adds limits.cpu_ms 30000 to the generated build config (scripts/capacity.mjs).
 	// workers_dev: false — Workers only accessible via custom domains, not *.workers.dev
 	"workers_dev": false,
 	"preview_urls": false,
@@ -51,7 +51,7 @@
 	},
 	// Real-user LCP, INP and CLS per page type (src/pages/api/rum.ts): one data
 	// point per sampled page view, numbers and three small words only, never a
-	// URL or id. Workers Analytics Engine is on Workers Free and Paid; the dataset
+	// URL or id. Workers Analytics Engine is on small and standard capacity; the dataset
 	// is created on the first write. Without the binding reports are dropped.
 	"analytics_engine_datasets": [
 		{
