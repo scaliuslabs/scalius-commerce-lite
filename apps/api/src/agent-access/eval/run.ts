@@ -137,14 +137,14 @@ function median(values: number[]): number {
   return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-/** Under Operator, describe answers operation_not_found for an op the task needed a higher grant for. */
+/** Under Operator, describe refuses an op the task needed a higher grant for. */
 async function operatorRefuses(store: EvalStore, task: MerchantTask): Promise<boolean> {
   store.useGrant("operator");
   const probe = await McpEvalSession.open({ surface: "dashboard", env: store.env, ctx: store.ctx });
   try {
     const result = await probe.call("scalius_describe", { ids: task.ops });
     const operations = (result.structuredContent?.operations ?? []) as Array<{ error?: { code?: string } }>;
-    return operations.some((operation) => operation.error?.code === "operation_not_found");
+    return operations.some((operation) => operation.error?.code === "operation_forbidden");
   } finally {
     await probe.close();
   }

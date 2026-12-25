@@ -14,6 +14,7 @@ import {
   AgentDispatchError,
   buildAgentRequiredClientAction,
   assertDeclaredQuery,
+  assertNarrowedSelection,
   buildInternalRequest,
   dispatchAgentOperation,
   type AgentConfirmation,
@@ -928,6 +929,7 @@ async function dryRunStep(
   const input = await withIdempotencyKey(step.operation, step.input);
   // Validates path, body properties, transport and idempotency exactly as dispatch will, without sending.
   assertDeclaredQuery(step.operation, input.query);
+  assertNarrowedSelection(step.operation.operationId, input.body);
   buildInternalRequest(step.operation, input, deps.env, "dry-run");
   if (support === "none") {
     // The route's own validation answers (its schema, enums, bounds), as it

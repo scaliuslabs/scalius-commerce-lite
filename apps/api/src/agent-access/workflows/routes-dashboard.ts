@@ -1549,11 +1549,12 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     surface: "dashboard",
     kind: "write",
     title: "Change many prices at once",
-    summary: "Raise, lower or set the prices of many SKUs (by ids, category, brand or collection): dry-run first, then apply; big runs finish in the background.",
+    summary: "Raise, lower or set the prices of many SKUs (a price list by SKU code, ids or a category): dry-run first, then apply; big runs finish in the background.",
     examples: [
       "Increase all Kurti prices by 10 percent but let me check the new prices first.",
       "Put every item in the Sale category down by ৳100.",
       "Set the price of these 40 SKUs to ৳999.",
+      "Here is my new price list: CAP-RED 399, CAP-BLUE 449.",
     ],
     tags: ["bulk", "prices", "pricing", "raise", "increase", "decrease", "percent", "category", "brand"],
     operationIds: ["dashboard.resources.variants.bulk_set_prices", "dashboard.resources.bulk_runs.get"],
@@ -1561,6 +1562,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
     requiresConfirmation: true,
     requiresVerification: true,
     rules: [
+      "A price list is change {mode: each} with variants [{sku, amountMinor}]; no ids to look up.",
       "Send dryRun: true first and show the before/after sample and totals; apply only after the merchant confirms.",
       "Amounts are minor units of the store currency; new prices round to the store's price increment.",
       "More than 250 SKUs starts a run: read dashboard.resources.bulk_runs.get with its `run.id` until it is done.",

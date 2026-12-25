@@ -381,6 +381,9 @@ function recoveryOf(input: RecoveryInput): Recovery {
   if (code === "unknown_query_parameter") {
     return { retry: "no", hint: "Use a listed parameter, or read without it and filter the rows yourself." };
   }
+  if (code === "selection_matches_everything") {
+    return { retry: "no", hint: "Send the filter the merchant named, or the ids. If they do mean every record, read the ids of every page and send those." };
+  }
   if (code === "unknown_body_property") {
     return { retry: "no", hint: "Remove the property; scalius_describe lists the accepted body fields." };
   }

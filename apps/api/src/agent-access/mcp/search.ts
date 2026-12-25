@@ -18,6 +18,8 @@ import { requestedMutation } from "../workflows/resolver-core";
 
 const SEARCH_DEFAULT_LIMIT = 6;
 export const SEARCH_MAX_LIMIT = 10;
+/** Hits beside an inlined plan. */
+const HITS_WITH_PLAN = 4;
 const SUMMARY_CHARS = 160;
 const INLINE_PLAN_MIN_CONFIDENCE = 0.8;
 const INLINE_PLAN_MAX_BYTES = 4 * 1024;
@@ -43,6 +45,9 @@ export interface SearchHit {
   /** Control hits only: the rule the control states is also enforced by server code. */
   enforced?: true;
 }
+
+/** A hit as the agent reads it: the order says what the rankers' scores would, on one scale. */
+export type ListedHit = Omit<SearchHit, "score" | "stability">;
 
 const STOPWORDS = new Set([
   "a", "an", "the", "to", "of", "for", "and", "or", "my", "me", "i", "in", "on", "at", "with", "all", "every",
@@ -433,12 +438,15 @@ export async function searchCapabilities(input: {
   limit?: number;
   surface: AgentResource;
   principal: AgentPrincipal;
-}): Promise<{ hits: SearchHit[]; notes?: string[] }> {
+}): Promise<{ hits: ListedHit[]; notes?: string[] }> {
   const limit = Math.max(1, Math.min(input.limit ?? SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT));
   const workflows = await workflowHits(input.query, input.surface, input.principal);
   const ranked = await rankedHits(input.query, input.surface, input.principal, limit);
   const operations = await operationHits(input.query, input.surface, input.principal, limit);
-  const hits = fuseHits(workflows.hits, ranked, operations, limit);
+  const fused = fuseHits(workflows.hits, ranked, operations, limit);
+  // A plan carries its operations' inputs; after one, the rest is only there for when it does not fit.
+  const shown = fused[0]?.plan && input.limit === undefined ? fused.slice(0, HITS_WITH_PLAN) : fused;
+  const hits: ListedHit[] = shown.map(({ score: _score, stability: _stability, ...hit }) => hit);
   const notes = workflows.notes.slice(0, 3).map((note) => clip(note, 200));
   // The operations are described in English: another language matches nothing, or by accident.
   if (/\p{L}/u.test(input.query.replace(/\p{Script=Latin}/gu, ""))) notes.unshift("Search reads English only: translate the goal and search again.");

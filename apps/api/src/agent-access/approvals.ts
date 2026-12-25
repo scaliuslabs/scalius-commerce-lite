@@ -502,7 +502,7 @@ export function unnamedRecordReasons(rows: readonly SummaryRow[], targets: reado
 
 /** The inputs whose ids name no record of their kind: `variants.*.imageId pmed_x`, a few of them. */
 function unnamedIds(rows: readonly SummaryRow[], targets: readonly AgentApprovalTarget[]): string[] {
-  return rows.flatMap((row) => row.kind === "target" && row.record && row.record !== "part"
+  return rows.flatMap((row) => row.kind === "target" && row.record !== "part"
     ? (row.values ?? [])
       .filter((value) => unnamedRecordReasons([{ ...row, values: [value] }], targets).length > 0)
       .map((value) => `${row.field} ${String(value)}`)

@@ -304,6 +304,21 @@ export function assertDeclaredQuery(operation: Pick<AgentOperationManifestEntry,
   );
 }
 
+/**
+ * An agent's bulk write by the list's filter names at least one filter. An
+ * empty one matches the whole list: right for the dashboard's "select all",
+ * where a person sees the count, never for an agent that forgot the filter.
+ */
+export function assertNarrowedSelection(operationId: string, body: unknown): void {
+  const matching = (body as { matching?: { filter?: object | null } | null } | null | undefined)?.matching;
+  if (!matching) return;
+  if (Object.values(matching.filter ?? {}).some((value) => value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && value.length === 0))) return;
+  throw new AgentDispatchError(
+    "selection_matches_everything",
+    `matching.filter is empty, so ${operationId} would change every record in the list: nothing was changed. Name a filter, or send the ids.`,
+  );
+}
+
 export function buildInternalRequest(
   operation: AgentOperationManifestEntry,
   input: AgentOperationInput,
@@ -772,7 +787,10 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       throw new AgentDispatchError("rate_limited", "Operation rate limit exceeded", 429);
     }
 
-    if (principal.kind === "agent") assertDeclaredQuery(operation, options.input.query);
+    if (principal.kind === "agent") {
+      assertDeclaredQuery(operation, options.input.query);
+      assertNarrowedSelection(operation.operationId, options.input.body);
+    }
     const internalRequest = buildInternalRequest(operation, input, env, requestId);
     const { fetchRuntimeApiApp } = await import("../runtime/fetch-runtime-app");
     // No bearer/cookie is forwarded. The Worker-created env carries the
