@@ -216,8 +216,10 @@ const KV_KEY = "pathao-refresh";
 export const STEP_CALLS = 44;
 /**
  * And starts no Pathao read after this long, each read waiting at most
- * PATHAO_READ_TIMEOUT_MS: a step ends inside small capacity's 10 s a run
- * however slow Pathao answers (the next one continues where it stopped).
+ * PATHAO_READ_TIMEOUT_MS: a step's reads end inside small capacity's 10 s a
+ * run however slow Pathao answers (the next one continues where it stopped).
+ * Only a key's renewal on the way may take longer; the platform holds the run
+ * for it.
  */
 export const STEP_BUDGET_MS = 3_000;
 const PATHAO_READ_TIMEOUT_MS = 5_000;

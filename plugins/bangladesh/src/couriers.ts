@@ -294,7 +294,7 @@ const pathao = defineCourierProvider({
 
   async testConnection(_input, ctx) {
     try {
-      const pathao = pathaoClient(ctx, { timeoutMs: TEST_TIMEOUT_MS });
+      const pathao = pathaoClient(ctx, { timeoutMs: TEST_TIMEOUT_MS, askNow: true });
       const storeId = optionalText(ctx, "pathao_store_id");
       for (let page = 1; page <= MAX_PATHAO_STORE_PAGES; page += 1) {
         const answer = await pathao.get<unknown>(`/v2/stores${page > 1 ? `?page=${page}` : ""}`);

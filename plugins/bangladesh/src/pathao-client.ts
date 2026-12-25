@@ -11,10 +11,11 @@
 // runs one asks; the other keeps the token it has, or waits a moment for the
 // new one. A renewal whose answer was lost (a timeout, a stopped run) is asked
 // again once its claim is old: Pathao may never have seen it. If it had, it
-// refuses, and the key is `refused`: every operation says to make a new key,
-// and the hourly job tells staff. A renewal that fails any other way for
-// hours counts as refused too. A refused key is asked again hourly, so what
-// was only a fault at Pathao mends itself.
+// refuses. One refusal may be a stray answer, so it is asked again within two
+// minutes; refused twice, the key is over: every operation says to make a new
+// key, and the hourly job tells staff. A renewal that fails any other way for
+// hours counts as that too. Such a key is still asked for hourly, and at once
+// by a connection test, so what was only a fault at Pathao mends itself.
 
 import { ProviderError, t, trimTrailingCharacter, type AppText, type PluginContext, type PluginHttpResponse } from "@scalius/plugin-sdk";
 import { sha256Hex } from "./bkash/hash";
@@ -27,12 +28,21 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 /** A token this close to its end is renewed while it still works. */
 const RENEW_EARLY_MS = 5 * MINUTE;
-const RENEWAL_TIMEOUT_MS = 8_000;
+/**
+ * The new pair is in this one answer, so it is waited for, longer than a caller may (the platform holds the run).
+ * After no answer the pair is probably spent already: asking again stays inside a run's 10 s at small capacity,
+ * or a Pathao that hangs would have the app stopped for its runs over the limit.
+ */
+const RENEWAL_TIMEOUT_MS = 20_000;
+const RENEWAL_RETRY_TIMEOUT_MS = 8_000;
 /** After this a claimed renewal is over, answered or not. */
-const RENEWAL_CLAIM_MS = 15_000;
+const RENEWAL_CLAIM_MS = 30_000;
 /** No renewal follows a good one sooner: Pathao refusing a new token refuses the key. */
 const RENEWAL_REST_MS = 5 * MINUTE;
+const REFUSED_ONCE_RETRY_MS = 90_000;
 const REFUSED_RETRY_MS = 60 * MINUTE;
+/** Refusals that end a key. */
+const OVER = 2;
 /** Renewals failing this long without a refusal: the pair is taken for lost. */
 const GIVE_UP_MS = 6 * 60 * MINUTE;
 /** How long a run without a usable token waits for another run's renewal. */
@@ -46,14 +56,17 @@ interface PathaoKey {
   refreshToken: string | null;
   /** When the API token ends; null for the saved pair, whose age is unknown (used until Pathao refuses it). */
   endsAt: number | null;
-  renewal: "none" | "running" | "refused";
+  /** A renewal is claimed: under way, or its answer was lost. */
+  renewing: boolean;
+  /** Renewals Pathao refused since the last good one, to OVER. */
+  refusals: number;
   /** No renewal starts before this. */
   renewAfter: number;
   /** Since when renewals fail without an answer; null after a good one. */
   failingSince: number | null;
   /** An unused refresh token dies after about 30 days: the hourly job renews the pair from here on. */
   keepAliveAt: number;
-  /** Staff were told the key is refused. */
+  /** Staff were told the key is over. */
   told: boolean;
 }
 interface Kept { key: PathaoKey; revision: number | null }
@@ -76,14 +89,15 @@ export type PathaoClient = ReturnType<typeof pathaoClient>;
 
 /**
  * A client for one run (it keeps the token it read). `onCall` hears of every
- * platform call before it is made. Throws `misconfigured` when a setting is missing.
+ * platform call before it is made. `askNow` (a connection test): asks Pathao
+ * even soon after a refusal, and calls one refusal by its name. Throws `misconfigured` when a setting is missing.
  */
-export function pathaoClient(ctx: PluginContext, { timeoutMs, onCall = () => undefined }: { timeoutMs?: number; onCall?: () => void } = {}) {
+export function pathaoClient(ctx: PluginContext, { timeoutMs, askNow = false, onCall = () => undefined }: { timeoutMs?: number; askNow?: boolean; onCall?: () => void } = {}) {
   const base = trimTrailingCharacter(requireText(ctx, "pathao_base_url", "Pathao: API address"), "/");
   const saved: PathaoKey = {
     apiToken: requireText(ctx, "pathao_api_token", "Pathao: API token"),
     refreshToken: optionalText(ctx, "pathao_refresh_token") ?? null,
-    endsAt: null, renewal: "none", renewAfter: 0, failingSince: null, keepAliveAt: 0, told: false,
+    endsAt: null, renewing: false, refusals: 0, renewAfter: 0, failingSince: null, keepAliveAt: 0, told: false,
   };
   let entry: Promise<string> | undefined;
   const entryKey = () => (entry ??= sha256Hex([base, saved.apiToken, saved.refreshToken].join("\n")).then((hash) => `pathao-key:${hash.slice(0, 32)}`));
@@ -117,21 +131,29 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, onCall = () => und
         if (now) at = now.revision;
       }
     }
-    ctx.log.error("Pathao's key could not be saved after its renewal", { renewal: next.renewal });
+    ctx.log.error("Pathao's key could not be saved after its renewal", { refusals: next.refusals });
     return next;
   }
 
-  async function refuse(key: PathaoKey, revision: number | null): Promise<string> {
-    const stands = await settle({ ...key, renewal: "refused", renewAfter: Date.now() + REFUSED_RETRY_MS }, key, revision);
-    if (stands.renewal === "refused") throw refused();
-    return stands.apiToken;
+  /** Pathao gave no new pair: keeps how often it refused, and throws unless a newer pair is there. */
+  async function refuse(key: PathaoKey, revision: number | null, refusals: number): Promise<string> {
+    const over = refusals >= OVER;
+    const next: PathaoKey = {
+      ...key, renewing: false, refusals: Math.min(refusals, OVER),
+      renewAfter: Date.now() + (over ? REFUSED_RETRY_MS : REFUSED_ONCE_RETRY_MS),
+      // One refusal is an answer: the next is waited for as long as the first was.
+      failingSince: over ? key.failingSince : null,
+    };
+    const stands = await settle(next, key, revision);
+    if (stands !== next) return stands.apiToken;
+    throw over || askNow ? refused() : notRenewed();
   }
 
   /** A new API token, or null when another run took the renewal. */
   async function renew({ key, revision }: Kept): Promise<string | null> {
-    if (!key.refreshToken) return refuse(key, revision);
+    if (!key.refreshToken) return refuse(key, revision, OVER);
     const started = Date.now();
-    const claimed: PathaoKey = { ...key, renewal: "running", renewAfter: started + RENEWAL_CLAIM_MS, failingSince: key.failingSince ?? started };
+    const claimed: PathaoKey = { ...key, renewing: true, renewAfter: started + RENEWAL_CLAIM_MS, failingSince: key.failingSince ?? started };
     let claim: number;
     try {
       claim = await write(claimed, revision);
@@ -140,7 +162,7 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, onCall = () => und
       throw error;
     }
     const unanswered = () => {
-      if (started - claimed.failingSince! > GIVE_UP_MS) return refuse(claimed, claim);
+      if (key.refusals >= OVER || started - claimed.failingSince! > GIVE_UP_MS) return refuse(claimed, claim, OVER);
       throw notRenewed();
     };
     let status: number;
@@ -151,14 +173,15 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, onCall = () => und
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ refresh_token: key.refreshToken }),
-        timeoutMs: RENEWAL_TIMEOUT_MS,
+        timeoutMs: key.failingSince === null ? RENEWAL_TIMEOUT_MS : RENEWAL_RETRY_TIMEOUT_MS,
       });
       status = response.status;
       answer = parseJsonObject(await response.text());
     } catch {
       return unanswered();
     }
-    if ([400, 401, 403, 422].includes(status)) return refuse(claimed, claim);
+    // Only Pathao's own answer refuses: a page of something before it says nothing about the pair.
+    if (answer && [400, 401, 403, 422].includes(status)) return refuse(claimed, claim, key.refusals + 1);
     // Pathao wraps its other answers in `data`; a pair read wrongly here could never be asked for again.
     const pair = isObject(answer?.data) ? answer.data : answer;
     if (status < 200 || status > 299 || typeof pair?.api_token !== "string" || !pair.api_token) return unanswered();
@@ -168,7 +191,8 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, onCall = () => und
       apiToken: pair.api_token,
       refreshToken: typeof pair.refresh_token === "string" && pair.refresh_token ? pair.refresh_token : null,
       endsAt: now + life,
-      renewal: "none",
+      renewing: false,
+      refusals: 0,
       renewAfter: now + Math.min(RENEWAL_REST_MS, life / 2),
       failingSince: null,
       keepAliveAt: now + seconds(pair.refresh_token_expires_in, 30 * DAY / 1000) / 4,
@@ -186,7 +210,7 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, onCall = () => und
       const left = (key.endsAt ?? Number.POSITIVE_INFINITY) - now;
       const works = key.apiToken !== rejected && left > 0;
       if (works && left > RENEW_EARLY_MS) return key.apiToken;
-      if (now >= key.renewAfter) {
+      if (now >= key.renewAfter || (askNow && !key.renewing)) {
         try {
           const renewed = await renew(kept);
           if (renewed) return renewed;
@@ -195,7 +219,7 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, onCall = () => und
         }
       }
       if (works) return key.apiToken;
-      if (key.renewal !== "running" && now < key.renewAfter) throw refused();
+      if (!key.renewing && now < key.renewAfter) throw key.refusals === 1 ? notRenewed() : refused();
       if (waited >= WAIT_MS) throw notRenewed();
       await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
     }
@@ -246,13 +270,13 @@ export function pathaoClient(ctx: PluginContext, { timeoutMs, onCall = () => und
     async keepAlive(): Promise<void> {
       let kept = await read();
       const now = Date.now();
-      if (kept.key.refreshToken && now >= kept.key.renewAfter && (now >= kept.key.keepAliveAt || kept.key.renewal !== "none")) {
+      if (kept.key.refreshToken && now >= kept.key.renewAfter && (now >= kept.key.keepAliveAt || kept.key.renewing || kept.key.refusals > 0)) {
         await renew(kept).catch((error: unknown) => {
           if (!(error instanceof ProviderError)) throw error;
         });
         kept = await read();
       }
-      if (kept.key.renewal !== "refused" || kept.key.told) return;
+      if (kept.key.refusals < OVER || kept.key.told) return;
       onCall();
       await ctx.messaging.notifyStaff({
         title: t(ctx, { en: "Pathao needs a new key", bn: "Pathao-র নতুন কী লাগবে" }),
