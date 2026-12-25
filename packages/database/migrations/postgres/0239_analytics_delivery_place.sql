@@ -6,10 +6,14 @@ INSERT INTO "migration_event_demand_hold" ("filter") SELECT "filter" FROM "event
 --> statement-breakpoint
 DELETE FROM "event_demand";
 --> statement-breakpoint
-UPDATE orders SET
-  paid_amount_minor = case when payment_status = 'paid' then total_amount_minor else paid_amount_minor end,
-  balance_due_minor = case when payment_status = 'paid' then 0 else total_amount_minor - paid_amount_minor end
-WHERE balance_due_minor = 0 AND paid_amount_minor < total_amount_minor AND payment_status NOT IN ('refunded', 'partially_refunded');
+UPDATE orders SET paid_amount_minor = total_amount_minor, balance_due_minor = 0
+WHERE payment_status = 'paid' AND status IN ('delivered', 'completed') AND paid_amount_minor < total_amount_minor AND disputed_minor = 0
+  AND total_amount_minor = coalesce((SELECT sum(p.amount_minor) FROM order_payments p
+    WHERE p.order_id = orders.id AND p.payment_type <> 'refund' AND p.status IN ('succeeded', 'refunded')), total_amount_minor);
+--> statement-breakpoint
+UPDATE orders SET balance_due_minor = total_amount_minor - paid_amount_minor
+WHERE balance_due_minor = 0 AND paid_amount_minor < total_amount_minor AND disputed_minor = 0
+  AND payment_status NOT IN ('refunded', 'partially_refunded') AND status NOT IN ('returned', 'refunded');
 --> statement-breakpoint
 INSERT INTO "event_demand" ("filter") SELECT "filter" FROM "migration_event_demand_hold";
 --> statement-breakpoint
@@ -78,4 +82,4 @@ DELETE FROM analytics_sealed_days WHERE day IN (
 UPDATE analytics_order_facts SET given_sum = (SELECT (case when (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) > 0 then (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) else 0 end) FROM orders o WHERE o.id = analytics_order_facts.order_id)
 WHERE order_id IN (SELECT o.id FROM orders o WHERE (case when (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) > 0 then (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) else 0 end) > 0);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (239, '0239_analytics_delivery_place', 'd7c89d64504b107d892cebe050d3c119e3219aa9e8804a3cefc02212797ecf69');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (239, '0239_analytics_delivery_place', 'ced539ebe890dd96fcc74916046df932c186b93f50ceb9e4afe9b238a212b750');

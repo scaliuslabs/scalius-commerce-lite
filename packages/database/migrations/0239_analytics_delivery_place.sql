@@ -1,7 +1,8 @@
 -- Two figures of the sales reports, at their source, and the balances they need.
--- Orders staff made before mid-2026 kept no balance (0, though nothing was paid), and
--- cash orders marked paid at delivery kept no amount. Both get what their own status says:
--- what is due, or the total as paid. Staff could not record a payment on the first. It is
+-- Orders staff made before July 2026 kept no balance (0, though nothing was paid):
+-- they get what is due, and staff can record a payment on them. Cash orders marked paid at
+-- delivery kept no amount: they get their total as paid and nothing due, unless a payment
+-- row says another amount came in, and never one with money back or a dispute. It is
 -- a correction, not news: event demand is held for the update, as migration 0207 did.
 -- Money given back (given_sum): an order's total less what the store holds of it and
 -- is still owed, so the return of a payment that came twice is no lost sale. Kept by
@@ -13,7 +14,7 @@
 -- So are the days whose sales were net of another sum. The seal sweep rebuilds them, at
 -- most 62 a run; a report asked for meanwhile reads them from their facts and orders:
 -- the same figures, more rows.
--- rewrites orders: only those old rows, at most the store's orders of before mid-2026, none on a newer store
+-- rewrites orders: only those old rows, at most the store's orders of before July 2026, none on a newer store
 -- rewrites event_demand: its few filters, taken out for the update and put back
 -- rewrites migration_event_demand_hold: the same few filters, for the length of this file
 -- rewrites analytics_order_facts: only the orders that gave money back, none on a store without
@@ -26,10 +27,14 @@ INSERT INTO `migration_event_demand_hold` (`filter`) SELECT `filter` FROM `event
 --> statement-breakpoint
 DELETE FROM `event_demand`;
 --> statement-breakpoint
-UPDATE orders SET
-  paid_amount_minor = case when payment_status = 'paid' then total_amount_minor else paid_amount_minor end,
-  balance_due_minor = case when payment_status = 'paid' then 0 else total_amount_minor - paid_amount_minor end
-WHERE balance_due_minor = 0 AND paid_amount_minor < total_amount_minor AND payment_status NOT IN ('refunded', 'partially_refunded');
+UPDATE orders SET paid_amount_minor = total_amount_minor, balance_due_minor = 0
+WHERE payment_status = 'paid' AND status IN ('delivered', 'completed') AND paid_amount_minor < total_amount_minor AND disputed_minor = 0
+  AND total_amount_minor = coalesce((SELECT sum(p.amount_minor) FROM order_payments p
+    WHERE p.order_id = orders.id AND p.payment_type <> 'refund' AND p.status IN ('succeeded', 'refunded')), total_amount_minor);
+--> statement-breakpoint
+UPDATE orders SET balance_due_minor = total_amount_minor - paid_amount_minor
+WHERE balance_due_minor = 0 AND paid_amount_minor < total_amount_minor AND disputed_minor = 0
+  AND payment_status NOT IN ('refunded', 'partially_refunded') AND status NOT IN ('returned', 'refunded');
 --> statement-breakpoint
 INSERT INTO `event_demand` (`filter`) SELECT `filter` FROM `migration_event_demand_hold`;
 --> statement-breakpoint
@@ -73,4 +78,4 @@ DELETE FROM analytics_sealed_days WHERE day IN (
 UPDATE analytics_order_facts SET given_sum = (SELECT (case when (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) > 0 then (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) else 0 end) FROM orders o WHERE o.id = analytics_order_facts.order_id)
 WHERE order_id IN (SELECT o.id FROM orders o WHERE (case when (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) > 0 then (o.total_amount_minor - o.balance_due_minor - o.paid_amount_minor + o.disputed_minor) else 0 end) > 0);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (239, '0239_analytics_delivery_place', 'd7c89d64504b107d892cebe050d3c119e3219aa9e8804a3cefc02212797ecf69');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (239, '0239_analytics_delivery_place', 'ced539ebe890dd96fcc74916046df932c186b93f50ceb9e4afe9b238a212b750');
