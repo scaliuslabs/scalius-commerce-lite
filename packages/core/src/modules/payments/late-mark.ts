@@ -88,8 +88,8 @@ export async function lateMoneyOnItsWay(
       AND json_extract(${qualifiedColumn(webhookEvents.payload)}, '$.event.providerRef') = ${qualifiedColumn(orderPayments.providerRef)})`,
     sent: sql<number>`(EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${qualifiedColumn(refundAttempts.sourcePaymentId)} = ${id}
         AND ${inArray(qualifiedColumn(refundAttempts.status), [...ACTIVE_REFUND_ATTEMPT_STATUSES])})
-      OR EXISTS (SELECT 1 FROM ${paymentSessionAttempts} WHERE ${qualifiedColumn(paymentSessionAttempts.attemptKey)} = 'void:' || ${id}
-        AND ${qualifiedColumn(paymentSessionAttempts.status)} IN ('uncertain', 'pending')))`,
+      OR (${qualifiedColumn(orderPayments.status)} = ${PaymentRecordStatus.AUTHORIZED} AND EXISTS (SELECT 1 FROM ${paymentSessionAttempts}
+        WHERE ${qualifiedColumn(paymentSessionAttempts.attemptKey)} = 'void:' || ${id} AND ${qualifiedColumn(paymentSessionAttempts.status)} IN ('uncertain', 'pending'))))`,
   }).from(orderPayments).where(eq(orderPayments.orderId, orderId)).all();
   return new Set(rows.filter((row) => marked.has(row.id) && (Number(row.sent) === 1 || (Number(row.event) === 1 && marked.get(row.id)!.sending === true))).map((row) => row.id));
 }
