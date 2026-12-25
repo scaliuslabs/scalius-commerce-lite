@@ -1597,8 +1597,6 @@ export type AgentContext = {
         orderNumber: number | null;
         status: string;
         paymentStatus: string;
-        totalAmountMinor: number;
-        currencyCode: string;
     };
     expiresAt: string;
     lastUsedAt: string;

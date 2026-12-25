@@ -145,8 +145,8 @@ export interface AgentStorefrontContextView {
   /** The delivery selection; `countryCode` is BD unless another country was set. */
   delivery: Required<AgentStorefrontDeliverySelection> & { countryCode: string };
   customerAuthorized: boolean;
-  /** Reading a buyer agent's empty cart: the order it became, if it did. */
-  placedOrder?: PlacedContextOrder;
+  /** Reading a buyer agent's empty cart: the order it became, if it did (its receipt has the amounts). */
+  placedOrder?: Omit<PlacedContextOrder, "totalAmountMinor" | "currencyCode">;
   expiresAt: string;
   lastUsedAt: string;
   createdAt: string;
@@ -669,10 +669,12 @@ async function placedOrderOf(db: Database, contextId: string): Promise<{ order: 
 }
 
 /** What a read of a buyer agent's empty cart adds: the order it became, so nobody fills it again. */
-async function placedOrderOfEmptied(db: Database, row: ContextRow): Promise<{ placedOrder?: PlacedContextOrder }> {
+async function placedOrderOfEmptied(db: Database, row: ContextRow): Promise<Pick<AgentStorefrontContextView, "placedOrder">> {
   if (row.browserTokenHash || parseAgentStorefrontCartJson(row.cartJson).length > 0) return {};
   const placed = await placedOrderOf(db, row.id);
-  return placed ? { placedOrder: placed.order } : {};
+  if (!placed) return {};
+  const { totalAmountMinor: _total, currencyCode: _currency, ...order } = placed.order;
+  return { placedOrder: order };
 }
 
 /**

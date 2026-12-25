@@ -119,8 +119,6 @@ const contextSchema = z.object({
     orderNumber: z.number().int().nullable(),
     status: z.string(),
     paymentStatus: z.string(),
-    totalAmountMinor: z.number().int(),
-    currencyCode: z.string(),
   }).optional().openapi({ description: "On a read of an empty cart: the order it became. Do not fill the cart again for it; read storefront.receipt.get." }),
   expiresAt: z.string(),
   lastUsedAt: z.string(),
