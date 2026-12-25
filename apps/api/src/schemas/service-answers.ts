@@ -1,7 +1,7 @@
 import { z } from "@hono/zod-openapi";
 
 /** What became of a service the store uses that did not accept its keys (plugins/service-answers.ts). */
-export const serviceAnswerSchema = z.object({
+const serviceAnswerSchema = z.object({
   id: z.string().openapi({ description: "<plugin id>:<provider id>." }),
   name: z.string(),
   kind: z.enum(["payment", "sms", "email", "messaging"]),
