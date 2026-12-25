@@ -1,6 +1,6 @@
 import type { StorefrontSettingsOf } from "@scalius/plugin-sdk";
 import {
-  accountLink, asset, CartCount, defineStorefront, editable, Image, Island, Price, quickAdd, Slot, stickyHeader, t,
+  accountLink, asset, CartCount, defineStorefront, editable, Image, Island, Price, quickAdd, searchForm, Slot, stickyHeader, t,
   type FooterProps, type HeaderProps, type ProductCardProps, type SectionProps, type StorefrontProductCard, type StorefrontRenderContext,
 } from "@scalius/plugin-sdk/storefront";
 import type { manifest } from "./index";
@@ -16,7 +16,6 @@ import type { manifest } from "./index";
 // - controls are real links and buttons that work before the island loads.
 
 type HeaderSettings = StorefrontSettingsOf<typeof manifest, "skin", "header">;
-type FooterSettings = StorefrontSettingsOf<typeof manifest, "skin", "footer">;
 type RowSettings = StorefrontSettingsOf<typeof manifest, "section", "product_row">;
 
 /** The store's logo, or its name when it has none: never a wordmark of your own. */
@@ -50,7 +49,7 @@ function Header({ data, settings, context }: HeaderProps<HeaderSettings>) {
             </Island>
           </>
         )}
-        <form class="__P__-search" action={data.routes.search} method="get" role="search">
+        <form class="__P__-search" {...searchForm(data)}>
           <label>
             <span class="sr-only">{search}</span>
             <input type="search" name={data.searchParam} placeholder={search} />
@@ -65,14 +64,15 @@ function Header({ data, settings, context }: HeaderProps<HeaderSettings>) {
   );
 }
 
-function Footer({ data, settings, context }: FooterProps<FooterSettings>) {
-  const tagline = settings.tagline.trim();
+function Footer({ data }: FooterProps) {
   const contact = [data.store.phone, data.store.email, data.store.address].filter((value): value is string => Boolean(value));
   return (
     <footer class="__P__-footer">
       <div class="__P__-footer-brand">
         <Brand store={{ ...data.store, logo: data.store.footerLogo ?? data.store.logo }} home={data.routes.home} />
-        {tagline && <p>{tagline}</p>}
+        {/* The merchant's own words, written once for every theme: none of them is a setting here. */}
+        {data.store.tagline && <p>{data.store.tagline}</p>}
+        {data.store.about?.split(/\n\s*\n/).map((paragraph) => <p>{paragraph}</p>)}
         {contact.length > 0 && <ul class="__P__-contact">{contact.map((line) => <li>{line}</li>)}</ul>}
       </div>
       {data.menus.map((menu) => (
@@ -83,7 +83,7 @@ function Footer({ data, settings, context }: FooterProps<FooterSettings>) {
       ))}
       <Slot name="footer.columns" />
       <p class="__P__-legal">
-        © {data.year} {data.store.name}
+        © {data.year} {data.store.copyright ?? data.store.name}
         {data.policies.map((policy) => <> · <a href={policy.url}>{policy.title}</a></>)}
       </p>
     </footer>
@@ -116,8 +116,10 @@ function Card({ data, context }: ProductCardProps) {
 }
 
 function ProductRow({ settings, context }: SectionProps<RowSettings>) {
-  // A store with no products yet: draw nothing rather than an empty shell.
-  if (settings.products.length === 0) return null;
+  // A store with no products yet: nothing for buyers, and in the theme editor a line the merchant can press.
+  if (settings.products.length === 0) {
+    return context.preview ? <p class="__P__-row">{t(context, { en: "No products from this source yet.", bn: "এই উৎসে এখনো কোনো পণ্য নেই।" })}</p> : null;
+  }
   const heading = settings.heading.trim();
   return (
     <section class="__P__-row">

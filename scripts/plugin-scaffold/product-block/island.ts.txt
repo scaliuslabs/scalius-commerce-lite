@@ -1,0 +1,16 @@
+import { defineIsland } from "@scalius/plugin-sdk/island";
+import type { TipsProps } from "../storefront";
+
+// Runs in the buyer's browser once the block comes near. `context.product`
+// is the store's buy form: read it, never press or change its markup.
+// (Props over 16 KiB never arrive, hence the `undefined`.)
+export default defineIsland<TipsProps | undefined>((element, props, context) => {
+  const mark = () => {
+    const chosen = props?.choices[context.product?.state().variantId ?? ""] ?? [];
+    for (const tip of element.querySelectorAll<HTMLElement>("[data-choice]")) {
+      tip.toggleAttribute("data-chosen", chosen.includes(tip.dataset.choice ?? ""));
+    }
+  };
+  mark();
+  return context.product?.onChange(mark); // the store calls it when the block goes
+});

@@ -11,6 +11,7 @@
  * each belong to at most one zone.
  */
 import { DELIVERY_HIERARCHY_COUNTRY, normalizeMarketCountry } from "@scalius/shared/markets";
+import { addressCountry } from "@scalius/shared/place-fields";
 
 /** One region a zone serves; null admin area and postal prefix: the whole country. */
 export interface DeliveryZoneRegion {
@@ -54,7 +55,7 @@ export function normalizePostalPrefix(value: string | null | undefined): string 
 
 /** The destination's country, Bangladesh when absent. */
 export function destinationCountry(destination: Pick<DeliveryDestination, "countryCode"> | null | undefined): string {
-    return normalizeMarketCountry(destination?.countryCode) ?? DELIVERY_HIERARCHY_COUNTRY;
+    return addressCountry(normalizeMarketCountry(destination?.countryCode));
 }
 
 function sameAdminArea(left: string, right: string): boolean {

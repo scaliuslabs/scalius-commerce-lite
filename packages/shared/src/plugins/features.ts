@@ -27,6 +27,7 @@
 
 import { z } from "zod";
 import { isEventTopicFilter, type EventTopicFilter } from "../events";
+import { isGoneEvent } from "../gone";
 import { PLUGIN_HOST_PATTERN, pluginKeySchema, pluginUrlNameSchema } from "./manifest-patterns";
 import { PLUGIN_SCOPE_NAMES, type PluginScope } from "./scopes";
 import { STOREFRONT_UI_SLOTS } from "./storefront-protocol";
@@ -40,6 +41,9 @@ const listOf = (item: z.ZodString, max: number) => z.array(item).max(max).defaul
   .refine((values) => new Set(values).size === values.length, "List each name once.");
 const keys = (max: number) => listOf(pluginKeySchema(), max);
 const urlNames = (max: number) => listOf(pluginUrlNameSchema(), max);
+
+/** An event an app may list: one the platform sends, or one it sent when the app was built (gone.ts), which never comes. */
+export const declaredEventSchema = z.string().refine((name) => isEventTopicFilter(name) || isGoneEvent(name), "Unknown event topic.");
 
 export const pluginFeatureSchema = z.object({
   /** A URL path segment (`/api/v1/admin/apps/<plugin id>/features/<id>/enable`): snake_case or kebab-case. */
@@ -65,7 +69,7 @@ export const pluginFeatureSchema = z.object({
     .default({ admin: [], public: [], webhooks: [] }),
   cron: keys(10),
   /** Event topic filters of the manifest's `events` that only this feature subscribes to. */
-  events: z.array(z.string().refine(isEventTopicFilter, "Unknown event topic.")).max(40).default([])
+  events: z.array(declaredEventSchema).max(40).default([])
     .transform((topics) => topics as EventTopicFilter[]),
   /** Function points of the manifest's `functions` this feature implements. */
   functions: z.array(z.string().min(1).max(64)).max(16).default([]),
@@ -154,11 +158,12 @@ export function pluginFeatureOwners(manifest: FeatureManifest): PluginFeatureOwn
  * reader (registrations, providers, routes, cron, events, functions,
  * surfaces, settings, grants) reads this, so an off feature does not exist
  * while the app runs. `features` keeps every declaration (the dashboard lists
- * them). Unknown ids are ignored. Returns the manifest itself when the app
- * declares no features.
+ * them). Unknown ids are ignored. An event that left the platform (gone.ts)
+ * does not run either. Returns the manifest itself when nothing is left out.
  */
 export function pluginManifestWithFeatures(manifest: PluginManifest, enabled: Iterable<string>): PluginManifest {
-  if (manifest.features.length === 0) return manifest;
+  const live = (list: readonly EventTopicFilter[]) => list.filter((filter) => !isGoneEvent(filter));
+  if (manifest.features.length === 0) return manifest.events.some(isGoneEvent) ? { ...manifest, events: live(manifest.events) } : manifest;
   const on = new Set<string>();
   for (const id of enabled) if (manifest.features.some((feature) => feature.id === id)) on.add(id);
   const owners = pluginFeatureOwners(manifest);
@@ -180,7 +185,7 @@ export function pluginManifestWithFeatures(manifest: PluginManifest, enabled: It
       webhooks: manifest.routes.webhooks.filter((route) => keep(owners.webhooks, route.name)),
     },
     cron: manifest.cron.filter((job) => keep(owners.cron, job.name)),
-    events: manifest.events.filter((filter) => keep(owners.events, filter)),
+    events: live(manifest.events).filter((filter) => keep(owners.events, filter)),
     functions: manifest.functions.filter((fn) => keep(owners.functions, fn.point)),
     admin: {
       ...manifest.admin,
@@ -236,7 +241,7 @@ export function pluginFeatureRequest(manifest: PluginManifest, featureId: string
     providers: manifest.providers
       .filter((provider) => feature.providers.includes(provider.id))
       .map((provider) => ({ id: provider.id, kind: provider.kind, name: provider.name })),
-    events: sorted(feature.events),
+    events: sorted(feature.events.filter((filter) => !isGoneEvent(filter))),
     functions: sorted(feature.functions),
     publicRoutes: feature.routes.public.length > 0 || feature.routes.webhooks.length > 0,
     storefront: Object.values(feature.storefront).some((list) => list.length > 0),

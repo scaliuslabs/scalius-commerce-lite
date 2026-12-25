@@ -16,6 +16,7 @@ import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
+import { goneEventsOf } from "@scalius/shared/gone";
 import { pluginSettingIssues } from "@scalius/shared/plugins/settings-schema";
 import { user as userTable, PLUGIN_EVENT_DELIVERY_STATUSES } from "@scalius/database/schema";
 import {
@@ -351,6 +352,7 @@ const appDetailSchema = appSummarySchema.extend({
   request: grantSchema,
   granted: grantSchema.nullable(),
   added: grantSchema.openapi({ description: "What the request adds to the approved grant (everything before the first approval)." }),
+  goneEvents: z.array(z.string()).openapi({ description: "Events the app lists that the platform no longer sends: the rest of the app runs." }),
   requiredQuestions: z.array(z.object({ id: z.string(), label: z.string() })).openapi({ description: "The questions of `request.requiredQuestions` with the words buyers see." }),
   checkoutContinues: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
@@ -672,6 +674,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     request,
     granted: installation.grant,
     added: pluginGrantAdditions(installation.grant, request),
+    goneEvents: goneEventsOf(installation.declaredManifest),
     requiredQuestions: pluginRequiredQuestions(installation.declaredManifest),
     checkoutContinues: installation.checkoutContinues.map((entry) => ({ point: entry.point, at: new Date(entry.at * 1000).toISOString() })),
     scopes,

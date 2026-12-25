@@ -67,7 +67,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-refund` | 25 | 45 | 21 | 23 | 2 | - |
 | `order-refund-gift-card` | 24 | 60 | 22 | 41 | 2 | - |
 | `sku-stock-change` | 9 | 17 | 6 | 14 | 2 | - |
-| `cron-idle` | 10 | 15 | 92 | 7,020 | 7 | 0 / 1.39 |
+| `cron-idle` | 10 | 18 | 92 | 7,020 | 7 | 0 / 1.64 |
 | `cron-nightly` | 20 | 45 | 194 | 20,312 | 38 | - |
 | `drain-busy` | 8 | 18 | 13 | 620 | 13 | - |
 | `drain-idle-pages` | 10 | 12 | 2 | 3 | 0 | - |
@@ -84,7 +84,7 @@ small capacity. The table is generated from `apps/api/src/testing/capacity-budge
 | `order-3-line-commit-subscribers-3` | 27 | 78 | 72 | 69 | 12 | - |
 | `order-3-line-commit-subscribers-8` | 25 | 77 | 82 | 89 | 12 | - |
 | `order-status-change-subscribers-1` | 24 | 42 | 15 | 37 | 0 | - |
-| `order-refund-subscribers-1` | 37 | 64 | 51 | 50 | 2 | - |
+| `order-refund-subscribers-1` | 37 | 64 | 51 | 52 | 2 | - |
 | `order-status-change-subscribers-3` | 27 | 47 | 20 | 44 | 0 | - |
 | `order-refund-subscribers-3` | 36 | 63 | 63 | 75 | 2 | - |
 | `order-3-line-commit-app-subscriber` | 24 | 74 | 61 | 54 | 12 | - |

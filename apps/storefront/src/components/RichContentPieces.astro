@@ -10,7 +10,7 @@ import type { RichContentPiece } from "@/lib/shortcodes";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { pageLanguage } from "@/lib/store-time-zone";
-import { DEFAULT_CURRENCY } from "@scalius/shared/currency";
+import { layoutCurrency } from "@/lib/currency";
 
 interface Props {
   pieces: RichContentPiece[];
@@ -32,8 +32,8 @@ const copy = storefrontCopy(storefrontLanguage(pageLanguage())).productEmbed;
     <div class="not-prose my-6 w-full max-w-xs" data-product-shortcode>
       <ProductCard
         product={piece.product}
-        currencySymbol={layoutData?.currency?.symbol ?? DEFAULT_CURRENCY.symbol}
-        currencyCode={layoutData?.currency?.code ?? DEFAULT_CURRENCY.code}
+        currencySymbol={layoutCurrency(layoutData).symbol}
+        currencyCode={layoutCurrency(layoutData).code}
         index={index}
         sizes="(min-width: 640px) 20rem, 100vw"
         headingLevel="h3"

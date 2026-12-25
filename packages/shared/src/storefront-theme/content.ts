@@ -63,12 +63,32 @@ function withBlockContent<Block extends { variant: string; settings: Record<stri
   const spec = storefrontVariantSpec(slot, target.variant);
   let settings = { ...target.settings };
   for (const key of STOREFRONT_BLOCK_CONTENT_KEYS[slot]) {
-    if (!(key in settings)) continue;
-    const value = source && key in source.settings ? source.settings[key] : spec.defaults[key];
+    // A bar switched off holds no words: the target keeps its own.
+    if (!(key in settings) || (source && !(key in source.settings))) continue;
+    const value = source ? source.settings[key] : spec.defaults[key];
     const candidate = { ...settings, [key]: structuredClone(value) };
     if (spec.settings.safeParse(candidate).success) settings = candidate;
   }
   return { ...target, settings };
+}
+
+/**
+ * `blocks` with those an app template brings: the merchant's announcement and
+ * footer words stay in the template's own bar and footer; the template's
+ * stand only where the merchant wrote none.
+ */
+export function storefrontBlocksWithTemplate(
+  blocks: StorefrontThemeDocument["blocks"],
+  template: Partial<StorefrontThemeDocument["blocks"]> = {},
+): StorefrontThemeDocument["blocks"] {
+  const next = { ...blocks, ...template };
+  const filled = (slot: ContentSlot) => {
+    const settings: Record<string, unknown> = blocks[slot].settings;
+    return STOREFRONT_BLOCK_CONTENT_KEYS[slot].some((key) => hasContent(settings[key]));
+  };
+  if (template.topBar && filled("topBar")) next.topBar = withBlockContent("topBar", template.topBar, blocks.topBar);
+  if (template.footer && filled("footer")) next.footer = withBlockContent("footer", template.footer, blocks.footer);
+  return next;
 }
 
 /** Whether a value holds something: not absent, null, empty text or an empty list or object. */

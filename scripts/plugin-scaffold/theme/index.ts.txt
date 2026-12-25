@@ -42,7 +42,7 @@ export const manifest = defineManifest({
         target: "footer",
         name: "__TITLE__ footer",
         description: "The store's menus, policies and contact details.",
-        settings: [{ key: "tagline", label: "Tagline", type: "text", default: "", maxLength: 120 }],
+        settings: [],
       },
       { id: "card", target: "product_card", name: "__TITLE__ product card", description: "Photo, title, price and a quick add.", settings: [] },
     ],

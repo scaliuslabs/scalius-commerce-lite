@@ -116,14 +116,6 @@ export const EVENT_FACT_SCHEMAS = {
    * waited. No `order.created` came before it, and no `order.cancelled` comes with it.
    */
   "order.expired": z.object({ orderId: id }),
-  "order.fulfilled": z.object({
-    orderId: id,
-    fulfillmentId: id,
-    kind: state,
-    locationId: nullableId,
-    /** The units this fulfilment handed over. */
-    lines: eventFactLinesSchema,
-  }),
   "order.refunded": z.object({
     orderId: id,
     paymentId: id,
