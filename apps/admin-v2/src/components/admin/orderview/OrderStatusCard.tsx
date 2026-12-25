@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { formatOrderNumber } from "~/lib/order-number";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
@@ -31,9 +32,9 @@ export function statusBlockText(
     case "cancel_needs_refund": return t("status.refundToCancel");
     case "cash_not_collected": return t("statusBlock.cashFirst");
     case "on_hold": return t("statusBlock.onHold");
-    case "refund_in_progress": return t("locked.refund");
-    case "courier_check": return t("locked.shipment");
-    case "payment_in_progress": return t("locked.payment");
+    case "refund_in_progress":
+    case "courier_check":
+    case "payment_in_progress": return orderRunRefusalText(reason, null);
     case "payment_unsettled": return t("statusBlock.paymentUnsettled");
     default: return t("statusBlock.moneyDue");
   }

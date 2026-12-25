@@ -402,7 +402,7 @@ function FulfilledCard({ order, group, number, money, returned }: {
     : null;
   const when = fulfillment ? formatOrderTimestamp(fulfillment.createdAt) : null;
   const description = [
-    when ? t(fulfillment?.actorType === "system" ? "fulfilled.automaticAt" : "fulfilled.at", { date: when }) : null,
+    when ? t(fulfillment?.actorType === "system" && !fulfillment.tracking?.shipmentId ? "fulfilled.automaticAt" : "fulfilled.at", { date: when }) : null,
     fulfillment?.cashCollected != null ? t("fulfilled.cash", { amount: money.major(fulfillment.cashCollected) }) : null,
   ].filter(Boolean).join(" · ");
   const voidLabel = t(group.type === "ship" ? "shipments.cameBack" : "void.menu");

@@ -130,7 +130,10 @@ function step(sql: string, provider: ShadowProvider): Step {
   // so the SQLite-shaped statement and the rows it reads have no PostgreSQL counterpart.
   if (provider === "postgres" && /\bcache_(?:dep|clock)\b/i.test(text)) return { replay: false, skip: "cache-dep layout" };
   // A SQLite access path (rowid lookups, FTS5 candidates) the application takes only off PostgreSQL.
-  if (provider === "postgres" && /\browid\b/i.test(text)) return { replay: false, skip: "rowid access path" };
+  // A write by rowid moves the primary alone: nothing after it can be compared.
+  if (provider === "postgres" && /\browid\b/i.test(text)) {
+    return /^(?:insert|update|delete|replace)\b/i.test(text) ? { replay: false, stop: "a write by rowid" } : { replay: false, skip: "rowid access path" };
+  }
   if (provider === "postgres" && SQLITE_LIST_LEAD.test(text)) return { replay: false, skip: "list lead" };
   if (/^(?:create|drop|alter)\b/i.test(text)) {
     return provider === "turso" ? { replay: true } : { replay: false, stop: "DDL (a SQLite schema change has no PostgreSQL replay)" };
@@ -407,6 +410,33 @@ function shadowRandom(statement: number, call: number, length: number): Uint8Arr
   return bytes;
 }
 
+/**
+ * What PostgreSQL answers where SQLite answers something else, refused instead of answered: a shadow then names
+ * the statement on any rows, not only on those whose answers part. First on the search path, so an exact match
+ * here is taken before PostgreSQL's own.
+ *
+ *  - A division of two whole `numeric`s. PostgreSQL's sum of integers is numeric, so its quotient keeps the
+ *    fraction SQLite drops: cast the sum (`CAST(SUM(…) AS BIGINT)`).
+ *  - `substr` from the end (`substr(x, -1)`): PostgreSQL counts the places before the text instead.
+ */
+const DIALECT_TRAPS_SQL = `
+  CREATE SCHEMA scalius_shadow;
+  CREATE FUNCTION scalius_shadow.divide(a numeric, b numeric) RETURNS numeric LANGUAGE plpgsql IMMUTABLE STRICT AS $function$
+    BEGIN
+      IF scale(a) = 0 AND scale(b) = 0 THEN RAISE EXCEPTION 'whole numerics divided (% / %): SQLite divides integers, cast the sum', a, b; END IF;
+      RETURN a OPERATOR(pg_catalog./) b;
+    END
+  $function$;
+  CREATE OPERATOR scalius_shadow./ (LEFTARG = numeric, RIGHTARG = numeric, FUNCTION = scalius_shadow.divide);
+  CREATE FUNCTION scalius_shadow.substr(value text, first integer) RETURNS text LANGUAGE plpgsql IMMUTABLE STRICT AS $function$
+    BEGIN
+      IF first <= 0 THEN RAISE EXCEPTION 'substr from the end of a text'; END IF;
+      RETURN pg_catalog.substr(value, first);
+    END
+  $function$;
+  SET search_path = scalius_shadow, pg_catalog, public;
+`;
+
 const MUTATION_COMMANDS = new Set(["INSERT", "UPDATE", "DELETE", "MERGE"]);
 
 async function postgresBackend(): Promise<Backend> {
@@ -416,6 +446,7 @@ async function postgresBackend(): Promise<Backend> {
   const store = await createNativePostgres({ label: "shadow", detached: true });
   const client = store.client;
   await client.query(await pinnedClockSql());
+  await client.query(DIALECT_TRAPS_SQL);
   let pinned: string | undefined;
   let lastChanges = 0;
   return {
@@ -715,14 +746,18 @@ function shadowSqlite(sqlite: DatabaseSync, provider: ShadowProvider, origin: st
   // PostgreSQL can be told the time and the random ids, so both engines write the same rows. Turso registers no functions.
   const releaseTime = provider === "postgres" ? readSqliteTimeFrom(sqlite, () => shadow.statement.now) : () => undefined;
   if (provider === "postgres") sqlite.function("randomblob", (length) => shadowRandom(shadow.statement.number, shadow.statement.calls++, Number(length)));
+  // A test that listens in puts its own `prepare` or `exec` on the connection, around the one it found here.
+  const found = { exec: sqlite.exec, prepare: sqlite.prepare };
+  const engine = { exec: sqlite.exec.bind(sqlite), prepare: sqlite.prepare.bind(sqlite) };
   const proxy = new Proxy(sqlite, {
     get(target, key) {
+      if ((key === "exec" || key === "prepare") && target[key] !== found[key]) return target[key];
       if (key === "exec") {
         return (sql: string) => {
           const moment = shadow.begin();
           const inTransaction = target.isTransaction;
           try {
-            target.exec(sql);
+            engine.exec(sql);
           } catch (error) {
             shadow.record({ source: applicationDepth > 0 ? "application" : "fixture", sql, params: [], method: "exec", outcome: errorOutcome(sqliteDatabaseError(error, "d1")), ...moment, inTransaction });
             throw error;
@@ -733,7 +768,7 @@ function shadowSqlite(sqlite: DatabaseSync, provider: ShadowProvider, origin: st
       }
       if (key === "prepare") {
         return (sql: string, ...rest: unknown[]) =>
-          wrapStatement((target.prepare as (...args: unknown[]) => StatementSync)(sql, ...rest), sql, target, shadow);
+          wrapStatement((engine.prepare as (...args: unknown[]) => StatementSync)(sql, ...rest), sql, target, shadow);
       }
       // A test's own random ids would leave PostgreSQL behind; the shadow's are as repeatable.
       if (key === "function" && provider === "postgres") {

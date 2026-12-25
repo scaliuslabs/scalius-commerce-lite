@@ -2,11 +2,6 @@ import { InlineError } from "~/components/admin/states/InlineError";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { pollWhileOffline } from "~/lib/admin-query-client";
 import { useQuery } from "@tanstack/react-query";
-import { postApiV1AdminOrdersByIdRefundKept } from "@scalius/api-client/sdk";
-import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { apiData } from "~/lib/api";
-import { toast } from "~/lib/toast";
-import { orderErrorMessage, useOrderCommand } from "~/lib/api-mutations/orders";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { useOrderMoney } from "~/hooks/use-order-currency";
@@ -24,6 +19,7 @@ import {
 } from "~/lib/order-return-workflow";
 import type { Order } from "./types";
 import { hasReturnsCard } from "./card-rules";
+import { KeepRest } from "./KeepRest";
 import { OrderReturnRow, type ReturnDialogAction } from "./order-returns/OrderReturnRow";
 
 // The return dialogs load the first time one is opened.
@@ -60,18 +56,7 @@ export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: 
   const refundOwed = Math.min(order.refundDue, Number(order.paidAmount ?? 0));
   const canRefundOwed = actions.canRefundOrders && refundOwed > 0 && !order.activeRefundOperation?.active;
   const close = (open: boolean) => !open && setDialog(null);
-  // A return refunded only in part on purpose (a restocking fee): keep the rest, so nothing stays owed.
-  const [keeping, setKeeping] = useState(false);
-  const keep = useOrderCommand({
-    order: () => order.id,
-    mutationFn: () => apiData(postApiV1AdminOrdersByIdRefundKept({ path: { id: order.id }, body: {} })),
-    onSuccess: () => {
-      toast.success(t("returns.restKept"));
-      setKeeping(false);
-    },
-    onError: (error) => toast.error(orderErrorMessage(error)),
-  });
-  const owedText = saved ? formatSavedMajorAmount(refundOwed, saved) : fmt(refundOwed);
+  const moneyText = (major: number) => saved ? formatSavedMajorAmount(major, saved) : fmt(major);
   // Before delivery there is nothing to return: the card stays off the page (card-rules.ts).
   if (!hasReturnsCard(order, returns.length)) return null;
 
@@ -112,29 +97,15 @@ export function OrderReturnsCard({ order, onRefund }: { order: Order; onRefund: 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
             <p className="text-muted-foreground">{t("returns.refundOwedHelp")}</p>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setKeeping(true)}>
-                {t("returns.keepRest")}
-              </Button>
+              <KeepRest orderId={order.id} amount={moneyText(Math.min(order.refundDue + (order.failedRefund ?? 0), Number(order.paidAmount ?? 0)))} />
               <Button type="button" size="sm" onClick={onRefund}>
-                {t("returns.refundOwed", { amount: owedText })}
+                {t("returns.refundOwed", { amount: moneyText(refundOwed) })}
               </Button>
             </div>
           </div>
         ) : null}
       </CardContent>
 
-      <ConfirmDialog
-        open={keeping}
-        onOpenChange={setKeeping}
-        title={t("returns.keepRestTitle", { amount: owedText })}
-        description={t("returns.keepRestBody")}
-        confirmLabel={t("returns.keepRest")}
-        variant="default"
-        cancelLabel={t("returns.keepRestCancel")}
-        loadingLabel={t("returns.keepRestWorking")}
-        isLoading={keep.isPending}
-        onConfirm={() => keep.mutate()}
-      />
       {dialogsLoaded ? (
         <Suspense fallback={null}>
           <CreateReturnDialog order={order} returns={returns} open={dialog === "create"} onOpenChange={close} />

@@ -83,6 +83,8 @@ interface Props {
    * page's buyers (`physicalDeliveryOffered`): the buttons are off and a note says why.
    */
   deliveryUnavailable?: boolean;
+  /** Why, by the country's name where the store delivers elsewhere (`noDeliveryText`); the checkout language's own sentence without it. */
+  deliveryUnavailableText?: string;
   /** The theme editor's preview of that: a line tells the merchant what to set up. */
   deliveryPreviewHint?: boolean;
   /** Product-page copy from the active checkout language (buttons, buyer inputs). */
@@ -137,6 +139,7 @@ const {
   onlinePaymentUnavailable = false,
   giftCardOnly = false,
   deliveryUnavailable = false,
+  deliveryUnavailableText,
   deliveryPreviewHint = false,
   actionCopy: providedCopy = {},
   fulfilmentBadge = null,
@@ -522,7 +525,7 @@ function optionAriaLabel(
         <p id="product-online-payment-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-md border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">{pageCopy.onlinePaymentRequiredText}</p>
       ) : deliveryUnavailable ? (
         <p id="product-delivery-unavailable" data-purchase-blocked data-sx-buy="blocked" class="rounded-md border border-border bg-muted px-3 py-2 text-sm font-medium text-foreground" role="status">
-          {pageCopy.deliveryUnavailableText}
+          {deliveryUnavailableText ?? pageCopy.deliveryUnavailableText}
           {deliveryPreviewHint && <span class="mt-1 block font-normal text-muted-foreground" data-merchant-hint>{catalogCopy(language).delivery.setupHint}</span>}
         </p>
       ) : giftCardOnly ? (

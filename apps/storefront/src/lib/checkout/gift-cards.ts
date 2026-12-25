@@ -8,7 +8,6 @@
 // what each card pays and what is left (`amountDue`). No handles means the
 // request is exactly the pre-gift-card payload.
 
-import { pageDigits } from "@/lib/checkout-text";
 import { checkoutRateLimitedText, refusalWaitSeconds } from "@/lib/rate-limit-wait";
 import { normalizeGiftCardCode } from "@scalius/shared/gift-card-code";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -133,7 +132,7 @@ export function giftCardApplyFailureText(
 
 /** `•••• 7K2Q`, the only part of a code the page shows. */
 export function giftCardChipLabel(last4: string): string {
-  return `•••• ${pageDigits(last4)}`;
+  return `•••• ${last4}`;
 }
 
 // ── Copy ─────────────────────────────────────────────────────────────────────

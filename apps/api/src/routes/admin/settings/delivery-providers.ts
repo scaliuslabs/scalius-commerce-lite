@@ -47,6 +47,7 @@ async function serializeProviderForClient(
     provider: DeliveryProviderRouteRecord,
     env: Record<string, unknown>,
     couriers: CourierProvidersSource,
+    withStatusWords = false,
 ) {
     const [readiness, courier] = await Promise.all([
         getDeliveryProviderReadiness(provider, getCredentialEncryptionKey(env), couriers),
@@ -67,6 +68,8 @@ async function serializeProviderForClient(
         /** Whether the courier can find a booking by the order number (recovering a lost answer). */
         canFindShipment: Boolean(courier?.findShipment),
         canCancelShipment: Boolean(courier?.cancelShipment),
+        /** What the courier's own status codes say, in the staff member's language (`courierStatusKey` of the code). */
+        ...(withStatusWords ? { statusWords: { ...courier?.statusWords } } : {}),
         createdAt: requiredTimestampForClient(provider.createdAt),
         updatedAt: requiredTimestampForClient(provider.updatedAt),
         readiness: {
@@ -105,6 +108,8 @@ const deliveryProviderSchema = z.object({
     canFindShipment: z.boolean(),
     canCancelShipment: z.boolean(),
     isActive: z.boolean(),
+    /** What the courier's own status codes say, by code, in the caller's language: only when asked for. */
+    statusWords: z.record(z.string().max(100), z.string().max(400)).optional(),
     /** `any`, or the ISO countries it delivers to (MARKETS-DESIGN step 3a): offered only for an order shipping there. */
     countries: z.union([z.literal("any"), z.array(z.string().length(2)).max(250)]),
     readiness: readinessSchema.extend({
@@ -138,6 +143,7 @@ const listRoute = createRoute({
         query: z.object({
             page: z.coerce.number().int().min(1).default(1),
             limit: z.coerce.number().int().min(1).max(DELIVERY_PROVIDER_PAGE_LIMIT).default(DELIVERY_PROVIDER_PAGE_LIMIT),
+            words: z.enum(["true"]).optional().openapi({ description: "Add `statusWords`" }),
         }),
     },
     responses: {
@@ -154,12 +160,12 @@ const listRoute = createRoute({
 
 app.openapi(listRoute, async (c) => {
     const db = c.get("db");
-    const { page, limit } = c.req.valid("query");
+    const { page, limit, words } = c.req.valid("query");
     const providerRows = await getDeliveryProviders(db, { limit: limit + 1, offset: (page - 1) * limit });
     const providers = providerRows.slice(0, limit);
     const env = c.env as Record<string, unknown>;
     const couriers = requestCourierProviders(c);
-    const maskedProviders = await Promise.all(providers.map((provider) => serializeProviderForClient(provider, env, couriers)));
+    const maskedProviders = await Promise.all(providers.map((provider) => serializeProviderForClient(provider, env, couriers, words === "true")));
 
     return ok(c, {
         providers: maskedProviders,

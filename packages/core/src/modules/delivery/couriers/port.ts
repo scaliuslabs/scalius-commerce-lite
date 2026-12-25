@@ -70,6 +70,8 @@ export interface Courier<S = unknown> extends ProviderPort<"courier", CourierCal
    * (Pathao: city and zone): the order page asks for them before booking.
    */
   readonly requiredLocations?: readonly ("city" | "zone" | "area")[];
+  /** What its own status codes say, in the staff member's language, by `courierStatusKey`. */
+  readonly statusWords?: Readonly<Record<string, string>>;
   /** The courier's own booking choices (its manifest's `bookingOptions`); a booking names no other. */
   readonly bookingOptions?: readonly CourierBookingOption[];
   /**

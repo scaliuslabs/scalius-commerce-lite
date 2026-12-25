@@ -2,6 +2,7 @@
 // commit and staff/app orders (`@scalius/shared/payment-terms`, migration 0161).
 import { sql, type SQL } from "drizzle-orm";
 import { orders } from "@scalius/database/schema";
+import { CLOSED_ORDER_STATUSES, orderDueMinor } from "@scalius/shared/order-due";
 import { isPaymentOverdue, isPaymentTermsDays } from "@scalius/shared/payment-terms";
 import { ValidationError } from "../../errors";
 
@@ -18,9 +19,6 @@ export function deferredOrderColumns(days: number | null | undefined) {
         paymentDueAt: sql.raw(`(unixepoch() + ${days * 86_400})`),
     } as unknown as { paymentTermsDays: number; paymentDueAt: Date };
 }
-
-/** The statuses an invoice is no longer collected in. */
-const CLOSED_ORDER_STATUSES = ["cancelled", "refunded", "returned"] as const;
 
 /**
  * Overdue invoices: deferred orders past their due date with money still
@@ -52,6 +50,8 @@ export interface BuyerPaymentTerms {
 export function presentBuyerPaymentTerms(order: {
     paymentTermsDays: number | null;
     paymentDueAt: Date | null;
+    status: string;
+    paymentStatus: string;
     balanceDueMinor: number;
 }, now: Date = new Date()): BuyerPaymentTerms | null {
     if (order.paymentTermsDays === null || !order.paymentDueAt) return null;
@@ -59,6 +59,6 @@ export function presentBuyerPaymentTerms(order: {
         kind: "net",
         days: order.paymentTermsDays,
         dueAt: order.paymentDueAt.toISOString(),
-        overdue: isPaymentOverdue({ paymentDueAt: order.paymentDueAt, balanceDueMinor: order.balanceDueMinor }, now),
+        overdue: isPaymentOverdue({ paymentDueAt: order.paymentDueAt, balanceDueMinor: orderDueMinor(order) }, now),
     };
 }

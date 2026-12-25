@@ -3,7 +3,7 @@ import {
   isCheckoutGatewayUsableForFlow,
   type CheckoutPaymentMethodId,
 } from "./flow";
-import { ValidationError } from "../../errors";
+import { ServiceUnavailableError, ValidationError } from "../../errors";
 import { PAYMENT_METHOD_UNAVAILABLE_REASON } from "./app-functions";
 import type { StorefrontCheckoutAuthoritySnapshot } from "./authority";
 import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
@@ -54,6 +54,8 @@ export function assertStorefrontCheckoutPolicy(
   assertCheckoutPhoneCountry(customerPhone, authority.allowedCountries);
 
   if (!(authority.activePaymentMethods.enabledMethods as readonly string[]).includes(paymentMethod)) {
+    // Nothing is left to choose: none is set up, or the settings cannot be read. That is the store's fault, not the buyer's choice.
+    if (authority.activePaymentMethods.enabledMethods.length === 0) throw new ServiceUnavailableError("The store has no payment method to offer right now.");
     // Switched off since the buyer chose it: the checkout prices again and offers what is left.
     throw new ValidationError(
       `${providers.label(paymentMethod)} is not enabled for checkout.`,

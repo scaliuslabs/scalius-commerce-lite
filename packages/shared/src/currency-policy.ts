@@ -175,6 +175,16 @@ export function cashIncrementMinor(code: string): number {
   return normalized === "BDT" ? 10 ** currencyExponent("BDT") : currencyPolicy(normalized).cashIncrementMinor;
 }
 
+/** `cashIncrementMinor` of the currency an SQL expression names. */
+export function cashIncrementSql(code: string): string {
+  const steps = new Map<number, string[]>();
+  for (const currency of SUPPORTED_CURRENCY_CODES) {
+    const step = cashIncrementMinor(currency);
+    if (step > 1) steps.set(step, [...steps.get(step) ?? [], `'${currency}'`]);
+  }
+  return `(CASE ${[...steps].map(([step, codes]) => `WHEN ${code} IN (${codes.join(", ")}) THEN ${step}`).join(" ")} ELSE 1 END)`;
+}
+
 /** What cash is asked for a due amount: goods that came back can leave one off the increment, and the buyer hands over the next step. */
 export function cashForDueMinor(dueMinor: number, code: string): number {
   const increment = cashIncrementMinor(code);

@@ -183,8 +183,8 @@ const CASES: ReadonlyArray<{ id: string; why: string; lines?: readonly Line[]; d
   { id: "moved_unnamed", why: "the 60 given back naming nothing, 100 of goodwill, then the shirt: its whole 800", delivery: 7_000, paid: 173_000, steps: [{ refund: 6_000 }, { refund: 10_000, goodwill: true }, { back: shirt }], owed: 80_000 },
   { id: "goodwill_only", why: "50 of goodwill for no item is of the 60", delivery: 7_000, paid: 173_000, steps: [{ refund: 5_000, goodwill: true }], owed: 0, giveBack: 1_000 },
   { id: "named_paid_right", why: "the shirt refunded on an order paid exactly", delivery: 7_000, steps: [{ refund: 80_000, names: shirt }], owed: 0 },
-  { id: "unsent_then_back", why: "one Kurta of three refunded before it left, then the other two sent and back: both are owed", lines: KURTAS, steps: [{ refund: 76_666, names: { kurta: 1 }, unsent: { kurta: 1 } }, { back: { kurta: 2 } }], owed: 153_333 },
-  { id: "unsent_and_back", why: "and one of them refunded since: the other", lines: KURTAS, steps: [{ refund: 76_666, names: { kurta: 1 }, unsent: { kurta: 1 } }, { back: { kurta: 2 } }, { refund: 76_666, names: { kurta: 1 } }], owed: 76_667 },
+  { id: "unsent_then_back", why: "one Kurta of three refunded before it left, then the other two sent and back: both are owed", lines: KURTAS, steps: [{ refund: 76_666, names: { kurta: 1 }, unsent: { kurta: 1 } }, { back: { kurta: 2 } }], owed: 153_334 },
+  { id: "unsent_and_back", why: "and one of them refunded since: the other", lines: KURTAS, steps: [{ refund: 76_666, names: { kurta: 1 }, unsent: { kurta: 1 } }, { back: { kurta: 2 } }, { refund: 76_667, names: { kurta: 1 } }], owed: 76_667 },
   { id: "one_kurta", why: "a third of the Kurtas", lines: KURTAS, steps: [{ back: { kurta: 1 } }], owed: 76_666 },
   { id: "one_by_one", why: "three single returns add up to the line, not a poisha less", lines: KURTAS, steps: [{ back: { kurta: 1 } }, { back: { kurta: 1 } }, { back: { kurta: 1 } }], owed: 230_000 },
 ];
@@ -214,6 +214,9 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
   }));
   const offBefore: Units = {};
   const forBackBefore: Units = {};
+  /** Units refunds took off the order so far, and what those that never came back were worth among them. */
+  const goneBefore: Units = {};
+  const away: Units = {};
   /** What refunds of whole units still take of the reductions they had: from the earliest. */
   const reductionsGone = Object.fromEntries(lines.map((line) => [line.id, -sum((_step, made) => Math.min(0, made.lowered[line.id] ?? 0))]));
   for (const [n, step] of steps.entries()) {
@@ -232,16 +235,22 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
       const off = made.off[line.id] ?? 0;
       // Of the units paid back, first those whose refund was made for them; then the earliest others.
       const forBack = made.forBack[line.id] ?? 0;
+      // The units of a line are worth what they are in the order refunds took them off.
+      const start = goneBefore[line.id] ?? 0;
+      let at = start;
       for (const [units, before, first] of [
         [forBack, forBackBefore, 0],
         [off - forBack, offBefore, sum((_step, each) => each.forBack[line.id])],
       ] as const) {
         const from = first + (before[line.id] ?? 0);
         const cameBack = Math.min(units, Math.max(0, paidBack[line.id]! - from));
-        backValue += value(line, from + cameBack) - value(line, from);
+        backValue += value(line, at + cameBack) - value(line, at);
+        at += cameBack;
         withBuyer -= cameBack;
         before[line.id] = (before[line.id] ?? 0) + units;
       }
+      goneBefore[line.id] = start + off;
+      away[line.id] = (away[line.id] ?? 0) + value(line, start + off) - value(line, at);
       withBuyer += named;
       if (lowered > 0) {
         const gone = Math.min(lowered, reductionsGone[line.id]!);
@@ -262,7 +271,7 @@ function modelMinor(lines: readonly Line[], steps: readonly Step[], deliveryMino
     asDelivery = Math.max(asDelivery, besideItems - Math.max(0, short));
   }
   settled -= Math.min(asDelivery, deliveryMinor);
-  const returned = lines.reduce((sum, line) => sum + value(line, back(line)), 0);
+  const returned = lines.reduce((sum, line) => sum + (back(line) > 0 ? value(line, (goneBefore[line.id] ?? 0) + back(line) - paidBack[line.id]!) - (away[line.id] ?? 0) : 0), 0);
   const goods = Math.min(returned - settled, held) - kept;
   return { owed: Math.max(0, goods - taken), giveBack: Math.max(0, Math.min(beyond - Math.max(0, taken - Math.max(0, goods)), held - Math.max(goods, taken))) };
 }

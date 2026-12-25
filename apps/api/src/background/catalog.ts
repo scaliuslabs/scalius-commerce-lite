@@ -219,10 +219,9 @@ export async function drainCatalogProjectionRebuild(db: Database, chunks = store
   let left = chunks;
   // The kits whose items moved since their last refresh, a chunk at a time, first.
   if (found.some((row) => row.key !== PROJECTION_REBUILD_CURSOR_KEY)) {
-    const seen = new Set<string>();
     while (left > 0) {
       left -= 1;
-      const kits = await products.refreshQueuedKitItems(db, limits.catalogRebuildChunk, seen);
+      const kits = await products.refreshQueuedKitItems(db, limits.catalogRebuildChunk);
       processed += kits.processed;
       if (kits.done) break;
     }

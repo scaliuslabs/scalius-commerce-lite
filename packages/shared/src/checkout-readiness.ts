@@ -35,6 +35,8 @@ export const CHECKOUT_READINESS_CODES = {
     appRefusingCheckout: "app_refusing_checkout",
     /** A market's exchange rate app has given no new rate for half a day or more. */
     marketRateOld: "market_rate_old",
+    /** Buyers of an active market live in a country no delivery rate serves. */
+    countryUndelivered: "market_country_undelivered",
 } as const;
 
 export const CHECKOUT_READINESS_SHIPPING_ISSUE: ReadinessIssue = readinessIssue(
@@ -92,4 +94,24 @@ export function checkoutReadinessOldRateIssue({ market, app, asOf, stopped }: { 
         `${stopped ? `Buyers in ${market} can't order` : `Buyers in ${market} soon can't order`}: ${app} has given no new exchange rate ${since}, and a rate older than a day is not used.`,
         `Check ${app}, or type a rate yourself for this market (set its exchange rate source to manual).`,
     );
+}
+
+/** A country a market sells to that no delivery charge serves. */
+export interface UndeliveredCountry {
+    countryCode: string;
+    marketId: string;
+    market: string;
+    /** Its market is active: buyers there cannot order what is delivered. */
+    live: boolean;
+}
+
+/** The live ones as checkout readiness reports them, one issue for each market. */
+export function checkoutReadinessUndeliveredIssues(countries: readonly UndeliveredCountry[]): ReadinessIssue[] {
+    const markets = new Map<string, UndeliveredCountry[]>();
+    for (const country of countries) if (country.live) markets.set(country.marketId, [...(markets.get(country.marketId) ?? []), country]);
+    return [...markets.values()].map((unserved) => readinessIssue(
+        CHECKOUT_READINESS_CODES.countryUndelivered,
+        `The market ${unserved[0]!.market} sells to ${unserved.map(({ countryCode }) => countryCode).join(", ")}, where no delivery charge is set: buyers there can't order anything that is delivered.`,
+        "Add a delivery zone with a charge for it in Settings, Shipping, or take the country out of the market.",
+    ));
 }

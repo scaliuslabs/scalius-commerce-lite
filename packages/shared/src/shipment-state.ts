@@ -201,3 +201,9 @@ export function courierReportOutcome(from: string, to: string): CourierReportOut
   if (!isSettledShipment(to) || (from === "partial_delivered" && to === "delivered")) return "record";
   return "hold";
 }
+
+/** One spelling for a courier's status code, however an answer or a notice writes it ("Partial_Delivery", "partial-delivery"). */
+export const courierStatusKey = (code: string): string => code.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "_");
+
+/** A code of the courier's system ("in_review", "Pickup_Failed"), not a sentence for a person. */
+export const isCourierCode = (words: string): boolean => /^[\p{L}\p{N}]+([._-][\p{L}\p{N}]+)*$/u.test(words.trim()) && /[._-]|^[a-z]/u.test(words.trim());

@@ -3,13 +3,13 @@
 // breaks, in the list's currency. Pages and search work as on the page; edits
 // are kept across pages until saved. One save sends at most 100 SKUs under
 // the list's revision. Loaded on first use (React.lazy).
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { SkuPicker } from "~/components/admin/purchasing/SkuPicker";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { MoneyInput } from "~/components/admin/shared/MoneyInput";
+import { MoneyInput, useUnreadAmount } from "~/components/admin/shared/MoneyInput";
 import { useDirtyDialogClose } from "~/components/admin/shared/use-dirty-dialog-close";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Badge } from "~/components/ui/badge";
@@ -23,6 +23,7 @@ import { useDebounce } from "~/hooks/use-debounce";
 import { formatNumber, useMessages } from "~/i18n";
 import { priceListMessages } from "~/i18n/price-lists";
 import { getServerFnError } from "~/lib/api-helpers";
+import { productVariantsQueryOptions } from "~/lib/api-query-options/products";
 import {
   PRICE_LIST_PAGE_SIZE,
   priceListPricesQueryOptions,
@@ -113,6 +114,18 @@ export function PriceGridSheet({ open, onOpenChange, list, onSaved }: {
     setRemoved((current) => new Set(current).add(row.variantId));
   };
 
+  /** A product's other SKUs, in the product's own order, beside the one just added. */
+  const addSiblings = (from: GridRow, variants: readonly ProductSku[]) => {
+    const rows = variants.filter(({ id }) => id !== from.variantId && !edits.has(id) && !baseline.has(id)).map((variant) => newGridRow({
+      id: variant.id, productId: from.productId, productName: from.productName, sku: variant.sku, price: variant.price,
+      optionLabel: (variant.selectedOptions ?? []).map(({ value }) => value).join(" / ") || null,
+    }, list.currencyCode === storeCurrency));
+    const order = variants.map(({ id }) => id);
+    const taken = new Set([from.variantId, ...rows.map((row) => row.variantId)]);
+    setAdded((current) => current.flatMap((id) => id === from.variantId ? order.filter((each) => taken.has(each)) : [id]));
+    setEdits((current) => new Map([...current, ...rows.map((row) => [row.variantId, row] as const)]));
+  };
+
   const listed = new Set([...pageRows.map((row) => row.variantId), ...added]);
   const addedRows = added.map((id) => edits.get(id)).filter((row): row is GridRow => Boolean(row));
   const shownRows = [...addedRows, ...pageRows.filter((row) => !removed.has(row.variantId) && !added.includes(row.variantId)).map(rowOf)];
@@ -192,7 +205,9 @@ export function PriceGridSheet({ open, onOpenChange, list, onSaved }: {
                     currencyCode={list.currencyCode}
                     onChange={change}
                     onRemove={() => remove(row)}
-                  />
+                  >
+                    {added.includes(row.variantId) && row.productId ? <Siblings row={row} listed={new Set([...listed, ...baseline.keys(), ...edits.keys()])} onAdd={(variants) => addSiblings(row, variants)} /> : null}
+                  </GridRowEditor>
                 ))}
               </ul>
             )}
@@ -222,16 +237,42 @@ export function PriceGridSheet({ open, onOpenChange, list, onSaved }: {
   );
 }
 
-function GridRowEditor({ row, isNew, currencyCode, onChange, onRemove }: {
+type ProductSku = { id: string; sku: string; price: number; deletedAt?: unknown; selectedOptions?: ReadonlyArray<{ value: string; valuePosition: number }> | null };
+
+/** The product's own order: by its first option's values, then the next one's (S, M, L of black, then of white). */
+function inProductOrder(left: ProductSku, right: ProductSku): number {
+  const [a, b] = [left.selectedOptions ?? [], right.selectedOptions ?? []];
+  const at = a.findIndex((option, index) => option.valuePosition !== b[index]?.valuePosition);
+  return at === -1 ? 0 : a[at]!.valuePosition - (b[at]?.valuePosition ?? 0);
+}
+
+/** "Add the other 11 variants": shown at a product's first new row, until they are all here. */
+function Siblings({ row, listed, onAdd }: { row: GridRow; listed: ReadonlySet<string>; onAdd: (variants: ProductSku[]) => void }) {
+  const t = useMessages(priceListMessages);
+  const product = useQuery(productVariantsQueryOptions(row.productId!));
+  const variants = ((product.data?.variants ?? []) as ProductSku[]).filter((variant) => !variant.deletedAt).sort(inProductOrder);
+  const others = variants.filter(({ id }) => !listed.has(id));
+  if (others.length === 0) return null;
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={() => onAdd(variants)}>
+      <Plus aria-hidden="true" />
+      {t("addSiblings", { count: others.length })}
+    </Button>
+  );
+}
+
+function GridRowEditor({ row, isNew, currencyCode, onChange, onRemove, children }: {
   row: GridRow;
   isNew: boolean;
   currencyCode: string;
   onChange: (row: GridRow) => void;
   onRemove: () => void;
+  children?: ReactNode;
 }) {
   const t = useMessages(priceListMessages);
   const { fmt } = useCurrency();
   const problem = gridRowProblem(row);
+  const unread = useUnreadAmount(currencyCode);
   const id = `price-grid-${row.variantId}`;
   const name = [row.productName, row.variantLabel].filter(Boolean).join(" · ");
   const set = (patch: Partial<GridRow>) => onChange({ ...row, ...patch });
@@ -315,8 +356,9 @@ function GridRowEditor({ row, isNew, currencyCode, onChange, onRemove }: {
             {t("addBreak")}
           </Button>
         ) : <span />}
-        {problem ? <p role="alert" className="text-body text-destructive">{t(problem)}</p> : null}
+        {problem ? <p role="alert" className="text-body text-destructive">{unread(row.amount) ?? t(problem)}</p> : null}
       </div>
+      {children}
     </li>
   );
 }

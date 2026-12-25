@@ -1,3 +1,5 @@
+import { isOrderRunRefusal } from "@scalius/shared/bulk-order-refusals";
+import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import {
@@ -219,6 +221,7 @@ function reasonMessage(error: unknown): string | null {
   if (details?.reason === "cod_already_collected" && typeof details.collectedBy === "string") {
     return msg("error.codAlreadyCollectedBy", { name: details.collectedBy });
   }
+  if (isOrderRunRefusal(details?.reason)) return orderRunRefusalText(details.reason, error instanceof Error ? error.message : null);
   return null;
 }
 

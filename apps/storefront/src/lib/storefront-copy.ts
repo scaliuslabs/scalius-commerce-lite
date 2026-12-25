@@ -283,7 +283,7 @@ const BN: StorefrontCopy = {
     questions: "প্রশ্ন ও উত্তর",
     ourStory: "আমাদের গল্প",
     highlights: "বিশেষত্ব",
-    customersSay: "ক্রেতারা যা বলেন",
+    customersSay: "কাস্টমাররা যা বলেন",
     storeServices: "স্টোরের সেবা",
     shopBy: "ধরন অনুযায়ী কিনুন",
     loadMore: "আরও পণ্য দেখুন",

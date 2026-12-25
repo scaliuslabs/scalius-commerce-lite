@@ -318,7 +318,7 @@ export default function RefundDialog({ order, open, onOpenChange, paid: ownPaid,
                     <li key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 text-body">
                       <div className="min-w-0">
                         <p className="font-medium">{name}</p>
-                        <p className="text-muted-foreground">{left < item.quantity ? t("refund.linesLeft", { left, count: item.quantity }) : t("refund.linesOrdered", { count: item.quantity })}</p>
+                        <p className="text-muted-foreground">{left === 0 ? t("refund.linesNone") : left < item.quantity ? t("refund.linesLeft", { left, count: item.quantity }) : t("refund.linesOrdered", { count: item.quantity })}</p>
                       </div>
                       <NumberInput
                         id={`refund-line-${item.id}`}

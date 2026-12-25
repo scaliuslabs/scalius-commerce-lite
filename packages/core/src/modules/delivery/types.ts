@@ -1,5 +1,7 @@
 import type { CourierBookingOptionValue, CourierShipmentStatus } from "@scalius/shared/plugins/providers";
 
+import type { OrderRunRefusal } from "@scalius/shared/bulk-order-refusals";
+
 export const PROVIDER_OUTCOME_UNKNOWN = "provider_outcome_unknown";
 /** A held shipment's raw status when a courier reported another state over a settled one (courier-report.ts). */
 export const COURIER_REPORT_HELD = "courier_report_on_settled";
@@ -19,6 +21,8 @@ export interface BookedParcel {
 export interface ShipmentResult {
   success: boolean;
   message: string;
+  /** Why not, for the surfaces that word it themselves. */
+  code?: OrderRunRefusal;
   shipmentId?: string;
   reconciliationRequired?: boolean;
   /** The parcel as the courier booked it, for `commitCourierBooking`: nothing of it is written yet. */

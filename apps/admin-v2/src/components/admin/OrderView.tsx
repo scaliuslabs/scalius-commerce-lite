@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronLeft, ChevronRight, MessageCircle, Phone } from "lucide-react";
 import { formatOrderNumber } from "~/lib/order-number";
@@ -92,9 +93,9 @@ export function OrderView({ order }: { order: Order }) {
   const itemsLock = order.editReadiness.items;
   // A refund on its way (its provider completing it) locks nothing: only one whose outcome is open does.
   const editBlockedReason = order.activeRefundOperation?.active && order.activeRefundOperation.locksOrder !== false
-    ? t("locked.refund")
+    ? orderRunRefusalText("refund_in_progress", null)
     : order.shipmentRecovery?.activeLock
-      ? t("locked.shipment")
+      ? orderRunRefusalText("courier_check", null)
       : !itemsLock.allowed && itemsLock.reason && !SELF_EXPLAINED_LOCKS.has(itemsLock.reason)
         ? f(editLockMessageKey(itemsLock.reason))
         : null;

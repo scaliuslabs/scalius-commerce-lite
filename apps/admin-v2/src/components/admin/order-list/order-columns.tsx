@@ -25,6 +25,8 @@ import { shipmentStatusMessages } from "~/i18n/shipment-status";
 import type { OrderActionPermissions } from "~/lib/order-action-permissions";
 import { canRefreshShipment } from "~/lib/shipment-action-policy";
 import { listedActions, statusLock } from "~/components/admin/orderview/order-actions";
+import { isOrderRunRefusal } from "@scalius/shared/bulk-order-refusals";
+import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { orderSkipReason } from "./order-bulk-actions";
 import { LazyFraudCheckIndicator } from "./LazyFraudCheckIndicator";
 import { LazyOrderItemsPopover } from "./LazyOrderItemsPopover";
@@ -249,7 +251,7 @@ function DeliveryStatusCell({ order, handlers }: { order: OrderListItem; handler
           <ShipmentRefreshButton
             orderId={order.id}
             shipmentId={shipment!.id}
-            disabledReason={locked ? t("block.shipment") : undefined}
+            disabledReason={locked ? orderRunRefusalText("courier_check", null) : undefined}
             onUpdated={handlers.onShipmentRefreshed}
           />
         ) : null}
@@ -260,16 +262,11 @@ function DeliveryStatusCell({ order, handlers }: { order: OrderListItem; handler
 
 /** Why the order's status can't be changed from the list right now, if it can't. */
 function useStatusLockedReason(order: OrderListItem, handlers: OrderRowHandlers): string | undefined {
-  const t = useMessages(orderListMessages);
   const tr = useMessages(resourceMessages);
   if (!handlers.orderActions.canChangeOrderStatus) return tr("readOnly");
   // One lock the server lists on every move makes the status a fact for now.
-  switch (statusLock(listedActions(order))) {
-    case "refund_in_progress": return t("block.refund");
-    case "courier_check": return t("block.shipment");
-    case "payment_in_progress": return t("block.paymentSetup");
-    default: return undefined;
-  }
+  const lock = statusLock(listedActions(order));
+  return isOrderRunRefusal(lock) ? orderRunRefusalText(lock, null) : undefined;
 }
 
 function StatusCell({ order, handlers }: { order: OrderListItem; handlers: OrderRowHandlers }) {

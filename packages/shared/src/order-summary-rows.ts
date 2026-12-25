@@ -3,6 +3,7 @@
 // account order and the order emails, so they never tell a buyer two things
 // about one order. The caller words them and formats the money.
 import { formatDiscountLineLabel, type BuyerDiscountLine } from "./checkout-language-format";
+import { isOrderOver, orderDueMinor, type OrderDueFacts } from "./order-due";
 
 /** How the order reaches the buyer: to an address, picked up, or nothing to deliver. */
 export type OrderDeliveryMode = "ship" | "pickup" | "none";
@@ -28,6 +29,9 @@ export interface OrderSummaryRowWords {
 
 /** The `returned` row's words, the same on every page, document and message. */
 export const RETURNED_NOT_CHARGED_TEXT = { en: "Returned items, not charged", bn: "ফেরত আসা পণ্য, দাম ধরা হয়নি" } as const;
+/** The same row on an order that is over: all of its total nobody pays, delivery too. */
+export const NOT_CHARGED_TEXT = { en: "Not charged", bn: "নেওয়া হয়নি" } as const;
+export const notChargedText = (order: OrderDueFacts, language: "en" | "bn"): string => (isOrderOver(order) ? NOT_CHARGED_TEXT : RETURNED_NOT_CHARGED_TEXT)[language];
 /** The `refunded` row's, likewise. */
 export const REFUNDED_TEXT = { en: "Refunded", bn: "রিফান্ড করা হয়েছে" } as const;
 
@@ -36,8 +40,8 @@ export const REFUNDED_TEXT = { en: "Refunded", bn: "রিফান্ড কর
  * is due, was never charged for, and this. Money paid beyond the total is no
  * part of it, and a deposit given back that is owed again is due.
  */
-export function refundedOfTotalMinor(order: { totalAmountMinor: number; paidAmountMinor: number; balanceDueMinor: number; returnedMinor: number; refundedMinor: number }): number {
-  const accountedMinor = order.paidAmountMinor + order.balanceDueMinor + order.returnedMinor;
+export function refundedOfTotalMinor(order: OrderDueFacts & { totalAmountMinor: number; paidAmountMinor: number; balanceDueMinor: number; returnedMinor: number; refundedMinor: number }): number {
+  const accountedMinor = order.paidAmountMinor + orderDueMinor(order) + order.returnedMinor;
   return Math.max(0, Math.min(order.refundedMinor, order.totalAmountMinor - accountedMinor));
 }
 
@@ -55,7 +59,7 @@ export interface OrderSummaryRowFacts {
   discounts: ReadonlyArray<BuyerDiscountLine & { amountMinor: number; shippingAmountMinor: number }>;
   /** The gift cards still paying for the order (store credit is one): last 4 and amount. */
   giftCards: ReadonlyArray<{ last4: string; amountMinor: number }>;
-  /** Items that came back before they were paid for: no part of what the buyer pays. */
+  /** What of the total nobody pays: items that came back before they were paid for, and on an order that is over all that is left. */
   returnedMinor: number;
   /** Of the total, what refunds gave back (`refundedOfTotalMinor`). */
   refundedMinor: number;

@@ -1,3 +1,4 @@
+import { STRIPE_JS_URL } from "@scalius/shared/stripe-webhook";
 import { normalizeHostedCheckoutUrl } from "@/lib/checkout/redirect-url";
 import { continuationCopy, continuationLanguage } from "./continuation-copy";
 import { buyerApiErrorText } from "./buyer-api-errors";
@@ -77,7 +78,7 @@ export function initAgentContinuation(): void {
     if (secureWindow.Stripe) return;
     await new Promise<void>((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "https://js.stripe.com/v3/";
+      script.src = STRIPE_JS_URL;
       script.async = true;
       script.onload = () => resolve();
       script.onerror = () => reject(new ContinuationFailure(copy.cardLoadFailed));

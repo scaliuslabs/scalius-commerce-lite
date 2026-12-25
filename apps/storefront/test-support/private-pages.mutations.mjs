@@ -537,6 +537,12 @@ export const MUTATIONS = {
     cases: ["the phone tab bar with only its labels' weight"],
     expect: /tab bar: the current tab is told apart from the others by its hue alone/,
   },
+  "H-q the blocks' renderer fetched only after the cart check": {
+    why: "a slow check and a slow download follow each other: past the first view's wait the blocks land under the lines and push them",
+    rewrites: [rewrite("apps/storefront/src/lib/cart/client.ts", "  if (firstRevealHeld) prepareBuyerUi();\n", "")],
+    cases: ["the customer's cart with a slow check, and the next view"],
+    expect: /layout shift: the page moved under the buyer as it arrived/,
+  },
   "H-p a first view held past the phone's LCP budget": {
     why: "the first view waits for a slow check as long as it takes: the cart's lines stay hidden past 1200ms",
     rewrites: [rewrite("apps/storefront/src/lib/cart/reveal.ts", "export const FIRST_REVEAL_WAIT_MS = 1200;", "export const FIRST_REVEAL_WAIT_MS = 4000;")],

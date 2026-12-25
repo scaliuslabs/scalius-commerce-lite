@@ -535,6 +535,7 @@ export class RowMutator {
     // referenced (media, restricted by foreign keys) still finds the
     // deletable one instead of retrying the same refused rows.
     for (const row of this.rng.sample(rows, Math.min(rows.length, 3 * MAX_ATTEMPTS))) {
+      if (this.isLiveKitItem(tableName, row)) continue;
       const where = this.pkWhere(table, row);
       try {
         const changes = this.run(`DELETE FROM "${tableName}" WHERE ${where.sql}`, where.values);
@@ -548,6 +549,20 @@ export class RowMutator {
       }
     }
     return null;
+  }
+
+  /**
+   * A SKU a kit holds, or its product, while that product is not in the trash. A SKU's row is deleted only with its
+   * product (`buildPermanentProductDeleteBatch`), which must be in the trash (its revision guard), and the trash
+   * already stopped the kit and queued its refresh. Deleted from a live product, the row would stop the kit with
+   * nothing noted: a store no write path makes.
+   */
+  private isLiveKitItem(tableName: string, row: Row): boolean {
+    if (tableName !== "product_variants" && tableName !== "products") return false;
+    return this.sqlite.prepare(`SELECT 1 FROM product_variants AS sku
+      INNER JOIN products AS product ON product.id = sku.product_id AND product.deleted_at IS NULL
+      INNER JOIN variant_components AS part ON part.component_variant_id = sku.id
+      WHERE sku.${tableName === "products" ? "product_id" : "id"} = ? LIMIT 1`).get(row.id as string) !== undefined;
   }
 
   // -------------------------------------------------------------------------

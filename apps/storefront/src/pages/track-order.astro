@@ -10,6 +10,7 @@
 // and code only ever travel in POST bodies.
 import { checkoutText, pageDigits, pageOrderNumber } from "@/lib/checkout-text";
 import { accountCopy } from "@/lib/account-copy";
+import { notChargedLabel } from "@/lib/placed-order-rows";
 import { presentOrderTracking } from "@/lib/account-format";
 import Layout from "@/layouts/Layout.astro";
 import StoreContact from "@/components/StoreContact.astro";
@@ -262,7 +263,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
               )}
               <div class="flex justify-between gap-4 text-base font-semibold" data-summary-row="total"><dt>{copy.totalText}</dt><dd>{money(status.total)}</dd></div>
               {returned > 0 && (
-                <div class="flex justify-between gap-4" data-summary-row="returned"><dt class="text-muted-foreground">{accountCopy().order.returnedNotCharged}</dt><dd>−{money(returned)}</dd></div>
+                <div class="flex justify-between gap-4" data-summary-row="returned"><dt class="text-muted-foreground">{notChargedLabel(status!)}</dt><dd>−{money(returned)}</dd></div>
               )}
               {refunded > 0 && (
                 <div class="flex justify-between gap-4" data-summary-row="refunded"><dt class="text-muted-foreground">{accountCopy().order.refunded}</dt><dd>−{money(refunded)}</dd></div>

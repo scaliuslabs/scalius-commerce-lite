@@ -342,6 +342,10 @@ export interface Order {
   refundDue: number;
   /** The delivery the received returns' items were charged: suggested with their refund. */
   returnDeliveryShare?: number;
+  /** All that goes back to the buyer, as Money to return says it. */
+  moneyToReturn?: number;
+  /** Of it, on top of `refundDue` and `overpaid`: a refund that did not go through, and that nobody decided anew. */
+  failedRefund?: number;
   /** Held beyond what the order may keep: to give back beside `refundDue`. */
   overpaid?: number;
   /** Items that came back before they were paid for: no part of what the buyer pays. */

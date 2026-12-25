@@ -74,7 +74,8 @@ export const marketCurrencyPreviewQueryOptions = (id: string, revision: number, 
  * market's values from the save's answer.
  */
 export function marketWriteInvalidations(): Array<readonly unknown[]> {
-  return [marketKeys.list(), [...marketKeys.all, "currencies"], queryKeys.settings.currency()];
+  // Checkout readiness names the countries no delivery charge serves.
+  return [marketKeys.list(), [...marketKeys.all, "currencies"], queryKeys.settings.currency(), queryKeys.settings.checkoutReadiness()];
 }
 
 /** After a create or delete: the list (a deleted market's page is left, not reloaded). */

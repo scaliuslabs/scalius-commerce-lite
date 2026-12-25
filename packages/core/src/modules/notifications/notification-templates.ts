@@ -4,7 +4,8 @@
 // database), so the dashboard bundle can import it.
 
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
-import { orderSummaryRows, REFUNDED_TEXT, type OrderDeliveryMode, type OrderSummaryRow, type OrderSummaryRowWords } from "@scalius/shared/order-summary-rows";
+import type { OrderDueFacts } from "@scalius/shared/order-due";
+import { notChargedText, orderSummaryRows, REFUNDED_TEXT, type OrderDeliveryMode, type OrderSummaryRow, type OrderSummaryRowWords } from "@scalius/shared/order-summary-rows";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { resolveTranslatedField, translationChain, type TranslationRow } from "@scalius/shared/translations";
 import { readerFormat, type ReaderLocale } from "@scalius/shared/reader-format";
@@ -437,9 +438,9 @@ function bodyHtml(body: string, linkColor: string): string {
 }
 
 /** The receipt's row words in the message's language (`orderSummaryRows`). */
-export function orderSummaryRowWords(language: MessageLanguage): OrderSummaryRowWords {
-  const { discount, delivery, pickup, free, giftCard, returned } = MESSAGE_COPY[language];
-  return { discount, delivery, deliveryWith: (method) => `${delivery} · ${method}`, pickup, free, giftCard, returned, refunded: REFUNDED_TEXT[language] };
+export function orderSummaryRowWords(language: MessageLanguage, order: OrderDueFacts): OrderSummaryRowWords {
+  const { discount, delivery, pickup, free, giftCard } = MESSAGE_COPY[language];
+  return { discount, delivery, deliveryWith: (method) => `${delivery} · ${method}`, pickup, free, giftCard, returned: notChargedText(order, language), refunded: REFUNDED_TEXT[language] };
 }
 
 function paymentLine(language: MessageLanguage, payment: EmailPayment): string {
@@ -671,7 +672,7 @@ export function sampleOrderEmail(options: {
         ...orderSummaryRows({
           mode: "ship", methodName: "Inside Dhaka", shippingMinor: 0, methodFeeMinor: 60, discountMinor: 100,
           discounts: [{ title: "Eid sale", code: "EID10", amountMinor: 100, shippingAmountMinor: 0 }], giftCards: [], returnedMinor: 0, refundedMinor: 0,
-        }, orderSummaryRowWords(options.language), money),
+        }, orderSummaryRowWords(options.language, { status: "confirmed", paymentStatus: "unpaid" }), money),
         tax: null,
         total: money(1250),
         due: null,

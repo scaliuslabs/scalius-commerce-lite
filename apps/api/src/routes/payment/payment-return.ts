@@ -3,6 +3,7 @@
 // from is looked up first: one that may still be paid is verified; one the
 // store has closed, or whose order can take no more money, is only asked
 // about, and nothing is taken.
+import type { SessionStatus } from "@scalius/shared/payment-session-state";
 import { and, eq } from "drizzle-orm";
 import { orders, paymentSessionAttempts } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
@@ -15,7 +16,6 @@ import {
   type PaymentGateway,
   type PaymentType,
   SESSION_HOLD,
-  type SessionStatus,
 } from "@scalius/core/modules/payments";
 import { withPaymentProviderDeadline } from "./payment-provider-deadline";
 

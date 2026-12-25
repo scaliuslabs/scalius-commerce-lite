@@ -35,9 +35,10 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { fromMinor } from "@scalius/shared/money";
+import { orderDueMinor } from "@scalius/shared/order-due";
 import { refundedOfTotalMinor } from "@scalius/shared/order-summary-rows";
 import { SETTLED_SHIPMENT_STATUSES } from "@scalius/shared/shipment-state";
-import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, type ParcelItem, parcelItemsSql, readParcelItems, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
+import { buyerLineNames, buyerLineUnitPrice, foldBuyerOrderLines, type ParcelItem, parcelItemsSql, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, unitsLeftSql } from "../order-kernel";
 import { presentBuyerPaymentTerms } from "./payment-terms-columns";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { storedObjectKeyUrl } from "../../integrations/storage";
@@ -355,25 +356,6 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
     return { progress, timeline };
 }
 
-const CUSTOMER_CLOSED_BALANCE_ORDER_STATUSES = [
-    OrderStatus.CANCELLED,
-    OrderStatus.REFUNDED,
-    OrderStatus.RETURNED,
-] as const;
-const CUSTOMER_CLOSED_BALANCE_ORDER_STATUS_SET = new Set<string>(CUSTOMER_CLOSED_BALANCE_ORDER_STATUSES);
-
-const CUSTOMER_CLOSED_BALANCE_PAYMENT_STATUSES = [
-    PaymentStatus.PARTIALLY_REFUNDED,
-    PaymentStatus.REFUNDED,
-] as const;
-const CUSTOMER_CLOSED_BALANCE_PAYMENT_STATUS_SET = new Set<string>(CUSTOMER_CLOSED_BALANCE_PAYMENT_STATUSES);
-
-type CustomerOrderMoneyState = {
-    status: string;
-    paymentStatus: string;
-    balanceDueMinor: number;
-};
-
 type CustomerOrdersCursor = {
     createdAt: number;
     id: string;
@@ -423,22 +405,6 @@ function normalizeCustomerOrdersLimit(limit: number | undefined): number {
     return Math.min(Math.max(Math.floor(Number(limit)), 1), CUSTOMER_ORDERS_MAX_LIMIT);
 }
 
-/** The balance a buyer still owes, in minor units; closed or failed orders owe nothing. */
-export function getCustomerVisibleBalanceDueMinor(order: CustomerOrderMoneyState): number {
-    if (
-        CUSTOMER_CLOSED_BALANCE_ORDER_STATUS_SET.has(order.status) ||
-        CUSTOMER_CLOSED_BALANCE_PAYMENT_STATUS_SET.has(order.paymentStatus) ||
-        (
-            order.paymentStatus === PaymentStatus.FAILED &&
-            order.status !== OrderStatus.INCOMPLETE
-        )
-    ) {
-        return 0;
-    }
-
-    return Math.max(0, order.balanceDueMinor);
-}
-
 /**
  * The columns a buyer's view of an order is decided from beyond its status,
  * payment and money (`buyerOrderFacts`): what disputes took or hold open,
@@ -453,13 +419,7 @@ export function buyerOrderViewSelection() {
             SELECT 1 FROM ${paymentDisputes}
             WHERE ${paymentDisputes.orderId} = ${outerOrderId} AND ${paymentDisputes.status} IN ('needs_response', 'under_review')
         )`.mapWith(Number),
-        refundedMinor: sql<number>`COALESCE((
-            SELECT SUM(${orderPayments.amountMinor}) FROM ${orderPayments}
-            WHERE ${orderPayments.orderId} = ${outerOrderId}
-              AND ${orderPayments.paymentType} = 'refund'
-              AND ${orderPayments.status} = ${PaymentRecordStatus.REFUNDED}
-              AND NOT ${setAsideRowSql()}
-        ), 0)`.mapWith(Number),
+        refundedMinor: refundedMinorSql(),
         // 1 when every parcel the courier still has is on its way back: nothing is coming to the buyer.
         comingBack: sql<number>`COALESCE((
             SELECT MIN(CASE WHEN ${deliveryShipments.status} = ${ShipmentStatus.RETURNING} THEN 1 ELSE 0 END) FROM ${deliveryShipments}
@@ -564,7 +524,6 @@ export async function getCustomerOrders(
             id: orders.id,
             orderNumber: orders.orderNumber,
             invoiceNumber: orders.invoiceNumber,
-            status: orders.status,
             ...orderMoneySelection(orders),
             currencyCode: orders.currencyCode,
             subtotalAmountMinor: orders.subtotalAmountMinor,
@@ -576,7 +535,6 @@ export async function getCustomerOrders(
             taxAmountMinor: orders.taxAmountMinor,
             taxLabel: orders.taxLabel,
             pricesIncludeTax: orders.pricesIncludeTax,
-            paymentStatus: orders.paymentStatus,
             paymentMethod: orders.paymentMethod,
             paymentTermsDays: orders.paymentTermsDays,
             fulfillmentStatus: orders.fulfillmentStatus,
@@ -751,7 +709,6 @@ export async function getCustomerOrders(
         ...orderMoneyAmounts(order),
         statusLabel: customerOrderStatusLabel(buyerView.status),
         buyerView,
-        balanceDue: fromMinor(getCustomerVisibleBalanceDueMinor(order), order.currencyDecimalPlaces),
         createdAt: order.createdAt
             ? new Date(order.createdAt * 1000).toISOString()
             : null,
@@ -789,7 +746,6 @@ export async function getCustomerOwnedOrderForDetail(
             id: orders.id,
             orderNumber: orders.orderNumber,
             invoiceNumber: orders.invoiceNumber,
-            status: orders.status,
             ...orderMoneySelection(orders),
             currencyCode: orders.currencyCode,
             shopCurrency: orders.shopCurrency,
@@ -804,7 +760,6 @@ export async function getCustomerOwnedOrderForDetail(
             taxAmountMinor: orders.taxAmountMinor,
             taxLabel: orders.taxLabel,
             pricesIncludeTax: orders.pricesIncludeTax,
-            paymentStatus: orders.paymentStatus,
             paymentMethod: orders.paymentMethod,
             paymentTermsDays: orders.paymentTermsDays,
             paymentDueAt: orders.paymentDueAt,
@@ -1214,7 +1169,7 @@ export async function getCustomerOrderDetailForOrder(
             totalAmount: amount(plan.totalAmountMinor),
             depositAmount: amount(plan.depositAmountMinor),
             // A deposit's rest is what the order owes now, whatever it was when the plan was made.
-            balanceDue: amount(plan.status === PaymentPlanStatus.DEPOSIT_PAID ? order.balanceDueMinor : plan.balanceDueMinor),
+            balanceDue: amount(plan.status === PaymentPlanStatus.DEPOSIT_PAID ? orderDueMinor(order) : plan.balanceDueMinor),
             balanceDueDate: plan.balanceDueDate,
             status: plan.status,
             depositPaidAt: timestampToIso(plan.depositPaidAt),
@@ -1268,7 +1223,6 @@ export async function getCustomerOrderDetailForOrder(
             status: order.status,
             statusLabel: customerOrderStatusLabel(buyerOrderView(buyerOrderFacts(order), "account").status),
             ...orderMoneyAmounts(order),
-            balanceDue: amount(getCustomerVisibleBalanceDueMinor(order)),
             returnedNotCharged: amount(order.returnedMinor),
             refundedAmount: amount(refundedOfTotalMinor(order)),
             currencyCode: order.currencyCode,

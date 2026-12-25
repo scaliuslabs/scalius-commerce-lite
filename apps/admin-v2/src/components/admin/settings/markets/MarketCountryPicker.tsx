@@ -7,7 +7,6 @@ import { CountryChecklist } from "~/components/admin/shared/CountryChecklist";
 import { useMessages } from "~/i18n";
 import { settingsMarketsMessages } from "~/i18n/settings-markets";
 
-export { countryName } from "~/lib/country-name";
 
 export function MarketCountryPicker({
   id,

@@ -169,7 +169,7 @@ const timelineCopy = defineMessages({
     "timeline.disputeWon": "{amount}-এর বিরোধে জয় হয়েছে",
     "timeline.disputeLost": "{amount}-এর বিরোধে হার হয়েছে: টাকাটি ব্যাংক রেখে দিয়েছে",
     "timeline.disputeByHand": "চার্জব্যাক হাতে রেকর্ড করা হয়েছে",
-    "timeline.disputeReturnOwed": "অর্ডারটি বাতিল, তাই এই টাকা কাস্টমারের: ফেরত দিন (অর্ডার, ফেরত দিতে হবে এমন টাকা)।",
+    "timeline.disputeReturnOwed": "অর্ডারটি বাতিল, তাই এই টাকা কাস্টমারের: ফেরত দিন (অর্ডার → টাকা ফেরত দেওয়া বাকি)।",
     "timeline.stockHeld": "স্টক ফেরত যায়নি: লোকেশন তা নেয়নি। স্টক ঠিক হলে অর্ডারের স্ট্যাটাস থেকে ফেরত রাখুন।",
     "timeline.stockHeldReason.location_short": "লোকেশনে ফেরত নেওয়ার মতো ইউনিট ছিল না{skus}।",
     "timeline.stockHeldReason.stock_changed": "ফেরত রাখার সময় স্টক বদলে গেছে{skus}।",

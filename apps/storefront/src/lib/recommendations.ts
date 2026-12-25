@@ -6,7 +6,7 @@ import { isProductRecommendations } from "./recommendation-shape";
 
 const TITLES = {
   en: { also_bought: "Customers also bought", popular: "Popular right now", new_arrivals: "New arrivals", similar: "You might also like" },
-  bn: { also_bought: "ক্রেতারা এগুলোও কিনেছেন", popular: "এখন জনপ্রিয়", new_arrivals: "নতুন এসেছে", similar: "আপনার পছন্দ হতে পারে" },
+  bn: { also_bought: "কাস্টমাররা এগুলোও কিনেছেন", popular: "এখন জনপ্রিয়", new_arrivals: "নতুন এসেছে", similar: "আপনার পছন্দ হতে পারে" },
 } as const;
 
 /**

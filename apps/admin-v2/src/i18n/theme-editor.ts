@@ -706,7 +706,7 @@ export const themeEditorMessages = defineMessages({
     page_account: "কাস্টমারের অ্যাকাউন্ট",
     pageHint_account: "কাস্টমারের অর্ডার ও অ্যাকাউন্টের পেজ, নমুনা অর্ডার দিয়ে",
     sharedNotice: "এটি আপনার স্টোরের প্রতিটি পেজে দেখায়।",
-    templateNote: "এখানে যোগ করা সেকশন সব {pages}-এ দেখা যায়।",
+    templateNote: "এখানে যোগ করা সেকশন যেখানে দেখা যায়: সব {pages}।",
     searchNoSections: "সার্চের ফলাফলে শুধু পণ্য ও ফিল্টার দেখায়।",
     listingMain: "পণ্য ও ফিল্টার",
     cartMain: "কার্ট ও চেকআউট",

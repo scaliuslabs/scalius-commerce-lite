@@ -1,8 +1,8 @@
 // The Bangladesh courier-history fraud checkers behind the courier-history
-// port (`courier_history`): FraudBD, FraudGuard, eCourier Fraud Alert and the
-// custom fraudchecker.link API. Moved from core with the same requests and the
-// same normalization of each answer into the port's `CourierHistory`. The
-// merchant's manual tool on the order page: it advises, it never blocks. They know Bangladesh buyers only
+// port (`courier_history`): FraudBD, eCourier Fraud Alert and the
+// custom fraudchecker.link API, each answer normalized into the port's
+// `CourierHistory`. The merchant's manual tool on the order page: it advises,
+// it never blocks. They know Bangladesh buyers only
 // (`countries: ["BD"]`), so the platform never asks them about anyone else.
 //
 // Errors are `ProviderError`s with merchant-safe messages: never a credential,
@@ -445,7 +445,7 @@ const json = { "Content-Type": "application/json", Accept: "application/json" };
 const secret = (ctx: PluginContext, key: string, label: string) => requireText(ctx, key, label);
 
 /** The services' hosts, for the manifest's allowed hosts. */
-export const FRAUD_CHECKERS: Readonly<Record<"fraudchecker" | "fraudbd" | "fraudguard" | "ecourier", Checker>> = {
+export const FRAUD_CHECKERS: Readonly<Record<"fraudchecker" | "fraudbd" | "ecourier", Checker>> = {
   // The custom API: FormData `phone` and a Bearer token (the built-in "Custom / Legacy API").
   fraudchecker: {
     label: "FraudChecker",
@@ -464,21 +464,6 @@ export const FRAUD_CHECKERS: Readonly<Record<"fraudchecker" | "fraudbd" | "fraud
       headers: {
         ...json,
         api_key: secret(ctx, "fraudbd_api_key", "FraudBD API key"),
-        user_name: secret(ctx, "fraudbd_username", "FraudBD username"),
-        password: secret(ctx, "fraudbd_password", "FraudBD password"),
-      },
-      body: JSON.stringify({ phone_number: toLocalPhone(phone) }),
-    }),
-  },
-  fraudguard: {
-    label: "FraudGuard",
-    urlSetting: "fraudguard_api_url",
-    hosts: ["fraudguard.slope.com.bd"],
-    request: (phone, ctx) => ({
-      headers: {
-        ...json,
-        "X-API-KEY": secret(ctx, "fraudguard_api_key", "FraudGuard API key"),
-        "X-API-SECRET": secret(ctx, "fraudguard_api_secret", "FraudGuard API secret"),
       },
       body: JSON.stringify({ phone_number: toLocalPhone(phone) }),
     }),
@@ -502,6 +487,5 @@ export const FRAUD_CHECKERS: Readonly<Record<"fraudchecker" | "fraudbd" | "fraud
 export const fraudProviders = {
   fraudchecker: fraudProvider(FRAUD_CHECKERS.fraudchecker),
   fraudbd: fraudProvider(FRAUD_CHECKERS.fraudbd),
-  fraudguard: fraudProvider(FRAUD_CHECKERS.fraudguard),
   ecourier: fraudProvider(FRAUD_CHECKERS.ecourier),
 };

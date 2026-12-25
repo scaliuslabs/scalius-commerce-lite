@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import type { SessionStatus } from "@scalius/shared/payment-session-state";
 import { orderHeldAmount } from "@scalius/shared/order-admin-actions";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { refundRecordedByHand } from "@scalius/shared/order-payment-methods";
 import { RECORDED_PAYMENT_METHOD } from "@scalius/shared/recorded-payment";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/ids";
@@ -45,6 +47,7 @@ import { fromMinor, toMinor } from "@scalius/shared/money";
 
 // The refund form loads the first time it opens.
 const RefundDialog = lazy(() => import("./RefundDialog"));
+const KeepRest = lazy(() => import("./KeepRest").then((module) => ({ default: module.KeepRest })));
 // So do the cash-on-delivery dialogs (collected, failed, returned).
 const CodDialogs = lazy(() => import("./CodDialogs").then((module) => ({ default: module.CodDialogs })));
 // And the record-a-payment dialog.
@@ -62,12 +65,12 @@ type Payment = OrderPaymentsPayload["payments"][number];
 type SessionAttempt = OrderPaymentsPayload["paymentSessionAttempts"][number];
 
 const MANUAL_REFUND_CHECK_STATUSES = new Set(["processing", "provider_unknown", "provider_processing", "reconcile_required", "pending"]);
-function sessionAttemptLabel(attempt: SessionAttempt): OrderDetailMessageKey | null {
+function sessionAttemptLabel(attempt: SessionAttempt): OrderDetailMessageKey {
   if (attempt.activeProcessing) return "session.processing";
   if (attempt.staleProcessing) return "session.unfinished";
   if (attempt.status === "created") return attempt.gateway === "stripe" ? "session.cardStarted" : "session.pageOpened";
-  if (attempt.status === "failed") return "session.failed";
-  return null;
+  // Each state of a hosted payment has its words: a new one does not compile without them.
+  return `session.${attempt.status as Exclude<SessionStatus, "created">}`;
 }
 
 function time(value: unknown): string | null {
@@ -153,6 +156,8 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
   // A refund its provider took and is completing is on its way: it locks nothing on the order.
   const isRefundLocked = Boolean(activeRefund?.active) && activeRefund?.locksOrder !== false;
   const plan = paymentsResult?.plan ?? null;
+  // All that goes back, as Money to return says it, beside what is owed for returned goods.
+  const backBesideGoods = Number(((order.moneyToReturn ?? 0) - order.refundDue).toFixed(6));
   // paidAmount is net of refunds; the gross is what came in.
   const refundedAmount = Number(order.refundedAmount ?? 0);
   const grossPaid = paid + refundedAmount;
@@ -279,7 +284,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
 
         <dl className="space-y-1 tabular-nums">
           <OrderSummaryRows order={order} />
-          {(order.returnedNotCharged ?? 0) > 0 ? <Row label={t("payment.returnedNotCharged")} value={`−${money(order.returnedNotCharged!)}`} /> : null}
+          {(order.returnedNotCharged ?? 0) > 0 ? <Row label={t(isOrderOver(order) ? "payment.notCharged" : "payment.returnedNotCharged")} value={`−${money(order.returnedNotCharged!)}`} /> : null}
           {methodPaidMinor > 0 ? (
             <Row label={t("payment.paidWith", { method: methodLabel(order.paymentMethod ?? "cod") })} value={money(methodPaid)} />
           ) : order.paymentMethod === "gift_card" && giftCardHeldMinor > 0 ? null : (
@@ -317,10 +322,10 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
               <dd>{money(order.refundDue)}</dd>
             </div>
           ) : null}
-          {(order.overpaid ?? 0) > 0 ? (
+          {backBesideGoods > 0 ? (
             <div className="flex justify-between gap-4 border-t pt-1 font-medium">
               <dt>{t("payment.giveBack")}</dt>
-              <dd>{money(order.overpaid!)}</dd>
+              <dd>{money(backBesideGoods)}</dd>
             </div>
           ) : null}
           {plan ? (
@@ -340,6 +345,13 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             </>
           ) : null}
         </dl>
+
+        {canRefund && !isRefundLocked && (order.failedRefund ?? 0) > 0 && order.refundDue <= 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-muted-foreground">{t("payment.refundNotBack", { amount: money(order.failedRefund!) })}</p>
+            <Suspense fallback={null}><KeepRest orderId={order.id} amount={money(order.failedRefund!)} /></Suspense>
+          </div>
+        ) : null}
 
         {/* A dispute is money the bank may take back: shown first, before anything else to do. */}
         {disputesResult && (disputesResult.disputes.length > 0 || (canRefund && disputesResult.handDisputePayments.length > 0)) ? (
@@ -423,11 +435,10 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             </div>
             <ul className="divide-y">
               {sessionAttempts.map((attempt) => {
-                const label = sessionAttemptLabel(attempt);
                 return (
                   <li key={attempt.id} className="space-y-1 py-2" data-testid="session-attempt">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium">{label ? t(label) : orderDetailLabel(t, "payment.status.", attempt.status)}</span>
+                      <span className="font-medium">{t(sessionAttemptLabel(attempt))}</span>
                       <span className="tabular-nums">{formatCurrencyAmount(attempt.amount, attempt.currency)}</span>
                     </div>
                     {attempt.activeProcessing ? <p className="text-muted-foreground">{t("session.processingHelp")}</p> : null}
@@ -498,7 +509,7 @@ export function PaymentCard({ order, request }: { order: Order; request?: OrderA
             <ul className="divide-y">
               {refundAttempts.map((attempt) => {
                 const checking = refundCheckMutation.isPending && refundCheckMutation.variables?.attemptId === attempt.id;
-                const when = time(attempt.refundedAt ?? attempt.failedAt ?? attempt.nextProbeAt ?? attempt.createdAt);
+                const when = time(attempt.refundedAt ?? attempt.failedAt ?? attempt.createdAt);
                 const copy = refundStateCopy(t, attempt.status, attempt.gateway, methodLabel(attempt.gateway));
                 return (
                   <li key={attempt.id} className="space-y-1 py-2">

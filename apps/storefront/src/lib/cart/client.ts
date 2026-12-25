@@ -4,7 +4,7 @@ import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import { holdFocus, redraw, redrawHtml } from "@/lib/redraw";
 import { buyerApiErrorTextNow, loadBuyerApiErrors } from "../buyer-api-error-text-later";
 import { readBuyerAttributes } from "@/lib/buyer-ui/state";
-import { buyerUiDrawn, renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
+import { buyerUiDrawn, prepareBuyerUi, renderBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
 import { FIRST_REVEAL_WAIT_MS, cartColumnHasAppBlocks, cartHasReservedBlocks, keepReservedBlockHeights, reserveKnownBlockHeights, settleBlockHeights } from "./reveal";
 import { storefrontUiSlotsOn } from "@scalius/shared/plugins/storefront-protocol";
 import { buyerUiLocaleHeaders } from "@/lib/buyer-ui/locale";
@@ -2469,6 +2469,7 @@ export async function initCartFunctionality() {
   const pageRoot = document.getElementById("cartPageRoot");
   const appBlocks = cartHasReservedBlocks(pageRoot);
   firstRevealHeld = cartColumnHasAppBlocks(pageRoot) && Object.keys(cartStore.get().items).length > 0;
+  if (firstRevealHeld) prepareBuyerUi();
   let checked: Promise<boolean> | null = null;
   try {
     await renderCartItems();

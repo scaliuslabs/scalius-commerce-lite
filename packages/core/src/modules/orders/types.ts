@@ -285,7 +285,7 @@ export interface OrderListItem {
     cod: { status: string; deliveryAttempts: number } | null;
     /** Value of the returned units no refund names yet, less what was kept (major units; order-kernel/return-owed.ts). */
     refundDue: number;
-    /** On the Money to return list only: how much of the buyer's money the store still holds, for whatever reason (major units; admin/money-to-return.ts). */
+    /** How much of the buyer's money the store still holds, for whatever reason (major units; admin/money-to-return.ts): on an order's own page, and of the lists on Money to return only. */
     moneyToReturn?: number;
     refundedAmount: number;
     /** Money banks withdrew in disputes and kept: the store's loss, never owed by the buyer (major units). */
@@ -310,6 +310,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     returnDeliveryShare?: number;
     /** Held beyond what the order may keep, its delivery charge having come down after it was paid (major units), beside `refundDue`. */
     overpaid?: number;
+    /** On top of `refundDue` and `overpaid`: a refund that did not go through, and that nobody decided anew (major units). */
+    failedRefund?: number;
     /** Items that came back before they were paid for: no part of what the buyer pays (major units). */
     returnedNotCharged?: number;
     /** The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance. Stays true once an online payment changes its method. */

@@ -605,7 +605,7 @@ const BN: CatalogCopy = {
     onSale: "ছাড়ে আছে",
     freeDelivery: "ফ্রি ডেলিভারি",
     inStock: "স্টকে আছে",
-    customerRating: "ক্রেতাদের রেটিং",
+    customerRating: "কাস্টমারদের রেটিং",
     andUp: "ও তার বেশি",
     starsAndUp: (stars) => `${stars} স্টার ও তার বেশি`,
     anyRating: "যেকোনো রেটিং",
@@ -734,7 +734,7 @@ const BN: CatalogCopy = {
     dayReturns: (days) => `${days} দিনের মধ্যে ফেরত`,
     noReturns: "ফেরত নেওয়া হয় না।",
     freeReturn: "ফেরত পাঠানো ফ্রি।",
-    buyerPaysReturn: "ফেরত পাঠানোর খরচ ক্রেতার।",
+    buyerPaysReturn: "ফেরত পাঠানোর খরচ কাস্টমারের।",
   },
 };
 

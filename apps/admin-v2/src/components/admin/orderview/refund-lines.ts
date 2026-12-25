@@ -35,18 +35,18 @@ export function owedLineQuantities(items: readonly OrderItem[]): Record<string, 
     .map((item) => [item.id, item.returnOwedQuantity!]));
 }
 
-type Owed = Pick<Order, "refundDue" | "paidAmount" | "returnDeliveryShare" | "overpaid">;
+type Owed = Pick<Order, "refundDue" | "paidAmount" | "returnDeliveryShare" | "overpaid" | "failedRefund">;
 
 /**
  * Only what came back is owed, with the delivery its items were charged
  * (their shipping profile's share, suggested: the merchant edits it); the
  * rest of a refund is the merchant's call. What is held beyond the total goes
- * back too, whatever came back.
+ * back too, whatever came back, and so does a refund that did not go through.
  */
 export function initialRefundAmount(order: Owed): number | null {
   const items = Number(order.refundDue ?? 0);
   const delivery = items > 0 ? Number(order.returnDeliveryShare ?? 0) : 0;
-  const owed = Math.min(Number((items + delivery + (order.overpaid ?? 0)).toFixed(6)), Number(order.paidAmount ?? 0));
+  const owed = Math.min(Number((items + delivery + (order.overpaid ?? 0) + (order.failedRefund ?? 0)).toFixed(6)), Number(order.paidAmount ?? 0));
   return owed > 0 ? owed : null;
 }
 

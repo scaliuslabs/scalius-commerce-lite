@@ -520,7 +520,7 @@ export async function bookOrderShipment(
             ? shipmentResult.error
             : "Failed to create shipment";
         console.error(`Failed to create shipment for order ${orderId}: ${errorMessage}`);
-        throw new ValidationError(errorMessage);
+        throw new ValidationError(errorMessage, shipmentResult?.code ? { reason: shipmentResult.code } : undefined);
     }
 
     const provider = await getDeliveryProvider(db, data.providerId);

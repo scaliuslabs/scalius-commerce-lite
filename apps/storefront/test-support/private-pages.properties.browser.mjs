@@ -743,11 +743,11 @@ const HYGIENE_CASES = {
   // The customer's cart arrives without moving under the buyer: what shifts from the first paint until the page is
   // still (`layoutShift`: the layout-shift score, as Chrome counts it) stays under 0.05, on a phone and a wide screen.
   "the customer's cart arrives without moving": { states: ["customer"], layoutShift: 0.05, request: REFERENCE },
-  // A cart check slower than the first showing's wait (800ms, the gallery's own API answers at once): the first view's
-  // blocks land before the lines show (a first view waits for them up to FIRST_REVEAL_WAIT_MS, 1200ms) and nothing
-  // moves (measured 0.005 at 390: its bound, `layoutShift`, 0.1); the next view reserves each block's remembered room
-  // and does not wait (`revisitShift`).
-  "the customer's cart with a slow check, and the next view": { states: ["customer"], layoutShift: 0.1, revisitShift: 0.05, request: { ...REFERENCE, slowCheckMs: 800 } },
+  // A slow cart check and a slow download of the blocks' renderer (`slowRendererMs`), 650ms each: side by side they fit
+  // in the first view's wait (FIRST_REVEAL_WAIT_MS, 1200ms) with half a second to spare for a slow machine, so the
+  // blocks land before the lines show and nothing moves (`layoutShift`); one after the other they never fit, and the
+  // blocks push the lines. The next view reserves each block's remembered room and does not wait (`revisitShift`).
+  "the customer's cart with a slow check, and the next view": { states: ["customer"], layoutShift: 0.1, revisitShift: 0.05, slowRendererMs: 650, request: { ...REFERENCE, slowCheckMs: 650 } },
   // A check slower than the wait (2.5s): the lines show by 1200ms after it is asked, the phone's LCP budget, and the
   // blocks move them once when they land. That one-time shift on a first view is accepted (FIRST_REVEAL_WAIT_MS), so this
   // case alone carries no shift bound; the next view reserves the blocks' room and does not move.
@@ -2383,6 +2383,7 @@ async function draw({ context, id, state, width, height, focus, hover, interact,
   if (request?.page === "home") return drawDrawer({ context, id, width, height, problems, server5xx, rows, state, request, entry });
   if (request?.page === "sample-checkout") return drawCheckout({ context, id, width, height, request, entry });
   if (entry?.blockLazy) await context.route(entry.blockLazy, (route) => route.abort());
+  if (entry?.slowRendererMs) await context.route(/\/buyer-ui\/index\.ts/, async (route) => { await new Promise((done) => setTimeout(done, entry.slowRendererMs)); await route.continue(); });
   if (AFTER_ORDER_PAGES[request?.page]) return drawAfterOrder({ context, id, width, rows, request, drawn, entry, focus, hover });
   const page = await timed("load", () => open(context, id, width, server5xx, height));
   // A slow cart check (`slowCheckMs`): the page is measured once it has answered, as a buyer then sees it.

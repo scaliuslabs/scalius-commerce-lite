@@ -1,5 +1,5 @@
 ---
-import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
+import { defaultShippingCountry, presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { getRuntimePresence } from "@/lib/api/runtime";
 import { lowercaseHandleRedirect } from "@/lib/lowercase-route";
 import {
@@ -30,7 +30,7 @@ import ThemeEditorMark from "@/components/ThemeEditorMark.astro";
 import { THEME_EDITOR_MARKS, themeEditorModuleMark } from "@scalius/shared/theme-editor-bridge";
 import TemplateSections from "@/components/homepage/TemplateSections.astro";
 import { templateSectionData } from "@/lib/template-sections";
-import { bangladeshAddressesOffered, buildDeliveryFacts, physicalDeliveryOffered, productFulfilment, shippingMethodsForProfile, shippingMethodsForUnitPrice } from "@/lib/delivery-facts";
+import { bangladeshAddressesOffered, buildDeliveryFacts, noDeliveryText, physicalDeliveryOffered, productFulfilment, shippingMethodsForProfile, shippingMethodsForUnitPrice } from "@/lib/delivery-facts";
 import { productBuyerInputFields, resolveProductPageCopy } from "@/components/product/lib/buyer-inputs";
 import { formatMoney, pageMoney } from "@/lib/currency";
 import { localizedPaths } from "@/lib/localized-paths";
@@ -486,6 +486,12 @@ const giftCardOnly = cashUnpayable === "gift_card";
 const deliveryUnavailable = pageFulfilment === "physical"
   && shippingMethods !== null && checkoutTakesOrders(checkoutConfig)
   && !physicalDeliveryOffered(productShippingMethods, pageCountries, bangladeshAddressesOffered(checkoutConfig));
+// Said by name where the store delivers, only not to this page's country.
+const deliveryUnavailableText = deliveryUnavailable && layoutData.storefrontCopy
+  ? noDeliveryText(shippingMethods, defaultShippingCountry(layoutData.markets, getRuntimePresence(), pageCountries), bangladeshAddressesOffered(checkoutConfig), {
+      toCountry: layoutData.storefrontCopy.deliveryCountryUnavailableText, nowhere: layoutData.storefrontCopy.deliveryUnavailableText, language: layoutData.storefrontCopy.languageCode,
+    })
+  : undefined;
 const purchaseUnavailable = onlinePaymentUnavailable || deliveryUnavailable;
 const merchantReturnPolicyJsonLd = buildMerchantReturnPolicyJsonLd({
   settings: layoutData.seo?.returnPolicy,
@@ -595,6 +601,7 @@ const buyBox = {
     onlinePaymentUnavailable,
     giftCardOnly,
     deliveryUnavailable,
+    deliveryUnavailableText,
     deliveryPreviewHint: editorMarks && deliveryUnavailable,
     actionCopy: productPageCopy,
     fulfilmentBadge,

@@ -1,11 +1,13 @@
 import { isOrderArchiveStatusEligible } from "@scalius/core/modules/orders/browser";
 import type { OrderActionBlock, OrderAdminActions } from "@scalius/shared/order-admin-actions";
 import type { MatchingSlice } from "~/lib/bulk-selection";
+import { isOrderRunRefusal, type OrderRunRefusal } from "@scalius/shared/bulk-order-refusals";
+import { orderRunRefusalText } from "~/i18n/order-run-refusals";
 import { listedActions } from "~/components/admin/orderview/order-actions";
 
 /** confirm: bulk Confirm · send: own courier "Mark as sent" · ship: book a courier · archive. */
 export type OrderBulkAction = "confirm" | "send" | "ship" | "archive";
-type OrderBlockReason = "refund" | "shipment" | "paymentSetup" | "hold";
+type OrderBlockReason = Extract<OrderRunRefusal, OrderActionBlock>;
 
 /** A list row or the order page's order: the work-in-progress facts may be missing. */
 interface PlannableOrder {
@@ -16,28 +18,22 @@ interface PlannableOrder {
   shipmentRecovery?: { activeLock?: boolean } | null;
 }
 
-/** The server's block reasons a bulk dialog words as work in progress on the order. */
-const BLOCK_REASONS: Partial<Record<OrderActionBlock, OrderBlockReason>> = {
-  refund_in_progress: "refund",
-  courier_check: "shipment",
-  payment_in_progress: "paymentSetup",
-  on_hold: "hold",
-};
+/** The server's block reasons that are work in progress on the order; any other is its status. */
+const IN_PROGRESS: ReadonlySet<OrderActionBlock> = new Set(["refund_in_progress", "courier_check", "payment_in_progress", "on_hold"]);
 
 /** Why one order is left out: its status (e.g. "cancelled") or work in progress on it. */
 export type OrderSkip = { kind: "status"; status: string } | { kind: "block"; reason: OrderBlockReason };
 
 function skipFor(order: PlannableOrder, reason: OrderActionBlock | null): OrderSkip {
-  const block = reason ? BLOCK_REASONS[reason] : undefined;
-  return block ? { kind: "block", reason: block } : { kind: "status", status: order.status };
+  return reason && IN_PROGRESS.has(reason) && isOrderRunRefusal(reason) ? { kind: "block", reason } : { kind: "status", status: order.status };
 }
 
 /** Archiving is not an order action the server lists: finished orders, with nothing running on them. */
 const ARCHIVE_BLOCKS: Array<[OrderBlockReason, (order: PlannableOrder) => boolean]> = [
   // Archiving waits for a refund that locks the order, not one its provider is completing.
-  ["refund", (order) => order.activeRefundOperation?.active === true && order.activeRefundOperation.locksOrder !== false],
-  ["shipment", (order) => order.shipmentRecovery?.activeLock === true],
-  ["paymentSetup", (order) => order.paymentRecovery?.activeProcessing === true],
+  ["refund_in_progress", (order) => order.activeRefundOperation?.active === true && order.activeRefundOperation.locksOrder !== false],
+  ["courier_check", (order) => order.shipmentRecovery?.activeLock === true],
+  ["payment_in_progress", (order) => order.paymentRecovery?.activeProcessing === true],
 ];
 
 /**
@@ -100,7 +96,7 @@ export function chunk<T>(items: readonly T[], size = BULK_REQUEST_MAX_ORDERS): T
 
 /** One per-row bulk request's answer: the orders it handled, and those it left for the next request. */
 export interface BulkRequestResult {
-  results: ReadonlyArray<{ orderId: string; orderNumber?: number | null; success: boolean; error?: string | null }>;
+  results: ReadonlyArray<{ orderId: string; orderNumber?: number | null; success: boolean; code?: OrderRunRefusal; error?: string | null }>;
   /** Where an "all matching" request's next slice starts, and what this one did. */
   matching?: MatchingSlice;
   /** Absent from an API older than per-request plan sizes: it handled everything it was sent. */
@@ -155,9 +151,7 @@ export function summarizeBulkResults(
       .map((item) => ({
         orderId: item.orderId,
         ...(item.orderNumber ? { orderNumber: item.orderNumber } : {}),
-        error: typeof item.error === "string" && item.error.trim()
-          ? item.error.replace(/\s+/g, " ").slice(0, 160)
-          : fallbackError,
+        error: item.code ? orderRunRefusalText(item.code, item.error) : fallbackError,
       })),
   };
 }

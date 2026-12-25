@@ -141,7 +141,8 @@ export async function timePasses(shop: LateShop, seconds: number): Promise<void>
   await shop.exec(`UPDATE notification_outbox SET next_attempt_at = CASE WHEN next_attempt_at = ${NEVER} THEN next_attempt_at ELSE next_attempt_at - ${seconds} END,
       claim_expires_at = claim_expires_at - ${seconds}, created_at = created_at - ${seconds}, queued_at = queued_at - ${seconds};
     UPDATE notification_delivery_receipts SET next_attempt_at = next_attempt_at - ${seconds}, claim_expires_at = claim_expires_at - ${seconds}`);
-  await shop.exec("UPDATE settings SET value = json_set(value, '$.blockedAt', 1) WHERE category = 'notification_provider_health'");
+  // The text stays the store's own otherwise: json_set would write it anew, differently on each engine, and the store compares it.
+  await shop.exec(`UPDATE settings SET value = replace(value, '"blockedAt":', '"blockedAt":1,"was":') WHERE category = 'notification_provider_health'`);
 }
 
 /** Every channel works and all time passes, until nothing is left to send. */

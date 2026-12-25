@@ -46,12 +46,12 @@ import {
     type FirebaseSettings,
     type WhatsAppSettings,
 } from "@scalius/core/modules/settings";
-import { CHECKOUT_READINESS_CUSTOMER_SIGN_IN_ISSUE, checkoutReadinessAppIssue, checkoutReadinessOldRateIssue } from "@scalius/shared/checkout-readiness";
+import { CHECKOUT_READINESS_CUSTOMER_SIGN_IN_ISSUE, checkoutReadinessAppIssue, checkoutReadinessOldRateIssue, checkoutReadinessUndeliveredIssues } from "@scalius/shared/checkout-readiness";
 import { listRefusingFunctions } from "@scalius/core/modules/plugins";
 import { listOldAppRates } from "@scalius/core/modules/markets";
 import { nameOldRates } from "../../../plugins/providers/fx";
 import { getCustomerSignInReadiness, isCustomerAuthChannelReady } from "@scalius/core/modules/customers";
-import { getCheckoutReadiness } from "@scalius/core/modules/checkout";
+import { getCheckoutReadiness, listUndeliveredCountries } from "@scalius/core/modules/checkout";
 import {
     SettingsRevisionConflictError,
     selectSettingsDocuments,
@@ -283,6 +283,12 @@ const checkoutReadinessResponseSchema = readinessSchema.extend({
     hasActiveDeliveryHierarchy: z.boolean(),
     customerSignInRequired: z.boolean(),
     hasUsableCustomerSignIn: z.boolean(),
+    undeliveredCountries: z.array(z.object({
+        countryCode: z.string().length(2),
+        marketId: z.string(),
+        market: z.string(),
+        live: z.boolean().openapi({ description: "The market is active: buyers there cannot order what is delivered." }),
+    })).openapi({ description: "Countries the markets sell to that no delivery charge serves; a draft market's too, to set before it goes live." }),
 });
 
 // ─────────────────────────────────────────
@@ -297,13 +303,13 @@ const getCheckoutReadinessRoute = createRoute({
     when: "Use when asked whether checkout can take orders and what blocks it (payments, delivery, currency, store URL).",
     tags: ["Admin - Settings"],
     summary: "Get checkout readiness",
-    description: "Inspect delivery setup and customer sign-in diagnostics, and any active app keeping checkout from taking orders (`app_function_failing`: a function approved as blocking is failing; `app_refusing_checkout`: a cart rule refused every recent checkout; `market_rate_old`: an app has given a market no new exchange rate for half a day or more, and after a day buyers there cannot order). Delivery diagnostics do not indicate global checkout availability; each cart validates its applicable delivery requirements.",
+    description: "Inspect delivery setup and customer sign-in diagnostics, and any active app keeping checkout from taking orders (`app_function_failing`: a function approved as blocking is failing; `app_refusing_checkout`: a cart rule refused every recent checkout; `market_rate_old`: an app has given a market no new exchange rate for half a day or more, and after a day buyers there cannot order; `market_country_undelivered`: an active market sells to a country no delivery charge serves). Delivery diagnostics do not indicate global checkout availability; each cart validates its applicable delivery requirements.",
     responses: { 200: jsonResponse("Checkout readiness", successEnvelope(checkoutReadinessResponseSchema)) }
 });
 
 app.openapi(getCheckoutReadinessRoute, async (c) => {
     const db = c.get("db");
-    const [setup, refusing, oldRates] = await Promise.all([
+    const [setup, refusing, oldRates, undeliveredCountries] = await Promise.all([
         getCheckoutReadiness(db, {
             encryptionKey: getCredentialEncryptionKey(c.env as Record<string, unknown>),
             runtimeEnv: c.env as Record<string, unknown>,
@@ -312,6 +318,7 @@ app.openapi(getCheckoutReadinessRoute, async (c) => {
         }),
         listRefusingFunctions(db),
         listOldAppRates(db).then((rates) => nameOldRates(db, rates)),
+        listUndeliveredCountries(db),
     ]);
     // An app keeping checkout from taking orders (a blocking function failing, or a rule refusing every checkout).
     const apps = readiness.from(refusing.map((entry) => checkoutReadinessAppIssue({
@@ -322,7 +329,8 @@ app.openapi(getCheckoutReadinessRoute, async (c) => {
         failing: entry.failing,
         failure: entry.failure,
     })));
-    return ok(c, { ...setup, ...mergeReadiness(setup, apps, readiness.from(oldRates.map(checkoutReadinessOldRateIssue))) });
+    const markets = readiness.from([...oldRates.map(checkoutReadinessOldRateIssue), ...checkoutReadinessUndeliveredIssues(undeliveredCountries)]);
+    return ok(c, { ...setup, ...mergeReadiness(setup, apps, markets), undeliveredCountries });
 });
 
 const checkoutFlowSettingsSchema = z.object({

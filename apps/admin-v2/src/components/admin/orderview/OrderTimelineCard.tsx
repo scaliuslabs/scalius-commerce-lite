@@ -226,7 +226,7 @@ function OrderTimeline({ order }: { order: Order }) {
                 <ol className="space-y-3 border-s ps-4">
                   {group.events.map((event) => {
                     const actor = actorOf(event.id);
-                    const line = describeTimelineEvent({ ...event, actor }, t, o, money);
+                    const line = describeTimelineEvent({ ...event, actor }, t, o, money, order.deliveryProviders);
                     const comment = event.kind === "comment";
                     return (
                       <li key={event.id} data-timeline-event={event.id} tabIndex={-1} className="space-y-0.5 wrap-anywhere rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

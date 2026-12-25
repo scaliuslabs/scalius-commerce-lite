@@ -25,6 +25,7 @@ import { PROVIDER_KINDS, PROVIDER_OPERATIONS, type ProviderKind } from "./kinds"
 import { PAYMENT_CAPABILITIES, PAYMENT_CAPABILITY_OPERATIONS, paymentAmountLimitsSchema, type PaymentCapability } from "./payment";
 import { courierBookingOptionKeySchema, type CourierBookingOptionValue } from "./courier";
 import { CUSTOM_MESSAGING_CHANNELS_MAX, customMessagingChannelSchema, MESSAGING_CHANNELS } from "./channels";
+import { appWordsSchema } from "../reader-text-schema";
 import { pluginKeySchema, pluginUrlNameSchema } from "../manifest-patterns";
 import { PAYMENT_TERMS_MAX_DAYS } from "../../payment-terms";
 import { DEFERRED_PAYMENT_KINDS, PROVIDER_PAYMENT_KINDS } from "../../order-payment-methods";
@@ -243,6 +244,14 @@ export const courierProviderDescriptorSchema = z.object({
       .default([]),
     numeric: z.boolean().default(false),
   }).strict().optional(),
+  /**
+   * What the courier's own status codes (`rawStatus`) say to staff, by
+   * language: `{ in_review: { en: "Being checked", bn: "যাচাই চলছে" } }`. The
+   * dashboard shows these words, and never a code that has none.
+   */
+  statusWords: z.record(z.string().min(1).max(100), appWordsSchema(120))
+    .refine((words) => Object.keys(words).length <= 100, "At most 100 status codes.")
+    .optional(),
   /** The courier's own booking choices (`courierBookingOptionSchema`), each key once. */
   bookingOptions: z.array(courierBookingOptionSchema).max(10)
     .refine((options) => new Set(options.map((option) => option.key)).size === options.length, "List each option key once.")

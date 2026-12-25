@@ -87,8 +87,8 @@ export const shippingMessages = defineMessages({
     pickupFeeHelp: "Leave empty for free pickup.",
     feeInvalid: "Enter an amount like 60.",
     feeTooHigh: "Enter a charge of {max} or less.",
-    freeOver: "Free when General's products total at least",
-    freeOverHelp: "Optional. Counts the products in General that ship, before discounts. Products in other shipping profiles pay their own charge.",
+    freeOver: "Free when the products total at least",
+    freeOverHelp: "Optional. Counts the products that ship, before discounts. Products you gave a shipping profile of their own pay that profile's charge.",
     freeOverTooHigh: "Enter an amount of {max} or less.",
     freeOverSummary: "free over {amount}",
     rateDescription: "Note for customers",
@@ -313,8 +313,8 @@ export const shippingMessages = defineMessages({
     pickupFeeHelp: "পিকআপ ফ্রি হলে খালি রাখুন।",
     feeInvalid: "৬০-এর মতো অঙ্ক দিন।",
     feeTooHigh: "{max} পর্যন্ত চার্জ দিন।",
-    freeOver: "General-এর পণ্যের মোট কমপক্ষে এত হলে ফ্রি",
-    freeOverHelp: "ঐচ্ছিক। General-এর যে পণ্য পাঠানো হয়, ডিসকাউন্টের আগে তার মোট দাম ধরা হয়। অন্য শিপিং প্রোফাইলের পণ্য নিজের চার্জ দেয়।",
+    freeOver: "পণ্যের মোট কমপক্ষে এত হলে ফ্রি",
+    freeOverHelp: "ঐচ্ছিক। যে পণ্য পাঠানো হয়, ডিসকাউন্টের আগে তার মোট দাম ধরা হয়। যে পণ্যকে আলাদা শিপিং প্রোফাইল দিয়েছেন, তাতে সেই প্রোফাইলের চার্জ লাগে।",
     freeOverTooHigh: "{max} পর্যন্ত অঙ্ক দিন।",
     freeOverSummary: "{amount} বা বেশিতে ফ্রি",
     rateDescription: "কাস্টমারের জন্য নোট",
@@ -495,5 +495,21 @@ export const bangladeshPlacesMessages = defineMessages({
     started: "বাংলাদেশের এলাকা লোড হচ্ছে। এক-দুই মিনিটের মধ্যে কাস্টমাররা শহর আর থানা বাছতে পারবেন।",
     partly: "বাংলাদেশের এলাকা লোড হচ্ছে। বাকিটা এক ঘণ্টার মধ্যে শেষ হবে।",
     failed: "বাংলাদেশের এলাকা লোড করা গেল না। আবার চেষ্টা করুন, বা {app} খুলুন।",
+  },
+});
+
+/** Countries a market sells to that no delivery charge serves (UndeliveredCountries). */
+export const undeliveredMessages = defineMessages({
+  en: {
+    title: "No delivery charge yet for {countries}",
+    live: "Buyers there can't order anything that is delivered. Add a zone with a charge for it.",
+    draft: "Add a zone with a charge before this market goes live, or buyers there can't order anything that is delivered.",
+    open: "Set delivery charges",
+  },
+  bn: {
+    title: "{countries}-এর জন্য এখনো ডেলিভারি চার্জ নেই",
+    live: "সেখানকার কাস্টমাররা ডেলিভারি লাগে এমন কিছু অর্ডার করতে পারছেন না। চার্জসহ একটি জোন যোগ করুন।",
+    draft: "মার্কেটটি চালু করার আগে চার্জসহ একটি জোন যোগ করুন, না হলে সেখানকার কাস্টমাররা ডেলিভারি লাগে এমন কিছু অর্ডার করতে পারবেন না।",
+    open: "ডেলিভারি চার্জ ঠিক করুন",
   },
 });

@@ -46,7 +46,7 @@ import {
   useUpdateStoreLanguage,
 } from "~/lib/api-query-options/translations";
 import { languageName, nativeLanguageName } from "~/lib/language-name";
-import { LANGUAGE_CODES } from "../../translations/translation-form";
+import { LANGUAGE_CODES } from "~/lib/language-codes";
 import { SettingsCard, SettingsCardLoading } from "../SettingsPage";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { AppServices } from "../AppKindCard";

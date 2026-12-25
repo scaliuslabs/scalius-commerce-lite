@@ -1,16 +1,21 @@
 // A placed order's delivery, discount and gift card rows in the page's words,
 // for the receipt and the account order: the rows the order emails print too
 // (`orderSummaryRows`).
-import { accountCopy } from "@/lib/account-copy";
+import { accountCopy, type AccountCopy } from "@/lib/account-copy";
 import { checkoutText } from "@/lib/checkout-text";
 import type { OrderReceiptDiscount } from "@/lib/api/types";
 import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
 import { readReceiptGiftCardTenders } from "@/lib/order-success-state";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
+import { isOrderOver } from "@scalius/shared/order-due";
 import { orderDeliveryMode, orderSummaryRows, type OrderSummaryRowFacts } from "@scalius/shared/order-summary-rows";
 
+/** The row under a placed order's total for what of it nobody pays: items that came back unpaid, or all that is left once the order is over. */
+export const notChargedLabel = (order: Parameters<typeof isOrderOver>[0], copy: AccountCopy = accountCopy()) =>
+  isOrderOver(order) ? copy.order.notCharged : copy.order.returnedNotCharged;
+
 export function placedOrderRows(
-  order: {
+  order: Parameters<typeof isOrderOver>[0] & {
     giftCardTenders?: unknown;
     shippingMethodKind?: string | null;
     requiresShipping?: boolean | null;
@@ -51,7 +56,7 @@ export function placedOrderRows(
     pickup: copy.orderPickupHeadingText,
     free: copy.freeText,
     giftCard: (card) => checkoutText(giftCardCheckoutCopy(copy).giftCardLineText, { card }),
-    returned: accountCopy().order.returnedNotCharged,
+    returned: notChargedLabel(order),
     refunded: accountCopy().order.refunded,
   }, money);
 }

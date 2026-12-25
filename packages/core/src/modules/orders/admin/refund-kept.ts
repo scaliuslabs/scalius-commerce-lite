@@ -4,17 +4,18 @@
 // returned goods) that the order's refund-owed facts subtract, so the
 // decision and its amount stay on the record. Two kinds of owed money: a
 // return the store does not refund (all of it, or a restocking fee), and
-// refunds that ended without all their money going back (`failedRefundOwedSql`).
+// a refund that did not go back (`triedRefundSql`).
 import { orderEventData } from "../../../utils/agent-attribution";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { orderEvents, orderRefunds, orders, refundAttempts } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { markMoneyOwedBack, returnOwedMinorSql } from "../../order-kernel";
-import { lateReturnDueSql, setAsideHeldSql } from "../../payments";
+import { markMoneyOwedBack } from "../../order-kernel";
+import { lateReturnDueSql } from "../../payments";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { knownStaffId, orderEventIdForRequest } from "../timeline";
+import { readMoneyToReturn } from "./money-to-return";
 
 const REFUND_KEPT_CONFLICT = "REFUND_KEPT_CONFLICT";
 const KEEP_ROUNDS = 3;
@@ -26,41 +27,34 @@ export interface KeepOwedRefundResult {
 }
 
 /**
- * What the order's refunds that ended without all their money going back
- * still owe the buyer: each `failed` or `partial` refund's amount less its own
- * attempts that went back (one the provider put back in progress and
- * completed counts once it completes), summed, less the refunds made after
- * the earliest of them ended that completed (a redo, or any later refund:
- * dated by when they were made, never by their record's last change) and
- * less what staff kept since then (`refund_kept`). Erring low is the safe
- * side: a false debt invites paying the buyer twice. A refund the provider
- * failed a month after it completed counts from when it failed, so neither a
- * refund made before that nor an earlier keep hides it. Money that came late
- * is not among them: its own mark says exactly what is left of it
- * (`lateMoneyToReturnSql`). Never below zero.
- * One correlated read per order through the refund records' order index (the
- * attempts by their refund group, never a status over the history).
+ * What staff decided to give back, minor units, that did not go back and that
+ * nobody decided anew: a refund that ended `failed` or `partial`, less its own
+ * attempts that went back. A try owes nothing by itself. One made after it
+ * failed takes its place, whether that one went back, failed too or was for
+ * another amount, and so does "Keep the rest": a retry is the same money, and
+ * erring low is the safe side, for a false debt invites paying the buyer
+ * twice. Two stand together only when neither was made after the other had
+ * failed: a refund its provider turned back a month after it completed, beside
+ * one made in that month. Money that came late is not among them: its own mark
+ * says exactly what is left of it (`lateMoneyToReturnSql`).
+ * One correlated read per order through the refund records' order index.
+ * `goodwill` is written out: D1's batch names a column by its text, and two
+ * with one text are one.
  */
-export function failedRefundOwedSql(orderIdColumn: SQL): SQL<number> {
+export function triedRefundSql(orderId: SQL, goodwill?: boolean): SQL<number> {
     return sql<number>`coalesce((
-        SELECT CASE WHEN owed > 0 THEN owed ELSE 0 END FROM (
-            SELECT unsettled.unpaid
-                - coalesce((SELECT sum(later.amount_minor) FROM ${orderRefunds} AS later
-                    WHERE later.order_id = unsettled.order_id AND later.status = 'refunded' AND later.created_at >= unsettled.since), 0)
-                - coalesce((SELECT sum(CAST(json_extract(${orderEvents.data}, '$.amountMinor') AS INTEGER)) FROM ${orderEvents}
-                    WHERE ${orderEvents.orderId} = unsettled.order_id AND ${orderEvents.kind} = 'refund_kept'
-                      AND ${orderEvents.createdAt} >= unsettled.since), 0) AS owed
-            FROM (
-                SELECT ended.order_id AS order_id, min(ended.updated_at) AS since, sum(ended.amount_minor - coalesce((
-                    SELECT sum(CASE WHEN ${qualifiedColumn(refundAttempts.status)} = 'refunded' OR ${lateReturnDueSql(qualifiedColumn(refundAttempts.sourcePaymentId))}
-                        THEN ${qualifiedColumn(refundAttempts.amountMinor)} ELSE 0 END)
-                    FROM ${refundAttempts} WHERE ${refundAttempts.refundGroupId} = ended.id
-                ), 0)) AS unpaid
-                FROM ${orderRefunds} AS ended
-                WHERE ended.order_id = ${orderIdColumn} AND ended.status IN ('failed', 'partial')
-                GROUP BY ended.order_id
-            ) AS unsettled
-        ) AS owing
+        SELECT sum(tried.amount_minor - coalesce((
+            SELECT sum(CASE WHEN ${qualifiedColumn(refundAttempts.status)} = 'refunded' OR ${lateReturnDueSql(qualifiedColumn(refundAttempts.sourcePaymentId))}
+                THEN ${qualifiedColumn(refundAttempts.amountMinor)} ELSE 0 END)
+            FROM ${refundAttempts} WHERE ${refundAttempts.refundGroupId} = tried.id
+        ), 0))
+        FROM ${orderRefunds} AS tried
+        WHERE tried.order_id = ${orderId} AND tried.status IN ('failed', 'partial')${sql.raw(goodwill === undefined ? "" : ` AND tried.goodwill = ${goodwill ? 1 : 0}`)}
+          AND NOT EXISTS (SELECT 1 FROM ${orderRefunds} AS later
+            WHERE later.order_id = tried.order_id AND later.created_at >= tried.updated_at
+              AND (later.created_at > tried.created_at OR (later.created_at = tried.created_at AND later.id > tried.id)))
+          AND NOT EXISTS (SELECT 1 FROM ${orderEvents}
+            WHERE ${orderEvents.orderId} = tried.order_id AND ${orderEvents.kind} = 'refund_kept' AND ${orderEvents.createdAt} >= tried.updated_at)
     ), 0)`.mapWith(Number);
 }
 
@@ -74,20 +68,15 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
     for (let round = 0; round < KEEP_ROUNDS; round += 1) {
         const order = await db.select({
             version: orders.version,
-            returnedMinor: returnOwedMinorSql(),
-            paidAmountMinor: orders.paidAmountMinor,
-            disputedMinor: orders.disputedMinor,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
             deletedAt: orders.deletedAt,
-            failedRefundOwedMinor: failedRefundOwedSql(qualifiedColumn(orders.id)),
-            setAsideHeldMinor: setAsideHeldSql(qualifiedColumn(orders.id)),
         }).from(orders)
             .where(eq(orders.id, orderId))
             .get();
         if (!order || order.deletedAt) throw new NotFoundError("Order not found");
-        // A refund that failed is owed only while the store still holds that money.
-        const failedMinor = Math.min(order.failedRefundOwedMinor, Math.max(0, order.paidAmountMinor - order.disputedMinor + order.setAsideHeldMinor));
-        const owedMinor = Math.max(order.returnedMinor, failedMinor);
+        // Read after the version it is kept against. What was paid beyond the total is nobody's to keep.
+        const { goodsMinor, triedMinor } = (await readMoneyToReturn(db, [orderId])).get(orderId)!;
+        const owedMinor = goodsMinor + triedMinor;
         if (owedMinor <= 0) {
             // The other half of a double click kept it.
             const kept = lostTo && await db.select({ id: orderEvents.id }).from(orderEvents).where(eq(orderEvents.id, lostTo)).get();
@@ -104,7 +93,7 @@ export async function keepOwedRefund(db: Database, orderId: string, actorId: str
                     id,
                     orderId,
                     kind: "refund_kept",
-                    data: orderEventData({ amount: fromMinor(owedMinor, order.currencyDecimalPlaces), amountMinor: owedMinor, returnedMinor: order.returnedMinor }),
+                    data: orderEventData({ amount: fromMinor(owedMinor, order.currencyDecimalPlaces), amountMinor: owedMinor, returnedMinor: goodsMinor }),
                     actorId: knownStaffId(actorId),
                     createdAt: sql`unixepoch()`,
                 }),

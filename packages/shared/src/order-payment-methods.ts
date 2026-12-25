@@ -44,9 +44,11 @@ export function isOnlinePaymentMethod(id: unknown): id is string {
     && ((BUILT_IN_PAYMENT_GATEWAY_IDS as readonly string[]).includes(id) || isQualifiedProviderId(id));
 }
 
+export const HAND_SETTLED_PAYMENT_METHODS = ["cod", "manual"] as const satisfies readonly BuiltInOrderPaymentMethod[];
+
 /** Money staff pay back by hand, never sent back by Scalius: cash (on delivery, at pickup, on service) and payments recorded as paid to the store. */
 export function isHandSettledPaymentMethod(method: unknown): boolean {
-  return method === "cod" || method === "manual";
+  return (HAND_SETTLED_PAYMENT_METHODS as readonly unknown[]).includes(method);
 }
 
 /**

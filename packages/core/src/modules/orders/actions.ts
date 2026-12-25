@@ -2,6 +2,7 @@
 // own check): the facts every read builds the same way, then the shared rule
 // (@scalius/shared/order-admin-actions). Browser-safe: no database.
 import { isAutoFulfillmentType, type FulfillmentType } from "@scalius/shared/fulfilment";
+import { orderDueMinor } from "@scalius/shared/order-due";
 import { orderAdminActions, type OrderAdminActions } from "@scalius/shared/order-admin-actions";
 
 /** Units of one kind of line: still to hand over, and handed over so far. */
@@ -89,7 +90,7 @@ export function presentOrderActions(order: OrderActionRow, reads: OrderActionRea
         paid: order.paidAmountMinor,
         disputed: Number(order.disputedMinor) || 0,
         total: order.totalAmountMinor,
-        balanceDue: order.balanceDueMinor,
+        balanceDue: orderDueMinor(order),
         paymentTermsDays: order.paymentTermsDays,
     });
 }

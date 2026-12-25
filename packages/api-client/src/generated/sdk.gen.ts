@@ -6539,7 +6539,7 @@ export const postApiV1AdminSettingsStripeTest = <ThrowOnError extends boolean = 
 /**
  * Get checkout readiness
  *
- * Inspect delivery setup and customer sign-in diagnostics, and any active app keeping checkout from taking orders (`app_function_failing`: a function approved as blocking is failing; `app_refusing_checkout`: a cart rule refused every recent checkout; `market_rate_old`: an app has given a market no new exchange rate for half a day or more, and after a day buyers there cannot order). Delivery diagnostics do not indicate global checkout availability; each cart validates its applicable delivery requirements.
+ * Inspect delivery setup and customer sign-in diagnostics, and any active app keeping checkout from taking orders (`app_function_failing`: a function approved as blocking is failing; `app_refusing_checkout`: a cart rule refused every recent checkout; `market_rate_old`: an app has given a market no new exchange rate for half a day or more, and after a day buyers there cannot order; `market_country_undelivered`: an active market sells to a country no delivery charge serves). Delivery diagnostics do not indicate global checkout availability; each cart validates its applicable delivery requirements.
  */
 export const getApiV1AdminSettingsCheckoutReadiness = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminSettingsCheckoutReadinessData, ThrowOnError>): RequestResult<GetApiV1AdminSettingsCheckoutReadinessResponses, GetApiV1AdminSettingsCheckoutReadinessErrors, ThrowOnError> => (options?.client ?? client).get<GetApiV1AdminSettingsCheckoutReadinessResponses, GetApiV1AdminSettingsCheckoutReadinessErrors, ThrowOnError>({ url: '/api/v1/admin/settings/checkout-readiness', ...options });
 

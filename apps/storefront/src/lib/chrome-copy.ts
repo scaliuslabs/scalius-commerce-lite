@@ -219,7 +219,7 @@ export const CHROME_BN: ChromeCopy = {
     storePolicies: "স্টোরের নীতিমালা",
     footerLinks: "ফুটার",
     storeDirectory: "স্টোরের তালিকা",
-    customerCare: "গ্রাহক সেবা",
+    customerCare: "কাস্টমার কেয়ার",
     contactUs: "যোগাযোগ করুন",
     aboutStore: (name) => `${name} সম্পর্কে`,
     about: "পরিচিতি",
