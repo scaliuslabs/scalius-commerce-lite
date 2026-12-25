@@ -8,6 +8,8 @@ import { isAgentRiskAllowed } from "../types";
 import type { AgentResource, AgentPrincipal } from "../types";
 
 export function isMcpOperationExposure(operation: AgentOperationManifestEntry): boolean {
+  // One only an app may call refuses every agent.
+  if (operation.principals.includes("app")) return false;
   // A multipart operation is the CLI's (it sends local files); an MCP tool
   // call cannot carry the form, so it is not offered there.
   return (operation.exposure === "execute" ||
@@ -67,7 +69,7 @@ export function operationRefusal(operationId: string, surface: AgentResource, pr
     return new AgentDispatchError("wrong_resource", `${operationId} runs on the ${operation.surface} connection; this is the ${surface} one.`, 403);
   }
   if (!isMcpOperationExposure(operation)) {
-    const why = operation.exclusionReason ?? (operation.transport === "multipart"
+    const why = operation.principals.includes("app") ? "only an app may call it." : operation.exclusionReason ?? (operation.transport === "multipart"
       ? "it sends files from a computer, which the Scalius CLI does."
       : "it is a signed-in person's own step in their browser.");
     return new AgentDispatchError("operation_not_for_agents", `No agent can run ${operationId}: ${why}`, 403);
@@ -122,7 +124,7 @@ export async function describeAuthorizedWorkflow(
     requiresConfirmation: route.requiresConfirmation,
     requiresVerification: route.requiresVerification,
     rules: route.rules,
-    next: `Describe the steps for their inputs: scalius_describe ${JSON.stringify(own.slice(0, 5))}${own.length > 5 ? " (5 at a time)" : ""}${answerable ? ", or ask the question with scalius_answer, which runs this workflow in one call" : ""}.`,
+    next: `Describe the steps for their inputs: scalius_describe ${JSON.stringify(own.slice(0, 5))}${own.length > 5 ? " (5 at a time)" : ""}${answerable ? `, or run it whole: scalius_answer ${JSON.stringify(route.id)}` : ""}.`,
   };
 }
 

@@ -109,7 +109,7 @@ const createFulfilmentRoute = createRoute({
     operationId: "dashboard.orders.fulfillment_create",
     permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
     agent: { impact: "money", idempotency: "required", batch: "forbidden" },
-    when: "Use when fulfilling an order yourself: handed to your own rider, picked up at the counter, or service done.",
+    when: "Use when sending an order yourself, with your own rider or delivery man, not a courier; or it is picked up at the counter, or the service is done.",
     method: "post",
     path: "/{id}/fulfillments",
     tags: ["Admin - Orders"],

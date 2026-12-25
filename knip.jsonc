@@ -64,8 +64,6 @@
         // Wrangler alias targets (wrangler.jsonc): each stands in for a module and keeps its exports.
         "src/bundle/zod-locales.ts",
         "src/text-data/*.ts",
-        // Copied whole into the CLI (packages/cli/src/generated/workflow-resolver-core.gen.ts), which uses its exports.
-        "src/agent-access/workflows/resolver-core.ts",
         // Built by path: the app sandbox (scripts/plugin-build.mjs), test apps and workerd harnesses.
         "src/plugins/runtime/sandbox-entry.ts",
         "src/plugins/testing/apps/**/*.{ts,tsx}",

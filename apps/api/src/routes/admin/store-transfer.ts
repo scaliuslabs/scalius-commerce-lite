@@ -162,7 +162,7 @@ const productsRoute = createRoute({
   operationId: "dashboard.import.products_batch",
   permission: { anyOf: [PERMISSIONS.PRODUCTS_CREATE, PERMISSIONS.PRODUCTS_EDIT] },
   agent: { impact: "money", idempotency: "supported", revision: "optional", batch: "sequential", limits: { request: 1024 * 1024 } },
-  when: "Use when importing up to 50 products from a CSV or another platform (create, upsert or reprice).",
+  when: "Use when importing products or new prices from a spreadsheet, Excel or CSV file, or another platform, up to 50 at once.",
   method: "post",
   path: "/products",
   tags: ["Admin - Import and export"],

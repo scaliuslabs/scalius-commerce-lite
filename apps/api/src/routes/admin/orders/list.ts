@@ -257,7 +257,7 @@ const listOrdersRoute = createRoute({
     // Orders API
     // =============================================
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when finding orders: by number, status, unfulfilled/unshipped, unpaid, overdue invoices (view=overdue), date or customer.",
+    when: "Use when finding the order of a buyer, or orders by number or date (today's, last night's); new, unfulfilled or unshipped, unpaid, cash to collect, overdue invoices (view=overdue).",
     method: "get",
     path: "/",
     tags: ["Admin - Orders"],
@@ -351,7 +351,7 @@ const exportOrdersRoute = createRoute({
         delivery: "authenticated-handle",
       },
     },
-    when: "Use when exporting orders (filtered by date, status...) as a CSV file.",
+    when: "Use when downloading orders (all, or by date or status) as a CSV file for Excel.",
     method: "get",
     path: "/export",
     tags: ["Admin - Orders"],

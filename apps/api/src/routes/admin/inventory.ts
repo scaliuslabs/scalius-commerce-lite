@@ -495,7 +495,7 @@ const alertsRoute = createRoute({
     path: "/alerts",
     operationId: "dashboard.inventory_alerts.list",
     permission: PERMISSIONS.PRODUCTS_VIEW,
-    when: "Use when asked which products are running out, low on stock or sold out and need restocking (alert list).",
+    when: "Use when asked what is running out or low on stock.",
     tags: ["Admin - Inventory"],
     summary: "Get low-stock and out-of-stock product inventory alerts",
     description: "Find low-stock, out-of-stock, and other inventory issues needing attention.",
@@ -655,7 +655,7 @@ const labelArtifactRoute = createRoute({
         delivery: "authenticated-handle",
       },
     },
-    when: "Use when printing barcode labels for SKUs (CSV, printable HTML or PDF).",
+    when: "Use when printing barcode labels or stickers for products (CSV, printable HTML or PDF).",
     tags: ["Admin - Inventory"],
     summary: "Generate a bounded barcode-label CSV, printable HTML, or PDF artifact",
     request: { body: jsonBody(labelArtifactBodySchema) },
@@ -699,7 +699,7 @@ const adjustRoute = createRoute({
     operationId: "dashboard.inventory.adjust",
     permission: PERMISSIONS.PRODUCTS_ADJUST_STOCK,
     agent: { idempotency: "required", revision: "optional" },
-    when: "Use when correcting one SKU's stock for a reason (received, damage, theft, return, correction) by a relative amount.",
+    when: "Use when adding or taking away pieces of one SKU: 20 more came, 2 broken, one stolen or returned. A change (+/-) with its reason, not the counted total.",
     tags: ["Admin - Inventory"],
     summary: "Adjust inventory for a variant",
     request: {
@@ -828,8 +828,7 @@ const stockAdjustRoute = createRoute({
     path: "/stock-adjust",
     operationId: "dashboard.inventory.adjust_stock",
     permission: PERMISSIONS.PRODUCTS_ADJUST_STOCK,
-    agent: { idempotency: "required" },
-    when: "Use when adding or removing units of one SKU by a relative amount (+/-), for example after a scan.",
+    agent: { idempotency: "required", exposure: "excluded", reason: "The scanner's own form of the same change; use dashboard.inventory.adjust, which records why." },
     tags: ["Admin - Inventory"],
     summary: "Adjust stock by a relative amount (+/-)",
     request: {
@@ -868,7 +867,7 @@ const stockSetRoute = createRoute({
     operationId: "dashboard.inventory.set_stock",
     permission: PERMISSIONS.PRODUCTS_ADJUST_STOCK,
     agent: { idempotency: "required", revision: "optional" },
-    when: "Use when setting one SKU's counted stock at a location (stocktake), not a relative change.",
+    when: "Use when saying how many pieces of one SKU there are (counted stock, 5 left) at a location, not a relative change.",
     tags: ["Admin - Inventory"],
     summary: "Set the counted stock of a SKU at a location (stocktaking)",
     request: {
@@ -921,7 +920,7 @@ const valuationRoute = createRoute({
     // =============================================
     permission: PERMISSIONS.PRODUCTS_VIEW_COSTS,
     // Valuation and unit costs (0109).
-    when: "Use when asked what the stock on hand is worth at cost, per location.",
+    when: "Use when asked what the stock is worth: its value at cost, per location.",
     tags: ["Admin - Inventory"],
     summary: "Get the inventory value per location",
     description: "On-hand units times each SKU's current unit cost, per location, plus units in transit. SKUs without a cost are counted (unitsWithoutCost, skusWithoutCost), not valued.",
