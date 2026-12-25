@@ -36,7 +36,7 @@ ops: dashboard.settings.business_get -> dashboard.seo.settings_get -> dashboard.
 - Read business and SEO settings as separate current documents.
 
 ### Update storefront origin (`dashboard.storefront-origin`)
-ops: dashboard.settings.storefront_url_get -> dashboard.settings.storefront_url_update -> dashboard.settings.platform_get -> dashboard.settings.platform_update -> dashboard.seo.live_probe
+ops: dashboard.settings.storefront_url_get -> dashboard.settings.storefront_url_update[approval] -> dashboard.settings.platform_get -> dashboard.settings.platform_update[approval] -> dashboard.seo.live_probe
 - Read the current storefront URL before replacement.
 
 ### Publish a page and link it in a menu (`dashboard.page-in-menu`)

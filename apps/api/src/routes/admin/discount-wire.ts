@@ -8,33 +8,40 @@
 import { z } from "@hono/zod-openapi";
 import {
   PROMOTION_CUSTOMER_SEGMENT_LIMIT,
+  PROMOTION_BUY_LIMIT_FIELDS,
+  PROMOTION_LIMIT_FIELDS,
   PROMOTION_SCOPE_LIMIT,
   createPromotionDraftSchema,
-  hasScope,
-  updatePromotionDraftSchema,
   type CreatePromotionDraftInput,
   type UpdatePromotionDraftInput,
+  withoutNullLimits,
 } from "@scalius/core/modules/promotions";
 import { ValidationError } from "../../utils/api-error";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 
-type MissingMessage = { error?: (issue: { input?: unknown }) => string | undefined };
-const currencyOf = (missing: MissingMessage = {}) => z.string(missing).regex(/^[A-Z]{3}$/u);
-const positiveMinorOf = (missing: MissingMessage = {}) => minorMoney(z.number(missing).int().positive().max(MAX_MINOR_AMOUNT), "named");
-const currencySchema = currencyOf().openapi({ description: "ISO 4217, the store currency." });
-const positiveMinorSchema = positiveMinorOf();
+const currencySchema = z.string().regex(/^[A-Z]{3}$/u).openapi({ description: "ISO 4217, the store currency." });
+const positiveMinorSchema = minorMoney(z.number().int().positive().max(MAX_MINOR_AMOUNT), "named");
 const scopeIdsSchema = z.array(z.string().trim().min(1).max(160)).max(PROMOTION_SCOPE_LIMIT);
-const scopeShape = {
-  productIds: scopeIdsSchema.optional(),
-  collectionIds: scopeIdsSchema.optional(),
-};
+const scopeShape = { productIds: scopeIdsSchema, collectionIds: scopeIdsSchema };
+
+/** Limits exactly as their list names them, each optional, and null for none: a new one is added to the list first. */
+function limited<Field extends string, Shape extends Record<Field, z.ZodType>>(
+  _fields: readonly Field[],
+  shape: Shape & Record<Exclude<keyof Shape, Field>, never>,
+): { [Key in keyof Shape]: z.ZodOptional<z.ZodNullable<Shape[Key]>> } {
+  return Object.fromEntries(Object.entries(shape).map(([key, field]) => [key, (field as z.ZodType).nullable().optional()])) as never;
+}
 
 const codeInput = z.object({
   code: z.string().trim().min(3).max(50).regex(/^[A-Za-z0-9_-]+$/u, "Codes may contain letters, numbers, underscores, and hyphens only.")
     .openapi({ description: "Saved upper-case." }),
-  isActive: z.boolean().default(true),
+  isActive: z.boolean().default(true).openapi({ description: "Whether buyers can use it." }),
 }).strict();
+/** A code in an edit: `isActive` left out keeps the one a code the discount has holds. */
+const codeEdit = codeInput.extend({
+  isActive: z.boolean().optional().openapi({ description: "Whether buyers can use it. Left out: on for a new code; one the discount has keeps its own." }),
+});
 
 const conditionInput = z.discriminatedUnion("kind", [
   z.object({
@@ -42,13 +49,13 @@ const conditionInput = z.discriminatedUnion("kind", [
     config: z.object({
       amountMinor: positiveMinorSchema,
       currency: currencySchema,
-      ...scopeShape,
+      ...limited(PROMOTION_LIMIT_FIELDS.minimum_merchandise_subtotal, scopeShape),
       shippingOnly: z.boolean().optional().openapi({ description: "The minimum for the discount's bundled free shipping, after its savings." }),
     }).strict(),
   }).strict(),
   z.object({
     kind: z.literal("minimum_item_quantity"),
-    config: z.object({ quantity: z.number().int().positive().max(1_000_000), ...scopeShape }).strict(),
+    config: z.object({ quantity: z.number().int().positive().max(1_000_000), ...limited(PROMOTION_LIMIT_FIELDS.minimum_item_quantity, scopeShape) }).strict(),
   }).strict(),
 ]);
 
@@ -63,15 +70,17 @@ const effectInput = z.discriminatedUnion("kind", [
     kind: z.literal("percentage_off"),
     config: z.object({
       basisPoints: z.number().int().min(1).max(10_000),
-      ...scopeShape,
-      buy: z.object({
-        quantity: z.number().int().positive().max(10_000).optional(),
-        amountMinor: positiveMinorSchema.optional(),
-        currency: currencySchema.optional(),
+      ...limited(PROMOTION_LIMIT_FIELDS.percentage_off, {
         ...scopeShape,
-      }).strict().optional().openapi({ description: "Buy X get Y: what the customer buys, a quantity or an amount (with its currency)." }),
-      getQuantity: z.number().int().positive().max(10_000).optional(),
-      maxUsesPerOrder: z.number().int().positive().max(10_000).optional(),
+        buy: z.object({
+          quantity: z.number().int().positive().max(10_000).optional(),
+          amountMinor: positiveMinorSchema.optional(),
+          currency: currencySchema.optional(),
+          ...limited(PROMOTION_BUY_LIMIT_FIELDS, scopeShape),
+        }).strict().openapi({ description: "Buy X get Y: what the customer buys, a quantity or an amount (with its currency)." }),
+        getQuantity: z.number().int().positive().max(10_000),
+        maxUsesPerOrder: z.number().int().positive().max(10_000),
+      }),
     }).strict(),
   }).strict(),
   z.object({
@@ -80,7 +89,7 @@ const effectInput = z.discriminatedUnion("kind", [
     config: z.object({
       amountMinor: positiveMinorSchema,
       currency: currencySchema,
-      ...scopeShape,
+      ...limited(PROMOTION_LIMIT_FIELDS.fixed_amount_off, scopeShape),
       eachItem: z.boolean().optional(),
     }).strict(),
   }).strict(),
@@ -89,16 +98,18 @@ const effectInput = z.discriminatedUnion("kind", [
     target: z.literal("shipping"),
     allocation: z.literal("once"),
     config: z.object({
-      maxRateMinor: minorMoney(z.number().int().positive().max(Number.MAX_SAFE_INTEGER), "named").optional(),
-      excludedProfileIds: z.array(z.string().trim().min(1).max(128)).max(20).optional().openapi({
-        description: "Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.",
+      ...limited(PROMOTION_LIMIT_FIELDS.free, {
+        maxRateMinor: minorMoney(z.number().int().positive().max(Number.MAX_SAFE_INTEGER), "named").openapi({ description: "The dearest rate it makes free." }),
+        excludedProfileIds: z.array(z.string().trim().min(1).max(128)).max(20).openapi({
+          description: "Shipping profiles (ids) whose share of the delivery charge stays charged: free shipping covers every other profile's.",
+        }),
       }),
     }).strict(),
   }).strict(),
 ]);
 
-const WHOM = "Say whom the discount is for: `customerSegmentIds` lists customer segments, or is \"all\" for every customer. Leaving it out, or an empty list, meant \"all\" before 2.0.0.";
-/** Whom the discount is for, always said: an empty or missing list would open it to every customer. */
+const WHOM = "Say whom the discount is for: `customerSegmentIds` lists customer segments, or is \"all\" for every customer. An empty list, or a new discount without it, meant \"all\" before 2.0.0.";
+/** Whom the discount is for, always said: an empty list would open it to every customer. */
 const customerSegmentIdsInput = z.union([
   z.literal("all"),
   z.array(z.string().trim().min(1).max(40)).min(1, { error: WHOM }).max(PROMOTION_CUSTOMER_SEGMENT_LIMIT),
@@ -116,40 +127,35 @@ const ruleShape = {
     product: z.boolean(),
     order: z.boolean(),
     shipping: z.boolean(),
-  }).strict().default({ product: false, order: false, shipping: false })
-    .openapi({ description: "Which other discount classes may apply to the same order (both sides must allow it)." }),
+  }).strict()
+    .openapi({ description: "Which other discount classes may apply to the same order (both sides must allow it)." }).default({ product: false, order: false, shipping: false }),
+  startsAt: z.iso.datetime({ offset: true }).nullable().openapi({ description: "When it starts; null: now." }).default(null),
+  endsAt: z.iso.datetime({ offset: true }).nullable().openapi({ description: "When it ends; null: never." }).default(null),
   timeZone: z.string().trim().min(1).max(80).optional()
-    .openapi({ description: "The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details)." }),
+    .openapi({ description: "The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details)." }),
+  maxRedemptions: z.number().int().positive().nullable().openapi({ description: "Orders that may use it in all; null: no cap." }).default(null),
+  maxRedemptionsPerCustomer: z.number().int().positive().nullable().openapi({ description: "Orders of one customer that may use it; null: no cap." }).default(null),
+  maxDiscountSpendMinor: positiveMinorSchema.nullable().openapi({ description: "The most it may give away in all; null: no cap." }).default(null),
+  budgetCurrency: currencySchema.nullable().openapi({ description: "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor." }).default(null),
   codes: z.array(codeInput).max(90).default([]),
+  conditions: z.array(conditionInput).max(20).openapi({ description: "Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off." }).default([]),
   effects: z.array(effectInput).min(1).max(2).openapi({
-    description: "One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`.",
+    description: "One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off.",
   }),
   customerSegmentIds: customerSegmentIdsInput,
 };
 
-/** What holds a discount back: its dates, its caps and its minimums. */
-function limitShape(missing: (field: string) => MissingMessage) {
-  return {
-    startsAt: z.iso.datetime({ offset: true, ...missing("startsAt") }).nullable().openapi({ description: "When it starts; null: now." }),
-    endsAt: z.iso.datetime({ offset: true, ...missing("endsAt") }).nullable().openapi({ description: "When it ends; null: never." }),
-    maxRedemptions: z.number(missing("maxRedemptions")).int().positive().nullable().openapi({ description: "Orders that may use it in all; null: no cap." }),
-    maxRedemptionsPerCustomer: z.number(missing("maxRedemptionsPerCustomer")).int().positive().nullable().openapi({ description: "Orders of one customer that may use it; null: no cap." }),
-    maxDiscountSpendMinor: positiveMinorOf(missing("maxDiscountSpendMinor")).nullable().openapi({ description: "The most it may give away in all; null: no cap." }),
-    budgetCurrency: currencyOf(missing("budgetCurrency")).nullable().openapi({ description: "The spend budget's currency (ISO 4217), with maxDiscountSpendMinor." }),
-    conditions: z.array(conditionInput, missing("conditions")).max(20).openapi({ description: "Minimums the order must reach; [] for none." }),
-  };
+/** The same fields for an edit: every one optional, and none with a default to fall back to. */
+type Edited<Shape extends z.ZodRawShape> = { [Key in keyof Shape]: z.ZodOptional<Shape[Key] extends z.ZodDefault<infer Inner> ? Inner : Shape[Key]> };
+function edited<Shape extends z.ZodRawShape>(shape: Shape): Edited<Shape> {
+  return Object.fromEntries(Object.entries(shape).map(([key, field]) =>
+    [key, (field instanceof z.ZodDefault ? field.unwrap() as z.ZodType : field as z.ZodType).optional()])) as unknown as Edited<Shape>;
 }
 
-const newLimits = limitShape(() => ({}));
-/** An update replaces the whole rule, so a limit left out would be a limit taken off: each is sent, as `discounts.get` reads it. */
-const replacedLimits = limitShape((field) => ({
-  error: (issue) => (issue.input === undefined ? `An update replaces the whole rule: send \`${field}\` as discounts.get reads it. Leaving it out took it off before 2.0.0.` : undefined),
-}));
-
 /** A product value without products would reach every one in the store. */
-function refuseUnscopedProductValue(rule: { effects: Array<z.output<typeof effectInput>> }, context: z.RefinementCtx) {
-  rule.effects.forEach((effect, index) => {
-    if (effect.kind === "free" || effect.target !== "line" || hasScope(effect.config)) return;
+function refuseUnscopedProductValue(rule: { effects?: Array<z.output<typeof effectInput>> }, context: z.RefinementCtx) {
+  rule.effects?.forEach((effect, index) => {
+    if (effect.kind === "free" || effect.target !== "line" || effect.config.productIds?.length || effect.config.collectionIds?.length) return;
     context.addIssue({
       code: "custom", path: ["effects", index, "config"],
       message: "Name the products or collections it is for (`productIds`, `collectionIds`). For everything in the order, use `target: \"order\"`.",
@@ -157,20 +163,16 @@ function refuseUnscopedProductValue(rule: { effects: Array<z.output<typeof effec
   });
 }
 
-export const createDiscountBody = z.object({
-  ...ruleShape,
-  startsAt: newLimits.startsAt.default(null),
-  endsAt: newLimits.endsAt.default(null),
-  maxRedemptions: newLimits.maxRedemptions.default(null),
-  maxRedemptionsPerCustomer: newLimits.maxRedemptionsPerCustomer.default(null),
-  maxDiscountSpendMinor: newLimits.maxDiscountSpendMinor.default(null),
-  budgetCurrency: newLimits.budgetCurrency.default(null),
-  conditions: newLimits.conditions.default([]),
-}).strict().superRefine(refuseUnscopedProductValue);
+export const createDiscountBody = z.object(ruleShape).strict().superRefine(refuseUnscopedProductValue);
+/**
+ * An edit names what it changes: a field left out stays as stored; null or an empty list clears it.
+ * A list it sends (`conditions`, `effects`, `codes`) replaces the stored one, so a limit of an entry
+ * is sent too, or null to take it off (`PROMOTION_LIMIT_FIELDS`).
+ */
 export const updateDiscountBody = z.object({
   expectedRevision: z.number().int().positive().openapi({ description: "The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes." }),
-  ...ruleShape,
-  ...replacedLimits,
+  ...edited(ruleShape),
+  codes: z.array(codeEdit).max(90).optional(),
 }).strict().superRefine(refuseUnscopedProductValue);
 
 type WireRule = z.output<typeof createDiscountBody>;
@@ -194,17 +196,17 @@ function renameRuleParts<T extends { config: unknown }>(parts: readonly T[], fro
   return parts.map((part) => ({ ...part, config: renameConfigCurrency(part.config, from, to) }));
 }
 
-/** A wire rule renamed to the promotions service's fields. */
-function renamedRule(rule: WireRule): CreatePromotionDraftInput {
+/** A wire rule, whole or the part an edit names, renamed to the promotions service's fields. */
+function renamedRule(rule: Partial<WireRule>): Partial<CreatePromotionDraftInput> {
   const { timeZone, budgetCurrency, conditions, effects, customerSegmentIds, ...rest } = rule;
   return {
     ...rest,
-    customerSegmentIds: customerSegmentIds === "all" ? [] : customerSegmentIds,
+    ...(customerSegmentIds === undefined ? {} : { customerSegmentIds: customerSegmentIds === "all" ? [] : customerSegmentIds }),
     ...(timeZone === undefined ? {} : { timezone: timeZone }),
-    budgetCurrencyCode: budgetCurrency,
-    conditions: renameRuleParts(conditions, "currency", "currencyCode"),
-    effects: renameRuleParts(effects, "currency", "currencyCode"),
-  } as CreatePromotionDraftInput;
+    ...(budgetCurrency === undefined ? {} : { budgetCurrencyCode: budgetCurrency }),
+    ...(conditions === undefined ? {} : { conditions: renameRuleParts(conditions, "currency", "currencyCode") }),
+    ...(effects === undefined ? {} : { effects: renameRuleParts(effects, "currency", "currencyCode") }),
+  } as unknown as Partial<CreatePromotionDraftInput>;
 }
 
 /**
@@ -214,17 +216,15 @@ function renamedRule(rule: WireRule): CreatePromotionDraftInput {
  * zone becomes the store's.
  */
 export function serviceRule(body: WireRule): CreatePromotionDraftInput {
-  const parsed = createPromotionDraftSchema.safeParse(renamedRule(body));
+  const parsed = createPromotionDraftSchema.safeParse(renamedRule({ ...body, conditions: withoutNullLimits(body.conditions), effects: withoutNullLimits(body.effects) }));
   if (!parsed.success) throw wireRefusal(parsed.error);
   return parsed.data;
 }
 
-/** An update body as the promotions service takes it (see {@link serviceRule}). */
+/** An update body as the promotions service takes it; the service checks the whole rule the edit leaves (`withWireRefusals` words a refusal). */
 export function serviceUpdate(body: z.output<typeof updateDiscountBody>): UpdatePromotionDraftInput {
   const { expectedRevision, ...rule } = body;
-  const parsed = updatePromotionDraftSchema.safeParse({ expectedRevision, ...renamedRule(rule) });
-  if (!parsed.success) throw wireRefusal(parsed.error);
-  return parsed.data;
+  return { expectedRevision, ...renamedRule(rule as Partial<WireRule>) };
 }
 
 /** A stored discount's rule fields as the wire names them. */

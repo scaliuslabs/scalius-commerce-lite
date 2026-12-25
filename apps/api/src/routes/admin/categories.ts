@@ -398,7 +398,7 @@ const createCategoryRoute = createRoute({
     path: "/",
     operationId: "dashboard.categories.create",
     permission: PERMISSIONS.CATEGORIES_CREATE,
-    when: "Use when creating a product category (optionally under a parent category).",
+    when: "Use when creating a new product category (optionally under a parent), before putting products in it.",
     tags: ["Admin - Categories"],
     summary: "Create a category",
     request: { body: jsonBody(createCategorySchema) },

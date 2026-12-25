@@ -390,6 +390,11 @@
  * The recommendation rotation reads its queue by a key range, not by a scan of `system_kv` (cron-idle mean rows read
  * 1.6 -> 1.37 small, 2.2 -> 1.67 standard capacity).
  *
+ * The database's size (2026-12-25): on D1 the retention job's first run of a day asks the size (`SELECT 1`) in place
+ * of deleting, and the statement's one answer row counts as read: rows read 7,030 -> 7,031 cron-idle and 7,630 -> 7,631
+ * drain-idle-pages, standard capacity. Calls and statements stay: the size is saved with the job's position, and each
+ * run makes one of two passes of five statements (pruneOrderHistory).
+ *
  * Disputes (2026-11-13): a refund reads the order's disputes beside its payment
  * ledger, in the batch that reads the ledger (no new call): the request's read
  * and the settlement's read, +2 statements; a refund of a gift-card purchase
@@ -463,7 +468,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 71, rowsRead: 65, fullScans: 13 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
-    "admin-setup-guide": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -551,7 +556,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     // (the order route's one read holds the counters of the kits' items too).
     "checkout-kit-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 71, rowsRead: 65, fullScans: 13 },
     "admin-order-list": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 54, fullScans: 0 },
-    "admin-setup-guide": { d1Calls: 16, d1Statements: 20, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
+    "admin-setup-guide": { d1Calls: 15, d1Statements: 19, externalFetches: 0, rowsWritten: 0, rowsRead: 2123, fullScans: 7 },
     "admin-order-list-deep": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     "admin-order-list-gift-cards": { d1Calls: 3, d1Statements: 7, externalFetches: 0, rowsWritten: 0, rowsRead: 53, fullScans: 0 },
     // The SKU picker (2026-11-23): a page walks the products' name index (no scan); a search reads its matches and scans the option values (no text index).
@@ -565,10 +570,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 39, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
-    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7030, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.67 },
+    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7031, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.67 },
     "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 20887, fullScans: 35 },
     "drain-busy": { d1Calls: 9, d1Statements: 24, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
-    "drain-idle-pages": { d1Calls: 77, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7630, fullScans: 15 },
+    "drain-idle-pages": { d1Calls: 77, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7631, fullScans: 15 },
     "order-3-line-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "order-lifecycle": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 275, fullScans: 2 },
@@ -618,10 +623,11 @@ export const BUYER_ORDER_READ_BUDGETS = {
  * The account order reads its lines' delivery messages (2026-11-24, wave 3 k2): one statement,
  * two when the order has one (its lines, for a split kit item's shared message).
  * Both orders read the buyer's reviews as two indexed statements of one batch (2026-12-25): +1 statement, no call.
+ * An app's runs are counted on the rate limiter, not in the database (2026-12-25): 2 calls less a run.
  */
 export const BUYER_ORDER_KIT_APP_READ_BUDGETS = {
-  receiptKitApp: { d1Calls: 27, d1Statements: 30 },
+  receiptKitApp: { d1Calls: 21, d1Statements: 24 },
   receiptKitAppPoll: { d1Calls: 21, d1Statements: 24 },
   receiptKitAppRetryPoll: { d1Calls: 21, d1Statements: 24 },
-  accountKitApp: { d1Calls: 21, d1Statements: 29 },
+  accountKitApp: { d1Calls: 17, d1Statements: 25 },
 } as const;
