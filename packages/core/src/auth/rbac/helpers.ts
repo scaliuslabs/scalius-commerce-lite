@@ -33,8 +33,8 @@ export async function getFreshUserPermissionsFromD1(
   return (await resolveUserPermissionsFromD1(db, userId)).permissions;
 }
 
-/** A payload with no narrower resource contract is visible only to super-admins. */
-export type StaffPermissionRequirement = PermissionName | "super_admin";
+/** One permission, or any one of a list. A payload with no narrower resource contract is visible only to super-admins. */
+export type StaffPermissionRequirement = PermissionName | "super_admin" | readonly PermissionName[];
 
 /**
  * Fresh set-based recipient authority: the same grants, explicit denials and
@@ -43,8 +43,8 @@ export type StaffPermissionRequirement = PermissionName | "super_admin";
  */
 export function staffPermissionSql(ownerId: SQLWrapper, required: StaffPermissionRequirement): SQL {
   const staff = alias(user, "recipient_staff");
-  const effective = required === "super_admin" ? sql`1 = 0` : sql.join(
-    [...withPrerequisites([required])].map((name) => sql`EXISTS (
+  const holds = (permission: PermissionName) => sql`(${sql.join(
+    [...withPrerequisites([permission])].map((name) => sql`EXISTS (
       SELECT 1 FROM ${permissions}
       WHERE ${permissions.name} = ${name}
         AND NOT EXISTS (SELECT 1 FROM ${userPermissions}
@@ -60,7 +60,9 @@ export function staffPermissionSql(ownerId: SQLWrapper, required: StaffPermissio
             WHERE ${userRoles.userId} = ${staff.id}
               AND ${rolePermissions.permissionId} = ${permissions.id}))
     )`), sql` AND `,
-  );
+  )})`;
+  const effective = required === "super_admin" ? sql`1 = 0`
+    : sql.join((typeof required === "string" ? [required] : required).map(holds), sql` OR `);
   return staffSql(ownerId, sql`(${staff.isSuperAdmin} = 1 OR (${effective}))`);
 }
 
