@@ -83,10 +83,30 @@ function compareSections(page: string, before: readonly SectionLike[], after: re
   return changes;
 }
 
-function areas(before: Record<string, unknown>, after: Record<string, unknown>, map: Record<string, ThemeChangeArea>, fallback: ThemeChangeArea): ThemeChangeArea[] {
-  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
-  // Each key is judged alone: a colour change never names fonts.
-  return [...keys].filter((key) => !equal(before[key], after[key])).map((key) => map[key] ?? fallback);
+/** One theme-wide value: where it sits in the document, and the area the editor shows it under. */
+export interface ThemeSetting {
+  area: ThemeChangeArea;
+  path: readonly string[];
+  value: unknown;
+}
+
+/** Every value of a document outside its page sections, each under one area. */
+export function themeSettings(theme: StorefrontThemeDocument): ThemeSetting[] {
+  // The compiled stylesheet follows its source: only what the merchant or the theme wrote counts.
+  const { compiled: _compiled, ...privatePages } = theme.privatePages;
+  const each = (record: object, at: readonly string[], areaOf: (key: string) => ThemeChangeArea): ThemeSetting[] =>
+    Object.entries(record).map(([key, value]) => ({ area: areaOf(key), path: [...at, key], value }));
+  return [
+    { area: "template", path: ["template"], value: theme.template },
+    { area: "template", path: ["apps", "template"], value: theme.apps?.template },
+    ...each(theme.tokens, ["tokens"], (key) => TOKEN_AREA[key] ?? "style"),
+    { area: "brand", path: ["brand"], value: theme.brand },
+    ...each(theme.blocks, ["blocks"], (key) => BLOCK_AREA[key] ?? "style"),
+    ...each(theme.apps?.skins ?? {}, ["apps", "skins"], (key) => SKIN_AREA[key] ?? "template"),
+    { area: "homeMode", path: ["pages", "homeMode"], value: theme.pages.homeMode },
+    { area: "translations", path: ["translations"], value: theme.translations ?? [] },
+    ...each(privatePages, ["privatePages"], () => "buyerPages"),
+  ];
 }
 
 /** The changes from `before` to `after`, in a stable order: pages first, then theme settings. */
@@ -100,7 +120,7 @@ export function compareThemeDocuments(before: StorefrontThemeDocument, after: St
     if (!old) changes.push({ kind: "page-added", page });
     else if (!next) changes.push({ kind: "page-removed", page });
     else {
-      if (old.title !== next.title || old.description !== next.description) changes.push({ kind: "page-changed", page });
+      if (!equal({ ...old, sections: null }, { ...next, sections: null })) changes.push({ kind: "page-changed", page });
       changes.push(...compareSections(page, old.sections, next.sections));
     }
   }
@@ -115,18 +135,10 @@ export function compareThemeDocuments(before: StorefrontThemeDocument, after: St
     }
     changes.push(...sections);
   }
-  const changed = new Set<ThemeChangeArea>([
-    ...(before.template === after.template ? [] : ["template" as const]),
-    ...areas(before.tokens, after.tokens, TOKEN_AREA, "style"),
-    ...(equal(before.brand, after.brand) ? [] : ["brand" as const]),
-    ...areas(before.blocks, after.blocks, BLOCK_AREA, "style"),
-    ...areas(before.apps?.skins ?? {}, after.apps?.skins ?? {}, SKIN_AREA, "template"),
-    ...(before.apps?.template === after.apps?.template ? [] : ["template" as const]),
-    ...(equal(before.pages.homeMode, after.pages.homeMode) ? [] : ["homeMode" as const]),
-    ...(equal(before.translations ?? [], after.translations ?? []) ? [] : ["translations" as const]),
-    // The compiled stylesheet follows its source: only what the merchant or the theme wrote counts.
-    ...(equal({ ...before.privatePages, compiled: null }, { ...after.privatePages, compiled: null }) ? [] : ["buyerPages" as const]),
-  ]);
+  const byPath = (theme: StorefrontThemeDocument) => new Map(themeSettings(theme).map((setting) => [setting.path.join("/"), setting]));
+  const [old, next] = [byPath(before), byPath(after)];
+  // Each value is judged alone: a colour change never names fonts.
+  const changed = new Set([...new Map([...old, ...next])].filter(([path]) => !equal(old.get(path)?.value, next.get(path)?.value)).map(([, setting]) => setting.area));
   for (const area of THEME_CHANGE_AREAS) if (changed.has(area)) changes.push({ kind: "settings-changed", area });
   return changes;
 }

@@ -33,6 +33,7 @@ import { marketingConsentCheckbox } from "@/lib/checkout/marketing-consent";
 import { cashOrderNeedsSignIn, cashUnpayableRefused, processOrder } from "@/lib/cart/server";
 import { pendingStorefrontContextCookie } from "@/lib/checkout/context-session";
 import { CheckoutCopyError, checkoutFailureText } from "@/lib/checkout/error-messages";
+import { pageWords } from "@/lib/checkout/page-words";
 import { checkoutAttemptRecoveryHref } from "@/lib/checkout/attempt-recovery";
 import {
   getCities,
@@ -64,7 +65,7 @@ import { MIN_SHIPPING_ADDRESS_LENGTH } from "@/lib/checkout/shipping-address";
 import { termsAgreement } from "@/lib/checkout/terms-text";
 import CheckoutTermsAgreement from "@/components/checkout/CheckoutTermsAgreement.astro";
 import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
-import { giftCardMayPay } from "@/lib/checkout/what-can-pay";
+import { giftCardMayPay, storeMethods } from "@/lib/checkout/what-can-pay";
 import { hashCheckoutCartFingerprint } from "@/lib/checkout/session-state";
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 import type { CartRuleError, CartValidationIssue } from "@/lib/api/orders";
@@ -128,9 +129,7 @@ const physicalDelivery = shippingMethodsResponse === null || !checkoutTakesOrder
 const pickupOnly = hasPickupRates && !hasDeliveryRates;
 // This cacheable shell has no cart. The API owns global readiness; each
 // physical cart proves its destination and delivery option when quoted.
-const checkoutUnavailable =
-  checkoutConfig.unavailable === true ||
-  checkoutConfig.gateways.length === 0;
+const checkoutUnavailable = checkoutConfig.unavailable === true || storeMethods(checkoutConfig).length === 0;
 const checkoutUnavailableMessage =
   checkoutConfig.unavailableMessage ||
   checkoutLanguageResponse?.languageData.checkoutUnavailableMessage ||
@@ -233,7 +232,7 @@ if (Astro.request.method === "POST" && codPlaceable) {
           Astro.request.headers.get("cookie"),
         ),
         requireFullBillingAddress: checkoutConfig.requireFullBillingAddress === true,
-        payment: { gateways: checkoutConfig.gateways, giftCardsLive: checkoutConfig.giftCardsLive === true },
+        payment: { gateways: storeMethods(checkoutConfig), giftCardsLive: checkoutConfig.giftCardsLive === true },
         buyerHeaders: Astro.request.headers,
       });
       // The storefront context this order ran on, when the request started it.
@@ -421,7 +420,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     data-cod-placeable={codPlaceable && !codOnly ? "true" : undefined}
     data-checkout-unavailable={checkoutUnavailable ? "true" : "false"}
     data-checkout-unavailable-message={checkoutUnavailableMessage}
-    data-gateways={JSON.stringify(checkoutConfig.gateways)}
+    data-gateways={JSON.stringify(storeMethods(checkoutConfig))}
     data-gift-cards-live={checkoutConfig.giftCardsLive === true ? "true" : undefined}
     data-guest-checkout-enabled={checkoutConfig.guestCheckoutEnabled !== false
       ? "true"
@@ -1108,7 +1107,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
                 // further than this page; a gift card is used on the payment
                 // step (script only: without it the field there cannot apply a
                 // card anyway). lib/cart/client.ts shows it.
-                !checkoutUnavailable && giftCardMayPay(checkoutConfig.gateways, checkoutConfig.giftCardsLive === true) && (
+                !checkoutUnavailable && giftCardMayPay(storeMethods(checkoutConfig), checkoutConfig.giftCardsLive === true) && (
                   <button
                     type="button"
                     id="giftCardCheckoutStep"
@@ -1212,9 +1211,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
   message={copy.processingOrderMessage}
 />
 
-{/* The page scripts' config and copy (about 40 KB), after the content so the
+{/* The page scripts' config and the phrases they read, after the content so the
     cart paints without waiting for it; only the module scripts read it. */}
-<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: lang }} />
+<WindowGlobals values={{ __CHECKOUT_CONFIG__: checkoutConfig, __CHECKOUT_LANGUAGE__: pageWords("cart", lang) }} />
 
 <script>
   import { readBuyerAttributes } from "@/lib/buyer-ui/state";
@@ -2298,7 +2297,9 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
         // A delivery rate the merchant removed or repriced since the buyer chose
         // it: say what changed next to the options and let the buyer review first.
         if (await answer(press, shippingMethods?.recheck())) return fail("delivery_rate_changed");
-        const cartIsValid = await answer(press, window.validateCartSnapshot?.() ?? true);
+        // One fresh quote says the cart can be ordered; the cart check names what is wrong when it can't.
+        const cartIsValid = await answer(press, window.quoteCartForOrder?.() ?? false)
+          || await answer(press, window.validateCartSnapshot?.() ?? true);
         if (isDiscountValidationPending()) return fail("discount_pending");
         if (!cartIsValid || window.hasCartValidationIssues?.() === true) {
           fail("cart_invalid");

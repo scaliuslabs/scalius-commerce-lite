@@ -11,6 +11,57 @@ export const HOT_ROUTES = [
   "admin/customers/index.tsx",
 ];
 
+/**
+ * Libraries that load on demand, never as part of a route's first render
+ * (module path patterns). `allow`: routes (a list or a pattern) whose own job needs it first
+ * (the scanner's QR engine). `only`: forbidden on these routes alone (phone
+ * metadata belongs to phone forms; drag and drop to reordering screens). The
+ * plan never packs them with other code, so a screen loads one only by asking.
+ */
+export const LAZY_ONLY_MODULES = [
+  { name: "Tiptap / ProseMirror", pattern: /node_modules\/(?:@tiptap|prosemirror-)/ },
+  { name: "html5-qrcode", pattern: /node_modules\/html5-qrcode\//, allow: ["scanner.tsx"] },
+  { name: "html2pdf", pattern: /node_modules\/html2pdf/ },
+  { name: "@dnd-kit", pattern: /node_modules\/@dnd-kit\//, only: HOT_ROUTES },
+  { name: "libphonenumber-js metadata", pattern: /node_modules\/libphonenumber-js\/.*metadata/, only: [...HOT_ROUTES, "admin/settings/store.tsx"] },
+  { name: "store settings editing copy", pattern: /\/i18n\/settings-store-fields\.ts$/, only: ["admin/settings/store.tsx"] },
+  { name: "invoice printing copy", pattern: /\/i18n\/order-invoice\.ts$/, only: HOT_ROUTES },
+  { name: "order address editing copy", pattern: /\/i18n\/order-address-edit\.ts$/, only: ["admin/orders/$orderId/index.tsx"] },
+  { name: "shell dialog copy", pattern: /\/i18n\/shell-dialogs\.ts$/ },
+  { name: "product attribute picker copy", pattern: /\/i18n\/product-attributes\.ts$/, only: ["admin/products/new.tsx", "admin/products/$productId/edit.tsx"] },
+  { name: "extra product sections copy", pattern: /\/i18n\/product-sections\.ts$/, only: ["admin/products/new.tsx", "admin/products/$productId/edit.tsx"] },
+  { name: "custom data editor", pattern: /\/custom-fields\/CustomFieldsCard\.tsx$/ },
+  { name: "gift card product editor copy", pattern: /\/i18n\/gift-card-product\.ts$/, only: ["admin/products/new.tsx", "admin/products/$productId/edit.tsx"] },
+  { name: "gift card order dialogs", pattern: /\/i18n\/gift-card-orders\.ts$|\/orderview\/GiftCardLinesCard\.tsx$/, only: ["admin/orders/$orderId/index.tsx"] },
+  // Form validation. Only screens that open on a form (or draw what an app sent) check anything at
+  // once; a list, a card or a dialog's form does not (a shared module that mixes a schema into
+  // plain values brings it back).
+  { name: "zod", pattern: /node_modules\/zod\//, allow: /^admin\/(?:articles|brands|categories|collections|customers|orders|pages|products)\/(?:new|\$\w+\/edit)\.tsx$|^admin\/online-store\/theme(?:_\.editor)?\.tsx$|^admin\/apps\/\$pluginId_\.pages\.\$pageId\.tsx$/ },
+  // Every settings screen's queries in one module: naming an app's payment method once brought it to order lists and reports.
+  { name: "the settings screens' queries", pattern: /\/lib\/api-query-options\/settings-screens\.ts$/, allow: /^admin\/(?:settings\/|welcome\.tsx$)/ },
+  // Turning an app or a feature on (its access, words and settings form): one consent dialog brought 20 KiB of it to Shipping.
+  { name: "app installation screens", pattern: /\/components\/admin\/apps\/(?:AppFeatures|AppAccess)\.tsx$/, allow: /^admin\/(?:apps\/\$pluginId|welcome\.tsx$)/ },
+  // Words for every operation an agent may ask to run: the approval screen's alone.
+  { name: "agent approval vocabulary", pattern: /\/packages\/shared\/src\/agent-approval(?:-[a-z]+)?\.ts$|\/agent-access\/approval-describe\.ts$/, allow: ["admin/settings/agent-access.approve.$approvalId.tsx"] },
+  // Handles typed as names download the scripts' spelling tables when a name needs them
+  // (~/lib/handle-spelling). Allowed only where the screen turns typed names into keys
+  // synchronously: the order form's own sales channel name, the custom data definitions'
+  // keys, and the import page's product mapping (the page is the import tool).
+  { name: "handle spelling tables", pattern: /\/packages\/shared\/src\/handle\.ts$/, allow: ["admin/orders/new.tsx", "admin/orders/$orderId/edit.tsx", "admin/settings/custom-data.tsx", "admin/settings/import-export.tsx"] },
+  { name: "search fold data", pattern: /\/packages\/shared\/src\/search-fold-data\.ts$/ },
+  { name: "pasted HTML conversion", pattern: /\/packages\/shared\/src\/pasted-html\.ts$/ },
+  // Menus load after the order page behind a stand-in button (components/ui/lazy-menu.tsx).
+  { name: "Radix menu", pattern: /node_modules\/@radix-ui\/react-menu\//, only: ["admin/orders/$orderId/index.tsx"] },
+  // An order's disputes and failed or waiting payment updates load only for an order that has one.
+  { name: "order payment notices", pattern: /\/orderview\/(?:DisputesSection|RecordDisputeDialog|PaymentIssues)\.tsx$|\/i18n\/order-(?:disputes|payment-issues)\.ts$/ },
+];
+
+/** Whether a lazy-only rule holds on this route ("": the shell). */
+export function lazyOnlyOn(rule, routeFile) {
+  if (rule.only) return rule.only.includes(routeFile) || routeFile === "";
+  return !(rule.allow instanceof RegExp ? rule.allow.test(routeFile) : rule.allow?.includes(routeFile));
+}
+
 // ── Route tree ─────────────────────────────────────────────────────────────
 
 /** Route file (relative to src/routes, with .tsx) → its parent's route file, or null at the root. */
