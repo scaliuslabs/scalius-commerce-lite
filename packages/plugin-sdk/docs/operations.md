@@ -2843,6 +2843,7 @@ Body:
 | `status` | "draft" \| "active" |  | Only an active market resolves for buyers (default draft); default `"draft"` |
 | `countries` | string[] | yes | ISO 3166-1 alpha-2 codes. A country belongs to one market: one another market sells to is refused with 409; 1 to 250 items |
 | `presence` | { value: string, locale: string } \| null |  | A subfolder web presence such as `{ value: "en-in", locale: "en" }`; an active market publishes its language. Null: none; default `null` |
+| `languages` | string[] |  | The languages buyers can read (ISO 639-1), the one shown first at the start: one web address each (`nl`, `fr`: `/nl-be`, `/fr-be`), ending in the presence's country, else in the first country sent. An active market publishes them; at most 20 items |
 | `pricesIncludeTax` | boolean |  | Whether its prices include tax; omitted: the backup market's |
 
 Response `data`:
@@ -2932,7 +2933,8 @@ Body:
 | `handle` | string |  | 1 to 60 characters |
 | `status` | "draft" \| "active" |  | The backup market is always active |
 | `countries` | string[] |  | The whole list (replaces it); a market other than the backup keeps at least one; at most 250 items |
-| `presence` | { value: string, locale: string } \| null |  | Another market: its subfolder, or null to remove it. The backup market keeps the root (`value: ""`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403) |
+| `presence` | { value: string, locale: string } \| null |  | Another market: its first subfolder (its other languages stay), or null to remove every subfolder. The backup market keeps the root (`value: ""`); its language is the store's default language: changing it needs settings.general.edit, which no app scope confers (403) |
+| `languages` | string[] |  | Another market: the languages buyers can read (ISO 639-1), the one shown first at the start; the whole list, and an empty one removes every subfolder; at most 20 items |
 | `pricesIncludeTax` | boolean |  |  |
 | `priceIncrementMinor` | integer |  | The backup market only: the step its prices move in, 1 (the minor unit) or the currency's whole unit (100 for BDT). A change reprices the catalogue's cards. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; 1 to 9000000000000 |
 | `currency` | string \| null |  | Another market: the currency it sells in (ISO 4217); null or the shop currency sells in the shop currency. Another currency needs an exchange rate and an active payment method that charges it. Open checkouts price again in the new currency; its rounding and ending are cleared unless sent; 3 to 3 characters |
@@ -7383,7 +7385,8 @@ The resources and shapes the operations name.
 | `isBackup` | boolean | yes | The backup market catches every buyer no other market matches, sells in the shop currency and holds the root URL |
 | `revision` | integer | yes | at least 0 |
 | `countries` | string[] | yes | ISO 3166-1 alpha-2 codes, sorted. A country belongs to one market; at most 250 items |
-| `presence` | { value: string, locale: string } \| null | yes | Its web presence; null when it has none |
+| `presence` | { value: string, locale: string } \| null | yes | Its web presence, the first of its languages; null when it has none |
+| `languages` | string[] | yes | The languages buyers can read it in (ISO 639-1), the one shown first at the start: one web address each, with `presence`'s ending (`/nl-be`, `/fr-be`). The backup market's is the store's default language; it is also read in every other published language |
 | `currency` | string | yes | The currency it sells in: its own, else the shop currency; 3 to 3 characters |
 | `shopCurrency` | string | yes | The store currency: the books' currency, which every other amount in the API is in; 3 to 3 characters |
 | `ownCurrency` | boolean | yes | True when it sells in its own currency, priced from the shop prices at its exchange rate unless a price list fixes them |

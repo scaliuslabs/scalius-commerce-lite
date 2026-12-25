@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "d364767d-1e3c-4b3f-bd43-72e80ea7fcfe",
-  "prevId": "530bca76-eb2c-40f9-9078-d8ee9de1198a",
+  "id": "b6d5d53c-76d9-4439-818d-dfafac9906a6",
+  "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "account": {
       "name": "account",
@@ -6528,6 +6528,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "created_at": {
           "name": "created_at",
           "type": "integer",
@@ -7757,6 +7765,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "phone_unconfirmed": {
+          "name": "phone_unconfirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "whatsapp": {
           "name": "whatsapp",
           "type": "text",
@@ -8497,6 +8513,14 @@
             "customer_id"
           ],
           "isUnique": false
+        },
+        "customer_marketing_consents_contact_idx": {
+          "name": "customer_marketing_consents_contact_idx",
+          "columns": [
+            "contact",
+            "channel"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -8856,6 +8880,66 @@
         "customer_tag_links_tag_shape": {
           "name": "customer_tag_links_tag_shape",
           "value": "length(\"customer_tag_links\".\"tag\") BETWEEN 1 AND 40 AND \"customer_tag_links\".\"tag\" = trim(\"customer_tag_links\".\"tag\") AND \"customer_tag_links\".\"tag\" = lower(\"customer_tag_links\".\"tag\") AND instr(\"customer_tag_links\".\"tag\", '  ') = 0 AND instr(\"customer_tag_links\".\"tag\", ',') = 0"
+        }
+      }
+    },
+    "marketing_opt_outs": {
+      "name": "marketing_opt_outs",
+      "columns": {
+        "contact": {
+          "name": "contact",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "marketing_opt_outs_contact_channel_pk": {
+          "columns": [
+            "contact",
+            "channel"
+          ],
+          "name": "marketing_opt_outs_contact_channel_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "marketing_opt_outs_channel_check": {
+          "name": "marketing_opt_outs_channel_check",
+          "value": "\"marketing_opt_outs\".\"channel\" IN ('email', 'sms', 'whatsapp', 'push')"
+        },
+        "marketing_opt_outs_source_check": {
+          "name": "marketing_opt_outs_source_check",
+          "value": "\"marketing_opt_outs\".\"source\" IN ('checkout', 'account', 'newsletter', 'admin', 'import', 'plugin', 'link', 'unsubmitted_checkout')"
+        },
+        "marketing_opt_outs_contact_length": {
+          "name": "marketing_opt_outs_contact_length",
+          "value": "length(\"marketing_opt_outs\".\"contact\") BETWEEN 3 AND 320"
         }
       }
     },
@@ -10969,6 +11053,37 @@
         }
       }
     },
+    "order_phone_doubts": {
+      "name": "order_phone_doubts",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "order_phone_doubts_order_id_orders_id_fk": {
+          "name": "order_phone_doubts_order_id_orders_id_fk",
+          "tableFrom": "order_phone_doubts",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "order_receipts": {
       "name": "order_receipts",
       "columns": {
@@ -11100,8 +11215,16 @@
           "notNull": true,
           "autoincrement": false
         },
-        "unsent_quantity": {
-          "name": "unsent_quantity",
+        "back_quantity": {
+          "name": "back_quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "lowered_minor": {
+          "name": "lowered_minor",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -11240,6 +11363,14 @@
         },
         "goodwill": {
           "name": "goodwill",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "price_reduction": {
+          "name": "price_reduction",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
@@ -17469,6 +17600,14 @@
           ],
           "isUnique": false,
           "where": "\"notification_outbox\".\"conversation_id\" IS NOT NULL"
+        },
+        "notification_outbox_person_idx": {
+          "name": "notification_outbox_person_idx",
+          "columns": [
+            "subject_id"
+          ],
+          "isUnique": false,
+          "where": "\"notification_outbox\".\"subject_type\" IN ('customer', 'gift_card')"
         }
       },
       "foreignKeys": {
@@ -24113,6 +24252,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "consent_type": {
+          "name": "consent_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -24136,6 +24282,10 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
+        "analytics_consent_type_check": {
+          "name": "analytics_consent_type_check",
+          "value": "\"consent_type\" IS NULL OR \"consent_type\" IN ('necessary', 'analytics', 'marketing')"
+        },
         "analytics_revision_positive": {
           "name": "analytics_revision_positive",
           "value": "\"revision\" >= 1"
