@@ -1938,7 +1938,7 @@ export type OrderLineProperty = {
         text: string;
     };
     /**
-     * A choice its app draws itself (an input with `surfaces: []`, a select or a checkbox). Where the row also holds an add-on of the same app, that add-on states it: a buyer surface prints the add-on, not this answer.
+     * A choice its app draws itself. Where the row also holds that app's add-on, a buyer surface prints the add-on, not this answer.
      */
     appDrawnChoice?: true;
     details?: Array<string>;
@@ -8847,11 +8847,11 @@ export type OrderRefundAttempt = {
     refundedAt: NullableTimestamp;
     failedAt: NullableTimestamp;
     /**
-     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
      */
     providerProcessing?: boolean;
     /**
-     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
      */
     locksOrder?: boolean;
     reason?: string;
@@ -79244,7 +79244,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 balanceDue: number;
                 /**
-                 * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -79321,11 +79321,11 @@ export type GetApiV1AdminOrdersResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
-                     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                      */
                     locksOrder?: boolean;
                 } | null;
@@ -79335,11 +79335,11 @@ export type GetApiV1AdminOrdersResponses = {
                 orderNumber: number | null;
                 archivedAt: NullableTimestamp;
                 /**
-                 * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+                 * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
                  */
                 channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
                 /**
-                 * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+                 * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
                  */
                 channelSource: string | null;
                 /**
@@ -79799,7 +79799,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 balanceDue: number;
                 /**
-                 * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -79876,11 +79876,11 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
-                     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                      */
                     locksOrder?: boolean;
                 } | null;
@@ -79890,11 +79890,11 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 orderNumber: number | null;
                 archivedAt: NullableTimestamp;
                 /**
-                 * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+                 * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
                  */
                 channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
                 /**
-                 * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+                 * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
                  */
                 channelSource: string | null;
                 /**
@@ -81364,7 +81364,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             status: string;
             paymentStatus: string | null;
             /**
-             * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+             * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
              */
             paymentMethod: string | null;
             fulfillmentStatus: string | null;
@@ -81482,11 +81482,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
-                 * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                 * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                  */
                 locksOrder?: boolean;
                 reason?: string | null;
@@ -81502,11 +81502,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
             orderNumber: number | null;
             archivedAt: NullableTimestamp;
             /**
-             * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+             * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
              */
             channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
             /**
-             * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+             * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
              */
             channelSource: string | null;
             /**
@@ -82084,11 +82084,11 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
-                 * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                 * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                  */
                 locksOrder?: boolean;
                 reason?: string | null;
