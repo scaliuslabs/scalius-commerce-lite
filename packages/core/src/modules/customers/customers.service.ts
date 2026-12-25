@@ -12,7 +12,7 @@ import {
     firstCustomerAddressId,
     orders,
 } from "@scalius/database/schema";
-import { sql, isNull, asc, desc, eq, and, or, inArray, getTableColumns, type SQL, type SQLWrapper } from "drizzle-orm";
+import { sql, isNull, asc, eq, and, or, inArray, getTableColumns, type SQL, type SQLWrapper } from "drizzle-orm";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../utils/bulk-matching";
 import { alias } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
@@ -866,7 +866,8 @@ async function findActiveCustomerWithPhone(db: Database, phone: string, exceptId
             isNull(customers.deletedAt),
             exceptId ? sql`${customers.id} != ${exceptId}` : undefined,
         ))
-        .orderBy(desc(customers.accountClaimedAt))
+        // The account before the guest record that shares its phone.
+        .orderBy(sql`${customers.accountClaimedAt} DESC NULLS LAST`)
         .get();
     return row ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
 }
