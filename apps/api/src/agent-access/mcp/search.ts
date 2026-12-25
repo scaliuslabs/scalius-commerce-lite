@@ -12,7 +12,7 @@ import { isConfirmGated } from "./confirm";
 import { isMcpOperationExposure } from "./operations";
 import { jsonBytes } from "./shape";
 
-export const SEARCH_MAX_LIMIT = 10;
+const SEARCH_MAX_LIMIT = 10;
 /** Reviewed workflows among the hits: they name many operations, and must not crowd out the plain ones. */
 const MAX_WORKFLOWS = 3;
 /** The first hits say when to use them; the rest say what they do. */

@@ -122,7 +122,7 @@ export async function describeAuthorizedWorkflow(
     requiresConfirmation: route.requiresConfirmation,
     requiresVerification: route.requiresVerification,
     rules: route.rules,
-    next: `Describe the steps for their inputs: scalius_describe ${JSON.stringify(own.slice(0, 5))}${own.length > 5 ? " (5 at a time)" : ""}${answerable ? ", or ask the question with scalius_answer, which runs this workflow in one call" : ""}.`,
+    next: `Describe the steps for their inputs: scalius_describe ${JSON.stringify(own.slice(0, 5))}${own.length > 5 ? " (5 at a time)" : ""}${answerable ? `, or run it whole: scalius_answer ${JSON.stringify(route.id)}` : ""}.`,
   };
 }
 

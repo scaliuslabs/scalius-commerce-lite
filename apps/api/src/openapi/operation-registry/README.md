@@ -75,9 +75,8 @@ Routing and gating fields (`x-scalius-agent`, every manifest entry):
 - `when`: one "Use when ..." line (at most 240 characters) per executable
   operation, in its route. Write it in the merchant's words, not
   with a sample value from a test task; the contract test fails on a missing
-  one. `scalius_search`
-  (`workflows/resolver-core.ts` `createWorkflowSearch`) ranks with it and
-  `scalius_describe` shows it; the resolver's own index leaves it out.
+  one. It is where an agent learns what a merchant calls this: `scalius_search`
+  (`agent-access/mcp/search.ts`) ranks with it and `scalius_describe` shows it.
 - `dryRun`: `native` (the route takes `dryRun: true` and writes nothing),
   `preview:<operationId>` (a reviewed read on the same surface) or `none`.
 - `impact`: `money` for a write that moves or forgoes money, or changes who

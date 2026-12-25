@@ -77,7 +77,7 @@ import {
   resolveStepReferences,
 } from "./references";
 import { registerAgentResources } from "./resources";
-import { answersQuestion, searchCapabilities, SEARCH_MAX_LIMIT } from "./search";
+import { answersQuestion, searchCapabilities } from "./search";
 import {
   AGENT_MAX_SELECT_POINTERS,
   AGENT_READ_BUDGET_BYTES,
@@ -1391,7 +1391,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   const areas = areaNames(deps.surface);
   server.registerTool("scalius_search", {
-    description: `Find how to do a goal. query: the goal in plain English (translate it first), answered with ranked workflows (a confident one inlines its plan) and operations this connection can run; confirm means the owner approves it. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
+    description: `Find how to do a goal. query: the goal in plain English (translate it first), answered with what this connection can run, best match first: operations, and reviewed workflows with their steps; confirm means the owner approves it. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
     inputSchema: listed(z.object({
       query: z.string().trim().min(1).max(500).optional(),
       area: z.string().trim().min(1).max(60).optional(),
@@ -1470,7 +1470,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   }));
 
   server.registerTool("scalius_answer", {
-    description: "Answer a common store-data question in one bounded call. If unavailable, the top scalius_search hits come back instead.",
+    description: "Run a reviewed read in one call by its id or title, such as \"daily operations snapshot\" (today's sales, orders, stock and checkout). Any other question comes back with the reads that can answer it.",
     inputSchema: listed(z.object({ question: z.string().trim().min(1).max(4_000) }), {
       type: "object",
       required: ["question"],
@@ -1482,23 +1482,22 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     try {
       const principal = await requireToolPrincipal(deps);
       const answer = await tracePhase("answer.workflow_read", () => executeAuthorizedWorkflowRead({
-        prompt: question,
+        question,
         surface: deps.surface,
         principal,
         env: deps.env,
         ctx: deps.ctx,
       }));
       if (answer.kind === "result") return toolResult({ ok: true, ...answer });
-      // A question is answered by reads: the closest reads (and any control to
-      // honour), never a change that happens to share its words.
-      const search = await tracePhase("answer.search", () => searchCapabilities({ query: question, limit: SEARCH_MAX_LIMIT, surface: deps.surface, principal }));
-      const hits = search.hits.filter(answersQuestion).slice(0, 3);
+      // A question is answered by reads, never by a change that happens to share its words.
+      const search = await tracePhase("answer.search", () => searchCapabilities({ query: question, surface: deps.surface, principal }));
+      const hits = search.hits.filter(answersQuestion).slice(0, 4);
       return toolResult({
         ok: true,
         kind: "unavailable",
         message: hits.length > 0
-          ? "No reviewed answer covers this question. These reads can answer it: scalius_describe one, then scalius_read it."
-          : "No reviewed answer covers this question, and no read matched it. Try scalius_search with other words.",
+          ? "These reads can answer it: scalius_describe one, then scalius_read it (a workflow says there when scalius_answer runs it whole)."
+          : "No read matched this question. Try scalius_search with other words, or list an area.",
         hits,
       });
     } catch (error) {

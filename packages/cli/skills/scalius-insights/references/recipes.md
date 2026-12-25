@@ -6,7 +6,7 @@ Each step is one call. answer = scalius_answer, search = scalius_search, read/ve
 Every write: dryRun first. [approval] = a money, delete or security change: the write answers with confirmation.approvalUrl: the merchant approves it there in the dashboard, then repeat the write with approvalId (CLI: --approval <id>). [may need approval] = only when it changes a price, a contact or another field that moves money. rev = send the revision your read returned. key = the write needs a retry key (scalius_write and the CLI add one): retry with the same key, never a new one, or it acts twice. needs = required inputs; scalius_describe gives the exact shape and an example.
 
 ## How much did we sell today, and how many orders are unfulfilled?
-1. answer "How much did we sell today?"
+1. read   dashboard.home.activity: query {days:1}: today's orders and sales
 2. read   dashboard.orders.list: query {view:"unfulfilled", limit:1}: the count is meta.total
 
 ## Which 5 products have the lowest stock?
