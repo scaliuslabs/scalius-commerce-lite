@@ -474,6 +474,10 @@ export async function getInventoryOverview(db: Database, params: {
         // No index serves the available sort: every stock change of every order
         // would write its entry, which costs far more than this list's reads.
         const orderBy = [
+            // A picker's search: the SKU a typed or scanned code names comes before those that only contain it.
+            ...(search && sort === "productName"
+                ? [sql`CASE WHEN lower(${productVariants.sku}) = lower(${search}) OR lower(${productVariants.barcode}) = lower(${search}) THEN 0 ELSE 1 END`]
+                : []),
             sort === "productName"
                 ? byDirection(products.name)
                 : sort === "sku"

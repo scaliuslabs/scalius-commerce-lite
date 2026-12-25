@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip
 import { Textarea } from "~/components/ui/textarea";
 import { useMessages } from "~/i18n";
 import { inboxMessages } from "~/i18n/inbox";
+import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { getServerFnError } from "~/lib/api-helpers";
 import type { StaffThread } from "~/lib/api-query-options/inbox";
 import { MAX_BODY_LENGTH, MAX_IMAGES, acceptImages } from "./conversation-format";
@@ -145,7 +146,7 @@ function AccountComposer({ conversationId, orderId, onPosted, primary = true, al
         update(targetMode, (current) => ({ ...current, images: [...current.images, image], omittedImages: 0, retryImages: false }));
       } catch (error) {
         if (lifetime.current !== currentLifetime) break;
-        update(targetMode, (current) => ({ ...current, error: getServerFnError(error) }));
+        update(targetMode, (current) => ({ ...current, error: error instanceof AdminApiResponseError && error.status === 400 ? t("attachUnreadable") : getServerFnError(error) }));
       } finally {
         if (lifetime.current === currentLifetime) update(targetMode, (current) => ({ ...current, uploading: Math.max(0, current.uploading - 1) }));
       }

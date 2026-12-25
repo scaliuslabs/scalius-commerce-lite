@@ -30,6 +30,7 @@ import {
   successEnvelope,
 } from "../../schemas/responses";
 import {
+  attachmentPhotoContent,
   attachmentUploadRequest,
   attachmentUploadResponseSchema,
   buyerMessagePageQuerySchema,
@@ -187,7 +188,7 @@ app.openapi(createRoute({
   path: "/conversation-attachments",
   tags: ["Customer Auth"],
   summary: "Upload one image (JPEG, PNG or WebP, 5 MB or less) for a conversation",
-  description: "Multipart form with `file` and either `conversationId` or `orderId` (the owned order whose thread to use). The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.",
+  description: "Multipart form with `file` and either `conversationId` or `orderId` (the owned order whose thread to use). The image is stored without its metadata (no place, no date) and stays private; attach it by id on the next post within an hour.",
   request: { body: { required: true, ...attachmentUploadRequest } },
   responses: { 201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)) },
   errors: [409, 503],
@@ -205,8 +206,8 @@ app.openapi(createRoute({
       return getOrCreateOrderThread(db, orderId!);
     })();
   await enforceBuyerWriteLimits(c, "upload", { customerId });
-  const image = await readAttachmentImage(form);
-  const staged = await stageConversationAttachment(db, c.env.BUCKET, { conversationId: thread.id, actor, ...image });
+  const photo = await readAttachmentImage(form);
+  const staged = await stageConversationAttachment(db, c.env.BUCKET, { conversationId: thread.id, actor, photo });
   return created(c, { attachmentId: staged.id, ...staged });
 });
 
@@ -234,7 +235,7 @@ app.openapi(createRoute({
   summary: "Read one image of a conversation",
   request: { params: conversationParam.extend({ attachmentId: conversationAttachmentIdSchema }) },
   responses: {
-    200: { description: "The re-encoded image", content: { "image/webp": { schema: z.string().openapi({ format: "binary" }) } } },
+    200: { description: "The photo", content: attachmentPhotoContent },
   },
 }), async (c) => {
   const { actor } = await customerActor(c);

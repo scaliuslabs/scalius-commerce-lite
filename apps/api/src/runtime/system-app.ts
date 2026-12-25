@@ -4,6 +4,7 @@ import { privateNoStore } from "../middleware/private-no-store";
 import { dashboardOriginGuardMiddleware } from "../middleware/cookie-origin-guard";
 import { agentArtifactRoutes } from "../routes/agent-artifacts";
 import { agentAuthRoutes } from "../routes/agent-auth";
+import { appSignInRoutes } from "../routes/app-sign-in";
 import authRoutes from "../routes/auth";
 import { authSetupRoutes } from "../routes/admin/auth-management";
 import { cacheControlRoutes } from "../routes/cache";
@@ -17,6 +18,7 @@ export const systemParts: RouteGroupParts<"system"> = {
   routers: {
     authRoutes,
     agentAuthRoutes,
+    appSignInRoutes,
     agentArtifactRoutes,
     courierWebhookRoutes,
     payoutWebhookRoutes,

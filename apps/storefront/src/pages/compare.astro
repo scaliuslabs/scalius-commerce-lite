@@ -16,7 +16,7 @@ import {
   type CompareProduct,
 } from "@/components/compare/compare-data";
 import { loadPageWithLayout } from "@/lib/page-data";
-import { currentRequestTheme } from "@/lib/storefront-theme-context";
+import { resolveRequestTheme } from "@/lib/storefront-theme-context";
 import { shopCopy } from "@/lib/storefront-shop-copy";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import { formatList } from "@scalius/shared/locale-words";
@@ -35,7 +35,7 @@ if (!layoutData || !comparison) {
   return response;
 }
 
-const { resolved, language } = await currentRequestTheme(Astro.locals);
+const { resolved, language } = await resolveRequestTheme(Astro, layoutData);
 const copy = shopCopy(language).compare;
 const words = storefrontCopy(language);
 // The empty state names the way in only where it exists: a product page that lists compare-similar.

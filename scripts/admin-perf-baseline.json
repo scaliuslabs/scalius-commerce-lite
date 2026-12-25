@@ -93,7 +93,7 @@
         "admin/settings/agent-access.authorize.$requestId.tsx": 88,
         "admin/settings/agent-access.continue.$handoffId.tsx": 89,
         "admin/settings/checkout.tsx": 149,
-        "admin/settings/custom-data.tsx": 113.2,
+        "admin/settings/custom-data.tsx": 113.5,
         "admin/settings/customer-accounts.tsx": 95.8,
         "admin/settings/import-export.tsx": 72.5,
         "admin/settings/index.tsx": 57.7,

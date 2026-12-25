@@ -14,10 +14,13 @@ import {
   PLATFORM_URL_MAX_LENGTH,
   dashboardBasePathFromUrl,
   getPlatformConfigReadiness,
+  normalizeDashboardUrl,
 } from "@scalius/shared/platform-config";
 import { checkOutboundUrl } from "@scalius/shared/outbound-url";
+import { ConflictError } from "@scalius/core/errors";
 import { providerFetch } from "@scalius/core/integrations/provider-fetch";
 
+import { dashboardAnswersAt } from "../../../dashboard/address-proof";
 import { requestStaffUser, requireStoreOwner } from "../request-actor";
 import { ok } from "../../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
@@ -142,9 +145,26 @@ async function staffPlatformPatch(c: Context<{ Bindings: Env }>, { storefrontUrl
   return storefrontUrl === undefined ? {} : { storefrontUrl };
 }
 
+/**
+ * Only the saved dashboard address serves the dashboard and signs staff in,
+ * so a new one must open this store's dashboard before it takes over. An
+ * empty one closes no door, and a malformed one is the save's to refuse.
+ */
+async function requireAnsweringDashboard(c: Context<{ Bindings: Env }>, dashboardUrl: string | undefined): Promise<void> {
+  const next = normalizeDashboardUrl(dashboardUrl?.trim());
+  if (!next || next === (await getPlatformSettingsDocument(c.get("db"))).value.dashboardUrl) return;
+  if (await dashboardAnswersAt(next, c.req.url, c.env, c.req.raw.signal)) return;
+  throw new ConflictError(
+    `${next} does not open this store's dashboard, so it was not saved: staff could no longer sign in. Connect the domain to the API Worker first.`,
+    undefined,
+    "dashboard_address_unproven",
+  );
+}
+
 app.openapi(updatePlatformRoute, async (c) => {
   const { expectedRevision, ...body } = c.req.valid("json");
   const patch = requestStaffUser(c)?.isSuperAdmin ? body : await staffPlatformPatch(c, body);
+  await requireAnsweringDashboard(c, patch.dashboardUrl);
   const saved = await savePlatformSettings(c.get("db"), patch, settingsMirror(c.env), { expectedRevision });
 
   return respond(c, saved);

@@ -57,6 +57,7 @@ import {
 import {
   DEFAULT_STOREFRONT_THEME,
   HOME_MAX_MEDIA,
+  HOME_NOTHING_SOLD_KEY,
   homeSectionRequests,
   parseStoredStorefrontThemeDocument,
   storefrontRenderPrivatePages,
@@ -77,6 +78,7 @@ import { selectStoreShapeCounts, storeShapeFromCounts, type StoreShapeCountsRow 
 import {
   categoryNavigationFromRows,
   planNavigationResourceSnapshots,
+  planDefaultHeaderCollections,
   planPublishedNavigationPlacements,
   selectCategoryNavigationRows,
   trimCategoryNavigation,
@@ -491,7 +493,7 @@ export async function getHomepageData(
       };
     }
     const resolved = productLists.find((each) => each.key === list.key);
-    return { key: list.key, products: resolved?.products ?? [], category: resolved?.category ?? null, collection: null };
+    return { key: resolved?.nothingSold ? HOME_NOTHING_SOLD_KEY : list.key, products: resolved?.products ?? [], category: resolved?.category ?? null, collection: null };
   });
 
   const renderedApps = await appSections;
@@ -642,7 +644,8 @@ async function metaCapiBrowserEventsEnabled(
  *    images, the checkout language, the store shape counts, the category
  *    tree, and the placed menus with their published items.
  * 2. The pages the linked store policies name and the resources the menu
- *    items link to (skipped when there are none).
+ *    items link to (skipped when there are none); a store with neither a
+ *    header menu nor categories also reads its collections for the header.
  *
  * Returns { analytics, navigation, footerMenus, categoryTree, currency,
  * theme, brand, storeShape, ..., cspAllowedDomains }. The look (logo,
@@ -744,7 +747,11 @@ export async function getLayoutData(
   // Only linked policies whose pages are published.
   const policyPlan = planPublicStorePolicies(db, policies.value, translation);
   const resourcePlan = planNavigationResourceSnapshots(db, placedNavigation?.targets ?? [], translation);
-  const secondStatements: BatchItem[] = [...policyPlan.statements, ...resourcePlan.statements];
+  // No header menu and no category to list: the store's collections lead to its products.
+  const defaultMenu = placedNavigation && !placedNavigation.header && (categoryNavigationRows as unknown[]).length === 0
+    ? planDefaultHeaderCollections(db, translation)
+    : null;
+  const secondStatements: BatchItem[] = [...policyPlan.statements, ...resourcePlan.statements, ...(defaultMenu ? [defaultMenu.statement] : [])];
   const secondResults = secondStatements.length > 0 ? await safeBatch(db, secondStatements) : [];
   const publicPolicies = policyPlan.resolve(secondResults, 0);
   // Process Analytics
@@ -792,7 +799,7 @@ export async function getLayoutData(
     title: placement.labelOverride || placement.menuName,
     links: placement.items,
   }));
-  const navigationData = (headerPlacement?.items ?? []) as NestedNavigationItem[];
+  const navigationData = (headerPlacement?.items ?? defaultMenu?.items(secondResults.at(-1)) ?? []) as NestedNavigationItem[];
 
   // Every active market's countries and presences: hreflang, the market
   // selector and the presence a page renders (MARKETS-DESIGN D4).

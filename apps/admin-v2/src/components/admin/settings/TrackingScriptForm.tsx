@@ -171,7 +171,7 @@ function ScriptForm({ script, scripts, types }: {
     ...entry,
     locked: !canSave,
     problems: problemsAt({
-      "tracking-name": issue("name") && t("nameTooShort"),
+      "tracking-name": issue("name") && t("nameRequired"),
       "tracking-code": issue("config") ? t(draft.config.trim() ? "codeSample" : "codeRequired") : policyError,
       "tracking-keep-both": duplicate && !draft.allowDuplicateProvider && t("keepOne"),
     }),

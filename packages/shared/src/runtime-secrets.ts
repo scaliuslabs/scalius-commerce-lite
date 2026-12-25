@@ -45,6 +45,13 @@ export const RUNTIME_SECRET_PURPOSES = {
 export const STAFF_KNOWN_DEVICE_PURPOSE = "staff-known-device";
 
 /**
+ * HKDF label of the key behind a device's sign-in to an app
+ * (packages/core/src/auth/app-sign-ins.ts): it makes the device's token from
+ * the device's own code and hashes the code a person types. Derived on demand.
+ */
+export const APP_SIGN_IN_PURPOSE = "app-sign-in";
+
+/**
  * HKDF label of the operator's readiness token: in `X-API-Token` it unlocks
  * the detail of `/api/v1/readyz` and nothing else, so it may sit in an uptime
  * monitor's config. Derived on demand by the readiness route and by the

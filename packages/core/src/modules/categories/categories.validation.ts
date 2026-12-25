@@ -1,4 +1,5 @@
 // src/modules/categories/categories.validation.ts
+import { nameSchema } from "@scalius/shared/name";
 import { z } from "zod";
 import {
     isValidResourceCanonicalPath,
@@ -36,7 +37,7 @@ const imageSchema = z
     .nullable();
 
 const categorySchema = z.object({
-    name: z.string().trim().min(3).max(100),
+    name: nameSchema,
     description: nullableText(100_000),
     content: nullableText(100_000).optional(),
     slug: z

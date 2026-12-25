@@ -1100,6 +1100,8 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
         balanceDueMinor: money.balanceDueMinor,
         paymentStatus: money.paymentStatus,
         disputedMinor: money.disputedMinor,
+        // The store holds this money again: an order out of sight (the sweep's, or trashed) comes back.
+        deletedAt: null,
         version: sql`${orders.version} + 1`,
         updatedAt: sql`unixepoch()`,
       }).where(and(eq(orders.id, attempt.orderId), eq(orders.version, order.version))),

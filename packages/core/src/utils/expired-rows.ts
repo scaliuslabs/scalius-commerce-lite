@@ -4,7 +4,7 @@
 import type { Database } from "@scalius/database/client";
 import { safeBatch } from "@scalius/database/client";
 import {
-  adminIdentityHandoffEvents, agentStorefrontContexts, authOtpDeliveryReceipts, customerAuthOtpChallenges,
+  adminIdentityHandoffEvents, agentStorefrontContexts, appSignIns, authOtpDeliveryReceipts, customerAuthOtpChallenges,
   customerAuthOtpRateLimits, customerSessions, orderPaymentRecoveryChallenges, scannerTokenClaims, staffAuthAttempts,
 } from "@scalius/database/schema";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
@@ -77,6 +77,8 @@ export const EXPIRED_ROWS = {
       and(isNotNull(scannerTokenClaims.consumedAt), or(isNull(scannerTokenClaims.sessionExpiresAt), lte(scannerTokenClaims.sessionExpiresAt, now))),
     )],
   },
+  // Codes nobody allowed, and devices whose sign-in to an app is past its end.
+  appSignIns: { table: appSignIns, key: appSignIns.id, perRun: 200, over: (now) => [lte(appSignIns.expiresAt, now)] },
   // A browser's cart context goes; a buyer agent's lives as long as its grant, so it only ends, without the buyer's phone.
   browserContexts: {
     table: contexts, key: contexts.id, perRun: 200,

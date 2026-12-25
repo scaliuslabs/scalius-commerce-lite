@@ -1,4 +1,5 @@
 // src/modules/analytics/analytics.validation.ts
+import { nameSchema } from "@scalius/shared/name";
 import { z } from "zod";
 import { readQuotedHtmlAttribute } from "@scalius/shared/html-attributes";
 
@@ -194,7 +195,7 @@ export function getAnalyticsProviderIdentifier(
 }
 
 const analyticsFields = {
-    name: z.string().min(3).max(100),
+    name: nameSchema,
     type: analyticsScriptTypeSchema,
     config: z.string().min(1).max(32_768),
     location: z.enum(["head", "body_start", "body_end"]),

@@ -1,5 +1,6 @@
 // Pure presentation rules for conversations: titles, list previews, event
 // lines and author names. Shared by the inbox and the order page card.
+import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
 import { formatOrderNumber } from "~/lib/order-number";
 import type { InboxMessageKey } from "~/i18n/inbox";
 import { staffActor, type Actor } from "~/lib/actor";
@@ -127,7 +128,6 @@ export function initials(name: string): string {
 
 export const MAX_BODY_LENGTH = 5_000;
 export const MAX_IMAGES = 3;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export type ImageRejection = "attachTooMany" | "attachTooBig" | "attachType";
@@ -141,7 +141,7 @@ export function acceptImages(files: readonly File[], alreadyAttached: number): {
       rejection ??= "attachType";
       continue;
     }
-    if (file.size > MAX_IMAGE_BYTES) {
+    if (file.size > CONVERSATION_LIMITS.chosenPhotoBytes) {
       rejection ??= "attachTooBig";
       continue;
     }

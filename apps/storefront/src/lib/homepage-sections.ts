@@ -8,7 +8,7 @@
  * read, and nothing when the app drew nothing.
  */
 import { productCardModel, type ProductCardProduct } from "@/components/cards/card-model";
-import { HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, storefrontCategoryTilesMinimum, storefrontProductSourceKey, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
+import { HOME_COLLECTIONS_FALLBACK_LIMIT, HOME_NOTHING_SOLD_KEY, HOME_PICKED_PRODUCTS_KEY, homeSectionProductLists, storefrontCategoryTilesMinimum, storefrontProductSourceKey, storefrontSectionNeedsContent, storefrontSectionRenderer, type StorefrontProductSource, type StorefrontSection, type StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import { storefrontCanonicalJson } from "@scalius/shared/storefront-theme/fingerprint";
 import type { CollectionWithProducts, Product } from "@/lib/api";
 import type {
@@ -233,12 +233,23 @@ function sourceTitleAndHref(
   }
 }
 
-/** A product source as a section shows it: its first `limit` products, title and listing link; null without products. */
+/**
+ * A product source as a section shows it: its first `limit` products, title
+ * and listing link; null without products. A popular source of a store that
+ * has sold nothing yet is its newest products (`nothingSold`), named and
+ * linked as such whatever the section calls itself, and nothing on a page
+ * that shows its newest products already.
+ */
 export function homepageSourceProducts(
   source: StorefrontProductSource,
   limit: number,
   content: HomepageContent,
-): { products: Product[]; title: string; href: string | null } | null {
+): { products: Product[]; title: string; href: string | null; nothingSold?: true } | null {
+  const unsold = source.kind === "popular" ? (content.lists.get(HOME_NOTHING_SOLD_KEY)?.products ?? []).slice(0, limit) as Product[] : [];
+  if (unsold.length > 0) {
+    const named = sourceTitleAndHref({ kind: "newest" }, undefined, content.language ?? "en");
+    return named && !content.lists.get("newest")?.products.length ? { products: unsold, ...named, nothingSold: true } : null;
+  }
   const list = content.lists.get(storefrontProductSourceKey(source));
   const named = sourceTitleAndHref(source, list, content.language ?? "en");
   const found = (list?.products ?? []) as Product[];
@@ -265,7 +276,7 @@ export function homepageSectionProducts(
   const shown = homepageSourceProducts(request.source, request.limit, content);
   if (!shown) return null;
   const title = "title" in section.settings ? section.settings.title.trim() : "";
-  return { products: shown.products, title: title || shown.title, href: shown.href };
+  return { products: shown.products, title: shown.nothingSold ? shown.title : title || shown.title, href: shown.href };
 }
 
 /** One tab of a tabbed product block: its label, cards and "View all". */
@@ -284,7 +295,7 @@ export function homepageSectionTabs(
     if (seen.has(key)) return [];
     seen.add(key);
     const shown = homepageSourceProducts(tab.source, section.settings.limit, content);
-    return shown ? [{ key, products: shown.products, title: tab.label.trim() || shown.title, href: shown.href }] : [];
+    return shown ? [{ key, products: shown.products, title: shown.nothingSold ? shown.title : tab.label.trim() || shown.title, href: shown.href }] : [];
   });
 }
 
@@ -496,12 +507,15 @@ export function homepageEmptyState(
   sections: readonly StorefrontSection[],
   content: HomepageContent,
 ): "no-products" | "browse" | null {
-  if (sections.some((section) => section.type !== "recently_viewed" && homepageSectionRenders(section, content))) return null;
+  const drawn = sections.filter((section) => section.type !== "recently_viewed" && homepageSectionRenders(section, content));
+  // Delivery facts and a newsletter around no products are still a shop with nothing to show.
+  if (drawn.some((section) => section.type !== "usp_strip" && section.type !== "newsletter")) return null;
   const lists = [...content.lists.values()];
   const anyProduct = content.homeProduct !== null
     || lists.some((list) => list.products.length > 0)
     || [...content.collections.values()].some((collection) => (collection.products?.length ?? 0) > 0);
-  return lists.length > 0 && !anyProduct ? "no-products" : "browse";
+  if (lists.length > 0 && !anyProduct) return "no-products";
+  return drawn.length > 0 ? null : "browse";
 }
 
 /**

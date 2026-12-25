@@ -290,6 +290,13 @@ export type PaymentVerification = z.infer<typeof paymentVerificationSchema>;
 
 // ── queryPayment ────────────────────────────────────────────────────────────
 
+/**
+ * Asked for a buyer, for staff, and before the platform gives up on a
+ * session nobody reported paid: the only way it learns of a payment when the
+ * provider sends no notice and the buyer never comes back. Answer from the
+ * provider, never from what the plugin stored; raise `retryable` when it
+ * cannot say now, never "not paid".
+ */
 export const paymentQueryInputSchema = z.object({
   providerRef: providerRefSchema,
   orderId: providerRefSchema,
@@ -505,8 +512,9 @@ export type PaymentVoid = z.infer<typeof paymentVoidSchema>;
  * Close a session the buyer never paid, so it can no longer take money: the
  * platform asks it when an unpaid checkout's hold ends and when a newer
  * session replaces it. Optional: a provider without it leaves its sessions
- * to expire on their own, and money one still takes for a closed order is
- * refunded by the platform.
+ * to expire on their own, within a day: the platform asks `queryPayment`
+ * before it lets the order go and once more a day later, and money one took
+ * for a closed order is refunded.
  */
 export const paymentCancelSessionInputSchema = z.object({
   /** The session's provider reference (`createSession`'s `providerRef`). */

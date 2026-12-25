@@ -165,6 +165,30 @@ function staffTwoStepOffEmail(input: {
   });
 }
 
+/** Links to the device list rather than a new password: that is where one device is signed out. */
+function staffDeviceAllowedEmail(input: {
+  store: string | null;
+  name: string;
+  email: string;
+  appName: string;
+  deviceName: string;
+  devicesLink: string | null;
+}): StaffEmail {
+  const subject = input.store ? `A device was signed in to ${input.appName} at ${input.store}` : `A device was signed in to ${input.appName}`;
+  return render(subject, {
+    store: input.store,
+    heading: "A device was signed in as you",
+    greeting: `Hi ${input.name},`,
+    lines: [
+      `The device “${input.deviceName}” can now act as you (${input.email}) in the app ${input.appName}.`,
+      "If this was you, there's nothing else to do.",
+      "If this wasn't you, sign the device out in My account, change your password and tell the store owner.",
+    ],
+    action: input.devicesLink ? { label: "See signed-in devices", href: input.devicesLink } : undefined,
+    footer: "This is a security notice about your staff account.",
+  });
+}
+
 interface SecurityNoticeInput {
   db: Database;
   env: Record<string, unknown>;
@@ -182,6 +206,12 @@ export function sendStaffPasswordChangedEmail(input: SecurityNoticeInput): Promi
 /** The security notice after two-step verification is turned off. */
 export function sendStaffTwoStepOffEmail(input: SecurityNoticeInput): Promise<void> {
   return sendSecurityNotice(input, staffTwoStepOffEmail, "Two-step-off");
+}
+
+/** The security notice after a person let a device act as them in an app. */
+export function sendStaffDeviceAllowedEmail(input: SecurityNoticeInput, device: { appName: string; deviceName: string }): Promise<void> {
+  const devicesLink = input.dashboardUrl ? joinPlatformUrl(input.dashboardUrl, "/admin/account#sessions") : null;
+  return sendSecurityNotice(input, ({ store, name, email }) => staffDeviceAllowedEmail({ store, name, email, ...device, devicesLink }), "Device-allowed");
 }
 
 /**

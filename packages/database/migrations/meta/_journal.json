@@ -1769,15 +1769,22 @@
     {
       "idx": 252,
       "version": "6",
-      "when": 1798171800157,
+      "when": 1798171800159,
       "tag": "0252_newest_first_lists",
       "breakpoints": true
     },
     {
       "idx": 253,
       "version": "6",
-      "when": 1798177368389,
-      "tag": "0253_courier_facts",
+      "when": 1798171800160,
+      "tag": "0253_app_sign_ins",
+      "breakpoints": true
+    },
+    {
+      "idx": 254,
+      "version": "6",
+      "when": 1798171800157,
+      "tag": "0254_jpeg_photos",
       "breakpoints": true
     }
   ]

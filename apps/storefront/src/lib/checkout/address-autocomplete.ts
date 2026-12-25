@@ -412,8 +412,8 @@ export function enhanceAddressAutocomplete(options: AddressAutocompleteOptions):
   const listen = { signal };
   onTextEdit(input, onInput, listen, { live: true });
   input.addEventListener("keydown", onKeydown, listen);
-  // Keep the focus in the field while pressing an option, then choose it.
-  list.addEventListener("pointerdown", (event) => event.preventDefault(), listen);
+  // Keep the focus in the field while pressing an option, then choose it (mousedown: see location-combobox.ts).
+  list.addEventListener("mousedown", (event) => event.preventDefault(), listen);
   list.addEventListener("click", (event) => {
     const item = (event.target as Element | null)?.closest<HTMLElement>("[role=option]");
     if (item) void choose(shown[Number(item.dataset.index)]);

@@ -16,7 +16,7 @@ import { orderErrorMessage, useCreateFulfillment } from "~/lib/api-mutations/ord
 import { resolveSavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
 import { formatSavedMajorAmount } from "~/lib/order-money-format";
 import { clampQuantity, getOrderItemName } from "./order-returns/shared";
-import { counterCashDue, lineFulfillmentType, unfulfilledUnits, type ManualFulfillmentKind } from "./fulfilment-groups";
+import { counterCashDue, lineFulfillmentType, refundedUnsentUnits, unfulfilledUnits, type ManualFulfillmentKind } from "./fulfilment-groups";
 import { formatCurrencyAmount } from "./formatters";
 import { LineProperties } from "./LineProperties";
 import type { Order } from "./types";
@@ -160,6 +160,7 @@ export function ManualFulfillmentDialog({ order, kind = "ship", open, onOpenChan
             <ul className="divide-y rounded-lg border">
               {items.map((item) => {
                 const left = unfulfilledUnits(item);
+                const refunded = refundedUnsentUnits(item);
                 const name = getOrderItemName(item);
                 return (
                   <li key={item.id} className="flex items-center gap-3 px-3 py-2 text-body">
@@ -168,6 +169,7 @@ export function ManualFulfillmentDialog({ order, kind = "ship", open, onOpenChan
                       <LineProperties item={item} money={money} />
                       <p className="text-muted-foreground">
                         {left > 0 ? t(copy.left, { count: left }) : t(copy.done)}
+                        {refunded > 0 ? <span className="font-medium text-warning"> · {t("items.refunded", { count: refunded })}</span> : null}
                       </p>
                     </div>
                     {left > 0 ? (

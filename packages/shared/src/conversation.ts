@@ -41,6 +41,8 @@ export const CONVERSATION_LIMITS = {
   openStoreThreadsPerAccount: 5,
   attachmentsPerMessage: 3,
   attachmentBytes: 5 * 1024 * 1024,
+  /** A photo as chosen, before the browser shrinks it: a phone's own file is often over `attachmentBytes`. */
+  chosenPhotoBytes: 40 * 1024 * 1024,
   /** Unattached uploads older than this are swept. */
   orphanAttachmentSeconds: 60 * 60,
   /** Messages per thread page. */
@@ -81,9 +83,8 @@ export function conversationProductSnapshots(data: unknown): ConversationProduct
   return cards;
 }
 
-/** Upload types accepted from a browser; every stored attachment is re-encoded WebP. */
+/** Photos a buyer or staff member may choose; the browser re-encodes each before it is sent (`browser-image.ts`). */
 export const CONVERSATION_ATTACHMENT_UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
-export const CONVERSATION_ATTACHMENT_STORED_TYPE = "image/webp" as const;
 
 const OPAQUE_ID_SUFFIX = /^[A-Za-z0-9_-]{8,64}$/;
 

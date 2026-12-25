@@ -43,10 +43,10 @@ import {
   account,
   adminIdentityHandoffEvents,
   roles,
-  session as sessionTable,
   user,
   userRoles,
 } from "@scalius/database/schema";
+import { endStaffSignIns } from "./app-sign-ins";
 import {
   EMPTY_IDENTITY_HANDOFF_CONFIG,
   joinPlatformUrl,
@@ -536,10 +536,7 @@ export async function performIdentityRevocation(
     if (!target) {
       throw new IdentityHandoffError("NOT_FOUND", "HANDOFF_USER_NOT_FOUND", "No dashboard account uses that e-mail address.");
     }
-    const revoked = await db
-      .delete(sessionTable)
-      .where(eq(sessionTable.userId, target.id))
-      .returning({ id: sessionTable.id });
+    const [revoked] = await db.batch(endStaffSignIns(db, target.id));
 
     let suspended = false;
     let suspensionRefused: IdentityRevocationResult["suspensionRefused"] = null;

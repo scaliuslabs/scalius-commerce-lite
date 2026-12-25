@@ -877,7 +877,7 @@
            "properties": {
             "name": {
              "type": "string",
-             "minLength": 3,
+             "minLength": 1,
              "maxLength": 100
             },
             "description": {
@@ -1115,7 +1115,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "description": {
@@ -1550,7 +1550,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "description": {
@@ -1728,7 +1728,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -2079,7 +2079,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -2362,7 +2362,7 @@
         "properties": {
          "title": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -2633,7 +2633,7 @@
          },
          "title": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -10917,7 +10917,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 2,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -11407,7 +11407,7 @@
          },
          "name": {
           "type": "string",
-          "minLength": 2,
+          "minLength": 1,
           "maxLength": 100
          },
          "slug": {
@@ -20951,7 +20951,7 @@
            "properties": {
             "name": {
              "type": "string",
-             "minLength": 3,
+             "minLength": 1,
              "maxLength": 100
             },
             "description": {
@@ -21634,7 +21634,7 @@
         "properties": {
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "description": {
@@ -22180,7 +22180,7 @@
          },
          "name": {
           "type": "string",
-          "minLength": 3,
+          "minLength": 1,
           "maxLength": 100
          },
          "description": {
@@ -33534,7 +33534,7 @@
     },
     "name": {
      "type": "string",
-     "description": "2 to 100 characters, unique in the store (any case), trashed attributes included."
+     "description": "1 to 100 characters, unique in the store (any case), trashed attributes included."
     },
     "slug": {
      "type": "string",
@@ -41299,15 +41299,6 @@
      "type": "integer",
      "nullable": true
     },
-    "courierChargeMinor": {
-     "type": "integer",
-     "nullable": true
-    },
-    "labelUrl": {
-     "type": "string",
-     "nullable": true,
-     "maxLength": 4000
-    },
     "isFinal": {
      "type": "boolean"
     },
@@ -41344,8 +41335,6 @@
     "courierName",
     "currency",
     "amountMinor",
-    "courierChargeMinor",
-    "labelUrl",
     "isFinal",
     "lastCheckedAt",
     "createdAt",

@@ -18,7 +18,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { ACTIVE_REFUND_ATTEMPT_STATUSES, assertNoActiveRefundAttempt } from "../order-kernel";
 import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
-import { heldUntilOf, latePaymentOf, leftToStaff, withLateMark, type LatePaymentMark } from "./late-mark";
+import { heldUntilOf, latePaymentOf, lateReturnDueSql, leftToStaff, withLateMark, type LatePaymentMark } from "./late-mark";
 import { DISPUTE_FUNDS_WITHDRAWN } from "./payment-state";
 import { dueHoldReleases, latePaymentEventStatement } from "./held-payment";
 import { processRefund, refundNotificationOutboxId, refundRequestAttemptKeyPrefix, type RefundResult } from "./refund-service";
@@ -132,7 +132,7 @@ async function sendLateRefund(
     const attempt = (await ownRefundAttempts(db, input))[0];
     // Sent with an unknown outcome: the attempt stays claimed and reconciliation settles it.
     if (isActiveRefund(attempt)) {
-      await markLateRefundSent(db, input.paymentId, payment);
+      await markLateRefundSent(db, input, payment);
       return { status: "pending" };
     }
     // It was tried and ended failed (rejected, not configured, never sent): staff return the money.
@@ -143,7 +143,7 @@ async function sendLateRefund(
   }
   // A replay of a refund that failed is not a refund.
   if (!result.success) return manual(result.error ?? "The refund failed");
-  await markLateRefundSent(db, input.paymentId, payment);
+  await markLateRefundSent(db, input, payment);
   return { status: "refunded", result };
 }
 
@@ -180,12 +180,21 @@ async function anotherRefundInFlight(db: Database, orderId: string): Promise<boo
 /**
  * The provider has the refund. Unless it is made already (its settling took
  * the mark off), it may still fail: the money is staff's to return then, and
- * the order is listed the moment that refund ends.
+ * the order is in view and listed the moment that refund ends.
  */
-async function markLateRefundSent(db: Database, paymentId: string, payment: { metadata: string | null; mark: LatePaymentMark }): Promise<void> {
-  await db.update(orderPayments)
-    .set({ metadata: withLateMark(payment.metadata, leftToStaff(payment.mark, payment.mark.refund ?? "retry")), updatedAt: sql`unixepoch()` })
-    .where(and(eq(orderPayments.id, paymentId), sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IS NOT NULL`));
+async function markLateRefundSent(db: Database, { orderId, paymentId }: { orderId: string; paymentId: string }, payment: { metadata: string | null; mark: LatePaymentMark }): Promise<void> {
+  await db.batch([
+    db.update(orderPayments)
+      .set({ metadata: withLateMark(payment.metadata, leftToStaff(payment.mark, payment.mark.refund ?? "retry")), updatedAt: sql`unixepoch()` })
+      .where(and(eq(orderPayments.id, paymentId), sql`json_extract(${orderPayments.metadata}, '$.latePayment.refund') IS NOT NULL`)),
+    backInView(db, orderId, paymentId),
+  ]);
+}
+
+/** An order out of sight (the sweep's, or trashed) comes back while its late payment still has to go back. */
+function backInView(db: Database, orderId: string, paymentId: string) {
+  return db.update(orders).set({ deletedAt: null, version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` })
+    .where(and(eq(orders.id, orderId), isNotNull(orders.deletedAt), lateReturnDueSql(sql`${paymentId}`)));
 }
 
 /**
@@ -234,8 +243,7 @@ async function askStaffStatements(
       metadata: withLateMark(input.metadata, leftToStaff(input.mark, input.permanent ? "manual" : "retry")),
       updatedAt: sql`unixepoch()`,
     }).where(eq(orderPayments.id, input.paymentId)),
-    db.update(orders).set({ deletedAt: null, version: sql`${orders.version} + 1`, updatedAt: sql`unixepoch()` })
-      .where(and(eq(orders.id, input.orderId), isNotNull(orders.deletedAt))),
+    backInView(db, input.orderId, input.paymentId),
     line,
   ];
 }

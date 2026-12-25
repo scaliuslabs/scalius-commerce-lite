@@ -14,7 +14,9 @@ export interface ApiErrorResponse {
   };
 }
 
-type ErrorStatusCode = 400 | 401 | 403 | 404 | 405 | 409 | 413 | 415 | 422 | 428 | 429 | 500 | 503;
+/** What an error may answer; one with any other status is a fault of ours. */
+const ERROR_STATUSES = [400, 401, 403, 404, 405, 409, 410, 413, 415, 422, 428, 429, 500, 503] as const;
+type ErrorStatusCode = (typeof ERROR_STATUSES)[number];
 
 const INTERNAL_ERROR_MESSAGE = "Internal Server Error";
 export const NUL_MESSAGE = "This text has a character that can't be saved (NUL). Remove it and send it again.";
@@ -46,27 +48,7 @@ function safeUnexpectedErrorMetadata(err: unknown): {
   };
 }
 
-function toErrorStatusCode(status: number): ErrorStatusCode {
-  const allowedStatuses: ErrorStatusCode[] = [
-    400,
-    401,
-    403,
-    404,
-    405,
-    409,
-    413,
-    415,
-    422,
-    428,
-    429,
-    500,
-    503,
-  ];
-
-  return allowedStatuses.includes(status as ErrorStatusCode)
-    ? (status as ErrorStatusCode)
-    : 500;
-}
+const toErrorStatusCode = (status: number): ErrorStatusCode => ERROR_STATUSES.find((allowed) => allowed === status) ?? 500;
 
 const busy = () => new ServiceUnavailableError("The store is busy. Try again in a moment.");
 

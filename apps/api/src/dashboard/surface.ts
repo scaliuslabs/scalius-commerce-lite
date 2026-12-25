@@ -9,6 +9,7 @@
  *
  *   <base>/api/auth/*          Better Auth + route-guard state (./auth.ts)
  *   <base>/api/scanner-token   scanner cookie exchange (./scanner-session.ts)
+ *   <any>/api/dashboard-proof  proves an address before it is saved (./address-proof.ts)
  *   <base>/api/realtime        staff WebSocket to the realtime hub (../realtime/connect.ts)
  *   <base>/api/v1/*            the normal API, with the base path removed
  *   <base>/<file.ext>          a static file below the base path
@@ -31,6 +32,7 @@ import {
 } from "@scalius/shared/http-security";
 import { bufferRequestBody, PayloadTooLargeError } from "@scalius/shared/request-body-limit";
 import { apiNotFoundResponse } from "../runtime/not-found";
+import { answerDashboardProof } from "./address-proof";
 import { handleDashboardAuthRequest } from "./auth";
 import { handleScannerSessionRequest } from "./scanner-session";
 
@@ -129,6 +131,10 @@ export async function routeDashboardRequest(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response | Request> {
+  // Before host routing: the address asked about is not the Dashboard URL yet.
+  const proof = await answerDashboardProof(request, env);
+  if (proof) return proof;
+
   const url = new URL(request.url);
   const dashboardUrl = env.PLATFORM_CONFIG?.dashboardUrl;
   const dashboardOrigin = originOf(dashboardUrl);

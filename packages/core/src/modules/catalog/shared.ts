@@ -191,7 +191,8 @@ export function buildStorefrontProductConditions(
     ];
 
     if (buyerPricing && (minPriceMinor !== undefined || maxPriceMinor !== undefined)) {
-        conditions.push(buyerCatalogHasSkuInPriceRange(minPriceMinor, maxPriceMinor, params.marketListPrices));
+        // The feed reads products alone; the filter tests the card's stored range beside them.
+        conditions.push(sql`EXISTS (SELECT 1 FROM ${buyerState} WHERE ${buyerState.productId} = ${products.id} AND ${buyerCatalogHasSkuInPriceRange(minPriceMinor, maxPriceMinor, params.marketListPrices)})`);
     } else {
         if (minPriceMinor !== undefined) conditions.push(sql`${products.priceMinor} >= ${minPriceMinor}`);
         if (maxPriceMinor !== undefined) conditions.push(sql`${products.priceMinor} <= ${maxPriceMinor}`);

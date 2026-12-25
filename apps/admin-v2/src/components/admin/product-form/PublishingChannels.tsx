@@ -34,6 +34,9 @@ export function PublishingChannels({ form, readOnly }: {
   const published = new Set(chosen ?? channels.map((channel) => channel.id));
   const everywhere = channels.length > 0 && channels.every((channel) => published.has(channel.id) && channel.status === "active");
   const availableSomewhere = channels.some((channel) => published.has(channel.id) && channel.status === "active");
+  // A feed reaches its shoppers only once the merchant adds its link there: never promised as if it had.
+  const named = (feeds: boolean) => formatList(channels.filter((channel) => (channel.kind === "catalog_feed") === feeds).map(salesChannelName), getLocale());
+  const hasFeeds = channels.some((channel) => channel.kind === "catalog_feed");
   const manageLink = (
     <Link to="/admin/settings/sales-channels" className={standaloneLinkClassName}>
       {t("manageChannels")}
@@ -44,7 +47,8 @@ export function PublishingChannels({ form, readOnly }: {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-body text-muted-foreground">
-            {t(chosen === null && !readOnly ? "availableEverywhereNew" : "availableEverywhere", { channels: formatList(channels.map(salesChannelName), getLocale()) })}
+            {t(chosen === null && !readOnly ? "availableEverywhereNew" : "availableEverywhere", { channels: named(false) })}
+            {hasFeeds ? <> {t("inFeeds", { channels: named(true) })}</> : null}
           </p>
           {readOnly ? null : (
             <Button type="button" variant="outline" size="sm" onClick={() => setOpened(true)}>{t("changeChannels")}</Button>

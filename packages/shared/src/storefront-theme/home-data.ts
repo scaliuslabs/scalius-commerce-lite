@@ -40,6 +40,11 @@ export const HOME_MAX_OBJECT_TYPES = 4;
 export const HOME_MAX_PICKED_PRODUCTS = STOREFRONT_PAGE_SLIDE_PRODUCTS_LIMIT;
 /** The key of the one list that holds the products sections name by id. */
 export const HOME_PICKED_PRODUCTS_KEY = "picked";
+/**
+ * The key a popular list comes back under while nothing is sold yet: the
+ * newest products, which a section shows under their own name.
+ */
+export const HOME_NOTHING_SOLD_KEY = "popular:nothing-sold";
 
 export interface HomeProductListRequest {
   /** `storefrontProductSourceKey(source)`, or `HOME_PICKED_PRODUCTS_KEY`. */

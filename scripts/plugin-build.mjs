@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { CHECKOUT, loadEsbuild, loadPluginContract, SDK_DIR } from "./plugin-host.mjs";
+import { changedInstalledFile, installedOrigin, requirePackage } from "./plugin-package.mjs";
 import { jsStringLiteral } from "./text-escape.mjs";
 
 export { loadEsbuild, loadPluginContract, SDK_DIR };
@@ -34,6 +35,15 @@ export const ASSETS_GEN_TEXT = join(root, "apps/api/src/plugins/assets.gen.txt")
 export const CATALOG_GEN = join(root, "apps/api/src/plugins/catalog.gen.ts");
 /** First-party plugins: one package per directory. */
 export const FIRST_PARTY_DIR = join(root, "plugins");
+/**
+ * Where `pnpm plugin add` keeps a packed app from outside this repository
+ * (`<vendor>-<name>/`): compiled code with a manifest, committed with the
+ * store. Beside `plugins/`, not in it: that folder holds sources, which the
+ * workspace, the source policies, the type checker, lint and dead code read
+ * as ours. A packed app is judged by the package checks
+ * (scripts/plugin-package.mjs) when it is added and at every build.
+ */
+export const INSTALLED_DIR = join(root, "installed-apps");
 export const SANDBOX_ENTRY = join(root, "apps/api/src/plugins/runtime/sandbox-entry.ts");
 /** The storefront's generated registry of bundled apps' storefront parts, and their compiled files. */
 export const STOREFRONT_BUNDLED_GEN = join(root, "apps/storefront/src/extensions/bundled.gen.ts");
@@ -108,10 +118,10 @@ export function pluginPackageDir(source) {
   return dirname(createRequire(join(root, "apps/api/package.json")).resolve(`${source}/package.json`));
 }
 
-/** `plugins/<dir>` of every first-party plugin package, sorted. */
+/** `plugins/<dir>` of every first-party plugin package, sorted (a packed app an older `plugin add` left there is not one). */
 export function firstPartyPluginSources() {
   return readdirSync(FIRST_PARTY_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && existsSync(join(FIRST_PARTY_DIR, entry.name, "package.json")))
+    .filter((entry) => entry.isDirectory() && existsSync(join(FIRST_PARTY_DIR, entry.name, "package.json")) && !installedOrigin(join(FIRST_PARTY_DIR, entry.name)))
     .map((entry) => `plugins/${entry.name}`)
     .sort();
 }
@@ -613,8 +623,14 @@ export function sealStorefront(code, files) {
  * Packs one plugin: bundle, manifest validation, handler check, listing
  * images. Writes `dist/plugin.js`, `dist/manifest.json` and `dist/assets/*`
  * (what a sandbox install stores in R2) next to a path source.
+ *
+ * A package `plugin add` installed is compiled code nobody edits here: one
+ * that no longer holds the bytes it was added with is refused.
  */
 export async function packPlugin(source) {
+  const origin = installedOrigin(pluginPackageDir(source));
+  const changed = origin && changedInstalledFile(pluginPackageDir(source), origin);
+  if (changed) throw new Error(`${source}: ${changed}. Add the app again (pnpm plugin add <its folder or ZIP>); its code is changed in the app's own project, not here.`);
   const entry = resolvePluginEntry(source);
   const bundled = await bundlePlugin(entry);
   const contract = await loadPluginContract();
@@ -632,6 +648,7 @@ export async function packPlugin(source) {
   const assets = readListingAssets(contract, parsed.manifest, source);
   const storefront = await packStorefront(contract, parsed.manifest, source);
   const code = sealStorefront(sealBundle(bundled, assets), storefront);
+  const notes = requirePackage([["plugin.js", code], ...storefront.map((file) => [`storefront/${file.path}`, file.bytes])], source);
   if (isPathSource(source)) {
     const dist = join(resolve(root, source), "dist");
     rmSync(join(dist, "assets"), { recursive: true, force: true });
@@ -648,7 +665,7 @@ export async function packPlugin(source) {
       writeFileSync(join(dist, "storefront", file.path), file.bytes);
     }
   }
-  return { id: parsed.manifest.id, version: parsed.manifest.version, sha256: sha256(code), manifest: parsed.manifest, code, entry, assets, storefront };
+  return { id: parsed.manifest.id, version: parsed.manifest.version, sha256: sha256(code), manifest: parsed.manifest, code, entry, assets, storefront, notes };
 }
 
 // ── Generated modules ────────────────────────────────────────────────────

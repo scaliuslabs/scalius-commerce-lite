@@ -119,7 +119,7 @@ export const storeSetupMessages = defineMessages({
     bdChargesFree: "ফ্রি",
     bdChargesChange: "সেটিংস → শিপিং-এ ডেলিভারি চার্জ বদলান",
     bdChargesAskEditor: "যোগ করতে শিপিং পরিচালনা করেন এমন একজন স্টাফকে বলুন।",
-    bdPackDone: "Home-এ যান",
+    bdPackDone: "হোমে যান",
     title: "আপনার স্টোর সম্পর্কে বলুন",
     description: "আমরা আপনার কারেন্সি, টাইম জোন ও একক ঠিক করে দেব। পরে সেটিংসে এগুলো বদলাতে পারবেন, কারেন্সি শুধু প্রথম পণ্য বা অর্ডারের আগে।",
     storeName: "স্টোরের নাম",
