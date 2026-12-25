@@ -1,8 +1,8 @@
-// The D1 database's size against the plan's cap. D1 refuses writes once a
-// database reaches it (planLimits().d1DatabaseBytes), and checkout is a write,
+// The D1 database's size against the store's cap. D1 refuses writes once a
+// database reaches it (storeFacts().databaseBytes), and checkout is a write,
 // so Home and the readiness probe report the size well before then. Turso and
 // PostgreSQL bill and cap storage by their own plans: no reading there.
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeFacts } from "@scalius/shared/capacity";
 
 export type DatabaseStorageState = "ok" | "warning" | "critical";
 
@@ -16,7 +16,7 @@ export interface DatabaseStorage {
 export const DATABASE_STORAGE_WARNING_RATIO = 0.7;
 export const DATABASE_STORAGE_CRITICAL_RATIO = 0.9;
 
-export function databaseStorage(usedBytes: number, capBytes = planLimits().d1DatabaseBytes): DatabaseStorage {
+export function databaseStorage(usedBytes: number, capBytes = storeFacts().databaseBytes): DatabaseStorage {
   const ratio = usedBytes / capBytes;
   return {
     usedBytes,

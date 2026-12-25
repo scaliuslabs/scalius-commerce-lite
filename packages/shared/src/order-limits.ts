@@ -1,7 +1,7 @@
 // The one line limit of a cart, a checkout and every order (storefront,
 // staff, app): how many lines and how many units a line may hold. Every
 // schema that takes order lines reads these, so a wholesale quantity is
-// either buyable everywhere or nowhere. The same on every plan.
+// either buyable everywhere or nowhere. The same at every capacity.
 import { MAX_MINOR_AMOUNT } from "./money";
 
 /** The most lines one cart, checkout or order holds. */

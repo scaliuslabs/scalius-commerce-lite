@@ -38,7 +38,7 @@ import {
   type ResolvedNotificationType,
 } from "@scalius/core/modules/notifications/browser";
 import { formatOrderNumber } from "@scalius/shared/order-utils";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { resolveDigitalDeliveryContent } from "../notification-content/digital";
 import { resolveGiftCardIssuedContent, resolveGiftCardSentContent } from "../notification-content/gift-card";
 import { resolveReviewRequestContent } from "../notification-content/review-request";
@@ -386,16 +386,16 @@ async function dispatchClaimedNotification(
   return { kind: "unsupported", reason: `unsupported_notification_subject: ${claim.subjectType}` };
 }
 
-/** Sends rows one at a time, at most this plan's `notificationsPerDrain`; the rest stay due. */
+/** Sends rows one at a time, at most the store's `notificationsPerDrain`; the rest stay due. */
 export async function sendNotifications(db: Db, env: Env, outboxIds: readonly string[]): Promise<number> {
-  const ids = [...new Set(outboxIds)].slice(0, planLimits().background.notificationsPerDrain);
+  const ids = [...new Set(outboxIds)].slice(0, storeLimits().background.notificationsPerDrain);
   for (const outboxId of ids) await deliverNotification(outboxId, db, env);
   return ids.length;
 }
 
-/** The scheduled drain: every due row, within this plan's limit. */
+/** The scheduled drain: every due row, within the store's limit. */
 export async function drainNotificationOutbox(db: Db, env: Env): Promise<{ scanned: number }> {
-  const due = await listDueNotificationOutbox(db, planLimits().background.notificationsPerDrain);
+  const due = await listDueNotificationOutbox(db, storeLimits().background.notificationsPerDrain);
   await sendNotifications(db, env, due);
   return { scanned: due.length };
 }

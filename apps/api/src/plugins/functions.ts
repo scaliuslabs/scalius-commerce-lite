@@ -226,7 +226,7 @@ export const SANDBOX_CONCURRENCY = 4;
 
 /**
  * One request's sandboxed function runs: up to SANDBOX_CONCURRENCY at once,
- * so checkout latency does not grow with every Paid app. Answers merge in the
+ * so checkout latency does not grow with every added app. Answers merge in the
  * merchant's order (`functionRunOrder`), never in the order they arrive.
  *
  * A sandboxed run is marked in flight before it starts and cleared after

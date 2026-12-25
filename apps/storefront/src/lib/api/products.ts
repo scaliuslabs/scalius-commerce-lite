@@ -186,7 +186,7 @@ export interface FeedFilePagination {
   overfull: boolean;
   /** Every such file, by number. */
   overfullFiles: number[];
-  /** The maintenance is still splitting files after a plan change or on its first run. */
+  /** The maintenance is still splitting files after the capacity changes or on its first run. */
   checking: boolean;
 }
 

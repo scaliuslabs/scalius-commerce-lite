@@ -434,7 +434,7 @@ export type PluginUiInput =
    * which types it from its bytes and keeps it privately for this app; the
    * form sends its upload id (`bup_…`) under `name`, or null. `accept`: the
    * types it takes (`text/csv`, the default: UTF-8 text); `maxBytes`: at most
-   * the plan's upload size, which the platform enforces whatever is declared.
+   * the store's upload size, which the platform enforces whatever is declared.
    */
   | (InputBase & { type: "file-field"; accept?: Array<(typeof ADMIN_UPLOAD_TYPES)[number]>; maxBytes?: number })
   /**

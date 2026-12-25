@@ -14,13 +14,13 @@
 //     they go only to a customer subscribed on that channel now (Customers &
 //     marketing), to the subscribed address, and e-mail carries the
 //     unsubscribe footer and RFC 2369/8058 list headers.
-// Every send counts against `planLimits().plugins.messagesPerMinute`, and a
+// Every send counts against `storeLimits().plugins.messagesPerMinute`, and a
 // message is at most `PLUGIN_MESSAGE_LIMITS`.
 
 import { customers, systemKv, user } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
 import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageTextFits } from "@scalius/shared/plugins/messaging";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import { PluginError } from "@scalius/core/modules/plugins";
@@ -50,7 +50,7 @@ function requireContactAccess(context: PluginMessagingContext): void {
 }
 
 async function requireRate(context: PluginMessagingContext): Promise<void> {
-  const perMinute = planLimits().plugins.messagesPerMinute;
+  const perMinute = storeLimits().plugins.messagesPerMinute;
   if (!(await pluginWithinMessageRate(context.runtime.env, context.pluginId, perMinute))) {
     throw new PluginError("rate_limited", `Over ${perMinute} messages a minute; try again in a minute.`);
   }

@@ -1,6 +1,6 @@
 // How much of one request an import batch may use. A Worker invocation has a
 // wall-clock limit and a per-invocation D1 query limit (1,000 on Workers
-// Paid, 50 on Free), so a batch processes items until its time budget runs
+// standard capacity, 50 at small capacity), so a batch processes items until its time budget runs
 // out or D1 refuses another query, then reports how many it finished; the
 // caller sends the rest again. Every item is idempotent, so an item cut off
 // part-way is simply applied (or found unchanged) on the next request.
