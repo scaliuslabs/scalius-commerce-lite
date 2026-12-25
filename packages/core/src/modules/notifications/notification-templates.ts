@@ -7,8 +7,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
 import { orderSummaryRows, type OrderDeliveryMode, type OrderSummaryRow, type OrderSummaryRowWords } from "@scalius/shared/order-summary-rows";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import { resolveTranslatedField, translationChain, type TranslationRow } from "@scalius/shared/translations";
-import { formatNumber, numberLocale } from "@scalius/shared/locale-format";
-import { formatMoney } from "@scalius/shared/currency";
+import { readerFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 import type { CashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { storefrontThemeContrast, storefrontThemeReadableOn } from "@scalius/shared/storefront-theme/contrast";
 import { MESSAGE_COPY, type CashMessageSubject, type MessageLanguage } from "./message-copy";
@@ -332,6 +331,8 @@ export type EmailPayment =
 
 /** One order's facts for an email, money already formatted in its saved currency. */
 export interface OrderEmailFacts {
+  /** Whose numbers it writes (`readerFormat`); every amount and date here is already so written. */
+  reader: ReaderLocale;
   store: EmailStore;
   /** `unitPrice`/`subtotal` are null when the saved currency can't be shown. */
   /**
@@ -471,6 +472,7 @@ export function renderOrderEmail(input: {
 }): { subject: string; html: string; text: string } {
   const { language, facts, body, action } = input;
   const copy = MESSAGE_COPY[language];
+  const { count } = readerFormat(facts.reader);
   const subject = input.subject.replace(/[\r\n]+/g, " ").trim();
   const { amounts, support } = facts;
   const { link } = emailColors(facts.store.accent);
@@ -500,10 +502,10 @@ export function renderOrderEmail(input: {
     name: item.name || copy.itemUnavailable,
     variant: item.variant,
     properties: (item.properties ?? []).map((line) => line.replace(/\s+/g, " ").trim()).filter(Boolean),
-    // The count in the message's digits, as its money (`formatMoney(..., { language })`).
+    // The count in the reader's digits, as the money is.
     quantity: item.unitPrice
-      ? `${formatNumber(item.quantity, numberLocale(language))} × ${item.unitPrice}`
-      : copy.quantity(formatNumber(item.quantity, numberLocale(language))),
+      ? `${count(item.quantity)} × ${item.unitPrice}`
+      : copy.quantity(count(item.quantity)),
     subtotal: item.subtotal ?? "",
   }));
   const origin = action ? null : facts.origin;
@@ -591,10 +593,10 @@ ${action ? `<p style="margin:0 0 12px;">${emailButtonHtml(input.store, action)}<
 // Sample order for the dashboard preview and test sends
 // ─────────────────────────────────────────
 
-export function sampleVariables(storeName: string, language: MessageLanguage): NotificationVariableValues {
+export function sampleVariables(storeName: string, language: MessageLanguage, reader: ReaderLocale): NotificationVariableValues {
   const copy = MESSAGE_COPY[language];
-  // Sample money in the message's digits, as a real send writes it.
-  const money = (amount: number) => formatMoney(amount, { code: "BDT", language });
+  // Sample money as a real send writes it to that reader.
+  const money = (amount: number) => readerFormat(reader).money(amount, "BDT");
   return {
     customer_name: "Rahim Uddin",
     order_number: "#1001",
@@ -639,14 +641,15 @@ export function sampleVariables(storeName: string, language: MessageLanguage): N
 export function sampleOrderEmail(options: {
   event: TemplatedNotificationType;
   language: MessageLanguage;
+  reader: ReaderLocale;
   store: EmailStore;
   template: EmailTemplate;
   /** The storefront origin, so the preview shows the guest's order link. */
   origin?: string | null;
 }): { subject: string; html: string; text: string } {
   const origin = trimTrailingCharacter(options.origin ?? "", "/") || null;
-  const values = sampleVariables(options.store.name ?? "", options.language);
-  const money = (amount: number) => formatMoney(amount, { code: "BDT", language: options.language });
+  const values = sampleVariables(options.store.name ?? "", options.language, options.reader);
+  const money = (amount: number) => readerFormat(options.reader).money(amount, "BDT");
   if (isResolvedNotificationType(options.event) || options.event === "conversation_reply") {
     return renderMessageEmail({
       language: options.language,
@@ -658,6 +661,7 @@ export function sampleOrderEmail(options: {
     language: options.language,
     ...renderEmailTemplate(options.event, options.language, options.template, values),
     facts: {
+      reader: options.reader,
       store: options.store,
       items: [{ name: "Cotton panjabi", variant: "L", quantity: 1, unitPrice: money(1350), subtotal: money(1350) }],
       amounts: {
