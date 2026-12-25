@@ -65,7 +65,7 @@ import {
   paymentChoiceStyle,
   placePaymentChoice,
 } from "./payment-choices";
-import { readLastPlacedOrderId, rememberSubmittedCart } from "./receipt-finalization";
+import { readLastPlacedOrderId, rememberSubmittedCart } from "./submitted-cart";
 import { cashOnDeliveryDescription, cashOnDeliveryLabel, type CheckoutDeliveryMode } from "./delivery-mode";
 import { cartLinePropertyText } from "../cart/line-properties-view";
 import { quoteAmountDue } from "./tax-quote-contract";

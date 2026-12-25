@@ -1284,7 +1284,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
     writeCheckoutFormDraft,
     writeCheckoutTransferSession,
   } from "@/lib/checkout/session-state";
-  import { rememberSubmittedCart } from "@/lib/checkout/receipt-finalization";
+  import { rememberSubmittedCart } from "@/lib/checkout/submitted-cart";
   import { readStoredGiftCards } from "@/lib/checkout/gift-card-storage";
   import { codPaymentStep } from "@/lib/checkout/payment-step";
   import { findNamedCheckoutControl } from "@/lib/checkout/form-controls";

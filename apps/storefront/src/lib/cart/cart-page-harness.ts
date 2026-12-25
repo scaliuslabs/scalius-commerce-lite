@@ -76,7 +76,7 @@ import {
   writeCheckoutFormDraft,
   writeCheckoutTransferSession,
 } from "../checkout/session-state";
-import { rememberSubmittedCart } from "../checkout/receipt-finalization";
+import { rememberSubmittedCart } from "../checkout/submitted-cart";
 import { readStoredGiftCards } from "../checkout/gift-card-storage";
 import { codPaymentStep } from "../checkout/payment-step";
 import { findNamedCheckoutControl } from "../checkout/form-controls";
