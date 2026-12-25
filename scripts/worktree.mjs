@@ -21,7 +21,7 @@
 // (`--force` drops unmerged work and a dirty tree too).
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, statfsSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { resolvePnpmExecutable } from "./dev-local-utils.mjs";
@@ -39,11 +39,6 @@ function run(command, args, options = {}) {
 
 const git = (args, options = {}) => run("git", args, { cwd: here, ...options });
 
-/** The main checkout: the directory holding the shared .git. */
-export function mainCheckout() {
-  return dirname(git(["rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.trim());
-}
-
 /** Parsed `git worktree list --porcelain`. */
 export function worktrees() {
   const out = git(["worktree", "list", "--porcelain"]).stdout;
@@ -55,6 +50,9 @@ export function worktrees() {
     return { path: fields.worktree, head: fields.HEAD, branch: typeof fields.branch === "string" ? fields.branch.replace(/^refs\/heads\//u, "") : null };
   });
 }
+
+/** The main checkout: Git lists it first. */
+export const mainCheckout = () => worktrees()[0].path;
 
 export function parseArgs(argv) {
   const flags = {};
