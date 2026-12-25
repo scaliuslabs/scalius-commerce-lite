@@ -199,7 +199,10 @@ export async function takeParcelBack(
             const refused = isDatabaseError(error, CONSTRAINT_KINDS);
             if (!isBatchGuardError(error, PARCEL_BACK_GUARD) && !isOrderInventoryConflictError(error) && !refused) throw error;
             // Refused twice for the same order: nobody changed it, so to reload would never help.
-            if (refused && read === order.version) throw error;
+            if (refused && read === order.version) {
+                console.error(`[fulfilment] The database refuses parcel ${shipmentId} of order ${orderId} back:`, error);
+                throw new ConflictError("The shop's records refuse this parcel, and nothing was saved. Trying again will not help: ask whoever looks after this shop's software.", { reason: "records_refuse" });
+            }
             read = order.version;
             if (attempt >= ATTEMPTS) throw new ConflictError("This order kept changing. Reload to see the latest, then try again.");
             continue;

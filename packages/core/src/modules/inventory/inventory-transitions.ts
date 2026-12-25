@@ -202,7 +202,7 @@ function reservationNotOpen(
     held: number,
     needed: number,
     operation: InventoryTransitionOperation,
-    cause: "stock_left" | "hold_released" | "stock_missing" | "changed" = "changed",
+    cause: "stock_left" | "hold_released" | "stock_missing" | "held_number_wrong" | "changed" = "changed",
 ): ConflictError {
     const message = cause === "stock_left"
         ? `Order ${orderId}'s units of SKU ${variantId} already left stock with a shipment, so cancelling cannot release them. Mark the order shipped first (that takes nothing more), then cancel or return it to put them back.`
@@ -210,6 +210,8 @@ function reservationNotOpen(
             ? `Order ${orderId} no longer holds its units of SKU ${variantId}: they were released, it needs ${needed}, and every unit left is held for other orders. Add stock first, or cancel this order.`
             : cause === "stock_missing"
                 ? `Order ${orderId} needs ${needed} of SKU ${variantId}, and the stock has ${Math.max(0, held)}. Count the item and correct its stock, then try again.`
+                : cause === "held_number_wrong"
+                    ? `Order ${orderId} holds ${needed} of SKU ${variantId}, and the item's number of units held for orders is only ${Math.max(0, held)}. That number is wrong, and neither a count nor another try corrects it. Nothing was changed: ask whoever looks after this shop's software.`
             : `Order ${orderId}'s stock changed while it was being updated. Reload the order and try again.`;
     return new ConflictError(message, {
         reason: "reservation_not_open", cause, orderId, variantId, operation, held: Math.max(0, held), needed,
@@ -236,7 +238,8 @@ function orderLedgerUnits(movements: readonly TransitionMovementRow[], orderId: 
  * shelf). A deduct's entry is how many units must be out: those its parcels
  * already took need no second deduct, and one the order no longer holds (a
  * full refund released it) is reserved again first (`reserve`), refused
- * when every unit left is another order's.
+ * when every unit left is another order's, unless they are `gone` with their
+ * courier already: whatever is promised to others, they are not on the shelf.
  */
 function planHeldEntries(
     order: InventoryTransitionOrder,
@@ -248,6 +251,7 @@ function planHeldEntries(
     /** SKUs whose units an earlier write already moved: purged as a replay is. */
     settled: Set<string>,
     variants: ReadonlyMap<string, InventoryVariantState>,
+    gone = false,
 ): { kept: ReservationEntry[]; reserve: ReservationEntry[] } {
     const kept: ReservationEntry[] = [];
     const reserve: ReservationEntry[] = [];
@@ -269,7 +273,7 @@ function planHeldEntries(
         }
         const missing = take - held;
         if (missing > 0) {
-            if (pool !== "backorder" && freeUnits(variant, pool) < missing) {
+            if (!gone && pool !== "backorder" && freeUnits(variant, pool) < missing) {
                 throw reservationNotOpen(order.id, entry.variantId, held, entry.quantity, operation, "hold_released");
             }
             reserve.push({ ...entry, quantity: missing });
@@ -788,15 +792,15 @@ async function prepareStrictInventoryPhases(
         const merged = mergeTransitionEntriesByVariant(phase.entries, pool);
         const { kept: entries, reserve } = phase.operation === "restore" || phase.operation === "reserve"
             ? { kept: merged, reserve: [] }
-            : planHeldEntries(order, phase.operation, merged, pool, movements, ledgerLeft, replayed, snapshot.variants);
-        if (reserve.length > 0) planned.push({ operation: "reserve", entries: reserve });
+            : planHeldEntries(order, phase.operation, merged, pool, movements, ledgerLeft, replayed, snapshot.variants, phase.ownUnits);
+        if (reserve.length > 0) planned.push({ operation: "reserve", entries: reserve, ...(phase.ownUnits ? { ownUnits: true as const } : {}) });
         if (entries.length === 0) continue;
         if (phase.operation === "restore") {
             planned.push(...await planRestoreSources(db, order, entries, pool, movements, phase.backTo ?? null));
             continue;
         }
         if (!phase.digitalUnits || phase.operation !== "deduct" || pool !== "regular") {
-            planned.push({ operation: phase.operation, entries, ...(phase.ownUnits ? { ownUnits: true as const } : {}) });
+            planned.push({ operation: phase.operation, entries, ...(phase.ownUnits && phase.operation === "reserve" ? { ownUnits: true as const } : {}) });
             continue;
         }
         // A deduct committed whole before deducts were split (its action flip
@@ -843,8 +847,12 @@ async function prepareStrictInventoryPhases(
         if (namedLocation && operation === "deduct" && !phase.source) deductLocation = namedLocation;
         for (const entry of phase.ownUnits ? [] : entries) {
             // The numbers read do not allow it: no write of anybody else stands in the way, so another try never helps.
-            const free = unitsAllowed(operation, variants.get(entry.variantId)!, pool);
-            if (free !== null && free < entry.quantity) throw reservationNotOpen(order.id, entry.variantId, free, entry.quantity, operation, operation === "reserve" ? "hold_released" : "stock_missing");
+            const variant = variants.get(entry.variantId)!;
+            const free = unitsAllowed(operation, variant, pool);
+            if (free !== null && free < entry.quantity) {
+                throw reservationNotOpen(order.id, entry.variantId, free, entry.quantity, operation,
+                    operation === "reserve" ? "hold_released" : variant.reservedStock < entry.quantity ? "held_number_wrong" : "stock_missing");
+            }
         }
         const claims = await buildTransitionMovementClaims(
             db, order, operation, entries, variants, pool, identities, null, namedLocation, movements, consumed,
@@ -999,6 +1007,8 @@ export async function prepareHandOverStock(
     db: Database,
     orderId: string,
     handOver: ReadonlyArray<{ orderItemId: string; quantity: number }>,
+    /** The courier has these units already (a booking taken back that it carried all the same). */
+    gone = false,
 ): Promise<OpenOrderStock> {
     const snapshot = await readTransitionSnapshot(db, orderId);
     const action = snapshot?.order.inventoryAction;
@@ -1012,8 +1022,8 @@ export async function prepareHandOverStock(
     // An open order takes them from what it holds, and a cancelled one, which holds nothing, from what is free; an
     // order whose units all left already takes only those of them that are not out yet.
     return action !== "deducted"
-        ? prepareStrictInventoryPhases(db, snapshot, action, [{ operation: "deduct", entries: out }], null, openOrderClaimKey(snapshot.order))
-        : prepareMissingStock(db, snapshot, [{ operation: "deduct", entries: out }]);
+        ? prepareStrictInventoryPhases(db, snapshot, action, [{ operation: "deduct", entries: out, ...(gone ? { ownUnits: true as const } : {}) }], null, openOrderClaimKey(snapshot.order))
+        : prepareMissingStock(db, snapshot, [{ operation: "deduct", entries: out, ...(gone ? { ownUnits: true as const } : {}) }]);
 }
 
 /**

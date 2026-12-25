@@ -924,7 +924,7 @@ export async function recordCourierBookingFulfilment(
                 version: sql`${orders.version} + 1`,
                 updatedAt: sql`unixepoch()`,
             }).where(eq(orders.id, orderId)) as Statement,
-        ], () => prepareHandOverStock(db, orderId, lines));
+        ], () => prepareHandOverStock(db, orderId, lines, carried !== undefined));
     } catch (error) {
         if (isBatchGuardError(error, FULFILMENT_CLAIM_GUARD)) return { fulfillmentId: null, lines: [], recorded: false };
         const raced = await findFulfilmentByRequestKey(db, orderId, requestKey).catch(() => null);
