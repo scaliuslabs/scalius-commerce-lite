@@ -84,7 +84,8 @@ async function remind(ctx: PluginContext, checkoutId: string): Promise<ReminderS
     idempotencyKey: `cart-recovery-${checkoutId}`,
     ...reminderEmail({ ...checkout, recoveryUrl: checkout.recoveryUrl }),
   });
-  return sent.queued ? "sent" : "no_consent";
+  // `later`: the buyer's night, the week's limit or a provider that is down. A later run asks again.
+  return sent.status === "later" ? "waiting" : sent.status === "sent" ? "sent" : "no_consent";
 }
 
 export default definePlugin({

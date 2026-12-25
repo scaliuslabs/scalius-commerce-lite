@@ -4464,5 +4464,19 @@
   "change": "sdk.packages/shared/src/plugins/jobs.d.ts#InterfaceDeclaration:PluginJobStepInput: an existing signature changed or gained a required member.",
   "reason": "Pre-release (timed jobs, Dec 25, 2026): a step is told the time it was set for in `dueAt` (null for a step that ran at once), so a late run can be told from one on time. An app reads it; only a test that builds a step input by hand adds it.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/context.d.ts#InterfaceDeclaration:PluginMessaging: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (marketing rules, Dec 25, 2026): `email` and `sms` answer a `status` (`sent`, `later` with the time to call again, `refused` with the reason), so a message that waits cannot be read as one that does not go, and take the words in other languages. `queued` leaves the types; the platform still sends it until 2.0.0, so an app built before keeps working.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.sdk.snapshot.txt",
+  "from": "ca859910ac13dd0d",
+  "change": "sdk.packages/plugin-sdk/src/runtime.d.ts#InterfaceDeclaration:PluginRuntimeBridge: an existing signature changed or gained a required member.",
+  "reason": "Pre-release (marketing rules, Dec 25, 2026): `email` and `sms` answer a `status` (`sent`, `later` with the time to call again, `refused` with the reason), so a message that waits cannot be read as one that does not go, and take the words in other languages. `queued` leaves the types; the platform still sends it until 2.0.0, so an app built before keeps working.",
+  "type": "break"
  }
 ]
