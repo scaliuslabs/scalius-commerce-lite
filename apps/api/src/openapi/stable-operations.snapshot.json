@@ -27647,6 +27647,33 @@
       "description": "Only products or SKUs put in this class.",
       "name": "taxClassId",
       "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 180,
+       "description": "Only products whose name or slug holds it, or SKUs whose code, options or product name does."
+      },
+      "required": false,
+      "description": "Only products whose name or slug holds it, or SKUs whose code, options or product name does.",
+      "name": "search",
+      "in": "query"
+     },
+     {
+      "schema": {
+       "type": "string",
+       "enum": [
+        "oldest",
+        "newest"
+       ],
+       "default": "oldest",
+       "description": "`oldest`: least recently updated first, for a sync; `newest`: the latest change first."
+      },
+      "required": false,
+      "description": "`oldest`: least recently updated first, for a sync; `newest`: the latest change first.",
+      "name": "order",
+      "in": "query"
      }
     ]
    },
@@ -27890,7 +27917,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 180,
-          "description": "An active tax class (tax_classes.list)."
+          "description": "An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two."
          },
          "name": {
           "type": "string",
@@ -27922,11 +27949,16 @@
          "isActive": {
           "type": "boolean",
           "default": true
+         },
+         "newTaxClassName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Starts a tax class of this name with the rate, in one step; the store's default class when it has none."
          }
         },
         "required": [
          "taxRegionId",
-         "taxClassId",
          "name",
          "rateBps"
         ],
@@ -42104,6 +42136,19 @@
     "productId": {
      "type": "string"
     },
+    "productName": {
+     "type": "string"
+    },
+    "variantLabel": {
+     "type": "string",
+     "nullable": true,
+     "description": "A SKU's options (`Red / M`); null for a product and for a product's only SKU."
+    },
+    "sku": {
+     "type": "string",
+     "nullable": true,
+     "description": "A SKU's code; null for a product."
+    },
     "taxClassId": {
      "type": "string",
      "nullable": true,
@@ -42124,6 +42169,9 @@
     "kind",
     "id",
     "productId",
+    "productName",
+    "variantLabel",
+    "sku",
     "taxClassId",
     "revision",
     "updatedAt"

@@ -288,11 +288,13 @@ export async function getIndexedOperations(
   return { document, operations: indexOperations(document) };
 }
 
-export function findOperation(operations: IndexedOperation[], id: string): IndexedOperation {
+export function findOperation(operations: IndexedOperation[], id: string, document?: OpenApiDocument): IndexedOperation {
   if (!(OPERATION_ID.test(id) || isObjectOperationId(id))) throw new CliError(2, "invalid_operation_id", "Operation ID has an invalid format.");
   const operation = operations.find((candidate) => candidate.id === id);
-  if (!operation) throw new CliError(5, "operation_not_found", `Executable operation '${id}' is not in the live server contract.`);
-  return operation;
+  if (operation) return operation;
+  const gone = document?.info?.["x-scalius-gone"];
+  const instead = gone && Object.hasOwn(gone, id) ? gone[id] : undefined;
+  throw new CliError(5, "operation_not_found", instead ? `The operation '${id}' is gone: use '${instead}' instead.` : `Executable operation '${id}' is not in the live server contract.`);
 }
 
 /**
