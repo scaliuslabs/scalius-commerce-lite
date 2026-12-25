@@ -42,9 +42,7 @@ import { buildStorefrontTaxAllocationLineId } from "@scalius/core/modules/tax";
 import { BUILT_IN_PAYMENT_PROVIDERS, getActivePaymentMethods, type PaymentProviders } from "../payments";
 import { fromMinor } from "@scalius/shared/money";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
-import { and, eq, gt, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
-import { inJsonArray } from "../../utils/in-json-array";
-import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { sha256Hex } from "@scalius/shared/hash";
 import { STOREFRONT_CONTEXT_UNAVAILABLE_CODE } from "@scalius/shared/storefront-context-checkout";
@@ -468,47 +466,6 @@ export async function createBrowserStorefrontContext(
   }).returning();
   if (!row) throw new ConflictError("The storefront context could not be created.");
   return { context: projectContext(row), token };
-}
-
-/**
- * Expired storefront contexts, in bounded batches by the scheduled
- * maintenance. A browser's is deleted. A buyer agent's lives until its grant
- * is purged, so it is ended here: expired, with the buyer's phone cleared (an
- * ended context keeps no buyer contact), and it leaves the active range so
- * the next tick does not read it again. Each selection is one range of the
- * (status, expires_at) index.
- */
-export async function sweepExpiredStorefrontContexts(
-  db: Database,
-  now = new Date(),
-  options: { limit?: number } = {},
-): Promise<{ scanned: number; deleted: number; ended: number; limit: number; hasMore: boolean }> {
-  const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-  const browsers = await sweepExpiredRows(db, agentStorefrontContexts, agentStorefrontContexts.id, [
-    and(eq(agentStorefrontContexts.status, "active"), lte(agentStorefrontContexts.expiresAt, now), isNull(agentStorefrontContexts.grantId))!,
-    and(inArray(agentStorefrontContexts.status, ["closed", "expired", "revoked"]), isNull(agentStorefrontContexts.grantId))!,
-  ], limit);
-  const staleAgent = and(
-    eq(agentStorefrontContexts.status, "active"),
-    lte(agentStorefrontContexts.expiresAt, now),
-    isNotNull(agentStorefrontContexts.grantId),
-  )!;
-  const found = await db.select({ id: agentStorefrontContexts.id }).from(agentStorefrontContexts)
-    .where(staleAgent)
-    .limit(limit + 1);
-  const ids = found.slice(0, limit).map((row) => row.id);
-  // The predicate is re-checked on the update: a context renewed since the selection stays.
-  const ended = ids.length === 0 ? [] : await db.update(agentStorefrontContexts)
-    .set({ status: "expired", closedAt: now, customerPhone: null, updatedAt: now })
-    .where(and(staleAgent, inJsonArray(agentStorefrontContexts.id, ids)))
-    .returning({ id: agentStorefrontContexts.id });
-  return {
-    scanned: browsers.scanned + ids.length,
-    deleted: browsers.deleted,
-    ended: ended.length,
-    limit,
-    hasMore: browsers.hasMore || found.length > limit,
-  };
 }
 
 /** What a browser puts in its context: the whole cart and checkout state, as the storefront holds it. */

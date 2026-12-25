@@ -4,7 +4,7 @@
 import type { Database } from "@scalius/database/client";
 import { safeBatch } from "@scalius/database/client";
 import {
-  adminIdentityHandoffEvents, agentStorefrontContexts, appSignIns, authOtpDeliveryReceipts, customerAuthOtpChallenges,
+  adminIdentityHandoffEvents, adminSetupRateLimits, agentStorefrontContexts, appSignIns, authOtpDeliveryReceipts, customerAuthOtpChallenges,
   customerAuthOtpRateLimits, customerSessions, orderPaymentRecoveryChallenges, scannerTokenClaims, staffAuthAttempts,
 } from "@scalius/database/schema";
 import { and, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
@@ -60,6 +60,10 @@ export const EXPIRED_ROWS = {
   staffAttempts: {
     table: staffAuthAttempts, key: staffAuthAttempts.key, perRun: 200,
     over: (now) => [lte(staffAuthAttempts.windowStartedAt, (now - 900) * 1000)],
+  },
+  setupAttempts: {
+    table: adminSetupRateLimits, key: adminSetupRateLimits.key, perRun: 200,
+    over: (now) => [lte(adminSetupRateLimits.windowExpiresAt, now)],
   },
   // Expired, or signed out for a week: three ranges of (revoked_at, expires_at).
   customerSessions: {

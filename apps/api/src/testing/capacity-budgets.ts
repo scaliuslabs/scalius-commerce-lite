@@ -431,6 +431,10 @@
  * 39 -> 40 at both); the theme row itself was read before. A run's later messages share the first one's store
  * (`withRunStoreIdentity`), so standard capacity bulk-confirm fell (475 -> 418 statements,
  * 302 -> 265 rows) with bulk-confirm-repair (315 -> 258, 196 -> 159), and an app is told the store without that statement.
+ *
+ * Six clean-ups became one job of one call (2026-12-25, core utils/expired-rows.ts): its 16 statements are small capacity's most
+ * in a tick (14 -> 18), where they were 13 calls before; standard capacity's sweep tick makes 12 calls less (cron-idle 63 -> 51,
+ * drain-idle-pages 77 -> 65). A round takes 17 minutes at small capacity, not 22, so an idle minute reads 1.64 rows, not 1.39.
  */
 import type { Capacity } from "@scalius/shared/capacity";
 
@@ -516,7 +520,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund": { d1Calls: 25, d1Statements: 45, externalFetches: 0, rowsWritten: 21, rowsRead: 23, fullScans: 2 },
     "order-refund-gift-card": { d1Calls: 24, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 41, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
-    "cron-idle": { d1Calls: 10, d1Statements: 14, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.39 },
+    "cron-idle": { d1Calls: 10, d1Statements: 18, externalFetches: 0, rowsWritten: 92, rowsRead: 7020, fullScans: 7, meanRowsWritten: 0, meanRowsRead: 1.64 },
     "cron-nightly": { d1Calls: 23, d1Statements: 48, externalFetches: 0, rowsWritten: 194, rowsRead: 20312, fullScans: 38 },
     "drain-busy": { d1Calls: 8, d1Statements: 18, externalFetches: 0, rowsWritten: 13, rowsRead: 620, fullScans: 13 },
     "drain-idle-pages": { d1Calls: 10, d1Statements: 12, externalFetches: 0, rowsWritten: 3, rowsRead: 5, fullScans: 0 },
@@ -604,10 +608,10 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-refund": { d1Calls: 25, d1Statements: 45, externalFetches: 0, rowsWritten: 21, rowsRead: 23, fullScans: 2 },
     "order-refund-gift-card": { d1Calls: 24, d1Statements: 60, externalFetches: 0, rowsWritten: 22, rowsRead: 41, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
-    "cron-idle": { d1Calls: 63, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7032, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.69 },
+    "cron-idle": { d1Calls: 51, d1Statements: 73, externalFetches: 0, rowsWritten: 96, rowsRead: 7032, fullScans: 15, meanRowsWritten: 0, meanRowsRead: 1.69 },
     "cron-nightly": { d1Calls: 29, d1Statements: 344, externalFetches: 0, rowsWritten: 194, rowsRead: 20986, fullScans: 38 },
     "drain-busy": { d1Calls: 9, d1Statements: 24, externalFetches: 0, rowsWritten: 15, rowsRead: 632, fullScans: 15 },
-    "drain-idle-pages": { d1Calls: 77, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7632, fullScans: 15 },
+    "drain-idle-pages": { d1Calls: 65, d1Statements: 89, externalFetches: 0, rowsWritten: 126, rowsRead: 7632, fullScans: 15 },
     "order-3-line-commit": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "order-lifecycle": { d1Calls: 14, d1Statements: 62, externalFetches: 0, rowsWritten: 54, rowsRead: 48, fullScans: 13 },
     "bulk-run-chunk": { d1Calls: 7, d1Statements: 195, externalFetches: 0, rowsWritten: 1086, rowsRead: 276, fullScans: 2 },

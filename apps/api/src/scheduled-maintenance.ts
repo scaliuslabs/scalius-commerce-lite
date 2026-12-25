@@ -8,7 +8,6 @@ import { sweepDigitalUploads } from "@scalius/core/modules/digital";
 import { finishStalledMediaDeletes, reconcileExpiredMediaUploads } from "@scalius/core/modules/media";
 import { cleanupStaleAbandonedCheckouts } from "@scalius/core/modules/checkout";
 import {
-  cleanupExpiredOrderPaymentRecoveryChallenges,
   archiveStaleIncompleteOrders,
   ORDER_HISTORY_RETENTION_LIMIT,
   orderHistoryDailyAllowance,
@@ -24,20 +23,11 @@ import { flushPendingMetaPurchaseOutbox } from "@scalius/core/integrations/meta/
 import { CAPI_LOG_PURGE_LIMIT, purgeExpiredCapiLogs } from "@scalius/core/integrations/meta/capi-settings";
 import { planTrackingSweep } from "@scalius/core/integrations/tracking/deliveries";
 import {
-  sweepSignInCodes,
-  cleanupExpiredCustomerAuthOtpRateLimits,
-  cleanupExpiredCustomerSessions,
   customerErasureDueProbes,
 } from "@scalius/core/modules/customers";
-import {
-  cleanupExpiredScannerTokenClaims,
-  pruneExpiredIdentityHandoffEvents,
-} from "@scalius/core/auth";
 import { dueHoldReleases, dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
+import { clearExpiredRows } from "@scalius/core/utils/expired-rows";
 import { storeLimits } from "@scalius/shared/capacity";
-import { cleanupExpiredAppSignIns } from "@scalius/core/auth/app-sign-ins";
-import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
-import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
 import { appPaymentProvidersLoader } from "./plugins/providers/payment";
 import { sendOrderNotificationsForStatus, sendOrderRefundNotification } from "./utils/order-notifications";
@@ -68,14 +58,6 @@ export const REVIEW_REQUEST_SWEEP_LIMIT = 100;
 export const META_PURCHASE_OUTBOX_SWEEP_LIMIT = 25;
 const TRACKING_DELIVERY_SWEEP_LIMIT = 10;
 const TRACKING_PURGE_SWEEP_LIMIT = 200;
-export const CUSTOMER_AUTH_OTP_SWEEP_LIMIT = 200;
-/** The backlog of receipts an older release kept drains at this many a run (standard capacity: every 15 minutes). */
-export const AUTH_OTP_DELIVERY_RECEIPT_SWEEP_LIMIT = 500;
-export const ORDER_PAYMENT_RECOVERY_OTP_SWEEP_LIMIT = 200;
-export const CUSTOMER_AUTH_OTP_RATE_LIMIT_SWEEP_LIMIT = 200;
-export const STAFF_ATTEMPT_SWEEP_LIMIT = 200;
-export const CUSTOMER_SESSION_SWEEP_LIMIT = 200;
-export const SCANNER_TOKEN_CLAIM_SWEEP_LIMIT = 200;
 export const REFUND_ATTEMPT_RECONCILIATION_LIMIT = 5;
 export const EXPIRED_SHIPMENT_CLAIM_LIMIT = 10;
 export const EXTERNAL_REFUND_RECONCILIATION_LIMIT = 5;
@@ -575,130 +557,12 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     },
   },
   {
-    // Sign-in codes and their delivery receipts, in one read: a receipt whose
-    // code expired unsent ends, and each goes an hour after its code expired.
-    name: "customer_auth_otp_challenge_cleanup",
-    cost: { own: 4 },
+    // Codes, attempt windows, sessions and short records past their end (core utils/expired-rows.ts): one trip, idle or not.
+    name: "expired_rows",
+    cost: { own: 1 },
     async run({ db, timed, share }) {
-      const { challenges, receipts } = await timed("customer_auth_otp_challenge_cleanup", () =>
-        sweepSignInCodes(db, Math.floor(Date.now() / 1000), {
-          limit: share.scaled(CUSTOMER_AUTH_OTP_SWEEP_LIMIT),
-          receiptLimit: share.scaled(AUTH_OTP_DELIVERY_RECEIPT_SWEEP_LIMIT),
-        }),
-      );
-      if (challenges.scanned > 0 || challenges.hasMore) {
-        console.log(
-          `[scheduled] Customer auth OTP cleanup: scanned=${challenges.scanned}, ` +
-            `deleted=${challenges.deleted}, limit=${challenges.limit}, ` +
-            `hasMore=${challenges.hasMore}`,
-        );
-      }
-      if (receipts.expired > 0 || receipts.deleted > 0 || receipts.hasMore) {
-        console.log(
-          `[scheduled] Auth OTP delivery receipts: expired=${receipts.expired}, deleted=${receipts.deleted}, ` +
-            `limit=${receipts.limit}, hasMore=${receipts.hasMore}`,
-        );
-      }
-    },
-  },
-  {
-    name: "order_payment_recovery_otp_cleanup",
-    cost: { own: 3 },
-    async run({ db, timed, share }) {
-      const paymentRecoveryOtpCleanup = await timed("order_payment_recovery_otp_cleanup", () =>
-        cleanupExpiredOrderPaymentRecoveryChallenges(db, Math.floor(Date.now() / 1000), {
-          limit: share.scaled(ORDER_PAYMENT_RECOVERY_OTP_SWEEP_LIMIT),
-        }),
-      );
-      if (paymentRecoveryOtpCleanup.scanned > 0 || paymentRecoveryOtpCleanup.hasMore) {
-        console.log(
-          `[scheduled] Order payment recovery OTP cleanup: scanned=${paymentRecoveryOtpCleanup.scanned}, ` +
-            `deleted=${paymentRecoveryOtpCleanup.deleted}, limit=${paymentRecoveryOtpCleanup.limit}, ` +
-            `hasMore=${paymentRecoveryOtpCleanup.hasMore}`,
-        );
-      }
-    },
-  },
-  {
-    name: "customer_auth_otp_rate_limit_cleanup",
-    cost: { own: 4 },
-    async run({ db, timed, share }) {
-      const customerAuthOtpRateLimitCleanup = await timed("customer_auth_otp_rate_limit_cleanup", () =>
-        cleanupExpiredCustomerAuthOtpRateLimits(db, Math.floor(Date.now() / 1000), {
-          limit: share.scaled(CUSTOMER_AUTH_OTP_RATE_LIMIT_SWEEP_LIMIT),
-        }),
-      );
-      if (customerAuthOtpRateLimitCleanup.scanned > 0 || customerAuthOtpRateLimitCleanup.hasMore) {
-        console.log(
-          `[scheduled] Customer auth OTP rate-limit cleanup: scanned=${customerAuthOtpRateLimitCleanup.scanned}, ` +
-            `deleted=${customerAuthOtpRateLimitCleanup.deleted}, limit=${customerAuthOtpRateLimitCleanup.limit}, ` +
-            `hasMore=${customerAuthOtpRateLimitCleanup.hasMore}`,
-        );
-      }
-      // Staff sign-in and proof attempt windows: the other auth rate-limit rows, in the same job.
-      const staffAttemptCleanup = await timed("staff_attempt_cleanup", () =>
-        sweepExpiredStaffAttempts(db, Date.now(), { limit: share.scaled(STAFF_ATTEMPT_SWEEP_LIMIT) }),
-      );
-      if (staffAttemptCleanup.scanned > 0 || staffAttemptCleanup.hasMore) {
-        console.log(
-          `[scheduled] Staff attempt cleanup: scanned=${staffAttemptCleanup.scanned}, ` +
-            `deleted=${staffAttemptCleanup.deleted}, limit=${staffAttemptCleanup.limit}, hasMore=${staffAttemptCleanup.hasMore}`,
-        );
-      }
-    },
-  },
-  {
-    name: "customer_session_cleanup",
-    cost: { own: 8 },
-    async run({ db, timed, share }) {
-      const customerSessionCleanup = await timed("customer_session_cleanup", () =>
-        cleanupExpiredCustomerSessions(db, Math.floor(Date.now() / 1000), {
-          limit: share.scaled(CUSTOMER_SESSION_SWEEP_LIMIT),
-        }),
-      );
-      if (customerSessionCleanup.scanned > 0 || customerSessionCleanup.hasMore) {
-        console.log(
-          `[scheduled] Customer session cleanup: scanned=${customerSessionCleanup.scanned}, ` +
-            `deleted=${customerSessionCleanup.deleted}, limit=${customerSessionCleanup.limit}, ` +
-            `hasMore=${customerSessionCleanup.hasMore}`,
-        );
-      }
-      // A storefront context past its days: a browser's is deleted, a buyer agent's ended with its buyer's phone cleared; the other buyer-session rows, in the same job.
-      const storefrontContextCleanup = await timed("storefront_context_cleanup", () =>
-        sweepExpiredStorefrontContexts(db, new Date(), { limit: share.scaled(CUSTOMER_SESSION_SWEEP_LIMIT) }),
-      );
-      if (storefrontContextCleanup.scanned > 0 || storefrontContextCleanup.hasMore) {
-        console.log(
-          `[scheduled] Storefront context cleanup: scanned=${storefrontContextCleanup.scanned}, ` +
-            `deleted=${storefrontContextCleanup.deleted}, ended=${storefrontContextCleanup.ended}, limit=${storefrontContextCleanup.limit}, hasMore=${storefrontContextCleanup.hasMore}`,
-        );
-      }
-    },
-  },
-  {
-    name: "scanner_token_claim_cleanup",
-    cost: { own: 5 },
-    async run({ db, timed, share }) {
-      const scannerTokenClaimsCleanup = await timed("scanner_token_claim_cleanup", () =>
-        cleanupExpiredScannerTokenClaims(db, {
-          nowSeconds: Math.floor(Date.now() / 1000),
-          limit: share.scaled(SCANNER_TOKEN_CLAIM_SWEEP_LIMIT),
-        }),
-      );
-      if (scannerTokenClaimsCleanup.scanned > 0 || scannerTokenClaimsCleanup.hasMore) {
-        console.log(
-          `[scheduled] Scanner token claim cleanup: scanned=${scannerTokenClaimsCleanup.scanned}, ` +
-            `deleted=${scannerTokenClaimsCleanup.deleted}, limit=${scannerTokenClaimsCleanup.limit}, ` +
-            `hasMore=${scannerTokenClaimsCleanup.hasMore}`,
-        );
-      }
-      // Codes nobody allowed and devices whose sign-in to an app is past its end: the other paired devices, in the same job.
-      const appSignInCleanup = await timed("app_sign_in_cleanup", () =>
-        cleanupExpiredAppSignIns(db, { limit: share.scaled(SCANNER_TOKEN_CLAIM_SWEEP_LIMIT) }),
-      );
-      if (appSignInCleanup.scanned > 0 || appSignInCleanup.hasMore) {
-        console.log(`[scheduled] App sign-in cleanup: deleted=${appSignInCleanup.deleted}, limit=${appSignInCleanup.limit}, hasMore=${appSignInCleanup.hasMore}`);
-      }
+      const done = await timed("expired_rows", () => clearExpiredRows(db, Math.floor(Date.now() / 1000), share.scaled));
+      if (Object.keys(done).length > 0) console.log(`[scheduled] Expired rows: ${JSON.stringify(done)}`);
     },
   },
   {
@@ -718,20 +582,6 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
       const pruned = await timed("staff_alert_retention", () => pruneStaffAlerts(db, Math.floor(Date.now() / 1000)));
       if (pruned.inbox > 0 || pruned.alerts > 0) {
         console.log(`[scheduled] Staff alert retention: inbox=${pruned.inbox}, alerts=${pruned.alerts}`);
-      }
-    },
-  },
-  {
-    // Identity handoff audit rows double as the single-use token ledger; they
-    // are retained for 90 days after the token expired, then pruned by index.
-    name: "identity_handoff_audit_prune",
-    cost: { own: 3 },
-    async run({ db, timed }) {
-      const handoffEventsPruned = await timed("identity_handoff_audit_prune", () =>
-        pruneExpiredIdentityHandoffEvents(db),
-      );
-      if (handoffEventsPruned > 0) {
-        console.log(`[scheduled] Identity handoff audit prune: deleted=${handoffEventsPruned}`);
       }
     },
   },

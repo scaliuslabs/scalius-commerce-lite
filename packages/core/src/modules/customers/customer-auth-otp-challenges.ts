@@ -1,4 +1,3 @@
-import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { customerAuthOtpChallenges } from "@scalius/database/schema";
 import { batchGuardedInteger, type Database } from "@scalius/database/client";
 import type { BatchItem } from "drizzle-orm/batch";
@@ -83,13 +82,6 @@ export interface CheckCustomerAuthOtpCodeInput {
 export interface CheckedCustomerAuthOtpCode {
     otpKey: string;
     codeHash: string;
-}
-
-export interface CleanupExpiredCustomerAuthOtpChallengesResult {
-    scanned: number;
-    deleted: number;
-    limit: number;
-    hasMore: boolean;
 }
 
 export async function persistCustomerAuthOtpChallenge(
@@ -261,26 +253,6 @@ export async function extendPendingCustomerAuthOtpChallenge(
             eq(customerAuthOtpChallenges.status, "pending"),
             gt(customerAuthOtpChallenges.expiresAt, now),
         ));
-}
-
-export async function cleanupExpiredCustomerAuthOtpChallenges(
-    db: Database,
-    nowSeconds = Math.floor(Date.now() / 1000),
-    options: { limit?: number } = {},
-): Promise<CleanupExpiredCustomerAuthOtpChallengesResult> {
-    const limit = Math.max(1, Math.min(options.limit ?? 200, 500));
-    return sweepExpiredRows(db, customerAuthOtpChallenges, customerAuthOtpChallenges.otpKey, expiredCustomerAuthOtpChallenges(nowSeconds), limit);
-}
-
-/** A challenge the cleanup deletes: its code expired, or it ended an hour ago. */
-export function expiredCustomerAuthOtpChallenges(nowSeconds: number): SQL {
-    return or(
-        lte(customerAuthOtpChallenges.expiresAt, nowSeconds),
-        and(
-            ne(customerAuthOtpChallenges.status, "pending"),
-            lte(customerAuthOtpChallenges.updatedAt, nowSeconds - 60 * 60),
-        ),
-    )!;
 }
 
 async function hashOtpCode(code: string, otpKey: string, encryptionKey: string | undefined): Promise<string> {
