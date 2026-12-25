@@ -149,7 +149,7 @@ async function resolveCustomerForOrder(
     const chosen = chooseOrderCustomer(candidates, contact);
     return chosen
         ? { id: chosen.customerId, accountOwnerCustomerId: chosen.accountOwnerCustomerId, linkedBy: chosen.linkedBy }
-        : { id: "cust_" + nanoid(), accountOwnerCustomerId: null, createdBy: "buyer" };
+        : { id: "cust_" + nanoid(), accountOwnerCustomerId: null, createdBy: { actor: "buyer" } };
 }
 
 /** Stock the cart can no longer hold, as the cart's item issues. */

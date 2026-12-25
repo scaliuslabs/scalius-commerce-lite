@@ -82,7 +82,7 @@ export const orderToastMessages = defineMessages({
     "toast.requestUpdated": "অনুরোধ আপডেট হয়েছে",
     "toast.returnRequested": "রিটার্ন অনুরোধ হয়েছে",
     "toast.returnApproved": "রিটার্ন অনুমোদিত",
-    "toast.returnRejected": "রিটার্ন বাতিল",
+    "toast.returnRejected": "রিটার্ন নাকচ করা হয়েছে",
     "toast.returnReceived": "রিটার্ন পাওয়া গেছে",
     "toast.receiptRecorded": "প্রোডাক্ট গ্রহণ হয়েছে",
     "toast.returnCancelled": "রিটার্ন বাতিল করা হয়েছে",

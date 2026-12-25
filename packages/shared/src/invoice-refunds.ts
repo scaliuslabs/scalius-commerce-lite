@@ -26,3 +26,8 @@ export function invoiceRefundSummary({ order, refundedSinceIssue = 0 }: InvoiceR
     netTotalMinor: Math.max(0, totalMinor - totalRefundedMinor),
   };
 }
+
+/** A closed order's unpaid invoice: nobody will collect it, so it never says when or where it is due. */
+export function invoiceNothingDue(document: { orderClosedAs?: string; order: { paymentStatus?: string | null } }): boolean {
+  return Boolean(document.orderClosedAs) && ["unpaid", "failed"].includes(document.order.paymentStatus ?? "");
+}

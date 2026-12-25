@@ -594,7 +594,7 @@ export const orderDetailMessages = defineMessages({
     "requests.status.submitted": "নতুন",
     "requests.status.under_review": "যাচাই চলছে",
     "requests.status.approved": "মেনে নেওয়া হয়েছে",
-    "requests.status.rejected": "বাতিল",
+    "requests.status.rejected": "নাকচ করা হয়েছে",
     "requests.status.completed": "সম্পন্ন",
     "requests.status.cancelled": "বাতিল করা",
 

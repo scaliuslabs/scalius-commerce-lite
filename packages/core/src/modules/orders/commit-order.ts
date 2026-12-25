@@ -125,7 +125,7 @@ export interface OrderCustomer {
     id: string;
     accountOwnerCustomerId: string | null;
     /** No record owns the order's contact yet: the commit creates this guest record, its history logged as created by this actor. */
-    createdBy?: "buyer" | "staff" | null;
+    createdBy?: Pick<typeof customerHistory.$inferInsert, "actor" | "actorId"> | null;
     /** A signed-out order filed to an account by its verified email or phone (logged on the account). */
     linkedBy?: VerifiedContact | null;
     /** The record must still be a live, claimed account when the batch runs (a signed-in buyer). */
@@ -403,7 +403,7 @@ function customerStatements(db: Database, od: OrderFacts, customer: OrderCustome
             email: od.customerEmail,
             phone: storedPhone(od.customerPhone),
             changeType: "created",
-            actor: customer.createdBy,
+            ...customer.createdBy,
             createdAt: sql`unixepoch()`,
         }));
         return writes;
