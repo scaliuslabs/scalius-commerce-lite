@@ -169,6 +169,8 @@ const panes = defineMessages({
     styleGroup: "Style",
     headerLayoutGroup: "Layout",
     versionSame: "Same as the version before.",
+    clashRemoved: "Removed",
+    clashSettings: "Other settings",
   },
   bn: {
     customize: "কাস্টমাইজ করুন",
@@ -331,6 +333,8 @@ const panes = defineMessages({
     styleGroup: "স্টাইল",
     headerLayoutGroup: "লেআউট",
     versionSame: "আগের সংস্করণের মতোই।",
+    clashRemoved: "সরানো হয়েছে",
+    clashSettings: "অন্য সেটিংস",
   },
 });
 

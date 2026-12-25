@@ -986,16 +986,17 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
 
   // Hover from the tree outlines the part in the preview; the preview's own hover too.
   const outlined = hovered ? selectionMark(hovered) : null;
+  const settleConflict = () => void draft.settleConflict(async (clashes) => (await import("./settle-clashes"))
+    .settleClashes(clashes, [theme, ...(draft.conflict?.theirs ? [draft.conflict.theirs] : [])], sectionName));
   const notice: PreviewNotice | null = draft.conflict ? {
     id: JSON.stringify(["conflict", draft.conflict]), tone: "warning", content: (
       <Alert variant="warning">
         <AlertDescription className="me-6">
-          {draft.conflict.by
+          {!draft.conflict.theirs ? t("conflictUnread") : draft.conflict.by
             ? t("conflictNamed", { name: conflictActorText(draft.conflict.by), time: draft.conflict.at ? formatDateTime(new Date(draft.conflict.at), { timeStyle: "short" }) : "" })
-            : t("statusConflict")}
-          <span className="mt-2 flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" loading={draft.busy} onClick={() => void draft.reload()}>{t("reloadDraft")}</Button>
-            <Button type="button" variant="outline" size="sm" disabled={draft.busy} onClick={() => void draft.reload(true)}>{t("overwriteDraft")}</Button>
+            : t("conflictSomeone")}
+          <span className="mt-2 flex">
+            <Button type="button" variant="outline" size="sm" loading={draft.busy} onClick={settleConflict}>{t(draft.conflict.theirs ? "conflictChoose" : "conflictRetry")}</Button>
           </span>
         </AlertDescription>
       </Alert>
@@ -1088,7 +1089,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
                   // Another person's save loads at once while this editor has nothing unsaved (with
                   // unsaved edits, the next autosave meets their revision and the conflict names them).
                   onRemoteSave={() => {
-                    if (!draft.unsavedEdits && !textSession && !draft.busy) void draft.reload(false);
+                    if (!draft.unsavedEdits && !textSession && !draft.busy) void draft.reload();
                   }}
                 />
               </div>

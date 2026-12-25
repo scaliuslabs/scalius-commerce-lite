@@ -45,8 +45,16 @@ const restorePointDocumentQuery = (id: string | null) => ({
 
 /** A change as a sentence in the dashboard language, naming sections by their heading or kind. */
 export function useChangeText(documents: readonly StorefrontThemeDocument[], sectionName: (section: StorefrontSection) => string) {
-  const t = useMessages(themeEditorFull);
-  const store = useMessages(onlineStoreMessages);
+  return changeText(useMessages(themeEditorFull), useMessages(onlineStoreMessages), documents, sectionName);
+}
+
+/** A change in words, outside a component too (the choice between two people's edits). */
+export function changeText(
+  t: (key: keyof (typeof themeEditorFull)["en"], params?: Record<string, string | number>) => string,
+  store: (key: MessageKey) => string,
+  documents: readonly StorefrontThemeDocument[],
+  sectionName: (section: StorefrontSection) => string,
+) {
   const pageName = (page: string) => {
     if (page === "home") return t("page_home");
     if (page.startsWith("template/")) return t(`templateName_${page.slice("template/".length) as StorefrontPageTemplate}`);
