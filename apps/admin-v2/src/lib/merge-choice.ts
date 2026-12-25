@@ -69,9 +69,9 @@ export function mergeDisplayValue(value: unknown, words: { empty: string; on: st
     return text.replace(/\s+/g, " ").trim() || words.empty;
   }
   if (Array.isArray(value)) return words.items(value.length);
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return words.empty;
-  }
+  // A row of a list (a charge one save removed and the other changed): its name, or what it holds.
+  const row = value as Record<string, unknown>;
+  if (typeof row.name === "string") return row.name || words.empty;
+  return Object.entries(row).filter(([key, part]) => key !== "key" && key !== "id" && part !== "" && part != null)
+    .map(([, part]) => mergeDisplayValue(part, words)).join(", ") || words.empty;
 }

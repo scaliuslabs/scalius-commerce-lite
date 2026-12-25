@@ -17,7 +17,7 @@ import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
+import { SecretField } from "./SecretField";
 import { useCurrency } from "~/hooks/use-currency";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
@@ -81,9 +81,6 @@ import { useCommand } from "~/lib/use-command";
 
 /** An app provider whose last test is unknown: only a test run here has anything to say. */
 const NOT_TESTABLE = { status: "none", testedAt: null, message: null } as const;
-
-/** Saved secrets come back masked; sending the mask back keeps them. */
-const MASKED = "••••••••••••";
 
 type CheckoutFlow = Omit<ApiResult<typeof getApiV1AdminSettingsCheckoutFlow>, "revision">;
 type GatewayKey = "secretKey" | "publishableKey" | "webhookSecret";
@@ -206,41 +203,6 @@ function hasKeyForm(id: string): id is keyof typeof GATEWAY_KEYS {
 }
 
 /**
- * A write-only key. A saved one never comes back: the field shows the mask as
- * its placeholder and says it's saved; typing replaces it, and clearing the
- * field keeps the saved key.
- */
-function PasswordField({
-  id,
-  label,
-  value,
-  saved,
-  error,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  saved: boolean;
-  error?: string | null;
-  onChange: (value: string) => void;
-}) {
-  const t = useMessages(paymentsMessages);
-  const keepsSaved = saved && value === MASKED;
-  return (
-    <SettingsField id={id} label={label} help={keepsSaved ? t("secretSaved") : undefined} error={error}>
-      <SecretInput
-        id={id}
-        value={keepsSaved ? "" : value}
-        placeholder={keepsSaved ? MASKED : undefined}
-        aria-describedby={`${id}-note`}
-        onChange={(event) => onChange(event.target.value || (saved ? MASKED : ""))}
-      />
-    </SettingsField>
-  );
-}
-
-/**
  * A gateway's keys. They can be saved a few at a time; the gateway turns on
  * once every key is there. `turnOn` (the merchant ticked it for checkout)
  * requires every key, marks the missing ones, and offers the gateway at
@@ -292,11 +254,13 @@ function GatewayFields({
   const turnOnError = (key: GatewayKey) =>
     missing.includes(key) ? t("turnOnNeeds", { fields: keyList(missing), method: t(gateway) }) : null;
   const secret = (id: string, key: GatewayKey, label: string) => (
-    <PasswordField
+    <SecretField
       id={id}
       label={label}
       value={text(key)}
-      saved={saved[key] === MASKED}
+      saved={String(saved[key] ?? "")}
+      // Stripe's keys go together, with Remove keys.
+      removable={false}
       error={turnOnError(key)}
       onChange={(value) => setValue(key, value)}
     />
