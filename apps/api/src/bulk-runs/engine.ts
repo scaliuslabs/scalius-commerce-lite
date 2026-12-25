@@ -777,6 +777,8 @@ async function runStockChunk(db: Database, row: BulkRunRow, input: BulkSetStockI
         location,
         type: "adjusted",
         quantity: line.delta,
+        // The delta is the count less the on-hand of this read, so it books only on that stock: after a sale the chunk is planned again.
+        expectedStockVersion: line.row.stockVersion,
         notes: `${reason}: ${location.name} counted ${line.row.quantity}`,
       }));
       return {
@@ -842,12 +844,16 @@ async function runChunk(db: Database, row: BulkRunRow): Promise<boolean> {
   }
 }
 
+/** A counted SKU's stock moved between the chunk's plan and its write. */
+const isStockMoved = (error: unknown) => error instanceof AppError && error.code === "stock_version_conflict";
+
 /** A lost race: another writer moved the run, a price or a SKU on since the read. */
 function isRetryable(error: unknown): boolean {
   return error instanceof StockCommandSubjectMovedError ||
     isBatchGuardError(error, RUN_MOVED) ||
     isBatchGuardError(error, PRICE_CAS) ||
     isBatchGuardError(error, PRODUCT_BULK_UPDATE_MOVED) ||
+    isStockMoved(error) ||
     error instanceof ConflictError ||
     error instanceof ServiceUnavailableError;
 }
@@ -867,6 +873,7 @@ function passesByItself(error: unknown): boolean {
     isBatchGuardError(error, RUN_MOVED) ||
     isBatchGuardError(error, PRICE_CAS) ||
     isBatchGuardError(error, PRODUCT_BULK_UPDATE_MOVED) ||
+    isStockMoved(error) ||
     error instanceof ServiceUnavailableError;
 }
 
