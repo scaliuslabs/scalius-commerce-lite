@@ -1285,7 +1285,6 @@ export const SIGN_IN_TEST_SEEDERS = {
   "apps/api/src/routes/__tests__/conversation-harness.ts": "seeds a test database for the conversation route tests",
   "packages/core/src/modules/analytics/reports/agreement.history.ts": "removes customers from a test database for the reports' agreement tests",
   "packages/core/src/modules/analytics/reports/reports.fixture.ts": "seeds a test database for the report metric tests",
-  "packages/core/src/modules/customers/code-answers.fixture.ts": "seeds a test database for the scenarios of what a code answers",
   "packages/core/src/modules/analytics/reports/reports.scale-store.ts": "bulk-loads a test database for the report scale run",
 };
 /** Columns of how a customer signs in, as drizzle keys and as SQL names. */
