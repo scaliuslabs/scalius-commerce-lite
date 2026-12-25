@@ -503,7 +503,7 @@ export default definePlugin({
         // Answer only when the gateway took the message.
         if (response.ok && body.id) return { providerRef: body.id };
         const reason = body.error ?? `Acme SMS answered HTTP ${response.status}.`;
-        // The key or the balance: the store's messages wait until the merchant acts.
+        // The key or an unpaid account: the store's messages wait until the merchant acts.
         if (response.status === 401 || response.status === 402) throw new ProviderError("misconfigured", reason);
         // Nothing went, and the same message can pass later.
         if (response.status === 429 || response.status >= 500) throw new ProviderError("retryable", reason);
@@ -532,7 +532,7 @@ Fail with `ProviderError(category, message, { uncertain?, code? })`. The message
 
 - `declined`: the provider refused and nothing happened. The platform shows it and does not retry.
 - `retryable`: try again later. Add `uncertain: true` if the call may have reached the provider. The platform retries or reconciles, and never repeats an uncertain call blindly.
-- `misconfigured`: credentials or settings are wrong, or the account is out of balance or quota. The provider is not ready and the platform fails closed; messages wait.
+- `misconfigured`: credentials or settings are wrong. The provider is not ready and the platform fails closed; messages wait.
 
 A throw that is not a `ProviderError`, a timeout or an invalid answer counts as `retryable` and `uncertain`. A message is at most 300 characters and must be safe for a merchant: never a credential, a raw provider body or buyer contact data. `ctx.messaging` is refused inside a provider operation: reach your provider with `ctx.http`.
 
@@ -595,7 +595,7 @@ Declare `{ id, name, countries?, trackingUrl?, locations?, bookingOptions?, icon
 
 ### SMS, email and courier history
 
-- **SMS and email.** Implement `send`. Every send port uses the same names: `to` (the recipient), `text` (plain text) and `idempotencyKey`; SMS is `send({ to, text, idempotencyKey? })`, email adds `subject` and `html`. Never send twice for one `idempotencyKey`. Answer `{ providerRef?, rawStatus? }` only when the provider took the message, and throw a `ProviderError` when it did not: `declined` for this one message (its number or text; final), `misconfigured` for the store's account (key, sender, balance, quota: the platform pauses the channel, tells the merchant, and buyers' messages wait), `retryable` when nothing went and it can pass later. When a send fails after the message may already have gone (`ProviderError("retryable", …, { uncertain: true })`, e.g. a timeout), the platform sends it again only if the provider's declaration sets `dedupesOnIdempotencyKey: true`, your promise that a repeat under the same `idempotencyKey` is applied once (the gateway dedupes on it, or you do). Left out, such a failure is final and the message is not repeated.
+- **SMS and email.** Implement `send`. Every send port uses the same names: `to` (the recipient), `text` (plain text) and `idempotencyKey`; SMS is `send({ to, text, idempotencyKey? })`, email adds `subject` and `html`. Never send twice for one `idempotencyKey`. Answer `{ providerRef?, rawStatus? }` only when the provider took the message, and throw a `ProviderError` when it did not: `declined` for this one message (its number or text; final), `misconfigured` for the store's account (its key, its sender: the platform pauses the channel, tells the merchant, and buyers' messages wait), `retryable` when nothing went and it can pass later. When a send fails after the message may already have gone (`ProviderError("retryable", …, { uncertain: true })`, e.g. a timeout), the platform sends it again only if the provider's declaration sets `dedupesOnIdempotencyKey: true`, your promise that a repeat under the same `idempotencyKey` is applied once (the gateway dedupes on it, or you do). Left out, such a failure is final and the message is not repeated.
 - **Courier history.** Implement `check({ phone, orderId? })`: the parcels courier networks booked, delivered and cancelled for the phone. The merchant reads the answer on the order page as advice. It never blocks automatically. An app that must stop fulfilment handles `order.created` and calls `ctx.orders.hold`. A general order-risk port (`risk`) is planned as beta; until then `ctx.orders.assessRisk` records an app's risk assessment.
 
 ### Service ports

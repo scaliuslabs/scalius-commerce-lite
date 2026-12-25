@@ -39,13 +39,11 @@ export const PLUGIN_MESSAGE_ANY_SCOPE = "send_messages_any" as const;
  *  - `limit`: the customer had the store's marketing messages of the week, from every app
  *    together, or this app sent its messages of the minute (marketing only);
  *  - `provider_failed`: the provider certainly did not take it: `refused` when it never takes this
- *    message, `later` when it may;
- *  - `provider_misconfigured`: the store's own sender is not set up, or its provider refuses the store's
- *    account; it may go once the merchant corrects that, however long it takes (`later`);
+ *    message, `later` when it may, for one once the merchant corrects the store's own sender;
  *  - `unconfirmed`: it may have gone, now or in an earlier send under this key, so it is not
  *    sent again.
  */
-export const PLUGIN_MESSAGE_REFUSALS = ["no_consent", "no_contact", "quiet_hours", "limit", "provider_failed", "provider_misconfigured", "unconfirmed"] as const;
+export const PLUGIN_MESSAGE_REFUSALS = ["no_consent", "no_contact", "quiet_hours", "limit", "provider_failed", "unconfirmed"] as const;
 export type PluginMessageRefusal = (typeof PLUGIN_MESSAGE_REFUSALS)[number];
 
 /**

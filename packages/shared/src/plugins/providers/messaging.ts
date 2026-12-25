@@ -3,7 +3,7 @@
 // `idempotencyKey`. A `send` answers only when the provider took the message;
 // a message that did not go is a thrown `ProviderError`, as in every port:
 // - `declined`: this one message (its recipient or its text); final;
-// - `misconfigured`: the store's own account, key, sender, balance or quota:
+// - `misconfigured`: the store's own account, key or sender:
 //   the channel pauses and its messages wait until it works again;
 // - `retryable`: nothing went; the platform sends it again;
 // - `retryable` with `uncertain`: it may have gone; sent again only when the

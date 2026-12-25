@@ -157,8 +157,8 @@ export function isQualifiedProviderId(id: unknown): id is string {
  * - `declined`: the provider refused this request (a declined payment, an
  *   undeliverable address, a number it cannot message). Final for this input.
  * - `misconfigured`: missing, unreadable or rejected credentials or settings,
- *   an account without balance or quota, or an operation this provider cannot
- *   do. The merchant must act; callers fail closed, and messages wait.
+ *   or an operation this provider cannot do. The merchant must act; callers
+ *   fail closed, and messages wait.
  */
 export const PROVIDER_ERROR_CATEGORIES = ["retryable", "declined", "misconfigured"] as const;
 export type ProviderErrorCategory = (typeof PROVIDER_ERROR_CATEGORIES)[number];

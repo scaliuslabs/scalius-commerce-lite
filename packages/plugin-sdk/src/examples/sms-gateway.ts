@@ -42,7 +42,7 @@ export default definePlugin({
         // Answer only when the gateway took the message.
         if (response.ok && body.id) return { providerRef: body.id };
         const reason = body.error ?? `Acme SMS answered HTTP ${response.status}.`;
-        // The key or the balance: the store's messages wait until the merchant acts.
+        // The key or an unpaid account: the store's messages wait until the merchant acts.
         if (response.status === 401 || response.status === 402) throw new ProviderError("misconfigured", reason);
         // Nothing went, and the same message can pass later.
         if (response.status === 429 || response.status >= 500) throw new ProviderError("retryable", reason);

@@ -26,7 +26,7 @@ import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_RULE, PLUGIN_MESSAGE_K
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import type { MarketingSendPermission } from "@scalius/core/modules/customer-marketing";
 import { PluginError } from "@scalius/core/modules/plugins";
-import { mayHaveGone, sendFailureOf } from "@scalius/core/integrations/provider-port";
+import { mayHaveGone, sendFailureOf, SENDER_NOT_SET_UP } from "@scalius/core/integrations/provider-port";
 import type { ProviderError } from "@scalius/shared/plugins/providers";
 import type { Database } from "@scalius/database/client";
 import { and, eq, lte, sql } from "drizzle-orm";
@@ -162,7 +162,7 @@ function requireOneRecipient(input: { customerId?: unknown; to?: unknown }): voi
 const PLUGIN_EMAIL_SEND_CLAIM_SECONDS = 120;
 /** When a message the provider could not take may be tried again. */
 const PROVIDER_RETRY_SECONDS = 5 * 60;
-/** The same when only the merchant can repair the store's sender. */
+/** The same when the provider refuses the store's own account, which only the merchant can correct. */
 const PROVIDER_REPAIR_SECONDS = 60 * 60;
 const IDEMPOTENCY_KEY = /^[\x20-\x7E]{8,200}$/u;
 
@@ -244,9 +244,8 @@ async function sendAndSettle(
   }
   await release();
   if (failure.category === "declined") return refused("provider_failed");
-  return failure.category === "misconfigured"
-    ? later("provider_misconfigured", at.now + PROVIDER_REPAIR_SECONDS)
-    : later("provider_failed", at.now + PROVIDER_RETRY_SECONDS);
+  const accountRefused = failure.category === "misconfigured" && failure.code !== SENDER_NOT_SET_UP;
+  return later("provider_failed", at.now + (accountRefused ? PROVIDER_REPAIR_SECONDS : PROVIDER_RETRY_SECONDS));
 }
 
 /**

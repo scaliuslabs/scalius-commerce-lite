@@ -538,8 +538,7 @@ A recipient field is a `single_line_text` field of your own object that leads an
 | `no_contact` | The customer has no address on this channel |
 | `quiet_hours` | Marketing only: it is night where the customer is |
 | `limit` | The customer had the week's marketing messages, from every app together, or your app sent its messages of the minute (marketing only: any other message throws `rate_limited`) |
-| `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may |
-| `provider_misconfigured` | `later`: the store's own sender must be repaired by the merchant; keep the message, do not count it as a failed try |
+| `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
 | `unconfirmed` | It may have gone, now or in an earlier send under this key, so it is not repeated |
 
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.

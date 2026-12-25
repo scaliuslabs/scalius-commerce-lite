@@ -4,11 +4,12 @@ import { replaceEmailAddresses, type ProviderErrorCategory } from "@scalius/plug
 // gateways explain a refusal only in words, so this is the one place that
 // reads them: it knows the gateways, and the platform reads the category.
 
-/** About this one message: its number or its text. */
+/** Ends this one message: its number, its text, or no balance left for it. */
 const MESSAGE_WORDS = [
   /invalid\s+(?:number|mobile|recipient|msisdn)/i,
   /blacklist/i,
   /message\s+(?:empty|too\s+long|length)/i,
+  /\bbalance\b|insufficient\s+credit/i,
 ];
 
 /** About the store's account: every message fails until the merchant acts. */
@@ -20,7 +21,6 @@ const ACCOUNT_WORDS = [
   /api\s*(?:key|token)\s+(?:invalid|expired|missing)/i,
   /permission/i,
   /sender/i,
-  /\bbalance\b|insufficient\s+credit/i,
   /account\s+(?:expired|suspended|inactive|disabled)/i,
 ];
 
