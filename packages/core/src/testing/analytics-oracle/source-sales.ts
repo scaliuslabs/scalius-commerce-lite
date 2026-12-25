@@ -35,7 +35,7 @@ export interface SalesScope extends AnalyticsInstantRange {
  * zero. Binds nothing; runs on D1, TursoDB and PostgreSQL alike.
  */
 export function shopMinorSql(expr: string, alias = "so"): string {
-  return `(case when ${alias}.fx = 0 then (${expr}) else cast(round((${expr}) * ${alias}.fxm) as bigint) end)`;
+  return `(case when ${alias}.fx = 0 then (${expr}) else cast(round((${expr}) * ${alias}.fxm, 0) as bigint) end)`;
 }
 
 /** The order's shop-currency multiplier: its rate times 10^(shop places − order places), literals only. */
@@ -107,7 +107,7 @@ export function salesOrdersCte(scope: SalesScope, mode: "report" | "overview" = 
   const fxm = fxMultiplierSql(getDecimalPlaces(scope.currency));
   // Order amounts in the shop currency (see `shopMinorSql`).
   const money = (column: string) => sql.raw(`case when o.currency_code = o.shop_currency then o.${column} else cast(round(o.${column} * `);
-  const shop = (column: string) => sql`${money(column)}${fxm}) as bigint) end as ${sql.raw(column)}`;
+  const shop = (column: string) => sql`${money(column)}${fxm}, 0) as bigint) end as ${sql.raw(column)}`;
   // The overview reads a covering index without materializing report-only fields.
   const reportFields = mode === "report"
     ? sql`o.zone_name, o.fulfillment_status, o.customer_name, ${shop("total_amount_minor")}, ${shop("paid_amount_minor")}, ${shop("balance_due_minor")},`
@@ -160,7 +160,7 @@ export function salesLinesCtes(options: SalesLineOptions = {}): SQL {
   // line in the store and probed `so` (18 s a period on a million orders).
   // PostgreSQL plans a cross join with a WHERE key as the same inner join.
   return sql`rq as (
-    select rl.order_item_id, sum(rl.approved_quantity) as approved
+    select rl.order_item_id, cast(sum(rl.approved_quantity) as bigint) as approved
     from so
     cross join order_return_lines rl
     join order_returns rr on rr.id = rl.return_id
