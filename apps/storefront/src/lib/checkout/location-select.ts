@@ -8,6 +8,7 @@
  */
 import { enhanceLocationCombobox, type LocationCombobox } from "./location-combobox";
 import { placeDisplayName } from "@scalius/shared/place-search";
+import { loadLazyScript } from "@/scripts/lazy-script";
 
 export interface LocationOption {
   id: string;
@@ -170,10 +171,15 @@ export function enhanceLocationSelects(
   const comboboxCopy = {
     noMatchText: root.dataset?.noMatchText || "",
     closeText: root.dataset?.closeText || "",
+    loadingText,
   };
+  /** The area the buyer chose by name in the thana box: chosen once its thana's areas are listed. */
+  let soughtArea = "";
+  const findAreas = (query: string) => loadLazyScript(() => import("./area-search"), { needed: false })
+    .then((search) => search.findAreas(city.value, query, zone, (id) => { soughtArea = id; }));
   const boxes = new Map<HTMLSelectElement, LocationCombobox>();
   for (const select of [city, zone, area]) {
-    if (select) boxes.set(select, enhanceLocationCombobox(select, comboboxCopy, options.signal));
+    if (select) boxes.set(select, enhanceLocationCombobox(select, comboboxCopy, options.signal, select === zone ? findAreas : undefined));
   }
   const sync = (select?: HTMLSelectElement | null) => {
     if (select) boxes.get(select)?.sync();
@@ -255,11 +261,17 @@ export function enhanceLocationSelects(
     notify();
     if (city.value) void load(zone, "zones", city.value);
   };
-  const onZone = () => {
+  const onZone = async () => {
+    const wanted = soughtArea;
+    soughtArea = "";
     notify();
     if (!area) return;
-    if (zone.value) void load(area, "areas", zone.value);
-    else reset(area);
+    if (!zone.value) return reset(area);
+    const areas = await load(area, "areas", zone.value);
+    if (areas.some(({ id }) => id === wanted)) {
+      area.value = wanted;
+      notify();
+    }
   };
 
   const listen = { signal: options.signal };
@@ -268,7 +280,7 @@ export function enhanceLocationSelects(
     onCity();
     if (city.value) boxes.get(zone)?.focus();
   }, listen);
-  zone.addEventListener("change", onZone, listen);
+  zone.addEventListener("change", () => void onZone(), listen);
   area?.addEventListener("change", notify, listen);
   retryButton("zone")?.addEventListener(
     "click",

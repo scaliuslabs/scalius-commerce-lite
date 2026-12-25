@@ -4,15 +4,22 @@
 // (pages, settings, objects, custom fields, jobs) to the buyer's (checkout
 // attributes, line inputs, purchase options). First-party apps must ship
 // every language the dashboard speaks (plugins/first-party-languages.test.ts).
+// `errors` lists the sentences (`AppText`) of the manifest, and of the words
+// an app names with `defineWords`, whose `{marks}` do not fit.
+import { isRecord } from "../record";
 import type { PluginManifestInput } from "./manifest";
+import { isAppText, saysIn, textMarkProblems, type AppText } from "./reader-text";
 
 export interface TranslationCoverage {
+  /** Words without the language, by path. */
   missing: string[];
+  /** Sentences whose marks do not fit: `words.points: bn: {n} is left out`. */
+  errors: string[];
 }
 
 type Manifest = PluginManifestInput;
 
-export function translationCoverage(manifest: Manifest, tag: string): TranslationCoverage {
+export function translationCoverage(manifest: Manifest, tag: string, words: Readonly<Record<string, AppText>> = {}): TranslationCoverage {
   const text = manifest.translations?.[tag];
   const missing: string[] = [];
   const need = (path: string, translated: unknown) => {
@@ -80,5 +87,14 @@ export function translationCoverage(manifest: Manifest, tag: string): Translatio
     if (field.description) need(`customFields.${field.ownerType}.${field.key}.description`, own?.description);
   }
   for (const job of manifest.jobs ?? []) need(`jobs.${job.name}`, text?.jobs?.[job.name]);
-  return { missing };
+  for (const [name, own] of Object.entries(words)) if (!saysIn(own, tag)) missing.push(`words.${name}`);
+  return { missing, errors: [...markErrors("", manifest), ...markErrors("words", words)] };
+}
+
+/** Every `AppText` by language below `value` whose marks do not fit, with its path. */
+function markErrors(path: string, value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap((entry, index) => markErrors(`${path}.${index}`, entry));
+  if (!isRecord(value)) return [];
+  if (isAppText(value)) return textMarkProblems(value).map((problem) => `${path}: ${problem}`);
+  return Object.entries(value).flatMap(([key, entry]) => markErrors(path ? `${path}.${key}` : key, entry));
 }

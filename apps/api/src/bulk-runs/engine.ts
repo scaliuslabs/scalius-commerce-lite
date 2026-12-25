@@ -744,17 +744,23 @@ async function runPriceChunk(db: Database, row: BulkRunRow, input: BulkSetPrices
   return done;
 }
 
-/** Times a chunk is planned again for stock that moved under it, before the SKU that moved is left out as a failure. */
-const STOCK_MOVES_FOLLOWED = 3;
+/** Plans a SKU may move under before it is left out as a failure: once more than this. */
+const SKU_MOVES_FOLLOWED = 3;
+/** Plans a chunk follows moves for, whichever SKUs moved: past them each SKU that moves is left out at once, so a busy chunk ends. */
+const CHUNK_MOVES_FOLLOWED = 12;
 
 async function runStockChunk(db: Database, row: BulkRunRow, input: BulkSetStockInput): Promise<boolean> {
+  const moves = new Map<string, number>();
   const moving = new Set<string>();
-  for (let moves = 1; ; moves += 1) {
+  for (let plans = 1; ; plans += 1) {
     try {
       return await countStockChunk(db, row, input, moving);
     } catch (error) {
       if (!(error instanceof AppError) || error.code !== "stock_version_conflict") throw error;
-      if (moves > STOCK_MOVES_FOLLOWED) moving.add((error.details as { variantId: string }).variantId);
+      const { variantId } = error.details as { variantId: string };
+      const moved = (moves.get(variantId) ?? 0) + 1;
+      moves.set(variantId, moved);
+      if (moved > SKU_MOVES_FOLLOWED || plans > CHUNK_MOVES_FOLLOWED) moving.add(variantId);
     }
   }
 }

@@ -116,7 +116,7 @@ export function MediaManager(props: MediaManagerProps) {
   const openRef = useRef(open);
   openRef.current = open;
   // Held here, over both panels: the loaded picker opens after the loading one took focus from the button.
-  const focus = useReturnFocus(undefined, props.onCloseAutoFocus);
+  const focus = useReturnFocus(undefined, props.onCloseAutoFocus, false);
 
   const handleOpen = useCallback(() => {
     setOpen(true);

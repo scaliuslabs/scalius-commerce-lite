@@ -79,6 +79,7 @@ import {
 } from "@scalius/shared/plugins";
 import { PROVIDER_KINDS, qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { STOREFRONT_INCIDENT_REASONS } from "@scalius/shared/plugins/storefront-incidents";
+import { serviceAnswersSchema } from "../../schemas/service-answers";
 import { appSettingField, appSettingFieldSchema, appSettingValueSchema, providerConnectionSchema } from "../../schemas/app-settings";
 import { ConflictError, ForbiddenError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
@@ -107,6 +108,7 @@ import { providerConnections, recordProviderConnectionTest } from "../../plugins
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
 import { staffHoldsScope } from "../../plugins/staff-scope";
+import { wordsIn, type AppWords } from "@scalius/shared/plugins/reader-text";
 
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -261,6 +263,8 @@ const appSummarySchema = z.object({
     on: z.number().int(),
     total: z.number().int(),
   }).openapi({ description: "How many of the app's features are on, of how many it declares (0 of 0: an app without features)." }),
+  deliveryPlaces: z.array(z.object({ feature: z.string(), countries: z.array(z.string()), on: z.boolean() }))
+    .openapi({ description: "The features that load a country's delivery places (regions, cities, areas) into the store when they are turned on." }),
   functions: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
     priority: z.number().int().openapi({ description: "Lower runs first among apps at the same point." }),
@@ -407,7 +411,7 @@ const appDetailSchema = appSummarySchema.extend({
     required: z.array(z.string()).openapi({ description: "The keys its readiness needs set: its declared settings, else the app's required ones." }),
     connection: providerConnectionSchema,
     use: z.enum(["offered", "hidden", "currency", "chosen", "not_chosen"]).nullable().openapi({
-      description: "Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the notification SMS service (chosen) or another one (not_chosen). Null for other kinds.",
+      description: "Whether the store uses it: a payment method checkout lists (offered), one hidden in Settings, Payments (hidden) or one that cannot charge the store currency (currency); the SMS, e-mail or WhatsApp sender the store chose (chosen) or one it does not send through (not_chosen). Null for other kinds.",
     }),
   })).openapi({ description: "The providers the app offers, each set up on its capability's settings page." }),
   routes: z.object({ admin: z.array(routeSchema), public: z.array(routeSchema), webhooks: z.array(routeSchema) }),
@@ -525,6 +529,7 @@ function summary(installation: PluginInstallation) {
       on: knownPluginFeatures(installation.declaredManifest, installation.features).length,
       total: installation.declaredManifest.features.length,
     },
+    deliveryPlaces: installation.declaredManifest.features.flatMap(({ id, deliveryPlaces }) => deliveryPlaces ? [{ feature: id, countries: [...deliveryPlaces], on: installation.features.includes(id) }] : []),
     functions: manifest.functions.map((fn) => ({
       point: fn.point,
       priority: fn.priority,
@@ -640,14 +645,15 @@ async function featureRows(installation: PluginInstallation) {
 }
 
 /** The parts of the published theme an app draws, named by its manifest. */
-async function themeUsage(db: Database, installation: PluginInstallation) {
+async function themeUsage(db: Database, installation: PluginInstallation, reader: string | null) {
   const references = (await publishedThemeAppReferences(db)).filter((reference) => reference.pluginId === installation.pluginId);
-  return storefrontThemeAppParts(references, [{ pluginId: installation.pluginId, manifest: installation.declaredManifest }]);
+  return storefrontThemeAppParts(references, [{ pluginId: installation.pluginId, manifest: installation.declaredManifest }], { reader });
 }
 
 async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstallation) {
   const db = c.get("db");
   const { manifest } = installation;
+  const reader = staffLanguage(c.req.raw);
   // What approval would approve: blockings the store turned off are given back only by the store.
   const request = pluginApprovableRequest(installation, installation.features);
   const described = describePluginSettings(installation);
@@ -661,8 +667,8 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     installation.signerKeyId ? pluginRegistrySettingsDocument.read(db) : Promise.resolve({ registries: [], trustedKeys: [] }),
     featureRows(installation),
     providerUse(db, [installation]),
-    providerConnections(db, installation, manifest.providers, staffLanguage(c.req.raw)),
-    themeUsage(db, installation),
+    providerConnections(db, installation, manifest.providers, reader),
+    themeUsage(db, installation, reader),
     listFunctionCircuits(db, installation.pluginId),
     listRefusingFunctions(db, installation.pluginId, { includeFailedOnce: true }),
     countPeopleAtAppMessageLimit(db, installation.pluginId),
@@ -670,6 +676,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
   const available = runtimeAvailable(c, installation);
   const nowSeconds = Math.floor(Date.now() / 1000);
   const themeProblems = storefrontAppThemeProblems(manifest.storefront, manifest.id);
+  const said = (words: AppWords) => wordsIn(words, reader);
   return {
     ...summary(installation),
     ...listingDetail(installation.pluginId, manifest, installation.bundleSha256),
@@ -756,13 +763,13 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     storefront: {
       proxy: manifest.storefront.proxy,
       head: manifest.storefront.head,
-      sections: manifest.storefront.sections.map((section) => ({ type: section.type, name: section.name })),
-      components: manifest.storefront.components.map((component) => ({ type: component.type, name: component.name, targets: [...component.targets] })),
-      skins: manifest.storefront.skins.map((skin) => ({ id: skin.id, name: skin.name, target: skin.target })),
+      sections: manifest.storefront.sections.map((section) => ({ type: section.type, name: said(section.name) })),
+      components: manifest.storefront.components.map((component) => ({ type: component.type, name: said(component.name), targets: [...component.targets] })),
+      skins: manifest.storefront.skins.map((skin) => ({ id: skin.id, name: said(skin.name), target: skin.target })),
       // Only the ones the template library lists (a template the theme cannot use is a theme problem instead).
       templates: manifest.storefront.templates
         .filter((template) => !themeProblems.some((problem) => problem.kind === "template" && problem.id === template.id))
-        .map((template) => ({ id: template.id, name: template.name, description: template.description ?? null })),
+        .map((template) => ({ id: template.id, name: said(template.name), description: template.description ? said(template.description) : null })),
       scripts: manifest.storefront.scripts.map((script) => ({ src: script.src, placement: script.placement, pages: [...script.pages] })),
       // The first reason each; the app's developer sees every refused value in `scalius-plugin validate`.
       themeProblems: themeProblems.map(({ kind, id, name, problem }) => ({ kind, id, name, problem })),
@@ -823,7 +830,7 @@ function lifecycleContext(c: Context<{ Bindings: Env }>) {
   } catch {
     ctx = detachedExecutionContext();
   }
-  return { db: c.get("db"), env: c.env, ctx };
+  return { db: c.get("db"), env: c.env, ctx, language: staffLanguage(c.req.raw) };
 }
 
 /** The app as stored, after bringing a bundled one in step with the deployed code. */
@@ -897,6 +904,7 @@ function unreadableSummary(installation: UnreadablePluginInstallation): ReturnTy
     activatedAt: isoOrNull(installation.activatedAt),
     updatedAt: iso(installation.updatedAt),
     featureCount: { on: 0, total: 0 },
+    deliveryPlaces: [],
     functions: [],
     extensions: [],
   };
@@ -1192,7 +1200,7 @@ const activateRoute = createRoute({
   summary: "Approve an app's access and start it (Super Admin)",
   description: "Records the approved grant and the approving Super Admin; the app's API writes are recorded as theirs. Runs the app's install (first time) and activate hooks; a failing hook is reported, not fatal.",
   request: { params: idParams, body: jsonBody(z.object({ expectedRevision: revisionSchema, grantKey: z.string().min(2).max(65_536) })) },
-  responses: { 200: jsonResponse("Active", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable() }))) },
+  responses: { 200: jsonResponse("Active", successEnvelope(z.object({ app: appDetailSchema, hookError: z.string().nullable(), services: serviceAnswersSchema }))) },
   onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
@@ -1216,7 +1224,7 @@ app.openapi(activateRoute, async (c) => {
     expectedRevision: body.expectedRevision,
     expectedGrantKey: body.grantKey,
   });
-  return ok(c, { app: await detail(c, result.installation), hookError: result.hookError });
+  return ok(c, { app: await detail(c, result.installation), hookError: result.hookError, services: result.services });
 });
 
 // ── Deactivate ──
@@ -1301,6 +1309,7 @@ const featureResultSchema = successEnvelope(z.object({
   app: appDetailSchema,
   changed: z.boolean().openapi({ description: "False when the feature was already in that state." }),
   hookError: z.string().nullable(),
+  services: serviceAnswersSchema,
 }));
 
 const featuresListRoute = createRoute({
@@ -1369,7 +1378,7 @@ app.openapi(featureEnableRoute, async (c) => {
     expectedGrantKey: body.grantKey,
     actorUserId: actor.id,
   });
-  return ok(c, { app: await detail(c, result.installation), changed: result.changed, hookError: result.hookError });
+  return ok(c, { app: await detail(c, result.installation), changed: result.changed, hookError: result.hookError, services: result.services });
 });
 
 const featureDisableRoute = createRoute({
@@ -1396,7 +1405,7 @@ app.openapi(featureDisableRoute, async (c) => {
     enabled: false,
     expectedRevision: body.expectedRevision,
   });
-  return ok(c, { app: await detail(c, result.installation), changed: result.changed, hookError: result.hookError });
+  return ok(c, { app: await detail(c, result.installation), changed: result.changed, hookError: result.hookError, services: result.services });
 });
 
 // ── Settings ──
@@ -1419,7 +1428,7 @@ const settingsRoute = createRoute({
       translations: z.record(z.string(), z.record(z.string(), z.string().nullable())).optional().openapi({ description: "Translatable settings in the store's other languages (code → key → text; empty or null: that language falls back)." }),
     })),
   },
-  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema }))) },
+  responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ app: appDetailSchema, services: serviceAnswersSchema }))) },
   onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
@@ -1428,17 +1437,18 @@ app.openapi(settingsRoute, async (c) => {
   const body = c.req.valid("json");
   const context = lifecycleContext(c);
   // The services buyers already meet keep working: new keys are tried before they replace the old ones.
-  let tried: Awaited<ReturnType<typeof tryServicesInUse>> = [];
+  let asked: Awaited<ReturnType<typeof tryServicesInUse>> = { tried: [], services: [] };
   const installation = await writePluginSettings(c.get("db"), id, body.values, {
     expectedRevision: body.expectedRevision,
-    check: async (candidate, current) => { tried = await tryServicesInUse({ ...context, language: staffLanguage(c.req.raw) }, candidate, current); },
+    check: async (candidate, current) => { asked = await tryServicesInUse(context, candidate, current); },
     ...(body.translations !== undefined ? { translations: body.translations } : {}),
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
-  for (const { declaration, result } of tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
+  for (const { declaration, result } of asked.tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
   // Saving keys can make a waiting SMS provider ready; features adopt in the lifecycle.
-  await putServicesToUse(context, installation);
-  return ok(c, { app: await detail(c, installation) });
+  // One that just gave no answer is not asked again in the same breath.
+  if (asked.services.length === 0) await putServicesToUse(context, installation);
+  return ok(c, { app: await detail(c, installation), services: asked.services });
 });
 
 // ── Uninstall ──

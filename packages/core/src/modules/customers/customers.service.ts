@@ -1,6 +1,7 @@
 // src/modules/customers/customers.service.ts
 // All DB queries and business logic for the customers domain.
 
+import { listCountCap } from "@scalius/shared/pagination";
 import {
     agentAuditEvents,
     customerAddresses,
@@ -32,8 +33,7 @@ import {
     type MarketingChannel,
 } from "@scalius/shared/customer-marketing";
 import { listCustomerTags } from "./customer-tags";
-import { matchesSearchPrefix, searchKeyColumn, searchKeys, searchMatcher, searchPrefixKeys } from "../../search";
-import { buildPhoneSearchTerms, isLikelyPhoneSearch } from "../../utils/phone-search";
+import { peopleSearch, searchKeyColumn } from "../../search";
 import { listTotal, planListRead, walkMatches, type ListSearch, type NamedSet } from "../../utils/list-lead";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
@@ -135,23 +135,12 @@ export interface CustomerListFilter {
     appCondition?: SQL;
 }
 
-/**
- * The customers a search finds: a word of the name, phone or email, or the
- * phone in any of its forms as a prefix ("01712" finds +8801712…). Index
- * lookups only, never a scan of every customer.
- */
+/** The customers a search finds (`peopleSearch`): index lookups only, never a scan of every customer. */
 function customerSearch(db: Database, term: string): ListSearch<{ name: string; phone: string | null; email: string | null }> | undefined {
-    const words = searchKeys(db, "customers", term);
-    const hasWords = searchMatcher(db, term);
-    const phoneTerms = isLikelyPhoneSearch(term) ? buildPhoneSearchTerms(term) : [];
-    const sources = [
-        ...(words ? [words] : []),
-        ...(phoneTerms.length > 0 ? [searchPrefixKeys(db, "customers", "phone", phoneTerms)] : []),
-    ];
-    if (sources.length === 0) return undefined;
-    return {
-        set: { key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys: sql.join(sources, sql` UNION ALL `) },
-        matches: ({ name, phone, email }) => (hasWords?.([name, phone, email]) ?? false) || matchesSearchPrefix(phone, phoneTerms),
+    const people = peopleSearch(db, "customers", term);
+    return people && {
+        set: { key: sql`customers.${sql.raw(searchKeyColumn(db))}`, keys: people.keys },
+        matches: ({ name, phone, email }) => people.matches({ text: [name, phone, email], phone, email }),
     };
 }
 
@@ -413,30 +402,34 @@ export async function listCustomers(
             : inArray(customers.id, pageKeys))
         .orderBy(...plan.orderBy);
 
-    // The total reads at most LIST_COUNT_CAP + 1 rows; a cursor page also
-    // counts the rows leading up to it (same cap) for its "51-100 of 1,000+".
+    // The total stops at `listCountCap`; a cursor page also counts the rows
+    // leading up to it for its "51-100 of 1,000+". Each list index holds every
+    // live customer in one sort's order.
     // Filters that name sets have their total already; past a large one,
     // neither is counted. A segment and an order-facts sort read
     // `customer_order_stats`; nothing else a count asks does.
-    const countProbe = (where: SQL, readsStats: boolean) => {
+    const countProbe = (where: SQL, cap: number, readsStats: boolean) => {
         const probe = db.select(COUNT_PROBE_COLUMN).from(customers).$dynamic();
         return cappedCountQuery(db, (readsStats
             ? probe.leftJoin(customerOrderStats, eq(customerOrderStats.customerId, customers.id))
-            : probe).where(where).$dynamic());
+            : probe).where(where).$dynamic(), cap);
     };
     const positionWhere = !read.lead || read.lead.first ? plan.positionWhere(whereClause) : null;
     const segmented = options.filters?.segment !== undefined;
+    const every = !(search?.trim() || showTrashed || options.appCondition || Object.values(options.filters ?? {}).some(Boolean));
+    const totalCap = listCountCap(every);
+    const positionCap = listCountCap(every && !(sortKey in statsSorts));
     const statements: unknown[] = [
         resultsQuery,
-        ...(read.lead ? [] : [countProbe(whereClause, segmented)]),
-        ...(positionWhere ? [countProbe(positionWhere, segmented || sortKey in statsSorts)] : []),
+        ...(read.lead ? [] : [countProbe(whereClause, totalCap, segmented)]),
+        ...(positionWhere ? [countProbe(positionWhere, positionCap, segmented || sortKey in statsSorts)] : []),
     ];
     const [fetched, ...counts] = await db.batch(statements as unknown as Parameters<Database["batch"]>[0]) as unknown as [
         { id: string; name: string; email: string | null; phone: string | null; defaultCountryCode: string | null; defaultLine1: string | null; defaultLine2: string | null; defaultDependentLocality: string | null; defaultLocality: string | null; defaultAdminArea: string | null; defaultPostalCode: string | null; defaultCity: string | null; defaultZone: string | null; defaultArea: string | null; defaultCityName: string | null; defaultZoneName: string | null; defaultAreaName: string | null; accountClaimedAt: number | null; origin: string; latestOrderName: string | null; totalOrders: number; totalSpentMinor: number; spendCurrency: string | null; lastOrderAt: number | null; createdAt: number; updatedAt: number; keysetValue: number | string | null }[],
         ...{ count: number }[][],
     ];
     const counted = counts.map(([row]) => Number(row?.count ?? 0));
-    const { rows: results, pageInfo, pageStart } = plan.finish(fetched, positionWhere ? counted.at(-1) : Number.POSITIVE_INFINITY);
+    const { rows: results, pageInfo, pageStart } = plan.finish(fetched, positionWhere ? counted.at(-1) : Number.POSITIVE_INFINITY, positionCap);
     const total = listTotal(read.lead, { counted: counted[0], walked, page: { start: pageStart, rows: results.length, more: pageInfo.hasNextPage } });
 
     const formattedCustomers = results.map(({
@@ -475,7 +468,7 @@ export async function listCustomers(
 
     return {
         customers: formattedCustomers,
-        pagination: cappedPagination(total.counted, pageStart, limit, total),
+        pagination: cappedPagination(total.counted, pageStart, limit, { ...total, cap: totalCap }),
         pageInfo,
     };
 }

@@ -6,7 +6,7 @@
 // changes only additively.
 
 import { z } from "zod";
-import { LANGUAGE_TAG } from "./reader-text-schema";
+import { appWordsSchema, LANGUAGE_TAG } from "./reader-text-schema";
 import { CUSTOM_FIELD_TYPES, isCustomFieldKey, isCustomFieldObjectTarget } from "../custom-fields";
 import { topicMatchesAnyFilter, type EventTopic, type EventTopicFilter } from "../events";
 import { SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "./api-version";
@@ -20,7 +20,7 @@ import {
 } from "./manifest-patterns";
 import { PLUGIN_SCOPE_NAMES, type PluginScope } from "./scopes";
 import { STOREFRONT_OBJECT_READS_MAX, storefrontComponentsManifestSchema, storefrontObjectReadSchema, type StorefrontObjectRead } from "./storefront-components";
-import { PLUGIN_SETTING_KEY, PLUGIN_STOREFRONT_SETTING_TYPES, pluginAppSettingsSchemaSchema, pluginSettingsSchemaSchema, type PluginSettingsSchema } from "./settings-schema";
+import { PLUGIN_SETTING_KEY, PLUGIN_STOREFRONT_SETTING_TYPES, pluginAppSettingsSchemaSchema, storefrontSettingsSchemaSchema, type StorefrontSettingField } from "./settings-schema";
 import { pluginProvidersSchema } from "./providers/descriptors";
 import { MESSAGING_CHANNEL_ID_MAX } from "./providers/channels";
 import { APP_LINE_INPUT_TEXT_LIMITS, CUSTOMIZATION_LIMITS, LINE_INPUT_CONFIRM_LIMITS } from "../line-properties";
@@ -334,9 +334,9 @@ const storefrontSchema = z.object({
    */
   sections: z.array(z.object({
     type: key,
-    name: title,
-    description: description.optional(),
-    settings: pluginSettingsSchemaSchema.default([]),
+    name: appWordsSchema(80),
+    description: appWordsSchema(500).optional(),
+    settings: storefrontSettingsSchemaSchema.default([]),
     reads: z.array(storefrontObjectReadSchema).max(STOREFRONT_OBJECT_READS_MAX).default([]),
   }).strict()).max(32).default([]),
   /** Meta tags and JSON-LD (sanitized) for the page head. */
@@ -400,7 +400,7 @@ export function pluginHasStorefrontModule(storefront: Pick<PluginManifest["store
 }
 
 /** A setting a component cannot resolve without a read: images and products (the theme's sections read them; skins and components read nothing). */
-function settingNeedsRead(field: PluginSettingsSchema[number]): boolean {
+function settingNeedsRead(field: StorefrontSettingField): boolean {
   return field.type === "image" || field.type === "products" || field.type === "product"
     || (field.type === "list" && field.fields.some((item) => item.type === "image"));
 }

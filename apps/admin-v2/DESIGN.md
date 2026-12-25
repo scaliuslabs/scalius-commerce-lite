@@ -23,7 +23,7 @@ Dark mode is only the token file. Never write `dark:` (lint). Never use palette 
 | Lines, focus | `border-border` (the default `border`) · `border-input` field edge · `ring-ring` focus ring (2px, 1px offset) · `bg-overlay` backdrop |
 | Actions | `bg-primary` / `hover:bg-primary-hover` · `bg-destructive` / `hover:bg-destructive-hover` (the button fill) |
 | Tones: `success` `warning` `caution` `critical` `info` | `bg-{tone}` fill with `text-{tone}-foreground` · `bg-{tone}-surface` tint with `text-{tone}` · `border-{tone}`. Every pair passes WCAG AA in both themes. |
-| Shell | `bg-sidebar` (the near-black frame, both themes) with `text-sidebar-foreground`, `text-sidebar-muted-foreground`, `hover:bg-sidebar-hover` and `bg-sidebar-accent` (current-page pill) · `bg-topbar` with `text-topbar-foreground` and the `-subdued` (search pill), `-hover`, `-primary` (theme editor Save) and `-progress` (loading bar) variants · `bg-save-bar` (the contextual save bar, light on the frame in both themes) with `text-save-bar-foreground`, `bg-save-bar-secondary` (Discard), `bg-save-bar-primary` (Save) and `ring-save-bar-ring` · `bg-store-badge` (store avatar) |
+| Shell | `bg-sidebar` (the near-black frame, both themes) with `text-sidebar-foreground`, `text-sidebar-muted-foreground`, `hover:bg-sidebar-hover` and `bg-sidebar-accent` (current-page pill) · `bg-topbar` with `text-topbar-foreground` and the `-subdued` (search pill), `-hover`, `-primary` (theme editor Save) and `-progress` (loading bar) variants · `bg-save-bar` (the contextual save bar: white on the frame, on dark pages a raised grey with a light Save) with `text-save-bar-foreground`, `bg-save-bar-secondary` (Discard), `bg-save-bar-primary` (Save) and `ring-save-bar-ring` · `bg-store-badge` (store avatar) |
 | Charts | `bg-chart-1` to `bg-chart-5` |
 | Elevation | `shadow-card` · `shadow-button` (outline buttons) · `shadow-button-primary` · `shadow-button-critical` · `shadow-popover` · `shadow-modal` · pressed: `shadow-pressed`, `shadow-pressed-strong`. The card, button, popover and modal shadows draw their own 1px ring edge. |
 | Radius | `rounded-md` 6px (menu items) · `rounded-lg` 8px (controls, badges, navigation rows) · `rounded-xl` 12px (cards, popovers, menus, alerts) · `rounded-2xl` 16px (dialogs) |
@@ -54,6 +54,23 @@ Font: Inter at weights 450 (normal), 550 (`font-medium`) and 650 (`font-semibold
 - Order and payment status words are the storefront's (`status-vocabulary.test.ts` checks them). An unpaid cash-on-delivery order is "Due on delivery".
 - The dashboard language belongs to the staff member, not the browser: a choice in the store menu or the search palette is saved to their account (`lib/account-language.ts`, `GET`/`PUT /admin/auth/language`), and every browser paints in its own last language, then takes the account's.
 - Bangla (`<html lang="bn">`, set before paint) switches the same classes to the Bangla sizes and loads Noto Sans Bengali. Controls size to their line, so vowel signs never clip, and buttons grow instead of truncating. Truncate only with CSS (`truncate`, `line-clamp-*`), never by slicing strings. Keep Latin digits in inputs, SKUs, phones and IDs.
+
+### Bangla words
+
+One word per thing, in everything a merchant reads (`src/i18n/vocabulary.test.ts` refuses the others; words people type into a search may be any of them).
+
+| Thing | Word | Not | Why |
+| --- | --- | --- | --- |
+| Product | পণ্য | প্রোডাক্ট | WooCommerce in Bangla, Rokomari's menu and Daraz Bangladesh's buttons say it |
+| Customer, buyer | কাস্টমার | ক্রেতা, গ্রাহক | Two words read as two kinds of people; this is the menu's own and the one most texts had. WooCommerce says গ্রাহক, so this is our choice, not the common one. The store's pages say ক্রেতা to buyers |
+| Confirm | নিশ্চিত | কনফার্ম | Most texts had it; no outside source found |
+| Description | বিবরণ | বর্ণনা | WooCommerce uses both, this one more often |
+| Title of a page | শিরোনাম | টাইটেল | WooCommerce. A product or collection has a নাম |
+| Publish | প্রকাশ | পাবলিশ | WordPress |
+| Pending | অপেক্ষমাণ | পেন্ডিং | WooCommerce's stock messages |
+| Active | সক্রিয় | অ্যাক্টিভ | Most texts had it |
+| Unfinished checkout | অসমাপ্ত চেকআউট | অসম্পূর্ণ চেকআউট | The buyer stopped; অসম্পূর্ণ is for missing details |
+| Colour | রং (রঙের, রঙে) | রঙ | Most texts had it |
 
 ## Rules
 

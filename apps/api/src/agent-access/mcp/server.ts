@@ -43,6 +43,7 @@ import {
   requestAgentApproval,
 } from "../approvals";
 import {
+  changeMarks,
   approvalProofFor,
   approvalReason,
   confirmBinding,
@@ -83,6 +84,7 @@ import {
   resolveStepReferences,
 } from "./references";
 import { registerAgentResources } from "./resources";
+import { readsBack, removesRecord, type ReadBack } from "./read-back";
 import { readsReadyToRun, searchCapabilities } from "./search";
 import { amountUnitsMeta } from "./amount-units";
 import {
@@ -532,20 +534,17 @@ async function derivedUuid(seed: string): Promise<string> {
 }
 
 /**
- * Generates the idempotency key a supporting operation needs, stable for one
- * confirmation, and the repeat key its body requires, which follows from it:
- * a retry with the same idempotency key repeats both. Both are UUIDs, the one
- * shape every operation's key takes.
+ * Generates the idempotency key a supporting operation needs, and the repeat
+ * key its body requires, which follows from it: a retry with the same
+ * idempotency key repeats both. Both are UUIDs, the one shape every
+ * operation's key takes. Every run gets its own: an approval runs once, so the
+ * same change approved again is another change, never the first one's replay.
  */
-async function withIdempotencyKey(
-  operation: AgentOperationManifestEntry,
-  input: AgentOperationInput,
-  seed?: string,
-): Promise<AgentOperationInput> {
+async function withIdempotencyKey(operation: AgentOperationManifestEntry, input: AgentOperationInput): Promise<AgentOperationInput> {
   if (operation.idempotency === "none") return input;
   // A key the body itself declares (a checkout's) is the call's key: a second one beside it is refused, after the approval.
   const own = (input.body as { idempotencyKey?: unknown } | undefined)?.idempotencyKey;
-  const idempotencyKey = input.idempotencyKey ?? (typeof own === "string" && own ? own : undefined) ?? (seed ? await derivedUuid(seed) : crypto.randomUUID());
+  const idempotencyKey = input.idempotencyKey ?? (typeof own === "string" && own ? own : undefined) ?? crypto.randomUUID();
   const bodyKey = filledRepeatKey(operation);
   const body = input.body as Record<string, unknown> | undefined;
   if (!bodyKey || typeof body !== "object" || body === null || body[bodyKey] !== undefined) return { ...input, idempotencyKey };
@@ -697,7 +696,7 @@ async function runWriteSteps(
     let item: ShapedStep;
     try {
       const resolved = resolveStepReferences(step.input, completed) as AgentOperationInput;
-      const input = await withIdempotencyKey(step.operation, resolved, confirmation ? `${confirmation.token}:${step.id}` : undefined);
+      const input = await withIdempotencyKey(step.operation, resolved);
       item = await dispatchStep(deps, principal, step, input, options, confirmation);
     } catch (error) {
       item = { ok: false, error: errorFromUnknown(error, step.operation.operationId), meta: { operationId: step.operation.operationId } };
@@ -799,7 +798,7 @@ async function validateBeforeApproval(
     if (containsStepReference(step.input) || operation.requiredClientAction) continue;
     if (operation.transport !== "json" && operation.transport !== "continuation") continue;
     try {
-      const input = await withIdempotencyKey(operation, step.input, `validate:${step.id}`);
+      const input = await withIdempotencyKey(operation, step.input);
       const result = await dispatchAgentOperation({
         operation, input, principal, env: deps.env, ctx: deps.ctx, validateOnly: true,
       });
@@ -907,7 +906,7 @@ async function resolveConfirmation(
   /** The only step is a checkout whose quote is refused now: its approval lets the order itself answer. */
   quoteRefused: boolean,
 ): Promise<ConfirmOutcome> {
-  const binding = await tracePhase("approval.binding", () => confirmBinding(steps));
+  const [binding, changes] = await tracePhase("approval.binding", () => Promise.all([confirmBinding(steps), changeMarks(steps)]));
   const rows = confirmSummaryRows(steps, await tracePhase("approval.summary_currencies", () => summaryCurrencies(deps.env, steps)));
   // Why it asks, machine-readable: the class, the money fields that set it
   // off, and that this grant has no standing pre-approval.
@@ -920,6 +919,7 @@ async function resolveConfirmation(
       binding,
       rows,
       operationIds: steps.filter(isStepGated).map((step) => step.operation.operationId),
+      changes,
     }, deps.ctx));
     return {
       kind: "respond",
@@ -936,7 +936,7 @@ async function resolveConfirmation(
   if (approvalId) {
     await chargeBeforeConfirming(deps, principal, steps);
     try {
-      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, quoteRefused ? null : rows));
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, quoteRefused ? null : rows, changes));
       return { kind: "confirmed", by: "approval", token: approvalId };
     } catch (error) {
       if (error instanceof AgentApprovalOutdatedError) return askOwner(error.message);
@@ -955,7 +955,7 @@ async function resolveConfirmation(
   if (given) {
     await chargeBeforeConfirming(deps, principal, steps);
     try {
-      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding, rows));
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding, rows, changes));
       return { kind: "confirmed", by: "approval", token: given };
     } catch (error) {
       if (!(error instanceof AgentApprovalOutdatedError)) throw error;
@@ -1051,7 +1051,7 @@ async function dryRunStep(
         throw new DryRunRefusal(shaped.error!);
       }
     }
-    const read = await tracePhase("dry_run.verify_hint", () => siblingRead(deps, principal, step.operation), { step: step.id, operationId: step.operation.operationId });
+    const read = await tracePhase("dry_run.verify_hint", () => readBackFor(deps, principal, step.operation, step.input), { step: step.id, operationId: step.operation.operationId });
     return {
       id: step.id,
       operationId: step.operation.operationId,
@@ -1060,7 +1060,7 @@ async function dryRunStep(
       note: routeChecked
         ? "The route accepts this input. This operation has no preview: nothing was written."
         : "The request's shape is valid; the route checks the rest when it runs. Nothing was sent.",
-      ...(read ? { verifyWith: read } : {}),
+      ...(read ? { verifyWith: read.operation.operationId } : {}),
     };
   }
   const options: ShapeOptions = { budget: AGENT_READ_BUDGET_BYTES };
@@ -1080,36 +1080,17 @@ async function dryRunStep(
   return { id: step.id, operationId: step.operation.operationId, support, preview: stepResultValue(shaped) };
 }
 
-/**
- * A read this connection can run to check a change that has no preview: the
- * operation's own `get`, the resources API's `get` (`dashboard.products.create`
- * -> `dashboard.resources.products.get` when the dashboard read is not offered
- * to agents), then `get_section` and the lists; else the read named beside it
- * (`dashboard.settings.currency_update` -> `currency_get`). Each candidate passes the same
- * exposure and authorization check as scalius_describe, so the hint never
- * names an operation the agent would be refused.
- */
-async function siblingRead(
+/** The first of a change's reads (read-back.ts) this connection can run: a hint never names one the agent would be refused. */
+async function readBackFor(
   deps: McpServerDependencies,
   principal: AgentPrincipal,
   operation: AgentOperationManifestEntry,
-): Promise<string | null> {
-  const prefix = operation.operationId.slice(0, operation.operationId.lastIndexOf("."));
-  const [surface, ...rest] = prefix.split(".");
-  const resources = rest[0] === "resources" ? null : [surface, "resources", ...rest].join(".");
-  const beside = /^.+_(?=[^_.]+$)/.exec(operation.operationId.slice(prefix.length + 1))?.[0];
-  const candidates = [
-    `${prefix}.get`,
-    ...(resources ? [`${resources}.get`] : []),
-    `${prefix}.get_section`,
-    `${prefix}.list`,
-    ...(resources ? [`${resources}.list`] : []),
-    ...(beside ? [`${prefix}.${beside}get`, `${prefix}.${beside}list`] : []),
-  ];
-  for (const id of candidates) {
-    if (AGENT_OPERATIONS_BY_ID[id]?.risk !== "read") continue;
-    const candidate = await getAuthorizedOperation(id, deps.surface, principal);
-    if (candidate) return candidate.operationId;
+  input: AgentOperationInput,
+  data?: unknown,
+): Promise<ReadBack | null> {
+  for (const read of readsBack(operation, input, data)) {
+    const allowed = await getAuthorizedOperation(read.operation.operationId, deps.surface, principal);
+    if (allowed) return { operation: allowed, input: read.input };
   }
   return null;
 }
@@ -1358,6 +1339,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
           binding: await confirmBinding(confirmSteps),
           rows,
           operationIds: confirmSteps.filter(isStepGated).map((step) => step.operation.operationId),
+          changes: await changeMarks(confirmSteps),
         }, deps.ctx));
         confirmation = { ...link, approvalRequired: true, ...approvalReason(principal, confirmSteps) };
       } else {
@@ -1405,7 +1387,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     return stepsResult(results, options.budget);
   }
   const step = prepared[0]!;
-  const input = await withIdempotencyKey(step.operation, step.input, confirmation ? `${confirmation.token}:main` : undefined);
+  const input = await withIdempotencyKey(step.operation, step.input);
   let written: Awaited<ReturnType<typeof singleResult>>;
   try {
     written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
@@ -1418,12 +1400,12 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   return args.verify ? withVerification(deps, principal, step.operation, step.input, written) : written;
 }
 
-/** The read this grant can run that shows whether a change was saved: an order's payments for its money, else the record's own. */
-async function readThatTells(deps: McpServerDependencies, principal: AgentPrincipal, operation: AgentOperationManifestEntry): Promise<string | null> {
+/** The read this grant can run that shows whether a change was saved: an order's payments for its money, else the record's own, or the list a new one would be in. */
+async function readThatTells(deps: McpServerDependencies, principal: AgentPrincipal, { operation, input }: Pick<PreparedStep, "operation" | "input">): Promise<string | null> {
   const money = operation.impact === "money" || operation.risk === "financial";
   const payments = money && operation.operationId.startsWith("dashboard.orders.")
     ? await getAuthorizedOperation("dashboard.orders.payments", deps.surface, principal) : null;
-  return payments?.operationId ?? siblingRead(deps, principal, operation);
+  return payments?.operationId ?? (await readBackFor(deps, principal, operation, input, null))?.operation.operationId ?? null;
 }
 
 /** A failed change whose approval is used up: what may have been saved, the read that tells, and how to ask again. */
@@ -1434,7 +1416,7 @@ async function failedAfterApproval(
   error: AgentToolError,
   later: boolean,
 ): Promise<AgentToolError> {
-  return errorAfterApproval({ ...error, operationId: step.operation.operationId }, await readThatTells(deps, principal, step.operation), later);
+  return errorAfterApproval({ ...error, operationId: step.operation.operationId }, await readThatTells(deps, principal, step), later);
 }
 
 /** An approval that is not live any more (used, expired, another change's): the same way out, with the read this grant can run. */
@@ -1445,8 +1427,8 @@ async function approvalGone(
   error: unknown,
 ): Promise<ReturnType<typeof agentErrorResult>> {
   if (!(error instanceof AgentDispatchError) || (error.code !== "approval_used" && error.code !== "approval_invalid")) throw error;
-  const { operation } = prepared.find(stepGated) ?? prepared[0]!;
-  return agentErrorResult(errorFromDispatch(error, operation.operationId, await readThatTells(deps, principal, operation)));
+  const step = prepared.find(stepGated) ?? prepared[0]!;
+  return agentErrorResult(errorFromDispatch(error, step.operation.operationId, await readThatTells(deps, principal, step)));
 }
 
 // ─── Approval wait and read-back ─────────────────────────────────────────────
@@ -1473,7 +1455,7 @@ async function waitForApproval(
     const standing = await peekAgentApproval(db, deps.env, principal, approvalId, binding);
     if (standing.status === "approved") return null;
     if (Date.now() + APPROVAL_POLL_MS > deadline) {
-      const pending = await pendingApprovalError(db, deps.env, standing);
+      const pending = await pendingApprovalError(db, deps.env, principal.grantId, standing);
       return agentErrorResult(
         buildAgentToolError({ code: "confirmation_required", status: 428, message: pending.message }),
         { confirmation: { ...pending.confirmation, pending: true } },
@@ -1483,30 +1465,16 @@ async function waitForApproval(
   }
 }
 
-/** The path inputs a read of the written record takes, from the write's own input or its result. */
-function verifyInput(read: AgentOperationManifestEntry, writeInput: AgentOperationInput, data: unknown): AgentOperationInput | null {
-  const wanted = read.pathTemplate.match(/\{([^}]+)\}/g)?.map((part) => part.slice(1, -1)) ?? [];
-  if (wanted.length === 0) return read.operationId.endsWith(".list") ? null : {};
-  const path: Record<string, string> = {};
-  const record = isPlainRecord(data) ? data : {};
-  const nested = Object.values(record).find((value) => isPlainRecord(value) && typeof (value as Record<string, unknown>).id === "string") as Record<string, unknown> | undefined;
-  for (const name of wanted) {
-    const value = writeInput.path?.[name] ?? record[name] ?? (name === "id" ? nested?.id : undefined);
-    if (typeof value !== "string" && typeof value !== "number") return null;
-    path[name] = String(value);
-  }
-  return { path };
-}
-
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * Adds the record as it now reads to a successful write (`verified`), from
- * the resource's own read: the check an agent would make next, in the same
- * call. A read it cannot address or run leaves the write's result as it was,
- * with `meta.verifyWith` naming the read to call. A write whose output is a
+ * Adds the record as it now reads to a successful write (`verified`), from its
+ * own read (read-back.ts): the check an agent would make next, in the same
+ * call. A read that cannot be asked or does not answer says so in words that
+ * are about the reading only: the change is saved, and sending it again would
+ * do it twice. A write whose output is a
  * secret shown once, or redacted, is returned as it is: its result keeps the
  * secret out of the text content (`singleResult`), and rebuilding it here
  * would copy the secret into that text.
@@ -1521,22 +1489,24 @@ async function withVerification<R>(
   if (operation.oneTimeSecretOutput || operation.sensitiveOutput) return written;
   const value = (written as ToolCallResult).structuredContent;
   if (!value || value.ok !== true || !("data" in value)) return written;
-  const readId = await siblingRead(deps, principal, operation);
-  const read = readId ? await getAuthorizedOperation(readId, deps.surface, principal) : null;
-  const input = read ? verifyInput(read, writeInput, value.data) : null;
-  const meta = isPlainRecord(value.meta) ? value.meta : {};
+  const read = await readBackFor(deps, principal, operation, writeInput, value.data ?? null);
+  const readId = read?.operation.operationId;
+  const saved = (verified: Record<string, unknown>, meta: Record<string, unknown> = {}) => ({
+    ...value, ...verified, meta: { ...(isPlainRecord(value.meta) ? value.meta : {}), ...(readId ? { verifyWith: readId } : {}), ...meta },
+  });
+  const notRead = () => saved({}, { verified: "not_read", note: `The change is saved: do not send it again.${readId ? ` To see it, call ${readId}.` : ""}` });
   let next: Record<string, unknown>;
-  if (!read || !input) {
-    next = { ...value, meta: { ...meta, ...(readId ? { verifyWith: readId } : {}), verified: "not_addressable" } };
+  if (!read?.input) {
+    next = notRead();
   } else {
+    const gone = (code: unknown) => (removesRecord(operation) && code === "not_found" ? saved({}, { verified: "gone" }) : notRead());
     try {
-      const result = await tracePhase("write.verify", () => dispatchAgentOperation({ operation: read, input, principal, env: deps.env, ctx: deps.ctx }), { operationId: read.operationId });
-      const shaped = await shapeOperationResult(read, result, { budget: AGENT_READ_BUDGET_BYTES / 2 }, principal);
-      next = shaped.ok
-        ? { ...value, verified: shaped.data, meta: { ...meta, verifyWith: read.operationId } }
-        : { ...value, meta: { ...meta, verifyWith: read.operationId, verified: "failed", verifyError: shaped.error?.code } };
+      const input = read.input;
+      const result = await tracePhase("write.verify", () => dispatchAgentOperation({ operation: read.operation, input, principal, env: deps.env, ctx: deps.ctx }), { operationId: readId! });
+      const shaped = await shapeOperationResult(read.operation, result, { budget: AGENT_READ_BUDGET_BYTES / 2 }, principal);
+      next = shaped.ok ? saved({ verified: shaped.data }) : gone(shaped.error?.code);
     } catch (error) {
-      next = { ...value, meta: { ...meta, verifyWith: read.operationId, verified: "failed", verifyError: errorFromUnknown(error, read.operationId).code } };
+      next = gone(errorFromUnknown(error, readId!).code);
     }
   }
   return { ...(written as ToolCallResult), content: [{ type: "text", text: JSON.stringify(next) }], structuredContent: next } as R;
@@ -1571,7 +1541,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   const areas = areaNames(deps.surface);
   server.registerTool("scalius_search", {
-    description: `Find how to do a goal. query: the goal in plain English (translate it first). Best first: operations this connection can run, and reviewed workflows with their steps; confirm: the owner approves. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
+    description: `Find how to do a goal. query: the goal in plain English (translate it first). Best first: operations this connection can run, and reviewed workflows with their steps; write: changes data; confirm: owner approves. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
     inputSchema: listed(only("scalius_search", {
       query: z.string().trim().min(1).max(500).optional(),
       area: z.string().trim().min(1).max(60).optional(),

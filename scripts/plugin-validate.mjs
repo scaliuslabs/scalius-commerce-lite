@@ -4,7 +4,7 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { bundlePlugin, componentJobs, installedSdk, isScreenFile, loadPluginContract, packScreens, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
+import { bundlePlugin, componentJobs, firstExisting, installedSdk, isScreenFile, loadPluginContract, packScreens, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
 import { CHECKOUT, sdkReference } from "./plugin-host.mjs";
 import { packageFindings } from "./plugin-package.mjs";
 import { readZip, shownPath } from "./plugin-registry.mjs";
@@ -169,9 +169,9 @@ export async function validatePlugin(directory, options = {}) {
 
   // Whether the storefront part works on any store, not only the developer's (docs/themes.md).
   if (files) {
-    const notes = await portabilityNotes(contract, manifest, files);
+    const notes = [...await portabilityNotes(contract, manifest, files), ...islandWordNotes(manifest, directory)];
     for (const note of notes) add(note.level, PORTABILITY_LABELS[note.rule], `${note.where}: ${note.message}`);
-    if (notes.length === 0 && files.length > 0) add("pass", "Works on any store", "no store-specific links, merchant fields, fixed store name or third-party artwork");
+    if (notes.length === 0 && files.length > 0) add("pass", "Works on any store", "no store-specific links, merchant fields, fixed store name, claims to buyers or third-party artwork");
   }
 
   // What the store's build, deploy or upload would refuse in the packed code (plugin-package.mjs).
@@ -241,10 +241,13 @@ const PORTABILITY_LABELS = {
   header_link: "Header links",
   merchant_field: "Merchant fields",
   fixed_identity: "Store name and logo",
+  buyer_claim: "Claims to buyers",
   artwork_size: "Artwork size",
   artwork_mark: "Artwork rights",
   island_props_url: "Island props",
+  island_words: "Island words",
   inert_buy_control: "Buy controls",
+  unlisted_module: "Product modules",
 };
 
 const ISLAND = /<scalius-island\b[^>]*?\sdata-island="([^"]*)"[^>]*?\sdata-props="([^"]*)"/g;
@@ -315,6 +318,23 @@ export function islandPropsLinkNotes(contract, manifest, module) {
   return notes;
 }
 
+const SDK_NAMES = /import\s*\{([^}]*)\}\s*from\s*["']@scalius\/plugin-sdk(?:\/storefront)?["']/g;
+
+/** Islands that import `t`: a phone then loads the languages and the currency code for words the server could have written. */
+function islandWordNotes(manifest, directory) {
+  return manifest.storefront.islands.flatMap(({ name }) => {
+    const source = readFileSync(firstExisting(join(directory, "src/islands"), name), "utf8");
+    const imported = [...source.matchAll(SDK_NAMES)].flatMap(([, names]) => names.split(",").map((entry) => entry.trim().split(/\s+as\s+/)[0]));
+    if (!imported.includes("t")) return [];
+    return [{
+      level: "warn",
+      rule: "island_words",
+      where: `island ${name}`,
+      message: "imports t. Words come with the markup from the server: an island changes state, not language. Put a word that appears only after a click into a data- attribute or a hidden element.",
+    }];
+  });
+}
+
 /** A store name and logo no fixture uses, so a skin that draws them shows them and a fixed wordmark does not. */
 const PROBE_STORE = "Probe Store Kestrel";
 const PROBE_LOGO = { url: "https://media.example.com/probe-store-logo.png", srcset: "https://media.example.com/probe-store-logo.png 400w", width: 400, height: 120, alt: PROBE_STORE };
@@ -362,6 +382,31 @@ function identityNotes(contract, manifest, module) {
   return notes;
 }
 
+const PLACED_MODULE = /<scalius-embed\b[^>]*?\skind="product_module"[^>]*?\sdata-name="([^"]*)"/g;
+
+/**
+ * Modules a product skin places that its own template's list leaves out: the
+ * merchant's list decides whether a module draws, so the place stays empty.
+ * `description` always draws, so a product never loses its description.
+ */
+function unlistedModuleNotes(contract, manifest, module) {
+  const { skins, templates } = manifest.storefront;
+  return skins.filter((skin) => skin.target === "product_main").flatMap((skin) => {
+    const lists = templates.flatMap(({ id, theme }, index) =>
+      theme.apps?.skins?.product_main?.app === `${manifest.id}/${skin.id}` && Array.isArray(theme.blocks?.product?.below) ? [{ id, index, below: theme.blocks.product.below }] : []);
+    if (lists.length === 0) return [];
+    const job = { id: skin.id, kind: "skin", target: skin.target, component: skin.id, settings: smokeSettings(contract, skin.settings), data: contract.fixtureSkinData(skin.target) };
+    const [result] = module.render({ abi: contract.STOREFRONT_COMPONENT_ABI, context: contract.fixtureContext(), jobs: [job] }).results;
+    const placed = [...(result?.html ?? "").matchAll(PLACED_MODULE)].map(([, name]) => name).filter((name) => name !== "description");
+    return lists.flatMap(({ id, index, below }) => placed.filter((name) => !below.includes(name)).map((name) => ({
+      level: "warn",
+      rule: "unlisted_module",
+      where: `skin ${skin.id} (product_main)`,
+      message: `places ${name}, which your template ${id} leaves out, so nothing draws there. Add "${name}" to storefront.templates[${index}].theme.blocks.product.below, or keep it out if merchants should turn it on themselves.`,
+    })));
+  });
+}
+
 async function portabilityNotes(contract, manifest, files) {
   const publicFiles = files.filter((file) => file.path.startsWith("public/")).map((file) => ({ path: file.path.slice("public/".length), bytes: file.bytes.byteLength }));
   const moduleFile = files.find((file) => file.path === contract.STOREFRONT_MODULE_FILE);
@@ -373,6 +418,7 @@ async function portabilityNotes(contract, manifest, files) {
   const loaded = await import(`data:text/javascript;base64,${Buffer.from(moduleFile.bytes).toString("base64")}`);
   notes.push(...identityNotes(contract, manifest, loaded.default));
   notes.push(...islandPropsLinkNotes(contract, manifest, loaded.default));
+  notes.push(...unlistedModuleNotes(contract, manifest, loaded.default));
   return notes;
 }
 

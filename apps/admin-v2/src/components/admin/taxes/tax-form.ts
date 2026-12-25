@@ -32,7 +32,7 @@ type TaxCoverageConfiguration = Pick<TaxConfigurationPayload, "settings" | "clas
 
 /** Each required scope's active rates: global system baseline, then system countries. */
 function coverageRateGroups(configuration: TaxCoverageConfiguration, classId: string, providerId: string): TaxRateRecord[][] {
-  const active = configuration.rates.filter((rate) => rate.isActive && rate.taxClassId === classId);
+  const active = configuration.rates.filter((rate) => rate.isActive && rate.taxClass.id === classId);
   const countries = new Map(configuration.regions.map((region) => [region.id, region.countryCode]));
   return [
     ...(providerId === SYSTEM_TAX_PROVIDER_ID ? [active] : []),
@@ -80,12 +80,12 @@ export function taxSettingsIssue(
 
 /** A region's name: the country, a place's name, an admin area or the postal prefix. */
 export function taxRegionName(
-  region: Pick<TaxRegionRecord, "kind" | "countryCode" | "adminArea" | "postalPrefix" | "placeName" | "placeId">,
+  region: Pick<TaxRegionRecord, "kind" | "countryCode" | "adminArea" | "postalPrefix" | "place">,
   countryName: (code: string) => string,
   postalSummary: (prefix: string) => string,
 ): string {
   if (region.kind === "country") return countryName(region.countryCode);
-  if (region.kind === "place") return region.placeName ?? region.placeId ?? "";
+  if (region.kind === "place") return region.place?.name ?? region.place?.id ?? "";
   if (region.kind === "postal_prefix") return postalSummary(region.postalPrefix ?? "");
   return region.adminArea ?? "";
 }
@@ -109,19 +109,19 @@ export function getRequiredTaxRateRoles(
   if (!configuration.settings.enabled || !rate?.isActive) return [];
 
   const taxClass = configuration.classes.find(
-    (candidate) => candidate.id === rate.taxClassId,
+    (candidate) => candidate.id === rate.taxClass.id,
   );
   if (!taxClass || taxClass.isExempt) return [];
 
-  const required = coverageRateGroups(configuration, rate.taxClassId, configuration.settings.providerId)
+  const required = coverageRateGroups(configuration, rate.taxClass.id, configuration.settings.providerId)
     .some((rates) => rates.length === 1 && rates[0]?.id === rate.id);
   if (!required) return [];
 
   const roles: RequiredTaxRateRole[] = [];
-  if (configuration.settings.defaultTaxClassId === rate.taxClassId) roles.push("products");
+  if (configuration.settings.defaultTaxClassId === rate.taxClass.id) roles.push("products");
   const deliveryClassId = configuration.settings.taxShipping
     ? configuration.settings.shippingTaxClassId ?? configuration.settings.defaultTaxClassId
     : null;
-  if (deliveryClassId === rate.taxClassId) roles.push("delivery");
+  if (deliveryClassId === rate.taxClass.id) roles.push("delivery");
   return roles;
 }

@@ -32,10 +32,10 @@
 // (handles resolved against the store, card fields it lacks left out) and runs
 // the save check on the merged document like any save.
 
-import type { StorefrontAppTemplateTheme } from "./app-templates";
 import type { StorefrontThemeDocument } from "./document";
 import { storefrontCanonicalJson, storefrontFingerprint } from "./fingerprint";
 import type { StorefrontSection } from "./sections";
+import { withStorefrontPartTranslations, type StorefrontAppTemplateTheme } from "./app-templates";
 import { storefrontDarkColorsAreMade, storefrontDarkPalette, storefrontThemeShowsDarkColors } from "./tokens";
 
 /** Where an item sits: the template part it belongs to. */
@@ -358,7 +358,9 @@ function finish(input: StorefrontTemplateUpdateInput, document: StorefrontThemeD
   if (Object.keys(skins).length === 0) delete (apps as Json).skins;
   if (Object.keys(record).length > 0) apps.templateSkins = record;
   else delete (apps as Json).templateSkins;
-  return { ...document, apps };
+  // The update's words in the store's other languages; the merchant's own translations stay.
+  const translations = withStorefrontPartTranslations(document.translations, theirs.translations);
+  return { ...document, apps, ...(translations ? { translations } : {}) };
 }
 
 /** The update's counts: improvements ready, and conflicts that need the merchant's choice. */

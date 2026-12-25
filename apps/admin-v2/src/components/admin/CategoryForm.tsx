@@ -82,7 +82,8 @@ export function CategoryForm({ defaultValues, isEdit = false, publishReadiness }
     resolver: zodResolver(categoryFormSchema),
     defaultValues: {
       name: "",
-      status: "draft",
+      // Live when saved, as a new product and collection are.
+      status: "published",
       slug: "",
       metaTitle: null,
       metaDescription: null,

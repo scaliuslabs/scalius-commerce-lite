@@ -35,6 +35,8 @@ declare module "hono" {
     storefrontContextToken: string;
     /** The dashboard approval an agent's direct request redeemed (agent-access/confirm-gate.ts): its write is recorded with it. */
     agentApproval: { approvalId: string; approvedBy: string };
+    /** What that request changes, for its audit row (agent-access/change-mark.ts). */
+    agentChange: Record<string, string>;
     /** Set when a device's sign-in to an app let the request in (plugins/app-sign-in.ts): it opens the app's `external` admin routes only. */
     appSignIn: true;
     /** Set when an installed plugin calls an operation (plugins/admin-request.ts). */

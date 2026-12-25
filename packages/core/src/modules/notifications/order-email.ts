@@ -3,14 +3,14 @@ import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/addre
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
 import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
-import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
+import { asBuyerReads, buyerLineNames, cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnedNotChargedMinorSql, returnOwedMinorSql, unitsLeftSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
-import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
+import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
 import { orderDeliveryMode, orderSummaryRows, type OrderDeliveryMode } from "@scalius/shared/order-summary-rows";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
-import { dateLocale, formatDateTime, formatNumber, localeDigits, numberLocale } from "@scalius/shared/locale-format";
+import { readerFormat, type ReaderFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 import { presentLineEntry, type LineEntryWords } from "@scalius/shared/line-entry-words";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
 import { buyerLineAddOnRows, rowItemsOnly } from "@scalius/shared/buyer-line-add-on-text";
@@ -32,7 +32,7 @@ import {
   type NotificationVariableValues,
   type OrderEmailFacts,
 } from "./notification-templates";
-import { buyerMessageScope, buyerStorefrontLink, resolveStoreIdentity, storeIdentityStatements } from "./store-messages";
+import { buyerMessageScope, type BuyerMessageScope, buyerStorefrontLink, resolveStoreIdentity, storeIdentityStatements } from "./store-messages";
 import { notificationsDocument, notificationTemplatesDocument } from "./documents";
 import { messageLineCopyColumns, messageLineWords } from "./line-words";
 import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../order-kernel";
@@ -94,10 +94,10 @@ function recipientLines(order: {
     shippingPostalCode: string | null; shippingCompany: string | null;
     areaName: string | null; zoneName: string | null; cityName: string | null;
     pickupAddress: string | null; pickupHours: string | null;
-}, mode: OrderDeliveryMode, digitsLocale: string): string[] {
+}, mode: OrderDeliveryMode, language: MessageLanguage, format: ReaderFormat): string[] {
     const phone = order.shippingPhone ?? order.customerPhone;
     // A phone is read aloud: in the message's digits ("০১৭১২-৩৪৫৬৭৮" in Bangla).
-    const head = [order.shippingName ?? order.customerName, phone ? localeDigits(formatBdMobile(phone), digitsLocale) : null];
+    const head = [order.shippingName ?? order.customerName, phone ? format.digits(formatBdMobile(phone)) : null];
     const rules = usesDeliveryHierarchy(order.shippingCountryCode) ? null : addressRulesFor(order.shippingCountryCode);
     const body = mode !== "ship"
         ? mode === "pickup" ? [order.pickupAddress, order.pickupHours] : []
@@ -112,7 +112,7 @@ function recipientLines(order: {
                 adminArea: order.shippingAdminArea,
                 postalCode: order.shippingPostalCode,
             }, rules),
-            countryDisplayName(rules.countryCode),
+            countryDisplayName(rules.countryCode, language),
         ]
         : [
             order.shippingAddress,
@@ -167,6 +167,7 @@ function orderFactStatements(db: Database, orderId: string) {
     discountAmountMinor: orders.discountAmountMinor,
     taxAmountMinor: orders.taxAmountMinor,
     totalAmountMinor: orders.totalAmountMinor,
+    returnedMinor: returnedNotChargedMinorSql(),
     taxLabel: orders.taxLabel,
     pricesIncludeTax: orders.pricesIncludeTax,
     pickupAddress: orders.pickupAddress,
@@ -185,6 +186,7 @@ function orderFactStatements(db: Database, orderId: string) {
     variantId: orderItems.variantId,
     productName: orderItems.productName,
     variantLabel: orderItems.variantLabel,
+    buyerText: orderItems.buyerText,
     quantity: orderItems.quantity,
     unitPriceMinor: orderItems.unitPriceMinor,
     lineSubtotalMinor: orderItems.lineSubtotalMinor,
@@ -253,9 +255,9 @@ function linePropertiesText(stored: string | null, money: ((minor: number) => st
 }
 
 /** The refund in this message (major units in the queued facts), in the order's currency. */
-function refundAmount(amount: unknown, currency: string | null, language: MessageLanguage, data?: Record<string, unknown>): string {
+function refundAmount(amount: unknown, currency: string | null, language: MessageLanguage, format: ReaderFormat, data?: Record<string, unknown>): string {
   const value = typeof amount === "number" ? amount : typeof amount === "string" ? Number(amount) : Number.NaN;
-  const formatted = currency && Number.isFinite(value) && value > 0 ? formatMoney(value, { code: currency, language }) : "";
+  const formatted = currency && Number.isFinite(value) && value > 0 ? format.money(value, currency) : "";
   // A store-credit refund is a new gift card, not money back: say so (last 4 only, never the code).
   if (formatted && data?.settlement === "store_credit") {
     const last4 = typeof data.storeCreditLast4 === "string" && /^[0-9A-Z]{4}$/.test(data.storeCreditLast4)
@@ -301,9 +303,10 @@ function resolveShipment(shipments: Awaited<ReturnType<typeof shipmentStatement>
 /** The items of the return a message names. */
 function returnItemsStatement(db: Database, type: OrderNotificationType, orderId: string, returnId: string) {
   if ((type !== "return_approved" && type !== "return_received") || !returnId) return null;
+  const { productName: name, variantLabel } = buyerLineNames();
   return db.select({
-    name: orderItems.productName,
-    variantLabel: orderItems.variantLabel,
+    name,
+    variantLabel,
     quantity: type === "return_approved" ? orderReturnLines.approvedQuantity : orderReturnLines.receivedQuantity,
   }).from(orderReturnLines).innerJoin(orderItems, eq(orderItems.id, orderReturnLines.orderItemId)).where(and(eq(orderReturnLines.orderId, orderId), eq(orderReturnLines.returnId, returnId)));
 }
@@ -323,7 +326,7 @@ function refundOwedStatement(db: Database, orderId: string) {
 const NAMED_ITEMS = 4;
 
 /** "2 × Panjabi (L), 1 × Mug": what part of the order a message is about. */
-function partItemsText(items: readonly ParcelItem[], language: MessageLanguage): string {
+function partItemsText(items: readonly ParcelItem[], language: MessageLanguage, format: ReaderFormat): string {
   const names = new Map<string, number>();
   for (const { name: productName, variantLabel, quantity } of items) {
     if (quantity <= 0) continue;
@@ -331,7 +334,7 @@ function partItemsText(items: readonly ParcelItem[], language: MessageLanguage):
     const name = `${productName?.trim() || MESSAGE_COPY[language].itemUnavailable}${variant ? ` (${variant})` : ""}`;
     names.set(name, (names.get(name) ?? 0) + quantity);
   }
-  const count = (value: number) => formatNumber(value, numberLocale(language));
+  const { count } = format;
   const named = [...names].slice(0, NAMED_ITEMS).map(([name, quantity]) => `${count(quantity)} × ${name}`);
   return [...named, ...(names.size > NAMED_ITEMS ? [`+${count(names.size - NAMED_ITEMS)}`] : [])].join(", ");
 }
@@ -414,13 +417,14 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     support.push({ label: phone, href: `tel:${phone.replace(/[ ()-]/g, "")}` });
   }
 
-  // Money, dates and words in one language: the buyer's, and the store's for staff.
-  const presentIn = (lang: MessageLanguage) => {
+  // The buyer's words, numbers and dates, and the store's for staff.
+  const presentIn = (lang: MessageLanguage, reader: ReaderLocale, bought: typeof items) => {
+    const format = readerFormat(reader);
     // Resolved from the whole checkout language, so once and not for every line.
     const words = messageLineWords(order, lang);
     const decimals = order.currencyDecimalPlaces;
     const money = currency && Number.isInteger(decimals) && decimals >= 0 && decimals <= 3
-      ? (minor: number) => formatMoney(fromMinor(minor, decimals), { code: currency, language: lang })
+      ? (minor: number) => format.money(fromMinor(minor, decimals), currency)
       : null;
 
     let payment: EmailPayment;
@@ -431,18 +435,18 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     else if (order.paymentMethod === "cod") {
       payment = { state: "cod", due: money ? money(Math.max(0, order.balanceDueMinor)) : null, partiallyPaid: order.paymentStatus === "partial", at: cashCollectionPoint(order), about: input.type === "order_delivered" ? "delivered" : shipmentRows && partItems.length > 0 ? "parcel" : undefined };
     } else if (order.paymentTermsDays !== null && order.paymentDueAt) {
-      // An invoice: what is left and the day it is due, in the message's language and the store's time zone.
+      // An invoice: what is left and the day it is due, as the buyer's pages write it, in the store's time zone.
       payment = {
         state: "invoice",
         due: money ? money(Math.max(0, order.balanceDueMinor)) : null,
-        dueDate: formatDateTime(order.paymentDueAt, dateLocale(lang), { dateStyle: "long", timeZone: currentStoreTimeZone() }),
+        dueDate: format.date(order.paymentDueAt, { dateStyle: "long", timeZone: currentStoreTimeZone() }),
         partiallyPaid: order.paymentStatus === "partial",
       };
     } else payment = { state: order.paymentStatus === "partial" ? "partially_paid" : "not_completed" };
 
     // The apps' add-ons as their own summary rows, the receipt's rows and words: Subtotal is then the items alone, and so is each row.
     const addOns = money ? addOnDocumentRows(order.subtotalAmountMinor, buyerOrderAddOnTotals(lines, order.subtotalAmountMinor, lang).rows, {
-      money, language: lang, lines: items.map((item) => ({ grossSubtotalMinor: item.lineSubtotalMinor, addOns: item.addOns })),
+      money, language: lang, lines: bought.map((item) => ({ grossSubtotalMinor: item.lineSubtotalMinor, addOns: item.addOns })),
     }) : null;
     const addOnsInSummary = (addOns?.rows.length ?? 0) > 0;
     const mode = orderDeliveryMode(order);
@@ -454,6 +458,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       discountMinor: order.discountAmountMinor,
       discounts,
       giftCards,
+      returnedMinor: order.returnedMinor,
     }, orderSummaryRowWords(lang), money) : null;
     // A closed order owes nothing, whatever its balance column says.
     const owes = !["refunded", "partially_refunded", "nothing_due", "paid"].includes(payment.state);
@@ -462,28 +467,29 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     return {
       variables: {
         customer_name: order.customerName?.trim() || input.name?.trim() || "",
-        order_number: formatOrderNumberIn(order.orderNumber, input.orderId, numberLocale(lang)),
+        order_number: formatOrderNumberIn(order.orderNumber, input.orderId, format.locale),
         order_total: money ? money(order.totalAmountMinor) : "",
         cod_amount: codDue ?? "",
         store_name: store.name ?? "",
         tracking_id: shipment?.trackingId ?? queuedTrackingId,
         courier_name: shipment?.courierName ?? "",
         tracking_url: shipment?.trackingUrl ?? "",
-        refund_amount: refundAmount(input.data?.amount, currency, lang, input.data),
-        payment_amount: input.type === "payment_balance_paid" ? refundAmount(input.data?.amount, currency, lang) : "",
+        refund_amount: refundAmount(input.data?.amount, currency, lang, format, input.data),
+        payment_amount: input.type === "payment_balance_paid" ? refundAmount(input.data?.amount, currency, lang, format) : "",
         balance_due: money && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : "",
         support_request: request,
         support_status: status,
         pickup_address: order.pickupAddress?.trim() ?? "",
         pickup_hours: order.pickupHours?.trim() ?? "",
-        pending_downloads: pendingDownloadNames(items),
-        items: partItemsText(partItems, lang),
+        pending_downloads: pendingDownloadNames(bought),
+        items: partItemsText(partItems, lang, format),
         // What the buyer paid, said only with a refund still to come.
         paid_amount: money && refundOwed ? money(order.paidAmountMinor + refundOwed.refundedMinor) : "",
       },
       facts: {
+        reader,
         store: { name: store.name, logoUrl: store.logoUrl, accent: store.accent },
-        items: items.map((item) => {
+        items: bought.map((item) => {
           // The row's own amounts: what the apps charged on it is a summary row, never part of its price (`rowItemsOnly`).
           const own = rowItemsOnly({ unitPriceMinor: item.unitPriceMinor, grossSubtotalMinor: item.lineSubtotalMinor }, item, addOnsInSummary)!;
           return {
@@ -494,14 +500,14 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
           unitPrice: money && own.unitPriceMinor !== null ? money(own.unitPriceMinor) : null,
           subtotal: money ? money(own.grossSubtotalMinor) : null,
           properties: [
-            ...linePropertiesText(item.properties, money, words, (value) => formatNumber(value, lang === "bn" ? "bn-BD" : "en-US"), (item.addOns ?? []).map((addOn) => addOn.appId)),
+            ...linePropertiesText(item.properties, money, words, format.count, (item.addOns ?? []).map((addOn) => addOn.appId)),
             // What the apps charged on the row: its `addOns`, the one place a row says it.
             ...(money ? buyerLineAddOnRows(item.addOns, { label: words.lineAddOnText, money, language: lang }).map((row) => row.text) : []),
           ],
           };
         }),
         appAnswers: presentCheckoutAttributes(appAnswerValues, attributeApps, {
-          locale: lang, defaultLocale: store.language, words,
+          locale: lang, defaultLocale: store.language, words, numbers: reader,
         }).map((group) => ({ appName: group.appName, lines: checkoutAttributeLines([group]) })),
         amounts: money && rows ? {
           subtotal: money(addOns?.itemsSubtotalMinor ?? order.subtotalAmountMinor),
@@ -512,11 +518,12 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
             ? { label: order.taxLabel, amount: money(order.taxAmountMinor), included: Boolean(order.pricesIncludeTax) }
             : null,
           total: money(order.totalAmountMinor),
+          returned: rows.returned,
           giftCards: rows.giftCards,
-          due: giftCards.length > 0 && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
+          due: (giftCards.length > 0 || rows.returned) && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
         } : null,
         payment,
-        recipient: { mode, lines: recipientLines(order, mode, numberLocale(lang)) },
+        recipient: { mode, lines: recipientLines(order, mode, lang, format) },
         // "Visit the store" opens the buyer's presence too.
         origin: base,
         orderLink,
@@ -524,7 +531,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       },
     };
   };
-  const buyer = presentIn(language);
+  const buyer = presentIn(language, scope.reader, items.map(asBuyerReads));
   const owes = PAY_NOW_EVENTS.has(input.type) && !CLOSED_STATUSES.has(order.status) && order.paymentStatus !== "refunded"
     && order.balanceDueMinor > 0 && order.paymentHeld === 0 && currency !== null;
   const takesOnlinePayment = owes && ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some(isOnlinePaymentMethod);
@@ -536,11 +543,11 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     locale: scope.locale,
     contact: { email: order.customerEmail, phone: order.customerPhone, customerId: order.customerId },
     payable: takesOnlinePayment
-      ? { amount: formatMoney(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }), cash: order.paymentMethod === "cod" && order.depositDueMinor === null }
+      ? { amount: readerFormat(scope.reader).money(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), currency!), cash: order.paymentMethod === "cod" && order.depositDueMinor === null }
       : null,
     ...buyer,
-    // Staff read the store's language: the same facts in it, when the buyer's differs.
-    staff: language === store.language ? buyer : presentIn(store.language),
+    // Staff read the store's language and numbers: the same facts in them, when the buyer's differ.
+    staff: scope.reader === store.reader ? buyer : presentIn(store.language, store.reader, items),
   };
 }
 
@@ -548,9 +555,10 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
 export function amountToPayText(
   order: { currencyCode: string; currencyDecimalPlaces: number; shippingMethodKind?: string | null; requiresShipping?: boolean | null },
   owed: { nowMinor: number; laterMinor: number },
-  language: MessageLanguage,
+  { language, reader }: Pick<BuyerMessageScope, "language" | "reader">,
 ): string {
-  const money = (minor: number) => formatMoney(fromMinor(minor, order.currencyDecimalPlaces), { code: order.currencyCode, language });
+  const { money: written } = readerFormat(reader);
+  const money = (minor: number) => written(fromMinor(minor, order.currencyDecimalPlaces), order.currencyCode);
   return owed.laterMinor > 0
     ? MESSAGE_COPY[language].nowAndLater(money(owed.nowMinor), money(owed.laterMinor), cashCollectionPoint(order))
     : money(owed.nowMinor);

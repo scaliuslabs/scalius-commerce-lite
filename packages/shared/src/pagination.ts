@@ -9,7 +9,7 @@
  * - walk with an opaque cursor naming the last row they showed (sort value
  *   plus id, so equal values stay in one stable order);
  * - learn "is there another page" from `limit + 1` rows, not a count;
- * - show a total that is exact up to LIST_COUNT_CAP and "1,000+" above it
+ * - show a total that is exact up to `listCountCap` and "1,000+" above it
  *   (`SELECT count(*) FROM (SELECT 1 ... LIMIT cap + 1)` reads at most
  *   cap + 1 index rows);
  * - keep numbered `page` requests only for shallow offsets (the store's
@@ -180,12 +180,19 @@ export function decodeListCursor(token: string, shape: ListCursorShape): ListCur
   return { sort: parsed.s, direction: parsed.d, values: parsed.k, id: parsed.i };
 }
 
-/**
- * What a list that pages by cursor counts its rows up to, on every plan. A
- * list loads all day, and counting ten times further cost seven times the
- * page itself for a total that only labels it.
- */
+/** What a list counts its rows up to where each one must be read to be counted, on every plan. */
 export const LIST_COUNT_CAP = 1_000;
+
+/**
+ * How far a list counts. Where one index alone answers the count (every live
+ * order, those of one status) an entry costs next to nothing, so it goes to
+ * the store's `countCap`: a shop of 5,150 orders reads "5,150". Anywhere else
+ * it stops at LIST_COUNT_CAP.
+ */
+export function listCountCap(indexAlone: boolean): number {
+  const { countCap } = storeLimits().lists;
+  return indexAlone ? countCap : Math.min(LIST_COUNT_CAP, countCap);
+}
 
 /** A total that is exact up to the cap and a lower bound above it. */
 export function capTotal(

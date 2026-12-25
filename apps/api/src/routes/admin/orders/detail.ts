@@ -1,7 +1,7 @@
 // One order: detail, items, payments, timeline and comments, notifications, edits, restore, recovery links and form data.
 import { readOrderLineBundle } from "@scalius/shared/line-properties";
 import { checkoutAttributeAppsSchema } from "../../../schemas/checkout-attribute-apps";
-import { readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { orderLineBuyerName, readCheckoutAttributeApps, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
@@ -257,8 +257,8 @@ const formDataProductSchema = z.object({
 const timelineEventSchema = z.object({
     id: z.string(),
     kind: z.enum(ORDER_EVENT_KINDS),
-    body: z.string().nullable().openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
-    data: z.record(z.string(), z.unknown()).nullable(),
+    body: buyerText(z.string().nullable()).openapi({ description: "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`." }),
+    data: z.object({ reason: buyerText(z.unknown()) }).partial().catchall(z.unknown()).nullable(),
     actorName: z.string().nullable(),
     actorId: z.string().nullable().openapi({ description: "Who wrote the line: `app:<id>` for an app, the staff member's id for staff, null for the system." }),
     own: z.boolean().openapi({ description: "The viewer wrote this comment and may delete it." }),
@@ -613,6 +613,7 @@ app.openapi(getItemsRoute, async (c) => {
             productImageStatus: media.status,
             variantId: orderItems.variantId,
             variantLabel: orderItems.variantLabel,
+            buyerText: orderItems.buyerText,
             quantity: orderItems.quantity,
             currencyCode: orders.currencyCode,
             currencyDecimalPlaces: orders.currencyDecimalPlaces,
@@ -634,8 +635,9 @@ app.openapi(getItemsRoute, async (c) => {
         .where(eq(orderItems.orderId, orderId))
         .leftJoin(media, eq(orderItems.productImageMediaId, media.id));
 
-    return ok(c, items.map(({ productImageObjectKey, productImageStatus, currencyDecimalPlaces, ...item }) => ({
+    return ok(c, items.map(({ productImageObjectKey, productImageStatus, currencyDecimalPlaces, buyerText, ...item }) => ({
         ...item,
+        buyerName: orderLineBuyerName(buyerText),
         ...presentOrderLineFulfilment(item, currencyDecimalPlaces),
         price: fromMinor(item.unitPriceMinor, currencyDecimalPlaces),
         productImage:

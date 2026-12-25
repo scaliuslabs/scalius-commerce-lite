@@ -38,6 +38,7 @@ import {
 import { servicesOf } from "../../plugins/provider-adoption";
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { PLUGIN_PACKAGE_MAX_BYTES } from "@scalius/shared/plugins/package-limits";
+import { serviceAnswersSchema } from "../../schemas/service-answers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 type AppContext = Context<{ Bindings: Env }>;
@@ -351,7 +352,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       body: jsonBody(z.object({ expectedRevision: z.number().int().min(1), registryId: registryIdSchema, version: versionSchema, acceptDeveloper: acceptDeveloperSchema })),
     },
     responses: {
-      200: jsonResponse("Updated, waiting for approval, or rolled back", detailEnvelope({ rolledBack: z.boolean(), error: z.string().nullable() })),
+      200: jsonResponse("Updated, waiting for approval, or rolled back", detailEnvelope({ rolledBack: z.boolean(), error: z.string().nullable(), services: serviceAnswersSchema })),
       422: unverifiable,
       502: registryUnavailable,
     },
@@ -369,7 +370,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     const { downloadRegistryRelease, storeRelease } = await releases();
     const release = await downloadRegistryRelease(db, { registryId: body.registryId, id, ...(body.version ? { version: body.version } : {}) });
     if (release.sha256 === current.bundleSha256) {
-      return ok(c, { app: await deps.detail(c, current), rolledBack: false, error: null });
+      return ok(c, { app: await deps.detail(c, current), rolledBack: false, error: null, services: [] });
     }
     // Before anything is stored: an update keeps the developer the app was installed with.
     requirePinnedSigner(current, { source: "registry", signerKeyId: release.signer?.id ?? null, signerName: release.signer?.name, acceptedSignerKeyId: body.acceptDeveloper });
@@ -381,7 +382,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       { manifest: release.manifest, sha256: release.sha256, signerKeyId: release.signer?.id ?? null, source: "registry" },
       { expectedRevision: body.expectedRevision, acceptedSignerKeyId: body.acceptDeveloper },
     );
-    return ok(c, { app: await deps.detail(c, result.installation), rolledBack: result.rolledBack, error: result.error });
+    return ok(c, { app: await deps.detail(c, result.installation), rolledBack: result.rolledBack, error: result.error, services: result.services });
   });
 
   // ── Upload ──
@@ -410,7 +411,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       },
     },
     responses: {
-      200: jsonResponse("Installed (waiting for approval), updated, or rolled back", detailEnvelope({ updated: z.boolean(), rolledBack: z.boolean(), error: z.string().nullable() })),
+      200: jsonResponse("Installed (waiting for approval), updated, or rolled back", detailEnvelope({ updated: z.boolean(), rolledBack: z.boolean(), error: z.string().nullable(), services: serviceAnswersSchema })),
       422: unverifiable,
     },
     onlyErrors: [400, 401, 403, 404, 409, 503],
@@ -440,7 +441,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     if (newKey) await trustDeveloperKey(db, newKey);
     if (!current) {
       const installation = await installRelease(db, release, { source: "upload", actorUserId: actorId(c) });
-      return ok(c, { app: await deps.detail(c, installation), updated: false, rolledBack: false, error: null });
+      return ok(c, { app: await deps.detail(c, installation), updated: false, rolledBack: false, error: null, services: [] });
     }
     const { updatePluginToRelease } = await lifecycle();
     const result = await updatePluginToRelease(
@@ -449,7 +450,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
       { manifest: release.manifest, sha256: release.sha256, signerKeyId: release.signer?.id ?? null, source: "upload" },
       { expectedRevision: current.revision, acceptedSignerKeyId: query.acceptDeveloper },
     );
-    return ok(c, { app: await deps.detail(c, result.installation), updated: true, rolledBack: result.rolledBack, error: result.error });
+    return ok(c, { app: await deps.detail(c, result.installation), updated: true, rolledBack: result.rolledBack, error: result.error, services: result.services });
   });
 
   // ── Emergency stop ──
@@ -471,6 +472,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
         id: z.string().openapi({ description: "<plugin id>:<provider id>, as the store's settings keep it." }),
         kind: z.enum(["payment", "courier", "sms"]),
         name: z.string(),
+        ready: z.boolean().openapi({ description: "false: its keys are missing, so it is not working today either." }),
       })).openapi({ description: "What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service." }),
       themeApps: z.array(z.string()).openapi({ description: "The apps that draw parts of the published theme; the store's own design shows instead." }),
     }))) },
@@ -479,7 +481,7 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
     const db = c.get("db");
     const { dryRun } = c.req.valid("json");
     const running = (await listPluginInstallations(db)).filter((installation) => installation.status === "active");
-    const lost = await servicesOf(db, running);
+    const lost = await servicesOf(deps.lifecycleContext(c) as never, running);
     const apps = running.map((installation) => ({ id: installation.pluginId, name: installation.manifest.name }));
     if (dryRun) return ok(c, { dryRun, apps, ...lost });
     const stopped = new Set(await stopAllPlugins(db, "Stopped with the emergency switch."));

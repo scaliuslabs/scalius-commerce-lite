@@ -5,35 +5,41 @@
 //
 //   left = ordered − handed over − kept back
 //
-// Kept back are the units refunds that did not fail name and that are in the
-// store: those that had not left when the refund was made
-// (`unsent_quantity`), and those that had and were taken back since; and the
-// units a refund's gift-card settlement withheld. A buyer's return leaves
-// them as they are: what comes back is owed money, never another unit.
+// Kept back are the units refunds took off the order (one that gave less than
+// they cost the buyer only lowers their price), less those that were for
+// goods that came back; and the units a refund's gift-card settlement
+// withheld. A buyer's return leaves the rest as it is: what comes back is
+// owed money (./return-owed), never another unit. Together the units left and
+// the units owed are exactly those the buyer paid for and has not got.
 import type { Database } from "@scalius/database/client";
-import { orderItems, orderRefundLines, orderRefunds, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { orderFulfillmentLines, orderItems, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
-import { refundedUnitsSql, returnOwedUnitsSql, UNITS_THAT_HAD_LEFT } from "./return-owed";
+import { receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
 
-/** Units of the `order_items` row refunded before they left, and withheld ones: kept back whatever is handed over. */
-export function unitsNeverSentSql(): SQL<number> {
-  return sql<number>`(${refundedUnitsSql(qualifiedColumn(orderItems.id), qualifiedColumn(orderRefundLines.unsentQuantity))} + COALESCE((
-    SELECT CAST(SUM(${qualifiedColumn(orderWithheldUnits.quantity)}) AS BIGINT) FROM ${orderWithheldUnits}
-    WHERE ${qualifiedColumn(orderWithheldUnits.orderItemId)} = ${qualifiedColumn(orderItems.id)}
-  ), 0))`.mapWith(Number);
-}
-
-/** Units of the `order_items` row that had left when they were refunded: kept back once they are in the store again without a return. */
-export function unitsRefundedAfterSql(): SQL<number> {
-  return refundedUnitsSql(qualifiedColumn(orderItems.id), UNITS_THAT_HAD_LEFT);
+/**
+ * A hand-over with an item of which units came back, or are coming back, on a
+ * return: undone, they could be back in the store twice. No record says which
+ * parcel a returned unit was in, so none that holds the item is undone,
+ * whatever its courier says later; its units come back on a return too.
+ */
+export function handOverReturnedSql(fulfillmentId: SQLiteColumn): SQL<boolean> {
+  return sql<boolean>`EXISTS (SELECT 1 FROM ${orderFulfillmentLines}
+    INNER JOIN ${orderReturnLines} ON ${qualifiedColumn(orderReturnLines.orderItemId)} = ${qualifiedColumn(orderFulfillmentLines.orderItemId)}
+    INNER JOIN ${orderReturns} ON ${qualifiedColumn(orderReturns.id)} = ${qualifiedColumn(orderReturnLines.returnId)}
+    WHERE ${qualifiedColumn(orderFulfillmentLines.fulfillmentId)} = ${qualifiedColumn(fulfillmentId)} AND ${qualifiedColumn(orderReturns.status)} NOT IN ('cancelled', 'rejected')
+      AND CASE WHEN ${qualifiedColumn(orderReturns.status)} = 'requested' THEN ${qualifiedColumn(orderReturnLines.requestedQuantity)} ELSE ${qualifiedColumn(orderReturnLines.approvedQuantity)} END > 0)`;
 }
 
 /** Units of the `order_items` row that must not be handed over. Correlated to it. */
 export function unitsKeptBackSql(): SQL<number> {
-  return sql<number>`(${unitsNeverSentSql()} + (SELECT CASE WHEN again.units > 0 THEN again.units ELSE 0 END
-    FROM (SELECT ${unitsRefundedAfterSql()} - ${qualifiedColumn(orderItems.fulfilledQuantity)} AS units) AS again))`.mapWith(Number);
+  const id = qualifiedColumn(orderItems.id);
+  return sql<number>`(SELECT line.refunded - CASE WHEN line.back < line.for_back THEN line.back ELSE line.for_back END + line.withheld
+    FROM (SELECT ${refundedUnitsSql(id)} AS refunded, ${refundedForBackSql(id)} AS for_back, ${receivedUnitsSql(id)} AS back, COALESCE((
+      SELECT CAST(SUM(${qualifiedColumn(orderWithheldUnits.quantity)}) AS BIGINT) FROM ${orderWithheldUnits}
+      WHERE ${qualifiedColumn(orderWithheldUnits.orderItemId)} = ${id}
+    ), 0) AS withheld) AS line)`.mapWith(Number);
 }
 
 /** Units of the `order_items` row that may still leave the store. Correlated to it. */
@@ -43,48 +49,6 @@ export function unitsLeftSql(): SQL<number> {
   return sql<number>`(CASE WHEN ${unsent} <= 0 THEN 0 ELSE (
     SELECT CASE WHEN rest.units > 0 THEN rest.units ELSE 0 END FROM (SELECT ${unsent} - ${unitsKeptBackSql()} AS units) AS rest
   ) END)`.mapWith(Number);
-}
-
-/** `unitsLeftSql` over a line already read, for a hand-over about to be taken back. */
-export function unitsLeft(line: { quantity: number; handedOver: number; neverSent: number; refundedAfter: number }): number {
-  return Math.max(0, line.quantity - line.handedOver - line.neverSent - Math.max(0, line.refundedAfter - line.handedOver));
-}
-
-/**
- * How many of the `quantity` units a refund is about to name have not left the
- * store: it is taken to be for units already back that no refund names, then
- * for those not sent, then for those the buyer has. For the refund's own
- * write, before its line is there.
- */
-export function refundedBeforeLeavingSql(orderItemId: string, quantity: number): SQL<number> {
-  const units = sql`CAST(${quantity} AS INTEGER)`;
-  return sql<number>`(SELECT CASE WHEN named.units - named.back <= 0 THEN 0 WHEN named.units - named.back < named.unsent THEN named.units - named.back ELSE named.unsent END
-    FROM (SELECT ${units} AS units, ${returnOwedUnitsSql(qualifiedColumn(orderItems.id))} AS back, ${unitsLeftSql()} AS unsent
-      FROM ${orderItems} WHERE ${qualifiedColumn(orderItems.id)} = ${orderItemId}) AS named)`;
-}
-
-/**
- * Units a refund took for ones the buyer had, and that are in the store after
- * all: from now on they count as never sent, so sending the rest does not let
- * them go again, and they settle nothing the buyer returns later. For the
- * batch that voids a hand-over, after it. Each line takes what the lines before
- * it leave, whatever order the rows are written in.
- */
-export function keepRefundedUnitsBackStatement(db: Database, orderId: string) {
-  const line = (column: SQLiteColumn) => qualifiedColumn(column);
-  const named = sql`(${line(orderRefundLines.quantity)} - ${line(orderRefundLines.unsentQuantity)})`;
-  const back = sql`(SELECT ${unitsRefundedAfterSql()} - ${line(orderItems.fulfilledQuantity)} FROM ${orderItems}
-      WHERE ${line(orderItems.id)} = ${line(orderRefundLines.orderItemId)})
-    - COALESCE((SELECT CAST(SUM(earlier.quantity - earlier.unsent_quantity) AS BIGINT) FROM ${orderRefundLines} AS earlier
-      INNER JOIN ${orderRefunds} AS its_refund ON its_refund.id = earlier.refund_id AND its_refund.status <> 'failed'
-      WHERE earlier.order_item_id = ${line(orderRefundLines.orderItemId)} AND earlier.id < ${line(orderRefundLines.id)}), 0)`;
-  return db.update(orderRefundLines).set({
-    unsentQuantity: sql`${line(orderRefundLines.unsentQuantity)} + CASE WHEN ${back} < ${named} THEN ${back} ELSE ${named} END`,
-  }).where(and(
-    eq(orderRefundLines.orderId, orderId),
-    sql`${named} > 0 AND ${back} > 0`,
-    sql`EXISTS (SELECT 1 FROM ${orderRefunds} AS of_line WHERE of_line.id = ${line(orderRefundLines.refundId)} AND of_line.status <> 'failed')`,
-  ));
 }
 
 /**

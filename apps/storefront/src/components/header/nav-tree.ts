@@ -3,8 +3,8 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  * The one tree every menu renders from: the theme's navigation source
  * (`blocks.navigation.source`), the merchant's header menu (Online store ->
  * Navigation, up to three levels), the reachable category tree (up to four,
- * `navigationFromCategoryTree`) or the tree's departments followed by the
- * menu's other items (`sourceNavigation`), each target once. Every menu
+ * `navigationFromCategoryTree`) or both, in either order
+ * (`sourceNavigation`), each target once. Every menu
  * pattern (dropdown, cascading, mega, drill-in drawer, departments rail,
  * category bar) renders it unchanged.
  *
@@ -14,6 +14,7 @@ import { trimTrailingCharacter } from "@scalius/shared/text-scan";
  * (/categories); `pruneNavigation` cuts a rendering to its share, top levels
  * first, so deep levels live on their category pages.
  */
+import type { StorefrontNavigationSource } from "@scalius/shared/storefront-theme";
 import type { NavigationItem } from "@/lib/api";
 
 /** Links the whole header HTML may carry (a large reference store, Star Tech, ships 1,634). */
@@ -258,17 +259,11 @@ export function dedupeNavigation(items: readonly NavigationItem[]): NavigationIt
 }
 
 /**
- * The tree's items followed by the menu's: a menu item whose target is
- * already present at the same level merges into it (the tree's position,
- * the menu's label and link attributes, the menu's children first, then the
- * tree's, merged the same way); the rest are appended in menu order.
+ * `first`'s items then `second`'s other ones. A target in both keeps
+ * `first`'s position and the label, link attributes and leading children of
+ * the side `labels` names (the merchant's menu); its children merge the same way.
  */
-export function mergeNavigation(tree: readonly NavigationItem[], menu: readonly NavigationItem[]): NavigationItem[] {
-  return mergeLevels(tree, menu, "second");
-}
-
-/** `first`'s items then `second`'s; a shared target keeps `first`'s position and `labels`' label and link attributes. */
-function mergeLevels(
+export function mergeNavigation(
   first: readonly NavigationItem[],
   second: readonly NavigationItem[],
   labels: "first" | "second",
@@ -290,7 +285,7 @@ function mergeLevels(
     const base = out[index]!;
     const [labelled, other] = labels === "second" ? [item, base] : [base, item];
     // The labelled side (the merchant's menu) lists its children first.
-    const children = mergeLevels(labelled.subMenu ?? [], other.subMenu ?? [], "first");
+    const children = mergeNavigation(labelled.subMenu ?? [], other.subMenu ?? [], "first");
     const merged: NavigationItem = { ...other, ...labelled };
     const imageUrl = labelled.imageUrl ?? other.imageUrl;
     if (imageUrl) merged.imageUrl = imageUrl;
@@ -301,11 +296,9 @@ function mergeLevels(
   return out;
 }
 
-export type NavigationSource = "menu" | "category-tree" | "tree+menu";
-
 /** The tree every header surface renders for a resolved navigation source, each target once. */
 export function sourceNavigation(
-  source: NavigationSource,
+  source: StorefrontNavigationSource,
   menu: readonly NavigationItem[] | null | undefined,
   categories: readonly CategoryTreeNode[] | null | undefined,
 ): NavigationItem[] {
@@ -314,7 +307,9 @@ export function sourceNavigation(
   // A tree source without a tree (none reachable, or an API without it) renders the menu.
   if (source === "menu" || tree.length === 0) return dedupeNavigation(menuTree);
   if (source === "category-tree") return dedupeNavigation(tree);
-  return dedupeNavigation(mergeNavigation(tree, menuTree));
+  return dedupeNavigation(source === "menu+tree"
+    ? mergeNavigation(menuTree, tree, "first")
+    : mergeNavigation(tree, menuTree, "second"));
 }
 
 // ── The header's link budget, across its surfaces ───────────────────────

@@ -8,7 +8,7 @@ import { products, categories } from "@scalius/database/schema";
 import { and, sql, desc, eq, type SQL, type SQLWrapper } from "drizzle-orm";
 import { suggestSearchCorrection } from "./search-correction";
 import { marketPriceOrder } from "./market-price-order";
-import { productIdsBySku, productSearchRank, productSearchRelevanceOrder } from "./search-relevance";
+import { productIdsBySku, productSearchBestMatches, productSearchRank, productSearchRelevanceOrder, searchBestMatchLimit } from "./search-relevance";
 import { unixToDate } from "@scalius/shared/utils";
 import { fromMinor } from "@scalius/shared/money";
 import { storeLimits } from "@scalius/shared/capacity";
@@ -410,8 +410,14 @@ async function readStorefrontCatalogResults(
     const unscoped = !scope.condition && !params.category && !params.search && !params.ids;
     // Facet counts apply every selection except their own facet's, so they
     // read the scope conditions before the facet filters are applied.
-    const setOptions = { drivenByIdSet: scope.drivenByIdSet };
     const searchLocale = translationScopeOf(pricing)?.locale;
+    const filtered = Boolean(scope.condition || params.category || params.ids || params.attributeFilters?.length
+        || params.minPrice !== undefined || params.maxPrice !== undefined || params.minRating !== undefined
+        || params.freeDelivery || params.hasDiscount || params.inStock);
+    const best = search && sort === "relevance" && !cursor && !filtered && !scope.orderBy
+        ? productSearchBestMatches(db, search, searchLocale)
+        : undefined;
+    const setOptions = { drivenByIdSet: scope.drivenByIdSet, searchedIds: best?.productIds };
     const unfiltered = buildStorefrontBuyerStateConditions(db, { ...params, searchLocale, ...priceBounds }, setOptions);
     const priceRange = buildStorefrontBuyerStateConditions(db, { ...params, searchLocale }, setOptions);
     const facetBaseConditions = unfiltered.conditions;
@@ -422,7 +428,7 @@ async function readStorefrontCatalogResults(
     }
     // Selected facet values, ranges, option axes and brands: probes of the
     // stored facet rows and buyer state, never a `products` read.
-    const facetConditions = catalogFacetFilterConditions(params.attributeFilters);
+    const facetConditions = catalogFacetFilterConditions(params.attributeFilters, params.inStock === "true");
     // "N★ & up": a primary-key probe of the review stats per scoped product.
     const minRating = normalizeMinRating(params.minRating);
     if (minRating !== undefined) facetConditions.push(productMinRatingCondition(buyerState.productId, minRating));
@@ -514,7 +520,7 @@ async function readStorefrontCatalogResults(
         : undefined;
     // Rank the matching IDs before reading card-only SKU, rating and translation
     // fields, which are then read for the page's rows alone.
-    const relevancePageIds = !scope.orderBy && sort === "relevance" && search ? sql`
+    const relevancePageIds = best ? best.page(sql`LIMIT ${limit + 1} OFFSET ${offset}`) : !scope.orderBy && sort === "relevance" && search ? sql`
             SELECT ${buyerState.productId} AS page_product_id,
                 ${orderBy[0]!} AS relevance_tier,
                 ${rankJoin ? rankJoin.score : sql`0`} AS relevance_score
@@ -765,6 +771,7 @@ async function readStorefrontCatalogResults(
         categoryAncestorsDeclared: ancestorsCategoryId !== null,
         brandFacet: !scope.withoutBrandFacet,
         ratingFacet: true,
+        inStock: params.inStock === "true",
         minRating,
         categoryFacet: scope.categoryFacet === undefined ? "product-categories" : scope.categoryFacet ?? undefined,
     };
@@ -790,7 +797,10 @@ async function readStorefrontCatalogResults(
     // The page's market: its cards and price range in the market's prices.
     const market = await marketPriceContextOf(pricing);
     const decimalPlaces = marketDecimalPlaces(market, storeDecimalPlacesFromCode(totalCount?.storeCurrencyCode));
-    const { total, totalIsCapped } = capTotal(totalCount?.count ?? 0, lists.countCap);
+    // A search that found all the best matches it looks for may have more.
+    const { total, totalIsCapped } = best && Number(totalCount?.count ?? 0) >= searchBestMatchLimit()
+        ? { total: searchBestMatchLimit(), totalIsCapped: true }
+        : capTotal(totalCount?.count ?? 0, lists.countCap);
     // In a market priced by its lists the range is the market's own: its
     // lowest card price and its highest price, from the same two streams.
     const listedRange = market?.listed && !pageTooDeep

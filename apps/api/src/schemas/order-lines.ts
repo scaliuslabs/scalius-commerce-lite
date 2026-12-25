@@ -116,7 +116,7 @@ export const orderLinePropertySchema = z.object({
   revision: z.string().optional().openapi({ description: "The revision of the words the buyer answered (absent: none named)." }),
   /** A choice that needs confirmation: the agreement the buyer accepted, as shown. */
   confirmation: z.object({ text: z.string() }).optional(),
-  appDrawnChoice: z.literal(true).optional().openapi({ description: "A choice its app draws itself (an input with `surfaces: []`, a select or a checkbox). Where the row also holds an add-on of the same app, that add-on states it: a buyer surface prints the add-on, not this answer." }),
+  appDrawnChoice: z.literal(true).optional().openapi({ description: "A choice its app draws itself. Where the row also holds that app's add-on, a buyer surface prints the add-on, not this answer." }),
   /** An app add-on's (`_adjustment`) detail lines, text the app wrote; absent: none. */
   details: addOnDetailsSchema.optional(),
 }).openapi("OrderLineProperty");
@@ -201,6 +201,9 @@ export const orderLineFulfilmentShape = {
   /** Unit price before surcharges; null only for lines placed before Wave A. */
   baseUnitPriceMinor: z.number().int().nullable(),
 };
+
+/** Units of a line still to come: ordered, less handed over, less those refunded instead of sent. */
+export const unitsToHandOverSchema = z.number().int().openapi({ description: "Units left to hand over: never one a refund took off the order." });
 
 /** The bundle an order line was bought in, for the buyer's own order (Buy again puts a kit back as the kit). */
 export const orderLineBundleSchema = z.object({

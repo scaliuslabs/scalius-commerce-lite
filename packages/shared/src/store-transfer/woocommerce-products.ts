@@ -256,7 +256,7 @@ export function mapWooCommerceProducts(table: CsvTable, options: ProductMappingO
       const own = get("Stock", at).toLowerCase() === "parent" ? "" : get("Stock", at);
       const stock = parseImportInteger(own, POINT_DECIMAL);
       if (!stock.ok) {
-        context.error(at.line, importNumberCode("quantity_invalid", stock), stock.unclear ? importNumberProblem("Stock", own, stock) : `Stock "${own}" is not a whole number.`, subject);
+        context.error(at.line, importNumberCode("quantity_invalid", stock), stock.unclear ? importNumberProblem("Stock", own, stock) : `Stock "${own}" is not a whole number, 0 or more.`, subject);
         return null;
       }
       if (parseImportBoolean(get("In stock?", at)) === false) {

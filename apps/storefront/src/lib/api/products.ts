@@ -55,8 +55,8 @@ export async function getProductRecommendations(
 ): Promise<ProductRecommendations | null> {
   const sourceIds = recommendationSourceIds(productIds);
   const query = sourceIds.length > 0
-    ? { productIds: sourceIds.join(","), limit }
-    : { limit };
+    ? { productIds: sourceIds.join(","), limit, card: "theme" as const }
+    : { limit, card: "theme" as const };
   return coalesceRead(
     `product_recommendations_${sourceIds.join(",") || "store"}_${limit}`,
     async () => {

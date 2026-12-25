@@ -16,7 +16,7 @@ import {
     orderEvents,
 } from "@scalius/database/schema";
 import { listOrderDiscountLines } from "../../promotions";
-import { beyondTotalMinorSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
+import { orderLineBuyerName, beyondTotalMinorSql, loweredMinorSql, loweredUnitsSql, type OrderAppFactRow, refundedUnitsSql, resolveOrderAppFacts, returnedNotChargedMinorSql, returnOwedUnitsSql, selectOrderAppFactRows, STOCK_HELD_REASONS, type StockHeldReason, unitsLeftSql } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { listOrderHolds } from "../holds";
 import { sql, desc, eq, type SQL } from "drizzle-orm";
@@ -150,6 +150,7 @@ async function getOrderDetailsOnce(
                 productImageObjectKey: publishedMediaObjectKey(),
                 productImageStatus: media.status,
                 variantLabel: orderItems.variantLabel,
+                buyerText: orderItems.buyerText,
                 inventoryTracked: orderItems.inventoryTracked,
                 unitPriceMinor: orderItems.unitPriceMinor,
                 lineSubtotalMinor: orderItems.lineSubtotalMinor,
@@ -162,7 +163,9 @@ async function getOrderDetailsOnce(
                 propertiesPriceMinor: orderItems.propertiesPriceMinor,
                 baseUnitPriceMinor: orderItems.baseUnitPriceMinor,
                 refundedQuantity: refundedUnitsSql(qualifiedColumn(orderItems.id)),
-                returnOwedQuantity: returnOwedUnitsSql(qualifiedColumn(orderItems.id)),
+                returnOwedQuantity: returnOwedUnitsSql(),
+                loweredMinor: loweredMinorSql(),
+                loweredQuantity: loweredUnitsSql(),
                 fulfillableQuantity: unitsLeftSql(),
             })
             .from(orderItems)
@@ -297,6 +300,7 @@ async function getOrderDetailsOnce(
                 ? storedObjectKeyUrl(item.productImageObjectKey, { source: "order line image" })
                 : null,
         variantLabel: item.variantLabel || null,
+        buyerName: orderLineBuyerName(item.buyerText),
         inventoryTracked: item.inventoryTracked,
         unitPriceMinor: item.unitPriceMinor,
         lineSubtotalMinor: item.lineSubtotalMinor,
@@ -305,6 +309,8 @@ async function getOrderDetailsOnce(
         taxAmountMinor: item.taxAmountMinor,
         refundedQuantity: item.refundedQuantity,
         returnOwedQuantity: item.returnOwedQuantity,
+        loweredMinor: item.loweredMinor,
+        loweredQuantity: item.loweredQuantity,
         fulfillableQuantity: item.fulfillableQuantity,
         ...presentOrderLineFulfilment(item, order.currencyDecimalPlaces),
     }));
@@ -334,6 +340,10 @@ async function getOrderDetailsOnce(
     // Its own read, and only for an order that received more than its total: this page's read is at D1's column limit.
     const beyondTotal = order.paidAmountMinor + (Number(order.refundedMinor) || 0) > order.totalAmountMinor
         ? await db.select({ minor: beyondTotalMinorSql() }).from(orders).where(eq(orders.id, id)).get()
+        : null;
+    // Its own read as well, and only when part of the total is neither paid nor due.
+    const notCharged = order.totalAmountMinor > order.paidAmountMinor + order.balanceDueMinor
+        ? await db.select({ minor: returnedNotChargedMinorSql() }).from(orders).where(eq(orders.id, id)).get()
         : null;
     const {
         paymentRecoveryApplicable: _paymentRecoveryApplicable,
@@ -374,6 +384,7 @@ async function getOrderDetailsOnce(
             : null,
         ...presentOrderListFacts(order),
         overpaid: fromMinor(beyondTotal?.minor ?? 0, order.currencyDecimalPlaces),
+        returnedNotCharged: fromMinor(notCharged?.minor ?? 0, order.currencyDecimalPlaces),
         returnDeliveryShare: fromMinor(returnDeliveryShareMinor, order.currencyDecimalPlaces),
         pickup: presentOrderPickup({
             shippingMethodKind: order.shippingMethodKind,

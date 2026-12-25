@@ -341,7 +341,7 @@ export function EditorTopBar({
             onClick={onPublish}
             disabled={!canPublish || publishing}
             aria-busy={publishing || undefined}
-            // A phone says it in one word ("পাবলিশ"), keeping the whole label as its name.
+            // A phone says it in one word ("প্রকাশ"), keeping the whole label as its name.
             aria-label={phone ? t("publish") : undefined}
             className="flex h-11 shrink-0 items-center sm:h-9 rounded-lg bg-topbar-primary px-3 text-body font-medium text-topbar-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-topbar-progress disabled:opacity-50 pointer-coarse:h-11"
           >

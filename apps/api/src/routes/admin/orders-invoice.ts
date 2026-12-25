@@ -14,6 +14,7 @@ import { isAppPaymentMethod } from "@scalius/core/modules/payments";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { NotFoundError } from "../../utils/api-error";
+import { buyerText } from "@scalius/shared/buyer-text";
 import { appOwnedField, protectedField as pii } from "../../schemas/protected";
 import { ok } from "../../utils/api-response";
 import {
@@ -37,6 +38,7 @@ const orderItemSchema = z.object({
   price: z.number(),
   productName: z.string().nullable(),
   variantLabel: z.string().nullable(),
+  buyerText: z.string().optional().openapi({ description: "The names the buyer read, when not these (JSON: `name`, `label`): the buyer's copy prints them." }),
   unitPriceMinor: nullableMoneySchema,
   lineSubtotalMinor: nullableMoneySchema,
   discountAmountMinor: nullableMoneySchema,
@@ -90,9 +92,9 @@ const invoiceOrderSchema = z.object({
   shippingAddressLine2: pii("address", z.string().nullable()).optional(),
   shippingCountryCode: z.string().nullable().optional(),
   shippingDependentLocality: pii("address", z.string().nullable()).optional(),
-  shippingLocality: z.string().nullable().optional(),
-  shippingAdminArea: z.string().nullable().optional(),
-  shippingPostalCode: z.string().nullable().optional(),
+  shippingLocality: buyerText(z.string().nullable()).optional(),
+  shippingAdminArea: buyerText(z.string().nullable()).optional(),
+  shippingPostalCode: buyerText(z.string().nullable()).optional(),
   shippingCompany: pii("address", z.string().nullable()).optional(),
   shippingName: pii("name", z.string().nullable()).optional(),
   shippingPhone: pii("phone", z.string().nullable()).optional(),
@@ -104,9 +106,9 @@ const invoiceOrderSchema = z.object({
   billingAddressLine2: pii("address", z.string().nullable()).optional(),
   billingCountryCode: z.string().nullable().optional(),
   billingDependentLocality: pii("address", z.string().nullable()).optional(),
-  billingLocality: z.string().nullable().optional(),
-  billingAdminArea: z.string().nullable().optional(),
-  billingPostalCode: z.string().nullable().optional(),
+  billingLocality: buyerText(z.string().nullable()).optional(),
+  billingAdminArea: buyerText(z.string().nullable()).optional(),
+  billingPostalCode: buyerText(z.string().nullable()).optional(),
   city: z.string().nullable(),
   zone: z.string().nullable(),
   area: z.string().nullable(),
@@ -187,16 +189,21 @@ const invoiceDataSchema = z.object({
   businessInfo: businessInfoSchema,
   issuedAt: z.number().int().nullable(),
   contentHash: z.string().length(64).nullable(),
-  renderVersion: z.literal("invoice-v1"),
+  renderVersion: z.enum(["invoice-v1", "invoice-v2"]).openapi({ description: "How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does." }),
   orderVersion: z.number().int().positive(),
   /** Refunds made after the invoice was issued; the issued invoice itself never changes. */
   refundedSinceIssue: z.number().optional(),
+  returnedNotCharged: z.number().optional().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays" }),
+  returnedToRefund: z.number().optional().openapi({ description: "What was paid for items that came back and is not given back yet" }),
   orderClosedAs: z.enum(["cancelled", "returned"]).optional().openapi({ description: "The order was cancelled or came back since; nothing unpaid on it is due" }),
   deliveryNote: pii("address", z.string()).optional().openapi({ description: "The buyer's note on the order, for the packing slip" }),
   refundedUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units refunded that never came back, by line: the packing slip leaves them out" }),
   sentUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units already handed over while others are left, by line: the packing slip leaves them out" }),
+  buyerReader: z.object({ language: z.string(), region: z.string().nullable() }).openapi({
+    description: "Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.",
+  }),
   buyerLanguage: z.enum(["en", "bn"]).openapi({
     description: "The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.",
   }),
@@ -284,9 +291,10 @@ const printInvoiceRoute = createRoute({
   errors: [409, 503],
 });
 
-/** The order's buyer language (`readOrderMessageScope`): the language its buyer's invoice prints in. */
-async function buyerLanguageOf(db: Parameters<typeof readOrderMessageScope>[0], orderId: string) {
-  return (await readOrderMessageScope(db, orderId)).language;
+/** What the buyer's invoice speaks (`readOrderMessageScope`): its words' language, and whose numbers it writes. */
+async function buyerOf(db: Parameters<typeof readOrderMessageScope>[0], orderId: string) {
+  const { language, reader } = await readOrderMessageScope(db, orderId);
+  return { buyerLanguage: language, buyerReader: reader };
 }
 
 /** The app's own name for its payment method: whoever prints the paper, with or without the payment settings right, reads the same. */
@@ -297,9 +305,9 @@ async function appMethodName(c: Parameters<typeof requestPaymentProviders>[0], m
 
 app.openapi(getInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
-  const [document, buyerLanguage] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerLanguageOf(c.get("db"), id)]);
+  const [document, buyer] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
-  return ok(c, { ...document, buyerLanguage, paymentMethodName: await appMethodName(c, document.order.paymentMethod) });
+  return ok(c, { ...document, ...buyer, paymentMethodName: await appMethodName(c, document.order.paymentMethod) });
 });
 
 app.openapi(issueInvoiceRoute, async (c) => {
@@ -324,22 +332,22 @@ app.openapi(issueInvoiceRoute, async (c) => {
     actorId: actingStaffId,
     data: { number: document.invoiceNumber },
   });
-  const [buyerLanguage, paymentMethodName] = await Promise.all([
-    buyerLanguageOf(c.get("db"), c.req.valid("param").id),
+  const [buyer, paymentMethodName] = await Promise.all([
+    buyerOf(c.get("db"), c.req.valid("param").id),
     appMethodName(c, document.order.paymentMethod),
   ]);
-  return ok(c, { ...document, buyerLanguage, paymentMethodName });
+  return ok(c, { ...document, ...buyer, paymentMethodName });
 });
 
 app.openapi(printInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
   const requested = c.req.valid("query").language;
-  const [document, language] = await Promise.all([getInvoiceDocument(c.get("db"), id), requested ?? buyerLanguageOf(c.get("db"), id)]);
+  const [document, buyer] = await Promise.all([getInvoiceDocument(c.get("db"), id), requested ? null : buyerOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
   const basename = (document.invoiceNumber ?? `draft-${document.order.id}`)
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .slice(0, 100);
-  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), language, await appMethodName(c, document.order.paymentMethod));
+  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), requested ?? buyer?.buyerLanguage, buyer?.buyerReader, await appMethodName(c, document.order.paymentMethod));
   const artifactBytes = new TextEncoder().encode(artifact).byteLength;
   return c.html(artifact, 200, {
     "Cache-Control": "private, no-store",

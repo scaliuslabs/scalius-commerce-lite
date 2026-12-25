@@ -59,7 +59,7 @@ import { bundleGroupPricing } from "@scalius/shared/product-bundles";
 import { resolvePrice, storeAmountMinor, type AppLinePrice, type ResolvedPriceSource, type StoreAmountConversion } from "@scalius/shared/market-pricing";
 import { addOnChargeMinor, addOnUnavailable, bundleAnchors, reportAddOnCharge, resolveCartWithAppLinePrices, type AddOnReport, type AppLineAddOn, type AppLinePricer } from "./app-line-prices";
 import { expandCartKits, type CartTransformer, type TransformedCart } from "./cart-transform";
-import { cartKitItems, cartProductTranslationsSql, cartVariantOptionsSql, translateCartRows, type CartBuyerRead } from "./kit-items";
+import { cartKitItems, cartProductTranslationsSql, cartVariantOptionsSql, translateCartRows, type CartBuyerRead } from "../products";
 import {
     checkoutListPricesSql,
     marketPricingMatrixSql,
@@ -374,6 +374,8 @@ export function isTrustedStorefrontCartValidationResult(
 type InventoryPool = "regular" | "preorder" | "backorder";
 
 export interface StorefrontCartProductRow {
+    /** An order's row in another language: the name its buyer reads (`translateCartRows`). */
+    buyerName?: string;
     id: string;
     name: string;
     /** Its app flags (`appFlagsSql`): what its app line inputs follow; absent or null: none. */
@@ -1188,10 +1190,10 @@ export function resolveStorefrontCartValidationFromRows(
             ...(kit ? { kitComponents: kit.map((component) => ({ variantId: component.variantId, productId: component.productId!, quantity: component.quantity })) } : {}),
             ...(() => {
                 // What the buyer reads of the kit's items, from the rows this pass already holds.
-                const kitItems = kit && options.buyerRead ? cartKitItems(kit, { products: productMap, variants: variantMap, mediaByProduct, chains: options.translationChains ?? new Map() }) : null;
+                const kitItems = kit && options.buyerRead && !options.buyerRead.order ? cartKitItems(kit, { products: productMap, variants: variantMap, mediaByProduct, chains: options.translationChains ?? new Map() }) : null;
                 return kitItems ? { kitItems } : {};
             })(),
-            ...(options.buyerRead ? { words: { name: product.name, options: variant.options ?? [] } } : {}),
+            ...(options.buyerRead ? { words: { name: product.buyerName ?? product.name, options: variant.options ?? [] } } : {}),
         });
         if (bundleAddOns.length > 0) {
             bundleAnchors.push({
@@ -1492,7 +1494,8 @@ export async function validateStorefrontCartItems(
         /**
          * A buyer's cart check: every line's names read in the presence's
          * language, and each kit line answers its items (`kitItems`). Never on
-         * an order's own validation: an order keeps the store's words.
+         * an order's own validation: an order keeps the merchant's names, and
+         * the buyer's beside them (`orderBuyerRead`).
          */
         buyerRead?: CartBuyerRead;
     } = {},

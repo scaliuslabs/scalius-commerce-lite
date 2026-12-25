@@ -17,7 +17,7 @@ import { capImageSrcSet } from "@/lib/responsive-image";
 import type { ProductCondition } from "@scalius/shared/product-condition";
 import { storefrontCopy, storefrontLanguage } from "@/lib/storefront-copy";
 import { pageLanguage } from "@/lib/store-time-zone";
-import type { StorefrontImageFit, StorefrontImageRatio } from "@scalius/shared/storefront-theme";
+import type { StorefrontImageRatio } from "@scalius/shared/storefront-theme";
 
 export type ProductCardProduct = Product & { secondaryImageUrl?: string | null; imageAspect?: number | null };
 
@@ -31,36 +31,11 @@ export const CARD_IMAGE_DIMENSIONS = {
   landscape: { width: 400, height: 300 },
 } as const satisfies Record<StorefrontImageRatio, { width: number; height: number }>;
 
-/**
- * How far a photo's shape may be from the card box's before covering the box
- * would cut it: one step of the rendition ladder (1.2x, `MEDIA_VARIANT_WIDTHS`),
- * so a covered photo is also never drawn more than that above the rendition
- * its `sizes` picked.
- */
-const COVER_ASPECT_TOLERANCE = 1.2;
-
-/**
- * How a card draws its photo. The theme's "contain" always shows the whole
- * photo; its "cover" fills the box only with a photo near the box's shape. A
- * panorama or a tall portrait is drawn whole on the card surface instead: a
- * covered 1400x600 lamp in a square box showed its middle third, stretched to
- * twice the rendition its `sizes` had picked.
- */
-export function cardPhotoFit(
-  themeFit: StorefrontImageFit,
-  imageAspect: number | null | undefined,
-  box: { width: number; height: number },
-): StorefrontImageFit {
-  if (themeFit === "contain" || !(typeof imageAspect === "number" && imageAspect > 0)) return themeFit;
-  const boxAspect = box.width / box.height;
-  return Math.max(imageAspect / boxAspect, boxAspect / imageAspect) > COVER_ASPECT_TOLERANCE ? "contain" : "cover";
-}
-
 interface ProductCardFactValues {
   /** The card's lines, "label: value", written from `keySpecRows`. */
   keySpecs: string[];
-  /** At most CARD_KEY_SPECS_MAX key specs: name, display value and unit. */
-  keySpecRows: Array<{ label: string; value: string; unit: string | null; number: number | null }>;
+  /** At most CARD_KEY_SPECS_MAX key specs: the attribute's handle and name, display value and unit. */
+  keySpecRows: Array<{ key: string; label: string; value: string; unit: string | null; number: number | null }>;
   /** The average (0-5) and the count of published reviews. */
   rating: { average: number; count: number } | null;
   packSize: string | null;
@@ -128,7 +103,7 @@ function cardFactValues(product: ProductCardProduct, money: (amount: number) => 
   const keySpecRows = (facts?.keySpecRows ?? []).flatMap((spec) => {
     const label = nonEmpty(spec.label);
     const value = nonEmpty(spec.value);
-    return label && value ? [{ label, value, unit: nonEmpty(spec.unit), number: typeof spec.number === "number" ? spec.number : null }] : [];
+    return label && value ? [{ key: spec.key, label, value, unit: nonEmpty(spec.unit), number: typeof spec.number === "number" ? spec.number : null }] : [];
   }).slice(0, CARD_KEY_SPECS_MAX);
   return {
     // One list: the lines are written from the rows, so they never disagree; a number in the page's digits.

@@ -109,11 +109,12 @@ export function readSentStoreShape(value: unknown): { shape: StoreShape; repaire
 
 /**
  * Where the header menus take their links from (`blocks.navigation.source`):
- * the merchant's header menu, the published category tree, or the tree's
- * roots followed by the menu's other items. Declared here because the
- * navigation facts below depend on it.
+ * the merchant's header menu, the published category tree, or both: the
+ * menu first (`menu+tree`, what a theme that says nothing gets) or the tree
+ * first (`tree+menu`). Declared here because the navigation facts below
+ * depend on it.
  */
-export const STOREFRONT_NAVIGATION_SOURCES = ["menu", "category-tree", "tree+menu"] as const;
+export const STOREFRONT_NAVIGATION_SOURCES = ["menu+tree", "tree+menu", "menu", "category-tree"] as const;
 export type StorefrontNavigationSource = (typeof STOREFRONT_NAVIGATION_SOURCES)[number];
 
 /**
@@ -158,7 +159,7 @@ export interface FitContext {
  * The fit facts for a store shape and a resolved navigation source:
  * - `menu`: the header menu's own top items, levels and groups;
  * - `category-tree`: the tree's roots, levels (at most 3 in a menu) and groups;
- * - `tree+menu`: roots plus menu items (an upper bound: an item that points at
+ * - `menu+tree`, `tree+menu`: roots plus menu items (an upper bound: an item that points at
  *   a root merges into it), the deeper and richer of the two.
  * Top items are capped by `maxTopItems`: a surface shows that many and puts
  * the rest behind "More" or "All categories".

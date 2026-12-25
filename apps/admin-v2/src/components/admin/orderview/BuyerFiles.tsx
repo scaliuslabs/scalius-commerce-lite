@@ -1,7 +1,6 @@
 import { createContext, lazy, Suspense, useContext, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
 import { orderUploadsQueryOptions } from "~/lib/api-query-options/orders";
@@ -34,9 +33,8 @@ export function OrderBuyerFilesProvider({ order, children }: {
   order: Pick<Order, "id" | "items" | "attributes">;
   children: ReactNode;
 }) {
-  const hydrated = useHydrated();
   const wanted = orderHasUploadAnswers(order);
-  const query = useQuery({ ...orderUploadsQueryOptions(order.id), enabled: wanted && hydrated });
+  const query = useQuery({ ...orderUploadsQueryOptions(order.id), enabled: wanted });
   const { refetch } = query;
   const [pendingId, setPendingId] = useState<string | null>(null);
 

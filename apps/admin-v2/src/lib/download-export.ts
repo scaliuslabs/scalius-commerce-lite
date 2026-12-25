@@ -1,3 +1,4 @@
+import { getLocale } from "~/i18n";
 import { withDashboardBasePath } from "~/lib/dashboard-base-path";
 
 /** What an export wrote: `limited` when the server stopped at its cap, so the screen says so. */
@@ -12,7 +13,15 @@ export interface ExportResult {
  * that rows were left out.
  */
 export async function downloadExport(path: string, fallbackName: string, init: RequestInit = {}): Promise<ExportResult> {
-  const response = await fetch(withDashboardBasePath(path), { credentials: "same-origin", cache: "no-store", ...init });
+  // The file is worded in the dashboard's language, as the screen is.
+  const headers = new Headers(init.headers);
+  headers.set("Accept-Language", getLocale());
+  const response = await fetch(withDashboardBasePath(path), {
+    credentials: "same-origin",
+    cache: "no-store",
+    ...init,
+    headers,
+  });
   if (!response.ok) throw new Error(`Export failed with ${response.status}`);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");

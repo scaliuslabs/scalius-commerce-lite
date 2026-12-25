@@ -52,14 +52,14 @@ const WORDS: Record<"en" | "bn", SampleWords> = {
   bn: {
     shop: "এখনই কিনুন",
     banner: ["নতুন এসেছে", "কী নতুন বা কোন অফার চলছে, এক লাইনে লিখুন।"],
-    story: ["আমাদের কথা", "আপনি কে, কী বিক্রি করেন আর ক্রেতা কেন ভরসা করবেন, তা লিখুন।"],
-    columns: [["মান", "কীভাবে প্রোডাক্ট বাছেন বা বানান, লিখুন।"], ["ডেলিভারি", "কোথায় ও কত দিনে ডেলিভারি দেন, লিখুন।"], ["সাহায্য", "ক্রেতা কীভাবে যোগাযোগ করবেন, লিখুন।"]],
-    quote: ["এখানে একজন ক্রেতার নিজের কথা বসান।", "ক্রেতার নাম"],
-    cards: ["নতুন প্রোডাক্ট", "ছাড়ে", "বেস্ট সেলার", "উপহার"],
-    faq: [["কীভাবে অর্ডার করব?", "আপনার স্টোরে অর্ডার করার নিয়ম লিখুন।"], ["ডেলিভারি পেতে কত দিন লাগে?", "ডেলিভারির সময় ও এলাকা লিখুন।"], ["প্রোডাক্ট কি ফেরত দেওয়া যায়?", "ফেরত দেওয়ার নিয়ম লিখুন।"]],
+    story: ["আমাদের কথা", "আপনি কে, কী বিক্রি করেন আর কাস্টমার কেন ভরসা করবেন, তা লিখুন।"],
+    columns: [["মান", "কীভাবে পণ্য বাছেন বা বানান, লিখুন।"], ["ডেলিভারি", "কোথায় ও কত দিনে ডেলিভারি দেন, লিখুন।"], ["সাহায্য", "কাস্টমার কীভাবে যোগাযোগ করবেন, লিখুন।"]],
+    quote: ["এখানে একজন কাস্টমারের নিজের কথা বসান।", "কাস্টমারের নাম"],
+    cards: ["নতুন পণ্য", "ছাড়ে", "বেস্ট সেলার", "উপহার"],
+    faq: [["কীভাবে অর্ডার করব?", "আপনার স্টোরে অর্ডার করার নিয়ম লিখুন।"], ["ডেলিভারি পেতে কত দিন লাগে?", "ডেলিভারির সময় ও এলাকা লিখুন।"], ["পণ্য কি ফেরত দেওয়া যায়?", "ফেরত দেওয়ার নিয়ম লিখুন।"]],
     row: ["উপাদান", "সুতি"],
     point: ["কেন এখানে কিনবেন", "অল্প কথায় লিখুন"],
-    links: [["অর্ডার ট্র্যাক করুন", "পার্সেল কোথায় আছে দেখুন", "/track-order"], ["সব প্রোডাক্ট", "স্টোরের সবকিছু দেখুন", SHOP_LINK]],
+    links: [["অর্ডার ট্র্যাক করুন", "পার্সেল কোথায় আছে দেখুন", "/track-order"], ["সব পণ্য", "স্টোরের সবকিছু দেখুন", SHOP_LINK]],
     seo: ["আমাদের স্টোর সম্পর্কে", "কী বিক্রি করেন, কোন ব্র্যান্ড রাখেন আর কোথায় ডেলিভারি দেন, লিখুন। সার্চ ইঞ্জিনও এটি পড়ে।"],
   },
 };
@@ -142,6 +142,9 @@ export function storefrontSectionSample<Type extends StorefrontSectionType>(type
 const isSample = (value: unknown, pick: (words: SampleWords) => readonly string[]) =>
   typeof value === "string" && Object.values(WORDS).some((words) => pick(words).includes(value));
 
+/** Whether a quote is the prompt a new one starts with, which buyers never see. */
+export const isStorefrontSampleQuote = (value: unknown): boolean => isSample(value, (words) => [words.quote[0]]);
+
 type Texts = Record<string, unknown>;
 
 /** A block without its sample prompts: null when nothing of the merchant's own is left to show. */
@@ -156,7 +159,7 @@ function blockWithoutSample(path: string, block: Texts): Texts | null {
       if (!isSample(block.text, (words) => words.columns.map(([, text]) => text))) return block;
       return isSample(block.title, (words) => words.columns.map(([title]) => title)) ? null : { ...block, text: "" };
     case "editorial.quotes":
-      if (isSample(block.quote, (words) => [words.quote[0]])) return null;
+      if (isStorefrontSampleQuote(block.quote)) return null;
       return isSample(block.author, (words) => [words.quote[1]]) ? { ...block, author: "" } : block;
     case "faq.items":
       return isSample(block.answer, (words) => words.faq.map(([, answer]) => answer)) ? null : block;

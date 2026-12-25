@@ -9,8 +9,8 @@ export const productContentSummaryMessages = defineMessages({
     noBlocks: "No tabs or sections yet.",
   },
   bn: {
-    content: "প্রোডাক্ট পেজের কনটেন্ট",
-    contentHelp: "প্রোডাক্ট পেজের ট্যাব ও সেকশন, যেমন সাইজ গাইড, প্রশ্নোত্তর, ভিডিও বা তুলনা।",
+    content: "পণ্য পেজের কনটেন্ট",
+    contentHelp: "পণ্য পেজের ট্যাব ও সেকশন, যেমন সাইজ গাইড, প্রশ্নোত্তর, ভিডিও বা তুলনা।",
     blockCount: "ব্লক: {count}",
     noBlocks: "এখনও কোনো ট্যাব বা সেকশন নেই।",
   },

@@ -76,7 +76,7 @@ export function storefrontComponentProductSlot(targets: readonly string[]): Stor
 }
 
 /** Where an app component renders: a component slot, or `page` (an app page its proxy route answers). */
-export const STOREFRONT_COMPONENT_TARGETS = [...STOREFRONT_COMPONENT_SLOTS, "page"] as const;
+export const STOREFRONT_COMPONENT_TARGETS = /* @__PURE__ */ (() => [...STOREFRONT_COMPONENT_SLOTS, "page"] as const)();
 export type StorefrontComponentTarget = (typeof STOREFRONT_COMPONENT_TARGETS)[number];
 
 /** Slots on the buyer's own pages that storefront extensions (`storefront.extensions`) fill, with the page group that draws each. */
@@ -112,7 +112,7 @@ export const STOREFRONT_UI_SLOT_PAGES = {
 } as const;
 export type StorefrontUiSlot = keyof typeof STOREFRONT_UI_SLOT_PAGES;
 export type StorefrontUiSlotPage = (typeof STOREFRONT_UI_SLOT_PAGES)[StorefrontUiSlot];
-export const STOREFRONT_UI_SLOTS = Object.keys(STOREFRONT_UI_SLOT_PAGES) as [StorefrontUiSlot, ...StorefrontUiSlot[]];
+export const STOREFRONT_UI_SLOTS = /* @__PURE__ */ Object.keys(STOREFRONT_UI_SLOT_PAGES) as [StorefrontUiSlot, ...StorefrontUiSlot[]];
 
 /**
  * The UI slots drawn under each line: a cart's (`cart.line.after`, one run
@@ -185,9 +185,7 @@ export const STOREFRONT_EMBED_TAG = "scalius-embed";
  * nothing. Reviews and related products have their own embeds.
  * Each name is the theme's own module id (`blocks.product.below`). The
  * warranty is the buy form's, never a module: a skin places it apart with
- * a `buy_form_part` embed (`warranty`). `description` with
- * `data-description="false"` draws the details tabs without the
- * description, for a skin that draws `descriptionHtml` itself.
+ * a `buy_form_part` embed (`warranty`).
  */
 export const STOREFRONT_PRODUCT_MODULE_EMBEDS = [
   "description", "spec_table", "key_attributes", "about_bullets", "content_blocks", "compare_similar", "policies", "recently_viewed",
@@ -317,7 +315,7 @@ export const STOREFRONT_STYLE_FUNCTIONS = [
 ] as const;
 
 /** Budgets the packer and the upload enforce, and the storefront holds a render to. */
-export const STOREFRONT_COMPONENT_LIMITS = {
+export const STOREFRONT_COMPONENT_LIMITS = /* @__PURE__ */ (() => ({
   /** The compiled module (server side; loaded on an isolate's first render). */
   moduleBytes: 512 * 1024,
   /** The one stylesheet. */
@@ -363,7 +361,7 @@ export const STOREFRONT_COMPONENT_LIMITS = {
   batchJobs: 120,
   /** `image` settings one unit skin (header, footer, card, product page, listing) declares; they resolve with the layout read. */
   skinImages: 8,
-} as const;
+} as const))();
 
 /** Public file types an app may ship (fonts and images). */
 export const STOREFRONT_PUBLIC_FILE_TYPES: Readonly<Record<string, string>> = {
@@ -511,28 +509,23 @@ export interface StorefrontProductCard {
   /** Has options to choose on its page. */
   needsOptions: boolean;
   /**
-   * Short facts the store shows on cards, as text: the `keySpecs` lines,
-   * then the pack size and the condition. Prefer the typed `keySpecs` and
-   * `cardFacts`.
-   */
-  facts: string[];
-  /**
-   * The card's other facts, split from the key specs and typed by `kind`
+   * The card's facts beside its key specs, typed by `kind`
    * (`STOREFRONT_CARD_FACT_KINDS`: `pack_size`, `condition` for a used or
    * refurbished product, `delivery` "Free delivery" or from the cheapest
-   * rate), each with the store card's own words in the page's language and
+   * rate), each in the store card's own words, the page's language and its
    * digits, in that order; only those the product has. Treat a kind you do
    * not know as text to show or skip. Absent from older stores.
    */
   cardFacts?: Array<{ kind: StorefrontCardFactKind; text: string }>;
   /**
-   * The key specs among `facts` as rows, in the same order, three at most:
-   * `value` as stored (a number in canonical form, ASCII digits and a "."
-   * decimal, with its unit), `unit` a number attribute's unit, else null.
-   * The card's `facts` line writes a number in the page's digits. Absent
-   * from older stores.
+   * The product's key specs, three at most: `key` the attribute's handle
+   * (`StorefrontSpecification.key`), `value` as stored (a number in canonical
+   * form, ASCII digits and a "." decimal, with its unit), `unit` a number
+   * attribute's unit, else null. Absent from older stores. Related and
+   * suggested products carry key specs, pack size, delivery and `fields` only
+   * while the theme's card shows a facts line or a skin draws the card.
    */
-  keySpecs?: Array<{ label: string; value: string; unit: string | null }>;
+  keySpecs?: Array<{ key?: string; label: string; value: string; unit: string | null }>;
   /** Requested storefront-visible custom fields, keyed by namespace.key (money as `StorefrontMoney`). */
   fields: Record<string, CustomFieldWireValue | StorefrontMoney | StorefrontMoney[]>;
 }
@@ -967,6 +960,13 @@ export interface StorefrontProductPage {
 
 /** One row of a product's specifications (`StorefrontProductPage.product.specifications`). */
 export interface StorefrontSpecification {
+  /**
+   * The attribute's handle ("author"): the same in every language, and kept
+   * when the merchant renames the attribute. Ask for the attribute you know by
+   * it and never require it: another shop has none, or gave it another handle.
+   * Absent from older stores.
+   */
+  key?: string;
   /** The attribute group; null outside one. */
   group: string | null;
   label: string;

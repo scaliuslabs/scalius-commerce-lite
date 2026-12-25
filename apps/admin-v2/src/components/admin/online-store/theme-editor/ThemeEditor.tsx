@@ -32,6 +32,7 @@ import {
   storefrontSectionBlockLists,
   storefrontSettingAt,
   storefrontThemeShowsDarkColors,
+  withStorefrontPartTranslations,
   type StorefrontPageTemplate,
   type StorefrontPlatformSection,
   type StorefrontSection,
@@ -75,13 +76,12 @@ import { useTemplateName } from "../use-template-name";
 import { PreviewColorSetContext, themeProblemTarget, type ThemeRevealRequest } from "../theme-reveal";
 import { useOpenThemePreview } from "../theme-preview";
 import type { AiPage } from "./AiDraftDialog";
-import { DESKTOP_WIDTHS, WIDE_SCREEN_MIN_WIDTH, type DesktopWidth, type FrameBox, type PreviewDevice, type PreviewZoom } from "./canvas-geometry";
+import { DESKTOP_WIDTHS, type DesktopWidth, type FrameBox, type PreviewDevice, type PreviewZoom } from "./canvas-geometry";
 import { EditorCanvas, type SelectionActions, type PreviewNotice } from "./EditorCanvas";
 import {
   EDITOR_PARTS,
   isResourcePage,
   isSamplePage,
-  showsWideScreenChoices,
   moduleId,
   pageFixedPart,
   pageMain,
@@ -150,6 +150,7 @@ const PartSettings = lazyNamed(() => loadPanes().then((module) => module.PartSet
 const AppSectionSettings = lazyNamed(() => loadPanes().then((module) => module.AppSectionSettings));
 const SectionLeftOutNotice = lazyNamed(() => loadPanes().then((module) => module.SectionLeftOutNotice));
 const ThemeTranslations = lazyNamed(() => loadPanes().then((module) => module.ThemeTranslations));
+const WordsContrastNotice = lazyNamed(() => loadPanes().then((module) => module.WordsContrastNotice));
 const SectionStyleSettings = lazyNamed(() => loadPanes().then((module) => module.SectionStyleSettings));
 const ThemeSettingsPanel = lazyNamed(() => loadPanes().then((module) => module.ThemeSettingsPanel));
 const SectionLibrary = lazyNamed(() => import("./SampledSectionLibrary").then((module) => module.SampledSectionLibrary));
@@ -843,6 +844,7 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         <Alert variant="info" data-kept-section-notice><AlertDescription>{t("sectionKeptNotice", { theme: templateName(selectedSection.keptFrom) })}</AlertDescription></Alert>
       ) : null}
       {selectedSection && !block ? <Suspense fallback={null}><SectionLeftOutNotice section={selectedSection} sections={sections ?? []} /></Suspense> : null}
+      {selectedSection && preview.wordsContrast[selectedSection.id] !== undefined ? <Suspense fallback={null}><WordsContrastNotice ratio={preview.wordsContrast[selectedSection.id]} /></Suspense> : null}
       {translatable ? (
         <Alert variant="info">
           <AlertDescription>
@@ -1175,9 +1177,6 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         <EditorCanvas
           device={device}
           desktopWidth={view.desktopWidth}
-          // The cart, payment, confirmation and account pages: their layout choices show from the
-          // wide-screen breakpoint, so a narrower fitted canvas lays them out that wide.
-          minFillWidth={showsWideScreenChoices(page) ? WIDE_SCREEN_MIN_WIDTH : 0}
           zoom={phone ? "fit" : view.zoom}
           phase={preview.phase}
           frames={preview.frames}
@@ -1345,7 +1344,12 @@ export function ThemeEditor({ workspace, refetch, staffId = null }: {
         presets={presets}
         onCreate={(slug, title, start) => {
           const sections = start ? landingPresetSections(start.preset, workspace.apps, start.productId) : [];
-          setDraft((current) => ({ ...current, pages: { ...current.pages, landing: { ...current.pages.landing, [slug]: { title, description: "", sections } } } }));
+          const translations = start?.preset.translations;
+          setDraft((current) => ({
+            ...current,
+            ...(translations?.length ? { translations: withStorefrontPartTranslations(current.translations, translations) } : {}),
+            pages: { ...current.pages, landing: { ...current.pages.landing, [slug]: { title, description: "", sections } } },
+          }));
           // Saved at once, so the new page's preview shows it without waiting for the next pause.
           draft.saveSoon();
           setCreatingLanding(false);

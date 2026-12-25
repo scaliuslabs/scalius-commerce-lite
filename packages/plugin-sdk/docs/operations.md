@@ -3460,7 +3460,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `events` | { id: string, kind: "placed" \| "comment" \| "status_changed" \| "details_edited" \| "items_edited" \| "shipment_created" \| "cod_started" \| "cod_collected" \| "cod_failed" \| "cod_returned" \| "payment_recorded" \| "payment_shared" \| "refund_recorded" \| "refund_kept" \| "payment_issue_settled" \| "return_created" \| "return_approved" \| "return_received" \| "parcel_returned" \| "request_submitted" \| "request_resolved" \| "archived" \| "unarchived" \| "invoice_issued" \| "fulfillment_location_changed" \| "prices_set" \| "pos_sale" \| "app_event" \| "stock_held" \| "late_payment" \| "payment_link" \| "payment_dispute" \| "delivery_message" \| "terms_accepted" \| "courier_report", body: string \| null, data: Record<string, unknown> \| null, actorName: string \| null, actorId: string \| null, own: boolean, createdAt: string }[] | yes |  |
+| `events` | { id: string, kind: "placed" \| "comment" \| "status_changed" \| "details_edited" \| "items_edited" \| "shipment_created" \| "cod_started" \| "cod_collected" \| "cod_failed" \| "cod_returned" \| "payment_recorded" \| "payment_shared" \| "refund_recorded" \| "refund_kept" \| "payment_issue_settled" \| "return_created" \| "return_approved" \| "return_received" \| "parcel_returned" \| "request_submitted" \| "request_resolved" \| "archived" \| "unarchived" \| "invoice_issued" \| "fulfillment_location_changed" \| "prices_set" \| "pos_sale" \| "app_event" \| "stock_held" \| "late_payment" \| "payment_link" \| "payment_dispute" \| "delivery_message" \| "terms_accepted" \| "courier_report", body: string \| null, data: { reason? } \| null, actorName: string \| null, actorId: string \| null, own: boolean, createdAt: string }[] | yes |  |
 | `nextCursor` | string \| null | yes |  |
 
 ## order_uploads
@@ -4840,7 +4840,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `amountMinor` | integer | yes | What goes back, in minor units of the order's `currency`; at most what was paid less what was refunded; 1 to 9000000000000 |
-| `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`; 1 to 99 items |
+| `lines` | { orderItemId: string, quantity: integer }[] |  | Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`; 1 to 99 items |
 | `goodwill` | boolean |  | True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines |
 | `reason` | string | yes | Why, for the order timeline (staff read it); 1 to 300 characters |
 | `settlement` | "original" \| "store_credit" |  | `original`: back to the payments it came from. `store_credit`: one new gift card for the whole amount, sent to the order contact. An app or agent may give store credit only for money a provider captured (or gift-card value); over a cash-on-delivery or recorded payment it is refused with reason `store_credit_needs_staff`; default `"original"` |
@@ -5817,6 +5817,8 @@ Parameters:
 | `kind` | query | "product" \| "variant" |  | default `"product"` |
 | `productId` | query | string |  | Only this product (kind product) or its SKUs (kind variant); 1 to 180 characters |
 | `taxClassId` | query | string |  | Only products or SKUs put in this class; 1 to 180 characters |
+| `search` | query | string |  | Only products whose name or slug holds it, or SKUs whose code, options or product name does; 1 to 180 characters |
+| `order` | query | "oldest" \| "newest" |  | `oldest`: least recently updated first, for a sync; `newest`: the latest change first; default `"oldest"` |
 
 Response `data`:
 
@@ -5857,13 +5859,14 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `taxRegionId` | string | yes | The region it applies in; 1 to 180 characters |
-| `taxClassId` | string | yes | An active tax class (tax_classes.list); 1 to 180 characters |
+| `taxClassId` | string |  | An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two; 1 to 180 characters |
 | `name` | string | yes | 1 to 120 characters |
 | `rateBps` | number | yes | Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%; 0 to 10000 |
 | `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000; default `0` |
 | `isCompound` | boolean |  | default `false` |
 | `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false); default `false` |
 | `isActive` | boolean |  | default `true` |
+| `newTaxClassName` | string |  | Starts a tax class of this name with the rate, in one step; the store's default class when it has none; 1 to 120 characters |
 
 Response `data`:
 
@@ -7514,7 +7517,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `shippingAddress` | { name: string \| null, phone: string \| null, company: string \| null, line1: string \| null, line2: string \| null, dependentLocality: string \| null, locality: string \| null, adminArea: string \| null, postalCode: string \| null, countryCode: string \| null, placeIds: { city, zone, area } } \| null | yes |  |
 | `billingAddress` | { name: string \| null, phone: string \| null, company: string \| null, line1: string \| null, line2: string \| null, dependentLocality: string \| null, locality: string \| null, adminArea: string \| null, postalCode: string \| null, countryCode: string \| null, placeIds: { city, zone, area } } \| null | yes |  |
 | `revision` | integer | yes |  |
-| `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, sku: string \| null, quantity: integer, fulfilledQuantity: integer, fulfillableQuantity?: integer, addedAt?: string, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, parent, anchor, units, perUnit } \| null }[] | yes |  |
+| `lines` | { id: string, productId: string, variantId: string \| null, title: string \| null, variantLabel: string \| null, buyer?: { title, variantLabel }, sku: string \| null, quantity: integer, fulfilledQuantity: integer, fulfillableQuantity?: integer, addedAt?: string, unitPriceMinor: integer, subtotalMinor: integer, discountMinor: integer, taxMinor: integer, purchaseOptions: string[], properties: { key, label, value, displayValue, priceMinor, appId, textRevision?, revision?, confirmation? }[], addOns: { appId, title, totalMinor, amountMinor, per, units }[], bundle?: { id, title, kind, parent, anchor, units, perUnit } \| null }[] | yes |  |
 | `attributes` | Record<string, string> | yes | its keys are `<app id>.<key>`; an app reads and writes only its own |
 | `discountApplications` | { source: "store" \| "app", discountId: string \| null, appId: string \| null, title: string, code: string \| null, method: "automatic" \| "code", amountMinor: integer, shippingAmountMinor: integer, lines: { orderItemId, amountMinor }[] }[] | yes |  |
 | `pointOfSale` | { locationId: string, staffMemberId: string \| null, tenders: { via, amountMinor, reference }[], tenderedMinor: integer, changeMinor: integer } \| null | yes |  |
@@ -7723,6 +7726,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `currency` | string | yes | 3 to 3 characters |
 | `amountMinor` | integer | yes |  |
 | `settlement` | "original" \| "store_credit" | yes |  |
+| `priceReduction` | boolean |  |  |
 | `lines` | { orderItemId: string, variantId: string \| null, quantity: integer }[] | yes |  |
 | `paymentIds` | string[] | yes |  |
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
@@ -7807,7 +7811,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `orderId` | string | yes | 1 to 128 characters |
 | `providerId` | string \| null | yes | 1 to 128 characters |
 | `providerType` | string | yes | 1 to 64 characters |
-| `status` | "pending" \| "pickup_assigned" \| "picked_up" \| "pickup_failed" \| "in_transit" \| "out_for_delivery" \| "delivered" \| "partial_delivered" \| "delivery_failed" \| "on_hold" \| "failed" \| "cancelled" \| "returned" \| "unknown" \| "creating" \| "reconcile_required" | yes |  |
+| `status` | "pending" \| "pickup_assigned" \| "picked_up" \| "pickup_failed" \| "in_transit" \| "out_for_delivery" \| "delivered" \| "partial_delivered" \| "delivery_failed" \| "on_hold" \| "returning" \| "failed" \| "cancelled" \| "returned" \| "unknown" \| "creating" \| "reconcile_required" | yes |  |
 | `rawStatus` | string \| null | yes | at most 4000 characters |
 | `externalId` | string \| null | yes | at most 4000 characters |
 | `trackingId` | string \| null | yes | at most 4000 characters |
@@ -7925,6 +7929,9 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `kind` | "product" \| "variant" | yes | A product, or one of its SKUs |
 | `id` | string | yes | The product's id, or the SKU's |
 | `productId` | string | yes |  |
+| `productName` | string | yes |  |
+| `variantLabel` | string \| null | yes | A SKU's options (`Red / M`); null for a product and for a product's only SKU |
+| `sku` | string \| null | yes | A SKU's code; null for a product |
 | `taxClassId` | string \| null | yes | Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class |
 | `revision` | integer | yes | The product's revision (a SKU's is its product's): send it as `expectedRevision`. Any product write advances it; at least 0 |
 | `updatedAt` | string | yes | ISO 8601 date-time |

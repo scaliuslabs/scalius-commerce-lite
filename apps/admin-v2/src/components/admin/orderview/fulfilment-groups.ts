@@ -1,4 +1,5 @@
 import { isAutoFulfillmentType, type FulfillmentType } from "@scalius/shared/fulfilment";
+import { cashForDue } from "~/lib/typed-money";
 import type { Order, OrderFulfillment, OrderItem } from "./types";
 
 /** Card order on the page, as on Shopify: what ships, what is collected, what is performed, then the automatic ones. */
@@ -133,9 +134,9 @@ export function isReadyForPickup(order: Pick<Order, "pickupReadyAt" | "pickup">)
  * Cash the buyer hands over with this action: a cash-on-delivery balance on an
  * order that doesn't ship (pickup counter, service visit). Null when there is none.
  */
-export function counterCashDue(order: Pick<Order, "paymentMethod" | "balanceDue" | "requiresShipping">): number | null {
+export function counterCashDue(order: Pick<Order, "paymentMethod" | "balanceDue" | "requiresShipping" | "currencyCode">): number | null {
   const due = Number(order.balanceDue ?? 0);
-  return order.paymentMethod === "cod" && order.requiresShipping === false && due > 0 ? due : null;
+  return order.paymentMethod === "cod" && order.requiresShipping === false && due > 0 ? cashForDue(due, order.currencyCode) : null;
 }
 
 /** What staff hand over by hand: own rider, counter pickup, a performed service. */

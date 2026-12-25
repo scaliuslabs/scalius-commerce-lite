@@ -73,6 +73,7 @@ import {
     getStorefrontProductRecommendations,
     type ProductRecommendations,
 } from "./recommendations";
+import { cardFieldsThemeSql, cardReadsOfTheme } from "./card-fields";
 import { declareProductGallery, deps, withLookupScope } from "./declare-deps";
 import {
     pageSkuBuyerMinor,
@@ -169,6 +170,8 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
             // The lowest buyer price (the "from" price) for the EMI line.
             buyerFromMinor: productBuyerState.fromMinor,
             storeEmiSettings: storeEmiSettingsSql(),
+            // Whether the related products' cards show facts: only then are they read.
+            cardTheme: cardFieldsThemeSql(),
             storeCurrencyCode: storeCurrencyCodeSql(),
             storePriceIncrementMinor: storePriceIncrementSql(),
             // Kits or placed offers on this page: only then does the content wave read them.
@@ -250,6 +253,7 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
         emiEligible,
         buyerFromMinor,
         storeEmiSettings,
+        cardTheme,
         warranty,
         reviewsEnabled,
         reviewCount,
@@ -464,6 +468,7 @@ export async function getStorefrontProductBySlug(db: Database, slug: string, pri
             productIds: [product.id],
             limit: DEFAULT_RECOMMENDATION_LIMIT,
             pricing,
+            card: cardReadsOfTheme(cardTheme),
         }).then((data) => ({ type: "recommendations", data })),
     );
 

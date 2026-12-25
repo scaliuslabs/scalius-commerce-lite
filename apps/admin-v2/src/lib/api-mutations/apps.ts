@@ -15,16 +15,25 @@ import {
   putApiV1AdminAppsFunctionOrder,
 } from "@scalius/api-client/sdk";
 import type { PostApiV1AdminAppsByIdFunctionsByPointBlockingData } from "@scalius/api-client/types";
+import { serviceAnswerText, type ServiceAnswer } from "~/i18n/service-answers";
 import { AdminApiResponseError } from "../admin-api-error";
+import { toast } from "../toast";
 import { apiData } from "../api";
 import type { AppDetail, AppFeature, AppFunctionPointOrder, AppSettingValue, RemovedAppData } from "../api-query-options/apps";
 
+/** Tells the merchant which services did not accept their keys, and what became of each, whatever screen asked. */
+export async function tellServices<T extends { services: readonly ServiceAnswer[] }>(answer: Promise<T>): Promise<T> {
+  const given = await answer;
+  for (const service of given.services) toast.warning(serviceAnswerText(service), { duration: 20_000 });
+  return given;
+}
+
 /** Super Admin only. `grantKey` is the one the page showed; a changed request answers 409. */
 export function activateApp(app: Pick<AppDetail, "id" | "revision" | "grantKey">) {
-  return apiData(postApiV1AdminAppsByIdActivate({
+  return tellServices(apiData(postApiV1AdminAppsByIdActivate({
     path: { id: app.id },
     body: { expectedRevision: app.revision, grantKey: app.grantKey },
-  }));
+  })));
 }
 
 /**
@@ -32,10 +41,10 @@ export function activateApp(app: Pick<AppDetail, "id" | "revision" | "grantKey">
  * is the feature's, as the page showed it; a changed request answers 409.
  */
 export function enableAppFeature(app: Pick<AppDetail, "id" | "revision">, feature: Pick<AppFeature, "id" | "grantKey">) {
-  return apiData(postApiV1AdminAppsByIdFeaturesByFeatureIdEnable({
+  return tellServices(apiData(postApiV1AdminAppsByIdFeaturesByFeatureIdEnable({
     path: { id: app.id, featureId: feature.id },
     body: { expectedRevision: app.revision, grantKey: feature.grantKey ?? "" },
-  }));
+  })));
 }
 
 /** Turns one feature off: its access is revoked at once (no approval). */
@@ -67,11 +76,11 @@ export function deactivateApp(app: Pick<AppDetail, "id" | "revision">) {
 /** Every plain field; a secret only when it changes (a string sets it, null clears it). */
 /** Saves the settings document; `translations` (the whole set) replaces the stored one, left out it stays. */
 export async function saveAppSettings(app: Pick<AppDetail, "id" | "revision">, values: Record<string, AppSettingValue>, translations?: Record<string, Record<string, string>>) {
-  const { app: saved } = await apiData(putApiV1AdminAppsByIdSettings({
+  const answer = await tellServices(apiData(putApiV1AdminAppsByIdSettings({
     path: { id: app.id },
     body: { expectedRevision: app.revision, values, ...(translations ? { translations } : {}) },
-  }));
-  return saved;
+  })));
+  return answer.app;
 }
 
 export function uninstallApp(app: Pick<AppDetail, "id" | "revision">, keepData: boolean) {

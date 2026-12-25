@@ -246,6 +246,7 @@ export interface OrderListItem {
     status: string;
     paymentStatus: string;
     paidAmount: number;
+    balanceDue: number;
     paymentMethod: string;
     fulfillmentStatus: string;
     createdAt: Date;
@@ -305,6 +306,8 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     returnDeliveryShare?: number;
     /** Held beyond what the order may keep, its delivery charge having come down after it was paid (major units), beside `refundDue`. */
     overpaid?: number;
+    /** Items that came back before they were paid for: no part of what the buyer pays (major units). */
+    returnedNotCharged?: number;
     /** The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance. Stays true once an online payment changes its method. */
     cashAtDoor?: boolean;
     /** An invoice's terms (pay later): null when the order is not paid by invoice. */
@@ -356,7 +359,6 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
     conversation: { id: string; unread: boolean } | null;
     /** The customer record the order is filed under; its title can differ from the order's own name. */
     customerRecord: { id: string; name: string; phone: string | null; kind: "account" | "guest" | "merchant" } | null;
-    balanceDue: number | null;
     deletedAt: Date | null;
     currencyCode: string;
     currencyDecimalPlaces: number;
@@ -411,14 +413,19 @@ export interface OrderDetails extends OrderListItem, OrderBillingAddressFields {
         productName: string | null;
         productImage: string | null;
         variantLabel: string | null;
+        /** The line as its buyer read it ("Blaue Decke (Blau / L)"), when not by these names. */
+        buyerName: string | null;
         /** Stock is tracked for this line (cancel/return restock counts only these). */
         inventoryTracked: boolean;
         unitPriceMinor: number | null;
         lineSubtotalMinor: number | null;
         discountAmountMinor: number | null;
-        /** Units refunds already name, and units back that none names yet. */
+        /** Units refunds took off the order (one that gave less than they cost only lowered their price), and units back whose money is owed. */
         refundedQuantity: number;
         returnOwedQuantity: number;
+        /** What price reductions took off its units still on the order, and how many units they named. */
+        loweredMinor: number;
+        loweredQuantity: number;
         /** Units left to hand over: never one whose money went back. */
         fulfillableQuantity: number;
         taxableAmountMinor: number | null;
@@ -692,6 +699,8 @@ export interface OrderLine {
     quantity: number;
     productName: string | null;
     variantLabel: string | null;
+    /** The names its buyer read, where they are not those (`orderLineBuyerText`). */
+    buyerText?: string | null;
     inventoryTracked?: boolean;
     /** Historical image/poster Media asset selected before the order batch. */
     productImageMediaId: string | null;

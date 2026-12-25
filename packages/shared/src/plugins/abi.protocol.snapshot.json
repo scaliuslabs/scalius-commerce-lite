@@ -13872,6 +13872,98 @@
             "minLength": 1,
             "maxLength": 300
            }
+          },
+          {
+           "type": "object",
+           "properties": {
+            "words": {
+             "anyOf": [
+              {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              {
+               "type": "object",
+               "properties": {
+                "en": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               },
+               "required": [
+                "en"
+               ],
+               "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+               }
+              }
+             ]
+            },
+            "values": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+             },
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "number"
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "amountMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                 },
+                 "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                 }
+                },
+                "required": [
+                 "amountMinor",
+                 "currency"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "string",
+                "maxLength": 300
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "words",
+            "values"
+           ],
+           "additionalProperties": false
           }
          ]
         },
@@ -13939,6 +14031,98 @@
             "minLength": 1,
             "maxLength": 300
            }
+          },
+          {
+           "type": "object",
+           "properties": {
+            "words": {
+             "anyOf": [
+              {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              {
+               "type": "object",
+               "properties": {
+                "en": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               },
+               "required": [
+                "en"
+               ],
+               "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+               }
+              }
+             ]
+            },
+            "values": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+             },
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "number"
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "amountMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                 },
+                 "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                 }
+                },
+                "required": [
+                 "amountMinor",
+                 "currency"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "string",
+                "maxLength": 300
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "words",
+            "values"
+           ],
+           "additionalProperties": false
           }
          ]
         },
@@ -15085,6 +15269,98 @@
             "minLength": 1,
             "maxLength": 300
            }
+          },
+          {
+           "type": "object",
+           "properties": {
+            "words": {
+             "anyOf": [
+              {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              {
+               "type": "object",
+               "properties": {
+                "en": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               },
+               "required": [
+                "en"
+               ],
+               "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+               }
+              }
+             ]
+            },
+            "values": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+             },
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "number"
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "amountMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                 },
+                 "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                 }
+                },
+                "required": [
+                 "amountMinor",
+                 "currency"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "string",
+                "maxLength": 300
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "words",
+            "values"
+           ],
+           "additionalProperties": false
           }
          ]
         }
@@ -15851,6 +16127,7 @@
         "partial_delivered",
         "delivery_failed",
         "on_hold",
+        "returning",
         "failed",
         "cancelled",
         "returned",
@@ -15982,6 +16259,7 @@
         "partial_delivered",
         "delivery_failed",
         "on_hold",
+        "returning",
         "failed",
         "cancelled",
         "returned",
@@ -16084,6 +16362,7 @@
             "partial_delivered",
             "delivery_failed",
             "on_hold",
+            "returning",
             "failed",
             "cancelled",
             "returned",
@@ -16234,6 +16513,98 @@
             "minLength": 1,
             "maxLength": 300
            }
+          },
+          {
+           "type": "object",
+           "properties": {
+            "words": {
+             "anyOf": [
+              {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              {
+               "type": "object",
+               "properties": {
+                "en": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               },
+               "required": [
+                "en"
+               ],
+               "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+               }
+              }
+             ]
+            },
+            "values": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+             },
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "number"
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "amountMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                 },
+                 "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                 }
+                },
+                "required": [
+                 "amountMinor",
+                 "currency"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "string",
+                "maxLength": 300
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "words",
+            "values"
+           ],
+           "additionalProperties": false
           }
          ]
         }
@@ -16323,6 +16694,98 @@
             "minLength": 1,
             "maxLength": 300
            }
+          },
+          {
+           "type": "object",
+           "properties": {
+            "words": {
+             "anyOf": [
+              {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              {
+               "type": "object",
+               "properties": {
+                "en": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               },
+               "required": [
+                "en"
+               ],
+               "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+               }
+              }
+             ]
+            },
+            "values": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+             },
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "number"
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "amountMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                 },
+                 "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                 }
+                },
+                "required": [
+                 "amountMinor",
+                 "currency"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "string",
+                "maxLength": 300
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "words",
+            "values"
+           ],
+           "additionalProperties": false
           }
          ]
         }
@@ -16420,6 +16883,7 @@
             "partial_delivered",
             "delivery_failed",
             "on_hold",
+            "returning",
             "failed",
             "cancelled",
             "returned",
@@ -16761,6 +17225,98 @@
             "minLength": 1,
             "maxLength": 300
            }
+          },
+          {
+           "type": "object",
+           "properties": {
+            "words": {
+             "anyOf": [
+              {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              {
+               "type": "object",
+               "properties": {
+                "en": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               },
+               "required": [
+                "en"
+               ],
+               "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+               }
+              }
+             ]
+            },
+            "values": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+             },
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "number"
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "amountMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                 },
+                 "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                 }
+                },
+                "required": [
+                 "amountMinor",
+                 "currency"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "string",
+                "maxLength": 300
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "words",
+            "values"
+           ],
+           "additionalProperties": false
           }
          ]
         }
@@ -16864,6 +17420,98 @@
             "minLength": 1,
             "maxLength": 300
            }
+          },
+          {
+           "type": "object",
+           "properties": {
+            "words": {
+             "anyOf": [
+              {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              {
+               "type": "object",
+               "properties": {
+                "en": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               },
+               "required": [
+                "en"
+               ],
+               "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+               }
+              }
+             ]
+            },
+            "values": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+             },
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "number"
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "amountMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                 },
+                 "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                 }
+                },
+                "required": [
+                 "amountMinor",
+                 "currency"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "string",
+                "maxLength": 300
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "words",
+            "values"
+           ],
+           "additionalProperties": false
           }
          ]
         }
@@ -17042,6 +17690,98 @@
             "minLength": 1,
             "maxLength": 300
            }
+          },
+          {
+           "type": "object",
+           "properties": {
+            "words": {
+             "anyOf": [
+              {
+               "type": "string",
+               "minLength": 1,
+               "maxLength": 300
+              },
+              {
+               "type": "object",
+               "properties": {
+                "en": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               },
+               "required": [
+                "en"
+               ],
+               "additionalProperties": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+               }
+              }
+             ]
+            },
+            "values": {
+             "type": "object",
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9_]{0,47}$"
+             },
+             "additionalProperties": {
+              "anyOf": [
+               {
+                "type": "number"
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "amountMinor": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                 },
+                 "currency": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{3}$"
+                 }
+                },
+                "required": [
+                 "amountMinor",
+                 "currency"
+                ],
+                "additionalProperties": false
+               },
+               {
+                "type": "string",
+                "maxLength": 300
+               },
+               {
+                "type": "object",
+                "properties": {
+                 "en": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                 }
+                },
+                "required": [
+                 "en"
+                ],
+                "additionalProperties": {
+                 "type": "string",
+                 "minLength": 1,
+                 "maxLength": 300
+                }
+               }
+              ]
+             }
+            }
+           },
+           "required": [
+            "words",
+            "values"
+           ],
+           "additionalProperties": false
           }
          ]
         }
@@ -25144,6 +25884,7 @@
          "partial_delivered",
          "delivery_failed",
          "on_hold",
+         "returning",
          "failed",
          "cancelled",
          "returned",
@@ -25174,6 +25915,7 @@
          "partial_delivered",
          "delivery_failed",
          "on_hold",
+         "returning",
          "failed",
          "cancelled",
          "returned",
@@ -28467,6 +29209,7 @@
     "out_for_delivery",
     "on_hold",
     "delivery_failed",
+    "returning",
     "unknown",
     "delivered",
     "partial_delivered",
@@ -28491,6 +29234,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28510,6 +29254,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28529,6 +29274,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28548,6 +29294,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28567,6 +29314,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28586,6 +29334,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28605,6 +29354,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "delivered"
      ],
@@ -28624,6 +29374,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "partial_delivered"
      ],
@@ -28643,6 +29394,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
@@ -28662,10 +29414,31 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "cancelled"
      ],
      "to": "on_hold",
+     "by": [
+      "courier"
+     ]
+    },
+    "returning": {
+     "from": [
+      "creating",
+      "pending",
+      "pickup_assigned",
+      "picked_up",
+      "pickup_failed",
+      "in_transit",
+      "out_for_delivery",
+      "delivery_failed",
+      "on_hold",
+      "returning",
+      "unknown",
+      "cancelled"
+     ],
+     "to": "returning",
      "by": [
       "courier"
      ]
@@ -28681,6 +29454,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "failed"
      ],
@@ -28719,6 +29493,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown",
       "delivered",
       "returned"
@@ -28739,6 +29514,7 @@
       "out_for_delivery",
       "delivery_failed",
       "on_hold",
+      "returning",
       "unknown"
      ],
      "to": "unknown",
@@ -28758,6 +29534,7 @@
       "out_for_delivery",
       "on_hold",
       "delivery_failed",
+      "returning",
       "unknown",
       "delivered",
       "partial_delivered",
@@ -28856,6 +29633,15 @@
       "reconcile_required"
      ],
      "to": "on_hold",
+     "by": [
+      "store"
+     ]
+    },
+    "restore_returning": {
+     "from": [
+      "reconcile_required"
+     ],
+     "to": "returning",
      "by": [
       "store"
      ]

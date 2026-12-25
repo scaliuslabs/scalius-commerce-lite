@@ -49,6 +49,18 @@ export function placedAtSql(): SQL<number | null> {
 }
 
 /**
+ * Whether the order was ever placed (1 or 0), which is known more often than
+ * when. From `incomplete` an order moves only to `pending` or `cancelled`
+ * (`ORDER_MACHINE`), so any other status is a placed order, one from before the
+ * lines were kept too. A cancelled one may be a checkout that ended unpaid: it
+ * counts only where its moment is known. A trashed one does not.
+ */
+export function wasPlacedSql(): SQL<number> {
+    return sql<number>`(CASE WHEN ${orders.deletedAt} IS NOT NULL OR ${orders.status} = 'incomplete' THEN 0
+        WHEN ${orders.status} <> 'cancelled' OR ${placedAtSql()} IS NOT NULL THEN 1 ELSE 0 END)`;
+}
+
+/**
  * Keeps what is known of an order that is placed already, before a payment
  * takes over its method: a cash order paid later by link was placed when it
  * was written. For the batch of that payment, ahead of the order's update.

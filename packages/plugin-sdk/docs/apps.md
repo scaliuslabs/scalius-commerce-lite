@@ -126,6 +126,8 @@ Every name in the manifest follows one rule, and a refusal names the rule (`Use 
 
 **Listing fields** describe the app on the Apps page. They grant nothing, and changing them needs no new approval: `icon` (square SVG or PNG, at most 64 KiB), `tagline` (100 characters), `categories` (3, the main one first: `payments`, `shipping`, `orders`, `inventory`, `returns`, `checkout`, `pricing`, `marketing`, `loyalty`, `store-design`, `content`, `notifications`, `analytics`, `finances`, `support`, `operations`, `compliance`), `screenshots` (6 PNG, JPEG or WebP files, at most 512 KiB each), `support` (`{ url?, email? }`), `privacyPolicyUrl`, `documentationUrl`, `changelogUrl` (https), `countries` (ISO 3166-1 alpha-2, upper case) and `minPlatformVersion`. The packer checks every image file by its bytes and refuses an SVG with scripts, links, external references or entities.
 
+**An app for one country** names it (`countries: ["IN"]`): a store set up there is offered the app in its first steps, with the recommended features ticked. A feature that loads a country's delivery places (regions, cities, areas) says so with `deliveryPlaces: ["IN"]` and asks for `write_places`: the shipping screens then offer it wherever those places are missing.
+
 **Settings types:** `text`, `textarea`, `number`, `boolean`, `select`, `multiselect`, `secret`, `url` (https; with `store: true`, a page of this store instead, a path such as `/pages/protection`: another site's address is refused on save, and one stored before shows as invalid on the settings screen until it is fixed), `email`, `color`. A `secret` is encrypted at rest and masked everywhere. Only `ctx.settings` sees it decrypted. A secret that cannot be opened reads as `null`.
 
 ## Access and consent
@@ -379,7 +381,7 @@ Small things most apps that talk to a service need, exported by the SDK root:
 - `decimalToMinor("125.50", "BDT")`: a service's decimal amount as exact integer minor units (`12550`) in the currency's own decimals; null for anything that is not exactly an amount.
 - `sameSecret(presented, expected)`: compares a webhook's token or signature in constant time; an empty expected secret never matches.
 - `multipartForm({ api_key, to })`: `{ headers, body }` of a `multipart/form-data` request, for `ctx.http.fetch(url, { method: "POST", ...multipartForm(fields) })`.
-- `textFor`, `moneyFor`: your words and amounts in a reader's language.
+- `t`, `moneyFor`: your words and amounts for a reader ([below](#a-sentence-in-several-languages)).
 
 ## Storage
 
@@ -562,7 +564,7 @@ export default defineScreen(async (screen) => {
 
 ## Translations
 
-The manifest is English. `translations.<tag>` (a BCP 47 tag: `bn`, `pt-BR`) gives its words in another language; anything left out shows in English, and a translation of something the manifest does not declare fails to parse.
+The manifest is English. `translations.<tag>` (a BCP 47 tag: `bn`, `pt-BR`) gives its words in another language; anything left out shows in English, and a translation of something the manifest does not declare fails to parse. The words under `storefront` are written by language in place instead ([themes](themes.md#7-every-language-and-logical-css)).
 
 ```ts fragment
 translations: {
@@ -584,13 +586,30 @@ translations: {
 
 - **Staff** read the dashboard's language: your name, pages, settings, objects, their fields and your custom fields. Your own admin screens pick theirs from `adminContext(request).locale`.
 - **Buyers** read the page's language: the product page, the cart, checkout (no-script and quick checkout included) and the order line draw your line inputs, checkout attributes and purchase options in it. A word you leave out falls back like every buyer word (`translationChain()`): the page's language, then the store's default, then your English. The order line keeps the words the buyer saw; the stored values never change.
-- **Your checkout functions** hear the buyer's language as `input.language` ([Commerce hooks](commerce-hooks.md#the-buyers-language)): answer add-on titles and error messages in it with `textFor(input.language, { en, bn })`.
-- `translationCoverage(manifest, "bn").missing` (`@scalius/plugin-sdk/manifest`) lists every word still English; a first-party app ships with none.
+- **Your checkout functions** hear the buyer's language as `input.language` ([Commerce hooks](commerce-hooks.md#the-buyers-language)): answer add-on titles and error messages in it with `t(input, { en, bn })`.
+- `translationCoverage(manifest, "bn")` (`@scalius/plugin-sdk/manifest`) lists every word still English (`missing`) and every sentence whose `{marks}` do not fit (`errors`); a first-party app ships with none.
 
 
 ### A sentence in several languages
 
-Wherever the contract takes an `AppText`, write one string (English, as the manifest is) or the sentence by language with English among them: `{ en: "Enter the API key.", bn: "এপিআই কী দিন।" }`. The platform shows each reader their exact language (`pt-BR`), else its base language (`pt`), else English.
+Wherever the contract takes an `AppText`, hand it over as it is; the platform shows each reader their exact language (`pt-BR`), else its base language (`pt`), else English. Write:
+
+- one string, in English as the manifest is;
+- the sentence by language, English among them: `{ en: "Points", bn: "পয়েন্ট" }`;
+- that with values, because digits, grouping and money differ by language:
+
+  ```ts fragment
+  {
+    words: { en: "Use {points} points (−{off})", bn: "{points} পয়েন্ট ব্যবহার করুন (−{off})" },
+    values: { points: 1250, off: { amountMinor: 25_000, currency: "BDT" } },
+  } // "Use 1,250 points (−৳250)", "১,২৫০ পয়েন্ট ব্যবহার করুন (−৳২৫০)"
+  ```
+
+  A value is a number, an amount in minor units, a string shown as it is (a courier's name), or words by language. Numbers and amounts are written as the rest of the reader's page, also where your words fall back to English ("1.250 left at 18,99 € off" on a German page). Never format a number into the words yourself: a translator cannot move it, and its digits stay in one language.
+
+Your own markup needs a plain string: `t(where, text)` reads an `AppText` for a storefront context, a handler's `ctx`, a function's input, an `adminContext(request)` or a language tag.
+
+An app others may translate names its sentences once: `const words = defineWords({ points: { en: "{n} points", bn: "{n} পয়েন্ট" } })`. They stay `AppText` (`{ words: words.points, values: { n } }`), and the names are the keys a word pack translates, so a key never changes its meaning. Test both: `translationCoverage(manifest, "bn", words)` answers what is `missing` in a language and the `errors` of its marks (one without a value, or one a language leaves out).
 
 ### Merchant text in the store's languages
 
@@ -611,12 +630,14 @@ await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your or
 | `to` | Reaches | Needs |
 | --- | --- | --- |
 | `{ customer: id }` | Their own email or phone | `read_customers` |
-| `{ order: id }` | The contact given with the order, a guest's too, never the parcel's recipient | `read_customers` and `read_orders` |
+| `{ order: id }` | The contact given with a placed order, a guest's too, never the parcel's recipient | `read_customers` and `read_orders` |
 | `{ address }` | A staff member's email | Nothing extra |
 | `{ address }` | An address a declared `messaging.recipients` field holds | The declaration; the consent screen lists it |
 | `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
 
 With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
+
+A service message or a push reaches everybody the store has dealt with: who ever placed an order, who has an account, and whom staff added. Anybody else is only a name somebody typed into a checkout or a form: `{ order }` of a checkout that waits for its payment or ended without it, and `{ customer }` known only from one, answer `no_contact` and `delivered: false`. To write to them is marketing and needs their consent.
 
 Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
@@ -633,7 +654,7 @@ A recipient field is a `single_line_text` field of your own object that leads an
 | `reason` | Means |
 | --- | --- |
 | `no_consent` | Marketing may not go to this person now. The answer never says why: not subscribed, opted out, without an address and unknown read the same |
-| `no_contact` | The customer or order has no address on this channel (never for marketing) |
+| `no_contact` | The customer or order has no address on this channel, or the store has not dealt with them yet (never for marketing) |
 | `quiet_hours` | Marketing only: it is night where the customer is |
 | `limit` | The person had 10 messages from your app in 24 hours; for marketing, the week's from every app together, or your app sent its messages of the minute (any other message throws `rate_limited`) |
 | `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |

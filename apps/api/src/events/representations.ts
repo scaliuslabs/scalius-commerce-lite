@@ -64,7 +64,7 @@ import { isLineInputEntry, readLinePurchaseOptions, readOrderLineBundle, readOrd
 import { buyerLineAddOns } from "@scalius/shared/add-on-folding";
 import { appScopedKeyAppId } from "@scalius/shared/plugins/ids";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
-import { type OrderAppFactRow, placedAtSql, resolveOrderAppFacts, unitsLeftSql } from "@scalius/core/modules/order-kernel";
+import { readOrderLineBuyerText, type OrderAppFactRow, placedAtSql, resolveOrderAppFacts, unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { qualifiedColumn } from "@scalius/core/utils/qualified-column";
 import { POINT_OF_SALE_TENDER_VIAS } from "@scalius/shared/payment-terms";
 
@@ -189,6 +189,7 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
       variantId: orderItems.variantId,
       title: orderItems.productName,
       variantLabel: orderItems.variantLabel,
+      buyerText: orderItems.buyerText,
       // The code it was sold under (0179); older lines read the SKU's current code, in the same read.
       sku: sql<string | null>`coalesce(${orderItems.sku}, (SELECT ${productVariants.sku} FROM ${productVariants} WHERE ${productVariants.id} = ${qualifiedColumn(orderItems.variantId)}))`,
       quantity: orderItems.quantity,
@@ -345,6 +346,7 @@ type OrderLineRow = {
   variantId: string | null;
   title: string | null;
   variantLabel: string | null;
+  buyerText: string | null;
   sku: string | null;
   quantity: number;
   fulfilledQuantity: number | null;
@@ -394,10 +396,12 @@ function orderFrom(
     shippingAddress: order.requiresShipping ? shippingAddress(order) : null,
     billingAddress: billingAddress(order),
     revision: order.version,
-    lines: lines.map(({ orderId: _orderId, properties, ...line }) => {
+    lines: lines.map(({ orderId: _orderId, properties, buyerText, ...line }) => {
       const entries = orderLineEntries(properties, line.quantity);
+      const buyer = readOrderLineBuyerText(buyerText);
       return {
       ...line,
+      ...(buyer ? { buyer: { title: buyer.name, variantLabel: buyer.label } } : {}),
       ...entries,
       unitPriceMinor: line.unitPriceMinor ?? 0,
       subtotalMinor: line.subtotalMinor ?? 0,
@@ -1020,6 +1024,7 @@ async function readRefundRepresentations(db: Database, where: { id: string } | {
     currency: row.currency,
     amountMinor: row.amountMinor,
     settlement: row.settlement,
+    priceReduction: row.priceReduction,
     lines: (lines.get(row.id) ?? []).slice(0, MAX_LINES).map(({ refundId: _refundId, ...line }) => ({ ...line, variantId: line.variantId ?? null })),
     paymentIds: (payments.get(row.id) ?? []).map((payment) => payment.paymentId),
     createdAt: isoRequired(row.createdAt),

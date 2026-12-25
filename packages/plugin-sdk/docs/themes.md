@@ -60,7 +60,7 @@ Your module is compiled once, when you pack, and the same code runs in every sto
 | The store's name and logo | `data.store.name`, `data.store.logo` and `data.store.darkLogo` (header and footer), `data.store.footerLogo`, `context.store.name`, `context.store.logo` and `context.store.darkLogo` (every part) | A wordmark, your app's name, the header's markup |
 | The merchant's footer words | `data.store.tagline`, `data.store.about` (blank lines separate its paragraphs), `data.store.copyright ?? data.store.name` after © (footer) | Text settings of your own for them: the words would vanish under your theme |
 | Social profiles | `data.store.social` (footer): `url`, `label`, `icon`, `network`, `id`, in the merchant's order | Your own profile URLs, icon uploads or artwork settings |
-| Specifications, key specs | `product.specifications` (product page), `card.keySpecs` | Splitting `facts` on `": "` |
+| Specifications, key specs | `product.specifications` (product page), `card.keySpecs` | Comparing a `label`: ask by `key` |
 | The store's product modules (spec table, details tabs, content blocks) in your layout | `<ProductModule name="spec_table" />`, `<ProductModule name="description" />` in a product skin | Moving the store's markup with an island |
 | Navigation | `data.menu`, `data.categories` (header), `data.menus` (footer) | A link list of your own |
 | Core routes | `data.routes` in the header and footer (`home`, `search`, `cart`, `account`, `orders`, `trackOrder`, `inbox`, `warrantyClaims`; footer `newsletter`) | Page paths such as `/about` or `/account/inbox` |
@@ -230,6 +230,7 @@ Right:
 ### 7. Every language, and logical CSS
 
 - Every word your theme writes goes through `t(context, { en: "Sold out", bn: "বিক্রি শেষ" })`. English is required; add each language you translate (`bn`, `pt-BR`, …). A store runs in up to 20 languages, and a language you leave out falls back to English.
+- The words of your manifest's `storefront` part take the same form, in place: `name`, `description`, a setting's `label`, `help`, option labels, `itemLabel` and text `default`, and every word of a template or page preset (`title: { en: "New arrivals", bn: "নতুন এসেছে" }`). The theme editor shows them in the staff member's language. Applying your template writes its words in the store's language and keeps the others as the theme's translations; the merchant's own translations stay. A link, an id or a choice is not a word and stays one value.
 - Format with the SDK: `formatNumber`, `plural`, `formatMoney`, `formatDate`. Money arrives as `StorefrontMoney` (`{ amountMinor, currency, formatted }`); show `formatted` or `<Price />`, never arithmetic on floats.
 - Write sides as logical properties so a right-to-left page mirrors without a second stylesheet: `margin-inline-start` (not `margin-left`), `padding-inline`, `inset-inline-start`, `border-inline-end`, `text-align: start`.
 - Style on the store's tokens so the merchant's colours and type still apply (`var(--primary)`). The store writes these on every page and keeps each one for good (`STOREFRONT_HOST_CSS_VARIABLES`, sealed: the list only grows):
@@ -331,6 +332,9 @@ What `pnpm plugin validate` checks for portability:
 | Merchant fields | `custom.*` in templates, settings and the compiled module | `!` |
 | Template card fields | Card fields no store is sure to have | `!` |
 | Store name and logo | Header and footer skins that draw neither; your app's name as shop copy | `!` |
+| Claims to buyers | A filled-in customer quote or star rating in a template, a preset or a default | `✗` |
+| Claims to buyers | A number of customers or orders, a founding year or a phone number in their words | `!` |
+| Product modules | A module your product skin places and your template's `blocks.product.below` leaves out: nothing draws there until the merchant turns it on | `!` |
 | Artwork size, Artwork rights | Images over 200 KiB; file names that suggest a third-party mark | `!` |
 
 ## Before you release

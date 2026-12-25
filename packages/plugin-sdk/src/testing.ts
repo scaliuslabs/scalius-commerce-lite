@@ -80,6 +80,7 @@ import { STOREFRONT_CORE_ROUTES } from "@scalius/shared/storefront-routes";
 import { localizePluginSettingValues, PLUGIN_SETTING_TRANSLATIONS_KEY, type PluginSettingTranslations } from "@scalius/shared/plugins/settings-schema";
 import { appLineInputsInLanguage } from "@scalius/shared/plugins/line-input-text";
 import { pluginTextChain } from "@scalius/shared/plugins/manifest-text";
+import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
@@ -207,6 +208,13 @@ export interface PluginTestHarnessOptions {
    * default every customer is subscribed on both channels.
    */
   subscribed?: { email?: string[]; sms?: string[] };
+  /**
+   * Ids of orders never placed (a checkout that waits for its payment, or ended
+   * without it) and of customers known only from one: a message to them answers
+   * `no_contact` and a push `delivered: false`, as on the platform. Marketing
+   * goes by consent all the same.
+   */
+  neverOrdered?: string[];
   /**
    * Answers an email or SMS the platform would refuse (quiet hours, the
    * week's limit, a provider that is down): `{ status: "later", reason, at }`.
@@ -475,6 +483,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if ("address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
   };
 
+  const neverOrdered = (input: unknown) => Object.values((input as { to: Person }).to).some((id) => options.neverOrdered?.includes(id));
   const daysMessages = new Map<string, number[]>();
   /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
   const sendMessage = (channel: "email" | "sms", input: unknown, outbox: unknown[]): PluginMessageResult => {
@@ -487,6 +496,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if ((messageKeys.get(kept) ?? 0) > clock()) return { status: "sent", duplicate: true };
     }
     if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
+    if (marketing !== true && neverOrdered(input)) return { status: "refused", reason: "no_contact" };
     const refused = options.refuseMessage?.(channel, copy(input) as Parameters<NonNullable<typeof options.refuseMessage>>[1]);
     if (refused) return refused;
     const { to } = input as { to: Person };
@@ -701,6 +711,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     messagingPush: async (input) => {
       checkPerson(input, "push");
       checkTexts(input, "push");
+      if (neverOrdered(input)) return { delivered: false };
       sent.pushes.push(copy(input));
       return { delivered: true };
     },
@@ -882,6 +893,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       : seed;
     const result = await invokePluginDefinition(module, copy(invocation), copy(runSeed), invocation.kind === "function" ? null : metered(runBridge));
     logs.push(...result.logs);
+    // As the platform writes it: the wrapper sends a refusal's words and values apart.
+    if (result.error?.text) result.error.message = appTextIn(result.error.text);
     return copy(result);
   };
 

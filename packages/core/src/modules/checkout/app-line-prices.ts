@@ -67,17 +67,12 @@ import { purchaseOptionAppId } from "@scalius/shared/plugins/ids";
 
 /** Two apps whose purchase options a line carries both priced it. */
 export const PURCHASE_OPTIONS_CONFLICT_REASON = "purchase_options_conflict";
-import { buildStorefrontTaxAllocationLineId } from "../tax";
+import { readAppCart } from "./app-cart";
 import {
     CHECKOUT_APP_UNAVAILABLE_REASON,
-    appCartMarketCountry,
-    buildAppFunctionCart,
-    functionStoreCurrency,
-    loadAppFunctionCartFacts,
     type CheckoutAppFunctionResult,
     type CheckoutAppFunctions,
 } from "./app-functions";
-import { appCartFactIds } from "./app-reads";
 import type {
     StorefrontCartValidatedItem,
     StorefrontCartValidationResult,
@@ -151,48 +146,23 @@ export function createAppLinePricer(
         // A store kit is one line to apps: its own SKU and product, its units and price (`kitAppLines`).
         const { items, kits } = kitAppLines(preliminary.items);
         if (items.length === 0) return NO_APP_LINE_PRICING;
-        const customerId = (await context.customerId) ?? null;
         // A kit's line is the buyer's kit line (its bundle id).
-        const lineIds = items.map((item) => (item.index < 0 ? kits[-1 - item.index]!.bundleId : buildStorefrontTaxAllocationLineId(item.index, item.variantId)));
-        const facts = await loadAppFunctionCartFacts(db, {
-            ...appCartFactIds(items),
-            customerId,
-            marketCountry: appCartMarketCountry(context.destination ?? null),
-            market: preliminary.marketContext,
-            apps,
-            points: ["cart.line_prices"],
-            attributes,
+        const appCart = await readAppCart(db, apps, ["cart.line_prices"], {
+            cart: {
+                ...preliminary,
+                items: items.map((item) => {
+                    const kit = item.index < 0 ? kits[-1 - item.index]! : null;
+                    return kit ? { ...item, lineId: kit.bundleId, bundle: kit.bundle } : item;
+                }),
+            },
+            channel: context.channel,
+            customerId: await context.customerId,
+            destination: context.destination ?? null,
             discountCodes: context.discountCodes ?? [],
+            attributes,
         });
-        let cart: FunctionCart;
-        try {
-            cart = buildAppFunctionCart({
-                currency: { code: preliminary.money.currencyCode, decimalPlaces: preliminary.money.decimalPlaces, priceIncrementMinor: preliminary.money.incrementMinor },
-                storeCurrency: functionStoreCurrency(preliminary.money),
-                channel: context.channel,
-                segmentIds: preliminary.pricingSegmentIds,
-                lines: items.map((item, position) => ({
-                    lineId: lineIds[position]!,
-                    productId: item.productId,
-                    variantId: item.variantId,
-                    title: item.variantLabel ? `${item.productName} (${item.variantLabel})` : item.productName,
-                    quantity: item.quantity,
-                    unitPriceMinor: item.unitPriceMinor,
-                    discountMinor: 0,
-                    properties: item.properties,
-                    purchaseOptions: (item.purchaseOptions ?? []).map((option) => option.id),
-                    bundle: item.index < 0 ? kits[-1 - item.index]!.bundle : item.bundle,
-                })),
-                facts,
-                destination: context.destination ?? null,
-                discountCodes: context.discountCodes ?? [],
-                attributes,
-            });
-        } catch (error) {
-            // A cart that fails its own schema is a platform fault: no app runs (fail-open).
-            console.error(`[checkout] app line-price cart could not be built: ${error instanceof Error ? error.name : "error"}`);
-            return NO_APP_LINE_PRICING;
-        }
+        if (!appCart) return NO_APP_LINE_PRICING;
+        const { cart, lineIds } = appCart;
         const results = await apps.run("cart.line_prices", {
             cart,
             lines: items.map((item, position) => ({

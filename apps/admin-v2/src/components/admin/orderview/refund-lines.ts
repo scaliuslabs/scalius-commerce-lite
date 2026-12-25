@@ -1,5 +1,5 @@
 import { toMinor } from "@scalius/shared/money";
-import { refundLineValueMinor } from "@scalius/shared/refund-line-value";
+import { refundLineValueMinor, refundOfNamedUnits } from "@scalius/shared/refund-line-value";
 import type { Order, OrderItem } from "./types";
 
 /** The lines a refund can name: everything but gift cards, which the refund dialog never lists. */
@@ -72,6 +72,21 @@ export function suggestedRefundAmount(
   const paidMinor = toMinor(Number(order.paidAmount ?? 0), decimalPlaces);
   const minor = Math.min(valueMinor, paidMinor);
   return minor > 0 ? minor / 10 ** decimalPlaces : null;
+}
+
+/** Whether the named units not sent yet are still sent after a refund of `amountMinor`, as the server decides it; null when none is named. */
+export function unsentAfterRefund(
+  order: Pick<Order, "items" | "pricesIncludeTax">,
+  quantities: Readonly<Record<string, number>>,
+  amountMinor: number,
+  heldMinor: number,
+): ReturnType<typeof refundOfNamedUnits> | null {
+  const lines = refundLinesBody(order.items, quantities);
+  if (!lines) return null;
+  return refundOfNamedUnits(lines.map(({ orderItemId, quantity }) => {
+    const item = order.items.find(({ id }) => id === orderItemId)!;
+    return { units: quantity, costMinor: refundLineValueMinor(item, quantity, order.pricesIncludeTax === true), back: item.returnOwedQuantity ?? 0, left: item.fulfillableQuantity };
+  }), amountMinor, heldMinor);
 }
 
 /**

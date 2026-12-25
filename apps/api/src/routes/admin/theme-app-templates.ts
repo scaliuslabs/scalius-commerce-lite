@@ -16,6 +16,7 @@ import type { Database } from "@scalius/database/client";
 import { readStorefrontCardFields, readThemeTemplateBase, type ThemeTemplateDeclaration, type ThemeTemplateUpdateSources } from "@scalius/core/modules/settings";
 import { listPluginInstallations } from "@scalius/core/modules/plugins";
 import { readThemeHandleLookup } from "@scalius/core/modules/storefront";
+import { readStoreLocales } from "@scalius/core/modules/translations";
 
 type Installations = Awaited<ReturnType<typeof listPluginInstallations>>;
 type Resolved = Extract<StorefrontAppThemeResolvedRead<StorefrontAppTemplateTheme>, { ok: true }>;
@@ -31,14 +32,15 @@ export function appTemplateKeyParts(key: string): { pluginId: string; templateId
   return separator > 0 ? { pluginId: key.slice(0, separator), templateId: key.slice(separator + 1) } : null;
 }
 
-/** One release's declaration of a template read against this store: handles resolved, card fields it lacks left out. */
+/** One release's declaration of a template read against this store: handles resolved, card fields it lacks left out, its words in the store's languages. */
 async function resolveDeclaration(db: Database, key: string, declaration: ThemeTemplateDeclaration) {
   const parts = appTemplateKeyParts(key)!;
-  const [lookup, cardFields] = await Promise.all([
+  const [lookup, cardFields, languages] = await Promise.all([
     readThemeHandleLookup(db, [declaration.theme]),
     readStorefrontCardFields(db, storefrontAppTemplateCardFields(declaration.theme)),
+    readStoreLocales(db),
   ]);
-  const read = resolveStorefrontAppTemplateTheme(declaration.theme, declaration.themeVersion, lookup, parts.pluginId, parts.templateId);
+  const read = resolveStorefrontAppTemplateTheme(declaration.theme, declaration.themeVersion, lookup, parts.pluginId, parts.templateId, languages);
   if (!read.ok) return read;
   // A card field the store has no storefront-visible product field for is left out.
   const { theme } = withStorefrontCardFields(read.value, (field) => cardFields.has(field));

@@ -32,10 +32,11 @@ import type { ChangeTarget } from "./ChangeApprovalDetails";
 const UNROUNDED: Intl.NumberFormatOptions = { maximumFractionDigits: 10 };
 
 /** An amount in its currency; one with more decimals than the currency has is shown as it was sent, never rounded. */
-function exactAmount(amount: number, currencyCode: string, number: (value: number, options?: Intl.NumberFormatOptions) => string): string {
+function exactAmount(amount: number, currencyCode: string, locale: string): string {
+  const numbers = numberLocale(locale, getStoreRegion());
   const decimalPlaces = safeDecimals(currencyCode);
   const minor = amount * 10 ** decimalPlaces;
-  return Math.abs(minor - Math.round(minor)) > 1e-6 ? `${number(amount)} ${currencyCode}` : formatSavedMajorAmount(amount, { currencyCode, decimalPlaces }, number);
+  return Math.abs(minor - Math.round(minor)) > 1e-6 ? `${formatNumberIn(amount, numbers, UNROUNDED)} ${currencyCode}` : formatSavedMajorAmount(amount, { currencyCode, decimalPlaces }, numbers);
 }
 
 /** One row of what the change does, as the platform wrote it from the operation's schema. */
@@ -51,7 +52,7 @@ export interface ChangeRow {
   /** Every value the field carries: strings, numbers, booleans or null (the API's contract types them loosely). */
   values?: unknown[];
   type?: "enum" | "text" | "number" | "boolean" | "id" | "empty" | "masked";
-  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "whole_balance" | "no_amount" | "contact_opens";
+  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "whole_balance" | "no_amount" | "contact_opens" | "units_still_sent" | "units_kept_back";
   count?: number;
   /** A target row: the kind of record its ids name (named in `targets`), or `part` for a part of the record the change edits. */
   record?: string;
@@ -91,6 +92,8 @@ export interface ApprovalDescription {
   /** What the assistant wants to do, one phrase per operation ("refund money on an order"). */
   actions: string[];
   lines: ApprovalLine[];
+  /** The one amount it moves, with its currency; null when it states none, or several. */
+  amount: string | null;
   /** What approving allows from now on: whole sites, and on a site anyone can have a page on, the one address. */
   allows: { hosts: string[]; addresses: string[] };
   /** Every price it changes, the largest change first. */
@@ -182,7 +185,7 @@ export function targetRecordName(kind: ChangeTarget["kind"], record: ChangeTarge
   const t = (key: keyof typeof aiAccessMessages.en, vars?: Record<string, string | number>) => translate(aiAccessMessages, key, vars, locale);
   const number = (value: number, options: Intl.NumberFormatOptions = UNROUNDED) => formatNumberIn(value, numberLocale(locale, getStoreRegion()), options);
   const amount = record.amount && record.currency && Number.isFinite(Number(record.amount))
-    ? exactAmount(Number(record.amount), record.currency, number)
+    ? exactAmount(Number(record.amount), record.currency, locale)
     : null;
   if (kind === "payment" && amount) {
     const method = record.name ? paymentMethodLabel((key, vars) => translate(orderMessages, key, vars, locale), record.name, null) : "";
@@ -242,7 +245,14 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
   }
   // Every value the owner reads: what it says a browser would open, by its real name.
   const hosts = new Map(rows.flatMap((row) => [...(row.values ?? []), row.before]).flatMap((value) => typeof value === "string" ? foreignHosts(value) : []).map((host) => [host.shown, host]));
-  return { actions, lines: withEntryLines(rows, lines), prices: priceLines(), hosts: [...hosts.values()], allows: allowed(), undescribed, reasons: [...reasons] };
+  return { actions, lines: withEntryLines(rows, lines), amount: theAmount(), prices: priceLines(), hosts: [...hosts.values()], allows: allowed(), undescribed, reasons: [...reasons] };
+
+  function theAmount(): string | null {
+    const stated = rows.filter((row) => row.kind === "money");
+    const moved = stated.length > 0 ? stated : rows.filter((row) => row.kind === "note" && (row.code === "refund_all" || row.code === "whole_balance"));
+    const [only] = moved;
+    return moved.length === 1 && only!.amount && only!.currency && only!.before === undefined ? savedMoney(only!.amount, only!.currency) : null;
+  }
 
   /** Every price, the one that moves most first: a wrong one is seen before the ordinary ones. */
   function priceLines(): PriceLine[] {
@@ -295,9 +305,9 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           lines.push({ kind: "money", label: label(row.field), value: row.amount && Number.isFinite(amount) ? `${number(amount)} ${t("changeCurrencyUnknown")}` : t("changeFieldUnknown") });
           break;
         }
-        const money = exactAmount(amount, code, number);
+        const money = exactAmount(amount, code, locale);
         const before = row.before !== undefined && !row.count && Number.isFinite(Number(row.before))
-          ? exactAmount(Number(row.before), code, number)
+          ? exactAmount(Number(row.before), code, locale)
           : null;
         lines.push({
           kind: "money",
@@ -387,7 +397,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           const amount = Number(row.values ? row.values[at[0]!] : row.amount);
           const code = row.currency ?? null;
           if (row.values && code) return [`${fieldLabel}: ${list(at.map((index) => savedMoney(String(row.values![index]), code)))}`];
-          return [`${fieldLabel}: ${code && Number.isFinite(amount) ? exactAmount(amount, code, number) : t("changeFieldUnknown")}`];
+          return [`${fieldLabel}: ${code && Number.isFinite(amount) ? exactAmount(amount, code, locale) : t("changeFieldUnknown")}`];
         }
         const values = at.map((index) => (row.values ?? [])[index]);
         const shown = row.kind === "target"
@@ -436,7 +446,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
   }
 
   function savedMoney(amount: string, currencyCode: string): string {
-    return exactAmount(Number(amount), currencyCode, number);
+    return exactAmount(Number(amount), currencyCode, locale);
   }
 
   function noteValue(row: ChangeRow): string {
@@ -453,6 +463,8 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         });
       case "no_amount": return t("changeNoteNoAmount");
       case "contact_opens": return t("changeNoteContactOpens");
+      case "units_still_sent": return t("changeNoteUnitsStillSent");
+      case "units_kept_back": return t("changeNoteUnitsKeptBack");
       case "whole_balance":
         return row.amount && row.currency
           ? t("changeNoteWholeBalanceNow", { balance: savedMoney(row.amount, row.currency) })

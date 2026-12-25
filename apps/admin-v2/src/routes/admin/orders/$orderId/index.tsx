@@ -19,7 +19,6 @@ import {
 } from "~/lib/order-detail-prefetch";
 import { getOrderActionPermissions } from "~/lib/order-action-permissions";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
-import { useHydrated } from "~/hooks/use-hydrated";
 import {
   resolveOrderOperationalReadState,
   type OrderOperationalReadState,
@@ -84,9 +83,8 @@ function toOrderViewModel(
   };
 }
 
-function readState(query: { isLoading: boolean; isError: boolean; isFetching: boolean; data: unknown }, hydrated: boolean): OrderOperationalReadState {
+function readState(query: { isLoading: boolean; isError: boolean; isFetching: boolean; data: unknown }): OrderOperationalReadState {
   return resolveOrderOperationalReadState({
-    hydrated,
     loading: query.isLoading,
     error: query.isError,
     fetching: query.isFetching,
@@ -110,7 +108,6 @@ export const Route = createFileRoute("/admin/orders/$orderId/")({
 
 function OrderViewPage() {
   const { orderId } = Route.useParams();
-  const isHydrated = useHydrated();
   const { canManageOrderShipments } = useOrderActionPermissions();
   // Webhook-driven updates (shipment status, payment confirmation) arrive
   // through the realtime hub; the poll runs only while it is unreachable.
@@ -121,14 +118,13 @@ function OrderViewPage() {
   });
   const shipmentsQuery = useQuery({
     ...orderShipmentsQueryOptions(orderId),
-    enabled: isHydrated,
     staleTime: ORDER_DETAIL_PREFETCH_STALE_MS,
     refetchInterval: pollWhileOffline(30_000),
   });
   // The courier list is only readable by staff who can book couriers.
   const providersQuery = useQuery({
     ...deliveryProvidersQueryOptions(),
-    enabled: isHydrated && canManageOrderShipments,
+    enabled: canManageOrderShipments,
     staleTime: ORDER_DETAIL_PREFETCH_STALE_MS,
   });
 
@@ -136,16 +132,16 @@ function OrderViewPage() {
   const { data: providers, isLoading: providersLoading, isError: providersError, isFetching: providersFetching } = providersQuery;
   const fullOrder = useMemo(() => toOrderViewModel(
     order,
-    isHydrated && Array.isArray(shipments) ? shipments : [],
-    isHydrated && Array.isArray(providers)
+    Array.isArray(shipments) ? shipments : [],
+    Array.isArray(providers)
       ? (providers as DeliveryProviderRecord[]).filter((provider) => provider.isActive)
       : [],
     {
-      shipments: readState({ data: shipments, isLoading: shipmentsLoading, isError: shipmentsError, isFetching: shipmentsFetching }, isHydrated),
-      deliveryProviders: readState({ data: providers, isLoading: providersLoading, isError: providersError, isFetching: providersFetching }, isHydrated),
+      shipments: readState({ data: shipments, isLoading: shipmentsLoading, isError: shipmentsError, isFetching: shipmentsFetching }),
+      deliveryProviders: readState({ data: providers, isLoading: providersLoading, isError: providersError, isFetching: providersFetching }),
     },
   ), [
-    isHydrated, order,
+    order,
     shipments, shipmentsLoading, shipmentsError, shipmentsFetching,
     providers, providersLoading, providersError, providersFetching,
   ]);

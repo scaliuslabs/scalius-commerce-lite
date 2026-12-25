@@ -1,6 +1,7 @@
 // A placed order's delivery, discount and gift card rows in the page's words,
 // for the receipt and the account order: the rows the order emails print too
 // (`orderSummaryRows`).
+import { accountCopy } from "@/lib/account-copy";
 import { checkoutText } from "@/lib/checkout-text";
 import type { OrderReceiptDiscount } from "@/lib/api/types";
 import { giftCardCheckoutCopy } from "@/lib/checkout/gift-cards";
@@ -15,6 +16,7 @@ export function placedOrderRows(
     requiresShipping?: boolean | null;
     shippingMethodName?: string | null;
     shippingMethodBaseAmountMinor?: number | null;
+    returnedNotCharged?: number;
   },
   /** Discounts and gift cards come in major units; `money` takes the order's minor units. */
   saved: Pick<OrderSummaryRowFacts, "shippingMinor" | "discountMinor"> & {
@@ -39,6 +41,7 @@ export function placedOrderRows(
       shippingAmountMinor: minor(line.shippingAmount),
     })),
     giftCards: readReceiptGiftCardTenders(order).map((card) => ({ last4: card.last4, amountMinor: minor(card.amount) })),
+    returnedMinor: minor(order.returnedNotCharged ?? 0),
   }, {
     discount: copy.discountText,
     delivery: copy.orderReceiptDeliveryText,
@@ -46,5 +49,6 @@ export function placedOrderRows(
     pickup: copy.orderPickupHeadingText,
     free: copy.freeText,
     giftCard: (card) => checkoutText(giftCardCheckoutCopy(copy).giftCardLineText, { card }),
+    returned: accountCopy().order.returnedNotCharged,
   }, money);
 }

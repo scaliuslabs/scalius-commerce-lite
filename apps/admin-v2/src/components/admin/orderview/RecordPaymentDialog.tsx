@@ -21,7 +21,7 @@ import { orderPaymentDialogMessages } from "~/i18n/order-payment-dialogs";
 import { resourceMessages } from "~/i18n/resource";
 import { isOrderConflict, orderErrorMessage, useRecordOrderPayment } from "~/lib/api-mutations/orders";
 import { readAdminApiError } from "~/lib/admin-api-error";
-import { MoneyInput } from "../shared/MoneyInput";
+import { MoneyInput, useUnreadAmount } from "../shared/MoneyInput";
 import { formatOrderTimestamp } from "./formatters";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
@@ -86,8 +86,9 @@ export function RecordPaymentDialog({
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
 
+  const unread = useUnreadAmount(currencyCode);
   const problem = (value: number | null): string | null => {
-    if (value === null || !Number.isFinite(value) || value <= 0) return t("netTerms.amountRequired");
+    if (value === null || !Number.isFinite(value) || value <= 0) return unread(value) ?? t("netTerms.amountRequired");
     if (value > balanceDue) return t("netTerms.amountTooHigh", { amount: money(balanceDue) });
     return null;
   };

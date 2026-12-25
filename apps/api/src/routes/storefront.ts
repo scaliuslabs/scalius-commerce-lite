@@ -1,5 +1,6 @@
 import type { StorefrontObjectLoader } from "@scalius/core/modules/objects";
 import { appLineInputViewSchema } from "../schemas/order-lines";
+import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import type { BindingResource, BindingResourceSelector } from "@scalius/shared/storefront-theme/bindings";
 import { parseBindingResourceSelector } from "@scalius/shared/storefront-theme/bindings";
 // src/server/routes/storefront.ts
@@ -52,7 +53,7 @@ import {
   type HomeAppSectionRequest,
   type StorefrontThemeText,
 } from "@scalius/shared/storefront-theme";
-import { translatePluginSettingValues } from "@scalius/shared/plugins/settings-schema";
+import { storefrontSettingsIn, translatePluginSettingValues } from "@scalius/shared/plugins/settings-schema";
 import {
   MAX_STOREFRONT_BATCH_PARTS,
   STOREFRONT_BATCH_PART_PARAM,
@@ -106,6 +107,7 @@ const storefrontProductCardSchema = z.object({
   rating: z.object({ average: z.number(), count: z.number().int() }).nullable().openapi({
     description: "Published-review average and count; null without a published review.",
   }),
+  productCondition: z.enum(PRODUCT_CONDITION_VALUES).nullable(),
   cardFacts: optionalProductCardFacts,
   fields: storefrontCardFieldsSchema.optional(),
 });
@@ -533,9 +535,10 @@ function homeAppRenderer(c: Context<{ Bindings: Env }>) {
       if (!installation || !section) continue;
       // Drawn at the edge only while the approved grant covers storefront code.
       if (installation.grant?.storefrontCode === true) {
+        const schema = storefrontSettingsIn(section.settings, null);
         // The section's words in the page's language (its text settings, as its schema names them).
-        const values = page.text ? translatePluginSettingValues(section.settings, request.values, page.text) : request.values;
-        components.push({ sectionId: request.sectionId, pluginId: request.pluginId, type: request.type, schema: section.settings, values, reads: section.reads, bindings: request.bindings, resource: page.resource, ...(page.resourceSelector ? { resourceSelector: page.resourceSelector } : {}) });
+        const values = page.text ? translatePluginSettingValues(schema, request.values, page.text) : request.values;
+        components.push({ sectionId: request.sectionId, pluginId: request.pluginId, type: request.type, schema, values, reads: section.reads, bindings: request.bindings, resource: page.resource, ...(page.resourceSelector ? { resourceSelector: page.resourceSelector } : {}) });
       }
     }
     const data = await readAppComponentData(db, components, page.pricing, page.cardFields, page.loadObjects);

@@ -21,6 +21,7 @@ export * from "./low-stock-policy";
 export * from "./content-blocks";
 export * from "./bundles";
 export * from "./kits";
+export * from "./line-words";
 export * from "./emi";
 export * from "./digital-deliverable";
 export * from "./digital-stock-rules";

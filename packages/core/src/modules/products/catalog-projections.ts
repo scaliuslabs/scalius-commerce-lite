@@ -181,7 +181,7 @@ export function selectLiveCatalogBuyerState(db: Database, scope: SQL, pricingSco
         .where(scope);
 }
 
-/** The buyer-state columns a refresh writes (`refreshed_at` keeps its insert default; nothing reads it). */
+/** The buyer-state columns a refresh compares and writes; a row it writes also takes the time (`refreshed_at`). */
 const BUYER_STATE_COLUMNS = [
     ["isPublic", "is_public"],
     ["categoryId", "category_id"],
@@ -214,7 +214,7 @@ function buyerStateUpsert(db: Database, scope: ProductScope): SQLiteBatchItem {
         .select(selectLiveCatalogBuyerState(db, scope.on(sql`${products.id}`), scope.pricing) as never)
         .onConflictDoUpdate({
             target: productBuyerState.productId,
-            set: Object.fromEntries(BUYER_STATE_COLUMNS.map(([key, column]) => [key, excluded(column)])),
+            set: { ...Object.fromEntries(BUYER_STATE_COLUMNS.map(([key, column]) => [key, excluded(column)])), refreshedAt: excluded("refreshed_at") },
             setWhere: sql`${changed}`,
         });
 }

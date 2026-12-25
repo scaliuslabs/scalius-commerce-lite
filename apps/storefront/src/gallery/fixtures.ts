@@ -176,7 +176,7 @@ export function cardProduct(index: number, options: { bangla?: boolean } = {}) {
       // The seed writes each spec as "label: value", as a card shows it.
       keySpecRows: (seed.specs ?? []).map((spec) => {
         const [label = "", ...value] = spec.split(": ");
-        return { label, value: value.join(": "), unit: null };
+        return { key: slugify(label), label, value: value.join(": "), unit: null };
       }),
       options: [
         ...(seed.colors ? [{ name: "Colour", kind: "color" as const, count: seed.colors.length, swatches: seed.colors.slice(0, 5).map(([label, hex]) => ({ label, hex })) }] : []),

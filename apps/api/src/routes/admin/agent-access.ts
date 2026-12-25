@@ -931,8 +931,12 @@ const approvalSchema = z.object({
   })),
   /** Why it cannot be approved (a record it cannot name, parts not shown); empty when it can. The approve call refuses the same. */
   unreviewable: z.array(z.string()),
-  /** A digest of the records as shown; send it back with an approval (refused with 409 `approval_changed` when they changed). */
+  /** A digest of the records and of `ranBefore` as shown; send it back with an approval (refused with 409 `approval_changed` when they changed). */
   recordsDigest: z.string(),
+  ranBefore: z.object({
+    at: z.string(),
+    again: z.enum(["nothing", "change", "money"]),
+  }).nullable().openapi({ description: "Exactly this change ran before, or may have, in the last day, by any connection: when (ISO 8601), and what approving does now. `nothing`: it carries that run's retry key, so the store answers with its result; `change`: it runs again; `money`: it moves money a second time." }),
 });
 const pendingApprovalsSchema = z.object({
   approvals: z.array(approvalSchema.pick({ approvalId: true, rows: true, operationIds: true, expiresAt: true, requester: true })),

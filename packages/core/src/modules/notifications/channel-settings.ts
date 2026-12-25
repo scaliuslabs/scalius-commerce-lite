@@ -57,6 +57,18 @@ export async function getNotificationSettings(
 }
 
 /**
+ * Whether to offer, once, to text buyers when their order is sent and
+ * delivered: SMS works, neither message goes by it, and the merchant has not
+ * saved the buyer rules since it works. Nothing is ever switched on for them
+ * (an SMS costs money), and any save of the rules, "No, thanks" included, is
+ * the answer.
+ */
+export function offersOrderSms(settings: Pick<NotificationSettings, "orderChannels" | "smsRulesChosen">, smsReady: boolean): boolean {
+    return smsReady && !settings.smsRulesChosen
+        && !(["order_shipped", "order_delivered"] as const).some((event) => settings.orderChannels[event]?.includes("sms"));
+}
+
+/**
  * Accepts the dashboard's boolean maps or canonical arrays. A channel can only
  * be newly enabled while its provider is configured and not paused. The rules
  * and the WhatsApp order template are saved together in one write.
@@ -95,8 +107,8 @@ export async function updateNotificationChannels(
         await assertNotificationProviderNotPaused(db, { channel: "email", provider: "email" });
     }
 
+    const smsReadiness = await getSmsProviderReadiness(db, encryptionKey, options.appProviders);
     if (channelWasEnabled(channels, currentChannels, "sms")) {
-        const smsReadiness = await getSmsProviderReadiness(db, encryptionKey, options.appProviders);
         if (!isReady(smsReadiness)) {
             const detail = smsReadiness.issues[0]?.message;
             throw new ValidationError(
@@ -116,7 +128,8 @@ export async function updateNotificationChannels(
 
     const { value } = await notificationsDocument.write(db, {
         orderChannels: channels,
-        ...(options.pushProvider === undefined ? {} : { pushProvider: options.pushProvider }),
+        // The browser notifications card sends the rules along unchanged: no answer about SMS.
+        ...(options.pushProvider === undefined ? (isReady(smsReadiness) ? { smsRulesChosen: true } : {}) : { pushProvider: options.pushProvider }),
         ...(template
             ? { whatsappOrderTemplateName: template.templateName, whatsappOrderTemplateLanguage: template.languageCode }
             : {}),

@@ -20,7 +20,6 @@ import {
   buyFormOptionLayoutOf,
   buyFormPartOf,
   placedBuyFormParts,
-  placedDescriptionOmitted,
   placedProductModules,
   productModuleOf,
   type EmbedRender,
@@ -568,8 +567,7 @@ const placedModules = productMainMarkup ? placedProductModules(productMainMarkup
 // The details module draws the description, except below a skin (the skin
 // draws it itself) unless the skin places the module, which is then the
 // store's whole details module. With nothing to draw it goes.
-// A skin that places it with `description={false}` draws the description itself and keeps the other tabs here.
-const detailsDescription = !productMainMarkup || (placedModules.has("description") && !placedDescriptionOmitted(productMainMarkup.parts));
+const detailsDescription = !productMainMarkup || placedModules.has("description");
 const detailsContent = (detailsDescription && Boolean(product.description))
   || (product.additionalInfo?.length ?? 0) > 0 || (featuresAt === "description" && (product.features?.length ?? 0) > 0);
 // Every module the page draws, below or where the skin placed it.

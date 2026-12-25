@@ -61,7 +61,7 @@ export const translatableResourceSchema = z.object({
   type: z.string(),
   id: z.string(),
   title: z.string().openapi({ description: "The resource's source title." }),
-  subtitle: z.string().nullable(),
+  subtitle: z.string().nullable().openapi({ description: "What tells it from another of the same title: a page's type, a menu's handle, a delivery rate's zone." }),
   source: z.record(z.string(), z.string().nullable()).openapi({ description: "Source text by field." }),
   sourceDigest: translationSourceDigestSchema,
   revision: translationRevisionSchema,
@@ -75,7 +75,7 @@ export const translatableResourceSchema = z.object({
     updatedAt: z.string().nullable(),
   }).nullable(),
   slug: z.string().nullable().openapi({ description: "The localized URL handle in this language, or null." }),
-  status: z.enum(["translated", "outdated", "partial", "untranslated"]),
+  status: z.enum(["translated", "outdated", "partial", "untranslated"]).openapi({ description: "How it stands in this language; a product with its options and values, except in a walk of one type's resources, where each stands for itself." }),
 }).openapi("TranslatableResource");
 
 export const translationContextQuerySchema = z.object({

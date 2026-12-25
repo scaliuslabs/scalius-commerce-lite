@@ -29,6 +29,7 @@ import {
     orderFulfilmentShape,
     orderLineBundleSchema,
     orderLineFulfilmentShape,
+    unitsToHandOverSchema,
 } from "../../schemas/order-lines";
 import { created, ok } from "../../utils/api-response";
 import {
@@ -185,6 +186,7 @@ const customerOrderDetailSchema = z.object({
     totalAmount: z.number(),
     paidAmount: z.number(),
     balanceDue: z.number(),
+    returnedNotCharged: z.number().openapi({ description: "What the items that came back before they were paid for were worth: no part of what the buyer pays." }),
     shippingCharge: z.number(),
     discountAmount: z.number().nullable(),
     currencyCode: z.string().nullable(),
@@ -243,6 +245,7 @@ const customerOrderDetailSchema = z.object({
     taxableAmountMinor: z.number().int().nullable(),
     taxAmountMinor: z.number().int(),
     ...orderLineFulfilmentShape,
+    fulfillableQuantity: unitsToHandOverSchema,
     ...orderLineExtrasShape,
     /** The bundle the line was bought in: a store kit's lines name its SKU and product, so Buy again puts the kit back. */
     bundle: orderLineBundleSchema.nullable().optional(),

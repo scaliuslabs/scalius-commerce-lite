@@ -64,7 +64,7 @@ import { AD_CLICK_ID_SCRIPT, REACT_REFRESH_PREAMBLE, SIGNED_IN_HINT_SCRIPT, STAL
 import WindowGlobals from "../components/WindowGlobals.astro";
 import { isPayingStorefrontPathname } from "@/lib/cache-policy";
 import { isPaymentPage, rendersStoreScripts } from "@/lib/analytics-csp";
-import { gateMarketingScript, optimizeAnalyticsScriptDelivery, scriptNeedsConsent, isGoogleTagScript } from "@/lib/analytics-script-delivery";
+import { gateConsentScript, optimizeAnalyticsScriptDelivery, scriptNeedsConsent, isGoogleTagScript } from "@/lib/analytics-script-delivery";
 import { consentRegimeFor } from "@scalius/shared/tracking-consent";
 import { rumPageType } from "@scalius/shared/rum";
 import ConsentBanner from "../components/consent/ConsentBanner.astro";
@@ -223,7 +223,7 @@ const storeAnalyticsScripts: AnalyticsConfig[] = isThemePreview || !analytics ||
   ? []
   : (layoutData?.analytics || []).map(optimizeAnalyticsScriptDelivery);
 // Tracking consent (audit spec S4): the banner shows when a tag or a server
-// destination needs consent; Meta and TikTok snippets stay inert until
+// destination needs consent; Meta, TikTok and Google snippets stay inert until
 // marketing is granted. The regime is the page market's (its URL presence):
 // opt-in for a market selling to the EEA, the UK or Switzerland.
 // App pixels (lib/buyer-events/pixels.ts) run wherever the store's own tags
@@ -234,7 +234,7 @@ const appPixels = isThemePreview || !analytics ? [] : readLayoutPixels(layoutDat
 const consentNeeded = !isThemePreview && analytics
   && (storeAnalyticsScripts.some(scriptNeedsConsent) || layoutData?.tracking?.serverEvents === true || appPixels.length > 0);
 const analyticsScripts: AnalyticsConfig[] = consentNeeded
-  ? storeAnalyticsScripts.map(gateMarketingScript)
+  ? storeAnalyticsScripts.map(gateConsentScript)
   : storeAnalyticsScripts;
 const tiktokPixelEnabled = analyticsScripts.some((script) => {
   const type = script.type.trim().toLowerCase();
