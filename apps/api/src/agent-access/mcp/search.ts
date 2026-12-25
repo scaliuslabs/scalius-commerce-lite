@@ -179,9 +179,15 @@ function isTypoOf(left: string, right: string): boolean {
 function rankCatalogue(query: string, surface: AgentResource): Entry[] {
   const { entries, postings } = indexOf(surface);
   const words = wordsOf(query);
-  // "check out" is "checkout" here.
-  const joined = words.slice(1).map((word, index) => stem(words[index]! + word)).filter((word) => postings.has(word));
-  const asked = new Set([...words.filter((each) => each.length > 1 && !FILLER.has(each) && !/^\d+$/.test(each)), ...joined]);
+  // "check out" is "checkout" here, and not "check": a joined word stands for its two when more entries use it than its first.
+  const uses = (word: string) => postings.get(stem(word))?.size ?? 0;
+  const joinedAt = (at: number) => at > 0 && at < words.length ? words[at - 1]! + words[at]! : "";
+  const replaces = (at: number) => uses(joinedAt(at)) > uses(words[at - 1] ?? "");
+  const spoken = words.flatMap((word, at) => [
+    ...(uses(joinedAt(at)) > 0 ? [joinedAt(at)] : []),
+    ...(replaces(at) || replaces(at + 1) ? [] : [word]),
+  ]);
+  const asked = new Set(spoken.filter((each) => each.length > 1 && !FILLER.has(each) && !/^\d+$/.test(each)));
   let known = 0;
   const scores = new Map<number, number>();
   const matched = new Map<number, number>();
@@ -230,15 +236,17 @@ function rankCatalogue(query: string, surface: AgentResource): Entry[] {
 
 function hitOf(entry: Entry, position: number): SearchHit {
   const { operation, workflow } = entry;
-  const steps = operation ? [operation] : workflow!.operationIds.map((id) => AGENT_OPERATIONS_BY_ID[id]!);
+  // A check on the storefront is a buyer connection's step: scalius_describe names it apart.
+  const steps = operation ? [operation] : workflow!.operationIds.map((id) => AGENT_OPERATIONS_BY_ID[id]!).filter(({ surface }) => surface === workflow!.surface);
+  const operationIds = steps.map(({ operationId }) => operationId);
   return {
     id: entry.id,
     kind: operation ? "operation" : "workflow",
     title: operation?.summary ?? workflow!.title,
     ...(position < HITS_WITH_USE ? { summary: operation ? operation.when ?? operation.summary : workflow!.summary } : {}),
     ...(steps.some((step) => isConfirmGated(step)) ? { confirm: true as const } : {}),
-    ...(workflow ? { operationIds: workflow.operationIds } : {}),
-    ...(workflow && position === 0 ? { rules: workflow.rules, ...stepInputs(workflow.operationIds) } : {}),
+    ...(workflow ? { operationIds } : {}),
+    ...(workflow && position === 0 ? { rules: workflow.rules, ...stepInputs(operationIds) } : {}),
   };
 }
 
