@@ -9,8 +9,8 @@ export * from "./session-lifecycle";
 export * from "./late-payment";
 export * from "./webhook-events";
 export {
-    disputesAwaitingResponse,
-    disputesAwaitingResponseQueries,
+  disputesAwaitingResponse,
+  disputesAwaitingResponseQueries,
   applyProviderDispute,
   DISPUTE_FUNDS,
   DISPUTE_STATUSES,
