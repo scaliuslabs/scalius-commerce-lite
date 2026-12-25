@@ -19,7 +19,7 @@ import { searchMatch } from "@scalius/core/search";
 import { projectAbandonedCheckoutAgentSummary } from "@scalius/core/modules/checkout";
 
 import { ok, noContent } from "../../utils/api-response";
-import { UnauthorizedError, ForbiddenError, NotFoundError } from "../../utils/api-error";
+import { ForbiddenError, NotFoundError } from "../../utils/api-error";
 import {
   jsonBody,
   jsonResponse,

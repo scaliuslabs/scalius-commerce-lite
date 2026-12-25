@@ -34,7 +34,6 @@ import {
   reviewSettingsSchema,
 } from "../../schemas/reviews";
 
-import { UnauthorizedError } from "../../utils/api-error";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 

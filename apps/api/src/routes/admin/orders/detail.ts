@@ -107,7 +107,6 @@ import { principalIdempotencyKey } from "../idempotency-key";
 import {
   type AdminRouteContext,
   type AdminRouteHandler,
-  bulkRequestKeySchema,
 } from "./shared";
 import { notificationSender } from "../../../background/notification-sender";
 import { autoFulfilAfterResponse } from "../../../background/auto-fulfil";

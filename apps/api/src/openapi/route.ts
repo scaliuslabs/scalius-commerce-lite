@@ -12,7 +12,7 @@ import type { OperationRegistryEntry } from "./operation-registry/entry";
 
 /** The refusals a route can name by status alone; one with its own body or description goes in `responses`. */
 const REFUSALS = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
-type RefusalStatus = keyof typeof REFUSALS;
+type RefusalStatus = 400 | 401 | 403 | 404 | 409 | 429 | 500 | 503;
 /** What any route may answer: a bad request, no access, nothing there, too fast, a fault of ours. */
 const COMMON = Object.keys(errorResponses).map(Number) as RefusalStatus[];
 

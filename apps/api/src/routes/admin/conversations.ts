@@ -58,7 +58,7 @@ import { adminConversationSavedReplyRoutes } from "./conversation-saved-replies"
 import { validateConversationProductRefs, projectConversationProductCards } from "../../utils/conversation-products";
 import { fromMinor } from "@scalius/shared/money";
 import { getDecimalPlaces } from "@scalius/shared/currency";
-import { NotFoundError, UnauthorizedError, ValidationError } from "../../utils/api-error";
+import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { notificationSender } from "../../background/notification-sender";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";

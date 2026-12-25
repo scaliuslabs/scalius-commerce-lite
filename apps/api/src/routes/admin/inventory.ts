@@ -63,7 +63,7 @@ import { readVariantRepresentation, variantRepresentationReads } from "../../eve
 import type { Database } from "@scalius/database/client";
 import { rebuildCatalogProjectionsAfterWrite } from "../../background/catalog";
 
-import { isoTimestampSchema, nullableTimestampSchema, timestampSchema } from "../../schemas/timestamps";
+import { isoTimestampSchema, nullableTimestampSchema } from "../../schemas/timestamps";
 import { parseStoreDateOnlyBoundary } from "./order-date-filter";
 import { presentSkuCost } from "./cost-access";
 import { commerceCalendarDateKey } from "@scalius/shared/commerce-time";

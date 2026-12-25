@@ -57,7 +57,7 @@ import {
   PURCHASE_ORDER_STATUSES,
   SUPPLIER_STATUSES,
 } from "@scalius/database/schema";
-import { ForbiddenError, ValidationError } from "../../utils/api-error";
+import { ForbiddenError } from "../../utils/api-error";
 import { principalIdempotencyKey } from "./idempotency-key";
 import { ok } from "../../utils/api-response";
 import {

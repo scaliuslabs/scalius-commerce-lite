@@ -35,7 +35,7 @@ import { CATEGORY_NAVIGATION_LAYOUT_NODES } from "@scalius/core/modules/navigati
 import { EMPTY_PLATFORM_CONFIG } from "@scalius/shared/platform-config";
 import { storeLimits } from "@scalius/shared/capacity";
 import { PRODUCT_PAGE_COPY_KEYS, type ProductPageCopyKey } from "@scalius/shared/checkout-language";
-import { NotFoundError, ValidationError } from "../utils/api-error";
+import { NotFoundError } from "../utils/api-error";
 import {
   HOME_BRAND_LIMIT,
   HOME_MAX_CATEGORIES,

@@ -107,7 +107,7 @@ export function registerRemovedAppDataRoutes(app: OpenAPIHono<{ Bindings: Env }>
     },
     onlyErrors: [400, 401, 403, 409],
   }), async (c) => {
-    const actor = requireStoreOwner(c, "Only the store owner can delete data left by an uninstalled app.");
+    requireStoreOwner(c, "Only the store owner can delete data left by an uninstalled app.");
     const { id } = c.req.valid("param");
     const { expectedRevision } = c.req.valid("json");
     const db = c.get("db");

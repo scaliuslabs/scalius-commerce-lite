@@ -11,7 +11,6 @@ import {
 } from "@scalius/core/modules/conversations";
 import { CONVERSATION_LIMITS } from "@scalius/shared/conversation";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
-import { UnauthorizedError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
