@@ -2,6 +2,7 @@
 // All DB queries and business logic for the customers domain.
 
 import {
+    agentAuditEvents,
     customerAddresses,
     customerMarketingConsents,
     customerOrderStats,
@@ -787,21 +788,38 @@ export async function deleteCustomer(db: Database, id: string, actorId: string |
     ] as unknown as Parameters<typeof safeBatch>[1]);
 }
 
-export async function permanentlyDeleteCustomer(db: Database, id: string): Promise<void> {
-    const referencedOrder = await db
-        .select({ id: orders.id })
-        .from(orders)
-        .where(or(eq(orders.customerId, id), eq(orders.accountOwnerCustomerId, id)))
-        .limit(1)
-        .get();
-    if (referencedOrder) {
-        throw new ValidationError("Customers with order history cannot be permanently deleted. Keep the customer archived.");
-    }
-    await db.batch([
-        db.delete(customerSessions).where(eq(customerSessions.customerId, id)),
-        db.delete(customerHistory).where(eq(customerHistory.customerId, id)),
-        db.delete(customers).where(eq(customers.id, id)),
-    ] as Parameters<Database["batch"]>[0]);
+/** Deletes one customer for good, as `bulkDeleteCustomers` does. */
+export async function permanentlyDeleteCustomer(db: Database, id: string, actorId: string | null): Promise<void> {
+    await bulkDeleteCustomers(db, [id], true, actorId);
+}
+
+/**
+ * The audit entry of customers deleted for good: who, and how many `where`
+ * matches. Their own change log goes with them, so this is all that is left;
+ * it names no customer. Nothing matched writes nothing.
+ */
+function permanentDeleteRecord(db: Database, actorId: string | null, where: SQL) {
+    const value = (input: string | null) => sql<string | null>`${input}`;
+    const app = historyActor(actorId) === "app";
+    return db.insert(agentAuditEvents).select(db.select({
+        id: value(`aae_${nanoid(20)}`).as("id"),
+        grantId: value(null).as("grant_id"),
+        credentialId: value(null).as("credential_id"),
+        ownerUserId: value(app ? null : actorId).as("owner_user_id"),
+        resource: value("dashboard").as("resource"),
+        pluginId: value(app ? actorId!.slice("app:".length) : null).as("plugin_id"),
+        operationId: value("customers.deleted_permanently").as("operation_id"),
+        risk: value("destructive").as("risk"),
+        outcome: value("success").as("outcome"),
+        httpStatus: sql<number | null>`${null}`.as("http_status"),
+        errorClass: value(null).as("error_class"),
+        durationMs: sql<number | null>`${null}`.as("duration_ms"),
+        requestId: value(null).as("request_id"),
+        idempotencyKeyHashPrefix: value(null).as("idempotency_key_hash_prefix"),
+        resourceIdsJson: sql<string>`'[]'`.as("resource_ids_json"),
+        metadataJson: sql<string>`'{"customers":' || count(*) || '}'`.as("metadata_json"),
+        createdAt: sql<number>`unixepoch()`.as("created_at"),
+    }).from(customers).where(where).having(sql`count(*) > 0`));
 }
 
 /** Restores a trashed customer (a merged guest record stays merged) and logs who did it. */
@@ -889,6 +907,7 @@ export async function bulkDeleteCustomers(db: Database, ids: string[], permanent
             throw new ValidationError("Customers with order history cannot be permanently deleted. Keep those customers archived.");
         }
         await db.batch([
+            permanentDeleteRecord(db, actorId, inSet(customers.id)),
             db.delete(customerSessions).where(inSet(customerSessions.customerId)),
             db.delete(customerHistory).where(inSet(customerHistory.customerId)),
             db.delete(customers).where(inSet(customers.id)),
