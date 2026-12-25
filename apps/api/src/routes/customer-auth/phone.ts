@@ -11,11 +11,8 @@ import {
 } from "@scalius/core/modules/customers";
 import { UnauthorizedError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
@@ -59,10 +56,8 @@ const sendAccountPhoneCodeRoute = createRoute({
       resendAfterSeconds: z.number().int(),
       confirmWith: z.enum(["phone", "email"]).openapi({ description: "Where the confirming code went: the account's proven email, else its proven phone. Send that code back as `currentCode`." }),
     }))),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
   },
+  errors: [409, 503],
 });
 
 app.openapi(sendAccountPhoneCodeRoute, async (c) => {
@@ -104,11 +99,8 @@ const verifyAccountPhoneCodeRoute = createRoute({
       currentCode: z.string().trim().min(4).max(12).optional().openapi({ description: "The code sent to how the account signs in now (required)." }),
     }).strict()),
   },
-  responses: {
-    200: jsonResponse("Phone verified", successEnvelope(z.object({ movedOrders: z.number().int(), message: z.string() }))),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("Phone verified", successEnvelope(z.object({ movedOrders: z.number().int(), message: z.string() }))) },
+  errors: [409],
 });
 
 app.openapi(verifyAccountPhoneCodeRoute, async (c) => {

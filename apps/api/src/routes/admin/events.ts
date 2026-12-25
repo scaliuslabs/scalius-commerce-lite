@@ -7,7 +7,7 @@ import { adminRouter } from "./admin-router";
 import { EVENT_LIST_MAX_LIMIT, listRecentEvents } from "@scalius/core/modules/events";
 import { EVENT_RESOURCE_TYPES, EVENT_TOPICS } from "@scalius/shared/events";
 import { ok } from "../../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -48,10 +48,8 @@ const listRoute = createRoute({
       events: z.array(eventSummarySchema).max(EVENT_LIST_MAX_LIMIT),
       nextCursor: z.string().nullable(),
     }))),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
   },
+  onlyErrors: [400, 401, 403],
 });
 
 app.openapi(listRoute, async (c) => {

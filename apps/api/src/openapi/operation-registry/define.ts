@@ -7,7 +7,7 @@
 import type { RouteConfig } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { Database } from "@scalius/database/client";
-import { createRoute, type OperationPolicy } from "../route";
+import { createRoute, type OperationPolicy, type Refusals } from "../route";
 
 /** The request as the route's validators hand it over. */
 /* eslint-disable @typescript-eslint/no-explicit-any -- each declaration types its own request. */
@@ -18,7 +18,7 @@ export interface ValidatedRequest {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export interface OperationDeclaration<R extends RouteConfig & { operationId: string }, Input>
+export interface OperationDeclaration<R extends RouteConfig & Refusals & { operationId: string }, Input>
   extends Required<Omit<OperationPolicy, "optionPermissions">>, Pick<OperationPolicy, "optionPermissions"> {
   /** As `createRoute` takes it; `summary` is the approval's change row (mcp/confirm-summary.ts). */
   route: R;
@@ -29,7 +29,7 @@ export interface OperationDeclaration<R extends RouteConfig & { operationId: str
 }
 
 /** Declares one operation (see the top of this file). */
-export function defineOperation<const R extends RouteConfig & { operationId: string }, Input>(
+export function defineOperation<const R extends RouteConfig & Refusals & { operationId: string }, Input>(
   { route, permission, optionPermissions, agent, when, ...declaration }: OperationDeclaration<R, Input>,
 ) {
   return { ...declaration, route: createRoute({ ...route, permission, ...(optionPermissions ? { optionPermissions } : {}), agent, when }) };

@@ -28100,8 +28100,8 @@
      "class": "amount"
     },
     "shippingText": {
-     "en": "Shipping",
-     "bn": "ডেলিভারি চার্জ",
+     "en": "Delivery",
+     "bn": "ডেলিভারি",
      "class": "amount"
     },
     "discountText": {
