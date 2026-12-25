@@ -11,14 +11,12 @@ import {
     ON_SALE_SKU_ROW_SQL,
     categories,
     productBuyerState,
-    productSalesStats,
     products,
 } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
 import type { safeBatch } from "@scalius/database/client";
-import { and, asc, desc, eq, gte, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { HomeProductListRequest } from "@scalius/shared/storefront-theme";
-import { MIN_POPULAR_UNITS } from "@scalius/shared/listing-sorts";
 import {
   buildBuyerCatalogPricingProjection,
   type ProductMediaProjection,
@@ -27,7 +25,10 @@ import {
   resolveProductMediaProjectionRows,
   selectProductMediaProjectionRows,
 } from "../products";
+import { allOf } from "../../utils/all-of";
+import { buyerState, publicBuyerStateCondition } from "./buyer-state";
 import { categoryScope, declareProductCards, deps } from "./declare-deps";
+import { popularPageIds } from "./popular-plan";
 import { storeDecimalPlacesFromCode } from "../settings";
 import { resolveProductCardFacts, selectProductCardFactRows, type ProductCardFactRow } from "./card-facts";
 import { publicCategoryConditions, publishedCategoryIdExists } from "../categories";
@@ -56,8 +57,9 @@ export interface HomeProductList {
     products: ResolvedProduct[];
     /** A category list's category (public categories only). */
     category: { id: string; name: string; slug: string; canonicalPath: string | null } | null;
+    /** A popular list with nothing sold yet: only the newest products, so it is no "best selling" list. */
+    nothingSold?: true;
 }
-
 
 /**
  * What one home list depends on: every product its selection read (`p:`,
@@ -69,7 +71,7 @@ export interface HomeProductList {
  *   projection's public newest (or category newest) order: `lm:all` or
  *   `lm:cat:<id>`.
  * - Popular is ordered by the `popular` sales projection dependency, over
- *   public members. Each card also declares its own visible sold-count key.
+ *   public members, then the public newest order (`lm:all`). Each card also declares its own visible sold-count key.
  * - On sale reads a candidate window: which rows are in it (`lo:sale:all`,
  *   advanced by every write to a discount-marked product or live SKU, the
  *   only way a row enters, leaves or moves in it) and each candidate's facts.
@@ -222,26 +224,31 @@ export function planHomeProductLists(
                 .innerJoin(pricing, eq(products.id, pricing.productId))
                 .where(inArray(products.id, ids)), ids, null);
         } else if (source.kind === "popular") {
-            // Units sold in the last 30 days from real order lines
-            // (product_sales_stats, refreshed nightly): the popularity index
-            // walk stops after `limit` public products; nothing is invented
-            // when the store has no such sales yet (the list is empty).
-            const ids = db.select({ id: productSalesStats.productId })
-                .from(productSalesStats)
-                .innerJoin(productBuyerState, eq(productBuyerState.productId, productSalesStats.productId))
-                .where(and(
-                    gte(productSalesStats.sold30d, MIN_POPULAR_UNITS),
-                    // A filter, not an index: the popularity index drives (no D1 statistics).
-                    sql`+${productBuyerState.isPublic} = 1`,
-                ))
-                .orderBy(desc(productSalesStats.sold30d), asc(productSalesStats.productId))
-                .limit(limit);
+            // The first products of the listing its "View all" opens
+            // (`sort=popular`, popular-plan.ts): best selling first, then the
+            // newest, so a store's first sales never empty the section. Both
+            // index walks stop after `limit` public products.
+            const page = popularPageIds({
+                conditions: [publicBuyerStateCondition()],
+                needsProducts: false,
+                rest: (extra, rows) => sql`
+                    SELECT ${buyerState.productId} AS page_product_id FROM ${buyerState}
+                    WHERE ${allOf([publicBuyerStateCondition(), ...extra])}
+                    ORDER BY ${buyerState.productCreatedAt} DESC, ${buyerState.productId}
+                    LIMIT ${sql.raw(String(rows))}`,
+                boundary: undefined,
+                limit: limit - 1,
+                offset: 0,
+            });
+            const popularPage = sql`(${page}) AS popular_page`;
+            const id = sql<string>`popular_page.page_product_id`;
+            const ids = db.select({ id }).from(popularPage);
             const pricing = buildBuyerCatalogPricingProjection(db, { productScope: inArray(products.id, ids) });
             add(list.key, db.select(buildCollectionProductSelect(pricing, translation)).from(products)
                 .innerJoin(pricing, eq(products.id, pricing.productId))
-                .innerJoin(productSalesStats, eq(productSalesStats.productId, products.id))
-                .where(inArray(products.id, ids))
-                .orderBy(desc(productSalesStats.sold30d), asc(products.id)), ids, ids);
+                .where(inArray(products.id, ids)), ids,
+            // In the page's order, each with whether it is a best seller: `resolve` reads both.
+            db.select({ id, popular: sql<number>`popular_page.popularity_tier` }).from(popularPage));
         }
     }
 
@@ -270,8 +277,12 @@ export function planHomeProductLists(
             return slots.map(({ key, rows, media, facts, members }) => {
                 const { source, limit } = lists.find((list) => list.key === key)!;
                 const read = results[offset + rows] as RawProduct[];
-                const productRows = source.kind === "products"
-                    ? source.productIds.flatMap((id) => read.find((row) => row.id === id) ?? []).slice(0, limit)
+                const memberRows = members === null ? [] : results[offset + members] as Array<{ id: string; popular?: number }>;
+                // Read by id: the order is the merchant's, or the popular page's.
+                const orderedIds = source.kind === "products" ? source.productIds
+                    : source.kind === "popular" ? memberRows.map((row) => row.id) : null;
+                const productRows = orderedIds
+                    ? orderedIds.flatMap((id) => read.find((row) => row.id === id) ?? []).slice(0, limit)
                     : read;
                 const mediaByProduct = resolveProductMediaProjectionRows(results[offset + media] as ProductMediaProjectionRow[]);
                 // Every media row read is resolved (a storage key that stops
@@ -289,8 +300,7 @@ export function planHomeProductLists(
                     translation,
                     fields,
                 );
-                const memberIds = members === null ? [] : (results[offset + members] as Array<{ id: string }>).map((row) => row.id);
-                declareHomeProductList(source, productRows.map((row) => row.id), mediaByProduct, memberIds);
+                declareHomeProductList(source, productRows.map((row) => row.id), mediaByProduct, memberRows.map((row) => row.id));
                 const category = source.kind === "category" ? categoryById.get(source.categoryId) ?? null : null;
                 return {
                     key,
@@ -299,6 +309,7 @@ export function planHomeProductLists(
                         ? []
                         : productRows.flatMap((row) => cards.get(row.id) ?? []),
                     category,
+                    ...(source.kind === "popular" && !memberRows.some((row) => Number(row.popular) === 1) ? { nothingSold: true as const } : {}),
                 };
             });
         },

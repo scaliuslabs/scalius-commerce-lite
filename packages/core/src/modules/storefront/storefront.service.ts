@@ -55,6 +55,7 @@ import {
 import {
   DEFAULT_STOREFRONT_THEME,
   HOME_MAX_MEDIA,
+  HOME_NOTHING_SOLD_KEY,
   homeSectionRequests,
   parseStoredStorefrontThemeDocument,
   storefrontRenderPrivatePages,
@@ -485,7 +486,7 @@ export async function getHomepageData(
       };
     }
     const resolved = productLists.find((each) => each.key === list.key);
-    return { key: list.key, products: resolved?.products ?? [], category: resolved?.category ?? null, collection: null };
+    return { key: resolved?.nothingSold ? HOME_NOTHING_SOLD_KEY : list.key, products: resolved?.products ?? [], category: resolved?.category ?? null, collection: null };
   });
 
   const renderedApps = await appSections;

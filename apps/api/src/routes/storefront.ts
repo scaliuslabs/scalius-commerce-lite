@@ -119,7 +119,7 @@ const collectionConfigSchema = z.object({
   subtitle: z.string(),
 });
 const homepageProductListSchema = z.object({
-  /** `storefrontProductSourceKey(source)`: newest, on-sale, popular, collection:<id>, category:<id>, products:<id>,<id>. */
+  /** `storefrontProductSourceKey(source)`: newest, on-sale, popular (popular:nothing-sold while it holds only the newest), collection:<id>, category:<id>, products:<id>,<id>. */
   key: z.string(),
   products: z.array(storefrontProductCardSchema).max(HOME_PRODUCT_LIST_LIMIT),
   /** The category a category list reads (published categories only). */
