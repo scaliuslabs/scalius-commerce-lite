@@ -36,7 +36,7 @@ import { canOperateExistingPayments } from "./gateways/port";
 import { REFUND_ATTEMPT_MACHINE, REFUND_TAKEN_STATUS, nothingHandedOverCondition, refundAttemptMove, refundRecordMove } from "../order-kernel";
 import { presentedSettlement } from "@scalius/shared/money-chain";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
-import { applyInventoryForStatusChangeWithImpact, isOrderInventoryConflictError, prepareInventoryForStatusChange } from "../inventory";
+import { applyInventoryForStatusChangeWithImpact, isOrderInventoryConflictError, prepareInventoryForStatusChange, prepareRefundedRestStock, type OpenOrderStock } from "../inventory";
 import type { Database } from "@scalius/database/client";
 import { AppError, NotFoundError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
 import {
@@ -890,8 +890,7 @@ export async function refundNotificationOutboxId(dedupeKey: string): Promise<str
  * tries again (an attempt finished meanwhile is left as it is). A full refund
  * cancels an order still being prepared and releases its stock in that batch,
  * whose guard proves nothing was handed over; an order something left stays
- * open with its stock as it is (the units not sent stay held until staff send
- * them, or take the rest back and cancel). Stock the location refuses to take back
+ * open, and the units not sent go back on sale in that batch. Stock the location refuses to take back
  * (when the release is prepared or in its batch) never stops the money: the
  * batch records the money and the cancel without it, with a `stock_held`
  * timeline line naming the refusal (its reason code and SKUs), and the stock
@@ -973,17 +972,21 @@ export async function finalizeAcceptedRefundAttemptIds(
                     }));
                 }
             }
-            // The stock of the cancel moves in the cancel's batch, behind its guard on the order's version.
-            let inventory: Awaited<ReturnType<typeof prepareInventoryForStatusChange>> | null = null;
-            if (shouldReleaseInventory && stockHeld === null) {
+            // Nothing more is owed to a buyer refunded in full: what did not leave goes back on sale.
+            const releasesRest = paymentState.isFullRefund && !order.nothingHandedOver;
+            // The stock moves in the settlement's batch, behind its guard on the order's version.
+            let inventory: OpenOrderStock | null = null;
+            if ((shouldReleaseInventory || releasesRest) && stockHeld === null) {
                 try {
-                    inventory = await prepareInventoryForStatusChange(db, orderId, OrderStatus.CANCELLED);
+                    inventory = releasesRest
+                        ? await prepareRefundedRestStock(db, orderId)
+                        : await prepareInventoryForStatusChange(db, orderId, OrderStatus.CANCELLED);
                 } catch (error: unknown) {
                     stockHeld = stockRefusal(error);
                     if (stockHeld === null) throw error;
                 }
             }
-            const stockHeldLine = shouldReleaseInventory && stockHeld !== null
+            const stockHeldLine = stockHeld !== null
                 ? db.insert(orderEvents).values({
                     id: await stockHeldEventId(orderId, orderAttempts.map((attempt) => attempt.id)),
                     orderId,

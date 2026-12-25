@@ -65,6 +65,7 @@ import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-util
 import { readLockfile } from "./plugin-build.mjs";
 import { apiWranglerConfig } from "./plugins.mjs";
 import { isCommittedHost, renamedOption, resolveHost, withHost } from "./capacity.mjs";
+import { splitConfigPath } from "./split-api-bundle.mjs";
 import { readHiddenLine } from "./hidden-line.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
 import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
@@ -470,8 +471,10 @@ export function getDeployCommandForTarget(target, apiWranglerConfigPath = null, 
   const annotations = versionAnnotationArgs(source, shellQuote);
   switch (target) {
     case "api":
+      // Bundled as chunks (scripts/split-api-bundle.mjs), then uploaded as they are.
       return {
-        cmd: `${pnpm} exec wrangler deploy${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}${annotations}`,
+        cmd: `node ${shellQuote(join(root, "scripts/split-api-bundle.mjs"))}${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}`
+          + ` && ${pnpm} exec wrangler deploy --config ${shellQuote(splitConfigPath(apiWranglerConfigPath ?? undefined))}${annotations}`,
         label: "Deploy API Worker",
         cwd: apiDir,
       };

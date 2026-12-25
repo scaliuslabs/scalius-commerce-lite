@@ -25,7 +25,7 @@ export function ReceiveDocument({ kind, document, status, lines, open, receiving
   /** Where the units arrive. */
   receiving: ReactNode;
   receive: Pick<
-    Command<{ id: string; lines: Array<{ lineId: string; quantity: number }>; updateCost?: boolean }, unknown>,
+    Command<{ id: string; expectedRevision: number; lines: Array<{ lineId: string; quantity: number }>; updateCost?: boolean }, unknown>,
     "mutate" | "isPending" | "notice"
   >;
   /** Purchase orders: move each SKU's cost per item to the average. */
@@ -38,6 +38,8 @@ export function ReceiveDocument({ kind, document, status, lines, open, receiving
   const t = useMessages(purchasingMessages);
   const navigate = useNavigate();
   const [quantities, setQuantities] = useState<ReceiveQuantities>({});
+  // The revision the count began on: a receipt someone books meanwhile is shown (reload), never booked twice.
+  const [countedOn, setCountedOn] = useState<number | null>(null);
   const [touched, setTouched] = useState(false);
   const { clear, fail, banner } = useDocumentProblem(kind, onReload);
   const receipt = readReceipt(lines, quantities);
@@ -48,7 +50,7 @@ export function ReceiveDocument({ kind, document, status, lines, open, receiving
     setTouched(true);
     if (!open || !valid || receive.isPending) return;
     clear();
-    receive.mutate({ id: document.id, lines: receipt.lines, updateCost }, {
+    receive.mutate({ id: document.id, expectedRevision: countedOn ?? document.revision, lines: receipt.lines, updateCost }, {
       onSuccess: () => {
         // Rendered before leaving, so the unsaved-count guard lets the page go.
         flushSync(() => setQuantities({}));
@@ -87,6 +89,7 @@ export function ReceiveDocument({ kind, document, status, lines, open, receiving
               quantities={quantities}
               onChange={(next) => {
                 setQuantities(next);
+                setCountedOn((began) => began ?? document.revision);
                 clear();
               }}
               notOnDocument={notOnDocument}
