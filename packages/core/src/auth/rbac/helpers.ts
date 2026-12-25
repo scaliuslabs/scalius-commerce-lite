@@ -140,20 +140,60 @@ async function resolveUserPermissionsFromD1(
     };
   }
 
-  const effectivePermissions = new Set<string>(
-    rolePerms.map((rolePermission) => rolePermission.permissionName),
-  );
-  for (const override of overrides) {
-    if (override.granted) {
-      effectivePermissions.add(override.permissionName);
-    } else {
-      effectivePermissions.delete(override.permissionName);
-    }
-  }
+  return {
+    userFound: true,
+    permissions: effectivePermissions(
+      rolePerms.map((rolePermission) => rolePermission.permissionName),
+      overrides.map((override) => [override.permissionName, override.granted]),
+    ),
+  };
+}
 
-  // "Edit products" without "View products" grants nothing: a denied or
-  // missing prerequisite takes its dependents with it.
-  return { userFound: true, permissions: withoutUnmetPrerequisites(effectivePermissions) };
+/**
+ * What a person may do: their roles' permissions, with their own grants and
+ * denials over them. "Edit products" without "View products" grants nothing: a
+ * denied or missing prerequisite takes its dependents with it.
+ */
+export function effectivePermissions(fromRoles: Iterable<string>, overrides: Iterable<readonly [name: string, granted: boolean]>): Set<string> {
+  const names = new Set(fromRoles);
+  for (const [name, granted] of overrides) {
+    if (granted) names.add(name);
+    else names.delete(name);
+  }
+  return withoutUnmetPrerequisites(names);
+}
+
+/** The roles and the own grants and denials of some people, as stored. */
+export interface StoredAccess {
+  /** Everyone asked for but the store owner, whose rights no role or override changes. */
+  people: Map<string, { roleIds: Set<string>; overrides: Map<string, boolean> }>;
+  /** The permissions of each role any of them holds. */
+  rolePermissions: Map<string, string[]>;
+}
+
+/** Reads one person, or everyone who holds a role: four statements in one batch, whatever their number. */
+export async function readStoredAccess(db: Database, who: { userId: string } | { roleId: string }): Promise<StoredAccess> {
+  const asked = (column: typeof user.id | typeof userRoles.userId | typeof userPermissions.userId) => "userId" in who
+    ? eq(column, who.userId)
+    : inArray(column, db.select({ id: userRoles.userId }).from(userRoles).where(eq(userRoles.roleId, who.roleId)));
+  const [users, held, granted, overrides] = await db.batch([
+    db.select({ id: user.id, isSuperAdmin: user.isSuperAdmin }).from(user).where(asked(user.id)),
+    db.select({ userId: userRoles.userId, roleId: userRoles.roleId }).from(userRoles).where(asked(userRoles.userId)),
+    db.select({ roleId: rolePermissions.roleId, name: permissions.name }).from(rolePermissions)
+      .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
+      .where(inArray(rolePermissions.roleId, db.select({ id: userRoles.roleId }).from(userRoles).where(asked(userRoles.userId)))),
+    db.select({ userId: userPermissions.userId, name: permissions.name, granted: userPermissions.granted }).from(userPermissions)
+      .innerJoin(permissions, eq(userPermissions.permissionId, permissions.id))
+      .where(asked(userPermissions.userId)),
+  ] as const);
+  const access: StoredAccess = {
+    people: new Map(users.filter((row) => !row.isSuperAdmin).map((row) => [row.id, { roleIds: new Set(), overrides: new Map() }])),
+    rolePermissions: new Map(),
+  };
+  for (const row of held) access.people.get(row.userId)?.roleIds.add(row.roleId);
+  for (const row of overrides) access.people.get(row.userId)?.overrides.set(row.name, row.granted);
+  for (const row of granted) access.rolePermissions.set(row.roleId, [...(access.rolePermissions.get(row.roleId) ?? []), row.name]);
+  return access;
 }
 
 /**
