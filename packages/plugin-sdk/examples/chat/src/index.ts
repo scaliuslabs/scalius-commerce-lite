@@ -102,21 +102,14 @@ const channelProvider = defineMessagingProvider({
   },
 });
 
-interface ConversationRead {
-  conversation: { id: string; contact: { name: string | null; address: string | null } | null };
-}
-interface MessagesRead {
-  messages: Array<{ id: string; seq: number; author: string; body: string | null }>;
-}
-
 /** Mirrors the buyer's line, and greets a contact on their first message. */
 async function onMessage(event: PluginEvent, ctx: PluginContext): Promise<void> {
   const conversationId = typeof event.facts.conversationId === "string" ? event.facts.conversationId : "";
   const messageId = typeof event.facts.messageId === "string" ? event.facts.messageId : "";
   if (!conversationId || !messageId || typeof event.facts.channel !== "string") return;
-  const thread = await ctx.api.call<ConversationRead>("conversations.get", { path: { id: conversationId } });
+  const thread = await ctx.api.call("conversations.get", { path: { id: conversationId } });
   if (!thread.ok || !thread.data) throw new Error(`conversations.get failed: ${thread.error?.code ?? thread.status}`);
-  const lines = await ctx.api.call<MessagesRead>("conversations.list_messages", { path: { id: conversationId }, query: { limit: 50 } });
+  const lines = await ctx.api.call("conversations.list_messages", { path: { id: conversationId }, query: { limit: 50 } });
   if (!lines.ok || !lines.data) throw new Error(`conversations.list_messages failed: ${lines.error?.code ?? lines.status}`);
   const line = lines.data.messages.find((message) => message.id === messageId);
   await ctx.objects.seen!.put(messageId, {

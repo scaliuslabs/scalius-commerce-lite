@@ -41,12 +41,15 @@ export const SMS_READINESS_CODE = "missing_sms_provider_credentials";
  */
 export interface SmsProviderReadiness extends Readiness {
   activeProvider: string | null;
+  /** Its saved key cannot be opened any more. */
+  unreadableKey?: boolean;
 }
 
 interface ResolvedSms {
   activeProvider: string | null;
   provider: SmsProvider | null;
   error: string | null;
+  unreadableKey?: boolean;
 }
 
 /** The merchant's saved choice as one SMS port, or why it cannot send. */
@@ -61,7 +64,7 @@ async function resolveSmsProvider(db: Database, apps: AppProviders | undefined):
     return { activeProvider: null, provider: null, error: `Unsupported SMS provider "${activeProvider}"`, revision };
   }
   const choice = await resolveAppProvider(apps, "sms", activeProvider);
-  return { activeProvider, provider: choice.provider, error: choice.issue, revision };
+  return { activeProvider, provider: choice.provider, error: choice.issue, revision, ...(choice.provider ? {} : { unreadableKey: choice.unreadableKey }) };
 }
 
 export async function getSmsProviderReadiness(
@@ -76,7 +79,7 @@ export async function getSmsProviderReadiness(
         SMS_READINESS_CODE,
         resolved.error ?? "Configure an SMS provider before sending SMS messages.",
       )]);
-  return { ...value, activeProvider: resolved.activeProvider };
+  return { ...value, activeProvider: resolved.activeProvider, ...(resolved.unreadableKey ? { unreadableKey: true } : {}) };
 }
 
 /** The saved choice and whether it can send now. */

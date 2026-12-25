@@ -53,7 +53,8 @@ scalius bulk publish (--ids prod,.. | --filter ...) --channels ch,.. --action pu
                      prices, stock: a SKU is its code (TS-RED-M, any case) or its id (var_...); the CLI finds codes with
                      scalius read dashboard.resources.variants.lookup --input '{"body":{"skus":["TS-RED-M"]}}' (up to 90 codes)
                      a run in which every item is refused (an unknown SKU is not_found) exits 5 with the reasons, never ok:true
-                     any kind: [--input '{"body":{...}}'] sends the raw body instead of the flags
+                     any kind: [--input '{"body":{...}}'] sends the raw body instead of the flags;
+                     [--continue-run <id>] finishes a failed run where it stopped, with the other flags as they were
 scalius export <orders|customers|products|inventory|report> --out <file> [--since YYYY-MM-DD] [--until YYYY-MM-DD]
                      report: --report <id> [--format csv|html]; html is a printable A4 page
 scalius media upload <files...> --yes

@@ -27,8 +27,8 @@ export function localizedAppPage(app: Pick<AppAdminSurfaces, "translations">, pa
 }
 
 /**
- * An app's page: its name and description, the titles of its pages, cards,
- * actions and widgets, and its settings' labels, help and section titles.
+ * An app's page: its name and description, the buyer questions it needs
+ * answered, the titles of its pages, cards, actions and widgets, and its settings' labels, help and section titles.
  */
 export function localizedAppDetail(app: AppDetail, locale: Locale): AppDetail {
   app = { ...app, providers: app.providers.map((provider) => ({ ...provider, name: providerLabel(provider.name, locale) })) };
@@ -37,6 +37,11 @@ export function localizedAppDetail(app: AppDetail, locale: Locale): AppDetail {
   const group = (id: string) => text.settingsGroups?.[id];
   return {
     ...localizedApp(app, locale),
+    requiredQuestions: app.requiredQuestions.map((question) => {
+      const [kind, key] = question.id.split(".") as [string, string];
+      const words = kind === "line" ? text.checkout?.lineInputs?.[key] : text.checkout?.attributes?.[key];
+      return { ...question, label: words?.label ?? question.label };
+    }),
     features: app.features.map((feature) => ({
       ...feature,
       name: text.features?.[feature.id]?.name ?? feature.name,

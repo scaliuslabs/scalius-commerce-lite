@@ -208,6 +208,7 @@ export default definePlugin({
           target: { kind: "order" as const },
           value: { type: "fixed_amount" as const, amountMinor },
           maxAmountMinor: amountMinor,
+          combinesWith: { product: true, order: true, shipping: true },
         }],
         commit: [{ as: "balance", record: { ...balance, points: balance.points - spend, spent: balance.spent + spend } }],
       };
