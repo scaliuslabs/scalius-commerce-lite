@@ -361,6 +361,11 @@ export async function assertReturnOwedEverywhere(db: Database): Promise<void> {
   }
   expect([...(await due("money_to_return")).keys()].sort()).toEqual([...new Set([...owing, ...giving].map(({ id }) => id))].sort());
 
+  // The list says how much goes back, not only that some does.
+  const amounts = new Map((await listOrders(db, { limit: 50, view: "money_to_return" })).orders.map((order) => [order.id, order.moneyToReturn]));
+  for (const { id, why, owed, giveBack = 0 } of [...owing, ...giving]) expect(amounts.get(id), why).toBe((owed + giveBack) / 100);
+  expect((await listOrders(db, { limit: 1 })).orders[0]).not.toHaveProperty("moneyToReturn");
+
   // The cash of an order whose goods are back already is collected after all: the return owes again.
   await db.update(orders).set({ paidAmountMinor: 160_000 }).where(sql`${orders.id} = 'never_paid'`);
   expect((await due("money_to_return")).get("never_paid")).toBe(800);

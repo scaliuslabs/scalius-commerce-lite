@@ -2,7 +2,7 @@
 
 # Stable app API reference
 
-Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 277 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
+Every operation an app may call with `ctx.api.call(name, { path, query, body, idempotencyKey })`: 277 operations in 67 areas, generated from the contract this SDK release is sealed with (`stableContract` in `@scalius/plugin-sdk/testing`, which `createContractApi` checks calls against). Each answers `{ ok, status, data, error }`; `data` is the response below. A scope listed is enough on its own: a `write_*` scope includes its `read_*`. An app gets the whole answer (buyer contact fields read `null` without their scope) or a refusal, never an answer with fields left out. Money is integer minor units beside a `currency`; every list takes `cursor` and `limit` and answers `nextCursor`.
 
 ## Operations
 
@@ -2657,7 +2657,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `transfer` | [InventoryTransferResource](#inventorytransferresource) | yes |  |
+| `transfer` | [InventoryTransferDetailResource](#inventorytransferdetailresource) | yes |  |
 
 ### inventory_transfers.create
 
@@ -2673,13 +2673,14 @@ Body:
 | `destinationLocationId` | string | yes | Where they arrive; 1 to 128 characters |
 | `expectedOn` | string \| null |  | Expected arrival date (YYYY-MM-DD); pattern `^\d{4}-\d{2}-\d{2}$` |
 | `reference` | string \| null |  | at most 100 characters |
+| `notes` | string \| null |  | at most 2000 characters |
 | `lines` | { variantId: string, quantity: integer }[] |  | at most 100 items |
 
 Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `transfer` | [InventoryTransferResource](#inventorytransferresource) | yes |  |
+| `transfer` | [InventoryTransferDetailResource](#inventorytransferdetailresource) | yes |  |
 
 ### inventory_transfers.get
 
@@ -2697,7 +2698,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `transfer` | [InventoryTransferResource](#inventorytransferresource) | yes |  |
+| `transfer` | [InventoryTransferDetailResource](#inventorytransferdetailresource) | yes |  |
 
 ### inventory_transfers.list
 
@@ -2739,12 +2740,13 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `lines` | { lineId: string, quantity: integer }[] | yes | 1 to 100 items |
+| `expectedRevision` | integer |  | The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since; at least 1 |
 
 Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `transfer` | [InventoryTransferResource](#inventorytransferresource) | yes |  |
+| `transfer` | [InventoryTransferDetailResource](#inventorytransferdetailresource) | yes |  |
 
 ### inventory_transfers.ship
 
@@ -2769,7 +2771,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `transfer` | [InventoryTransferResource](#inventorytransferresource) | yes |  |
+| `transfer` | [InventoryTransferDetailResource](#inventorytransferdetailresource) | yes |  |
 
 ### inventory_transfers.update
 
@@ -2793,13 +2795,14 @@ Body:
 | `destinationLocationId` | string |  | Where they arrive; 1 to 128 characters |
 | `expectedOn` | string \| null |  | pattern `^\d{4}-\d{2}-\d{2}$` |
 | `reference` | string \| null |  | at most 100 characters |
+| `notes` | string \| null |  | at most 2000 characters |
 | `lines` | { variantId: string, quantity: integer }[] |  | at most 100 items |
 
 Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `transfer` | [InventoryTransferResource](#inventorytransferresource) | yes |  |
+| `transfer` | [InventoryTransferDetailResource](#inventorytransferdetailresource) | yes |  |
 
 ## languages
 
@@ -4648,7 +4651,7 @@ Response `data`:
 
 ### purchase_orders.cancel
 
-`POST /api/v1/admin/resources/purchase-orders/{id}/cancel`. Scopes: none. Risk: write.
+`POST /api/v1/admin/resources/purchase-orders/{id}/cancel`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: supported: pass `idempotencyKey` to make a retry safe.
 - Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
@@ -4669,11 +4672,11 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `purchaseOrder` | [PurchaseOrderResource](#purchaseorderresource) | yes |  |
+| `purchaseOrder` | [PurchaseOrderDetailResource](#purchaseorderdetailresource) | yes |  |
 
 ### purchase_orders.create
 
-`POST /api/v1/admin/resources/purchase-orders`. Scopes: none. Risk: write.
+`POST /api/v1/admin/resources/purchase-orders`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: supported: pass `idempotencyKey` to make a retry safe.
 
@@ -4684,6 +4687,7 @@ Body:
 | `supplierId` | string \| null |  | An active supplier (`suppliers.list`), or null for none; 1 to 128 characters |
 | `expectedOn` | string \| null |  | Expected arrival date (YYYY-MM-DD); pattern `^\d{4}-\d{2}-\d{2}$` |
 | `reference` | string \| null |  | The supplier's invoice or order reference; at most 100 characters |
+| `notes` | string \| null |  | at most 2000 characters |
 | `shippingMinor` | integer |  | Shipping charged by the supplier, in minor units. At most 9,000,000,000 in major units of the purchase order's currency (900,000,000,000 minor units for a currency of two decimals); a larger value is refused with validation_error; 0 to 9000000000000 |
 | `otherCostsMinor` | integer |  | Other charges, in minor units. At most 9,000,000,000 in major units of the purchase order's currency (900,000,000,000 minor units for a currency of two decimals); a larger value is refused with validation_error; 0 to 9000000000000 |
 | `taxMinor` | integer |  | Tax charged by the supplier, in minor units. At most 9,000,000,000 in major units of the purchase order's currency (900,000,000,000 minor units for a currency of two decimals); a larger value is refused with validation_error; 0 to 9000000000000 |
@@ -4694,11 +4698,11 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `purchaseOrder` | [PurchaseOrderResource](#purchaseorderresource) | yes |  |
+| `purchaseOrder` | [PurchaseOrderDetailResource](#purchaseorderdetailresource) | yes |  |
 
 ### purchase_orders.get
 
-`GET /api/v1/admin/resources/purchase-orders/{id}`. Scopes: none. Risk: read.
+`GET /api/v1/admin/resources/purchase-orders/{id}`. Scopes: `read_inventory` with `read_product_costs`, or `write_inventory` with `read_product_costs`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -4712,11 +4716,11 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `purchaseOrder` | [PurchaseOrderResource](#purchaseorderresource) | yes |  |
+| `purchaseOrder` | [PurchaseOrderDetailResource](#purchaseorderdetailresource) | yes |  |
 
 ### purchase_orders.list
 
-`GET /api/v1/admin/resources/purchase-orders`. Scopes: none. Risk: read.
+`GET /api/v1/admin/resources/purchase-orders`. Scopes: `read_inventory` with `read_product_costs`, or `write_inventory` with `read_product_costs`. Risk: read.
 
 - Idempotency: none (a read).
 
@@ -4740,7 +4744,7 @@ Response `data`:
 
 ### purchase_orders.mark_ordered
 
-`POST /api/v1/admin/resources/purchase-orders/{id}/mark-ordered`. Scopes: none. Risk: write.
+`POST /api/v1/admin/resources/purchase-orders/{id}/mark-ordered`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: supported: pass `idempotencyKey` to make a retry safe.
 - Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
@@ -4761,11 +4765,11 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `purchaseOrder` | [PurchaseOrderResource](#purchaseorderresource) | yes |  |
+| `purchaseOrder` | [PurchaseOrderDetailResource](#purchaseorderdetailresource) | yes |  |
 
 ### purchase_orders.receive
 
-`POST /api/v1/admin/resources/purchase-orders/{id}/receive`. Scopes: none. Risk: write.
+`POST /api/v1/admin/resources/purchase-orders/{id}/receive`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: required: pass `idempotencyKey` (8 to 200 printable characters); a repeat within 24 hours answers the first result.
 
@@ -4781,16 +4785,17 @@ Body:
 | --- | --- | --- | --- |
 | `lines` | { lineId: string, quantity: integer }[] | yes | 1 to 100 items |
 | `updateCost` | boolean |  | default `false` |
+| `expectedRevision` | integer |  | The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since; at least 1 |
 
 Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `purchaseOrder` | [PurchaseOrderResource](#purchaseorderresource) | yes |  |
+| `purchaseOrder` | [PurchaseOrderDetailResource](#purchaseorderdetailresource) | yes |  |
 
 ### purchase_orders.update
 
-`PATCH /api/v1/admin/resources/purchase-orders/{id}`. Scopes: none. Risk: write.
+`PATCH /api/v1/admin/resources/purchase-orders/{id}`. Scopes: `write_inventory` with `read_product_costs`. Risk: write.
 
 - Idempotency: supported: pass `idempotencyKey` to make a retry safe.
 - Revision: required: pass the `revision` you read as `expectedRevision`; a changed resource answers 409.
@@ -4809,6 +4814,7 @@ Body:
 | `supplierId` | string \| null |  | An active supplier (`suppliers.list`), or null for none; 1 to 128 characters |
 | `expectedOn` | string \| null |  | Expected arrival date (YYYY-MM-DD); pattern `^\d{4}-\d{2}-\d{2}$` |
 | `reference` | string \| null |  | The supplier's invoice or order reference; at most 100 characters |
+| `notes` | string \| null |  | at most 2000 characters |
 | `shippingMinor` | integer |  | Shipping charged by the supplier, in minor units. At most 9,000,000,000 in major units of the purchase order's currency (900,000,000,000 minor units for a currency of two decimals); a larger value is refused with validation_error; 0 to 9000000000000 |
 | `otherCostsMinor` | integer |  | Other charges, in minor units. At most 9,000,000,000 in major units of the purchase order's currency (900,000,000,000 minor units for a currency of two decimals); a larger value is refused with validation_error; 0 to 9000000000000 |
 | `taxMinor` | integer |  | Tax charged by the supplier, in minor units. At most 9,000,000,000 in major units of the purchase order's currency (900,000,000,000 minor units for a currency of two decimals); a larger value is refused with validation_error; 0 to 9000000000000 |
@@ -4819,7 +4825,7 @@ Response `data`:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `purchaseOrder` | [PurchaseOrderResource](#purchaseorderresource) | yes |  |
+| `purchaseOrder` | [PurchaseOrderDetailResource](#purchaseorderdetailresource) | yes |  |
 
 ## refunds
 
@@ -7307,6 +7313,46 @@ The resources and shapes the operations name.
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 
+### InventoryTransferActions
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `update` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+| `ship` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+| `receive` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+| `cancel` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+| `delete` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+
+### InventoryTransferDetailResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes | 1 to 128 characters |
+| `number` | integer | yes |  |
+| `status` | "draft" \| "in_transit" \| "partially_received" \| "received" \| "cancelled" | yes |  |
+| `originLocationId` | string | yes | 1 to 128 characters |
+| `destinationLocationId` | string | yes | 1 to 128 characters |
+| `reference` | string \| null | yes | at most 4000 characters |
+| `expectedOn` | string \| null | yes | at most 4000 characters |
+| `revision` | integer | yes |  |
+| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, shippedQuantity: integer, returnedQuantity: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, inTransitQuantity: integer }[] | yes |  |
+| `shippedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
+| `receivedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
+| `cancelledAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
+| `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
+| `updatedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
+| `displayNumber` | string | yes | `T1001` |
+| `origin` | { id: string, name: string, code: string, status: string } | yes |  |
+| `destination` | { id: string, name: string, code: string, status: string } | yes |  |
+| `notes` | string \| null | yes | The store's own notes |
+| `quantity` | integer | yes | Units on the transfer, every line |
+| `receivedQuantity` | integer | yes |  |
+| `returnedQuantity` | integer | yes |  |
+| `inTransitQuantity` | integer | yes | Shipped, not yet received or returned: out of both locations and of stock |
+| `createdBy` | string \| null | yes |  |
+| `activity` | { operationKey: string, createdAt: string, actorName: string, actorType: "system" \| "admin" \| "former_admin" \| "app", kind: "ship" \| "receive" \| "return", lines: { lineId, variantId, sku, quantity, locationId }[] }[] | yes | Each shipment, receipt and return, the first one first |
+| `actions` | [InventoryTransferActions](#inventorytransferactions) | yes |  |
+
 ### InventoryTransferResource
 
 | Field | Type | Required | Notes |
@@ -7693,6 +7739,50 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `updatedAt` | string | yes | ISO 8601 date-time |
 | `attributes` | { attributeId: string, valueId: string \| null, value: string, valueNumber: number \| null }[] | yes | One value per attribute (at most 90), by the attribute's sortOrder, then its name |
 
+### PurchaseOrderActions
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `update` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+| `mark_ordered` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+| `receive` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+| `cancel` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+| `delete` | [StockDocumentActionState](#stockdocumentactionstate) | yes |  |
+
+### PurchaseOrderDetailResource
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | string | yes | 1 to 128 characters |
+| `number` | integer | yes |  |
+| `status` | "draft" \| "ordered" \| "partially_received" \| "received" \| "cancelled" | yes |  |
+| `supplierId` | string \| null | yes | 1 to 128 characters |
+| `destinationLocationId` | string | yes | 1 to 128 characters |
+| `reference` | string \| null | yes | at most 4000 characters |
+| `expectedOn` | string \| null | yes | at most 4000 characters |
+| `currency` | string | yes | 3 to 3 characters |
+| `shippingMinor` | integer | yes |  |
+| `otherCostsMinor` | integer | yes |  |
+| `taxMinor` | integer | yes |  |
+| `revision` | integer | yes |  |
+| `lines` | { id: string, variantId: string, quantity: integer, receivedQuantity: integer, unitCostMinor: integer, productId: string, productName: string \| null, sku: string, barcode: string \| null, optionLabel: string \| null, retired: boolean, currentCostMinor: integer \| null }[] | yes |  |
+| `orderedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
+| `receivedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
+| `cancelledAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
+| `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
+| `updatedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
+| `displayNumber` | string | yes | `PO1001` |
+| `supplier` | { id: string, name: string, status: string, phone: string \| null, email: string \| null, contactName: string \| null } \| null | yes |  |
+| `destination` | { id: string, name: string, code: string, status: string } | yes |  |
+| `notes` | string \| null | yes | The store's own notes |
+| `quantity` | integer | yes | Units ordered, every line |
+| `receivedQuantity` | integer | yes |  |
+| `subtotalMinor` | integer | yes | Every line's quantity at its unit cost, in minor units |
+| `totalMinor` | integer | yes | The subtotal with shipping, other costs and tax, in minor units |
+| `createdBy` | string \| null | yes |  |
+| `receipts` | { operationKey: string, createdAt: string, actorName: string, actorType: "system" \| "admin" \| "former_admin" \| "app", lines: { lineId, variantId, sku, quantity, unitCostMinor, costBeforeMinor, costAfterMinor, costUpdated }[] }[] | yes | Each receipt booked, the first one first |
+| `actions` | [PurchaseOrderActions](#purchaseorderactions) | yes |  |
+
 ### PurchaseOrderResource
 
 | Field | Type | Required | Notes |
@@ -7884,6 +7974,13 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | When the record last changed, a role assigned or removed included; ISO 8601 date-time |
 
+### StockDocumentActionState
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `available` | boolean | yes |  |
+| `reason` | "status" \| "no_lines" \| "location_archived" \| "supplier_archived" \| "nothing_in_transit" \| "stock_short" \| "sku_retired" \| null \| null | yes | Null exactly when available. `status`: the record's state refuses it |
+
 ### StoreLanguage
 
 | Field | Type | Required | Notes |
@@ -7907,6 +8004,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `notes` | string \| null | yes |  |
 | `status` | "active" \| "archived" | yes |  |
 | `revision` | integer | yes |  |
+| `openPurchaseOrders` | integer |  | Purchase orders still expected from the supplier; left out of `suppliers.list` |
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 

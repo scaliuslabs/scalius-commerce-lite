@@ -45,6 +45,8 @@ export interface OrderRowHandlers {
   /** Rows show the time they are sorted by: last update when sorting by it, otherwise when placed. */
   dateField: "createdAt" | "updatedAt";
   selectable: boolean;
+  /** Money to return: how much goes back stands where the total does. */
+  showsMoneyToReturn?: boolean;
   orderActions: OrderActionPermissions;
   updatingStatusIds: ReadonlySet<string>;
   presence?: ReadonlyMap<string, RealtimePresence[]>;
@@ -176,6 +178,16 @@ function TotalCell({ order }: { order: OrderListItem }) {
     <div data-part="total">
       {/* In the order's own currency (a market's, MARKETS-DESIGN step 6). */}
       <span data-part="value" className="block whitespace-nowrap font-medium tabular-nums">{fmtIn(order.totalAmount, order.currencyCode)}</span>
+    </div>
+  );
+}
+
+/** How much of the buyer's money is to go back, on the Money to return list. */
+function MoneyToReturnCell({ order }: { order: OrderListItem }) {
+  const { fmtIn } = useOrderCurrency();
+  return (
+    <div data-part="moneyToReturn">
+      <span data-part="value" className="block whitespace-nowrap font-medium tabular-nums">{fmtIn(order.moneyToReturn ?? 0, order.currencyCode)}</span>
     </div>
   );
 }
@@ -337,6 +349,7 @@ export const ORDER_COLUMN_LAYOUT = {
   channel: { priority: 40, maxWidth: 140, minWidth: 152 },
   // Money never steps aside (T8: ORD-3).
   total: { minWidth: 120, money: true },
+  moneyToReturn: { minWidth: 120, money: true },
   payment: { priority: 92, minWidth: { en: 136, bn: 178 } },
   fulfillment: { priority: 90, minWidth: { en: 132, bn: 156 } },
   // Payment over fulfilment in one cell, where the two don't fit side by side.
@@ -351,7 +364,8 @@ type OrderColumnKey = keyof typeof ORDER_COLUMN_LAYOUT;
 
 /**
  * Shopify's orders columns: Order (presence beneath its number), Date,
- * Customer (name over phone on every row), Channel, Total, Payment,
+ * Customer (name over phone on every row), Channel, Total (on Money to return
+ * how much goes back instead), Payment,
  * Fulfillment, Items, Delivery
  * status, Delivery method and Status, then any data-backed columns `extra`
  * (apps' fields). Badges are the same size everywhere; an empty cell reads
@@ -376,7 +390,9 @@ export function getOrderColumns(handlers: OrderRowHandlers, extra: ColumnDef<Ord
     )),
     column("customer", ({ row }) => <CustomerCell order={row.original} />),
     column("channel", ({ row }) => <ChannelCell order={row.original} />),
-    column("total", ({ row }) => <TotalCell order={row.original} />),
+    handlers.showsMoneyToReturn
+      ? column("moneyToReturn", ({ row }) => <MoneyToReturnCell order={row.original} />)
+      : column("total", ({ row }) => <TotalCell order={row.original} />),
     column("payment", ({ row }) => <div data-part="payment"><PaymentCell order={row.original} /></div>),
     column("fulfillment", ({ row }) => <div data-part="fulfillment"><FulfilmentCell order={row.original} /></div>),
     column("paymentFulfillment", ({ row }) => (
