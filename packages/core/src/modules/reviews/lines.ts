@@ -3,7 +3,7 @@
 // submit path trusts. Each is bounded by an order (≤ 90 ids per statement) or
 // by the account-owner index on orders.
 import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import { chunkForD1, type Database } from "@scalius/database/client";
+import { chunkForD1, safeBatch, type Database } from "@scalius/database/client";
 import {
   media,
   orderItems,
@@ -20,9 +20,12 @@ import {
   buyerOrderCondition,
   firstFulfilledAtSql,
   isoFromSeconds,
+  noLiveReviewSql,
   nowSeconds,
+  orderReviewerKeySql,
   readEnabledReviewSettings,
   reviewableLineConditions,
+  reviewerKeyOfOrderSql,
   type ReviewBuyer,
 } from "./shared";
 
@@ -40,21 +43,11 @@ function purchasedVariantLabel(labels: ReadonlyArray<string | null | undefined>)
 /** The account's "to review" list shows at most this many lines. */
 export const REVIEWABLE_LINES_MAX = 50;
 
-/** `coalesce(account owner, order customer, 'order:<id>')`: the reviewer key of an order's lines. */
-function reviewerKeySql(): SQL<string> {
-  return sql<string>`coalesce(${orders.accountOwnerCustomerId}, ${orders.customerId}, 'order:' || ${orders.id})`;
-}
-
-/** No review on this line and no live review of this product by the same buyer. */
-function unreviewedLineCondition(): SQL {
+/** No review on this line and no live review of this product by the buyer whose lines are read. */
+function unreviewedLineCondition(reviewerKey: SQL | string): SQL {
   return sql`NOT EXISTS (
     SELECT 1 FROM ${productReviews} own_review WHERE own_review.order_item_id = ${orderItems.id}
-  ) AND NOT EXISTS (
-    SELECT 1 FROM ${productReviews} live_review
-    WHERE live_review.product_id = ${orderItems.productId}
-      AND live_review.reviewer_key = ${reviewerKeySql()}
-      AND live_review.status IN ('pending', 'published')
-  )`;
+  ) AND ${noLiveReviewSql(orderItems.productId, reviewerKey)}`;
 }
 
 /**
@@ -88,7 +81,7 @@ export async function listLineReviewStates(
         id: orderItems.id,
         productId: orderItems.productId,
         eligibleLine: sql<number>`CASE WHEN ${and(...reviewableLineConditions(now))} THEN 1 ELSE 0 END`,
-        reviewerKey: reviewerKeySql(),
+        reviewerKey: orderReviewerKeySql(),
         reviewId: productReviews.id,
         reviewRating: productReviews.rating,
         reviewStatus: productReviews.status,
@@ -101,21 +94,22 @@ export async function listLineReviewStates(
   }
   if (rows.length === 0) return result;
 
-  // Live reviews of these products by this order's buyer, written on another line.
+  // Live reviews of these products by this order's buyer, written on another line: under
+  // their key, or on an order that has joined their account since (its reviews, read once).
   const reviewerKey = rows[0]!.reviewerKey;
-  const productIds = [...new Set(rows.map((row) => row.productId))];
   const liveByProduct = new Map<string, { id: string; rating: number; status: ReviewStatus }>();
-  for (const ids of chunkForD1(productIds)) {
-    const live = await db
-      .select({ id: productReviews.id, productId: productReviews.productId, rating: productReviews.rating, status: productReviews.status })
-      .from(productReviews)
-      .where(and(
-        inArray(productReviews.productId, ids),
-        eq(productReviews.reviewerKey, reviewerKey),
-        inArray(productReviews.status, [...LIVE_REVIEW_STATUSES]),
-      ))
-      .all();
-    for (const { productId, ...review } of live) liveByProduct.set(productId, review);
+  const review = { id: productReviews.id, productId: productReviews.productId, rating: productReviews.rating, status: productReviews.status };
+  const reads = [
+    db.select(review).from(orders).innerJoin(productReviews, eq(productReviews.orderId, orders.id))
+      .where(and(eq(orders.accountOwnerCustomerId, reviewerKey), sql`+${productReviews.status} IN ('pending', 'published')`)),
+    ...chunkForD1([...new Set(rows.map((row) => row.productId))]).map((ids) => db.select(review).from(productReviews).where(and(
+      inArray(productReviews.productId, ids),
+      eq(productReviews.reviewerKey, reviewerKey),
+      inArray(productReviews.status, [...LIVE_REVIEW_STATUSES]),
+    ))),
+  ];
+  for (const live of await safeBatch(db, reads as never) as unknown as Array<Array<{ id: string; productId: string; rating: number; status: ReviewStatus }>>) {
+    for (const { productId, ...found } of live) liveByProduct.set(productId, found);
   }
 
   for (const row of rows) {
@@ -143,7 +137,7 @@ export async function countReviewableLinesForCustomer(db: Database, customerId: 
     .where(and(
       eq(orders.accountOwnerCustomerId, customerId),
       ...reviewableLineConditions(nowSeconds()),
-      unreviewedLineCondition(),
+      unreviewedLineCondition(customerId),
     ))
     .get();
   return Number(row?.count ?? 0);
@@ -189,7 +183,7 @@ export async function listReviewableLines(db: Database, buyer: ReviewBuyer): Pro
     .where(and(
       buyerOrderCondition(buyer),
       ...reviewableLineConditions(nowSeconds()),
-      unreviewedLineCondition(),
+      unreviewedLineCondition(buyer.kind === "customer" ? buyer.customerId : reviewerKeyOfOrderSql(buyer.orderId)),
     ))
     .orderBy(desc(orders.createdAt), orderItems.id)
     .limit(REVIEWABLE_LINES_MAX)
@@ -234,7 +228,7 @@ export async function findReviewableLineForProduct(
       buyerOrderCondition(buyer),
       eq(orderItems.productId, productId),
       ...reviewableLineConditions(nowSeconds()),
-      unreviewedLineCondition(),
+      unreviewedLineCondition(buyer.kind === "customer" ? buyer.customerId : reviewerKeyOfOrderSql(buyer.orderId)),
     ))
     .orderBy(desc(orders.createdAt), orderItems.id)
     .limit(1)

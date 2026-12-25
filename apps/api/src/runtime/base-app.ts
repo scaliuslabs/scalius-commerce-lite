@@ -43,7 +43,7 @@ const ROUTED_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
  * every method (middleware, `app.all`) matches any method name, so it is what
  * a method no route uses matches, and is left out.
  */
-function routedMethods(app: Hono<{ Bindings: Env }>, path: string): string[] {
+export function routedMethods(app: Hono<{ Bindings: Env }>, path: string): string[] {
   const routesOf = (method: string) => new Set(app.router.match(method, path)[0].map(([[, route]]) => route));
   const anyMethod = routesOf("SCALIUS-NO-METHOD");
   return ROUTED_METHODS.filter((method) => [...routesOf(method)].some((route) => !anyMethod.has(route)));

@@ -11,7 +11,8 @@
 // bytes and stored privately under `private/buyer-uploads/`. The visitor is
 // known by a keyed hash of the address, never the address. Logs carry ids
 // only: never a file name, its bytes or a link.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import {
     buyerUploadVisitorKey,
@@ -40,10 +41,6 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 
 /** Multipart framing on top of the file. */
 const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
-
-function noStore(c: Context) {
-    c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-}
 
 const uploadIdSchema = z.string().regex(BUYER_UPLOAD_ID_PATTERN).openapi({ description: "An upload id, `bup_` and 24 characters." });
 
@@ -81,6 +78,12 @@ app.openapi(createRoute({
     method: "post",
     path: "/uploads",
     operationId: "storefront.orders_uploads.create",
+    // Buyer uploads (COMMERCE-HOOKS H17): the buyer's own files, from the browser only.
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "A buyer's file for an app's file input, sent from the buyer's browser; agents never upload or read buyer files.",
+    },
     tags: ["Orders"],
     summary: "Upload one file for an app's file input (a line input or a checkout attribute)",
     description: "Multipart form: `file`, `field` (`<app id>.<key>`), `target` (`line` or `attribute`) and, for a line input, `productId`. The type is read from the bytes; the file stays private. Send the returned id as the input's answer (ids joined by commas). Files no order takes within 72 hours are deleted.",
@@ -105,7 +108,6 @@ app.openapi(createRoute({
         503: serviceUnavailableResponse,
     },
 }), async (c) => {
-    noStore(c);
     const ip = getTrustedClientIp(c);
     const declaredLength = Number(c.req.header("content-length") ?? "0");
     // The store's ceiling: no input takes more, so a larger body is refused before it is read.
@@ -150,6 +152,7 @@ app.openapi(createRoute({
     method: "delete",
     path: "/uploads/{id}",
     operationId: "storefront.orders_uploads.delete",
+    agent: { exposure: "excluded", reason: "The uploading browser takes back its own file before ordering." },
     tags: ["Orders"],
     summary: "Take back a file no order holds yet",
     description: "Only from the visitor that uploaded it; anything else is 404.",
@@ -159,7 +162,6 @@ app.openapi(createRoute({
         ...errorResponses,
     },
 }), async (c) => {
-    noStore(c);
     const ip = getTrustedClientIp(c);
     await removeStagedBuyerUpload(c.get("db"), c.env.BUCKET, {
         id: c.req.valid("param").id,
@@ -172,6 +174,11 @@ app.openapi(createRoute({
     method: "get",
     path: "/uploads/{id}/{exp}/{sig}",
     operationId: "storefront.orders_uploads.get",
+    agent: {
+      exposure: "excluded",
+      sensitive: true,
+      reason: "Streams an ordered buyer file from a short-lived signed link handed to staff or the owning app.",
+    },
     tags: ["Orders"],
     summary: "Stream an ordered buyer file from a signed link",
     description: "The link comes from `order_uploads.list` (staff or the owning app) and lives 5 minutes. Every failure is 404.",

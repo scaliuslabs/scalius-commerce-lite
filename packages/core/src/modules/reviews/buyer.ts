@@ -29,6 +29,7 @@ import type { ReviewStatus } from "./browser";
 import { findReviewableLineForProduct, readBuyerLine, readOrderVariantLabel } from "./lines";
 import {
   DAY_SECONDS,
+  buyerLiveReviewIdSql,
   buyerOrderCondition,
   encodeCheckFlags,
   isoFromSeconds,
@@ -320,11 +321,7 @@ export async function submitReview(
   const existing = await db
     .select({ id: productReviews.id, orderItemId: productReviews.orderItemId, status: productReviews.status })
     .from(productReviews)
-    .where(sql`${productReviews.orderItemId} = ${line.orderItemId} OR (
-      ${productReviews.productId} = ${line.productId}
-      AND ${productReviews.reviewerKey} = ${reviewerKey}
-      AND ${productReviews.status} IN ('pending', 'published')
-    )`)
+    .where(sql`${productReviews.orderItemId} = ${line.orderItemId} OR ${productReviews.id} = ${buyerLiveReviewIdSql(line.productId, reviewerKey)}`)
     .all();
   const onLine = existing.find((review) => review.orderItemId === line.orderItemId);
   if (onLine && (onLine.status === "pending" || onLine.status === "published")) {
@@ -372,11 +369,7 @@ export async function submitReview(
       const winner = await db
         .select({ id: productReviews.id, orderItemId: productReviews.orderItemId, status: productReviews.status })
         .from(productReviews)
-        .where(sql`${productReviews.orderItemId} = ${line.orderItemId} OR (
-          ${productReviews.productId} = ${line.productId}
-          AND ${productReviews.reviewerKey} = ${reviewerKey}
-          AND ${productReviews.status} IN ('pending', 'published')
-        )`)
+        .where(sql`${productReviews.orderItemId} = ${line.orderItemId} OR ${productReviews.id} = ${buyerLiveReviewIdSql(line.productId, reviewerKey)}`)
         .get();
       if (winner?.orderItemId === line.orderItemId && (winner.status === "pending" || winner.status === "published")) {
         return { review: await getBuyerReview(db, buyer, winner.id), created: false, published: winner.status === "published" };

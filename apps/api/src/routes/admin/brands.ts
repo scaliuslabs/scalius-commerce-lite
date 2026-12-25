@@ -1,7 +1,8 @@
 // Admin brand routes: list, picker options, detail and revision-guarded
 // writes. Every write is buyer-visible (brand page, product brand line, feed
 // and JSON-LD brand); database triggers advance the affected dependencies.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute, type OperationPolicy } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { BrandResource, brandRowSchema } from "../../schemas/catalog-resources";
 import {
@@ -37,9 +38,12 @@ import { NotFoundError } from "../../utils/api-error";
 import {
   conflictResponse,
   errorResponses,
+  jsonBody,
+  jsonResponse,
   paginatedEnvelope,
   successEnvelope,
 } from "../../schemas/responses";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const TAGS = ["Admin - Brands"];
@@ -65,6 +69,9 @@ const listRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "dashboard.brands.list",
+  permission: PERMISSIONS.CATEGORIES_VIEW,
+  // Page-numbered (dashboard-shaped): beta until a cursor list joins the stable API.
+  when: "Use when listing or searching the store's brands.",
   tags: TAGS,
   summary: "List brands",
   request: {
@@ -78,13 +85,7 @@ const listRoute = createRoute({
       order: z.enum(["asc", "desc"]).optional(),
     }),
   },
-  responses: {
-    200: {
-      description: "Brands with pagination",
-      content: { "application/json": { schema: paginatedEnvelope("brands", brandRowSchema) } },
-    },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Brands with pagination", paginatedEnvelope("brands", brandRowSchema)), ...errorResponses },
 });
 
 app.openapi(listRoute, async (c) => {
@@ -104,18 +105,15 @@ const formOptionsRoute = createRoute({
   method: "get",
   path: "/form-options",
   operationId: "dashboard.brands.form_options",
+  permission: { anyOf: [PERMISSIONS.CATEGORIES_VIEW, PERMISSIONS.PRODUCTS_VIEW] },
+  when: "Use when finding a brand's id by name to assign it to a product.",
   tags: TAGS,
   summary: "Search live brands for a brand picker",
-  request: {
-    query: z.object({ search: z.string().trim().max(100).optional() }),
-  },
+  request: { query: z.object({ search: z.string().trim().max(100).optional() }) },
   responses: {
-    200: {
-      description: "Live brands in name order",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        brands: z.array(z.object({ id: z.string(), name: z.string(), status: brandStatusSchema })).max(BRAND_OPTIONS_LIMIT),
-      })) } },
-    },
+    200: jsonResponse("Live brands in name order", successEnvelope(z.object({
+      brands: z.array(z.object({ id: z.string(), name: z.string(), status: brandStatusSchema })).max(BRAND_OPTIONS_LIMIT),
+    }))),
     ...errorResponses,
   },
 });
@@ -128,16 +126,12 @@ const getRoute = createRoute({
   method: "get",
   path: "/{id}",
   operationId: "dashboard.brands.get",
+  permission: PERMISSIONS.CATEGORIES_VIEW,
+  when: "Use when reading one brand's details, status and SEO fields.",
   tags: TAGS,
   summary: "Get a brand",
   request: { params: idParams },
-  responses: {
-    200: {
-      description: "Brand",
-      content: { "application/json": { schema: brandEnvelope } },
-    },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Brand", brandEnvelope), ...errorResponses },
 });
 
 app.openapi(getRoute, async (c) => {
@@ -150,17 +144,12 @@ const createRouteDef = createRoute({
   method: "post",
   path: "/",
   operationId: "dashboard.brands.create",
+  permission: PERMISSIONS.CATEGORIES_CREATE,
+  when: "Use when adding a brand record that products can belong to.",
   tags: TAGS,
   summary: "Create a brand",
-  request: { body: { content: { "application/json": { schema: createBrandSchema } } } },
-  responses: {
-    201: {
-      description: "The new brand",
-      content: { "application/json": { schema: brandEnvelope } },
-    },
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  request: { body: jsonBody(createBrandSchema) },
+  responses: { 201: jsonResponse("The new brand", brandEnvelope), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(createRouteDef, async (c) => {
@@ -183,15 +172,16 @@ const batchCreateRoute = createRoute({
   method: "post",
   path: "/batch",
   operationId: "dashboard.brands.batch_create",
+  permission: PERMISSIONS.CATEGORIES_CREATE,
+  // Many creates per call for importers: per-item keys, bounded by capacity (resources-batch.ts).
+  agent: { idempotency: "supported", batch: "forbidden" },
+  when: "Use when an importer or app adds many brands at once (up to the store's bound per call); each item has its own key, so a retry never duplicates.",
   tags: TAGS,
   summary: "Create many brands in one call",
   description: "Creates up to the store's bound of brands (50 at standard capacity, fewer at small capacity), each the body of `brands.create` plus a `key` of yours. Items run in order and one refusal never stops the others: each result is `created`, `replayed` (that key already created its brand earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the brand as `brands.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: batchCreateBody } } },
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchCreateBody) },
   responses: {
-    200: { description: "One result per item, in request order", content: { "application/json": { schema: successEnvelope(batchResultSchema("brand", BrandResource)) } } },
+    200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("brand", BrandResource))),
     ...errorResponses,
     409: conflictResponse,
   },
@@ -218,20 +208,13 @@ const updateRoute = createRoute({
   method: "put",
   path: "/{id}",
   operationId: "dashboard.brands.update",
+  permission: PERMISSIONS.CATEGORIES_EDIT,
+  agent: { revision: "required" },
+  when: "Use when editing a brand's name, description, logo or SEO fields.",
   tags: TAGS,
   summary: "Update a brand",
-  request: {
-    params: idParams,
-    body: { content: { "application/json": { schema: updateBrandSchema } } },
-  },
-  responses: {
-    200: {
-      description: "The brand as updated",
-      content: { "application/json": { schema: brandEnvelope } },
-    },
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  request: { params: idParams, body: jsonBody(updateBrandSchema) },
+  responses: { 200: jsonResponse("The brand as updated", brandEnvelope), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(updateRoute, async (c) => {
@@ -245,20 +228,13 @@ const statusRoute = createRoute({
   method: "patch",
   path: "/{id}/status",
   operationId: "dashboard.brands.set_status",
+  permission: PERMISSIONS.CATEGORIES_EDIT,
+  agent: { revision: "required" },
+  when: "Use when publishing or unpublishing a brand on the storefront.",
   tags: TAGS,
   summary: "Publish or unpublish a brand",
-  request: {
-    params: idParams,
-    body: { content: { "application/json": { schema: updateBrandStatusSchema } } },
-  },
-  responses: {
-    200: {
-      description: "The brand with its new status",
-      content: { "application/json": { schema: brandEnvelope } },
-    },
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  request: { params: idParams, body: jsonBody(updateBrandStatusSchema) },
+  responses: { 200: jsonResponse("The brand with its new status", brandEnvelope), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(statusRoute, async (c) => {
@@ -273,20 +249,19 @@ function claimsRoute(
   path: string,
   operationId: string,
   summary: string,
+  policy: OperationPolicy,
   run: typeof trashBrands,
 ) {
   const route = createRoute({
     method: "post",
     path,
     operationId,
+    ...policy,
     tags: TAGS,
     summary,
-    request: { body: { content: { "application/json": { schema: claimsBodySchema } } } },
+    request: { body: jsonBody(claimsBodySchema) },
     responses: {
-      200: {
-        description: "The brands, in request order",
-        content: { "application/json": { schema: successEnvelope(z.object({ brands: z.array(BrandResource).max(BRAND_BATCH_LIMIT) })) } },
-      },
+      200: jsonResponse("The brands, in request order", successEnvelope(z.object({ brands: z.array(BrandResource).max(BRAND_BATCH_LIMIT) }))),
       ...errorResponses,
       409: conflictResponse,
     },
@@ -299,28 +274,35 @@ function claimsRoute(
   });
 }
 
-claimsRoute("/trash", "dashboard.brands.trash", "Move brands to trash", trashBrands);
-claimsRoute("/restore", "dashboard.brands.restore", "Restore brands from trash", restoreBrands);
+claimsRoute("/trash", "dashboard.brands.trash", "Move brands to trash", {
+  permission: PERMISSIONS.CATEGORIES_DELETE,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when moving brands to trash.",
+}, trashBrands);
+claimsRoute("/restore", "dashboard.brands.restore", "Restore brands from trash", {
+  permission: PERMISSIONS.CATEGORIES_RESTORE,
+  agent: { revision: "required" },
+  when: "Use when bringing trashed brands back.",
+}, restoreBrands);
 
 // Permanent delete answers how many brands it removed (they no longer exist).
 function deleteRoute(
   path: string,
   operationId: string,
   summary: string,
+  policy: OperationPolicy,
   run: typeof permanentlyDeleteBrands,
 ) {
   const route = createRoute({
     method: "post",
     path,
     operationId,
+    ...policy,
     tags: TAGS,
     summary,
-    request: { body: { content: { "application/json": { schema: claimsBodySchema } } } },
+    request: { body: jsonBody(claimsBodySchema) },
     responses: {
-      200: {
-        description: summary,
-        content: { "application/json": { schema: successEnvelope(z.object({ count: z.number().int().min(1) })) } },
-      },
+      200: jsonResponse(summary, successEnvelope(z.object({ count: z.number().int().min(1) }))),
       ...errorResponses,
       409: conflictResponse,
     },
@@ -333,6 +315,10 @@ function deleteRoute(
   });
 }
 
-deleteRoute("/delete-permanently", "dashboard.brands.delete_permanently", "Permanently delete brands in trash", permanentlyDeleteBrands);
+deleteRoute("/delete-permanently", "dashboard.brands.delete_permanently", "Permanently delete brands in trash", {
+  permission: PERMISSIONS.CATEGORIES_PERMANENT_DELETE,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when trashed brands must be deleted for good.",
+}, permanentlyDeleteBrands);
 
 export { app as adminBrandRoutes };

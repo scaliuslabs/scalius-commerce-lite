@@ -19,14 +19,15 @@ interface Props {
 
 const { title, recommendations, currencySymbol, currencyCode } = Astro.props;
 const products = recommendations?.products ?? [];
-// Two columns on a phone, four from `sm`: a DPR 3 phone fetches about 2x.
+// Two columns, four where the box they sit in is 36rem wide (a theme's narrow frame or column keeps two at any
+// screen width): a DPR 3 phone fetches about 2x.
 const slot = { width: 240, sizes: capPhoneSizesDensity("(max-width: 639px) 44vw, 22vw"), maxWidth: 480 };
 ---
 
 {products.length > 0 && (
-  <section aria-labelledby="cartEmptyPopularTitle">
+  <section aria-labelledby="cartEmptyPopularTitle" class="@container">
     <h2 id="cartEmptyPopularTitle" class="mb-3 text-base font-semibold text-foreground">{title}</h2>
-    <ul class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <ul class="grid grid-cols-2 gap-3 @xl:grid-cols-4">
       {products.map((product) => {
         const image = productImageSources(product.imageUrl, slot);
         return (

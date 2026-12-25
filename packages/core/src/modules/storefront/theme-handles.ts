@@ -3,7 +3,7 @@
 // handle, resolved against the store when it is applied or listed. A live
 // (not trashed) category or collection with that slug resolves; anything
 // else does not, and the section that names it is left out.
-import { and, isNull, sql } from "drizzle-orm";
+import { and, sql } from "drizzle-orm";
 import { categories, collections } from "@scalius/database/schema";
 import { safeBatch, type Database } from "@scalius/database/client";
 import {
@@ -12,6 +12,7 @@ import {
   type StorefrontHandleLookup,
   type StorefrontHandleRef,
 } from "@scalius/shared/storefront-theme";
+import { filterNull } from "../../utils/in-json-array";
 
 /** Handles one lookup resolves (a bound json_each set per kind, within D1's parameter limit). */
 export const THEME_HANDLE_LOOKUP_MAX = 200;
@@ -36,11 +37,11 @@ export async function readThemeHandleLookup(db: Database, values: readonly unkno
     const reads = kinds.map((kind) => kind === "category"
       ? db.select({ id: categories.id, slug: categories.slug }).from(categories).where(and(
         sql`${categories.slug} IN (SELECT CAST(value AS TEXT) FROM json_each(${handles(kind)}))`,
-        isNull(categories.deletedAt),
+        filterNull(categories.deletedAt),
       ))
       : db.select({ id: collections.id, slug: collections.slug }).from(collections).where(and(
         sql`${collections.slug} IN (SELECT CAST(value AS TEXT) FROM json_each(${handles(kind)}))`,
-        isNull(collections.deletedAt),
+        filterNull(collections.deletedAt),
       )));
     const results = await safeBatch(db, reads as never) as Array<Array<{ id: string; slug: string | null }>>;
     kinds.forEach((kind, index) => {

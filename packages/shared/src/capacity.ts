@@ -566,7 +566,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
   batchCreates: {
     products: limit({
       means: "Products one create request takes.",
-      costs: { dbCallsPerRun: [REQUEST + 8, 6] },
+      costs: { dbCallsPerRun: [REQUEST + 8, 5] },
       from: "apps/api/src/routes/admin/resources-batch.d1.test.ts",
       floor: 1, ceiling: 20, ceilingWhy: API_WHY, fixed: true,
     }),
@@ -856,6 +856,11 @@ let database: StoreDatabase = "d1";
 let own: Readonly<Record<string, unknown>> = {};
 let ownRefused: readonly RefusedLimit[] = [];
 const resolved = new Map<Capacity, StoreLimits>();
+
+/** Database calls after which a scheduled tick starts no further job: its busiest one still fits. Limits bound one job; this bounds their sum. */
+export function tickCallRoom(facts: Facts = storeFacts()): number {
+  return facts[facts.dbCallsPaidFrom] - TICK;
+}
 
 /** What this store may do. */
 export function storeFacts(): Facts {

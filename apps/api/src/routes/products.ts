@@ -3,7 +3,8 @@ import { sitemapQuerySchema } from "../schemas/sitemap";
 // Storefront product routes — thin HTTP layer.
 import { CATALOG_CHANNEL_IDS, GOOGLE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import { PUBLIC_CURSOR_MAX_LENGTH, PUBLIC_FEED_CURSOR_PATTERN, SITEMAP_AFTER_PATTERN } from "@scalius/shared/public-cursor";
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import { PRODUCT_CONDITION_VALUES } from "@scalius/shared/product-condition";
 import { BUYER_AVAILABILITY_BANDS } from "@scalius/shared/buyer-availability";
 import {
@@ -48,15 +49,16 @@ import { FEED_FILE_START_PATTERN, parseFeedFileStart } from "@scalius/shared/cat
 const unsignedContinuation = (message: string) => new AppError(400, LIST_CURSOR_ERROR_CODE, message);
 import { SITEMAP_PAGE_SIZE } from "@scalius/shared/sitemap-pagination";
 import {
-  successEnvelope,
-  paginationSchema,
-  listingPaginationSchema,
-  listingPageInfoSchema,
-  listingCursorQuerySchema,
-  searchSortSchema,
-  listingReadSortField,
-  LISTING_SORT_DESCRIPTION,
   errorResponses,
+  jsonResponse,
+  LISTING_SORT_DESCRIPTION,
+  listingCursorQuerySchema,
+  listingPageInfoSchema,
+  listingPaginationSchema,
+  listingReadSortField,
+  paginationSchema,
+  searchSortSchema,
+  successEnvelope,
 } from "../schemas/responses";
 import { customizationViewSchema, fulfillmentKindSchema } from "../schemas/order-lines";
 
@@ -655,27 +657,24 @@ const listProductsRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "storefront.products.list",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when browsing or filtering the store's products.",
   tags: ["Products"],
   summary: "List storefront products",
-  request: {
-    query: productFilterSchema
-  },
+  request: { query: productFilterSchema },
   responses: {
-    200: {
-      description: "Product list with pagination",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        products: z.array(storefrontProductSchema),
-        pagination: listingPaginationSchema,
-        pageInfo: listingPageInfoSchema,
-        priceRange: buyerPriceRangeSchema,
-        facets: z.array(productFacetSchema),
-        ratingFacet: ratingFacetSchema,
-        correctedQuery: z.string().nullable().openapi({
-          description: "Set when `search` matched nothing and these products are for the closest catalog words instead (typo or Bangla correction).",
-        }),
-        ...listingReadSortField,
-      })) } },
-    },
+    200: jsonResponse("Product list with pagination", successEnvelope(z.object({
+      products: z.array(storefrontProductSchema),
+      pagination: listingPaginationSchema,
+      pageInfo: listingPageInfoSchema,
+      priceRange: buyerPriceRangeSchema,
+      facets: z.array(productFacetSchema),
+      ratingFacet: ratingFacetSchema,
+      correctedQuery: z.string().nullable().openapi({
+        description: "Set when `search` matched nothing and these products are for the closest catalog words instead (typo or Bangla correction).",
+      }),
+      ...listingReadSortField,
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   }
@@ -709,32 +708,32 @@ const searchProductsRoute = createRoute({
   method: "get",
   path: "/search",
   operationId: "storefront.products.search_legacy",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Legacy variant aggregate duplicates storefront.products.list plus storefront.products.get_section.",
+  },
   tags: ["Products"],
   summary: "Search storefront products with variant data",
-  request: {
-    query: productSearchSchema
-  },
+  request: { query: productSearchSchema },
   responses: {
-    200: {
-      description: "Search results",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        data: z.array(z.object({
-          id: z.string(),
-          name: z.string(),
-          price: z.number(),
-          slug: z.string(),
-          imageUrl: z.string().nullable(),
-          imageMediaId: z.string().nullable(),
-          imageAlt: z.string().nullable(),
-          discountType: z.string().nullable(),
-          discountPercentage: z.number().nullable(),
-          discountAmount: z.number().nullable(),
-          freeDelivery: z.boolean(),
-          variants: z.array(productSearchVariantSchema),
-        })),
-        pagination: paginationSchema.extend({ hasNextPage: z.boolean(), hasPrevPage: z.boolean() }),
-      })) } },
-    },
+    200: jsonResponse("Search results", successEnvelope(z.object({
+      data: z.array(z.object({
+        id: z.string(),
+        name: z.string(),
+        price: z.number(),
+        slug: z.string(),
+        imageUrl: z.string().nullable(),
+        imageMediaId: z.string().nullable(),
+        imageAlt: z.string().nullable(),
+        discountType: z.string().nullable(),
+        discountPercentage: z.number().nullable(),
+        discountAmount: z.number().nullable(),
+        freeDelivery: z.boolean(),
+        variants: z.array(productSearchVariantSchema),
+      })),
+      pagination: paginationSchema.extend({ hasNextPage: z.boolean(), hasPrevPage: z.boolean() }),
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   }
@@ -750,35 +749,35 @@ app.openapi(searchProductsRoute, async (c) => {
 
 // GET /api/storefront/products/feed
 const feedProductsRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    reason: "Crawler-only Merchant XML feed projection; agents use canonical catalog list, search, and bounded detail operations.",
+  },
   method: "get",
   path: "/feed",
   tags: ["Products"],
   summary: "List storefront products for catalog feeds",
-  request: {
-    query: productFeedSchema
-  },
+  request: { query: productFeedSchema },
   responses: {
-    200: {
-      description: "Feed product list with pagination",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        products: z.array(storefrontFeedProductSchema),
-        pagination: z.object({
-          limit: z.number().int().min(1).max(100),
-          cursor: z.string().optional(),
-          hasNextPage: z.boolean(),
-          file: z.object({
-            from: z.string(),
-            to: z.string().nullable().openapi({ description: "The next file's start; null for the newest file, which products created later join." }),
-            last: z.boolean(),
-            number: z.number().int().min(1),
-            total: z.number().int().min(1).openapi({ description: "Feed files in all." }),
-            overfull: z.boolean().openapi({ description: "This file holds more products than a file lists until the maintenance splits it (within a minute; a split inside one second waits for that second to pass)." }),
-            overfullFiles: z.array(z.number().int().min(1)).openapi({ description: "Every such file, by number." }),
-            checking: z.boolean().openapi({ description: "The maintenance is still splitting files that hold more products than a file lists (after the capacity changes or on its first run)." }),
-          }).optional().openapi({ description: "With `from`: the feed file this page reads. Pass the same `from` with each later page's `cursor`." }),
-        }),
-      })) } },
-    },
+    200: jsonResponse("Feed product list with pagination", successEnvelope(z.object({
+      products: z.array(storefrontFeedProductSchema),
+      pagination: z.object({
+        limit: z.number().int().min(1).max(100),
+        cursor: z.string().optional(),
+        hasNextPage: z.boolean(),
+        file: z.object({
+          from: z.string(),
+          to: z.string().nullable().openapi({ description: "The next file's start; null for the newest file, which products created later join." }),
+          last: z.boolean(),
+          number: z.number().int().min(1),
+          total: z.number().int().min(1).openapi({ description: "Feed files in all." }),
+          overfull: z.boolean().openapi({ description: "This file holds more products than a file lists until the maintenance splits it (within a minute; a split inside one second waits for that second to pass)." }),
+          overfullFiles: z.array(z.number().int().min(1)).openapi({ description: "Every such file, by number." }),
+          checking: z.boolean().openapi({ description: "The maintenance is still splitting files that hold more products than a file lists (after the capacity changes or on its first run)." }),
+        }).optional().openapi({ description: "With `from`: the feed file this page reads. Pass the same `from` with each later page's `cursor`." }),
+      }),
+    }))),
     400: errorResponses[400],
     404: errorResponses[404],
     500: errorResponses[500],
@@ -824,21 +823,21 @@ app.openapi(feedProductsRoute, async (c) => {
 
 // GET /api/v1/products/sitemap
 const sitemapProductsRoute = createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    reason: "Crawler-only sitemap projection is discovery infrastructure, not a buyer-visible catalog capability.",
+  },
   method: "get",
   path: "/sitemap",
   tags: ["Products"],
   summary: "List storefront products for XML sitemaps",
-  request: {
-    query: productSitemapSchema
-  },
+  request: { query: productSitemapSchema },
   responses: {
-    200: {
-      description: "Sitemap product list with pagination",
-      content: { "application/json": { schema: successEnvelope(z.object({
-        products: z.array(storefrontSitemapProductSchema),
-        pagination: productSitemapPaginationSchema,
-      })) } },
-    },
+    200: jsonResponse("Sitemap product list with pagination", successEnvelope(z.object({
+      products: z.array(storefrontSitemapProductSchema),
+      pagination: productSitemapPaginationSchema,
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   }
@@ -883,6 +882,8 @@ const productRecommendationsRoute = createRoute({
   method: "get",
   path: "/recommendations",
   operationId: "storefront.products.list_recommendations",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when suggesting products related to what the buyer views or holds in the cart.",
   tags: ["Products"],
   summary: "Recommend products for products the buyer is looking at or has in the cart",
   description:
@@ -899,10 +900,7 @@ const productRecommendationsRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "Recommended products and what kind of list it is",
-      content: { "application/json": { schema: successEnvelope(productRecommendationsSchema) } },
-    },
+    200: jsonResponse("Recommended products and what kind of list it is", successEnvelope(productRecommendationsSchema)),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -958,6 +956,8 @@ const compareProductsRoute = createRoute({
   method: "get",
   path: "/compare",
   operationId: "storefront.products.compare",
+  agent: { limits: { request: 16_384 } },
+  when: "Use when comparing up to four products side by side.",
   tags: ["Products"],
   summary: "Compare up to four products side by side",
   description:
@@ -969,17 +969,10 @@ const compareProductsRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "The compared products and their grouped specs",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            products: z.array(compareProductSchema).max(MAX_COMPARE_PRODUCTS),
-            groups: z.array(productSpecGroupSchema),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("The compared products and their grouped specs", successEnvelope(z.object({
+      products: z.array(compareProductSchema).max(MAX_COMPARE_PRODUCTS),
+      groups: z.array(productSpecGroupSchema),
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -998,6 +991,11 @@ const productCardsBySlugsRoute = createRoute({
   method: "get",
   path: "/by-slugs",
   operationId: "storefront.products.cards_by_slugs",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "The storefront render's shortcode cards by handle; agents find products with storefront.products.list and read them with storefront.products.get_section.",
+  },
   tags: ["Products"],
   summary: "Get the cards of up to 50 products by handle",
   description:
@@ -1010,18 +1008,11 @@ const productCardsBySlugsRoute = createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "The named products' cards",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            products: z.array(storefrontProductSchema.omit({ category: true, createdAt: true, fields: true }).extend({
-              reference: z.string().openapi({ description: "The handle the request named." }),
-            })).max(MAX_PRODUCT_CARDS_BY_SLUG),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("The named products' cards", successEnvelope(z.object({
+      products: z.array(storefrontProductSchema.omit({ category: true, createdAt: true, fields: true }).extend({
+        reference: z.string().openapi({ description: "The handle the request named." }),
+      })).max(MAX_PRODUCT_CARDS_BY_SLUG),
+    }))),
     400: errorResponses[400],
     500: errorResponses[500],
   },
@@ -1040,6 +1031,8 @@ const getProductSectionRoute = createRoute({
   method: "get",
   path: "/{slug}/sections/{section}",
   operationId: "storefront.products.get_section",
+  agent: { limits: { request: 16_384, response: 61_440 } },
+  when: "Use when reading one part of a product page (details, variants, specs, price).",
   tags: ["Products"],
   summary: "Get one bounded, reconstructable storefront product section",
   request: {
@@ -1050,10 +1043,7 @@ const getProductSectionRoute = createRoute({
     query: storefrontProductSectionQuerySchema.extend(marketPresenceQuerySchema.shape),
   },
   responses: {
-    200: {
-      description: "Bounded public product section",
-      content: { "application/json": { schema: successEnvelope(storefrontProductSectionResponseSchema) } },
-    },
+    200: jsonResponse("Bounded public product section", successEnvelope(storefrontProductSectionResponseSchema)),
     400: errorResponses[400],
     404: errorResponses[404],
     500: errorResponses[500],
@@ -1074,6 +1064,11 @@ const getProductBySlugRoute = createRoute({
   method: "get",
   path: "/{slug}",
   operationId: "storefront.products.get",
+  agent: {
+    exposure: "excluded",
+    limits: { request: 16_384 },
+    reason: "Unbounded browser page aggregate; use storefront.products.get_section for reconstructable bounded detail.",
+  },
   tags: ["Products"],
   summary: "Get product by slug",
   request: {
@@ -1082,14 +1077,7 @@ const getProductBySlugRoute = createRoute({
     }),
     query: marketPresenceQuerySchema,
   },
-  responses: {
-    200: {
-      description: "Product details",
-      content: { "application/json": { schema: successEnvelope(productDetailDataSchema) } },
-    },
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  responses: { 200: jsonResponse("Product details", successEnvelope(productDetailDataSchema)), 404: errorResponses[404], 500: errorResponses[500] }
 });
 
 app.openapi(getProductBySlugRoute, async (c) => {

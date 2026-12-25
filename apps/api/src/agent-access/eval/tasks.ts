@@ -411,7 +411,7 @@ export const MERCHANT_TASKS: readonly MerchantTask[] = [
   },
   {
     n: 13,
-    budget: { calls: 9, describes: 1, resultBytes: 6800 },
+    budget: { calls: 9, describes: 1, resultBytes: 6900 },
     prompt: () => "Approve pending reviews and reply to the 1-star one",
     ops: ["dashboard.reviews.moderate", "dashboard.reviews.reply"],
     grant: "custom",

@@ -49,8 +49,13 @@ export type PrivateTokens = Partial<Record<PrivatePageKey, Record<string, Partia
  * box has no hover surface, and gives `action` only to real buttons and links.
  * Version 12: the phone tab bar's look (`tokens.tabBar`, private-tab-bar.ts), one
  * look on every page that draws the bar.
+ * Version 13: what a save ranks is what a page draws (the total's and the main
+ * actions' size and weight are written where the host's own would be smaller),
+ * a line's track that may hold the stepper or a price is at least 88px, a
+ * layout node's columns open by the room the node itself has, and its padding
+ * and border never take a part under its floor.
  */
-export const PRIVATE_CHECKER_VERSION = 12;
+export const PRIVATE_CHECKER_VERSION = 13;
 
 /**
  * Two versions of the private pages' compile, because they fail differently:

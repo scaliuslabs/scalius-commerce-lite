@@ -16,7 +16,8 @@
 //     refused publish leaves the saved links unpublished and says why
 //     (`published: false`, `publishError`). Where a published menu shows
 //     (header, footer columns) stays the merchant's choice.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { NAVIGATION_SYSTEM_KEYS } from "@scalius/shared/navigation-system-targets";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
@@ -35,16 +36,16 @@ import { AppError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { requestActorId } from "./request-actor";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const RESOURCE_TYPES = ["page", "category", "collection", "product"] as const;
@@ -229,15 +230,15 @@ const menuParams = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.menus.get",
+  permission: PERMISSIONS.SETTINGS_HEADER_EDIT,
+  // Whole-menu writes (routes/admin/resources-menus.ts, write_navigation).
+  when: "Use when an app reads one menu and its links by id or handle, with the revision to change it at.",
   method: "get",
   path: "/menus/{menu}",
   tags: ["App API - Menus"],
   summary: "Read a menu and its links by id or handle",
   request: { params: menuParams },
-  responses: {
-    200: { description: "The menu", content: { "application/json": { schema: successEnvelope(z.object({ menu: menuSchema })) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("The menu", successEnvelope(z.object({ menu: menuSchema }))), ...errorResponses },
 }), async (c) => {
   const db = c.get("db");
   return ok(c, { menu: await presentMenu(db, await menuOrNotFound(db, c.req.valid("param").menu)) });
@@ -254,20 +255,17 @@ const createBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.menus.create",
+  // The stable app API's whole-menu writes (write_navigation).
+  permission: PERMISSIONS.SETTINGS_HEADER_EDIT,
+  agent: { batch: "forbidden" },
+  when: "Use when an app creates a menu (footer About and Policy links, a category menu) with all its links, optionally publishing it.",
   method: "post",
   path: "/menus",
   tags: ["App API - Menus"],
   summary: "Create a menu with all its links",
   description: "Creates the menu and its links in one write, and publishes it when `publish` is true. Send an Idempotency-Key: a repeat returns the first menu.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: createBody } } },
-  },
-  responses: {
-    201: { description: "The menu", content: { "application/json": { schema: menuEnvelope } } },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createBody) },
+  responses: { 201: jsonResponse("The menu", menuEnvelope), 409: conflictResponse, ...errorResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -289,21 +287,16 @@ const updateBody = z.object({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.menus.update",
+  permission: PERMISSIONS.SETTINGS_HEADER_EDIT,
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app renames a menu or replaces all its links under the revision it read, optionally publishing it.",
   method: "patch",
   path: "/menus/{menu}",
   tags: ["App API - Menus"],
   summary: "Rename a menu or replace its links under the revision you read, and publish it",
   description: "One write that advances the revision once: the name and handle when given, and all the links when `items` is given. With nothing to change and `publish: true`, publishes the current revision.",
-  request: {
-    params: menuParams,
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: updateBody } } },
-  },
-  responses: {
-    200: { description: "The menu", content: { "application/json": { schema: menuEnvelope } } },
-    409: conflictResponse,
-    ...errorResponses,
-  },
+  request: { params: menuParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(updateBody) },
+  responses: { 200: jsonResponse("The menu", menuEnvelope), 409: conflictResponse, ...errorResponses },
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");

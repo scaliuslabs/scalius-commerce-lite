@@ -35,13 +35,13 @@ import {
   pruneExpiredIdentityHandoffEvents,
 } from "@scalius/core/auth";
 import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
-import { storeLimits } from "@scalius/shared/capacity";
+import { storeLimits, tickCallRoom } from "@scalius/shared/capacity";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
 import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
 import { appPaymentProvidersLoader } from "./plugins/providers/payment";
 import { sendOrderNotificationsForStatus, sendOrderRefundNotification } from "./utils/order-notifications";
-import { DRAIN_TICK_MS, dueSweepIndexes, firstSweepRunOfHour } from "./scheduled/slices";
+import { DRAIN_TICK_MS, dueSweepIndexes, firstSweepRunOfHour, sweepPeriodMinutes } from "./scheduled/slices";
 import {
   isNightlyCatalogTick,
   requestPostDeployProjectionRebuild,
@@ -1043,9 +1043,17 @@ async function runScheduledMaintenanceInner(
   const timed = <T>(operation: string, fn: () => Promise<T>, options?: { logSuccess?: boolean }) =>
     timedScheduledOperation(runContext, operation, fn, options);
   const failures: unknown[] = [];
-  const writes = createEventWriteObserver();
+  let calls = 0;
+  let waiting = 0;
+  const room = tickCallRoom();
+  const writes = Object.assign(createEventWriteObserver(), { observeCall() { calls += 1; } });
   const publishChanges = () => publishRealtime(env, tableChanges(writes.realtimeTopics));
   const isolated = async (sweep: () => Promise<unknown>) => {
+    // The run's database calls are spent: what is due stays due for the next tick.
+    if (calls > room) {
+      waiting += 1;
+      return;
+    }
     try {
       await runWithReadObserver(writes, sweep);
     } catch (error) {
@@ -1066,24 +1074,34 @@ async function runScheduledMaintenanceInner(
 
   // Every tick: the background drains with due work, each isolated.
   const drains = scheduledDrains(runContext.scheduledAt);
-  const due = await timed("due_work_probe", () => readDueDrains(db, drains));
+  const due = await runWithReadObserver(writes, () => timed("due_work_probe", () => readDueDrains(db, drains)));
   const runDrain = async (drain: BackgroundDrain) => {
     if (drain.due && due && !due.has(drain.name)) return;
     // A probed drain runs because it had due rows: its completion is work done.
     // An unprobed one runs every tick and logs only what it found.
     await isolated(() => timed(drain.name, () => drain.run(context), { logSuccess: Boolean(drain.due) }));
   };
-  for (const drain of drains) if (!drain.last) await runDrain(drain);
-
   // A sweep tick: the rotation's next jobs (every job at standard capacity or a manual run).
-  for (const index of dueSweepIndexes(runContext.scheduledAt, MAINTENANCE_SWEEPS.length)) {
-    const sweep = MAINTENANCE_SWEEPS[index]!;
-    await isolated(() => sweep.run(context));
-  }
+  const runSweeps = async () => {
+    for (const index of dueSweepIndexes(runContext.scheduledAt, MAINTENANCE_SWEEPS.length)) {
+      const sweep = MAINTENANCE_SWEEPS[index]!;
+      await isolated(() => sweep.run(context));
+    }
+  };
+  // The drains go first. Every fourth rotation the sweeps do, and another drain leads each
+  // minute, so when ticks stay full it is not always the same work that waits.
+  const minute = Math.floor((runContext.scheduledAt ?? 0) / DRAIN_TICK_MS);
+  const turned = Math.floor(minute / sweepPeriodMinutes(MAINTENANCE_SWEEPS.length)) % 4 === 3;
+  const early = drains.filter((drain) => !drain.last);
+  const lead = turned ? minute % early.length : 0;
+  if (turned) await runSweeps();
+  for (const drain of [...early.slice(lead), ...early.slice(0, lead)]) await runDrain(drain);
+  if (!turned) await runSweeps();
 
   // The tick's last work: drains that can wait (the search-text backfill).
   for (const drain of drains) if (drain.last) await runDrain(drain);
 
+  if (waiting > 0) console.warn(`[scheduled] the run is full: ${waiting} jobs wait for the next tick (${calls} database calls)`);
   await publishChanges();
   if (failures.length > 0) throw failures[0];
 }

@@ -65,7 +65,7 @@ pnpm limits --capacity standard --file shop.limits.json --value \
 - **A wrong value never stops the store.** That limit keeps its derived value, the Worker logs why, and the operator's `/readyz` read shows it under `limits`.
 - **To go back:** `wrangler secret delete SCALIUS_LIMITS`.
 
-A value checks one run at a time. Many raised drains can still meet in one scheduled run, so raise one, watch the cron's CPU and database calls, then the next.
+A limit bounds one job. The sum is bounded too: a scheduled run starts no further job once only its busiest one (35 calls) would still fit, logs `the run is full`, and leaves the rest due for the next minute. If you see that line often, lower a raised limit.
 
 ## Live installs
 
@@ -88,7 +88,7 @@ A store has no queue. Work that must survive a failure is a database row first; 
 | Payment events | `webhook_events` | 6 attempts, 1 to 16 minutes apart; then `failed`, an issue on the order page |
 | Sign-in codes | `auth_otp_delivery_receipts` | 3 attempts within 6 seconds; the buyer asks for a new code |
 | Bulk runs and app jobs | `bulk_runs` | the cron continues from the run's cursor; a job step is tried 3 times |
-| Catalogue rebuild, recommendations | cursors in `system_kv` | each drain continues the lap |
+| Catalogue rebuild, recommendations | cursors in `system_kv` | each drain continues the lap; a recommendation lap starts at most once a day, only after something it reads changed, and once a week anyway |
 
 - A run takes at most its limit (`background.*`) and leaves the rest due. Rows are claimed with a lease and handlers are idempotent, so nothing is sent twice and a crashed run is picked up again.
 - Maintenance jobs rotate (`MAINTENANCE_SWEEPS`): at small one job a minute, so each runs every 23 minutes; at standard every job runs every 15 minutes. The 02:00 store-time minute runs only the nightly pass.

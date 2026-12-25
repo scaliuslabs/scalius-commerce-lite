@@ -2,11 +2,12 @@
 // composes this read with conversations; neither domain imports the other.
 import type { Database } from "@scalius/database/client";
 import { products, productVariants, productOptionDefinitions, productOptionValues, productVariantOptionValues } from "@scalius/database/schema";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { ValidationError } from "@scalius/core/errors";
 import { discountedPriceMinor } from "@scalius/shared/money";
 import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
 import { presencePath } from "@scalius/shared/markets";
+import { filterNull } from "../../utils/in-json-array";
 import { channelOnHandSql, operationalSkuRowPredicate, publicProductBaseConditions, resolveProductMediaProjectionRows, resolveSkuImageRepresentation, selectCheckoutProductMediaProjectionRows } from "../products";
 import { storeCurrencyFromSql, storePriceIncrementSql } from "../markets";
 import { storeCurrencyCodeSql } from "../settings";
@@ -64,10 +65,10 @@ export async function getPublicSkuCards(
   }).from(productVariants).innerJoin(products, eq(products.id, productVariants.productId))
     .where(and(
       sql`${productVariants.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${skuIds}))`,
-      isNull(productVariants.deletedAt),
+      filterNull(productVariants.deletedAt),
       sql`${productVariants.id} <> 'default'`,
       operationalSkuRowPredicate(),
-      ...publicProductBaseConditions(),
+      ...publicProductBaseConditions({ named: true }),
     )).all();
   const expected = new Set(refs.map((ref) => `${ref.productId}\0${ref.skuId}`));
   const valid = rows.filter((row) => expected.has(`${row.productId}\0${row.id}`));
@@ -88,7 +89,7 @@ export async function getPublicSkuCards(
       .innerJoin(productOptionValues, and(eq(productOptionValues.id, productVariantOptionValues.optionValueId), eq(productOptionValues.optionDefinitionId, productOptionDefinitions.id)))
       .where(and(
         sql`${productVariantOptionValues.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${ids}))`,
-        isNull(productOptionDefinitions.deletedAt), isNull(productOptionValues.deletedAt),
+        filterNull(productOptionDefinitions.deletedAt), filterNull(productOptionValues.deletedAt),
       )).orderBy(asc(productVariantOptionValues.variantId), asc(productOptionDefinitions.position)).all(),
     marketPriceContextOf(pricing),
   ]);

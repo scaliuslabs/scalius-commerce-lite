@@ -2,7 +2,7 @@
 // home page's "popular" list read, refreshed off the request path.
 //
 // - `refreshProductRecommendations` runs the live ranking (recommendations.ts,
-//   every product's in two batched round trips) and stores each top 24 in
+//   all products of a call together) and stores each top 24 in
 //   `product_recommendations`; callers bound the list by the capacity.
 //   Only changed slots are written (D1 bills rows written): an unchanged list
 //   writes nothing.
@@ -13,11 +13,15 @@
 //   persisted cursor, in id order, so a lap visits every public product once
 //   (an unchanged list leaves `computed_at` alone, so a staleness order would
 //   pick the same products every time).
+// - `recommendationInputsSince`: whether anything a ranking reads changed
+//   since a lap started; a new lap waits until it did, so an idle store
+//   re-ranks nothing.
 // - `recentlySoldPublicProducts`: products with new co-purchases.
 // - `refreshProductSalesStats`: units sold in the last 30 days from real
 //   order lines net of accepted returns, reconciled in one batch without
 //   churning unchanged rows.
 import {
+    cacheDep as cacheDepRows,
     orderItems,
     orderReturnLines,
     orderReturns,
@@ -29,8 +33,11 @@ import {
     recommendationOrderProducts,
 } from "@scalius/database/schema";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { and, asc, desc, eq, gt, gte, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, gte, sql, type SQL } from "drizzle-orm";
+import { cacheDep } from "@scalius/shared/cache-deps";
 import {
+    ALSO_BOUGHT_WINDOW_SECONDS,
+    POPULAR_WINDOW_SECONDS,
     rankRecommendationLists,
     recommendationRowReason,
     STORED_RECOMMENDATION_LIMIT,
@@ -52,7 +59,7 @@ function idSet(ids: readonly string[]) {
 }
 
 /**
- * Stored lists written per batch. Sized like RANKING_BATCH_SOURCES: D1 runs a
+ * Stored lists written per batch. D1 runs a
  * batch serially and a storefront cache miss waits behind it, so one batch
  * should stay under about 200 ms. A cold fill (every slot new, 24 rows a
  * product, their triggers) measured in node:sqlite on 5,000 products
@@ -98,7 +105,7 @@ export function storedListStatements(db: Database, productId: string, rows: Read
 
 /**
  * Recomputes and stores the recommendations of these products: their
- * rankings in two batches per RANKING_BATCH_SOURCES products, then the
+ * rankings (rankRecommendationLists reads for all of them together), then the
  * stored lists, RECOMMENDATION_STORE_BATCH_PRODUCTS a batch (the caller
  * bounds the list). Products that are not
  * public lose their stored rows (their page is not shown).
@@ -126,8 +133,6 @@ export async function refreshProductRecommendations(
     }
     const refreshedIds = ids.filter((id) => publicIds.has(id));
     if (refreshedIds.length === 0) return { refreshed: 0, cleared: hidden.length };
-    // The rankings, RANKING_BATCH_SOURCES at a time (rankRecommendationLists),
-    // then the stored lists, RECOMMENDATION_STORE_BATCH_PRODUCTS a batch.
     const rankings = await rankRecommendationLists(db, refreshedIds.map((id) => [id]), STORED_RECOMMENDATION_LIMIT);
     for (let start = 0; start < refreshedIds.length; start += RECOMMENDATION_STORE_BATCH_PRODUCTS) {
         const chunk = refreshedIds.slice(start, start + RECOMMENDATION_STORE_BATCH_PRODUCTS);
@@ -148,33 +153,31 @@ export async function recommendationRefreshTargets(
 ): Promise<string[]> {
     const ids = uniqueIds(productIds).slice(0, 90);
     if (ids.length === 0) return [];
-    const [reverse, peers] = await Promise.all([
+    const peerLimit = RECOMMENDATION_CATEGORY_PEERS * ids.length;
+    const [reverse, categories] = await Promise.all([
         db.select({ id: productRecommendations.productId })
             .from(productRecommendations)
             .where(sql`${productRecommendations.recommendedProductId} IN ${idSet(ids)}`)
             .limit(RECOMMENDATION_REVERSE_PEERS * ids.length)
             .all(),
-        db.select({ id: productBuyerState.productId })
-            .from(productBuyerState)
-            .where(and(
-                sql`${productBuyerState.isPublic} = 1`,
-                sql`${productBuyerState.categoryId} IN (
-                    SELECT written.category_id FROM ${products} AS written
-                    WHERE written.id IN ${idSet(ids)} AND written.category_id IS NOT NULL
-                )`,
-            ))
-            .orderBy(desc(productBuyerState.productCreatedAt), asc(productBuyerState.productId))
-            .limit(RECOMMENDATION_CATEGORY_PEERS * ids.length)
+        // One index range per category, in the list's own order, never the whole category.
+        db.select({
+            peers: sql<string>`(SELECT json_group_array(json_object('id', peer.product_id, 'at', peer.product_created_at)) FROM (
+                SELECT newest.product_id, newest.product_created_at FROM product_buyer_state AS newest
+                WHERE newest.is_public = 1 AND newest.category_id = written.category_id
+                ORDER BY newest.product_created_at DESC, newest.product_id LIMIT ${sql.raw(String(peerLimit))}
+            ) AS peer)`,
+        })
+            .from(sql`(SELECT DISTINCT category_id FROM ${products} WHERE ${products.id} IN ${idSet(ids)} AND category_id IS NOT NULL) AS written`)
             .all(),
     ]);
+    const peers = categories
+        .flatMap((row) => JSON.parse(row.peers ?? "[]") as Array<{ id: string; at: number }>)
+        .sort((left, right) => right.at - left.at)
+        .slice(0, peerLimit);
     return uniqueIds([...ids, ...reverse.map((row) => row.id), ...peers.map((row) => row.id)]);
 }
 
-/**
- * The nightly refresh set: public products sold since `soldSince` (their
- * co-purchases changed), then the public products whose stored lists are
- * oldest or missing, up to `limit` in all.
- */
 /** Public products with a real order line since `soldSince` (new co-purchases), at most `limit`. */
 export async function recentlySoldPublicProducts(
     db: Database,
@@ -196,11 +199,6 @@ export async function recentlySoldPublicProducts(
     return uniqueIds(sold.map((row) => row.id ?? ""));
 }
 
-/**
- * The next `limit` public products after `after` in id order, wrapping to the
- * start, and the cursor to save: every public product is visited once per
- * lap whatever its lists' age. Two indexed reads at most.
- */
 /** Up to `limit` public products after `after` (null: from the start), in id order; fewer means the lap is done. */
 export async function recommendationRotationBatch(
     db: Database,
@@ -219,6 +217,56 @@ export async function recommendationRotationBatch(
         .limit(limit)
         .all();
     return rows.map((row) => row.id);
+}
+
+/**
+ * The change clock's keys that move when a ranking's catalogue facts do: a
+ * product's visibility, category, creation time, prices or availability
+ * (the buyer-state projection's list keys), an attribute or its values, a
+ * collection or a category; `store` stands for them in a coarse batch.
+ */
+const RANKING_INPUT_KEYS = [
+    cacheDep.listMembership("all"),
+    cacheDep.listOrder("price", "all"),
+    cacheDep.listOrder("band", "all"),
+    cacheDep.table("product_attribute_values"),
+    cacheDep.table("product_attributes"),
+    cacheDep.table("collections"),
+    cacheDep.table("categories"),
+    cacheDep.store(),
+];
+
+/**
+ * Whether anything a ranking reads changed since a lap that started at
+ * `startedAt` with the change clock at `seq` (null: unknown, so changed):
+ * a catalogue fact (RANKING_INPUT_KEYS), an order placed, changed or deleted,
+ * or an order that left the popularity or co-purchase window by age. A few
+ * index probes in one statement, whatever the catalogue's size. `seq` is the
+ * clock now: a lap saves it before it ranks, so a change made while the lap
+ * runs counts for the next one.
+ */
+export async function recommendationInputsSince(
+    db: Database,
+    lap: { startedAt: number; seq: number | null },
+    nowSeconds: number,
+): Promise<{ changed: boolean; seq: number }> {
+    const aged = (windowSeconds: number) => sql`EXISTS (
+        SELECT 1 FROM ${recommendationOrderProducts} WHERE ${recommendationOrderProducts.createdAt} >= ${lap.startedAt - windowSeconds}
+            AND ${recommendationOrderProducts.createdAt} < ${nowSeconds - windowSeconds})`;
+    const row = await db.select({
+        seq: sql<number>`COALESCE((SELECT MAX(${cacheDepRows.seq}) FROM ${cacheDepRows}), 0)`,
+        // `+seq` keeps SQLite on the keys (one probe each), off the log of every change since.
+        changed: sql<number>`CASE WHEN EXISTS (
+                SELECT 1 FROM ${cacheDepRows}
+                WHERE ${cacheDepRows.dep} IN ${idSet(RANKING_INPUT_KEYS)} AND +${cacheDepRows.seq} > ${lap.seq ?? -1})
+            OR EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.deletedAt} IS NULL AND ${orders.updatedAt} >= ${lap.startedAt})
+            OR EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.deletedAt} >= ${lap.startedAt})
+            OR ${aged(POPULAR_WINDOW_SECONDS)} OR ${aged(ALSO_BOUGHT_WINDOW_SECONDS)}
+            THEN 1 ELSE 0 END`,
+    }).from(sql`(SELECT 1) AS lap_inputs`).get();
+    const seq = Number(row?.seq ?? 0);
+    // A clock behind the saved one is another database (a restore): rank again.
+    return { changed: lap.seq === null || seq < lap.seq || Number(row?.changed ?? 1) === 1, seq };
 }
 
 /**
