@@ -229,15 +229,13 @@ export function startScripts(metafile, entry = "worker.js") {
   return [...reached];
 }
 
-/** The npm packages every isolate may compile at its start: routing, validation and the database drivers. */
+/** The npm packages every isolate may compile at its start: routing, validation and queries. */
 const START_PACKAGES = new Set([
-  "@asteasolutions/zod-to-openapi", "@cloudflare/unenv-preset", "@hono/zod-openapi", "@hono/zod-validator", "@neondatabase/serverless",
-  "@tursodatabase/serverless", "drizzle-orm", "hono", "pg", "pg-cloudflare", "pg-connection-string", "pg-int8", "pg-pool", "pg-protocol",
-  "pg-types", "pgpass", "postgres-array", "postgres-bytea", "postgres-date", "postgres-interval", "split2", "unenv", "wrangler", "xtend", "zod",
+  "@asteasolutions/zod-to-openapi", "@cloudflare/unenv-preset", "@hono/zod-openapi", "@hono/zod-validator", "drizzle-orm", "hono", "unenv", "wrangler", "zod",
 ]);
 
-/** Our own code that belongs to a route family, not the start: routers, and every core module but the platform settings the entry reads. */
-const FAMILY_SOURCE = /(?:^|\/)src\/(?:routes\/|runtime\/[\w-]+-app\.ts$(?<!fetch-runtime-app\.ts)|modules\/(?!platform\/))/;
+/** Our own code only some isolates need: routers, every core module but the platform settings the entry reads, and the drivers of a Turso or PostgreSQL store. */
+const FAMILY_SOURCE = /(?:^|\/)src\/(?:routes\/|runtime\/[\w-]+-app\.ts$(?<!fetch-runtime-app\.ts)|modules\/(?!platform\/)|(?:turso|postgres)-)/;
 
 /**
  * The modules in the start scripts that only some requests need, nearest to
