@@ -4,6 +4,7 @@
 // language) over the signup form, on the muted surface so it reads as a band
 // in every template. The form posts without JavaScript (NewsletterForm).
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
+import { coverSizes } from "@scalius/shared/responsive-sizes";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
 import NewsletterForm from "@/components/newsletter/NewsletterForm.astro";
@@ -26,7 +27,7 @@ const headingId = `home-${section.id}-title`;
 <section class="home-section w-full" aria-labelledby={headingId} data-newsletter-section>
   <Container>
     <div class:list={["overflow-hidden rounded-xl bg-muted text-foreground", photo && "grid md:grid-cols-2"]}>
-      {photo && <img src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes="(min-width: 768px) 50vw, 100vw" width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" class="aspect-[4/3] h-full w-full object-cover" />}
+      {photo && <img src={mediaImageUrl(photo.url, 960)} srcset={mediaImageSrcSet(photo.url)} sizes={coverSizes("(min-width: 768px) 50vw, 100vw", 4 / 3, photo)} width={photo.width ?? 960} height={photo.height ?? 720} alt="" loading={aboveFold ? "eager" : "lazy"} decoding="async" class="aspect-[4/3] h-full w-full object-cover" />}
       <div class="mx-auto w-full max-w-2xl px-4 py-8 sm:px-8 md:py-10">
         <h2 id={headingId} class="section-heading text-center text-foreground [overflow-wrap:anywhere]">{model.heading}</h2>
         <p class="mt-2 whitespace-pre-line text-center text-sm text-muted-foreground [overflow-wrap:anywhere] md:text-base">{model.text}</p>

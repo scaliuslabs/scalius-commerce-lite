@@ -25,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 
 import { chunkGraphPath, readBuiltChunkGraph, sha256 } from "./admin-chunk-graph.mjs";
-import { HOT_ROUTES, parseRouteTree, renderChunksByRoute, routeAncestry, staticClosure } from "./admin-route-graph.mjs";
+import { HOT_ROUTES, LAZY_ONLY_MODULES, lazyOnlyOn, parseRouteTree, renderChunksByRoute, routeAncestry, staticClosure } from "./admin-route-graph.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const defaultRootDir = resolve(scriptDirectory, "..");
@@ -36,11 +36,18 @@ export const BASELINE_FILE = "scripts/admin-perf-baseline.json";
 
 /**
  * A ceiling is the measured size plus this much, rounded up to 0.1 KiB, set
- * when `--update` or `--raise` writes it. Routes keep room for the chunks they
- * share with other routes (icon and API operation groups regroup when another
- * screen changes); the shell is exact but for compression noise.
+ * when `--update` or `--raise` writes it. A route's room is for the files it
+ * shares: which other code sits beside its own is planned anew in every build
+ * (scripts/admin-chunk-plan.mjs), and a change elsewhere moves a page whose
+ * own code is the same by up to 1.7 KiB. The shell is exact but for
+ * compression noise.
  */
-export const ROUTE_HEADROOM_KIB = 1;
+export const ROUTE_HEADROOM_KIB = 2;
+/**
+ * The average page has little room: packing moves it by 0.1 KiB, so what
+ * the pages' own room would hide (2 KiB more on five of them) still fails here.
+ */
+export const AVERAGE_HEADROOM_KIB = 0.3;
 export const SHELL_HEADROOM_KIB = 0.3;
 
 /**
@@ -53,45 +60,6 @@ export const STYLESHEET_HEADROOM_KIB = 1;
 
 /** Modules at least this large (rendered bytes) are recorded in the baseline, so a failure can name the one that grew. */
 export const RECORDED_MODULE_BYTES = 4096;
-
-/**
- * Libraries that load on demand, never as part of a route's first render
- * (module path patterns). `allow`: routes whose own job needs it first
- * (the scanner's QR engine). `only`: forbidden on these routes alone (phone
- * metadata belongs to phone forms; drag and drop to reordering screens).
- */
-export const LAZY_ONLY_MODULES = [
-  { name: "Tiptap / ProseMirror", pattern: /node_modules\/(?:@tiptap|prosemirror-)/ },
-  { name: "html5-qrcode", pattern: /node_modules\/html5-qrcode\//, allow: ["scanner.tsx"] },
-  { name: "html2pdf", pattern: /node_modules\/html2pdf/ },
-  { name: "@dnd-kit", pattern: /node_modules\/@dnd-kit\//, only: HOT_ROUTES },
-  { name: "libphonenumber-js metadata", pattern: /node_modules\/libphonenumber-js\/.*metadata/, only: [...HOT_ROUTES, "admin/settings/store.tsx"] },
-  { name: "store settings editing copy", pattern: /\/i18n\/settings-store-fields\.ts$/, only: ["admin/settings/store.tsx"] },
-  { name: "invoice printing copy", pattern: /\/i18n\/order-invoice\.ts$/, only: HOT_ROUTES },
-  { name: "order address editing copy", pattern: /\/i18n\/order-address-edit\.ts$/, only: ["admin/orders/$orderId/index.tsx"] },
-  { name: "shell dialog copy", pattern: /\/i18n\/shell-dialogs\.ts$/ },
-  { name: "product attribute picker copy", pattern: /\/i18n\/product-attributes\.ts$/, only: ["admin/products/new.tsx", "admin/products/$productId/edit.tsx"] },
-  { name: "extra product sections copy", pattern: /\/i18n\/product-sections\.ts$/, only: ["admin/products/new.tsx", "admin/products/$productId/edit.tsx"] },
-  { name: "custom data editor", pattern: /\/custom-fields\/CustomFieldsCard\.tsx$/ },
-  { name: "gift card product editor copy", pattern: /\/i18n\/gift-card-product\.ts$/, only: ["admin/products/new.tsx", "admin/products/$productId/edit.tsx"] },
-  { name: "gift card order dialogs", pattern: /\/i18n\/gift-card-orders\.ts$|\/orderview\/GiftCardLinesCard\.tsx$/, only: ["admin/orders/$orderId/index.tsx"] },
-  // Form validation: the everyday screens that read and act render without zod
-  // (a shared module that mixes a schema into plain values brings it back).
-  { name: "zod", pattern: /node_modules\/zod\//, only: [...HOT_ROUTES.filter((route) => route !== "admin/products/$productId/edit.tsx"), "admin/settings/store.tsx", "auth/login.tsx"] },
-  // Words for every operation an agent may ask to run: the approval screen's alone.
-  { name: "agent approval vocabulary", pattern: /\/packages\/shared\/src\/agent-approval(?:-[a-z]+)?\.ts$|\/agent-access\/approval-describe\.ts$/, allow: ["admin/settings/agent-access.approve.$approvalId.tsx"] },
-  // Handles typed as names download the scripts' spelling tables when a name needs them
-  // (~/lib/handle-spelling). Allowed only where the screen turns typed names into keys
-  // synchronously: the order form's own sales channel name, the custom data definitions'
-  // keys, and the import page's product mapping (the page is the import tool).
-  { name: "handle spelling tables", pattern: /\/packages\/shared\/src\/handle\.ts$/, allow: ["admin/orders/new.tsx", "admin/orders/$orderId/edit.tsx", "admin/settings/custom-data.tsx", "admin/settings/import-export.tsx"] },
-  { name: "search fold data", pattern: /\/packages\/shared\/src\/search-fold-data\.ts$/ },
-  { name: "pasted HTML conversion", pattern: /\/packages\/shared\/src\/pasted-html\.ts$/ },
-  // Menus load after the order page behind a stand-in button (components/ui/lazy-menu.tsx).
-  { name: "Radix menu", pattern: /node_modules\/@radix-ui\/react-menu\//, only: ["admin/orders/$orderId/index.tsx"] },
-  // An order's disputes and failed or waiting payment updates load only for an order that has one.
-  { name: "order payment notices", pattern: /\/orderview\/(?:DisputesSection|RecordDisputeDialog|PaymentIssues)\.tsx$|\/i18n\/order-(?:disputes|payment-issues)\.ts$/ },
-];
 
 // ── Bundle graph ───────────────────────────────────────────────────────────
 
@@ -131,8 +99,7 @@ export function measureRoutes({ chunks, parentByFile, routesDir, brotliBytes, ro
       for (const id of chunkByName.get(file)?.moduleIds ?? []) {
         const normalized = id.split("\\").join("/");
         for (const rule of LAZY_ONLY_MODULES) {
-          const applies = rule.only ? rule.only.includes(routeFile) || routeFile === "" : !rule.allow?.includes(routeFile);
-          if (applies && rule.pattern.test(normalized)) found.add(rule.name);
+          if (lazyOnlyOn(rule, routeFile) && rule.pattern.test(normalized)) found.add(rule.name);
         }
       }
     }
@@ -162,6 +129,29 @@ export function measureRoutes({ chunks, parentByFile, routesDir, brotliBytes, ro
 }
 
 const kib = (bytes) => bytes / 1024;
+/** What the pages need beyond the shell, on average. */
+const averageBytes = (routes) => routes.reduce((sum, route) => sum + route.brotliBytes, 0) / Math.max(1, routes.length);
+/** How many routes load each recorded module, and its rendered bytes. */
+function moduleUse(routes) {
+  const use = {};
+  for (const route of routes) {
+    for (const [id, bytes] of Object.entries(route.modules)) if (bytes >= RECORDED_MODULE_BYTES) use[id] = { bytes, pages: (use[id]?.pages ?? 0) + 1 };
+  }
+  return use;
+}
+
+/** What made the average page heavier: the pages and the modules (their size times the pages that load them) that grew most. */
+function averageGrowth(routes, baseline, limit = 5) {
+  const pages = routes.map((route) => ({ route: route.route, growth: kib(route.brotliBytes) + ROUTE_HEADROOM_KIB - baseline.routes[route.route] }))
+    .filter(({ growth }) => growth > 0.05).sort((a, b) => b.growth - a.growth).slice(0, limit)
+    .map(({ route, growth }) => `${route} +${growth.toFixed(1)}`);
+  const modules = Object.entries(moduleUse(routes)).map(([id, now]) => {
+    const was = { bytes: baseline.modules?.[id] ?? now.bytes, pages: baseline.pages?.[id] ?? 0 };
+    return { id, now, was, growth: now.bytes * now.pages - was.bytes * was.pages };
+  }).filter(({ growth }) => growth > 0).sort((a, b) => b.growth - a.growth).slice(0, limit)
+    .map(({ id, now, was }) => `${id} (${kib(now.bytes).toFixed(1)} KiB rendered on ${now.pages} pages, was ${kib(was.bytes).toFixed(1)} on ${was.pages})`);
+  return `; pages: ${pages.join(", ") || "none alone"}; modules: ${modules.join(", ") || "none recorded"}`;
+}
 /** The ceiling a measured size gets: the size plus headroom, rounded up to 0.1 KiB. */
 export const ceilingFor = (bytes, headroomKib) => Math.ceil((kib(bytes) + headroomKib) * 10 - 1e-9) / 10;
 
@@ -177,8 +167,8 @@ export function grownModules(current, recorded = {}, limit = 5) {
 
 /**
  * Failures of one language build's report against its baseline: the shell, the
- * stylesheet and each route over its ceiling (naming the modules that grew), a
- * lazy-only library on a first render, and a route the baseline does not match.
+ * stylesheet, each route and the average page over their ceilings (naming what
+ * grew), a lazy-only library on a first render, and a route the baseline does not match.
  */
 export function validateBundleReport(report, baseline, locale = "en") {
   const failures = [];
@@ -203,6 +193,13 @@ export function validateBundleReport(report, baseline, locale = "en") {
     }
     if (route.lazyOnly.length > 0) failures.push(`${label}${route.route} loads ${route.lazyOnly.join(", ")} before it renders`);
   }
+  // Pages the baseline does not know yet, or that are gone, fail on their own above and below.
+  const known = report.routes.filter((route) => baseline.routes[route.route] !== undefined);
+  const average = kib(averageBytes(known));
+  if (baseline.average === undefined) failures.push(`${label}the average page has no ceiling; run --update`);
+  else if (average > baseline.average) {
+    failures.push(`${label}the average page needs ${average.toFixed(1)} KiB Brotli beyond the shell (ceiling ${baseline.average})${averageGrowth(known, baseline)}`);
+  }
   for (const route of Object.keys(baseline.routes)) {
     if (!report.routes.some((entry) => entry.route === route)) failures.push(`${label}the ceiling of ${route} names no route; run --update`);
   }
@@ -211,9 +208,10 @@ export function validateBundleReport(report, baseline, locale = "en") {
 
 /**
  * The next baseline of one language build. Every ceiling only falls (to the
- * measured size plus headroom) unless its key is in `raise` ("shell", "css" or a
- * route file); a route without one gets one; a gone route loses its own. The
- * recorded modules are the ones measured now.
+ * measured size plus headroom) unless its key is in `raise` ("shell", "css",
+ * "average" or a route file); a route without one gets one; a gone route loses
+ * its own, and either sets the average anew (it is over other pages then). The
+ * recorded modules, and how many pages load each, are the ones measured now.
  */
 export function updateBaseline(previous, report, { raise = [] } = {}) {
   const next = (key, old, bytes, headroom) => {
@@ -224,11 +222,14 @@ export function updateBaseline(previous, report, { raise = [] } = {}) {
   for (const scope of [report.shell, ...report.routes]) {
     for (const [id, bytes] of Object.entries(scope.modules)) if (bytes >= RECORDED_MODULE_BYTES) modules[id] = bytes;
   }
+  const samePages = report.routes.length === Object.keys(previous?.routes ?? {}).length && report.routes.every((route) => previous.routes[route.route] !== undefined);
   return {
     shell: next("shell", previous?.shell, report.shell.brotliBytes, SHELL_HEADROOM_KIB),
     ...(report.css ? { css: next("css", previous?.css, report.css.brotliBytes, STYLESHEET_HEADROOM_KIB) } : {}),
+    average: next("average", samePages ? previous.average : undefined, averageBytes(report.routes), AVERAGE_HEADROOM_KIB),
     routes: Object.fromEntries(report.routes.map((route) => [route.route, next(route.route, previous?.routes?.[route.route], route.brotliBytes, ROUTE_HEADROOM_KIB)])),
     modules: Object.fromEntries(Object.entries(modules).sort(([a], [b]) => (a < b ? -1 : 1))),
+    pages: Object.fromEntries(Object.entries(moduleUse(report.routes)).map(([id, { pages }]) => [id, pages]).sort(([a], [b]) => (a < b ? -1 : 1))),
   };
 }
 
@@ -358,16 +359,16 @@ export function localeBaseline(baseline, locale) {
   const entry = baseline.locales?.[locale];
   if (!entry) return undefined;
   const first = Object.values(baseline.locales)[0];
-  return { ...entry, modules: { ...first.modules, ...entry.modules } };
+  return { ...entry, modules: { ...first.modules, ...entry.modules }, pages: { ...first.pages, ...entry.pages } };
 }
 
-/** The baseline to write: each language's, later languages' modules kept only where they differ from the first's. */
+/** The baseline to write: each language's, later languages' modules and page counts kept only where they differ from the first's. */
 export function compactBaseline(locales) {
   const [first, ...rest] = Object.keys(locales);
-  const base = locales[first]?.modules ?? {};
+  const changed = (locale, part) => Object.fromEntries(Object.entries(locales[locale][part] ?? {}).filter(([id, value]) => locales[first]?.[part]?.[id] !== value));
   return Object.fromEntries([
     [first, locales[first]],
-    ...rest.map((locale) => [locale, { ...locales[locale], modules: Object.fromEntries(Object.entries(locales[locale].modules).filter(([id, bytes]) => base[id] !== bytes)) }]),
+    ...rest.map((locale) => [locale, { ...locales[locale], modules: changed(locale, "modules"), pages: changed(locale, "pages") }]),
   ]);
 }
 
@@ -391,6 +392,7 @@ export function formatBundleReport(result, baseline = { locales: {} }, explain) 
     const ceilings = baseline.locales?.[locale] ?? { routes: {} };
     lines.push(`${locale}: shell ${k(report.shell.brotliBytes)} KiB Brotli in ${report.shell.files} file(s) (ceiling ${ceilings.shell ?? "none"})`);
     if (report.css) lines.push(`${locale}: stylesheet ${k(report.css.brotliBytes)} KiB Brotli (ceiling ${ceilings.css ?? "none"})`);
+    lines.push(`${locale}: average page ${kib(averageBytes(report.routes)).toFixed(2)} KiB beyond the shell, over ${report.routes.length} (ceiling ${ceilings.average ?? "none"})`);
     const hot = report.routes.filter((route) => [...HOT_ROUTES, "auth/login.tsx"].includes(route.route));
     const heaviest = report.routes.filter((route) => !hot.includes(route)).sort((a, b) => b.brotliBytes - a.brotliBytes).slice(0, 6);
     for (const route of [...hot, ...heaviest]) {
@@ -425,7 +427,7 @@ export function parseAdminPerfCheckArgs(rawArgs) {
     else if (arg === "--update") options.update = true;
     else if (arg === "--raise") {
       const value = rawArgs[index + 1];
-      if (!value || value.startsWith("--")) throw new Error("Option --raise requires a route file, shell or css.");
+      if (!value || value.startsWith("--")) throw new Error("Option --raise requires a route file, shell, css or average.");
       options.raise.push(value);
       options.update = true;
       index += 1;
@@ -449,8 +451,8 @@ export function parseAdminPerfCheckArgs(rawArgs) {
 const HELP = `Usage:
   node scripts/admin-perf-check.mjs [--report-only]
       Measure the dashboard build in apps/admin-v2/dist (or build one in a temp
-      dir) and check each language's shell and routes against ${BASELINE_FILE}.
-  node scripts/admin-perf-check.mjs --update [--raise <route file|shell|css>]...
+      dir) and check each language's shell, routes and average page against ${BASELINE_FILE}.
+  node scripts/admin-perf-check.mjs --update [--raise <route file|shell|css|average>]...
       Rewrite the baseline: ceilings only fall to what was measured (plus
       headroom); --raise lets the named ones rise.
   node scripts/admin-perf-check.mjs --runtime --admin http://localhost:<admin port>
@@ -495,7 +497,7 @@ async function main() {
   const result = await runBundleCheck({ rootDir });
   let baseline = readBaseline(rootDir);
   if (options.update) {
-    const unknown = options.raise.filter((key) => !["shell", "css"].includes(key) && !Object.values(result.locales).some((report) => report.routes.some((route) => route.route === key)));
+    const unknown = options.raise.filter((key) => !["shell", "css", "average"].includes(key) && !Object.values(result.locales).some((report) => report.routes.some((route) => route.route === key)));
     if (unknown.length > 0) {
       console.error(`--raise names no route: ${unknown.join(", ")}`);
       process.exit(1);
@@ -515,7 +517,7 @@ async function main() {
     : [];
   for (const failure of failures) console.error(`FAIL ${failure}`);
   if (failures.length > 0) {
-    console.error("A ceiling that must rise: node scripts/admin-perf-check.mjs --raise <route file|shell|css>, with the reason in the commit.");
+    console.error("A ceiling that must rise: node scripts/admin-perf-check.mjs --raise <route file|shell|css|average>, with the reason in the commit.");
     process.exit(1);
   }
   console.log(`Admin bundle budgets: OK (${relative(process.cwd(), join(rootDir, ADMIN_DIR)) || "."})`);
