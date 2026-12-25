@@ -8,7 +8,8 @@ import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { postApiV1AdminSettingsStoreSetup } from "@scalius/api-client/sdk";
-import { SUPPORTED_CURRENCY_CODES, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
+import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
+import { currenciesToChoose } from "@scalius/shared/currency-policy";
 import { getCountries } from "@scalius/shared/customer-utils";
 import { SYSTEM_WEIGHT_UNITS, type UnitSystem, type WeightUnit } from "@scalius/shared/store-defaults";
 import { defaultCurrencyForCountry, defaultUnitSystemForCountry } from "@scalius/shared/store-country-defaults";
@@ -92,8 +93,8 @@ export function StoreSetupForm({ status, email }: { status: StoreSetupStatus; em
     [],
   );
   const currencies = useMemo(
-    () => SUPPORTED_CURRENCY_CODES.map((code) => ({ value: code, label: currencyLabel(code), keywords: [code] })),
-    [],
+    () => currenciesToChoose(draft.currencyCode).map((code) => ({ value: code, label: currencyLabel(code), keywords: [code] })),
+    [draft.currencyCode],
   );
   const zones = useMemo(() => timeZoneOptions(draft.timeZone, getLocale()), [draft.timeZone]);
   const languages = useMemo(() => {

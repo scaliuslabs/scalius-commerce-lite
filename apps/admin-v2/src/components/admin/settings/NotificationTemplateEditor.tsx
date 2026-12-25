@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Braces } from "lucide-react";
@@ -17,19 +17,9 @@ import {
   type EmailTemplate,
   type NotificationTemplates,
 } from "@scalius/core/modules/notifications/browser";
-import { toE164Phone } from "~/lib/admin-phone-schema";
 import { isReady } from "@scalius/shared/readiness";
 import { countSmsSegments } from "@scalius/shared/sms-segments";
-import { AdminPhoneInput } from "~/components/admin/shared/AdminPhoneInput";
 import { Button } from "~/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "~/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,8 +50,10 @@ import { SettingsCard, SettingsCardLoading, SettingsField } from "./SettingsPage
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { Field } from "~/components/ui/field";
 import { SENDING_DIALOG } from "./sending-dialogs";
-import { useCommand } from "~/lib/use-command";
 import { problemsAt } from "~/components/admin/shared/SaveBar";
+
+// Its phone field brings the phone rules: loaded with its first opening.
+const TestSmsDialog = lazy(() => import("./TestSmsDialog").then((module) => ({ default: module.TestSmsDialog })));
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 
@@ -158,79 +150,6 @@ function StoreNameNote({ store }: { store: TemplatesData["store"] }) {
 
 const usesStoreName = (...texts: string[]) => texts.some((text) => /\{\{\s*store_name\s*\}\}/.test(text));
 
-function TestSmsDialog({
-  open,
-  onOpenChange,
-  event,
-  body,
-  locale,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  event: TemplatedNotificationType;
-  body: string;
-  /** The store language the draft is in (its frame and digits); undefined: the default. */
-  locale?: string;
-}) {
-  const t = useMessages(notificationTemplateMessages);
-  const [phone, setPhone] = useState("");
-  const [left, setLeft] = useState(false);
-  const test = useCommand({ mutationFn: sendTest });
-  const sending = test.isPending;
-  const invalid = !toE164Phone(phone);
-  const error = (test.error ? getServerFnError(test.error) : null) ?? (invalid && left ? t("testPhoneInvalid") : null);
-
-  function send() {
-    if (invalid) {
-      setLeft(true);
-      return;
-    }
-    test.mutate({ channel: "sms", event, body, phone, ...(locale ? { locale } : {}) }, {
-      onSuccess: () => {
-        toast.success(t("testSent"));
-        onOpenChange(false);
-      },
-    });
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={test.guardClose(onOpenChange)}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("testSmsTitle")}</DialogTitle>
-          <DialogDescription>{isOrderNotificationType(event) ? t("testSmsHelp") : t("testSmsHelpSample")}</DialogDescription>
-        </DialogHeader>
-        <form
-          method="post"
-          className="space-y-4"
-          onSubmit={(submitEvent) => {
-            submitEvent.preventDefault();
-            send();
-          }}
-        >
-          <Field id="test-sms-phone" label={t("testPhone")} error={error ? error : undefined}>
-            <AdminPhoneInput
-              id="test-sms-phone"
-              value={phone}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? "test-sms-phone-note" : undefined}
-              onChange={(value) => {
-                setPhone(value);
-                test.reset();
-              }}
-              onBlur={() => setLeft(true)}
-            />
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
-            <Button type="submit" loading={sending}>{t("send")}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 /**
  * Shopify-style editor for one customer message (an order event, or the
  * digital delivery, gift card or review request message): email and SMS copy,
@@ -246,6 +165,7 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT) || canEditSetup;
   const [emailField, setEmailField] = useState<"subject" | "body">("body");
   const [smsTestOpen, setSmsTestOpen] = useState(false);
+  const [smsTestLoaded, setSmsTestLoaded] = useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [emailTestError, setEmailTestError] = useState<string | null>(null);
   const rules = useQuery(customerRulesQuery);
@@ -499,7 +419,7 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
               variant="outline"
               size="sm"
               disabled={!canEdit || Boolean(problems.smsBody)}
-              onClick={() => setSmsTestOpen(true)}
+              onClick={() => { setSmsTestLoaded(true); setSmsTestOpen(true); }}
             >
               {t("sendTestSms")}
             </Button>
@@ -514,7 +434,11 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
           <SmsCounter text={smsPreview} />
           <p className="text-body text-muted-foreground">{orderEvent ? t("smsCountNote") : t("smsCountNoteSample")}</p>
         </div>
-        <TestSmsDialog open={smsTestOpen} onOpenChange={setSmsTestOpen} event={event} body={sms.body} locale={locale} />
+        {smsTestLoaded ? (
+          <Suspense fallback={null}>
+            <TestSmsDialog open={smsTestOpen} onOpenChange={setSmsTestOpen} event={event} body={sms.body} locale={locale} sendTest={sendTest} />
+          </Suspense>
+        ) : null}
       </SettingsCard>
 
       {whatsappAllowed ? (

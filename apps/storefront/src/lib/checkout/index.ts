@@ -55,6 +55,7 @@ import { discountLineKey, type CheckoutTaxQuote } from "./tax-quote-contract";
 import { normalizeCheckoutRedirectUrl } from "./redirect-url";
 import {
   getGatewayPresentation,
+  appGatewayName,
   isAppGatewayId,
   type GatewayPresentation,
 } from "./gateway-presentation";
@@ -107,8 +108,7 @@ function isHostedMethod(methodId: string): boolean {
 
 function providerLabelFor(methodId: string): string {
   const gateway = gateways.find((candidate) => candidate.id === methodId);
-  const name = typeof gateway?.name === "string" ? gateway.name : methodId;
-  return getGatewayPresentation(methodId, name, checkoutCopy).providerLabel ?? name;
+  return getGatewayPresentation(methodId, gateway, checkoutCopy).providerLabel ?? appGatewayName(methodId, gateways) ?? gateway?.name ?? methodId;
 }
 
 function isDeferredMethod(methodId: string): boolean {
@@ -1005,8 +1005,7 @@ function drawPaymentChoices(
     if (gateway) choose(gateway);
   };
   shown.forEach((gw, index) => {
-    const fallbackLabel = (gw as { name?: string }).name || gw.id;
-    const known = getGatewayPresentation(gw.id, fallbackLabel, checkoutCopy);
+    const known = getGatewayPresentation(gw.id, gw, checkoutCopy);
     const localized = gw.flow === "deferred"
       ? deferredPresentation(gw, known)
       : localizedGatewayPresentation(gw.id, known);

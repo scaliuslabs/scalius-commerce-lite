@@ -8,7 +8,6 @@ import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
 import { Button } from "~/components/ui/button";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useLocale, useMessages } from "~/i18n";
-import { providerLabel } from "~/i18n/provider-copy";
 import { appProvidersMessages } from "~/i18n/settings-app-providers";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { appQueryOptions, type AppDetail } from "~/lib/api-query-options/apps";
@@ -35,7 +34,7 @@ export function SwitchedOffServiceList({ kind, services, onTurnedOn }: SwitchedO
       setConsent({ app: localizedAppDetail(await queryClient.fetchQuery(appQueryOptions(service.pluginId)), locale), service });
       setOpen(true);
     } catch {
-      toast.error(t("turnOnFailed", { name: providerLabel(service.name) }));
+      toast.error(t("turnOnFailed", { name: service.name }));
     } finally {
       setOpening(null);
     }
@@ -45,13 +44,13 @@ export function SwitchedOffServiceList({ kind, services, onTurnedOn }: SwitchedO
       {services.length > 0 ? (
         <ul className="divide-y divide-border rounded-lg border" aria-label={t("switchedOffTitle")}>
           {services.map((service) => {
-            const name = providerLabel(service.name);
+            const name = service.name;
             return (
               <li key={service.id} data-switched-off={service.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
                 <AppIcon src={service.icon} size="sm" />
                 <div className="min-w-0 flex-1">
                   <p className="text-body font-medium">{name}</p>
-                  <p className="text-body text-muted-foreground">{t("switchedOff", { app: providerLabel(service.appName) })}</p>
+                  <p className="text-body text-muted-foreground">{t("switchedOff", { app: service.appName })}</p>
                 </div>
                 {isSuperAdmin && service.appActive ? (
                   <Button type="button" variant="outline" size="sm" loading={opening === service.id} aria-label={t("turnOnNamed", { name })} onClick={() => void turnOn(service)}>

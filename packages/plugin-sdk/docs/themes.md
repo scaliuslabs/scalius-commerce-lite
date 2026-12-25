@@ -28,7 +28,7 @@ pnpm dev                                         # leave it running
 cd ~/code/acme-studio && npx scalius-plugin add --scalius ~/scalius
 ```
 
-1. Sign in at `http://localhost:4323/admin` as `admin@local.scalius.test`, password `ScaliusLocal123!` unless you gave your own.
+1. Sign in at `http://localhost:4323/admin` as `admin@local.scalius.test`, password `amber-lantern-4821` unless you gave your own.
 2. Apps, your theme, Review and activate.
 3. Online store, Theme, Templates: choose your theme, Switch, Publish theme. `http://localhost:4322` now shows your header.
 

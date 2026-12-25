@@ -9,9 +9,10 @@ import { RecordNotFound } from "~/components/admin/states/NotFound";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { getDecimalPlaces, SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency";
-import { currencySymbol, formatAmount, moneyLocale, placeMoneySymbol } from "@scalius/shared/money-format";
-import { marketCurrencyIncrementMinor } from "@scalius/shared/presentment";
+import { getDecimalPlaces } from "@scalius/shared/currency";
+import { currenciesToChoose } from "@scalius/shared/currency-policy";
+import { currencyCodeAndSign } from "@scalius/shared/money-format";
+import { invertFxRate, marketCurrencyIncrementMinor, shortFxRate } from "@scalius/shared/presentment";
 import {
   cashOnDeliveryIncrementMinor,
   isWholeUnitIncrement,
@@ -48,6 +49,8 @@ import { SettingsAdvanced } from "../SettingsAdvanced";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
 import { ExchangeRateSource } from "./ExchangeRateSource";
 import { MarketCountryPicker, countryName } from "./MarketCountryPicker";
+import { MarketPriceLists } from "./MarketPriceLists";
+import { money } from "./market-money";
 import {
   EMPTY_MARKET_FORM,
   adjustedPricePreview,
@@ -185,6 +188,8 @@ export function MarketEditor({ marketId }: { marketId: string }) {
         <PricingCard values={values} canEdit={canEdit} backupIncrement={backupIncrement} setValues={setValues} />
       )}
 
+      <MarketPriceLists marketId={marketId} values={values} revision={saved.data.revision} canEdit={canEdit} onChoice={(listPrices) => setValue("listPrices", listPrices)} />
+
       <SettingsCard title={t("taxesTitle")}>
         <SettingsCheckbox
           id="market-prices-include-tax"
@@ -210,13 +215,6 @@ export function MarketEditor({ marketId }: { marketId: string }) {
       {!saved.data.isBackup && canEdit ? <DeleteMarket id={marketId} name={saved.data.name} revision={saved.data.revision} hasOrders={saved.data.hasOrders} /> : null}
     </SettingsPage>
   );
-}
-
-/** An amount of any currency in the dashboard language: its symbol, then its digits. */
-function money(code: string, minor: number): string {
-  const places = getDecimalPlaces(code);
-  const locale = moneyLocale(code, getLocale());
-  return placeMoneySymbol(formatAmount(Math.abs(minor) / 10 ** places, locale, places), currencySymbol(code), locale, minor < 0);
 }
 
 /**
@@ -251,7 +249,7 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateValid, setValues }: 
   const own = sellsOwnCurrency(values);
   // Only currencies an active payment method charges (the saved one stays listed).
   const chargeable = currencies.data?.chargeable;
-  const others = (chargeable === "any" ? [...SUPPORTED_CURRENCY_CODES] : chargeable ?? [])
+  const others = (chargeable === "any" ? [...currenciesToChoose()] as string[] : chargeable ?? [])
     .filter((code) => code !== shop);
   if (own && !others.includes(values.currencyCode)) others.unshift(values.currencyCode);
   if (currencies.isSuccess && others.length === 0) {
@@ -270,7 +268,7 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateValid, setValues }: 
     { value: shop, label: t("shopCurrencyOption", { currency: `${displayName(shop, "currency")} (${shop})` }), keywords: [shop] },
     ...others.map((code) => ({
       value: code,
-      label: `${displayName(code, "currency")} (${code} ${currencySymbol(code)})`,
+      label: `${displayName(code, "currency")} (${currencyCodeAndSign(code)})`,
       keywords: [code],
     })),
   ];
@@ -323,7 +321,9 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateValid, setValues }: 
           </FieldRow>
           {values.fxRateSource === MANUAL_FX_RATE_SOURCE_ID && values.fxRate && rateValid ? (
             <p className="text-body">
+              {/* Both ways round: "1 EUR = 0.007 BDT" shows at once that a rate was typed upside down. */}
               {t("exchangeRateLine", { shop, rate: values.fxRate, currency: values.currencyCode })}
+              {" · "}{t("exchangeRateLine", { shop: values.currencyCode, rate: shortFxRate(invertFxRate(values.fxRate)), currency: shop })}
               {values.fxRateAsOf && values.currencyCode === savedCurrency
                 ? <span className="text-muted-foreground"> · {t("rateSetAt", { date: formatDateTime(new Date(values.fxRateAsOf), { dateStyle: "medium" }) })}</span>
                 : null}

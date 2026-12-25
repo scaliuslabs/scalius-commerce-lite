@@ -11,8 +11,10 @@ import type { CheckoutTaxQuote } from "./checkout/tax-quote-contract";
 import type { CustomerOrder } from "./api/customer-auth";
 import type { AccountSummary } from "./account-tabs";
 import type { ReceiptOrder } from "./order-receipt-view";
+import { storeMethods } from "./checkout/what-can-pay";
 import { storefrontLanguage, type StorefrontLanguage } from "./storefront-language";
 import { fromMinor } from "@scalius/shared/money";
+import { STORE_ACTION_AND_AMOUNT_WORDS } from "@scalius/shared/store-words";
 
 export {
   isThemePreviewSamplePage,
@@ -90,13 +92,13 @@ function sampleAmounts(currency: SampleCurrency) {
  * checkout settings every checkout reads), or, with fewer than two, cash on
  * delivery and a hosted gateway, so the theme's payment layout shows.
  */
-function sampleGateways(config: { gateways: CheckoutPageConfig["gateways"] }): CheckoutPageConfig["gateways"] {
-  const own = config.gateways.filter((gateway) => gateway.id !== "gift_card");
+function sampleGateways(config: Pick<CheckoutPageConfig, "gateways" | "storeGateways">, language: StorefrontLanguage): CheckoutPageConfig["gateways"] {
+  const own = storeMethods(config).filter((gateway) => gateway.id !== "gift_card");
   return own.length >= 2
     ? own.map((gateway) => ({ ...gateway, testMode: false }))
     : [
         { id: "cod", name: "Cash on delivery", flow: "cod" },
-        { id: "scalius.bangladesh:sslcommerz", name: "SSLCommerz", flow: "hosted" },
+        { id: "sample.app:online", name: STORE_ACTION_AND_AMOUNT_WORDS.onlinePaymentText![language], flow: "hosted" },
       ];
 }
 
@@ -109,7 +111,7 @@ export function themePreviewSampleCheckout(
   const words = themePreviewSampleWords(languageCode);
   const amounts = sampleAmounts(currency);
   const major = (amount: number) => fromMinor(amount, currency.decimalPlaces);
-  const gateways = sampleGateways(config);
+  const gateways = sampleGateways(config, storefrontLanguage(languageCode));
   const item = (cartKey: string, productName: string, variantLabel: string | null, quantity: number, unitMinor: number) => ({
     cartKey,
     productId: `sample_${cartKey}`,

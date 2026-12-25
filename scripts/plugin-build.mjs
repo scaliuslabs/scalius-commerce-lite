@@ -257,6 +257,16 @@ function readListingAssets(contract, manifest, source) {
   });
 }
 
+/** What is wrong with the marks the app's payment providers show buyers. */
+export async function paymentMarkProblems(contract, manifest, images) {
+  const marks = [...new Set(manifest.providers.flatMap((provider) => (provider.kind === "payment" && provider.icon ? [provider.icon] : [])))];
+  const checked = await Promise.all(marks.map((path) => {
+    const image = images.find((file) => file.path === path);
+    return image ? contract.checkPaymentMark(path, new Uint8Array(image.bytes)) : null;
+  }));
+  return checked.filter((problem) => problem !== null);
+}
+
 /** A full screen's script or stylesheet, not a listing image (`pluginAssetFiles` names both). */
 export const isScreenFile = ({ role }) => role === "screen-script" || role === "screen-style";
 
@@ -703,7 +713,9 @@ export async function packPlugin(source) {
   if (patternIssues.length > 0) throw new Error(`${source}: invalid manifest: ${patternIssues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
   const issues = contract.checkPluginHandlers(contract.pluginHandlerInventory(parsed.manifest), loaded);
   if (issues.length > 0) throw new Error(`${source}: ${issues.join(" ")}`);
-  const assets = [...readListingAssets(contract, parsed.manifest, source), ...await packScreens(contract, parsed.manifest, source)];
+  const images = readListingAssets(contract, parsed.manifest, source);
+  for (const problem of await paymentMarkProblems(contract, parsed.manifest, images)) throw new Error(`${source}: ${problem}`);
+  const assets = [...images, ...await packScreens(contract, parsed.manifest, source)];
   const storefront = await packStorefront(contract, parsed.manifest, source);
   const code = sealStorefront(sealBundle(bundled, assets), storefront);
   const notes = requirePackage([["plugin.js", code], ...storefront.map((file) => [`storefront/${file.path}`, file.bytes])], source);

@@ -191,6 +191,7 @@ const appTranslationsSchema = z.record(z.string(), z.object({
     widgets: z.record(z.string(), z.string()).optional(),
     screens: z.record(z.string(), z.string()).optional(),
     listColumns: z.record(z.string(), z.string()).optional(),
+    providers: z.record(z.string(), z.object({ name: z.string().optional(), checkoutName: z.string().optional(), checkoutDescription: z.string().optional() })).optional(),
     timeline: z.record(z.string(), z.string()).optional(),
     tabs: z.record(z.string(), z.record(z.string(), z.string())).optional(),
     settingsGroups: z.record(z.string(), z.object({ title: z.string().optional(), description: z.string().optional() })).optional(),

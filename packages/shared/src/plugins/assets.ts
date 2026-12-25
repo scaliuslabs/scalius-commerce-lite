@@ -23,6 +23,7 @@ import { STOREFRONT_COMPONENT_LIMITS, STOREFRONT_FILE_PATH, STOREFRONT_PUBLIC_FI
 import {
   PLUGIN_ICON_MAX_BYTES,
   PLUGIN_ICON_TYPES,
+  PLUGIN_PAYMENT_MARK_MAX_BYTES,
   PLUGIN_SCREENSHOT_MAX_BYTES,
   PLUGIN_SCREENSHOT_TYPES,
   type PluginManifest,
@@ -206,6 +207,107 @@ export function checkPluginAsset(path: string, bytes: Uint8Array, role: PluginAs
     return problem ? `${path}: ${problem}` : null;
   }
   return matchesType(bytes, contentType) ? null : `${path} is not a ${contentType} file.`;
+}
+
+/** A colour as `[red, green, blue]`; null when it names none that can be read here (a gradient, `currentColor`, a name). */
+function rgbOf(value: string): [number, number, number] | null {
+  const text = value.trim().toLowerCase();
+  if (text === "white") return [255, 255, 255];
+  const hex = /^#([0-9a-f]{3,8})$/.exec(text)?.[1];
+  if (hex) {
+    const full = hex.length < 6 ? [...hex].map((digit) => digit + digit).join("") : hex;
+    return full.length < 6 ? null : [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) as [number, number, number];
+  }
+  const rgb = /^rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})/.exec(text);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
+}
+
+/** Contrast with white, the badge every payment mark stands on (WCAG relative luminance). */
+function contrastWithWhite([red, green, blue]: readonly [number, number, number]): number {
+  const channel = (value: number) => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+  return 1.05 / (0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue) + 0.05);
+}
+
+/** A brand may be pale, so this asks only that the mark can be seen at all: a white logo on the white badge cannot. */
+const MARK_MIN_CONTRAST = 1.5;
+/** The share of a raster mark's pixels that must be seen. */
+const MARK_MIN_SHARE = 0.02;
+
+/** Whether an SVG paints anything seen on white: a shape without a colour is black. */
+function svgSeenOnWhite(text: string): boolean {
+  const colours = [...text.matchAll(/(?:fill|stroke|stop-color)\s*(?:=\s*["']|:)\s*([^"';}]+)/gi)].map((match) => match[1]!.trim())
+    .filter((colour) => !/^(?:none|transparent)$/i.test(colour));
+  return colours.length === 0 || colours.some((colour) => {
+    const rgb = rgbOf(colour);
+    return rgb === null ? !/^url\(/i.test(colour) : contrastWithWhite(rgb) >= MARK_MIN_CONTRAST;
+  });
+}
+
+/** Whether enough of an 8-bit PNG is seen on white; null when it is another kind of PNG (16-bit, interlaced), which is not read. */
+async function pngSeenOnWhite(bytes: Uint8Array): Promise<boolean | null> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let width = 0, height = 0, colour = -1;
+  let palette = new Uint8Array(), alphas = new Uint8Array();
+  const data: Uint8Array[] = [];
+  for (let at = 8; at + 12 <= bytes.byteLength;) {
+    const length = view.getUint32(at);
+    const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+    const body = bytes.subarray(at + 8, at + 8 + length);
+    if (type === "IHDR") {
+      width = view.getUint32(at + 8);
+      height = view.getUint32(at + 12);
+      if (body[8] !== 8 || body[12] !== 0 || width * height > 4_000_000) return null;
+      colour = body[9]!;
+    } else if (type === "PLTE") palette = body.slice();
+    else if (type === "tRNS") alphas = body.slice();
+    else if (type === "IDAT") data.push(body.slice());
+    at += 12 + length;
+  }
+  const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colour];
+  if (!channels || data.length === 0) return null;
+  const raw = new Uint8Array(await new Response(new Blob(data as BlobPart[]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+  const row = width * channels;
+  let above = new Uint8Array(row);
+  let seen = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[y * (row + 1)]!;
+    const line = raw.slice(y * (row + 1) + 1, (y + 1) * (row + 1));
+    for (let x = 0; x < line.length; x += 1) {
+      const left = x >= channels ? line[x - channels]! : 0;
+      const up = above[x]!;
+      const corner = x >= channels ? above[x - channels]! : 0;
+      const guess = left + up - corner;
+      const paeth = Math.abs(guess - left) <= Math.abs(guess - up) && Math.abs(guess - left) <= Math.abs(guess - corner) ? left
+        : Math.abs(guess - up) <= Math.abs(guess - corner) ? up : corner;
+      line[x] = line[x]! + [0, left, up, (left + up) >> 1, paeth][filter]!;
+    }
+    for (let x = 0; x < width; x += 1) {
+      const pixel = line.subarray(x * channels, (x + 1) * channels);
+      const index = pixel[0]! * 3;
+      const [rgb, alpha]: [[number, number, number], number] = colour === 3 ? [[palette[index]!, palette[index + 1]!, palette[index + 2]!], alphas[pixel[0]!] ?? 255]
+        : colour === 0 || colour === 4 ? [[pixel[0]!, pixel[0]!, pixel[0]!], pixel[1] ?? 255]
+          : [[pixel[0]!, pixel[1]!, pixel[2]!], pixel[3] ?? 255];
+      if (alpha >= 128 && contrastWithWhite(rgb) >= MARK_MIN_CONTRAST) seen += 1;
+    }
+    above = line;
+  }
+  return seen >= width * height * MARK_MIN_SHARE;
+}
+
+/**
+ * Null when a payment provider's icon may stand at checkout, else why not: the
+ * icon's own checks, small enough for a page every buyer passes, and seen on
+ * the white badge. The packer refuses one that fails; at checkout an app
+ * packed before shows the neutral wallet instead.
+ */
+export async function checkPaymentMark(path: string, bytes: Uint8Array): Promise<string | null> {
+  const problem = checkPluginAsset(path, bytes, "icon");
+  if (problem) return problem;
+  if (bytes.byteLength > PLUGIN_PAYMENT_MARK_MAX_BYTES) {
+    return `${path} is ${bytes.byteLength} bytes; a payment provider's icon is its mark at checkout, at most ${PLUGIN_PAYMENT_MARK_MAX_BYTES}.`;
+  }
+  const seen = path.endsWith(".svg") ? svgSeenOnWhite(new TextDecoder().decode(bytes)) : await pngSeenOnWhite(bytes).catch(() => false);
+  return seen === false ? `${path} cannot be seen on white, which is what a payment mark stands on at checkout. Use the brand's logo for light backgrounds.` : null;
 }
 
 /**

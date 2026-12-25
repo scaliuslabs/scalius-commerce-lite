@@ -16,6 +16,12 @@ export function currencySymbol(code: string): string {
   }
 }
 
+/** A currency in a list of them: "BDT ৳", and once only where its code is all the sign it has ("KWD"). */
+export function currencyCodeAndSign(code: string): string {
+  const sign = currencySymbol(code);
+  return sign === code ? code : `${code} ${sign}`;
+}
+
 /** What stands before an amount: a sign touches it (৳100, €3.99), letters keep a space (KWD 1.248, kr 100). */
 export function moneyPrefix(symbol: string): string {
   return /\p{L}$/u.test(symbol) ? `${symbol} ` : symbol;

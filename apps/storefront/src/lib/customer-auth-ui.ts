@@ -9,8 +9,8 @@ import {
   type CustomerIdentitySettings,
   type FieldNeed,
 } from "@scalius/shared/customer-auth-policy";
-import { phoneNamesItsCountry, type PhoneReading } from "@scalius/shared/customer-utils";
-import { isBangladeshNumber } from "@scalius/shared/phone-input";
+import type { PhoneReading } from "@scalius/shared/customer-utils";
+import { isBangladeshNumber, phoneNamesItsCountry } from "@scalius/shared/phone-input";
 import { phoneCountryWords } from "@/lib/phone-countries";
 import { validateStorefrontPhone } from "@/lib/phone-country-policy";
 import { SIGN_IN_EN, type SignInCheckCopy } from "@/lib/sign-in-copy";

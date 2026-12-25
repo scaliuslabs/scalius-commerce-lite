@@ -18,6 +18,7 @@ import {
   type ProviderKind,
 } from "@scalius/shared/plugins/providers/kinds";
 import { declaredProviderOperations } from "@scalius/shared/plugins/providers";
+import { localizedPluginManifest } from "@scalius/shared/plugins/manifest-translation";
 import { appTextIn } from "@scalius/shared/plugins/reader-text";
 import { pluginFeatureOwners } from "@scalius/shared/plugins/features";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
@@ -75,9 +76,9 @@ const switchedOffServiceSchema = z.object({
   icon: z.string().nullable(),
 });
 
-function switchedOffServices(installations: readonly PluginInstallation[], kind: ProviderKind): Array<z.infer<typeof switchedOffServiceSchema>> {
+function switchedOffServices(installations: readonly PluginInstallation[], kind: ProviderKind, language: string | null | undefined): Array<z.infer<typeof switchedOffServiceSchema>> {
   return installations.flatMap((installation) => {
-    const declared = installation.declaredManifest;
+    const declared = localizedPluginManifest(installation.declaredManifest, language);
     const owners = pluginFeatureOwners(declared).providers;
     return declared.providers.flatMap((provider) => {
       const featureId = owners.get(provider.id);
@@ -141,15 +142,17 @@ app.openapi(listRoute, async (c) => {
         providerConnections(db, installation, [declaration], runtime.language),
       ]);
       const operations = declaredProviderOperations(declaration);
+      // The app's own words in the staff member's language.
+      const manifest = localizedPluginManifest(installation.manifest, runtime.language);
       const configured = settings.missingFields.length === 0 && settings.credentialErrors.length === 0;
       return {
         id: qualifiedProviderId(installation.pluginId, declaration.id),
         kind,
         pluginId: installation.pluginId,
-        appName: installation.manifest.name,
+        appName: manifest.name,
         appIcon: installation.manifest.icon ? pluginAssetUrl(installation.pluginId, "icon", installation.bundleSha256) : null,
         icon: providerIconUrl(installation.pluginId, installation.manifest, declaration.id, installation.bundleSha256),
-        name: declaration.name,
+        name: manifest.providers.find((entry) => entry.id === declaration.id)?.name ?? declaration.name,
         operations: [...operations],
         canTestConnection: operations.includes("testConnection"),
         readiness: {
@@ -164,7 +167,7 @@ app.openapi(listRoute, async (c) => {
         connection: connections.get(qualifiedProviderId(installation.pluginId, declaration.id))!,
       };
     }));
-  return ok(c, { providers, switchedOff: switchedOffServices(installations, kind) });
+  return ok(c, { providers, switchedOff: switchedOffServices(installations, kind, runtime.language) });
 });
 
 const testRoute = createRoute({

@@ -23,6 +23,7 @@ import {
     marketPresences,
     markets,
     orders,
+    priceLists,
     urlRedirects,
     type MarketStatus,
 } from "@scalius/database/schema";
@@ -72,6 +73,8 @@ function marketRevisionConflict(): ConflictError {
     return new ConflictError("This market changed in another session. Reload it, then save again.", undefined, MARKET_REVISION_CONFLICT);
 }
 const MARKET_TOTAL_LIMIT = "market_total_limit";
+/** Guards the price lists a change of currency converts: one changed since they were read. */
+export const MARKET_PRICE_LISTS_CHANGED = "market_price_lists_changed";
 
 export interface MarketPresenceRecord {
     value: string;
@@ -154,6 +157,17 @@ export interface MarketInput {
 export interface MarketCurrencyPolicy {
     /** Codes at least one active payment method charges; "any" when one charges every currency. */
     chargeable: readonly string[] | "any";
+}
+
+/** The currency and rounding a market moves to: what its price lists convert into. */
+export interface MarketCurrencyChange {
+    market: MarketRecord;
+    currencyCode: string;
+    incrementMinor: number;
+    /** Units of the new currency per shop currency unit ("1" for the shop currency). */
+    fxRate: string;
+    roundingMinor: number | null;
+    endingMinor: number | null;
 }
 
 /** How a non-backup market prices (MARKETS-DESIGN D5); amounts in minor units. */
@@ -381,6 +395,9 @@ function marketWriteError(error: unknown): unknown {
     if (isBatchGuardError(error, MARKET_REVISION_CONFLICT)) {
         return marketRevisionConflict();
     }
+    if (isBatchGuardError(error, MARKET_PRICE_LISTS_CHANGED)) {
+        return new ConflictError("A price list of this market changed in another session. Look at the new prices, then save again.", undefined, MARKET_PRICE_LISTS_CHANGED);
+    }
     if (isBatchGuardError(error, MARKET_TOTAL_LIMIT)) return new ValidationError(`A store has at most ${MAX_MARKETS} markets.`);
     if (isDatabaseError(error, "unique", ["markets_handle_unique"])) return new ConflictError("Another market uses this handle.");
     if (isDatabaseError(error, "unique", ["market_countries_pkey", "market_countries.country_code"])) return new ConflictError("Each country belongs to one market. Another market took one of these countries.");
@@ -505,6 +522,8 @@ export async function updateMarket(
     id: string,
     update: MarketUpdate,
     currencyPolicy: MarketCurrencyPolicy = { chargeable: "any" },
+    /** What else a change of currency writes in the same batch (its price lists' prices). */
+    onCurrencyChange?: (change: MarketCurrencyChange) => Promise<SQLiteBatchItem[]>,
 ): Promise<MarketUpdateResult> {
     const current = await getMarket(db, id);
     if (current.revision !== update.expectedRevision) {
@@ -543,6 +562,14 @@ export async function updateMarket(
         if (!Number.isSafeInteger(update.fxLockMinutes) || update.fxLockMinutes < MIN_FX_LOCK_MINUTES || update.fxLockMinutes > MAX_FX_LOCK_MINUTES) {
             throw new ValidationError(`A rate lock is from ${MIN_FX_LOCK_MINUTES} to ${MAX_FX_LOCK_MINUTES} minutes.`);
         }
+    }
+
+    if (currency.changed) {
+        writes.push(
+            ...await onCurrencyChange?.(await marketCurrencyChange(db, current, { ...pricing, currencyCode: currency.code })) ?? [],
+            // An editor open on one of its lists holds amounts of the old currency: its save is refused.
+            db.update(priceLists).set({ revision: sql`${priceLists.revision} + 1`, updatedAt: sql`unixepoch()` }).where(eq(priceLists.marketId, id)),
+        );
     }
 
     if (current.isBackup && update.languages !== undefined && update.languages.join() !== current.languages.join()) {
@@ -605,6 +632,25 @@ export async function updateMarket(
     }
     const market = await getMarket(db, id);
     return { market, priceIncrementChanged: market.isBackup && market.priceIncrementMinor !== current.priceIncrementMinor };
+}
+
+/** A market's move to `to.currencyCode`, checked as a save checks it (its price lists convert by it). */
+export async function marketCurrencyChange(
+    db: Database,
+    market: MarketRecord,
+    to: Pick<MarketPricingUpdate, "fxRate" | "priceRoundingMinor" | "priceEndingMinor"> & { currencyCode: string },
+): Promise<MarketCurrencyChange> {
+    const currency = cleanCurrency(market, { expectedRevision: market.revision, currencyCode: to.currencyCode }, { chargeable: "any" });
+    if (!currency.changed) throw new ValidationError(`This market sells in ${currency.code} already.`);
+    const pricing = cleanPricing(market, { fxRate: to.fxRate, priceRoundingMinor: to.priceRoundingMinor, priceEndingMinor: to.priceEndingMinor }, currency);
+    return {
+        market,
+        currencyCode: currency.code,
+        incrementMinor: currency.own ? marketCurrencyIncrementMinor(currency.code) : (await readStoreCurrency(db)).priceIncrementMinor,
+        fxRate: currency.own ? pricing.fxRate! : "1",
+        roundingMinor: pricing.priceRoundingMinor ?? null,
+        endingMinor: pricing.priceEndingMinor ?? null,
+    };
 }
 
 interface CleanCurrency {

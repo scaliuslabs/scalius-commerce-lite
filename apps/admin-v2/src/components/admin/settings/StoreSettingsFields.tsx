@@ -11,13 +11,11 @@ import {
 } from "@scalius/api-client/sdk";
 import { formatBdLandline, storeLandline } from "@scalius/shared/customer-utils";
 import { getPhoneCountry } from "~/lib/store-time-zone";
-import {
-  SUPPORTED_CURRENCY_CODES,
-  normalizeSupportedCurrencyCode,
-} from "@scalius/shared/currency";
+import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
+import { currenciesToChoose } from "@scalius/shared/currency-policy";
 import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
 import { mediaImageUrl } from "@scalius/shared/media-variants";
-import { currencySymbol } from "@scalius/shared/money-format";
+import { currencyCodeAndSign, currencySymbol } from "@scalius/shared/money-format";
 import {
   normalizeDashboardUrl,
   normalizeMediaBaseUrl,
@@ -476,12 +474,12 @@ export function CurrencyFields() {
   });
   const options = useMemo(
     () =>
-      SUPPORTED_CURRENCY_CODES.map((code) => ({
+      currenciesToChoose(values.currencyCode).map((code) => ({
         value: code,
-        label: `${currencyName(code)} (${code} ${currencySymbol(code)})`,
+        label: `${currencyName(code)} (${currencyCodeAndSign(code)})`,
         keywords: [code],
       })),
-    [],
+    [values.currencyCode],
   );
   return (
     <>

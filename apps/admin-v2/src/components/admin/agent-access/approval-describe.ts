@@ -52,7 +52,7 @@ export interface ChangeRow {
   /** Every value the field carries: strings, numbers, booleans or null (the API's contract types them loosely). */
   values?: unknown[];
   type?: "enum" | "text" | "number" | "boolean" | "id" | "empty" | "masked";
-  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "whole_balance" | "no_amount" | "contact_opens" | "units_still_sent" | "units_kept_back";
+  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "whole_balance" | "no_amount" | "contact_opens" | "units_still_sent" | "units_kept_back" | "list_prices";
   count?: number;
   /** A target row: the kind of record its ids name (named in `targets`), or `part` for a part of the record the change edits. */
   record?: string;
@@ -465,6 +465,13 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
       case "contact_opens": return t("changeNoteContactOpens");
       case "units_still_sent": return t("changeNoteUnitsStillSent");
       case "units_kept_back": return t("changeNoteUnitsKeptBack");
+      case "list_prices": {
+        const [earlier, converted, day] = row.values ?? [];
+        const words = { count: row.count ?? 0, currency: row.currency ?? "", converted: Number(converted) };
+        return typeof day === "string"
+          ? t("changeNoteListPricesBack", { ...words, earlier: Number(earlier), date: formatDateTimeIn(new Date(day), dateLocale(locale, getStoreRegion()), { dateStyle: "long", timeZone: getStoreTimeZone() }) })
+          : t("changeNoteListPrices", words);
+      }
       case "whole_balance":
         return row.amount && row.currency
           ? t("changeNoteWholeBalanceNow", { balance: savedMoney(row.amount, row.currency) })

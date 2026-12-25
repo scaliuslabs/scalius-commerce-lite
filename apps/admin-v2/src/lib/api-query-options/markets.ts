@@ -7,6 +7,7 @@ import {
   deleteApiV1AdminSettingsMarketsById,
   getApiV1AdminSettingsMarkets,
   getApiV1AdminSettingsMarketsById,
+  getApiV1AdminSettingsMarketsByIdCurrencyPreview,
   getApiV1AdminSettingsMarketsCurrencies,
   patchApiV1AdminSettingsMarketsById,
   postApiV1AdminSettingsMarkets,
@@ -54,6 +55,18 @@ export async function fetchMarket(id: string): Promise<Market> {
 export async function saveMarket(id: string, body: UpdateMarketBody): Promise<Market> {
   return (await apiData(patchApiV1AdminSettingsMarketsById({ path: { id }, body }))).market;
 }
+
+export type MarketCurrencyPreview = ApiResult<typeof getApiV1AdminSettingsMarketsByIdCurrencyPreview>;
+type PreviewQuery = NonNullable<Parameters<typeof getApiV1AdminSettingsMarketsByIdCurrencyPreview>[0]["query"]>;
+
+/** What a new currency makes of the market's price lists; `query` is the request as JSON, so it is its own key. */
+export const marketCurrencyPreviewQueryOptions = (id: string, revision: number, query: string) =>
+  queryOptions({
+    queryKey: [...marketKeys.detail(id), "currency-preview", revision, query] as const,
+    queryFn: () => apiData(getApiV1AdminSettingsMarketsByIdCurrencyPreview({ path: { id }, query: JSON.parse(query) as PreviewQuery })),
+    staleTime: 0,
+    retry: false,
+  });
 
 /**
  * The queries a market edit can change: the list, and the price increment

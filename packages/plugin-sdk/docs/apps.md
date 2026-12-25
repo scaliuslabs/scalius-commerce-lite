@@ -572,6 +572,7 @@ translations: {
     name: "গিফট নোট",
     pages: { slips: "গিফট স্লিপ" },                       // and tabs, cards, actions, widgets, listColumns, timeline, salesChannels
     settings: { wrap_fee: { label: "গিফট র‍্যাপের দাম", help: "…" } }, // and settingsGroups, features
+    providers: { wallet: { name: "একমি ওয়ালেট", checkoutName: "মোবাইল ব্যাংকিং", checkoutDescription: "ওয়ালেট ও কার্ড" } }, // by provider id
     checkout: {
       attributes: { gift_receipt: { label: "এটি একটি গিফট" } },            // label, help, choices by value
       lineInputs: { wrap: { label: "গিফট র‍্যাপ", help: "…" } },            // label, help, options by value

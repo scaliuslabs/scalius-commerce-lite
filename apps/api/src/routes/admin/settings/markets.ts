@@ -7,12 +7,15 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
-import { createMarket, deleteMarket, getMarket, listMarkets, listOwnMarketCurrencies, readStoreCurrency } from "@scalius/core/modules/markets";
+import { createMarket, deleteMarket, getMarket, listMarkets, listOwnMarketCurrencies, marketCurrencyChange, readStoreCurrency } from "@scalius/core/modules/markets";
+import { previewMarketCurrency } from "@scalius/core/modules/price-lists";
+import { MANUAL_FX_RATE_SOURCE_ID } from "@scalius/shared/market-pricing";
+import { ValidationError } from "../../../utils/api-error";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { created, ok } from "../../../utils/api-response";
-import { chargeableCurrencies, saveMarketEdit } from "./market-writes";
+import { appFxRateNow, chargeableCurrencies, saveMarketEdit } from "./market-writes";
 import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
-import { createMarketSchema, marketPricingInput, marketRecordSchema, presentMarket, updateMarketSchema } from "../../../schemas/markets";
+import { createMarketSchema, marketCurrencyPreviewQuery, marketCurrencyPreviewSchema, marketPricingInput, marketRecordSchema, presentMarket, updateMarketSchema } from "../../../schemas/markets";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { MARKETS_EDIT, MARKETS_VIEW } from "@scalius/core/auth/rbac/route-permissions/shared";
 
@@ -129,6 +132,33 @@ async function currencyAfterEdit(db: Parameters<typeof getMarket>[0], id: string
   if (currencyCode === undefined) return current.currencyCode;
   return normalizeSupportedCurrencyCode(currencyCode) ?? current.shopCurrencyCode;
 }
+
+app.openapi(createRoute({
+  operationId: "dashboard.markets.currency_preview",
+  permission: MARKETS_EDIT,
+  when: "Use when a market is about to change its currency, to see what its price list prices become.",
+  method: "get",
+  path: "/{id}/currency-preview",
+  tags: [TAG],
+  summary: "What a new currency makes of a market's price lists",
+  description: "Counts the prices the save would write and shows a few, from the cheapest to the dearest: today's price, what the rate gives and the new price. Changes nothing.",
+  request: { params: marketParam, query: marketCurrencyPreviewQuery },
+  responses: { 200: jsonResponse("The preview", successEnvelope(marketCurrencyPreviewSchema)) },
+}), async (c) => {
+  const db = c.get("db");
+  const query = c.req.valid("query");
+  const market = await getMarket(db, c.req.valid("param").id);
+  const currencyCode = normalizeSupportedCurrencyCode(query.currencyCode) ?? query.currencyCode;
+  const appRate = query.fxRateSource && query.fxRateSource !== MANUAL_FX_RATE_SOURCE_ID
+    ? await appFxRateNow(c, query.fxRateSource, market.shopCurrencyCode, currencyCode) : null;
+  const { priceRoundingMinor, priceEndingMinor } = marketPricingInput({ priceRounding: query.priceRounding ?? null, priceEnding: query.priceEnding ?? null }, currencyCode);
+  const change = await marketCurrencyChange(db, market, {
+    currencyCode, priceRoundingMinor, priceEndingMinor,
+    fxRate: currencyCode === market.shopCurrencyCode ? null : appRate?.rate ?? query.fxRate,
+  });
+  const { earlier, ...preview } = await previewMarketCurrency(db, change, query.listPrices);
+  return ok(c, { ...preview, earlier: earlier && { ...earlier, changedAt: earlier.changedAt.toISOString() } });
+});
 
 app.openapi(createRoute({
   operationId: "dashboard.markets.delete",

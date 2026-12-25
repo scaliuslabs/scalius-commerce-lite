@@ -4,7 +4,7 @@
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { bundlePlugin, componentJobs, firstExisting, installedSdk, isScreenFile, loadPluginContract, packScreens, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
+import { bundlePlugin, componentJobs, firstExisting, installedSdk, isScreenFile, loadPluginContract, packScreens, packStorefront, paymentMarkProblems, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
 import { CHECKOUT, sdkReference } from "./plugin-host.mjs";
 import { packageFindings } from "./plugin-package.mjs";
 import { readZip, shownPath } from "./plugin-registry.mjs";
@@ -117,8 +117,12 @@ export async function validatePlugin(directory, options = {}) {
       assetProblems += 1;
       add("fail", "Listing images", problem);
     } else {
-      assets.push({ path, sha256: "0".repeat(64) });
+      assets.push({ path, sha256: "0".repeat(64), bytes });
     }
+  }
+  for (const problem of await paymentMarkProblems(contract, manifest, assets)) {
+    assetProblems += 1;
+    add("fail", "Listing images", problem);
   }
   if (assetProblems === 0) add("pass", "Listing images", declared.length === 0 ? "none declared (an icon helps merchants find the app)" : `${declared.length} checked`);
 

@@ -33,6 +33,7 @@ import {
   type ProviderOperation,
   type ProviderOperationInput,
 } from "@scalius/shared/plugins/providers";
+import { paymentMarkUrl } from "@scalius/shared/plugins/storefront-protocol";
 import type { HostAnswer } from "../host";
 import {
   createAppProviderRuntime,
@@ -48,6 +49,22 @@ import {
 export type AppGatewaySettings = AppProviderSettings & { credentialErrors: string[] };
 
 type PaymentDeclaration = { kind: "payment" } & PaymentProviderDescriptor;
+
+/** What the buyer reads and sees of an app's method, all of it the app's own. */
+function buyerWords({ pluginId, bundleSha256, manifest }: PluginInstallation, declaration: PaymentDeclaration): NonNullable<PaymentGateway["buyer"]> {
+  const words = Object.fromEntries(Object.entries(manifest.translations ?? {}).flatMap(([language, text]) => {
+    const own = text.providers?.[declaration.id];
+    const name = own?.checkoutName ?? (declaration.checkoutName ? undefined : own?.name);
+    return name || own?.checkoutDescription ? [[language, { ...(name ? { name } : {}), ...(own?.checkoutDescription ? { description: own.checkoutDescription } : {}) }]] : [];
+  }));
+  return {
+    // "Nagad (unverified)" at checkout as "Nagad" goes to Nagad: only another name is worth saying.
+    ...(declaration.checkoutName && !declaration.name.toLowerCase().includes(declaration.checkoutName.toLowerCase()) ? { provider: declaration.name } : {}),
+    ...(declaration.checkoutDescription ? { description: declaration.checkoutDescription } : {}),
+    ...(Object.keys(words).length > 0 ? { words } : {}),
+    mark: paymentMarkUrl(pluginId, bundleSha256, declaration),
+  };
+}
 
 /** One app payment provider as a kernel gateway. */
 export function appPaymentGateway(
@@ -91,6 +108,7 @@ export function appPaymentGateway(
     id: qualifiedProviderId(installation.pluginId, declaration.id),
     label: declaration.name,
     checkoutName: declaration.checkoutName ?? declaration.name,
+    buyer: buyerWords(installation, declaration),
     flow: declaration.flow,
     ...(declaration.dueInDays !== undefined ? { dueInDays: declaration.dueInDays } : {}),
     paymentKind: providerPaymentKind(declaration),

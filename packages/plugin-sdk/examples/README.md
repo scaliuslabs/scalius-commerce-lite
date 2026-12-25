@@ -11,5 +11,6 @@ Complete apps built only on `@scalius/plugin-sdk`, each with its tests. They shi
 | [`pixel`](pixel/src/index.ts) | A pixel (`src/pixel.ts`) that sends buyer events to a collector after marketing consent. Its test runs it with `createPixelTestHarness` and `fixtures.buyerEvent`, including events whose money is null. |
 | [`chat`](chat/src/index.ts) | A provider: `definePlugin({ providers: { channels: defineMessagingProvider(…) } })` carries WhatsApp, Messenger and a channel of its own (LINE, `customChannels`) into the store's inbox and sends staff replies back, with `conversations.*` on the stable app API. |
 | [`marketplace`](marketplace/src/index.ts) | A multi-seller marketplace: each seller's share from the fulfilment and refund line facts, paid once per settlement round, one seller a job step, through its own payout provider (`definePayoutProvider`, `payouts.create`), and a refunded share clawed back with `payouts.reverse`. |
+| [`country`](country/src/index.ts) | An app for one country (Rwanda): `countries` puts it in the setup guide of a shop there, a payment provider with its own mark and words at checkout, a courier, an SMS provider, and all of it in a second language (`translations.fr`). |
 
 Run their tests from a Scalius checkout with `pnpm exec vitest run packages/plugin-sdk/examples`.

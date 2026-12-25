@@ -124,14 +124,27 @@ export function orderFxRate(money: Pick<PresentmentMoney, "rate" | "currencyCode
 
 /** 1 / rate as a decimal string with at most 12 fraction digits, half up (never zero). */
 export function invertFxRate(rate: string): string {
-  if (!isFxRate(rate)) throw new RangeError(`Invalid exchange rate: ${JSON.stringify(rate)}.`);
-  const [whole, fraction = ""] = rate.split(".");
-  const numerator = BigInt(`${whole}${fraction}`);
-  const scale = 10n ** BigInt(fraction.length);
-  // (scale / numerator) × 10^12, half up.
-  const scaled = (scale * 10n ** 12n * 2n + numerator) / (numerator * 2n);
-  const safe = scaled === 0n ? 1n : scaled;
-  const digits = safe.toString().padStart(13, "0");
+  return crossFxRate(SAME_CURRENCY_FX_RATE, rate);
+}
+
+/** A rate as people read it: six significant digits ("142.857", "0.00704225"). The exact one is what converts. */
+export function shortFxRate(rate: string): string {
+  const places = Math.min(12, Math.max(0, 5 - Math.floor(Math.log10(Number(rate)))));
+  const short = Number(rate).toFixed(places).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+  return isFxRate(short) ? short : rate;
+}
+
+/** What one unit at `from` is at `to`, both rates of one shop unit: `to` / `from`, at most 12 fraction digits, half up (never zero). */
+export function crossFxRate(to: string, from: string): string {
+  const parts = [to, from].map((rate) => {
+    if (!isFxRate(rate)) throw new RangeError(`Invalid exchange rate: ${JSON.stringify(rate)}.`);
+    const [whole, fraction = ""] = rate.split(".");
+    return { digits: BigInt(`${whole}${fraction}`), scale: 10n ** BigInt(fraction.length) };
+  });
+  const top = parts[0]!.digits * parts[1]!.scale;
+  const bottom = parts[1]!.digits * parts[0]!.scale;
+  const scaled = (top * 10n ** 12n * 2n + bottom) / (bottom * 2n);
+  const digits = (scaled === 0n ? 1n : scaled).toString().padStart(13, "0");
   const integer = digits.slice(0, -12).replace(/^0+(?=\d)/, "");
   const decimals = digits.slice(-12).replace(/0+$/, "");
   return decimals ? `${integer}.${decimals}` : integer;

@@ -1,5 +1,5 @@
-import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { fromMinor } from "@scalius/shared/money";
+import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
 import { readSavedCart, type SavedCartLine } from "@scalius/shared/saved-cart";
 
 export interface AbandonedCheckoutDisplayRecord {
@@ -74,14 +74,11 @@ function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/** A saved phone: the checkout stored it in E.164 or not at all, so its shape says enough (no phone metadata on a list). */
 function asValidPhone(value: unknown): string | null {
-  if (typeof value !== "string" || value.trim().length > 32) return null;
-
-  try {
-    return validateAndFormatPhone(value, { country: null });
-  } catch {
-    return null;
-  }
+  const phone = typeof value === "string" && value.trim().length <= 32 ? compactPhone(value) : "";
+  if (phone.startsWith("+880")) return normalizeBdMobile(phone);
+  return /^\+[1-9]\d{6,14}$/.test(phone) ? phone : null;
 }
 
 function readableLocation(data: Record<string, unknown>): string | null {

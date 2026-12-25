@@ -13,7 +13,7 @@ import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import WindowGlobals from "@/components/WindowGlobals.astro";
 import { getAccountOwnerReceiptProof, getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
-import { getCheckoutConfig } from "@/lib/api/checkout";
+import { gatewayInPageLanguage, getCheckoutConfig } from "@/lib/api/checkout";
 import { pageWords } from "@/lib/checkout/page-words";
 import { storeMethods } from "@/lib/checkout/what-can-pay";
 import { markPaymentPage } from "@/lib/analytics-csp";
@@ -86,7 +86,7 @@ if (!orderId && (deadLink === "expired" || deadLink === "off" || deadLink === "u
 const methods = view.link !== "active" || state.kind !== "form" ? [] : view.payment.gateways.map((id) => {
   // The order may be in another currency than this page.
   const configured = storeMethods(checkoutConfig).find((gateway) => gateway.id === id);
-  return { id, configured, ...getGatewayPresentation(id, configured?.name ?? id, copy) };
+  return { id, configured, ...getGatewayPresentation(id, configured && gatewayInPageLanguage(configured), copy) };
 });
 const card = methods.find((method) => method.id === "stripe");
 const publishableKey = typeof card?.configured?.publishableKey === "string" ? card.configured.publishableKey : "";

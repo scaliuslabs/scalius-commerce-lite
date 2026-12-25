@@ -7,12 +7,13 @@
 // price increment rebuilds the catalogue projections (card prices round to it).
 import type { Context } from "hono";
 import { getMarket, updateMarket, type MarketRecord, type MarketUpdate } from "@scalius/core/modules/markets";
+import { marketPriceListWrites } from "@scalius/core/modules/price-lists";
 import { getActivePaymentMethods } from "@scalius/core/modules/payments";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { isMarketFxRateFresh } from "@scalius/shared/presentment";
 import { isFxRate } from "@scalius/shared/money-chain";
-import { MANUAL_FX_RATE_SOURCE_ID } from "@scalius/shared/market-pricing";
+import { MANUAL_FX_RATE_SOURCE_ID, type ListPriceChoice } from "@scalius/shared/market-pricing";
 import { AppError, ValidationError } from "../../../utils/api-error";
 import { appFxRateSource } from "../../../plugins/providers/fx";
 import { assertAppProviderInstalled, requestAppProviders } from "../../../plugins/providers/app-providers";
@@ -23,7 +24,10 @@ import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog
 type AppContext = Context<{ Bindings: Env }>;
 
 /** A market edit in the service's units (minor units, basis points); the rate's as-of time is the platform's to set. */
-export type MarketEdit = Omit<MarketUpdate, "fxRateAsOf">;
+export type MarketEdit = Omit<MarketUpdate, "fxRateAsOf"> & {
+  /** With a new currency: what the market's price lists charge in it. */
+  listPrices?: ListPriceChoice;
+};
 
 export interface MarketEditOptions {
   /**
@@ -48,7 +52,7 @@ export async function saveMarketEdit(c: AppContext, id: string, edit: MarketEdit
     throw new ValidationError("An exchange rate app sets this market's rate. Send fxRateSource `manual` with the rate to set it by hand.");
   }
   const quote = appSource ? await appFxRateNow(c, edit.fxRateSource!, current.shopCurrencyCode, currencyCode) : null;
-  const { fxRate: typedRate, ...rest } = edit;
+  const { fxRate: typedRate, listPrices, ...rest } = edit;
   const fxRate = quote?.rate ?? (nextSource === MANUAL_FX_RATE_SOURCE_ID ? typedRate : undefined);
   // A market's own currency must be one an active payment method charges.
   const chargeable = edit.currencyCode ? await chargeableCurrencies(c) : "any" as const;
@@ -56,7 +60,7 @@ export async function saveMarketEdit(c: AppContext, id: string, edit: MarketEdit
     ...rest,
     ...(fxRate === undefined ? {} : { fxRate }),
     ...(quote ? { fxRateAsOf: quote.asOf } : {}),
-  }, { chargeable });
+  }, { chargeable }, (change) => marketPriceListWrites(db, change, listPrices));
   if (priceIncrementChanged) {
     // Card prices in the catalogue projections round to the increment.
     await rebuildCatalogProjectionsAfterWrite(c, db, "markets");
@@ -81,7 +85,7 @@ function assertMayChangeStoreLanguage(c: AppContext, current: MarketRecord, pres
 }
 
 /** The exchange rate app's rate for the market currency now, or the merchant-facing reason it has none. */
-async function appFxRateNow(c: AppContext, sourceId: string, shopCurrencyCode: string, currencyCode: string): Promise<{ rate: string; asOf: number }> {
+export async function appFxRateNow(c: AppContext, sourceId: string, shopCurrencyCode: string, currencyCode: string): Promise<{ rate: string; asOf: number }> {
   await assertAppProviderInstalled(c.get("db"), "fx", sourceId);
   const source = await appFxRateSource(requestAppProviders(c), sourceId);
   if ("issue" in source) throw new ValidationError(source.issue);

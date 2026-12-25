@@ -121,6 +121,8 @@ screens. A control appears when a second of its kind exists.
 ## A second currency
 
 - A market that sells in its own currency needs a manual rate and a payment method that charges it.
+- A new currency prices the market's price lists in the same save (`marketPriceListWrites()`): the prices
+  they have in it from before, the rest converted from today's at the new rate over the old.
 - A currency change re-prices open carts and checkouts; the checkout fence refuses a commit priced
   before it. Placed orders keep their currency and rate.
 - Every shop-currency amount (delivery fees, promotions, bundles, surcharges, money custom fields)

@@ -8,7 +8,9 @@ import { getApiV1CheckoutConfig } from "@scalius/api-client/sdk";
 import type { CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 import type { Readiness } from "@scalius/shared/readiness";
 import { paymentMethodFits } from "@scalius/shared/fulfilment";
+import { textByLanguage } from "@scalius/shared/plugins/reader-text";
 import { storeMethods } from "@/lib/checkout/what-can-pay";
+import { pageLanguage } from "@/lib/store-time-zone";
 
 interface GatewayConfig {
   /** A registered gateway id or "cod". */
@@ -25,6 +27,11 @@ interface GatewayConfig {
   /** A deferred method's terms: the order is due this many days after it is placed. */
   dueInDays?: number;
   publishableKey?: string;   // Stripe only
+  /** An app's method: its own words and mark (lib/checkout/gateway-presentation.ts). */
+  provider?: string;
+  description?: string;
+  words?: Record<string, { name?: string; description?: string }>;
+  mark?: string | null;
   currencies?: string[];
   /** The delivery countries it serves, when not every country (cash on delivery: ["BD"]). */
   countries?: string[];
@@ -79,6 +86,10 @@ export interface CheckoutConfig {
   };
 }
 
+type PageGateway = Omit<GatewayConfig, "words"> & { label?: string };
+/** What `pageCheckoutConfig` leaves for the page's scripts. */
+export type PageCheckoutConfig = Omit<CheckoutConfig, "gateways" | "storeGateways"> & { gateways: PageGateway[]; storeGateways?: PageGateway[] };
+
 const CHECKOUT_UNAVAILABLE: CheckoutConfig = {
   gateways: [],
   guestCheckoutEnabled: false,
@@ -110,6 +121,33 @@ export async function getCheckoutConfig(): Promise<CheckoutConfig> {
     },
   );
   return result ?? CHECKOUT_UNAVAILABLE;
+}
+
+/**
+ * A method as the page reads it (`ServedGateway`): an app's own words in the page's language alone, and its mark only
+ * from the store's own address, so it never makes a buyer fetch another host.
+ */
+export function gatewayInPageLanguage({ words, mark, ...gateway }: GatewayConfig): PageGateway {
+  const own = textByLanguage(pageLanguage(), words ?? {});
+  return {
+    ...gateway,
+    ...(own?.name ? { label: own.name } : {}),
+    ...(own?.description ? { description: own.description } : {}),
+    ...(mark?.startsWith("/_x/") ? { mark } : {}),
+  };
+}
+
+/**
+ * The config a page carries for its scripts. What an app's methods look like (their label, line, provider and mark, in
+ * the page's language alone) goes with the list the checkout draws, once, and nowhere else: `drawn` says the page draws it.
+ */
+export function pageCheckoutConfig(config: CheckoutConfig, { drawn }: { drawn: boolean }): PageCheckoutConfig {
+  const plain = ({ provider: _provider, description: _description, words: _words, mark: _mark, ...gateway }: GatewayConfig) => gateway;
+  const list = (gateways: GatewayConfig[]) => (drawn ? gateways.map(gatewayInPageLanguage) : gateways.map(plain));
+  const { gateways, storeGateways } = config;
+  return storeGateways
+    ? { ...config, gateways: gateways.map(plain), storeGateways: list(storeGateways) }
+    : { ...config, gateways: list(gateways) };
 }
 
 /**
