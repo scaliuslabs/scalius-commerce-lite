@@ -7446,7 +7446,7 @@ export const postApiV1AdminOrdersByIdMarkDelivered = <ThrowOnError extends boole
 export const getApiV1AdminOrdersByIdCod = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminOrdersByIdCodData, ThrowOnError>): RequestResult<GetApiV1AdminOrdersByIdCodResponses, unknown, ThrowOnError> => (options.client ?? client).get<GetApiV1AdminOrdersByIdCodResponses, unknown, ThrowOnError>({ url: '/api/v1/admin/orders/{id}/cod', ...options });
 
 /**
- * Collect cash on delivery, or record a failed or returned COD delivery
+ * Turn an unpaid online order into cash on delivery, collect its cash, or record a failed or returned delivery
  */
 export const postApiV1AdminOrdersByIdCod = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersByIdCodData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersByIdCodResponses, PostApiV1AdminOrdersByIdCodErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersByIdCodResponses, PostApiV1AdminOrdersByIdCodErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/{id}/cod',
