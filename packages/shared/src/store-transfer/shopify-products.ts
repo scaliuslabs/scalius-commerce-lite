@@ -6,6 +6,7 @@
 import type { CsvTable } from "./values";
 import {
   ColumnIndex,
+  importNumberCode,
   importNumberProblem,
   isScientificNotation,
   parseImportBoolean,
@@ -26,6 +27,7 @@ import {
   type ProductMappingResult,
 } from "./product-mapping";
 import { normalizeSavedProductCondition } from "../product-condition";
+import type { NumberStyle } from "../number-text";
 import { normalizeProductOptionIdentity } from "../product-options";
 import { SKU_MAX, SKU_MIN } from "./products";
 
@@ -119,6 +121,8 @@ export function mapShopifyProducts(table: CsvTable, options: ProductMappingOptio
   const columns = new ColumnIndex(table.headers);
   reportUnknownColumns(context, columns);
   const hasCost = columns.has("Cost per item");
+  // Shopify writes a point in every number and groups none; a comma was put there by a spreadsheet.
+  const numbers: NumberStyle = { point: "decimal", comma: options.numbers.comma === "group" ? "group" : null };
 
   // Group by handle, in order of first appearance.
   const groups = new Map<string, Row[]>();
@@ -160,12 +164,14 @@ export function mapShopifyProducts(table: CsvTable, options: ProductMappingOptio
 
     const statusText = get("Status").toLowerCase();
     const published = parseImportBoolean(get("Published"));
+    // Active in the admin but not on the online store: shoppers there never saw it.
+    if (statusText === "active" && published === false) {
+      context.unsupported.add("not_on_online_store", "Active products hidden from the online store (imported as drafts).", ref);
+    }
     if (statusText === "archived") {
       context.unsupported.add("archived", "Archived products (imported as drafts).", ref);
     }
-    const status: "active" | "draft" = statusText
-      ? statusText === "active" ? "active" : "draft"
-      : published === false ? "draft" : "active";
+    const status: "active" | "draft" = published !== false && (statusText === "" || statusText === "active") ? "active" : "draft";
     const isGiftCard = parseImportBoolean(get("Gift Card")) === true;
     const handle = importHandle(get("Handle"), title);
 
@@ -217,20 +223,20 @@ export function mapShopifyProducts(table: CsvTable, options: ProductMappingOptio
         rowFailed = true;
         continue;
       }
-      const price = parseImportDecimal(at("Variant Price"));
-      const compareAt = parseImportDecimal(at("Variant Compare At Price"));
-      const grams = parseImportDecimal(at("Variant Grams"));
-      const quantity = parseImportInteger(at("Variant Inventory Qty"));
-      const cost = parseImportDecimal(at("Cost per item"));
+      const price = parseImportDecimal(at("Variant Price"), numbers);
+      const compareAt = parseImportDecimal(at("Variant Compare At Price"), numbers);
+      const grams = parseImportDecimal(at("Variant Grams"), numbers);
+      const quantity = parseImportInteger(at("Variant Inventory Qty"), numbers);
+      const cost = parseImportDecimal(at("Cost per item"), numbers);
       const sku = at("Variant SKU");
       const barcode = at("Variant Barcode");
       const problems: Array<[string, string, string]> = [];
-      if (!price.ok) problems.push(["price_invalid", "Variant Price", importNumberProblem("Price", at("Variant Price"), price)]);
+      if (!price.ok) problems.push([importNumberCode("price_invalid", price), "Variant Price", importNumberProblem("Price", at("Variant Price"), price)]);
       else if (price.value === null) problems.push(["price_invalid", "Variant Price", "This variant has no price."]);
-      if (!compareAt.ok) problems.push(["compare_at_invalid", "Variant Compare At Price", importNumberProblem("Compare-at price", at("Variant Compare At Price"), compareAt)]);
-      if (!cost.ok) problems.push(["cost_invalid", "Cost per item", importNumberProblem("Cost per item", at("Cost per item"), cost)]);
-      if (!grams.ok) problems.push(["weight_invalid", "Variant Grams", importNumberProblem("Weight", at("Variant Grams"), grams)]);
-      if (!quantity.ok) problems.push(["quantity_invalid", "Variant Inventory Qty", `Quantity "${at("Variant Inventory Qty")}" is not a whole number.`]);
+      if (!compareAt.ok) problems.push([importNumberCode("compare_at_invalid", compareAt), "Variant Compare At Price", importNumberProblem("Compare-at price", at("Variant Compare At Price"), compareAt)]);
+      if (!cost.ok) problems.push([importNumberCode("cost_invalid", cost), "Cost per item", importNumberProblem("Cost per item", at("Cost per item"), cost)]);
+      if (!grams.ok) problems.push([importNumberCode("weight_invalid", grams), "Variant Grams", importNumberProblem("Weight", at("Variant Grams"), grams)]);
+      if (!quantity.ok) problems.push([importNumberCode("quantity_invalid", quantity), "Variant Inventory Qty", quantity.unclear ? importNumberProblem("Quantity", at("Variant Inventory Qty"), quantity) : `Quantity "${at("Variant Inventory Qty")}" is not a whole number.`]);
       if (quantity.ok && quantity.value !== null && quantity.value < 0) problems.push(["quantity_negative", "Variant Inventory Qty", "Negative quantities can't be imported; set 0 and adjust stock later."]);
       if (sku && (sku.length < SKU_MIN || sku.length > SKU_MAX)) problems.push(["sku_length", "Variant SKU", `SKU "${sku}" must be ${SKU_MIN} to ${SKU_MAX} characters.`]);
       if (barcode && isScientificNotation(barcode)) problems.push(["barcode_scientific", "Variant Barcode", `Barcode "${barcode}" was turned into scientific notation by a spreadsheet; format the column as text and export again.`]);
@@ -272,7 +278,7 @@ export function mapShopifyProducts(table: CsvTable, options: ProductMappingOptio
     rows.forEach((row, order) => {
       const url = get("Image Src", row);
       if (!url) return;
-      const position = parseImportInteger(get("Image Position", row));
+      const position = parseImportInteger(get("Image Position", row), numbers);
       images.push({
         url,
         alt: get("Image Alt Text", row) || null,

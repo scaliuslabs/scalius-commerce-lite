@@ -3,9 +3,12 @@
 // change names, and every right that anyone gains or loses through it. The
 // second is not the first: "Edit products" comes and goes with "View
 // products", so a change that names only the one can move the other.
+// Check and write are one step (access-step.ts): when anyone's access moved in
+// between, both run again on what is true then.
 // (scripts/check-source-policies.mjs lets no other route write these tables.)
 import type { Context } from "hono";
 import { eq, inArray } from "drizzle-orm";
+import { inAccessStep, type AccessStep } from "@scalius/core/auth/rbac/access-step";
 import {
     assignRoleToUser,
     effectivePermissions,
@@ -18,7 +21,7 @@ import {
 } from "@scalius/core/auth/rbac/helpers";
 import type { Database } from "@scalius/database/client";
 import { rolePermissions, roles, user, userRoles } from "@scalius/database/schema";
-import { assertPermissionSubset, delegatingUser } from "./delegation";
+import { assertMayChangeStaff, assertPermissionSubset, callerPermissionsNow, delegatingUser } from "./delegation";
 
 interface PermissionRow { id: string; name: string }
 
@@ -85,7 +88,7 @@ function movedPermissions(before: StoredAccess, after: StoredAccess): Set<string
 async function assertMayChange(c: Context, db: Database, change: AccessChange): Promise<void> {
     const delegator = delegatingUser(c);
     if (delegator.isSuperAdmin) return;
-    const held = c.get("adminPermissions") as ReadonlySet<string> | undefined;
+    const held = await callerPermissionsNow(c);
     const named = await namedPermissions(db, change);
     assertPermissionSubset(delegator, held, named, REFUSED[change.kind]);
     // Nobody holds a role that is new or about to go.
@@ -102,18 +105,53 @@ async function assertMayChange(c: Context, db: Database, change: AccessChange): 
 const permissionInserts = (db: Database, roleId: string, rows: readonly PermissionRow[]) => rows.map((row) =>
     db.insert(rolePermissions).values({ id: crypto.randomUUID(), roleId, permissionId: row.id, createdAt: new Date() }));
 
-/** Checks the change against what the caller holds, then writes it. */
-export async function changeAccess(c: Context, change: AccessChange): Promise<void> {
+/** What the caller may do to a role or a person's rights: checked against what they hold, then written, as one step. */
+export async function changeAccess(
+    c: Context,
+    change: AccessChange,
+    /** What else must be true of the stored access, read again when it moved. */
+    settled: () => Promise<void> = async () => undefined,
+): Promise<void> {
     const db = c.get("db") as Database;
-    await assertMayChange(c, db, change);
+    await inAccessStep(db, async (step) => {
+        await settled();
+        await assertMayChange(c, db, change);
+        await writeChange(db, change, step);
+    });
+}
+
+/** Suspends, restores or removes someone, or cancels their invite: `write` runs its one batch, opened by `step`. */
+export async function changeStaff<T>(c: Context, userId: string, write: (step: AccessStep) => Promise<T>): Promise<T> {
+    return await inAccessStep(c.get("db") as Database, async (step) => {
+        await assertMayChangeStaff(c, userId);
+        return await write(step);
+    });
+}
+
+/** Creates a staff account with a role, which the caller must hold in full. */
+export async function inviteWithRole<T>(c: Context, roleId: string, write: (step: AccessStep) => Promise<T>): Promise<T> {
+    const db = c.get("db") as Database;
+    return await inAccessStep(db, async (step) => {
+        const delegator = delegatingUser(c);
+        if (!delegator.isSuperAdmin) {
+            assertPermissionSubset(delegator, await callerPermissionsNow(c), await getRolePermissions(db, roleId), "You cannot assign a role with permissions you do not have");
+        }
+        return await write(step);
+    });
+}
+
+type Batch = Parameters<Database["batch"]>[0];
+
+async function writeChange(db: Database, change: AccessChange, step: AccessStep): Promise<void> {
     const now = new Date();
     switch (change.kind) {
         case "create_role":
             // The role and its permissions land together or not at all.
             await db.batch([
+                ...step,
                 db.insert(roles).values({ ...change.role, isSystem: false, createdAt: now, updatedAt: now }),
                 ...permissionInserts(db, change.role.id, change.permissions),
-            ] as const);
+            ] as unknown as Batch);
             return;
         case "edit_role": {
             const { roleId, displayName, description } = change;
@@ -132,22 +170,23 @@ export async function changeAccess(c: Context, change: AccessChange): Promise<vo
                     ...permissionInserts(db, roleId, change.permissions),
                 ] : []),
             ];
-            if (statements.length > 0) await db.batch(statements as unknown as Parameters<Database["batch"]>[0]);
+            if (statements.length > 0) await db.batch([...step, ...statements] as unknown as Batch);
             return;
         }
         case "delete_role":
             await db.batch([
+                ...step,
                 db.delete(rolePermissions).where(eq(rolePermissions.roleId, change.roleId)),
                 db.delete(roles).where(eq(roles.id, change.roleId)),
-            ] as const);
+            ] as unknown as Batch);
             return;
         case "give_role":
-            return assignRoleToUser(db, change.userId, change.roleId, change.by);
+            return assignRoleToUser(db, change.userId, change.roleId, change.by, step);
         case "take_role":
-            return removeRoleFromUser(db, change.userId, change.roleId);
+            return removeRoleFromUser(db, change.userId, change.roleId, step);
         case "override":
             return change.granted === null
-                ? removeUserPermissionOverride(db, change.userId, change.permission)
-                : setUserPermissionOverride(db, change.userId, change.permission, change.granted, change.by);
+                ? removeUserPermissionOverride(db, change.userId, change.permission, step)
+                : setUserPermissionOverride(db, change.userId, change.permission, change.granted, change.by, step);
     }
 }
