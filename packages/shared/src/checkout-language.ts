@@ -40,6 +40,7 @@ export const PRODUCT_PAGE_COPY_KEYS = [
   "customizationRequiredChoiceText",
   "customizationRequiredCheckText",
   "customizationTooLongText",
+  "customizationDigitsText",
   "customizationCounterText",
   "customizationSurchargeText",
   "customizationOptionalText",

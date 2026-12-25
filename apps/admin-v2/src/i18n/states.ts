@@ -67,5 +67,3 @@ export const statesMessages = defineMessages({
     askNamedEdit: "কিছু বদলাতে হলে {name}-কে বলুন।",
   },
 });
-
-export type StatesKey = keyof (typeof statesMessages)["en"];

@@ -4,7 +4,7 @@ import type { VariantProps } from "class-variance-authority";
 
 import { cn } from "@scalius/shared/utils";
 import { buttonVariants } from "./button";
-import { dialogFooterClassName, modalClassName, overlayClassName, useModalTopAnchor, useReturnFocus } from "./dialog";
+import { DialogFooter, modalClassName, overlayClassName, useModalTopAnchor, useReturnFocus } from "./dialog";
 
 const AlertDialog = AlertDialogPrimitive.Root;
 
@@ -36,10 +36,7 @@ const AlertDialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDiv
 );
 AlertDialogHeader.displayName = "AlertDialogHeader";
 
-const AlertDialogFooter = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div data-slot="dialog-footer" className={cn(dialogFooterClassName, className)} {...props} />
-);
-AlertDialogFooter.displayName = "AlertDialogFooter";
+const AlertDialogFooter = DialogFooter;
 
 const AlertDialogTitle = React.forwardRef<
   React.ComponentRef<typeof AlertDialogPrimitive.Title>,

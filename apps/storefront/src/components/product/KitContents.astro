@@ -24,9 +24,10 @@ interface Props {
   open?: boolean;
   /** The kit's own page, for the items a placed offer's summary leaves out. */
   moreUrl?: string;
+  class?: string;
 }
 
-const { kit, words, language, variantId, hidden = false, open = false, moreUrl } = Astro.props;
+const { kit, words, language, variantId, hidden = false, open = false, moreUrl, class: className } = Astro.props;
 const count = kit.componentCount;
 // A summary (a placed offer on a host page) lists the first items; the kit's own page lists them all.
 const unlisted = count - kit.unavailableItems - kit.components.length;
@@ -35,7 +36,7 @@ const deliveryWords = (kind: string) =>
 ---
 
 {count > 0 && (
-  <details class="group kit-contents rounded-lg border border-border bg-card" data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
+  <details class:list={["group kit-contents rounded-lg border border-border bg-card", className]} data-kit-contents data-sx-sku={variantId} hidden={hidden} open={open}>
     <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-semibold text-foreground [&::-webkit-details-marker]:hidden" data-kit-part="summary">
       <span>{words.included(formatNumber(count, language), count === 1)}</span>
       <svg class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>

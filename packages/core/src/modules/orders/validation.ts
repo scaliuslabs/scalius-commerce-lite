@@ -44,7 +44,8 @@ export function refineDeliveryLine(
 const orderBaseContentSchema = z.object({
     customerName: z
         .string()
-        .min(3, "Customer name must be at least 3 characters")
+        .trim()
+        .min(1, "Customer name is required")
         .max(100, "Customer name must be less than 100 characters"),
     customerPhone: phoneNumberSchema,
     customerEmail: z.email().nullable(),

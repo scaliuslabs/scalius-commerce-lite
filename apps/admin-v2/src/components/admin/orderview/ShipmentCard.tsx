@@ -410,7 +410,7 @@ export function ShipmentCard({ order }: { order: Order }) {
   const shipments = order.shipments ?? [];
   const status = order.status.toLowerCase();
   const saved = resolveSavedOrderMoneySummary(order);
-  const money = (amount: number) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode ?? "BDT"));
+  const money = (amount: number) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode));
   const refreshBlockedReason = order.activeRefundOperation?.active && order.activeRefundOperation.locksOrder !== false
     ? t("locked.refund")
     : order.shipmentRecovery?.activeLock ? t("locked.shipment") : undefined;

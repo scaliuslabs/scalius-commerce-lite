@@ -5,6 +5,8 @@
 // JavaScript. If the request itself fails, the form is posted normally.
 // Review text only ever goes in the POST body.
 
+import { sayInvalidInPageWords } from "@/lib/invalid-in-page-words";
+
 interface ReviewPostAnswer {
   ok?: unknown;
   location?: unknown;
@@ -93,6 +95,7 @@ export function setupReviewForms(): void {
   const scope = window as Window & { __scaliusReviewForms?: boolean };
   if (scope.__scaliusReviewForms) return;
   scope.__scaliusReviewForms = true;
+  sayInvalidInPageWords();
   document.addEventListener("submit", (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-review-form")) return;

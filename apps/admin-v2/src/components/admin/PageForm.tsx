@@ -1,35 +1,28 @@
 import { useCallback, useState } from "react";
-import { SearchTextField } from "~/components/admin/search/SearchTextField";
 import { presenceKey } from "~/lib/realtime/store";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { ExternalLink } from "lucide-react";
 import { FormField } from "../ui/form";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
-import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
-import { RichContent } from "../ui/rich-content";
 import { SearchableSelect } from "../ui/searchable-select";
-import { DeferredTiptapEditor } from "@/components/ui/tiptap/DeferredTiptapEditor";
 import { FormContainer } from "@/components/admin/shared/FormContainer";
+import { RecordField, RecordImageCard, RichTextRecordField, ViewOnStoreButton } from "@/components/admin/shared/record-fields";
+import { RecordSearchListing } from "@/components/admin/search-listing/RecordSearchListing";
 import { SaveConflict, SaveNotCompleted } from "@/components/admin/shared/SaveBar";
 import { copyValues, rebaseForm } from "@/components/admin/shared/use-form-save-bar";
 import { pageQueryOptions, type PageDto } from "@/lib/api-query-options/pages";
 import { toPageFormValues } from "@/lib/page-form-values";
-import { FormImageUploadField } from "@/components/admin/shared/FormImageUploadField";
-import { SearchListingCard } from "@/components/admin/search-listing/SearchListingCard";
 import { useAutoHandle } from "~/lib/handle-spelling";
-import { useStorefrontUrl } from "@/hooks/use-storefront-url";
 import { postApiV1AdminPages, putApiV1AdminPagesById } from "@scalius/api-client/sdk";
 import { apiData } from "@/lib/api";
 import { AdminApiResponseError } from "@/lib/admin-api-error";
 import { pageFormSchema, type PageFormInput, type PageFormValues } from "@/lib/form-schemas";
-import { getPlainText } from "@/lib/format-utils";
 import { useEntityFormSubmit } from "@/hooks/use-entity-form-submit";
 import { queryKeys } from "@/lib/query-keys";
 import { usePermissions } from "@/contexts/PermissionContext";
@@ -43,7 +36,7 @@ import { toCreatePageInput, toUpdatePageInput } from "@/lib/page-form-input";
 import { LazyCustomFieldsCard } from "./custom-fields/LazyCustomFieldsCard";
 import { AppActionsMenu } from "./apps/ui/AppActionsMenu";
 import { AppResourceCards } from "./apps/ui/AppResourceCards";
-import { Field, ChoiceField, ReadOnlyValue } from "~/components/ui/field";
+import { ChoiceField, ReadOnlyValue } from "~/components/ui/field";
 import { richTextOrEmpty } from "~/lib/rich-text-value";
 
 interface PageFormProps {
@@ -86,7 +79,6 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const t = useMessages(pageFormMessages);
-  const { getStorefrontPath } = useStorefrontUrl();
   const { hasPermission } = usePermissions();
   const canCreate = hasPermission(PERMISSIONS.PAGES_CREATE);
   const canPublish = hasPermission(PERMISSIONS.PAGES_PUBLISH);
@@ -186,7 +178,6 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
   const { title, slug, content, excerpt } = shown;
   const autoHandle = useAutoHandle(title ?? "", isArticle ? "post" : "page");
   const publicationMode = canSave && canPublish ? draft.publicationMode : saved.publicationMode;
-  const errors = form.formState.errors;
   const committedSlug = defaultValues?.slug;
   const isCommittedLivePage = isEdit && Boolean(committedSlug) && defaultValues?.publicationMode === "published";
   // A page on an address the store itself owns shows nowhere: say so instead of "visible", and offer no link to it.
@@ -219,72 +210,25 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
         <div className="min-w-0 space-y-4 lg:col-span-2">
           <Card>
             <CardContent className="space-y-4 pt-4">
-              <FormField
-                control={form.control}
-                name="title"
-                render={({ field, fieldState }) => !canSave ? <ReadOnlyValue label={t("title")} value={saved.title} /> : (
-                  <Field label={t("title")} error={fieldState.error?.message}>
-                    <Input placeholder={t(isArticle ? "titlePlaceholder_article" : "titlePlaceholder_page")} {...field} />
-                  </Field>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="content"
-                render={({ field, fieldState }) => !canSave ? <ReadOnlyValue label={t("content")} value={saved.content ? <RichContent content={saved.content} /> : null} /> : (
-                  <SearchTextField html={field.value} label={t("content")} error={fieldState.error?.message}>
-                    <DeferredTiptapEditor
-                      content={field.value}
-                      onChange={field.onChange}
-                      placeholder={t(isArticle ? "contentPlaceholder_article" : "contentPlaceholder_page")}
-                      ariaLabel={t("content")}
-                      compact
-                    />
-                  </SearchTextField>
-                )}
+              <RecordField control={form.control} name="title" label={t("title")} readOnly={!canSave} saved={saved.title}>
+                {(field) => <Input placeholder={t(isArticle ? "titlePlaceholder_article" : "titlePlaceholder_page")} {...field} />}
+              </RecordField>
+              <RichTextRecordField
+                control={form.control} name="content" label={t("content")} empty="" searched
+                placeholder={t(isArticle ? "contentPlaceholder_article" : "contentPlaceholder_page")} readOnly={!canSave} saved={saved.content}
               />
               {isArticle ? (
-                <FormField
-                  control={form.control}
-                  name="excerpt"
-                  render={({ field, fieldState }) => !canSave ? <ReadOnlyValue label={t("excerpt")} value={saved.excerpt} /> : (
-                    <Field label={t("excerpt")} help={t("excerptHelp")} error={fieldState.error?.message}>
-                      <Textarea
-                        rows={3}
-                        maxLength={500}
-                        value={field.value ?? ""}
-                        onChange={(event) => field.onChange(event.target.value || null)}
-                      />
-                    </Field>
-                  )}
-                />
+                <RecordField control={form.control} name="excerpt" label={t("excerpt")} help={t("excerptHelp")} readOnly={!canSave} saved={saved.excerpt}>
+                  {(field) => <Textarea rows={3} maxLength={500} value={field.value ?? ""} onChange={(event) => field.onChange(event.target.value || null)} />}
+                </RecordField>
               ) : null}
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("image")}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <FormField
-                control={form.control}
-                name="featuredImage"
-                render={({ field, fieldState }) => (
-                  <Field error={fieldState.error?.message}>
-                    <FormImageUploadField
-                      value={canSave ? field.value : saved.featuredImage}
-                      readOnly={!canSave}
-                      onChange={field.onChange}
-                      triggerLabel={t("chooseImage")}
-                      changeTriggerLabel={t("changeImage")}
-                      placeholder={t("noImage")}
-                    />
-                  </Field>
-                )}
-              />
-            </CardContent>
-          </Card>
+          <RecordImageCard
+            control={form.control} name="featuredImage" title={t("image")} readOnly={!canSave} saved={saved.featuredImage}
+            triggerLabel={t("chooseImage")} changeTriggerLabel={t("changeImage")} placeholder={t("noImage")}
+          />
 
           {isEdit && committedSlug && slug === committedSlug && pageIsShadowedByStoreRoute(contentType, committedSlug) ? (
             <Alert variant="warning" role="note">
@@ -293,41 +237,9 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
             </Alert>
           ) : null}
 
-          <SearchListingCard
-            resource={isArticle ? "blogPost" : "page"}
-            value={{
-              title: shown.metaTitle ?? "",
-              description: shown.metaDescription ?? "",
-              handle: slug ?? "",
-              hidden: shown.noIndex === true,
-            }}
+          <RecordSearchListing
+            resource={isArticle ? "blogPost" : "page"} title={title} summary={isArticle ? excerpt : null} text={content} readOnly={!canSave} slugPath={pathFor}
             autoHandle={!isEdit && !slug ? autoHandle : undefined}
-            onChange={(next) => {
-              if (next.title !== undefined) {
-                form.setValue("metaTitle", next.title || null, { shouldDirty: true });
-              }
-              if (next.description !== undefined) {
-                form.setValue("metaDescription", next.description || null, { shouldDirty: true });
-              }
-              if (next.handle !== undefined) {
-                // A main address that pointed at this page's old address follows it.
-                if (form.getValues("canonicalPath") === pathFor(form.getValues("slug"))) {
-                  form.setValue("canonicalPath", pathFor(next.handle), { shouldDirty: true });
-                }
-                form.setValue("slug", next.handle, { shouldDirty: true, shouldValidate: true });
-              }
-              if (next.hidden !== undefined) {
-                form.setValue("noIndex", next.hidden, { shouldDirty: true });
-              }
-            }}
-            fallbackTitle={title ?? ""}
-            fallbackDescription={(isArticle && excerpt) || getPlainText(content ?? null, 320)}
-            errors={{
-              title: errors.metaTitle?.message,
-              description: errors.metaDescription?.message,
-              handle: errors.slug?.message,
-            }}
-            disabled={!canSave}
           />
         </div>
 
@@ -337,53 +249,36 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
               <CardTitle>{t("visibility")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <FormField
-                control={form.control}
-                name="publicationMode"
-                render={({ field, fieldState }) => !canSave || !canPublish ? <ReadOnlyValue label={t("visibility")} value={t(saved.publicationMode === "published" ? (savedUnreachable ? "notReachable" : "visible") : saved.publicationMode === "scheduled" ? "scheduled" : "draft")} help={canSave && !canPublish ? t("publishPermission") : savedUnreachable && saved.publicationMode === "published" ? t("notReachableHelp") : undefined} /> : (
-                  <Field
-                    help={!canPublish
-                      ? t("publishPermission")
-                      : t(field.value === "published" ? (typedUnreachable ? "notReachableHelp" : "visibleHelp") : field.value === "scheduled" ? "scheduledHelp" : "draftHelp")}
-                    error={fieldState.error?.message}
-                  >
-                    <SearchableSelect
-                      triggerRef={field.ref}
-                      onBlur={field.onBlur}
-                      value={field.value}
-                      disabled={!canPublish}
-                      onValueChange={(value) => changePublicationMode(value as PagePublicationMode)}
-                      ariaLabel={t("visibility")}
-                      triggerClassName="w-full"
-                      options={[{ value: "draft", label: t("draft") }, { value: "published", label: t("visible") }, { value: "scheduled", label: t("scheduled") }]}
-                    />
-                  </Field>
+              <RecordField
+                control={form.control} name="publicationMode" label={t("visibility")} titled
+                help={t(draft.publicationMode === "published" ? (typedUnreachable ? "notReachableHelp" : "visibleHelp") : draft.publicationMode === "scheduled" ? "scheduledHelp" : "draftHelp")}
+                readOnly={!canSave || !canPublish}
+                saved={t(saved.publicationMode === "published" ? (savedUnreachable ? "notReachable" : "visible") : saved.publicationMode === "scheduled" ? "scheduled" : "draft")}
+                savedHelp={canSave && !canPublish ? t("publishPermission") : savedUnreachable && saved.publicationMode === "published" ? t("notReachableHelp") : undefined}
+              >
+                {(field) => (
+                  <SearchableSelect
+                    triggerRef={field.ref} onBlur={field.onBlur} value={field.value} ariaLabel={t("visibility")} triggerClassName="w-full"
+                    onValueChange={(value) => changePublicationMode(value as PagePublicationMode)}
+                    options={[{ value: "draft", label: t("draft") }, { value: "published", label: t("visible") }, { value: "scheduled", label: t("scheduled") }]}
+                  />
                 )}
-              />
+              </RecordField>
               {publicationMode === "scheduled" ? (
-                <FormField
-                  control={form.control}
-                  name="publishedAt"
-                  render={({ field, fieldState }) => !canSave || !canPublish ? <ReadOnlyValue label={t("publishAt")} value={saved.publishedAt ? formatDateTime(saved.publishedAt, { dateStyle: "medium", timeStyle: "short" }) : null} /> : (
-                    <Field label={t("publishAt")} error={fieldState.error?.message}>
-                      <Input
-                        type="datetime-local"
-                        disabled={!canPublish}
-                        value={toDateTimeLocalValue(field.value)}
-                        min={toDateTimeLocalValue(new Date())}
-                        onChange={(event) => field.onChange(event.target.value ? new Date(event.target.value) : null)}
-                      />
-                    </Field>
+                <RecordField
+                  control={form.control} name="publishedAt" label={t("publishAt")} readOnly={!canSave || !canPublish}
+                  saved={saved.publishedAt ? formatDateTime(saved.publishedAt, { dateStyle: "medium", timeStyle: "short" }) : null}
+                >
+                  {(field) => (
+                    <Input
+                      type="datetime-local" value={toDateTimeLocalValue(field.value)} min={toDateTimeLocalValue(new Date())}
+                      onChange={(event) => field.onChange(event.target.value ? new Date(event.target.value) : null)}
+                    />
                   )}
-                />
+                </RecordField>
               ) : null}
               {isCommittedLivePage && committedSlug && !savedUnreachable ? (
-                <Button type="button" variant="outline" asChild>
-                  <a href={getStorefrontPath(pathFor(committedSlug))} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink />
-                    {t("viewOnStore")}
-                  </a>
-                </Button>
+                <ViewOnStoreButton path={pathFor(committedSlug)} label={t("viewOnStore")} />
               ) : null}
             </CardContent>
           </Card>
@@ -394,24 +289,15 @@ export function PageForm({ defaultValues, isEdit = false, contentType = "page", 
                 <CardTitle>{t("organization")}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <FormField
-                  control={form.control}
-                  name="author"
-                  render={({ field, fieldState }) => !canSave ? <ReadOnlyValue label={t("author")} value={saved.author} /> : (
-                    <Field label={t("author")} error={fieldState.error?.message}>
-                      <Input value={field.value ?? ""} onChange={(event) => field.onChange(event.target.value || null)} />
-                    </Field>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="tags"
-                  render={({ field, fieldState }) => !canSave ? <ReadOnlyValue label={t("tags")} value={formatList(saved.tags ?? [], getLocale())} /> : (
-                    <Field label={t("tags")} help={t("tagsHelp")} error={fieldState.error?.message}>
-                      <ArticleTagsInput value={field.value} onChange={field.onChange} />
-                    </Field>
-                  )}
-                />
+                <RecordField control={form.control} name="author" label={t("author")} readOnly={!canSave} saved={saved.author}>
+                  {(field) => <Input value={field.value ?? ""} onChange={(event) => field.onChange(event.target.value || null)} />}
+                </RecordField>
+                <RecordField
+                  control={form.control} name="tags" label={t("tags")} help={t("tagsHelp")}
+                  readOnly={!canSave} saved={formatList(saved.tags ?? [], getLocale())}
+                >
+                  {(field) => <ArticleTagsInput value={field.value} onChange={field.onChange} />}
+                </RecordField>
               </CardContent>
             </Card>
           ) : null}

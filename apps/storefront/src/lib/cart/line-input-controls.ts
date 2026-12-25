@@ -263,6 +263,7 @@ function inputControl(
     field.id = id;
     field.setAttribute("aria-label", name);
     if (view.input.maxLength) field.maxLength = view.input.maxLength;
+    if (view.input.digits) field.inputMode = "numeric";
     field.value = answer?.value ?? "";
     const save = element("button", "min-h-11 shrink-0 rounded-md border border-border px-3 text-sm font-medium text-foreground hover:bg-muted sm:min-h-9", copy.save);
     save.type = "button";

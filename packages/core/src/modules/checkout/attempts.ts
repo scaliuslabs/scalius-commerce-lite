@@ -7,7 +7,7 @@ import { checkoutAttempts, orderReceipts, orders } from "@scalius/database/schem
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { generateOrderId } from "@scalius/shared/order-utils";
-import { ConflictError, ForbiddenError, ServiceUnavailableError } from "@scalius/core/errors";
+import { AppError, ConflictError, ForbiddenError, ServiceUnavailableError } from "@scalius/core/errors";
 import {
   createOrderReceiptToken,
   type CreateStorefrontOrderInput,
@@ -184,7 +184,8 @@ export function resolveCheckoutAttemptRow<TResponse>(
   customerId?: string | null,
 ): CheckoutAttemptReplayResult<TResponse> | null {
   if (existing?.linkedOrderAccountOwnerCustomerId && existing.linkedOrderAccountOwnerCustomerId !== customerId) {
-    throw new ForbiddenError("Sign in to the account that started this checkout to continue.");
+    const message = "Sign in to the account that started this checkout to continue.";
+    throw customerId ? new ForbiddenError(message) : new AppError(401, "customer_sign_in_required", message);
   }
   if (existing && isEndedCheckoutOrder({
     id: existing.linkedOrderId,
