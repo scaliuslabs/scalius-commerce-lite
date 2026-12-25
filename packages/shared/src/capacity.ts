@@ -545,9 +545,9 @@ export const LIMITS = /* @__PURE__ */ (() => ({
   uploads: {
     maxBytes: limit({
       means: "Largest file a buyer can send.",
-      costs: { cpuMsPerRun: [5, 2.8 / MIB] },
+      costs: { cpuMsPerRun: [5, 5 / MIB] },
       // 5 MB is dearer than a run of 10 ms, but the host lets a rare run go over, and less refuses phone photos.
-      from: `${CPU_TEST}: 2.8 ms a megabyte. Never under 5 MB, the size of a phone's photo`,
+      from: `${CPU_TEST}: 3 to 5 ms a megabyte. Never under 5 MB, the size of a phone's photo`,
       floor: 5 * MIB, ceiling: 20 * MIB, ceilingWhy: "a file is read whole into memory", step: MIB, fixed: true,
     }),
     maxFiles: limit({
@@ -863,9 +863,9 @@ let own: Readonly<Record<string, unknown>> = {};
 let ownRefused: readonly RefusedLimit[] = [];
 const resolved = new Map<Capacity, StoreLimits>();
 
-/** Database calls after which a scheduled tick starts no further job: its busiest one still fits. Limits bound one job; this bounds their sum. */
+/** Database calls after which a scheduled tick starts no further job: four fifths of a run (a busy small tick spends 41 of 50). A limit bounds one job; this bounds their sum. */
 export function tickCallRoom(facts: Facts = storeFacts()): number {
-  return facts[facts.dbCallsPaidFrom] - TICK;
+  return Math.floor(facts[facts.dbCallsPaidFrom] * 0.8);
 }
 
 /** What this store may do. */

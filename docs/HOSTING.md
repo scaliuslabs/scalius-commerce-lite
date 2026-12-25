@@ -18,7 +18,7 @@ pnpm run deploy --yes                        # small: every Cloudflare account c
 pnpm run deploy --capacity standard --yes    # or SCALIUS_CAPACITY=standard in the deploy shell
 ```
 
-- **small** is the default and the committed Wrangler configs. Every run fits 50 database calls, and ordinary work is sized for 10 ms of CPU. A 5 MB upload takes about 15 ms and the first page of a fresh copy more: Cloudflare lets a run go over now and then, and stops a Worker that does it all the time.
+- **small** is the default and the committed Wrangler configs. Every run fits 50 database calls, and ordinary work is sized for 10 ms of CPU. A 5 MB upload takes 15 to 25 ms and the first page of a fresh copy more: Cloudflare lets a run go over now and then, and stops a Worker that does it all the time.
 - **standard** needs an account that accepts a CPU limit; Cloudflare refuses `limits.cpu_ms` on any other. The deploy adds the CPU limit, larger limits and live installs.
 - **large** is standard with five minutes of CPU a run. Choose it for heavy bulk work.
 
@@ -65,7 +65,7 @@ pnpm limits --capacity standard --file shop.limits.json --value \
 - **A wrong value never stops the store.** That limit keeps its derived value, the Worker logs why, and the operator's `/readyz` read shows it under `limits`.
 - **To go back:** `wrangler secret delete SCALIUS_LIMITS`.
 
-A limit bounds one job. The sum is bounded too: a scheduled run starts no further job once only its busiest one (35 calls) would still fit, logs `the run is full`, and leaves the rest due for the next minute. If you see that line often, lower a raised limit.
+A limit bounds one job. The sum is bounded too: a scheduled run that has spent four fifths of its database calls starts no further job, logs `the run is full`, and leaves the rest due for the next minute. If you see that line often, lower a raised limit.
 
 ## Live installs
 
