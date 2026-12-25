@@ -85,6 +85,7 @@ export function OrderList({
   const [term, setTerm] = useListSearch(ORDER_SEARCH_LIST);
   const exportDialog = useOrderExportDialog();
   const showArchived = search.archived;
+  const showsMoneyToReturn = search.view === "money_to_return";
   const dateField = search.sort === "updatedAt" ? "updatedAt" : "createdAt";
   // Apps' columns and filter: asked for only when an active app has them.
   const appList = useAppListColumns<OrderListItem>("order", search.appFilter);
@@ -105,6 +106,7 @@ export function OrderList({
         showArchived,
         dateField,
         selectable: true,
+        showsMoneyToReturn,
         orderActions,
         updatingStatusIds,
         presence,
@@ -116,7 +118,7 @@ export function OrderList({
       }, appExtra),
     // The locale re-labels the columns for the column menu.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showArchived, dateField, orderActions, updatingStatusIds, presence, archive, restore, changeStatus, locale, appExtra],
+    [showArchived, dateField, showsMoneyToReturn, orderActions, updatingStatusIds, presence, archive, restore, changeStatus, locale, appExtra],
   );
 
   const cursored = Boolean(search.after || search.before);

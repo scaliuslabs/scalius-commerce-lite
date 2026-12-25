@@ -99,7 +99,7 @@ export const OrderMobileCard = memo(function OrderMobileCard({
           ))}
         </span>
         {/* What holds the order up comes first; else where the parcel is, or how it's delivered.
-            Cash still to collect keeps its own place at the end: a long line is cut before it, never through it. */}
+            Cash still to collect (on Money to return, how much goes back) keeps its own place at the end: a long line is cut before it, never through it. */}
         <span className="flex items-center justify-between gap-3 text-body text-muted-foreground">
           <span title={lineTitle} className="min-w-0 truncate">
             <ListDate value={order[dateField]} />
@@ -110,7 +110,13 @@ export const OrderMobileCard = memo(function OrderMobileCard({
               <span className={cn(TONE_TEXT[delivery.tone])}>{delivery.text}</span>
             ) : deliveryMethod(order, to)}
           </span>
-          {collect > 0 ? <span className="shrink-0 text-foreground tabular-nums">{t("codToCollect", { amount: fmtIn(collect, order.currencyCode) })}</span> : null}
+          {order.moneyToReturn !== undefined || collect > 0 ? (
+            <span className="shrink-0 text-foreground tabular-nums">
+              {order.moneyToReturn !== undefined
+                ? t("returnAmount", { amount: fmtIn(order.moneyToReturn, order.currencyCode) })
+                : t("codToCollect", { amount: fmtIn(collect, order.currencyCode) })}
+            </span>
+          ) : null}
         </span>
       </Link>
     </div>

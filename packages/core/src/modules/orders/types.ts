@@ -282,6 +282,8 @@ export interface OrderListItem {
     cod: { status: string; deliveryAttempts: number } | null;
     /** Value of the returned units no refund names yet, less what was kept (major units; order-kernel/return-owed.ts). */
     refundDue: number;
+    /** On the Money to return list only: how much of the buyer's money the store still holds, for whatever reason (major units; admin/money-to-return.ts). */
+    moneyToReturn?: number;
     refundedAmount: number;
     /** Money banks withdrew in disputes and kept: the store's loss, never owed by the buyer (major units). */
     disputedAmount: number;

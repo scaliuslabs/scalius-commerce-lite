@@ -7490,7 +7490,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `orderNumber` | integer \| null | yes |  |
 | `status` | "pending" \| "processing" \| "confirmed" \| "shipped" \| "delivered" \| "completed" \| "cancelled" \| "returned" \| "refunded" \| "incomplete" | yes |  |
 | `paymentStatus` | "unpaid" \| "partial" \| "paid" \| "partially_refunded" \| "refunded" \| "failed" | yes |  |
-| `fulfillmentStatus` | "pending" \| "partial" \| "complete" | yes |  |
+| `fulfillmentStatus` | "pending" \| "partial" \| "complete" \| "refunded" | yes |  |
 | `channel` | "online_store" \| "admin" \| "pos" \| "agent" \| "app" | yes |  |
 | `salesChannelId` | string | yes | 1 to 128 characters |
 | `marketId` | string \| null | yes | 1 to 128 characters |

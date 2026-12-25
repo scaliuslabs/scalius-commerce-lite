@@ -379,6 +379,7 @@ const orderListFactsShape = {
   onHold: z.boolean().openapi({ description: "An app's hold for staff review is open: the order is not shipped or moved on until staff release it." }),
   cod: z.object({ status: z.string(), deliveryAttempts: z.number().int() }).nullable(),
   refundDue: z.number().openapi({ description: "Owed for returned goods: their value less the money that settled it." }),
+  moneyToReturn: z.number().optional().openapi({ description: "With `view=money_to_return` only: how much is to go back to the buyer, for whatever reason (returned goods, a cancelled order, a payment that came late or twice, a refund that failed)." }),
   refundedAmount: z.number(),
   disputedAmount: z.number().openapi({ description: "Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes." }),
   disputeOpen: z.boolean().openapi({ description: "A dispute on the order is still open: the bank has not decided, so nothing is lost yet." }),

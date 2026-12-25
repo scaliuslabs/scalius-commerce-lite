@@ -273,7 +273,11 @@ export async function lateOnThePage(db: Database, orderId: string) {
 }
 
 export const listedToReturn = async (db: Database, orderId: string) =>
-  (await listOrders(db, { view: "money_to_return", limit: 100 })).orders.some((row) => row.id === orderId);
+  (await listOrders(db, { view: "money_to_return", limit: 100 })).orders.some((row) => {
+    // An order on the list always says how much.
+    if (!((row.moneyToReturn ?? 0) > 0)) throw new Error(`${row.id} is on Money to return with nothing to return`);
+    return row.id === orderId;
+  });
 
 /** The order's money as stored. */
 export async function readEndsOrder(db: Database, orderId: string) {

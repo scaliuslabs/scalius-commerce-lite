@@ -5088,7 +5088,7 @@ export type OrderResource = {
     orderNumber: number | null;
     status: 'pending' | 'processing' | 'confirmed' | 'shipped' | 'delivered' | 'completed' | 'cancelled' | 'returned' | 'refunded' | 'incomplete';
     paymentStatus: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
-    fulfillmentStatus: 'pending' | 'partial' | 'complete';
+    fulfillmentStatus: 'pending' | 'partial' | 'complete' | 'refunded';
     channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
     salesChannelId: string;
     marketId: string | null;
@@ -26777,6 +26777,7 @@ export type GetApiV1OrdersStatusByTokenResponses = {
         data: {
             status: string;
             orderId?: string;
+            orderNumber?: number | null;
             error?: string;
             message?: string;
         };
@@ -30636,6 +30637,76 @@ export type PostApiV1OrdersPaymentViewResponses = {
 };
 
 export type PostApiV1OrdersPaymentViewResponse = PostApiV1OrdersPaymentViewResponses[keyof PostApiV1OrdersPaymentViewResponses];
+
+export type PostApiV1OrdersStartOverData = {
+    body: {
+        orderId: string;
+        /**
+         * The order's receipt token; a payment link's token does not do.
+         */
+        receiptToken: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/orders/start-over';
+};
+
+export type PostApiV1OrdersStartOverErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1OrdersStartOverError = PostApiV1OrdersStartOverErrors[keyof PostApiV1OrdersStartOverErrors];
+
+export type PostApiV1OrdersStartOverResponses = {
+    /**
+     * Whether the checkout ended
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * False: it is no longer unpaid, or its payment is being started or completed; the payment page says which.
+             */
+            ended: boolean;
+        };
+    };
+};
+
+export type PostApiV1OrdersStartOverResponse = PostApiV1OrdersStartOverResponses[keyof PostApiV1OrdersStartOverResponses];
 
 export type GetApiV1AdminResourcesOrdersData = {
     body?: never;
@@ -78756,7 +78827,7 @@ export type GetApiV1AdminOrdersData = {
         /**
          * Filter by fulfillment status
          */
-        fulfillmentStatus?: 'pending' | 'partial' | 'complete';
+        fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
         /**
          * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
          */
@@ -78977,6 +79048,10 @@ export type GetApiV1AdminOrdersResponses = {
                  * Owed for returned goods: their value less the money that settled it.
                  */
                 refundDue: number;
+                /**
+                 * With `view=money_to_return` only: how much is to go back to the buyer, for whatever reason (returned goods, a cancelled order, a payment that came late or twice, a refund that failed).
+                 */
+                moneyToReturn?: number;
                 refundedAmount: number;
                 /**
                  * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
@@ -79239,7 +79314,7 @@ export type GetApiV1AdminOrdersExportData = {
         format?: 'summary' | 'items';
         paymentStatus?: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
         paymentMethod?: string;
-        fulfillmentStatus?: 'pending' | 'partial' | 'complete';
+        fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
         /**
          * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
          */
@@ -79528,6 +79603,10 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  * Owed for returned goods: their value less the money that settled it.
                  */
                 refundDue: number;
+                /**
+                 * With `view=money_to_return` only: how much is to go back to the buyer, for whatever reason (returned goods, a cancelled order, a payment that came late or twice, a refund that failed).
+                 */
+                moneyToReturn?: number;
                 refundedAmount: number;
                 /**
                  * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
@@ -79616,7 +79695,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryExportData = {
         /**
          * Filter by fulfillment status
          */
-        fulfillmentStatus?: 'pending' | 'partial' | 'complete';
+        fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
         /**
          * Show archived orders
          */
@@ -80308,7 +80387,7 @@ export type PostApiV1AdminOrdersArchiveData = {
                 openRequest?: boolean;
                 paymentStatus?: 'unpaid' | 'partial' | 'paid' | 'partially_refunded' | 'refunded' | 'failed';
                 paymentMethod?: string;
-                fulfillmentStatus?: 'pending' | 'partial' | 'complete';
+                fulfillmentStatus?: 'pending' | 'partial' | 'complete' | 'refunded';
                 /**
                  * How the order reaches the buyer: delivery (ships to an address), pickup, or none (nothing physical).
                  */
@@ -81138,6 +81217,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
              * Owed for returned goods: their value less the money that settled it.
              */
             refundDue: number;
+            /**
+             * With `view=money_to_return` only: how much is to go back to the buyer, for whatever reason (returned goods, a cancelled order, a payment that came late or twice, a refund that failed).
+             */
+            moneyToReturn?: number;
             refundedAmount: number;
             /**
              * Money banks withdrew in disputes and kept: the store's loss, never a balance the buyer owes.
