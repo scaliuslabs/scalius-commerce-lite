@@ -22,10 +22,9 @@ import {
   PLUGIN_EXTENSION_SCHEMAS,
   PLUGIN_FUNCTION_SCHEMAS,
   PLUGIN_MESSAGE_ANY_SCOPE,
-  PLUGIN_MESSAGE_LIMITS,
   PLUGIN_MESSAGE_RECIPIENT_RULE,
   pluginMessageProblem,
-  pluginMessageTextFits,
+  pluginMessageTexts,
   parsePluginManifest,
   pluginHandlerInventory,
   pluginManifestWithFeatures,
@@ -464,18 +463,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     });
     if (problem) refuse(problem.code, problem.message);
   };
+  const checkTexts = (input: unknown, channel: "email" | "sms" | "push") => {
+    const read = pluginMessageTexts(channel, (input ?? {}) as Record<string, unknown>);
+    if ("problem" in read) refuse("messaging_invalid", read.problem);
+  };
   const checkMessage = (input: unknown, channel: "email" | "sms") => {
-    const message = (typeof input === "object" && input !== null ? input : {}) as { subject?: unknown; html?: unknown; text?: unknown };
-    const text = (value: unknown, field: string, limit: { chars?: number; bytes?: number }) => {
-      if (!pluginMessageTextFits(value, limit)) refuse("messaging_invalid", `${field} is text of at most ${limit.bytes !== undefined ? `${limit.bytes} bytes` : `${limit.chars} characters`}.`);
-    };
-    if (channel === "email") {
-      text(message.subject, "subject", { chars: PLUGIN_MESSAGE_LIMITS.subjectChars });
-      text(message.html, "html", { bytes: PLUGIN_MESSAGE_LIMITS.htmlBytes });
-      if (message.text !== undefined) text(message.text, "text", { bytes: PLUGIN_MESSAGE_LIMITS.textBytes });
-    } else {
-      text(message.text, "text", { chars: PLUGIN_MESSAGE_LIMITS.smsChars });
-    }
+    checkTexts(input, channel);
     checkPerson(input, channel);
     const { to } = input as { to: Person };
     if ("address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
@@ -697,6 +690,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     messagingNotifyStaff: async (input) => void sent.notices.push(copy(input)),
     messagingPush: async (input) => {
       checkPerson(input, "push");
+      checkTexts(input, "push");
       sent.pushes.push(copy(input));
       return { delivered: true };
     },

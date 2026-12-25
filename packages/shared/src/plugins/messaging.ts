@@ -12,6 +12,8 @@
 //     order, only while they are subscribed (`write_marketing`).
 // Every send counts against the app's `messagesPerMinute` (plan limits).
 
+import { appTextIn, isAppText, mapAppText, type AppText } from "./reader-text";
+
 /** A customer, or the contact of one order. */
 export type Buyer = { customer: string } | { order: string };
 /** Whom a message goes to. */
@@ -83,6 +85,51 @@ export function pluginMessageTextFits(value: unknown, limit: { chars?: number; b
   if (typeof value !== "string" || !value.trim()) return false;
   if (limit.chars !== undefined && value.length > limit.chars) return false;
   return limit.bytes === undefined || new TextEncoder().encode(value).byteLength <= limit.bytes;
+}
+
+/**
+ * An e-mail's HTML in as many languages as the app has: finished markup. It takes no `values`, which
+ * would reach the page unescaped: escape a buyer's name yourself and write it into each language.
+ */
+export type PluginMessageHtml = string | { readonly en: string; readonly [locale: string]: string };
+
+type TextLimit = { chars: number } | { bytes: number };
+/** The texts of a message: the field, its limit, whether it must be there. */
+const MESSAGE_TEXTS: Record<"email" | "sms" | "push", ReadonlyArray<readonly [field: string, limit: TextLimit, required: boolean]>> = {
+  email: [
+    ["subject", { chars: PLUGIN_MESSAGE_LIMITS.subjectChars }, true],
+    ["html", { bytes: PLUGIN_MESSAGE_LIMITS.htmlBytes }, true],
+    ["text", { bytes: PLUGIN_MESSAGE_LIMITS.textBytes }, false],
+  ],
+  sms: [["text", { chars: PLUGIN_MESSAGE_LIMITS.smsChars }, true]],
+  push: [["title", { chars: 120 }, true], ["body", { chars: 500 }, false]],
+};
+
+/**
+ * A message's texts as a reader of `language` gets them, or what is wrong with
+ * them. Every language is held to the limit, so whom a message reaches never
+ * decides whether it is refused. An empty translation is none: English then.
+ */
+export function pluginMessageTexts(channel: "email" | "sms" | "push", message: Readonly<Record<string, unknown>>, language?: string | null): { texts: Record<string, string> } | { problem: string } {
+  const texts: Record<string, string> = {};
+  for (const [field, limit, required] of MESSAGE_TEXTS[channel]) {
+    const value = message[field];
+    if (value === undefined && !required) continue;
+    const tooLong = (words: string) => words.trim() !== "" && !pluginMessageTextFits(words, limit);
+    if (field === "html" && typeof value === "object" && value !== null && "values" in value) return { problem: "html takes finished markup, not values: they would reach the page unescaped." };
+    let fits = isAppText(value);
+    if (fits) {
+      mapAppText(value as AppText, (words) => {
+        fits &&= !tooLong(words);
+        return words;
+      });
+      const own = appTextIn(value as AppText, language);
+      texts[field] = own.trim() ? own : appTextIn(value as AppText);
+      fits &&= pluginMessageTextFits(texts[field], limit);
+    }
+    if (!fits) return { problem: `${field} is text of at most ${"bytes" in limit ? `${limit.bytes} bytes` : `${limit.chars} characters`}.` };
+  }
+  return { texts };
 }
 
 /** Whether `value` names exactly one person, in one of the forms `to` takes. */

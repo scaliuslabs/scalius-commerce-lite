@@ -48,6 +48,7 @@ import { readPayoutRepresentation } from "@scalius/core/modules/payouts";
 import { readWarrantyRepresentations } from "@scalius/core/modules/warranty";
 import { readConversationRepresentation } from "@scalius/core/modules/conversations";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
+import { buyerLanguage, buyerLocaleSql } from "@scalius/core/modules/notifications";
 import { loadProductMediaProjections, parsePublishedChannelIds, productVariantBarcodeIdentityIn, publishedChannelIdsSql, resolveProductImageRepresentation } from "@scalius/core/modules/products";
 import { getBarcodeIdentityKey } from "@scalius/shared/barcode-identity";
 import type { OutboxEvent, WebhookRepresentationResolver } from "@scalius/core/modules/events";
@@ -162,6 +163,8 @@ export async function readOrderRepresentations(db: Database, ids: readonly strin
   const [rows, lineRows] = await db.batch([
     db.select({
       ...ORDER_COLUMNS,
+      // In the column's place: where it was ordered, else the store's root (`language`).
+      presence: buyerLocaleSql(orders.presence),
       // `order_discount_allocations_order_idx`: one entry per discount effect and line.
       discountAllocationsJson: sql<string>`(SELECT coalesce(json_group_array(json_object(
         'id', ${orderDiscountAllocations.id}, 'createdAt', ${orderDiscountAllocations.createdAt},
@@ -369,6 +372,7 @@ function orderFrom(
     channel: order.channel,
     salesChannelId: order.salesChannelId,
     marketId: order.marketId ?? null,
+    language: buyerLanguage(order.presence),
     currency: order.currencyCode,
     subtotalMinor: order.subtotalAmountMinor,
     shippingMinor: order.shippingAmountMinor,

@@ -605,7 +605,7 @@ A setting with `public: true` reaches your storefront components as `context.app
 `ctx.messaging` sends `email`, `sms` and `push`, and `notifyStaff`. It is refused inside a provider operation. `to` names one person; the platform finds the address and never returns it:
 
 ```ts
-await ctx.messaging.sms({ to: { order: event.resource.id }, text: "Your order is ready.", idempotencyKey: `ready-${event.resource.id}` });
+await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your order is ready.", bn: "আপনার অর্ডার তৈরি।" }, idempotencyKey: `ready-${event.resource.id}` });
 ```
 
 | `to` | Reaches | Needs |
@@ -617,6 +617,8 @@ await ctx.messaging.sms({ to: { order: event.resource.id }, text: "Your order is
 | `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
 
 With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
+
+Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
 A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
 
@@ -639,7 +641,6 @@ A recipient field is a `single_line_text` field of your own object that leads an
 
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
 - A marketing message needs an `idempotencyKey` made from what it is about (`cart_${id}:reminder_1`). It goes at most once under that key: a run that died while sending loses the message, and never doubles it.
-- `translations: { bn: { subject, html, text } }` (SMS: `{ text }`) gives a marketing message's words in other languages. The platform sends the one the customer shops in, the language of its unsubscribe footer.
 - In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals.
 
 ## Order timeline and risk

@@ -71,6 +71,11 @@
      "minLength": 1,
      "maxLength": 128
     },
+    "language": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 35
+    },
     "currency": {
      "type": "string",
      "minLength": 3,
@@ -909,6 +914,7 @@
     "channel",
     "salesChannelId",
     "marketId",
+    "language",
     "currency",
     "subtotalMinor",
     "shippingMinor",

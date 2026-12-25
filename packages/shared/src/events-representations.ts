@@ -246,6 +246,8 @@ export const orderRepresentationSchema = z.object({
   channel: z.enum(ORDER_CHANNELS),
   salesChannelId: id,
   marketId: id.nullable(),
+  /** The language the buyer shopped in (`bn`), else the store's: the one a message about this order goes in. */
+  language: z.string().min(2).max(35),
   currency,
   subtotalMinor: minor,
   shippingMinor: minor,

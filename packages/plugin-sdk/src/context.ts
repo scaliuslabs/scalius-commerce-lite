@@ -8,14 +8,15 @@ import type { EventFacts, EventTopic, EventsApiVersion } from "@scalius/shared/e
 import type { PluginSettingValue } from "@scalius/shared/plugins";
 import type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
-import type { Buyer, Person, PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import type { Buyer, Person, PluginMessageHtml, PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 import type { StableOperations } from "./operations.gen";
 
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
-export type { Buyer, Person, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
+export type { Buyer, Person, PluginMessageHtml, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 
 /** Store facts every handler may read. */
@@ -223,13 +224,15 @@ export interface PluginMessaging {
    * limit per customer, over every app: the answer is then `status: "later"` with the time to
    * call again. It needs an `idempotencyKey`, under which it goes at most once: a send that may
    * have gone is `unconfirmed`, never repeated.
+   * Write each text as `{ en: "…", bn: "…" }`: the reader's own goes out, else English. It is the
+   * language of the order, for a customer that of their latest order, for an address the store's.
    * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store.
    */
   email(input: {
     to: Person;
-    subject: string;
-    html: string;
-    text?: string;
+    subject: AppText;
+    html: PluginMessageHtml;
+    text?: AppText;
     marketing?: boolean;
     /**
      * Sends at most once per key (8 to 200 printable characters) within 24
@@ -238,8 +241,6 @@ export interface PluginMessaging {
      * Derive it from what the message is about (`seller-notice-${splitId}`).
      */
     idempotencyKey?: string;
-    /** The words in other languages, by language (`bn`): a marketing message goes in the customer's, else as above. */
-    translations?: Record<string, { subject: string; html: string; text?: string }>;
   }): Promise<PluginMessageResult>;
   /**
    * A text message, by the same recipient rules as `email`.
@@ -248,7 +249,7 @@ export interface PluginMessaging {
    * store's SMS gateway gets a key of its own for it. A failed send releases
    * the key. Derive it from what the message is about (`pickup-ready-${orderId}`).
    */
-  sms(input: { to: Person; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult>;
+  sms(input: { to: Person; text: AppText; marketing?: boolean; idempotencyKey?: string }): Promise<PluginMessageResult>;
   /** A dashboard notification for staff. */
   notifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
   /**
@@ -257,7 +258,7 @@ export interface PluginMessaging {
    * provider. `url` is a store path (`/account/orders`). `delivered: false` when there is no
    * subscribed browser; a guest has none.
    */
-  push(input: { to: Buyer; title: string; body?: string; url?: string; tag?: string }): Promise<{ delivered: boolean }>;
+  push(input: { to: Buyer; title: AppText; body?: AppText; url?: string; tag?: string }): Promise<{ delivered: boolean }>;
 }
 
 /**
