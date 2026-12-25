@@ -330,52 +330,66 @@ export interface AdminPushSpec {
  * A best-effort system notice pushed to each authorized active admin device (no
  * outbox row, so no per-token receipts): for facts with no order subject,
  * such as a webhook endpoint turned off after sustained failure. Firebase
- * devices and Web Push browsers both get it; either may be absent.
+ * devices and Web Push browsers both get it; either may be absent. With
+ * `userId` it goes to that person's devices only. Returns how many devices'
+ * push services took it.
  */
-export async function sendAdminPushNotice(
-    db: Database,
-    env: Env,
-    notice: { title: string; body: string; link: string | null; data: Record<string, string> },
-): Promise<void> {
+export async function sendAdminPushNotice(db: Database, env: Env, notice: AdminPushNotice): Promise<number> {
     const permission = staffPushPermission(notice.data.notificationType);
-    if (!permission) return;
-    await Promise.all([
+    if (!permission) return 0;
+    const [firebase, browsers] = await Promise.all([
         sendAdminFcmNotice(db, env, notice, permission),
-        sendStaffWebPushNotice(db, env, notice, permission).catch(() => undefined),
+        sendStaffWebPushNotice(db, env, notice, permission).catch(() => 0),
     ]);
+    return firebase + browsers;
+}
+
+export interface AdminPushNotice {
+    title: string;
+    body: string;
+    link: string | null;
+    data: Record<string, string>;
+    /** One staff member (still held to the notice's permission); absent, everyone who has it. */
+    userId?: string;
+    /** A newer notice with the same tag replaces this one on the device. */
+    tag?: string;
 }
 
 async function sendStaffWebPushNotice(
     db: Database,
     env: Env,
-    notice: { title: string; body: string; link: string | null; data: Record<string, string> },
+    notice: AdminPushNotice,
     permission: StaffPermissionRequirement,
-): Promise<void> {
+): Promise<number> {
     const sender = await webPushSender(env);
-    if (!sender) return;
+    if (!sender) return 0;
     // Like Shopify's app: a staff phone gets the push even while a dashboard is open elsewhere
     // (a sleeping laptop's socket must never silence it).
-    await sendWebPushNotification(db, sender, { audience: "staff", requiredPermission: permission }, {
+    const result = await sendWebPushNotification(db, sender, {
+        audience: "staff", requiredPermission: permission, ...(notice.userId ? { userIds: [notice.userId] } : {}),
+    }, {
         title: notice.title.slice(0, 120),
         body: notice.body.slice(0, 500),
         ...(notice.link ? { url: notice.link } : {}),
+        ...(notice.tag ? { tag: notice.tag } : {}),
     });
+    return result.sent;
 }
 
 async function sendAdminFcmNotice(
     db: Database,
     env: Env,
-    notice: { title: string; body: string; link: string | null; data: Record<string, string> },
+    notice: AdminPushNotice,
     permission: StaffPermissionRequirement,
-): Promise<void> {
+): Promise<number> {
     let serviceAccountJson: string | undefined;
     try {
         const firebase = await readFirebaseSettings(db, credentialEncryptionKeyFromEnv(env));
         // Firebase never set up: nothing to send and nothing to record (as sendAdminFcmPush).
-        if (!firebase.serviceAccountStored) return;
+        if (!firebase.serviceAccountStored) return 0;
         serviceAccountJson = firebase.serviceAccountJson;
     } catch {
-        return;
+        return 0;
     }
     // Best effort (no outbox row, no receipts): a saved account that cannot be
     // used still records its setup failure, so `push:fcm` shows it until the
@@ -385,13 +399,15 @@ async function sendAdminFcmNotice(
         const tokens = (await db
             .select({ token: adminFcmTokens.token })
             .from(adminFcmTokens)
-            .where(and(eq(adminFcmTokens.isActive, true), staffPermissionSql(adminFcmTokens.userId, permission))))
+            .where(and(eq(adminFcmTokens.isActive, true), staffPermissionSql(adminFcmTokens.userId, permission),
+                notice.userId ? eq(adminFcmTokens.userId, notice.userId) : undefined)))
             .map((row) => row.token);
-        if (tokens.length === 0) return;
+        if (tokens.length === 0) return 0;
         const response = await messaging.sendEachForMulticast({
             notification: { title: notice.title, body: notice.body },
             ...(notice.link ? { webpush: { fcmOptions: { link: notice.link } } } : {}),
             data: { ...notice.data, ...(notice.link ? { link: notice.link } : {}) },
+            ...(notice.tag ? { collapseKey: notice.tag } : {}),
             tokens,
         });
         const setupFailure = response.responses
@@ -401,11 +417,13 @@ async function sendAdminFcmNotice(
             await blockProviderForMerchantActionableFailure(db, { channel: "push", provider: "fcm", reason: setupFailure });
         }
         await deactivateInvalidFcmTokens(db, tokens, response.responses);
+        return response.responses.filter((answer) => answer.success).length;
     } catch (error: unknown) {
         if (isNonRetryableDispatchError(error)) {
             await blockProviderForMerchantActionableFailure(db, { channel: "push", provider: "fcm", reason: normalizeError(error) });
         }
         console.warn("[Notifications] Admin push notice was not sent:", error instanceof Error ? error.message : error);
+        return 0;
     }
 }
 

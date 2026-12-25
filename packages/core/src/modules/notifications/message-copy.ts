@@ -87,6 +87,8 @@ export interface MessageCopy {
   paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
   agentRefreshTokenReused: { title: string; body: (name: string) => string };
+  /** To the owner of an AI connection whose changes wait for their approval. `name` is the connection, null when several wait. */
+  agentApprovalWaiting: { title: string; body: (name: string | null, count: number) => string; action: string };
   /** Thread notifications: a reply to the buyer, a new buyer message to staff. `order` is "#1057" or null. */
   conversation: {
     sharedProducts: (count: number) => string;
@@ -206,6 +208,11 @@ const EN: MessageCopy = {
   agentRefreshTokenReused: {
     title: "AI connection revoked: possible stolen key",
     body: (name) => `A sign-in key of ${name} was used twice, which means someone else may have a copy. The connection was revoked and no longer has access. Review its activity in Settings → AI and apps, then connect the assistant again if you trust it.`,
+  },
+  agentApprovalWaiting: {
+    title: "An AI assistant is waiting for your approval",
+    body: (name, count) => `${name ?? "Your AI assistants"} asked for ${count === 1 ? "a change" : `${formatNumber(count, "en")} changes`} that only you can approve. Nothing has changed yet. Open the request to approve or decline it: a request ends 30 minutes after it was made.`,
+    action: "Review the request",
   },
   paymentCallbacksRefused: {
     title: (gateway) => `${gateway} payments are not being recorded`,
@@ -344,6 +351,11 @@ const BN: MessageCopy = {
   agentRefreshTokenReused: {
     title: "এআই সংযোগ বাতিল: কী চুরি হয়ে থাকতে পারে",
     body: (name) => `${name}-এর একটি সাইন-ইন কী দুবার ব্যবহার করা হয়েছে, অর্থাৎ অন্য কারও কাছে এর একটি কপি থাকতে পারে। সংযোগটি বাতিল করা হয়েছে এবং এর আর কোনো অ্যাক্সেস নেই। সেটিংস → এআই ও অ্যাপস থেকে এর কার্যকলাপ দেখুন, তারপর বিশ্বাস করলে অ্যাসিস্ট্যান্টটি আবার সংযুক্ত করুন।`,
+  },
+  agentApprovalWaiting: {
+    title: "একটি এআই অ্যাসিস্ট্যান্ট আপনার অনুমোদনের অপেক্ষায়",
+    body: (name, count) => `${name ?? "আপনার এআই অ্যাসিস্ট্যান্টগুলো"} ${formatNumber(count, "bn-BD")}টি পরিবর্তন করতে চায়, যা শুধু আপনিই অনুমোদন করতে পারেন। এখনো কিছু বদলায়নি। অনুরোধটি খুলে অনুমোদন বা প্রত্যাখ্যান করুন: অনুরোধ করার ৩০ মিনিট পর এটি শেষ হয়ে যায়।`,
+    action: "অনুরোধটি দেখুন",
   },
   paymentCallbacksRefused: {
     title: (gateway) => `${gateway} পেমেন্ট রেকর্ড হচ্ছে না`,

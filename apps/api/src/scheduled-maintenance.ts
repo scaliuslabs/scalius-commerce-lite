@@ -973,6 +973,12 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     },
   },
   {
+    // An owner told that an AI connection's change waits for their approval (agent-access/approval-notices.ts).
+    name: "agent_approval_notice",
+    due: async (db) => (await import("./agent-access/approval-notices")).agentApprovalNoticeDueProbes(db),
+    run: async ({ db, env }) => (await import("./agent-access/approval-notices")).sendDueAgentApprovalNotices(db, env),
+  },
+  {
     // Customer erasure's image deletes and saved-method detaches, retried with backoff (background/customer-erasure.ts).
     name: "customer_erasure_drain",
     cost: { own: 20 },

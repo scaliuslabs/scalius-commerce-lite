@@ -31,6 +31,7 @@ import {
     ORDER_NOTIFICATION_TYPES,
     RESOLVED_NOTIFICATION_TYPES,
     STAFF_ALERT_NOTIFICATION_TYPES,
+    STAFF_NOTICE_NOTIFICATION_TYPES,
     type OrderNotificationType,
 } from "@scalius/core/modules/notifications/browser";
 import type { Database } from "@scalius/database/client";
@@ -117,7 +118,7 @@ const updateStaffNotificationSettingsSchema = z.object({
         .openapi({ description: "Every address that gets new-order emails, with the buyer's name, phone and address; replaces the stored list." }),
     channels: notificationEventsSchema(
         z.literal("push"),
-        extraEvents(["conversation_message", ...STAFF_ALERT_NOTIFICATION_TYPES], z.enum(["push", "email"])),
+        extraEvents(["conversation_message", ...STAFF_ALERT_NOTIFICATION_TYPES, ...STAFF_NOTICE_NOTIFICATION_TYPES], z.enum(["push", "email"])),
     ),
     expectedRevision: expectedRevisionSchema,
 }).strict();

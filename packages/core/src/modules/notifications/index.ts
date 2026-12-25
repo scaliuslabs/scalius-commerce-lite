@@ -120,7 +120,7 @@ export type {
 } from "./conversation-notifications";
 export { sendAdminPush, sendAdminPushNotice, resolveDashboardLink, type AdminPushSpec } from "./notifications.service";
 export { HELD_NOTIFICATION_MAX_DAYS, heldNotificationVerdict, recordHeldNotificationNotSent, sweepHeldNotifications } from "./held-notifications";
-export { sendAgentRefreshTokenReusedNotice, sendChannelBlockedNotice, sendGoodsNotSentNotice, sendPaymentCallbacksRefusedNotice, sendWebhookDisabledNotice } from "./system-notices";
+export { sendAgentApprovalWaitingNotice, sendAgentRefreshTokenReusedNotice, sendChannelBlockedNotice, sendGoodsNotSentNotice, sendPaymentCallbacksRefusedNotice, sendWebhookDisabledNotice } from "./system-notices";
 export {
   NOTHING_TO_SEND,
   recordNothingToSend,

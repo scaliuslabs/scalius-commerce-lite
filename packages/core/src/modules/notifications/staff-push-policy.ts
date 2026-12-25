@@ -15,6 +15,8 @@ const STAFF_PUSH_PERMISSIONS = new Map<string, StaffPermissionRequirement>([
   ["plugin_function_circuit", PERMISSIONS.APPS_VIEW],
   ["plugin_function_failing", PERMISSIONS.APPS_VIEW],
   ["agent_refresh_token_reused", PERMISSIONS.AGENT_ACCESS_VIEW],
+  // What opening and answering a request asks for.
+  ["agent_approval_waiting", PERMISSIONS.AGENT_ACCESS_MANAGE],
   // App-authored text/links may describe any resource, not just the Apps page.
   ["plugin_notice", "super_admin"],
 ]);
