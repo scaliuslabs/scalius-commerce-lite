@@ -26,7 +26,7 @@ import { nanoid } from "nanoid";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { CUSTOMER_TAGS_PER_CUSTOMER_MAX, MARKETING_CONTACT_CHANNELS } from "@scalius/shared/customer-marketing";
 import type { CustomerImportBatch, CustomerImportItem } from "@scalius/shared/store-transfer/customers";
-import { readAcceptedCustomerCountries } from "../settings";
+import { readPhoneReading } from "../settings";
 import {
   customerAddressColumns,
   insertCustomer,
@@ -214,7 +214,7 @@ export async function importCustomers(
 ): Promise<CustomerImportResponse> {
   const budget = context.budget ?? new ImportBudget();
   const actorId = context.actorId ?? null;
-  const [existing, countries] = await Promise.all([readExisting(db, batch.items), readAcceptedCustomerCountries(db)]);
+  const [existing, phoneReading] = await Promise.all([readExisting(db, batch.items), readPhoneReading(db)]);
   const results: CustomerImportResult[] = [];
   const writes: PlannedWrite[] = [];
   let stoppedEarly = false;
@@ -227,7 +227,7 @@ export async function importCustomers(
     const result: CustomerImportResult = { ref: item.ref, status: "failed", customerId: null, subscribed: [], issues: [] };
     results.push(result);
     try {
-      validateAndFormatPhone(item.phone, { countries: countries.allowedCountries, mode: countries.allowedCountriesMode });
+      validateAndFormatPhone(item.phone, phoneReading);
     } catch (error) {
       result.issues.push({ code: "phone_not_accepted", message: error instanceof Error ? error.message : "This phone number is not accepted.", field: "phone" });
       continue;

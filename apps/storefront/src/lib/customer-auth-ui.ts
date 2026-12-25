@@ -9,8 +9,8 @@ import {
   type CustomerIdentitySettings,
   type FieldNeed,
 } from "@scalius/shared/customer-auth-policy";
-import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
-import { isBangladeshNumber, normalizeBdMobile } from "@scalius/shared/phone-input";
+import type { PhoneReading } from "@scalius/shared/customer-utils";
+import { isBangladeshNumber } from "@scalius/shared/phone-input";
 import { validateStorefrontPhone } from "@/lib/phone-country-policy";
 import { SIGN_IN_EN, type SignInCheckCopy } from "@/lib/sign-in-copy";
 
@@ -71,23 +71,21 @@ export function resolveCustomerAuthUi(
 export type ContactCheck = { ok: true; value: string } | { ok: false; message: string };
 
 /**
- * Accepts Bangla digits and any spacing; returns what the API expects.
+ * Accepts Bangla digits and any spacing; returns what the API expects. A number
+ * typed without its country code is read in the page's country (`reading`).
  * `words` are the page's (lib/sign-in-copy.ts), `example` a number in its digits.
  */
 function checkPhone(
   value: string,
-  policy?: PhoneCountryPolicy,
+  reading: PhoneReading,
   words: SignInCheckCopy = SIGN_IN_EN.check,
   example = "01712345678",
 ): ContactCheck {
   if (!value.trim()) return { ok: false, message: words.enterPhone };
-  const bd = normalizeBdMobile(value);
-  if (bd) return { ok: true, value: bd };
-  if (isBangladeshNumber(value)) return { ok: false, message: words.bangladeshMobile };
-  const result = validateStorefrontPhone(value, policy);
-  return result.ok
-    ? { ok: true, value: result.value }
-    : { ok: false, message: words.invalidPhone(example) };
+  const result = validateStorefrontPhone(value, reading);
+  if (result.ok) return { ok: true, value: result.value };
+  if (reading.country !== "BD") return { ok: false, message: words.invalidPhoneAnywhere };
+  return { ok: false, message: isBangladeshNumber(value) ? words.bangladeshMobile : words.invalidPhone(example) };
 }
 
 function checkEmail(value: string, words: SignInCheckCopy = SIGN_IN_EN.check): ContactCheck {
@@ -100,11 +98,11 @@ function checkEmail(value: string, words: SignInCheckCopy = SIGN_IN_EN.check): C
 export function checkContact(
   method: CustomerAuthRequestMethod,
   value: string,
-  policy?: PhoneCountryPolicy,
+  reading: PhoneReading,
   words: SignInCheckCopy = SIGN_IN_EN.check,
   example?: string,
 ): ContactCheck {
-  return method === "email" ? checkEmail(value, words) : checkPhone(value, policy, words, example);
+  return method === "email" ? checkEmail(value, words) : checkPhone(value, reading, words, example);
 }
 
 export interface NewAccountInput {
@@ -123,7 +121,7 @@ export type NewAccountCheck =
 export function checkNewAccount(
   ui: CustomerAuthUiModel,
   input: NewAccountInput,
-  policy?: PhoneCountryPolicy,
+  reading: PhoneReading,
   words: SignInCheckCopy = SIGN_IN_EN.check,
   example?: string,
 ): NewAccountCheck {
@@ -132,7 +130,7 @@ export function checkNewAccount(
   if (!name) errors.push({ field: "name", message: words.enterName });
   const account: { name: string; phone?: string; email?: string } = { name };
   if (ui.newAccount.phone !== "hidden" && (ui.newAccount.phone === "required" || input.phone.trim())) {
-    const phone = checkPhone(input.phone, policy, words, example);
+    const phone = checkPhone(input.phone, reading, words, example);
     if (phone.ok) account.phone = phone.value;
     else errors.push({ field: "phone", message: phone.message });
   }

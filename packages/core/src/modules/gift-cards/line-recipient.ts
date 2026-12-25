@@ -16,10 +16,11 @@ export const GIFT_CARD_LINE_PROPERTY_KEYS = {
 /**
  * Why a gift-card line's recipient can't be used (a malformed email or phone,
  * or both an email and a phone), naming the property to fix; null when it is
- * fine or absent.
+ * fine or absent. `country`: the store's, for a phone typed without its code.
  */
 export function giftCardLineRecipientIssue(
     properties: ReadonlyArray<{ key: string; value: string }>,
+    country: string | null,
 ): { propertyKey: string; message: string } | null {
     const value = (key: string) => properties.find((property) => property.key === key)?.value ?? null;
     try {
@@ -27,7 +28,7 @@ export function giftCardLineRecipientIssue(
             name: value(GIFT_CARD_LINE_PROPERTY_KEYS.recipientName),
             email: value(GIFT_CARD_LINE_PROPERTY_KEYS.recipientEmail),
             phone: value(GIFT_CARD_LINE_PROPERTY_KEYS.recipientPhone),
-        });
+        }, country);
         return null;
     } catch (error) {
         if (!(error instanceof ValidationError)) throw error;

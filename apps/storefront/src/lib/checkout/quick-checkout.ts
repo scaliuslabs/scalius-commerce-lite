@@ -18,6 +18,7 @@ import { nanoid } from "nanoid";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import type { ShippingMethod } from "@/lib/api/types";
+import { storeRegion } from "@/lib/store-time-zone";
 import { parseCheckoutAttributes, type CheckoutTaxQuote } from "./tax-quote-contract";
 import {
   FOREIGN_ADDRESS_FIELDS,
@@ -245,7 +246,8 @@ export function quickCheckoutPhoneCountry(
   form: Pick<QuickCheckoutForm, "shippingCountryCode">,
   mode: QuickCheckoutMode,
 ): string {
-  return mode === "delivery" && isQuickCheckoutAbroad(form) ? form.shippingCountryCode : LOCATION_COUNTRY;
+  if (mode !== "delivery") return storeRegion();
+  return isQuickCheckoutAbroad(form) ? form.shippingCountryCode : LOCATION_COUNTRY;
 }
 
 /** Another country than Bangladesh: its shipping zone matches on the region and postal code. */
@@ -279,7 +281,7 @@ export function quickCheckoutFieldErrors(
   const errors: QuickCheckoutFieldError[] = [];
   if (form.customerName.length < 3) errors.push("customerName");
   try {
-    validateAndFormatPhone(form.customerPhone, undefined, { defaultCountry: quickCheckoutPhoneCountry(form, mode) });
+    validateAndFormatPhone(form.customerPhone, { country: quickCheckoutPhoneCountry(form, mode) });
   } catch {
     errors.push("customerPhone");
   }
@@ -313,7 +315,7 @@ export function quickCheckoutQuoteInput(
   if (mode === "delivery" && !hasQuickCheckoutDestination(form)) return null;
   let customerPhone: string | undefined;
   try {
-    customerPhone = validateAndFormatPhone(form.customerPhone, undefined, { defaultCountry: quickCheckoutPhoneCountry(form, mode) });
+    customerPhone = validateAndFormatPhone(form.customerPhone, { country: quickCheckoutPhoneCountry(form, mode) });
   } catch {
     customerPhone = undefined;
   }

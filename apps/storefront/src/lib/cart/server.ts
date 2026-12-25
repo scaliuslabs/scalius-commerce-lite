@@ -38,6 +38,7 @@ import {
   type CartItemOption,
 } from "./item-options";
 import { isRecord } from "@/lib/is-record";
+import { storeRegion } from "@/lib/store-time-zone";
 
 type ProcessOrderOptions = {
   /**
@@ -250,14 +251,15 @@ export async function processOrder(
     // Absent on a store that sells only to Bangladesh (no country field).
     const shippingCountryCode = shippingCountryOf(formData.get("shippingCountryCode"));
     const foreignAddress = !isLocationCountry(shippingCountryCode);
+    // A number without its country code is read in the address country, else the store's.
+    const phoneCountry = formData.get("shippingCountryCode") ? shippingCountryCode : storeRegion();
     let customerPhone: string;
     try {
-      // A national number is read in the address country (Bangladesh as before).
-      customerPhone = validateAndFormatPhone(rawPhone, undefined, { defaultCountry: shippingCountryCode });
+      customerPhone = validateAndFormatPhone(rawPhone, { country: phoneCountry });
     } catch {
       return {
         success: false,
-        error: { message: shippingCountryCode === "BD" ? copy.phoneInvalidText : copy.phoneIntlInvalidText },
+        error: { message: phoneCountry === "BD" ? copy.phoneInvalidText : copy.phoneIntlInvalidText },
       };
     }
     const customerEmail = (formData.get("customerEmail") as string) || null;

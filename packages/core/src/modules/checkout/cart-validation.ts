@@ -51,6 +51,7 @@ import {
 import { hasFulfiller } from "../fulfilment";
 import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
 import { giftCardLineRecipientIssue } from "../gift-cards";
+import { storeCountrySql } from "../../utils/store-country";
 import { digitalDeliverableSql } from "../digital";
 import { licenceKeyStockSql } from "../inventory";
 import { appFlagsSql } from "../../utils/app-flags";
@@ -389,6 +390,8 @@ export interface StorefrontCartProductRow {
     defaultWeightGrams?: number | null;
     taxClassId: string | null;
     isGiftCard: boolean;
+    /** The store's country (`storeCountrySql`), the same on every row. */
+    storeCountry?: string | null;
     /** Raw `products.customization_schema`; parsed and validated per line. */
     customizationSchema: string | null;
     /** A buyer's cart check in a presence: its translations (`productTranslationRowsSql`); absent otherwise. */
@@ -593,6 +596,8 @@ export function selectStorefrontCartProductRows(
                 WHERE store_profile.id = ${DEFAULT_SHIPPING_PROFILE_ID})`,
             taxClassId: products.taxClassId,
             isGiftCard: products.isGiftCard,
+            // A gift card recipient's phone typed without its country code is read in it.
+            storeCountry: storeCountrySql(),
             customizationSchema: products.customizationSchema,
             // The app flags its app line inputs follow (`appLineInputApplies`).
             appFlags: appFlagsSql("product", sql`${products.id}`),
@@ -1048,7 +1053,7 @@ export function resolveStorefrontCartValidationFromRows(
         if (isGiftCard) {
             // The recipient is where the card is sent: refuse a bad one now,
             // never drop it silently at issue.
-            const recipientIssue = giftCardLineRecipientIssue(resolvedProperties.properties);
+            const recipientIssue = giftCardLineRecipientIssue(resolvedProperties.properties, product.storeCountry ?? null);
             if (recipientIssue) {
                 addIssue(issues, item, index, {
                     code: "properties_invalid",

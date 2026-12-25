@@ -19,7 +19,8 @@
 
 import { customers, systemKv, user } from "@scalius/database/schema";
 import { sha256Hex } from "@scalius/shared/hash";
-import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
+import { compactPhone } from "@scalius/shared/phone-input";
+import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { storeLimits } from "@scalius/shared/capacity";
 import { PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageTextFits } from "@scalius/shared/plugins/messaging";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
@@ -278,10 +279,10 @@ export async function sendPluginEmail(
   });
 }
 
-/** A phone number the SMS providers take (E.164, or a Bangladesh mobile), or null. */
-function smsNumber(raw: string | null | undefined): string | null {
+/** A phone number the SMS providers take (E.164), or null; one without its country code is read in the store's country. */
+async function smsNumber(context: PluginMessagingContext, raw: string | null | undefined): Promise<string | null> {
   const compact = typeof raw === "string" ? compactPhone(raw) : "";
-  return E164.test(compact) ? compact : normalizeBdMobile(compact);
+  return E164.test(compact) ? compact : readPhoneNumber(context.runtime.db(), compact);
 }
 
 export async function sendPluginSms(
@@ -293,16 +294,16 @@ export async function sendPluginSms(
   if (marketing === null) return { queued: false };
   let phone: string | null;
   if (marketing) {
-    phone = smsNumber(marketing.contact);
+    phone = await smsNumber(context, marketing.contact);
     if (!phone) return { queued: false };
   } else {
     requireOneRecipient(input);
     if (input.customerId !== undefined) {
       requireContactAccess(context);
-      phone = smsNumber((await customerContact(context, input.customerId)).phone);
+      phone = await smsNumber(context, (await customerContact(context, input.customerId)).phone);
       if (!phone) return { queued: false };
     } else {
-      phone = typeof input.to === "string" ? smsNumber(input.to) : null;
+      phone = typeof input.to === "string" ? await smsNumber(context, input.to) : null;
       if (!phone) throw new PluginError("messaging_invalid", "to is a phone number (+8801XXXXXXXXX).");
       await requireRecipient(context, "sms", (input.to as string).trim());
     }

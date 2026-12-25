@@ -43,7 +43,7 @@ import {
 import { buildBatchGuard, type Database, getDatabaseProviderForClient, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { customerNotErasedGuard, erasedCustomerConflict, isCustomerErasedError } from "./erased-guard";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { customerAuthDocument, validateCustomerPhoneCountry } from "../settings";
+import { customerAuthDocument, readTypedPhone } from "../settings";
 import { customerAddressColumns, listCustomerAddresses, resolveAddress } from "./addresses";
 
 // Re-export schemas from the canonical validation module
@@ -480,11 +480,11 @@ export async function listCustomers(
 
 export async function createCustomer(
     db: Database,
-    data: CreateCustomerInput,
+    input: CreateCustomerInput,
     actorId: string | null = null,
 ): Promise<{ id: string }> {
+    const data = input.phone ? { ...input, phone: await readTypedPhone(db, input.phone) } : input;
     if (data.phone) {
-        await validateCustomerPhoneCountry(db, data.phone);
         const existing = await findActiveCustomerWithPhone(db, data.phone);
         if (existing) throw new ValidationError("Customer with this phone number already exists", { customer: existing });
     } else {
@@ -598,15 +598,16 @@ export async function getCustomerDetail(db: Database, id: string, relatedObjects
 export async function updateCustomer(
     db: Database,
     id: string,
-    data: UpdateCustomerInput,
+    input: UpdateCustomerInput,
     actorId: string | null = null,
 ) {
     const existing = await getCustomerById(db, id);
     if (!existing) throw new NotFoundError("Customer not found");
     if (existing.erasedAt) throw erasedCustomerConflict();
 
+    // The phone the customer has is kept as it is, even from a country the store no longer accepts.
+    const data = input.phone && input.phone !== existing.phone ? { ...input, phone: await readTypedPhone(db, input.phone) } : input;
     if (data.phone && data.phone !== existing.phone) {
-        await validateCustomerPhoneCountry(db, data.phone);
         const phoneConflict = await findActiveCustomerWithPhone(db, data.phone, id);
         if (phoneConflict) {
             throw new ValidationError("Another customer with this phone number already exists", { customer: phoneConflict });

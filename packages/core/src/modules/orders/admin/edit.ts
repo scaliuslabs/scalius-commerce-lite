@@ -10,7 +10,7 @@ import type { OrderDetailsEditInput } from "../validation";
 import { NotFoundError, ConflictError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import { orderWriteConflict } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
-import { validateCustomerPhoneCountry } from "../../settings";
+import { readTypedPhone } from "../../settings";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
 import { type SQLiteBatchItem, OPEN_ORDER_STATUSES, updateCustomerStatsService } from "./shared";
 
@@ -99,7 +99,10 @@ export async function updateOrderDetails(
         });
     }
     const customerName = data.customerName === undefined ? order.customerName : data.customerName.trim();
-    const customerPhone = data.customerPhone ?? order.customerPhone;
+    // The phone the order has is kept as it is, even from a country the store no longer accepts.
+    const customerPhone = data.customerPhone === undefined || data.customerPhone === order.customerPhone
+        ? order.customerPhone
+        : await readTypedPhone(db, data.customerPhone);
     const customerEmail = data.customerEmail === undefined
         ? order.customerEmail
         : data.customerEmail?.trim().toLowerCase() || null;
@@ -133,9 +136,6 @@ export async function updateOrderDetails(
     const changedFields = ORDER_DETAIL_FIELDS.filter((field) =>
         field in next && (order[field] ?? null) !== ((next as Record<string, unknown>)[field] ?? null));
     if (changedFields.length === 0) return { id: orderId, version: order.version, changedFields: [] };
-    if (data.customerPhone !== undefined && data.customerPhone !== order.customerPhone) {
-        await validateCustomerPhoneCountry(db, data.customerPhone);
-    }
 
     let customerId = order.customerId;
     let newCustomerId: string | null = null;

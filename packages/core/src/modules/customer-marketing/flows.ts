@@ -26,7 +26,7 @@ import {
   selectContactCustomerCandidates,
 } from "../customers";
 import type { NotificationSender } from "../notifications";
-import { marketingConsentDocument, validateCustomerPhoneCountry } from "../settings";
+import { marketingConsentDocument, readTypedPhone } from "../settings";
 import {
     applyConsentChanges,
     getCustomerMarketingConsents,
@@ -79,7 +79,7 @@ export async function subscribeToNewsletter(
     const input = parsed.data;
     let phone: string;
     try {
-        phone = await validateCustomerPhoneCountry(db, input.phone);
+        phone = await readTypedPhone(db, input.phone);
     } catch {
         throw new ValidationError("Enter a valid phone number.", { field: "phone" });
     }
@@ -378,7 +378,7 @@ export async function applyUnsubmittedCheckoutConsent(
         if (ticked.length === 0 || !input.phone) return { ticked, unticked };
         const settings = await readMarketingConsentSettings(db);
         if (!settings.checkout.enabled) return { ticked: [], unticked };
-        const phone = await validateCustomerPhoneCountry(db, input.phone);
+        const phone = await readTypedPhone(db, input.phone);
         const email = normalizeContactEmail(input.email ?? "") || null;
         const contacts = ticked.flatMap((channel) => channel === "email" ? (email ? [email] : []) : [phone]);
         if (contacts.length === 0) return { ticked: [], unticked };

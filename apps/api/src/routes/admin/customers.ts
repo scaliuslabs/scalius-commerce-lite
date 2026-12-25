@@ -69,6 +69,7 @@ import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { timestampSchema, nullableTimestampSchema, optionalNullableTimestampSchema } from "../../schemas/timestamps";
 import { requestActorId, requestAppId, requestStaffUser, requireStoreOwner } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { typedPhoneCountry } from "@scalius/core/utils/store-country";
 const app = adminRouter();
 
 /** The signed-in staff member, recorded as the author of customer changes. */
@@ -544,7 +545,7 @@ app.openapi(resetSignInRoute, async (c) => {
     const body = c.req.valid("json") as { phone?: string; email?: string };
     let contact: SignInRecoveryContact;
     if (body.phone !== undefined) {
-        const parsed = parseContactPhone(body.phone);
+        const parsed = parseContactPhone(body.phone, { country: await typedPhoneCountry(c.get("db"), [body.phone]) });
         if (!parsed.ok) throw new ValidationError(parsed.message, { field: "phone", reason: parsed.reason });
         contact = { phone: parsed.value };
     } else {

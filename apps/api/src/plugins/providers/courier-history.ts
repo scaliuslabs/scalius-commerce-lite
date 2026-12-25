@@ -13,15 +13,12 @@ import {
   type CourierHistoryInput,
   type PluginProviderDeclaration,
 } from "@scalius/shared/plugins/providers";
-import { compactPhone, normalizeBdMobile } from "@scalius/shared/phone-input";
+import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { withSignal, type AppProviderRuntime } from "./runtime";
 
-const E164 = /^\+[1-9]\d{6,14}$/;
-
 /** The port takes E.164; the dashboard sends what the merchant typed or the order kept. */
-function e164(phone: string): string {
-  const compact = compactPhone(phone);
-  const normalized = E164.test(compact) ? compact : normalizeBdMobile(compact);
+async function e164(runtime: AppProviderRuntime, phone: string): Promise<string> {
+  const normalized = await readPhoneNumber(runtime.db, phone);
   if (!normalized) throw new ProviderError("declined", "Enter the customer's phone number with its country code.", { code: "fraud_phone_invalid" });
   return normalized;
 }
@@ -42,7 +39,7 @@ export function appCourierHistoryProvider(
     label: declaration.name,
     countries: declaration.kind === "courier_history" ? declaration.countries : "any",
     check: async (input: CourierHistoryInput, { signal } = {}) =>
-      invoke("check", { ...input, phone: e164(input.phone) }, signal) as ReturnType<FraudProvider["check"]>,
+      invoke("check", { ...input, phone: await e164(runtime, input.phone) }, signal) as ReturnType<FraudProvider["check"]>,
   };
   if (operations.has("testConnection")) {
     provider.testConnection = (input, { signal } = {}) =>

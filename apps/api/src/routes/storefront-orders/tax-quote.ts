@@ -64,6 +64,8 @@ import {
     orderLinePropertySchema,
 } from "../../schemas/order-lines";
 import { buildStorefrontTaxAllocationLineId } from "@scalius/core/modules/tax";
+import { readQuotePhone } from "@scalius/core/utils/store-country";
+import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { ValidationError } from "../../utils/api-error";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
 import { enforceCheckoutPreparationLimit } from "../../utils/checkout-rate-limit";
@@ -329,7 +331,7 @@ export async function quoteContextCheckout(
     // The account's tax exemption, read with its session: quoted as the order will be.
     taxExemption: sessionCustomer?.taxExemption ?? null,
     // The phone sent, else the one the context kept from discount.apply.
-    customerPhone: data.customerPhone ?? call.state.customerPhone,
+    customerPhone: await readQuotePhone(db, data.customerPhone, data.shippingCountryCode ?? (data.city ? DELIVERY_HIERARCHY_COUNTRY : data.billingCountryCode)) ?? call.state.customerPhone,
     currency: {
       code: currency.code,
       decimalPlaces: currency.decimalPlaces,

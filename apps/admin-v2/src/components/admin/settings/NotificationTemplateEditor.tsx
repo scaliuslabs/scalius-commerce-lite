@@ -17,7 +17,7 @@ import {
   type EmailTemplate,
   type NotificationTemplates,
 } from "@scalius/core/modules/notifications/browser";
-import { normalizeBdMobile } from "@scalius/shared/phone-input";
+import { toE164Phone } from "~/lib/admin-phone-schema";
 import { isReady } from "@scalius/shared/readiness";
 import { countSmsSegments } from "@scalius/shared/sms-segments";
 import { AdminPhoneInput } from "~/components/admin/shared/AdminPhoneInput";
@@ -175,7 +175,7 @@ function TestSmsDialog({
   const [left, setLeft] = useState(false);
   const test = useCommand({ mutationFn: sendTest });
   const sending = test.isPending;
-  const invalid = !normalizeBdMobile(phone);
+  const invalid = !toE164Phone(phone);
   const error = (test.error ? getServerFnError(test.error) : null) ?? (invalid && left ? t("testPhoneInvalid") : null);
 
   function send() {

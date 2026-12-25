@@ -48,7 +48,7 @@ import {
     signInWithLinkedIdentity,
     writeSignIn,
 } from "./sign-in-writes";
-import { parseContactPhone, validateAndFormatPhone, type PhoneCountryPolicy } from "@scalius/shared/customer-utils";
+import { parseContactPhone, validateAndFormatPhone, type PhoneReading } from "@scalius/shared/customer-utils";
 import { isQualifiedProviderId, type IdentityExchangeOutput } from "@scalius/shared/plugins/providers";
 import {
     newAccountPhoneNeed,
@@ -254,9 +254,9 @@ function isValidEmailAddress(value: string): boolean {
     return isEmailAddress(value.trim());
 }
 
-function normalizePhoneOrThrow(phone: string, phoneCountryPolicy?: PhoneCountryPolicy): string {
+function normalizePhoneOrThrow(phone: string, phoneReading: PhoneReading): string {
     try {
-        return validateAndFormatPhone(phone, phoneCountryPolicy);
+        return validateAndFormatPhone(phone, phoneReading);
     } catch (error) {
         throw new ValidationError(error instanceof Error ? error.message : "Valid phone number required");
     }
@@ -272,14 +272,14 @@ function normalizeEmailOrThrow(email: string): string {
 function normalizeIdentifier(
     method: "email" | "phone",
     identifier: string,
-    phoneCountryPolicy?: PhoneCountryPolicy,
+    phoneReading: PhoneReading,
 ): string {
     if (!identifier?.trim()) {
         throw new ValidationError(method === "email" ? "Enter your email address." : "Enter your phone number.");
     }
     return method === "email"
         ? normalizeEmailOrThrow(identifier)
-        : normalizePhoneOrThrow(identifier, phoneCountryPolicy);
+        : normalizePhoneOrThrow(identifier, phoneReading);
 }
 
 export async function hashCustomerSessionToken(sessionToken: string, sessionHashKey: string | undefined): Promise<string> {
@@ -490,8 +490,8 @@ export async function sendOtp(
     db: Database,
     input: SendOtpInput,
 ): Promise<SendOtpResult> {
-    const { identity, phoneCountryPolicy } = await readSignInPolicy(db);
-    const identifier = normalizeIdentifier(input.method, input.identifier, phoneCountryPolicy);
+    const { identity, phoneReading } = await readSignInPolicy(db);
+    const identifier = normalizeIdentifier(input.method, input.identifier, phoneReading);
     // Only the channels the store chose in Customer accounts; never another one.
     // A bound change code is not a sign-in: email goes out wherever the store can send it.
     const channel = input.bind && input.method === "email"
@@ -598,8 +598,8 @@ export async function verifyOtp(
     if (!input.code?.trim()) {
         throw new ValidationError("Enter the 6-digit code.");
     }
-    const { identity, phoneCountryPolicy } = await readSignInPolicy(db);
-    const identifier = normalizeIdentifier(input.method, input.identifier, phoneCountryPolicy);
+    const { identity, phoneReading } = await readSignInPolicy(db);
+    const identifier = normalizeIdentifier(input.method, input.identifier, phoneReading);
     const channel = resolveSignInChannel(identity.channels, input.method, input.channel);
     if (!channel) throw new ValidationError("There's no active code. Send a new code.");
     const otpKey = await buildCustomerAuthOtpStorageKey(channel, identifier, input.encryptionKey);
@@ -621,7 +621,7 @@ export async function verifyOtp(
             throw new ValidationError("This account was closed. Contact the store to restore it.");
         }
         const latestOrder = await latestOrderForProvenContact(db, input.method, identifier);
-        newAccount = await prepareNewAccount(db, input, identifier, identity, phoneCountryPolicy, latestOrder);
+        newAccount = await prepareNewAccount(db, input, identifier, identity, phoneReading, latestOrder);
         if (!newAccount) return { status: "needs_account_details", suggestion: suggestNewAccount(latestOrder) };
     }
     await claimCustomerAuthOtpChallenge(db, challengeInput);
@@ -719,7 +719,8 @@ export async function signInWithIdentity(
     let phone: string | null = null;
     if (input.facts.phoneVerified && input.facts.phone) {
         try {
-            phone = validateAndFormatPhone(input.facts.phone);
+            // The provider's number names its own country, or proves nothing here.
+            phone = validateAndFormatPhone(input.facts.phone, { country: null });
         } catch {
             phone = null;
         }
@@ -742,11 +743,11 @@ export async function signInWithIdentity(
     const name = input.facts.name?.trim();
     const method: "email" | "phone" | null = email ? "email" : phone ? "phone" : null;
     if (!name || !method) return { status: "needs_account_details" };
-    const { identity, phoneCountryPolicy } = await readSignInPolicy(db);
+    const { identity, phoneReading } = await readSignInPolicy(db);
     let accountPhone: string | null = null;
     if (phone) {
         try {
-            accountPhone = validateAndFormatPhone(phone, phoneCountryPolicy);
+            accountPhone = validateAndFormatPhone(phone, phoneReading);
         } catch {
             accountPhone = null;
         }
@@ -837,9 +838,9 @@ function maskedNumber(phone: string): string {
  * The number an account phone code is for: the account's own phone, or a new
  * number the buyer is moving their phone to (read as checkout reads it).
  */
-function accountPhoneTarget(account: CustomerRow, typed: string | null | undefined, policy: PhoneCountryPolicy): { phone: string; changing: boolean } {
+function accountPhoneTarget(account: CustomerRow, typed: string | null | undefined, reading: PhoneReading): { phone: string; changing: boolean } {
     const own = phoneOrNull(account.phone);
-    const phone = typed?.trim() ? contactNumberOrThrow(typed, "phone", policy) : own;
+    const phone = typed?.trim() ? contactNumberOrThrow(typed, "phone", reading) : own;
     if (!phone) throw new ValidationError("Add a phone number to your account first.");
     return { phone, changing: phone !== own };
 }
@@ -881,8 +882,8 @@ export async function sendAccountPhoneCode(
 ): Promise<AccountPhoneCodeResult> {
     const account = await getActiveCustomerById(db, input.accountId);
     if (!account?.accountClaimedAt) throw new UnauthorizedError("Please sign in again.");
-    const { identity, phoneCountryPolicy } = await readSignInPolicy(db);
-    const { phone, changing } = accountPhoneTarget(account, input.phone, phoneCountryPolicy);
+    const { identity, phoneReading } = await readSignInPolicy(db);
+    const { phone, changing } = accountPhoneTarget(account, input.phone, phoneReading);
     if (account.phoneVerifiedAt && !changing) throw new ConflictError("Your phone number is already verified.");
     // Whether the number is proven on another account is answered only at verify, after both
     // codes: a send says the same for a free and a taken number.
@@ -955,8 +956,8 @@ export async function verifyAccountPhoneCode(
     const loaded = await getActiveCustomerProfileRow(db, input.accountId);
     const account = loaded?.customer;
     if (!account?.accountClaimedAt) throw new UnauthorizedError("Please sign in again.");
-    const { identity, phoneCountryPolicy } = await readSignInPolicy(db);
-    const { phone } = accountPhoneTarget(account, input.phone, phoneCountryPolicy);
+    const { identity, phoneReading } = await readSignInPolicy(db);
+    const { phone } = accountPhoneTarget(account, input.phone, phoneReading);
     const current = currentSignIn(account);
     if (!current) throw noSignInToConfirm();
     if (!input.currentCode?.trim()) {
@@ -1182,7 +1183,7 @@ async function prepareNewAccount(
     input: VerifyOtpInput,
     identifier: string,
     identity: CustomerIdentitySettings,
-    phoneCountryPolicy: PhoneCountryPolicy,
+    phoneReading: PhoneReading,
     latestOrder: LatestContactOrder | null,
 ): Promise<{ row: CustomerRow; address: CustomerAddressRowValue | null; writes: SQLiteBatchItem[] } | null> {
     if (!input.account) return null;
@@ -1198,7 +1199,7 @@ async function prepareNewAccount(
     }
     const phone = input.method === "phone"
         ? identifier
-        : input.account.phone?.trim() ? normalizePhoneOrThrow(input.account.phone, phoneCountryPolicy) : null;
+        : input.account.phone?.trim() ? normalizePhoneOrThrow(input.account.phone, phoneReading) : null;
     // An email sign-up may skip the phone only with the merchant's opt-in
     // (each order still asks for one when it needs it).
     if (!phone && newAccountPhoneNeed(identity, input.method) === "required") {
@@ -1464,9 +1465,9 @@ export async function updateCustomerProfile(
     let whatsapp: string | null | undefined;
     const phone = phoneOrNull(existing.phone);
     if (updates.whatsapp !== undefined || existing.whatsapp || updates.phone !== undefined) {
-        const { identity, phoneCountryPolicy } = await readSignInPolicy(db);
+        const { identity, phoneReading } = await readSignInPolicy(db);
         if (updates.phone !== undefined) {
-            const typed = updates.phone?.trim() ? contactNumberOrThrow(updates.phone, "phone", phoneCountryPolicy) : null;
+            const typed = updates.phone?.trim() ? contactNumberOrThrow(updates.phone, "phone", phoneReading) : null;
             if (typed !== phone) {
                 throw new ConflictError("Changing your phone takes a code to how you sign in now and one to the new number. If you can't get the first code, ask the store to change it for you.", {
                     field: "phone",
@@ -1476,7 +1477,7 @@ export async function updateCustomerProfile(
             }
         }
         const typedWhatsapp = updates.whatsapp !== undefined
-            ? (updates.whatsapp?.trim() ? contactNumberOrThrow(updates.whatsapp, "whatsapp") : null)
+            ? (updates.whatsapp?.trim() ? contactNumberOrThrow(updates.whatsapp, "whatsapp", { country: phoneReading.country }) : null)
             : undefined;
         if (identity.whatsapp !== "separate") {
             if (typedWhatsapp) {
@@ -1500,8 +1501,8 @@ export async function updateCustomerProfile(
 }
 
 /** A typed number in E.164 as checkout reads it, or a refusal naming the field and why. */
-function contactNumberOrThrow(value: string, field: "phone" | "whatsapp", policy?: PhoneCountryPolicy): string {
-    const parsed = parseContactPhone(value, { allowedCountries: policy });
+function contactNumberOrThrow(value: string, field: "phone" | "whatsapp", reading: PhoneReading): string {
+    const parsed = parseContactPhone(value, reading);
     if (parsed.ok) return parsed.value;
     throw new ValidationError(field === "whatsapp" ? "Enter a valid WhatsApp number." : parsed.message, { field, reason: parsed.reason });
 }

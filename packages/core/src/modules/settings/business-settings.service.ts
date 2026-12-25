@@ -10,16 +10,16 @@ import {
   noDeletingMediaReferences,
   urlsNotReadyFilesImages,
 } from "../media-references";
-import { normalizeBdLandline, validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { storeLandline, validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { normalizeBdMobile } from "@scalius/shared/phone-input";
 import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
 import {
     BUSINESS_SOCIAL_LINKS_MAX,
     businessDocument,
-    customerCountriesDocument,
     type BusinessInfo,
     type BusinessSocialLink,
 } from "./documents";
+import { readPhoneReading } from "./phone-country-policy";
 import type { SettingsDocumentWriteResult } from "../../settings-store";
 
 export type { BusinessInfo } from "./documents";
@@ -94,23 +94,20 @@ async function requireFilesIcons(db: Database, links: readonly BusinessSocialLin
 }
 
 /**
- * The store's contact phone: a Bangladesh mobile in any typing becomes
- * 01XXXXXXXXX (as printed on invoices); a Bangladesh landline (02-9876543)
- * or any other number, a full international one from a country the store
- * accepts, is stored as E.164.
+ * The store's contact phone, read in the store's country: a Bangladesh mobile
+ * in any typing becomes 01XXXXXXXXX (as printed on invoices); a Bangladesh
+ * landline (02-9876543) or any other number from a country the store accepts
+ * is stored as E.164.
  */
 async function normalizeBusinessPhone(db: Database, value: string): Promise<string | ContactIssue> {
     if (value === "") return "";
     // Buyer phones must be mobiles (couriers call, codes go by SMS); the store's
     // own contact number may be a landline.
-    const landline = normalizeBdLandline(value);
+    const reading = await readPhoneReading(db);
+    const landline = storeLandline(value, reading.country);
     if (landline) return landline;
-    const countries = await customerCountriesDocument.read(db);
     try {
-        const e164 = validateAndFormatPhone(value, {
-            countries: countries.allowedCountries,
-            mode: countries.allowedCountriesMode,
-        });
+        const e164 = validateAndFormatPhone(value, reading);
         const mobile = normalizeBdMobile(e164);
         return mobile ? `0${mobile.slice(4)}` : e164;
     } catch (error) {

@@ -81,7 +81,7 @@ function asValidPhone(value: unknown): string | null {
   if (typeof value !== "string" || value.trim().length > 32) return null;
 
   try {
-    return validateAndFormatPhone(value);
+    return validateAndFormatPhone(value, { country: null });
   } catch {
     return null;
   }

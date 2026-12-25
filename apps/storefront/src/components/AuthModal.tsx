@@ -21,7 +21,7 @@ import type { CheckoutConfig } from "@/lib/api/checkout";
 import { browserApiUrl } from "@/lib/api/browser-url";
 import type { CustomerAuthOtpChannel, CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 
-import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
+import type { PhoneCountryPolicy, PhoneReading } from "@scalius/shared/customer-utils";
 import {
   checkContact,
   checkNewAccount,
@@ -32,7 +32,7 @@ import { pagePath } from "@/lib/presence-url";
 import { pageLocale, signInApps } from "@/lib/app-services";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
 import { signInCopy } from "@/lib/sign-in-copy";
-import { formatCount, formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
+import { formatCount, formatPageNumber, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 
 export interface AuthModalPrefill {
   name?: string;
@@ -136,7 +136,11 @@ export default function AuthModal() {
   const language = pageLanguage();
   const copy = signInCopy(language);
   const digits = (value: number) => formatPageNumber(value, language);
-  /** A valid example number for the phone check's message, in the page's digits. */
+  /** A number typed without its country code is one of the page's country. */
+  const region = storeRegion();
+  const phoneReading: PhoneReading = { country: region, accepted: settings.phonePolicy };
+  const phonePlaceholder = region === "BD" ? "01XXXXXXXXX" : undefined;
+  /** A valid example number for the phone check's message in Bangladesh, in the page's digits. */
   const phoneExample = "01712345678".replace(/\d/g, (digit) => digits(Number(digit)));
   const wait = (seconds: number) => pageWait(seconds, language);
   const isEmail = ui.requestMethod === "email";
@@ -190,7 +194,7 @@ export default function AuthModal() {
       // A sent or accepted code stays valid for minutes: reopening continues
       // there (no new code, no resend wait) unless it opens for someone else.
       const wanted = methodRef.current === "email" ? prefill.email : prefill.phone;
-      const checked = wanted ? checkContact(methodRef.current, wanted) : null;
+      const checked = wanted ? checkContact(methodRef.current, wanted, { country: storeRegion() }) : null;
       const continues = (stepRef.current === "code" || stepRef.current === "details")
         && (!checked || (checked.ok && checked.value === sentToRef.current));
       if (!customerRef.current && !continues) resetFlow(prefill);
@@ -280,7 +284,7 @@ export default function AuthModal() {
   };
 
   const sendCode = () => run(async () => {
-    const checked = checkContact(ui.requestMethod, contact, settings.phonePolicy, copy.check, phoneExample);
+    const checked = checkContact(ui.requestMethod, contact, phoneReading, copy.check, phoneExample);
     if (!checked.ok) {
       setFieldErrors({ contact: checked.message });
       return;
@@ -364,7 +368,7 @@ export default function AuthModal() {
   });
 
   const submitDetails = () => {
-    const checked = checkNewAccount(ui, details, settings.phonePolicy, copy.check, phoneExample);
+    const checked = checkNewAccount(ui, details, phoneReading, copy.check, phoneExample);
     if (!checked.ok) {
       setFieldErrors(Object.fromEntries(checked.errors.map(({ field, message }) => [field, message])));
       dialogRef.current?.querySelector<HTMLInputElement>(`#auth-${checked.errors[0]!.field}`)?.focus();
@@ -489,7 +493,7 @@ export default function AuthModal() {
                     type={isEmail ? "email" : "tel"}
                     inputMode={isEmail ? "email" : "tel"}
                     autoComplete={isEmail ? "email" : "tel-national"}
-                    placeholder={isEmail ? "name@example.com" : "01XXXXXXXXX"}
+                    placeholder={isEmail ? "name@example.com" : phonePlaceholder}
                     disabled={loading}
                     value={contact}
                     aria-invalid={Boolean(errorFor("contact"))}
@@ -504,7 +508,7 @@ export default function AuthModal() {
                     }}
                     onBlur={() => {
                       if (!contact.trim()) return;
-                      const checked = checkContact(ui.requestMethod, contact, settings.phonePolicy, copy.check, phoneExample);
+                      const checked = checkContact(ui.requestMethod, contact, phoneReading, copy.check, phoneExample);
                       if (!checked.ok) setFieldErrors({ contact: checked.message });
                       else if (!isEmail) setContact(fieldPhone(checked.value));
                     }}
@@ -611,7 +615,7 @@ export default function AuthModal() {
                       type="tel"
                       inputMode="tel"
                       autoComplete="tel-national"
-                      placeholder="01XXXXXXXXX"
+                      placeholder={phonePlaceholder}
                       disabled={loading}
                       value={details.phone}
                       aria-invalid={Boolean(errorFor("phone"))}

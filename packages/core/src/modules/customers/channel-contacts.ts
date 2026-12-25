@@ -10,7 +10,7 @@ import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Database } from "@scalius/database/client";
-import { validateCustomerPhoneCountry } from "../settings";
+import { readTypedPhone } from "../settings";
 import { insertCustomer } from "./sign-in-writes";
 
 /** The channels whose contact address is the buyer's phone (E.164); an app's own channel (`<app id>:<key>`) never is. */
@@ -45,7 +45,7 @@ export async function resolveChannelContactCustomer(
     let phone: string | null = null;
     if (PHONE_CHANNELS.has(contact.channel)) {
         // A phone outside the store's accepted countries is kept on the thread only.
-        phone = await validateCustomerPhoneCountry(db, contact.address).catch(() => null);
+        phone = await readTypedPhone(db, contact.address).catch(() => null);
         const existing = phone ? await activeCustomerWithPhone(db, phone) : null;
         if (existing) return existing;
     }

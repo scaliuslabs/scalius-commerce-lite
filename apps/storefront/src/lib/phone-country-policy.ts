@@ -1,6 +1,6 @@
 import {
   validateAndFormatPhone,
-  type PhoneCountryPolicy,
+  type PhoneReading,
 } from "@scalius/shared/customer-utils";
 import { BD_MOBILE_REQUIRED_MESSAGE } from "@scalius/shared/phone-input";
 
@@ -12,7 +12,7 @@ export interface StorefrontPhoneValidationResult {
 
 export function validateStorefrontPhone(
   input: string,
-  policy: PhoneCountryPolicy | undefined,
+  reading: PhoneReading,
   options: { required?: boolean } = {},
 ): StorefrontPhoneValidationResult {
   const value = input.trim();
@@ -25,7 +25,7 @@ export function validateStorefrontPhone(
   try {
     return {
       ok: true,
-      value: validateAndFormatPhone(value, policy),
+      value: validateAndFormatPhone(value, reading),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

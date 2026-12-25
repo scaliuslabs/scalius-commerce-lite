@@ -63,6 +63,7 @@ import { billingAddressBodyShape } from "../schemas/billing-address";
 import { getOptionalExecutionContext } from "../utils/execution-context";
 import { sendOrderSupportRequestNotification } from "../utils/order-notifications";
 import { BUILT_IN_PAYMENT_PROVIDERS, isPaymentMethodId, type PaymentProviders } from "@scalius/core/modules/payments";
+import { readQuotePhone } from "@scalius/core/utils/store-country";
 import { notificationSender } from "../background/notification-sender";
 import { checkoutAttributesSchema } from "@scalius/shared/plugins/buyer-ui";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
@@ -179,11 +180,6 @@ const cartProjectionSchema = z.object({
     areaName: z.string().nullable(),
   }).optional(),
 }).openapi("AgentContextCart");
-
-const agentCustomerPhoneSchema = z.string().min(7).max(16).openapi({
-  description: "Customer phone number. Use international E.164 form to avoid country ambiguity (for example, +8801712345678).",
-  example: "+8801712345678",
-}).pipe(phoneNumberSchema);
 
 const continuationViewSchema = z.object({
   id: continuationIdSchema,
@@ -587,7 +583,7 @@ app.openapi(applyDiscountRoute, async (c) => {
   return ok(c, await setAgentStorefrontDiscount(
     c.get("db"), principal.grantId, c.req.valid("param").contextId, input.revision, input.code,
     // A code only an app answers to is a valid code here too.
-    { customerPhone: input.customerPhone, apps: (await agentCheckoutApps(c)).apps },
+    { customerPhone: await readQuotePhone(c.get("db"), input.customerPhone) ?? undefined, apps: (await agentCheckoutApps(c)).apps },
   ));
 });
 

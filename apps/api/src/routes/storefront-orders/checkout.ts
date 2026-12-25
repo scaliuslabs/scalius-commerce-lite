@@ -50,6 +50,9 @@ import { requestProviderRuntime } from "../../plugins/providers/runtime";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { processTaxDocumentCommandsForOrder } from "@scalius/core/modules/tax";
 import { resolveOrderTrackingSnapshot } from "@scalius/core/integrations/tracking/signals";
+import { typedPhoneCountry } from "@scalius/core/utils/store-country";
+import type { Database } from "@scalius/database/client";
+import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 import { getOptionalExecutionContext } from "../../utils/execution-context";
 import { autoFulfilAfterResponse } from "../../background/auto-fulfil";
 import { AppError, ValidationError, RateLimitError } from "../../utils/api-error";
@@ -351,21 +354,36 @@ const createOrderSchema = z.object({
     });
   }
   refineDeliveryLine(order, context);
-}).transform((order, context) => {
-  // The phone is customer identity and the code-sign-in channel, read as
-  // E.164 in the address country (MARKETS-DESIGN D7). Whether this order may
-  // go without one is the shared contact rule, applied once its lines and
-  // payment are known (core checkout `assertOrderContact`).
-  const rawPhone = order.customerPhone?.trim() || null;
-  if (!rawPhone) return { ...order, customerPhone: null };
-  // An order that ships nothing reads it in its billing country.
-  const phone = parseContactPhone(rawPhone, { defaultCountry: order.shippingCountryCode ?? order.billingCountryCode });
-  if (phone.ok) return { ...order, customerPhone: phone.value };
-  context.addIssue({ code: "custom", path: ["customerPhone"], message: phone.reason === "too_short" || phone.reason === "bd_mobile_required" ? phone.message : "Enter a valid phone number" });
-  return z.NEVER;
 });
 
-type CreateOrderInput = z.infer<typeof createOrderSchema>;
+/** An order whose numbers are read (`readOrderNumbers`). */
+type CreateOrderInput = Omit<z.infer<typeof createOrderSchema>, "customerPhone"> & { customerPhone: string | null };
+
+/**
+ * The order with its phone and WhatsApp number in E.164. The phone is customer
+ * identity and the code-sign-in channel, so a number typed without its country
+ * code is read in the address country (MARKETS-DESIGN D7), an order that ships
+ * nothing in its billing country, and without either in the store's. Whether
+ * this order may go without a phone is the shared contact rule, applied once
+ * its lines and payment are known (core checkout `assertOrderContact`); a
+ * WhatsApp number that can't be read is refused there, if the store takes one.
+ */
+async function readOrderNumbers(db: Database, order: z.infer<typeof createOrderSchema>): Promise<CreateOrderInput> {
+  const typedPhone = order.customerPhone?.trim() || null;
+  const typedWhatsapp = order.customerWhatsapp?.trim() || null;
+  const country = await typedPhoneCountry(db, [typedPhone, typedWhatsapp],
+    order.shippingCountryCode ?? (order.city ? DELIVERY_HIERARCHY_COUNTRY : order.billingCountryCode));
+  const whatsapp = typedWhatsapp ? parseContactPhone(typedWhatsapp, { country }) : null;
+  const read = { ...order, customerPhone: null, ...(whatsapp?.ok ? { customerWhatsapp: whatsapp.value } : {}) };
+  if (!typedPhone) return read;
+  const phone = parseContactPhone(typedPhone, { country });
+  if (phone.ok) return { ...read, customerPhone: phone.value };
+  throw new ValidationError("Invalid input data", [{
+    code: "custom",
+    path: ["customerPhone"],
+    message: phone.reason === "too_short" || phone.reason === "bd_mobile_required" ? phone.message : "Enter a valid phone number",
+  }]);
+}
 
 const idempotencyKeySchema = z.string()
   .trim()
@@ -562,13 +580,13 @@ export async function submitContextCheckout(
   }
   let data: CreateOrderInput;
   try {
-    data = createOrderSchema.parse({
+    data = await readOrderNumbers(db, createOrderSchema.parse({
       ...body,
       ...contextCartFields(call),
       checkoutRequestId,
       shippingCharge: 0,
       trackingSignals: signals,
-    });
+    }));
   } catch (error) {
     if (error instanceof z.ZodError) throw new ValidationError("Invalid input data", error.issues);
     throw error;

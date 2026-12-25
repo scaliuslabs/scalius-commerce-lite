@@ -13,6 +13,8 @@ export interface SignInCheckCopy {
   /** `example` is a valid mobile number in the page's digits. */
   invalidPhone: (example: string) => string;
   bangladeshMobile: string;
+  /** In a store of another country, whose example number the page does not carry. */
+  invalidPhoneAnywhere: string;
   enterEmail: string;
   invalidEmail: string;
   enterName: string;
@@ -97,6 +99,7 @@ export const SIGN_IN_EN: SignInCopy = {
     enterPhone: "Enter your phone number.",
     invalidPhone: (example) => `Enter a valid mobile number, like ${example}.`,
     bangladeshMobile: "Enter a Bangladeshi mobile number (01XXXXXXXXX).",
+    invalidPhoneAnywhere: "Enter a valid phone number. If it is from another country, start with + and its country code.",
     enterEmail: "Enter your email address.",
     invalidEmail: "Enter a valid email address, like name@example.com.",
     enterName: "Enter your name.",
@@ -148,6 +151,7 @@ export const SIGN_IN_BN: SignInCopy = {
     enterPhone: "আপনার ফোন নম্বর দিন।",
     invalidPhone: (example) => `সঠিক মোবাইল নম্বর দিন, যেমন ${example}।`,
     bangladeshMobile: "বাংলাদেশের একটি মোবাইল নম্বর দিন (০১XXXXXXXXX)।",
+    invalidPhoneAnywhere: "সঠিক ফোন নম্বর দিন। অন্য দেশের নম্বর হলে + আর দেশের কোড দিয়ে শুরু করুন।",
     enterEmail: "আপনার ইমেইল ঠিকানা দিন।",
     invalidEmail: "সঠিক ইমেইল ঠিকানা দিন, যেমন name@example.com।",
     enterName: "আপনার নাম দিন।",

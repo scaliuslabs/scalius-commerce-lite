@@ -9,6 +9,7 @@ import { ValidationError } from "../utils/api-error";
 import { errorResponses, jsonBody, jsonResponse, messageResponse } from "../schemas/responses";
 import { abandonedCheckoutConsentBox, normalizeAbandonedCheckoutSnapshot, readAbandonedCheckoutConsentBox, readAbandonedCheckoutRecovery, saveAbandonedCheckoutSnapshot, verifyCheckoutRecoveryToken } from "@scalius/core/modules/checkout";
 import { applyUnsubmittedCheckoutConsent } from "@scalius/core/modules/customer-marketing";
+import { typedPhoneCountry } from "@scalius/core/utils/store-country";
 import { notificationSender } from "../background/notification-sender";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { NotFoundError } from "../utils/api-error";
@@ -42,9 +43,10 @@ const saveAbandonedCheckoutRoute = createRoute({
 app.openapi(saveAbandonedCheckoutRoute, async (c) => {
   const db = c.get("db");
   const input = c.req.valid("json");
+  const storeCountry = await typedPhoneCountry(db, [input.customerPhone, input.checkoutData.customerPhone].map((phone) => typeof phone === "string" ? phone : null));
   let snapshot: ReturnType<typeof normalizeAbandonedCheckoutSnapshot>;
   try {
-    snapshot = normalizeAbandonedCheckoutSnapshot(input);
+    snapshot = normalizeAbandonedCheckoutSnapshot(input, storeCountry);
   } catch (error) {
     throw new ValidationError(error instanceof Error ? error.message : "Invalid checkout snapshot");
   }

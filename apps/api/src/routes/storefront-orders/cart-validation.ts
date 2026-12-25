@@ -64,6 +64,7 @@ import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
 import { requestCourierProviders } from "../../plugins/providers/courier";
 import type { Database } from "@scalius/database/client";
 import type { StorefrontGiftCardIssue } from "@scalius/core/modules/orders";
+import { readQuotePhone } from "@scalius/core/utils/store-country";
 import { shopPresentment, type StoreCurrencyRate } from "@scalius/shared/presentment";
 import { DELIVERY_HIERARCHY_COUNTRY } from "@scalius/shared/markets";
 
@@ -474,7 +475,7 @@ export async function validateContextCart(
       codes: data.discountCodes,
       customerId: await sessionCustomerId,
       // The phone sent, else the one the context kept from discount.apply.
-      customerPhone: data.customerPhone ?? call.state.customerPhone,
+      customerPhone: await readQuotePhone(db, data.customerPhone, data.shippingCountryCode ?? (data.city ? DELIVERY_HIERARCHY_COUNTRY : null)) ?? call.state.customerPhone,
       delivery,
       shipsNothing: !cartOnly.requiresDeliveryMethod,
       destination: appContext.destination,

@@ -109,34 +109,42 @@ export function assertPhoneCountryAllowed(input: string, policy: PhoneCountryPol
   assertParsedPhoneCountryAllowed(parsed, policy);
 }
 
-export { formatBdLandline, normalizeBdLandline } from "./bd-landline";
+export { formatBdLandline, storeLandline } from "./bd-landline";
+
+/**
+ * How a typed number is read. `country` is required on purpose: a number typed
+ * without its country code belongs to the address's country, else the store's,
+ * and a reader that knows neither (null) takes only `+` numbers. Guessing a
+ * country here would send a code, a message or a courier to a stranger.
+ */
+export interface PhoneReading {
+  country: string | null;
+  /** The countries a number may come from; absent: every country. */
+  accepted?: PhoneCountryPolicyInput;
+}
+
+/** Whether a typed number names its own country (`+44 …`), so no country is needed to read it. */
+export function phoneNamesItsCountry(input: string): boolean {
+  return compactPhone(input).startsWith("+");
+}
 
 /**
  * Validate and format a phone number to E.164.
  * Returns the E.164 string or throws with a clear message.
  */
-export function validateAndFormatPhone(
-  input: string,
-  allowedCountries?: PhoneCountryPolicyInput,
-  /**
-   * The address country a national number (without `+`) is read in
-   * (MARKETS-DESIGN D7). Absent or BD: Bangladesh's rules, exactly as before.
-   */
-  options: { defaultCountry?: string | null } = {},
-): string {
-  const defaultCountry = normalizePhoneCountryCodes(options.defaultCountry ? [options.defaultCountry] : [])[0] ?? null;
-  const bangladeshContext = defaultCountry === null || defaultCountry === "BD";
-  const international = compactPhone(input).startsWith("+");
-  const mobile = bangladeshContext || international ? normalizeBdMobile(input) : null;
+export function validateAndFormatPhone(input: string, { country, accepted }: PhoneReading): string {
+  const home = normalizePhoneCountryCodes(country ? [country] : [])[0] ?? null;
+  const international = phoneNamesItsCountry(input);
+  const mobile = home === "BD" || international ? normalizeBdMobile(input) : null;
   const trimmed = mobile ?? toLatinDigits(input).trim();
   if (!trimmed) throw new Error("Phone number is required");
   // Bangladesh numbers must be mobile numbers: couriers call and codes are sent by SMS.
-  if (!mobile && (bangladeshContext ? isBangladeshNumber(trimmed) : /^\+880/.test(compactPhone(trimmed)))) {
+  if (!mobile && (home === "BD" ? isBangladeshNumber(trimmed) : /^\+880/.test(compactPhone(trimmed)))) {
     throw new Error(BD_MOBILE_REQUIRED_MESSAGE);
   }
 
-  const nationalCountry = !bangladeshContext && !trimmed.startsWith("+") && isSupportedCountry(defaultCountry!)
-    ? defaultCountry as CountryCode
+  const nationalCountry = !trimmed.startsWith("+") && home !== null && home !== "BD" && isSupportedCountry(home)
+    ? home as CountryCode
     : undefined;
   if (!(nationalCountry ? isValidPhoneNumber(trimmed, nationalCountry) : isValidPhoneNumber(trimmed))) {
     throw new Error("Invalid phone number format");
@@ -146,7 +154,7 @@ export function validateAndFormatPhone(
   if (!parsed) throw new Error("Could not parse phone number");
   if (parsed.country === "BD" && !normalizeBdMobile(parsed.number)) throw new Error(BD_MOBILE_REQUIRED_MESSAGE);
 
-  assertParsedPhoneCountryAllowed(parsed, allowedCountries);
+  assertParsedPhoneCountryAllowed(parsed, accepted);
 
   return parsed.format("E.164");
 }
@@ -158,19 +166,15 @@ export type ContactPhoneResult =
 
 /**
  * A buyer's contact number (the order phone, a WhatsApp number, the profile's
- * numbers) read the one way checkout reads it: at least 7 characters, E.164
- * in the address country (`defaultCountry`; absent: Bangladesh's rules, which
- * take only mobile numbers), and from a country the store accepts when its
- * policy is given. The message is the buyer's; `reason` is for agents.
+ * numbers) read the one way checkout reads it: at least 7 characters, E.164 by
+ * `reading` (in Bangladesh only mobile numbers). The message is the buyer's;
+ * `reason` is for agents.
  */
-export function parseContactPhone(
-  input: string,
-  options: { allowedCountries?: PhoneCountryPolicyInput; defaultCountry?: string | null } = {},
-): ContactPhoneResult {
+export function parseContactPhone(input: string, reading: PhoneReading): ContactPhoneResult {
   const raw = input.trim();
   if (raw.length < 7) return { ok: false, reason: "too_short", message: "Phone number too short" };
   try {
-    return { ok: true, value: validateAndFormatPhone(raw, options.allowedCountries, { defaultCountry: options.defaultCountry }) };
+    return { ok: true, value: validateAndFormatPhone(raw, reading) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === BD_MOBILE_REQUIRED_MESSAGE) return { ok: false, reason: "bd_mobile_required", message };
@@ -197,7 +201,10 @@ export function formatPhoneForProvider(e164: string): string {
   return e164.replace(/^\+/, "");
 }
 
-// Phone number validation schema — validates and transforms to E.164.
+// A phone as a request carries it: a number with its country code comes out in
+// E.164; one without is only trimmed to Latin digits, because a schema knows no
+// country: the service that takes it reads it in the address's or the store's
+// (`readTypedPhone`, core).
 // Pure-annotated so browser bundles that only need the phone helpers above
 // tree-shake Zod away instead of shipping it.
 export const phoneNumberSchema = /* @__PURE__ */ z
@@ -205,16 +212,12 @@ export const phoneNumberSchema = /* @__PURE__ */ z
   .min(7, "Phone number too short")
   .max(16, "Phone number too long")
   .transform((val, context) => {
+    const national = compactPhone(val);
+    if (!phoneNamesItsCountry(val) && /^\d{7,15}$/.test(national)) return national;
     try {
-      return validateAndFormatPhone(val);
-    } catch (error: unknown) {
-      context.addIssue({
-        code: "custom",
-        message:
-          error instanceof Error && error.message.includes("not accepted")
-            ? error.message
-            : "Enter a valid phone number",
-      });
+      return validateAndFormatPhone(val, { country: null });
+    } catch {
+      context.addIssue({ code: "custom", message: "Enter a valid phone number" });
       return z.NEVER;
     }
   });

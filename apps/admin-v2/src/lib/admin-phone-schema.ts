@@ -1,21 +1,17 @@
 // The dashboard's one phone rule for forms: the customer editor, an address
-// book entry, a new or edited order. A Bangladesh mobile in any spacing, with
-// +880/880/0 and Bangla digits, or a full international number; saved as
-// E.164. Its messages say how to write the number (never a schema's own
+// book entry, a new or edited order. A number of the store's country in any
+// spacing and Bangla digits, or a full international number; saved as E.164. Its messages say how to write the number (never a schema's own
 // wording) and are read when validation runs, so they follow the language.
 import { z } from "zod";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
-import { toLatinDigits } from "@scalius/shared/phone-input";
 import { translate } from "~/i18n";
 import { formMessages } from "~/i18n/forms";
+import { getStoreRegion } from "~/lib/store-time-zone";
 
 /** The E.164 number for a typed phone, or null when it isn't one. */
 export function toE164Phone(raw: string): string | null {
-  const latin = toLatinDigits(raw).trim();
-  const bdMobile = /^(?:\+?880|0)?(1[3-9]\d{8})$/.exec(latin.replace(/[\s\-().]/g, ""));
-  if (bdMobile) return `+880${bdMobile[1]}`;
   try {
-    return validateAndFormatPhone(latin);
+    return validateAndFormatPhone(raw, { country: getStoreRegion() });
   } catch {
     return null;
   }

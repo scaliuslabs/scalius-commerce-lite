@@ -135,7 +135,7 @@ export async function resolveWhatsAppSender(
       try {
         const answer = await provider.send({
           channel: "whatsapp",
-          to: validateAndFormatPhone(input.to),
+          to: validateAndFormatPhone(input.to, { country: null }),
           template: { name: templateName, language, parameters: appTemplateParameters(input.bodyParameters) },
           ...(input.idempotencyKey !== undefined ? { idempotencyKey: input.idempotencyKey } : {}),
         }, {});

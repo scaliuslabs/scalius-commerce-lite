@@ -15,7 +15,7 @@ import {
   ORDER_RECEIPT_TOKEN_TTL_SECONDS,
 } from "../orders";
 import { sha256Hex } from "@scalius/shared/hash";
-import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { parseContactPhone } from "@scalius/shared/customer-utils";
 
 export interface CheckoutAttemptIdentity {
   requestKey: string;
@@ -354,13 +354,11 @@ function normalizeCheckoutRequestId(value: string): string {
 function normalizeCheckoutWhatsapp(input: CreateStorefrontOrderInput): string | null {
   const raw = input.customerWhatsapp?.trim();
   if (!raw) return null;
-  let number = raw;
-  try {
-    number = validateAndFormatPhone(raw);
-  } catch {
-    // Contact policy owns validation; hidden fields may be ignored there.
-  }
-  return number === input.customerPhone?.trim() ? null : number;
+  // Contact policy owns validation (hidden fields may be ignored there); a
+  // number without its country code was read by the route.
+  const number = parseContactPhone(raw, { country: null });
+  const value = number.ok ? number.value : raw;
+  return value === input.customerPhone?.trim() ? null : value;
 }
 
 function normalizeCheckoutRequest(input: CreateStorefrontOrderInput): Record<string, unknown> {

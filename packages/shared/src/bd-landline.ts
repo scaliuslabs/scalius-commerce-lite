@@ -20,11 +20,13 @@ function parseBdLandline(raw: string): ParsedPhoneNumber | null {
 
 /**
  * A Bangladesh landline or hotline (02-9876543, 031-714567, 09612-345678) in
- * any typing, as `+880…`; null for anything else, mobiles included. Only for
- * the store's own published phone: buyer phones stay mobile-only.
+ * any typing, as `+880…`; null for anything else, mobiles included. Without
+ * `+880` only in a store of Bangladesh (`country`): elsewhere 02… is a number
+ * of that country. Only for the store's own published phone: buyer phones stay
+ * mobile-only.
  */
-export function normalizeBdLandline(raw: string): string | null {
-  return parseBdLandline(raw)?.number ?? null;
+export function storeLandline(raw: string, country: string | null): string | null {
+  return country === "BD" || compactPhone(raw).startsWith("+") ? parseBdLandline(raw)?.number ?? null : null;
 }
 
 /** "02-9876543" for a Bangladesh landline stored as `+880…`; any other value unchanged. */
