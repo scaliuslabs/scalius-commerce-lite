@@ -45,13 +45,21 @@ export function wordKeys(code, name) {
   return [...code.slice(start, end).matchAll(/^ {2}([a-z]\w*):/gmu)].map((match) => match[1]);
 }
 
+const scriptsIn = (file) => [...readFileSync(file, "utf8").matchAll(/<script>([\s\S]*?)<\/script>/gu)].map((match) => match[1]).join("\n");
+
+/** A page's own scripts; a page that has none draws them from its components (pages/cart.astro: one of two). */
+function pageScripts(file) {
+  const components = [...readFileSync(file, "utf8").matchAll(/\bfrom\s+["']([^"']+\.astro)["']/gu)]
+    .map(([, name]) => name.startsWith("@/") ? join(src, name.slice(2)) : resolve(dirname(file), name));
+  return scriptsIn(file) || components.map(scriptsIn).join("\n");
+}
+
 function phrasesOf(page, keys) {
   const file = join(src, "pages", `${page}.astro`);
-  const scripts = [...readFileSync(file, "utf8").matchAll(/<script>([\s\S]*?)<\/script>/gu)].map((match) => match[1]).join("\n");
   const found = new Set();
   // The catalogue's own modules name every phrase; naming one there reads none.
   const seen = new Set([CATALOGUE, join(root, "packages/shared/src/checkout-language.ts")]);
-  const waiting = [[file, scripts]];
+  const waiting = [[file, pageScripts(file)]];
   for (let next = waiting.pop(); next; next = waiting.pop()) {
     const [from, code] = next;
     for (const word of code.match(/\b[a-z]\w*\b/gu) ?? []) if (keys.has(word)) found.add(word);
@@ -62,6 +70,7 @@ function phrasesOf(page, keys) {
       waiting.push([imported, readFileSync(imported, "utf8")]);
     }
   }
+  if (found.size === 0) throw new Error(`page-phrases.mjs finds no script of ${page}.astro: the page would be sent no words.`);
   return [...found].sort();
 }
 

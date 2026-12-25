@@ -11,6 +11,7 @@ import {
 } from "@scalius/shared/line-identity";
 import { isFulfillmentKind, type FulfillmentKind } from "@scalius/shared/fulfilment";
 import { getCurrencyCode, getDecimalPlaces } from "@scalius/shared/currency";
+import { storeRegion } from "@/lib/store-time-zone";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { LINE_ADD_ONS_MAX } from "@scalius/shared/line-identity";
 import {
@@ -89,6 +90,8 @@ export type CartItem = {
   price: number;
   /** The currency `price` and every amount on the line is in; absent on a line stored before it was kept: the cart's. */
   currency?: string;
+  /** Who `price` is for (`cartPricedFor`): two countries of one currency have two prices. */
+  pricedFor?: string;
   quantity: number;
   image?: string;
   /** Actual image/poster Media asset identity; never a video asset. */
@@ -140,9 +143,11 @@ export type CartStore = {
   /**
    * The currency the store last priced the cart in: `totalAmount`'s. A line in
    * another currency (just added from a page of another market) is not in the
-   * total until the next check prices it (`repriceCartForCurrency`).
+   * total until the next check prices it (`repriceCartForMarket`).
    */
   currency?: string;
+  /** Who the store last priced the cart for (`cartPricedFor`). */
+  pricedFor?: string;
 };
 
 type CartAbsoluteQuantityPatch = {
@@ -352,6 +357,10 @@ function storageHolds(stored: string | null, json: string): boolean {
   }
 }
 
+let followsAnotherTab = false;
+/** True while subscribers hear of a change another tab made. */
+export const cartFollowsAnotherTab = (): boolean => followsAnotherTab;
+
 /**
  * The cart as storage keeps it. A line with exactly one purchase option also
  * keeps it as `purchaseOption`, the one field the storefront read before a
@@ -385,7 +394,13 @@ if (typeof window !== "undefined") {
   // Another tab changed the cart (an order, an add, a removal): follow it, so
   // this tab never writes its older copy back over the newer one.
   window.addEventListener?.("storage", (event) => {
-    if (event.key === CART_STORAGE_KEY && hasHydratedFromStorage) readCartFromStorage(true);
+    if (event.key !== CART_STORAGE_KEY || !hasHydratedFromStorage) return;
+    followsAnotherTab = true;
+    try {
+      readCartFromStorage(true);
+    } finally {
+      followsAnotherTab = false;
+    }
   });
   // Back can restore a product page whose cart predates a completed checkout.
   window.addEventListener?.("pageshow", (event) => {
@@ -501,6 +516,16 @@ function currencyOf(value: unknown): { currency?: string } {
   return typeof value === "string" && /^[A-Z]{3}$/.test(value) ? { currency: value } : {};
 }
 
+/**
+ * Who a cart check prices for: the country the buyer chose, "pickup" (the store's own prices), else the page's
+ * country. A price that differs because this did is the buyer's own doing, never a price that changed under them.
+ */
+export const cartPricedFor = (asked: { shippingCountryCode?: string; billingCountryCode?: string; pickup?: boolean } = {}): string =>
+  asked.pickup ? "pickup" : asked.shippingCountryCode || asked.billingCountryCode || storeRegion();
+
+const pricedForOf = (value: unknown): { pricedFor?: string } =>
+  typeof value === "string" && /^(?:[A-Z]{2}|pickup)$/.test(value) ? { pricedFor: value } : {};
+
 /** A line's name as the cart keeps it. */
 const storedName = (name: string) => name.trim().slice(0, MAX_CART_ID_LENGTH);
 
@@ -543,6 +568,7 @@ function normalizeStoredCartItem(value: unknown): VariantCartItem | null {
     name,
     price: Math.max(0, toNumber(value.price)),
     ...currencyOf(value.currency),
+    ...pricedForOf(value.pricedFor),
     quantity: Math.min(
       MAX_CART_QUANTITY,
       Math.max(1, Math.floor(toNumber(value.quantity, 1))),
@@ -631,6 +657,7 @@ export function normalizeStoredCart(value: unknown): CartStore {
     discountCodes: normalizeDiscountCodes(value.discountCodes),
     ...(value.accountCart === true ? { accountCart: true as const } : {}),
     ...currencyOf(value.currency),
+    ...pricedForOf(value.pricedFor),
   });
 }
 
@@ -813,6 +840,7 @@ async function prepareNewLine(
     ...rest,
     // A price read from the page is in the page's currency, whatever the cart's is.
     currency: item.currency ?? getCurrencyCode(),
+    pricedFor: item.pricedFor ?? cartPricedFor(),
     variantId,
     ...(options ? { options } : { options: undefined }),
     ...(properties.length > 0 ? { properties } : {}),
@@ -1132,8 +1160,9 @@ export function updateCartItemsByKeyAtomically(
       ...(refreshed.slug ? { slug: refreshed.slug } : {}),
       name: refreshed.name,
       price: refreshed.price,
-      // A price the store answered is in the cart's currency (`repriceCartForCurrency` moved it there first).
+      // A price the store answered is in the cart's currency and for whom it was asked (`repriceCartForMarket` moved it there first).
       ...currencyOf(updates.price === undefined ? existingItem.currency : cartCurrencyCode()),
+      ...pricedForOf(updates.price === undefined ? existingItem.pricedFor : cartStore.get().pricedFor ?? existingItem.pricedFor),
       ...(refreshed.image ? { image: refreshed.image } : {}),
       ...(refreshed.imageMediaId ? { imageMediaId: refreshed.imageMediaId } : {}),
       variantId: existingItem.variantId,
@@ -1192,43 +1221,46 @@ export function adoptCheckedLines(
 }
 
 /**
- * A cart check that answers in another currency than its lines' (the page's
- * market, or the market of the country chosen for delivery) prices them again
- * (MARKETS-DESIGN step 6, Shopify's rule): every line takes the store's price
- * at once, without a "price changed" warning. A line answered as
+ * A cart check that prices for another country than its lines' (`pricedFor`:
+ * the page's, or the one chosen for delivery), or answers in another currency,
+ * prices them again (MARKETS-DESIGN step 6, Shopify's rule): every line takes
+ * the store's price at once, without a "price changed" warning. A line answered as
  * `price_changed` has no add-ons in the answer, so they go until the next
  * check prices them (`revalidate`: the caller checks the cart again). A line
  * the check could not price keeps its price and its own currency. Returns the
- * issues left for the buyer.
+ * issues left for the buyer, and whether a price moved (`moved`), to say once.
  */
-export function repriceCartForCurrency<Issue extends { code: string; cartKey?: string | null; currentPrice?: number }>(
+export function repriceCartForMarket<Issue extends { code: string; cartKey?: string | null; currentPrice?: number }>(
   checked: {
     currencyCode?: string;
     items?: ReadonlyArray<{ cartKey?: string | null; unitPrice: number; adjustments?: unknown; bundle?: boolean; properties?: ReadonlyArray<{ key: string; priceMinor: number }> }>;
   } | null | undefined,
   issues: readonly Issue[],
-): { issues: Issue[]; revalidate: boolean } {
+  pricedFor: string = cartPricedFor(),
+): { issues: Issue[]; revalidate: boolean; moved: boolean } {
   ensureCartHydrated();
   const state = cartStore.get();
   const from = cartCurrencyCode();
   const code = checked?.currencyCode;
   const moves = (key: string | null | undefined) => {
     const item = key ? state.items[key] : undefined;
-    return item !== undefined && (item.currency ?? from) !== code;
+    return item !== undefined && ((item.currency ?? from) !== code || item.pricedFor !== pricedFor);
   };
   if (!code || !Object.keys(state.items).some(moves)) {
-    // A cart stored before its currency was kept: from here it is, whatever page shows it next.
-    if (code && !state.currency) cartStore.set(normalizeCartTotals({ ...state, currency: code }));
-    return { issues: [...issues], revalidate: false };
+    // An empty cart, or one stored without them.
+    if (code && (!state.currency || state.pricedFor !== pricedFor)) cartStore.set(normalizeCartTotals({ ...state, currency: code, pricedFor }));
+    return { issues: [...issues], revalidate: false, moved: false };
   }
   const answers = new Map((checked.items ?? []).map((line) => [line.cartKey, line]));
   const repriced = new Map(issues.flatMap((issue) =>
     issue.code === "price_changed" && typeof issue.currentPrice === "number" && moves(issue.cartKey) ? [[issue.cartKey, issue.currentPrice]] : []));
+  let moved = false;
   const items = Object.fromEntries(Object.entries(state.items).map(([key, item]) => {
     if (!moves(key)) return [key, item];
     const answer = answers.get(key);
     const price = answer?.unitPrice ?? repriced.get(key);
     if (price === undefined || !Number.isFinite(price)) return [key, { ...item, currency: item.currency ?? from }];
+    moved ||= price !== item.price || (item.currency ?? from) !== code;
     const { repricing: _priced, adjustments: _stale, ...rest } = item;
     const adjustments = normalizeCartLineAdjustments(answer?.adjustments, answer?.bundle === true);
     const surcharges = new Map(answer?.properties?.map((property) => [property.key, property.priceMinor]));
@@ -1236,12 +1268,13 @@ export function repriceCartForCurrency<Issue extends { code: string; cartKey?: s
       ...rest,
       price,
       currency: code,
+      pricedFor,
       ...(item.properties ? { properties: item.properties.map((property) => ({ ...property, priceMinor: surcharges.get(property.key) ?? 0 })) } : {}),
       ...(adjustments.length > 0 ? { adjustments } : {}),
     }];
   }));
-  commitNonLineCartState({ ...state, items, currency: code });
-  return { issues: issues.filter((issue) => !repriced.has(issue.cartKey) || issue.code !== "price_changed"), revalidate: repriced.size > 0 };
+  commitNonLineCartState({ ...state, items, currency: code, pricedFor });
+  return { issues: issues.filter((issue) => !repriced.has(issue.cartKey) || issue.code !== "price_changed"), revalidate: repriced.size > 0, moved };
 }
 
 /** What a cart check sends of a line's price: none for a line waiting for the store's (`repricing`). */
