@@ -10,6 +10,23 @@ import {
 import type { AnalyticsContext } from "../../modules/analytics/reports/context";
 import { mapOverviewPeriod } from "../../modules/analytics/reports/overview";
 
+/**
+ * The zone of an order's address, when it ships with no rate: one lookup per
+ * step of checkout's rule. Bangladesh by its places, any other country by its
+ * longest postal prefix, then its region; last the whole country.
+ */
+const ADDRESS_ZONE = (() => {
+  const place = (column: string) => `(select zl.zone_id from delivery_zone_locations zl where zl.location_id = oa.${column} and coalesce(oa.shipping_country_code, 'BD') = 'BD')`;
+  const region = (condition: string) => `(select zr.zone_id from delivery_zone_regions zr
+    where zr.country_code = coalesce(oa.shipping_country_code, 'BD') and ${condition} order by length(zr.postal_prefix) desc limit 1)`;
+  return sql.raw(`coalesce(${[
+    place("area"), place("zone"), place("city"),
+    region("zr.country_code <> 'BD' and zr.postal_prefix <> '' and replace(replace(upper(oa.shipping_postal_code), ' ', ''), '-', '') like zr.postal_prefix || '%'"),
+    region("zr.country_code <> 'BD' and zr.admin_area <> '' and upper(zr.admin_area) = upper(oa.shipping_admin_area)"),
+    region("zr.postal_prefix = '' and zr.admin_area = ''"),
+  ].join(", ")})`);
+})();
+
 const OVERVIEW_FIELDS = [
   "kind",
   "k1",
@@ -55,7 +72,7 @@ function overviewStatement(ctx: AnalyticsContext, range: AnalyticsRange): SQL {
         case
           when om.requires_shipping = 0 then '__no_delivery'
           when om.shipping_method_kind = 'pickup' then '__pickup'
-          when om.shipping_method_id is null then '__unknown'
+          when om.shipping_method_id is null then coalesce(dz.id, '__unknown')
           when dz.id is null then '__everywhere_else'
           else dz.id
         end as zone_key,
@@ -67,7 +84,8 @@ function overviewStatement(ctx: AnalyticsContext, range: AnalyticsRange): SQL {
       from om
       left join cod_tracking ct on ct.order_id = om.id and ct.cod_status = 'collected'
       left join shipping_methods sm on sm.id = om.shipping_method_id
-      left join delivery_zones dz on dz.id = sm.zone_id
+      left join orders oa on oa.id = om.id
+      left join delivery_zones dz on dz.id = case when om.shipping_method_id is null then ${ADDRESS_ZONE} else sm.zone_id end
     ),
     -- Collapse identical dimensions once, before the seven breakdown sorts.
     ox as materialized (
