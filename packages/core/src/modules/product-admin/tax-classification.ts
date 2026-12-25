@@ -94,13 +94,16 @@ export interface TaxClassificationRecord {
     updatedAt: Date;
 }
 
-/** Live products, or SKUs of live products, by id; `version` is the row's own classification version. */
+/**
+ * Live products, or SKUs of live products, by id; `version` is the row's own classification version.
+ * Read in a batch, whose rows come by column name: no two columns may share one.
+ */
 const selectClassifiedProducts = (db: Database, ids: readonly string[]) => db.select({
     id: products.id,
-    productId: products.id,
+    productId: sql<string>`${products.id}`.as("product_id"),
     productName: products.name,
-    variantLabel: sql<string | null>`NULL`,
-    sku: sql<string | null>`NULL`,
+    variantLabel: sql<string | null>`NULL`.as("variant_label"),
+    sku: sql<string | null>`NULL`.as("sku"),
     taxClassId: products.taxClassId,
     version: products.taxClassificationVersion,
     revision: products.aggregateRevision,
@@ -111,7 +114,7 @@ const selectClassifiedVariants = (db: Database, ids: readonly string[]) => db.se
     id: productVariants.id,
     productId: productVariants.productId,
     productName: products.name,
-    variantLabel: sql<string | null>`NULLIF(${variantOptionLabelSql(productVariants.id)}, '')`,
+    variantLabel: sql<string | null>`NULLIF(${variantOptionLabelSql(productVariants.id)}, '')`.as("variant_label"),
     sku: productVariants.sku,
     taxClassId: productVariants.taxClassId,
     version: productVariants.taxClassificationVersion,
