@@ -91,7 +91,7 @@ A store has no queue. Work that must survive a failure is a database row first; 
 | Catalogue rebuild, recommendations | cursors in `system_kv` | each drain continues the lap; a recommendation lap starts at most once a day, only after something it reads changed, and once a week anyway |
 
 - A run takes at most its limit (`background.*`) and leaves the rest due. Rows are claimed with a lease and handlers are idempotent, so nothing is sent twice and a crashed run is picked up again.
-- Maintenance jobs rotate (`MAINTENANCE_SWEEPS`): at small one job a minute, so each runs every 23 minutes; at standard every job runs every 15 minutes. The 02:00 store-time minute runs only the nightly pass.
+- Maintenance jobs rotate (`MAINTENANCE_SWEEPS`): at small one job a minute, so each runs about every 20 minutes; at standard every job runs every 15 minutes. The 02:00 store-time minute runs only the nightly pass.
 - History nothing reads any more is deleted in bounded slices (`packages/core/src/modules/orders/history-retention.ts`), capped a day by `maintenance.retentionRowsPerDay`: about 6% of the small capacity's daily writes.
 
 ## Large lists

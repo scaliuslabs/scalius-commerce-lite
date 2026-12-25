@@ -280,7 +280,7 @@ export type PluginRouteHandler<Ctx = PluginContext> = (request: PluginRouteReque
 /**
  * A cron job run. Schedules are five-field cron in the store's time zone,
  * checked by the platform's maintenance (every 15 minutes at standard capacity,
- * every 23 minutes at small capacity): a slot runs
+ * about every 20 minutes at small capacity): a slot runs
  * once (never twice, never overlapping the job's previous run), a finer
  * schedule runs once per tick, and after downtime only the latest missed
  * slot runs (within 24 hours). `scheduledAt` is the slot, so use it, not the

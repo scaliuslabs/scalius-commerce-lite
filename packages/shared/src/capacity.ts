@@ -427,12 +427,6 @@ export const LIMITS = /* @__PURE__ */ (() => ({
       from: `${TICK_TEST}: 26 database calls a job on average, 35 at most`,
       floor: 1, ceiling: 64, ceilingWhy: "there are fewer jobs than that",
     }),
-    inventoryExpiryPerRun: limit({
-      means: "Expired stock reservations one run releases.",
-      costs: { dbCallsPerRun: [30, 5] },
-      from: TICK_TEST,
-      floor: 1, ceiling: 50, ceilingWhy: TICK_WHY,
-    }),
     staleOrdersPerRun: limit({
       means: "Abandoned unpaid orders one run closes, giving back their stock and gift cards.",
       costs: { dbCallsPerRun: [15, 16] },

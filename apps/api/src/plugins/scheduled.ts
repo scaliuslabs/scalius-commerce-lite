@@ -22,7 +22,7 @@ const BUNDLED_SYNCED_FOR_VERSION_KEY = "plugins:bundled-synced-for-version";
 /**
  * A new deployment brings its bundled apps in step on the first tick after it
  * goes live, not on plugin maintenance's turn in the sweep rotation (about
- * every 23 minutes): until then an app whose manifest changed reads as
+ * about every 20 minutes): until then an app whose manifest changed reads as
  * unreadable and does nothing (its payment methods leave checkout). Once per
  * Worker version, claimed in system_kv; the per-colo hint makes every later
  * tick free. A failed sync releases the claim, so the next tick retries. Each
