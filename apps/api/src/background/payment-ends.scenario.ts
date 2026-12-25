@@ -221,7 +221,7 @@ export async function drainEnds(world: EndsWorld) {
 }
 
 /** Two weeks pass over the order's pages: each left alone has ended, and a last question is due. */
-async function pagesEnd(world: EndsWorld, orderId: string) {
+export async function pagesEnd(world: EndsWorld, orderId: string) {
   const { db } = world;
   await db.update(paymentSessionAttempts).set({
     createdAt: sql`unixepoch() - 15 * 86400`, updatedAt: sql`unixepoch() - 15 * 86400`,
@@ -283,8 +283,8 @@ export async function readEndsOrder(db: Database, orderId: string) {
 
 const FINAL_REFUNDS = ["refunded", "failed", "cancelled"];
 /** What each run of the walk met, so a test can prove it went through the cases it claims. */
-export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number; returnedWhileHeld: number; silent: number; silentLate: number; faults: number; faultsAfterAnswer: number }
-export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, returnedWhileHeld: 0, silent: 0, silentLate: 0, faults: 0, faultsAfterAnswer: 0 });
+export interface EndsSeen { late: number; aside: number; parked: number; asked: number; heldLate: number; released: number; recordedTwice: number; returned: number; returnedWhileHeld: number; silent: number; silentLate: number; sweptOwing: number; sweptThenOwing: number; faults: number; faultsAfterAnswer: number }
+export const nothingSeen = (): EndsSeen => ({ late: 0, aside: 0, parked: 0, asked: 0, heldLate: 0, released: 0, recordedTwice: 0, returned: 0, returnedWhileHeld: 0, silent: 0, silentLate: 0, sweptOwing: 0, sweptThenOwing: 0, faults: 0, faultsAfterAnswer: 0 });
 
 /** Every amount the provider holds of the buyer's is on the order, on its way back, or on a list staff see. */
 async function assertPaymentEnds(world: EndsWorld, provider: EndsProvider, orderId: string, step: string, seen?: EndsSeen) {
@@ -488,16 +488,22 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
   const shape = pick(["online", "online", "cash", "deposit", "deposit"] as const);
   const total = 100_000 + Math.floor(random() * 10) * 5_000;
   const deposit = shape === "deposit" ? 30_000 : undefined;
-  // Half the lives begin with two of the three units sent, and half of those with the money given back and one parcel home again.
-  const begins = pick(["whole", "whole", "part sent", "came back"] as const);
-  const partSent = begins !== "whole";
-  await seedEndsOrder(db, { id, total, deposit, method: shape === "cash" ? "cod" : FAKE_GATEWAY_ID, status: partSent ? "confirmed" : pick(["pending", "incomplete", "confirmed"]) });
+  // Half the lives begin with two of the three units sent, and half of those with the money given back and one parcel home
+  // again. One in four online ones begins as an unfinished checkout with late money its provider would not send back.
+  const begins = pick(["whole", shape === "online" ? "owes a refund" : "whole", "part sent", "came back"] as const);
+  const partSent = begins === "part sent" || begins === "came back";
+  // Checkout places a cash order at once: only one paid online is ever unfinished.
+  await seedEndsOrder(db, {
+    id, total, deposit, method: shape === "cash" ? "cod" : FAKE_GATEWAY_ID,
+    status: partSent ? "confirmed" : begins === "owes a refund" ? "incomplete" : pick(["pending", shape === "cash" ? "pending" : "incomplete", "confirmed"]),
+  });
   await seedEndsUnits(world, id, Math.floor(total / UNITS));
   const parcels: string[] = [];
   if (partSent) for (const parcel of ["first", "second"]) parcels.push((await sendOneUnit(db, id, `parcel-${seed}-${parcel}`)).fulfillmentId);
   const asked: Array<{ ref: string; amountMinor: number; type: "full" | "deposit" | "balance" }> = [];
   let keys = 0;
   let opened = 0;
+  let swept = false;
   /** A command staff or the buyer give: refused in the store's own words, or done. */
   const attempt = async (command: () => Promise<unknown>) => {
     try { await command(); } catch (error) { if (!(error instanceof AppError)) throw error; }
@@ -546,7 +552,14 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
       provider.captures.set(paid.ref, { amountMinor: paid.amountMinor, returnedMinor: 0 });
       provider.silent.add(paid.ref);
     }],
-    ["two weeks pass", 1, () => pagesEnd(world, id)],
+    ["two weeks pass", 2, async () => {
+      const before = await readEndsOrder(db, id);
+      await pagesEnd(world, id);
+      if (before.status === "incomplete" && (await readEndsOrder(db, id)).status === "cancelled") {
+        swept = true;
+        if (await listedToReturn(db, id)) seen.sweptOwing += 1;
+      }
+    }],
     ["a hold arrives", 2, async () => { if (asked.length) await deliver("authorized"); }],
     ["staff edit the order", 2, async () => {
       const order = await readEndsOrder(db, id);
@@ -590,6 +603,12 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
   const weight = actions.reduce((sum, [, each]) => sum + each, 0);
   const history: string[] = [];
   await open();
+  if (begins === "owes a refund") {
+    // Edited since its page opened: the page takes the old total.
+    await db.update(orders).set({ totalAmountMinor: total + 5_000, balanceDueMinor: total + 5_000 }).where(eq(orders.id, id));
+    provider.next.refund = "refused";
+    await deliver("confirmed");
+  }
   if (begins === "came back") {
     await deliver("confirmed");
     await actions.find(([name]) => name === "the buyer refuses a parcel and gets the money back")![2]();
@@ -625,6 +644,7 @@ async function liveOneOrder(world: EndsWorld, seed: number, steps: number, seen:
       faults.calm();
     }
     await assertPaymentEnds(world, provider, id, where, seen);
+    if (swept && name !== "two weeks pass" && await listedToReturn(db, id)) seen.sweptThenOwing += 1;
     const moved = await readEndsUnits(db, id);
     assertUnitsMoved(units, moved, where);
     if (units.held > 0 && moved.held > 0 && units.paymentStatus === "refunded" && returnedByProvider(provider) > returnedBefore) seen.returnedWhileHeld += 1;

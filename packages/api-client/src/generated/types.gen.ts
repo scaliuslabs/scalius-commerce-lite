@@ -1979,6 +1979,10 @@ export type StorefrontCartDiscount = {
          * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
          */
         replaces?: string;
+        /**
+         * A guest's code only: how often one customer may use it. The quote does not say whether this customer did; placing the order refuses a used code (400, `details.reason` `discount_already_used`).
+         */
+        perCustomerLimit?: number;
     }>;
     offers: Array<{
         promotionId: string;
@@ -2004,7 +2008,7 @@ export type StorefrontCartDiscount = {
     }>;
     rejectedCodes: Array<{
         code: string;
-        reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
+        reason: 'not_found' | 'already_used' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
         message: string;
         shortfallAmount?: number;
         shortfallQuantity?: number;
@@ -2031,7 +2035,6 @@ export type StorefrontCartDiscount = {
                 price: number | null;
             }>;
         };
-        requiresCustomerPhone?: boolean;
         /**
          * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
          */
@@ -2202,6 +2205,10 @@ export type StorefrontCheckoutQuote = {
          * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
          */
         replaces?: string;
+        /**
+         * A guest's code only: how often one customer may use it. The quote does not say whether this customer did; placing the order refuses a used code (400, `details.reason` `discount_already_used`).
+         */
+        perCustomerLimit?: number;
     }>;
     /**
      * Automatic Buy X get Y discounts the buyer has earned but not claimed: the items to get are not in the cart yet.
@@ -2233,7 +2240,7 @@ export type StorefrontCheckoutQuote = {
      */
     rejectedCodes: Array<{
         code: string;
-        reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
+        reason: 'not_found' | 'already_used' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
         message: string;
         shortfallAmount?: number;
         shortfallQuantity?: number;
@@ -2260,7 +2267,6 @@ export type StorefrontCheckoutQuote = {
                 price: number | null;
             }>;
         };
-        requiresCustomerPhone?: boolean;
         /**
          * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
          */
@@ -6296,7 +6302,7 @@ export type TaxRegionResource = {
             isExempt: boolean;
         };
         /**
-         * The rate in basis points: 1500 is 15.00%.
+         * The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps: number;
         /**
@@ -6511,7 +6517,7 @@ export type TaxRateResource = {
         isExempt: boolean;
     };
     /**
-     * The rate in basis points: 1500 is 15.00%.
+     * The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
      */
     rateBps: number;
     /**
@@ -9035,10 +9041,6 @@ export type AppSummary = {
      * The app asks for access that is not approved (an update's new permissions, or a blocking the store turned off): it keeps running with what was approved, and the rest stays off until a Super Admin approves it (`added` lists it).
      */
     needsApproval: boolean;
-    /**
-     * Not published by Scalius: the emergency switch for third-party apps stops it.
-     */
-    thirdParty: boolean;
     /**
      * Its code was verified against a trusted developer key (registry or signed upload); bundled code is the operator's own.
      */
@@ -12584,7 +12586,7 @@ export type GetApiV1ArticlesSlugBySlugResponse = GetApiV1ArticlesSlugBySlugRespo
 export type PostApiV1MetaEventsData = {
     body: {
         eventId?: string;
-        eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Purchase' | 'Lead' | 'CompleteRegistration';
+        eventName: 'ViewContent' | 'Search' | 'AddToCart' | 'InitiateCheckout' | 'AddPaymentInfo' | 'Lead' | 'CompleteRegistration';
         eventSourceUrl: string;
         actionSource?: 'website' | 'app' | 'offline' | 'chat' | 'physical_store' | 'system_generated' | 'business_messaging' | 'other';
         userData: {
@@ -14274,10 +14276,6 @@ export type PutApiV1StorefrontAgentContextsByContextIdDiscountData = {
     body: {
         revision: number;
         code: string;
-        /**
-         * The buyer's phone, checked against a per-customer limit. The context keeps it with the code, so checkout.quote and checkout.validate need it no more; omitted, the phone an earlier apply kept is used. Removing the discount, a cart edit, closing the context and placing the order clear it.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14430,10 +14428,6 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateData = {
         giftCards?: Array<{
             handle: string;
         }>;
-        /**
-         * The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14542,6 +14536,10 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
         shippingPostalCode?: string | null;
         shippingMethodId?: string | null;
         /**
+         * The billing country of a cart that ships nothing: its market prices the cart, as the quote and the order do.
+         */
+        billingCountryCode?: string | null;
+        /**
          * The page's subfolder presence (`en-in`): before an address is known, its market prices the cart. Omit at the root.
          */
         presence?: string | null;
@@ -14557,10 +14555,6 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
         giftCards?: Array<{
             handle: string;
         }>;
-        /**
-         * The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14652,7 +14646,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
          */
         billingPostalCode?: string | null;
         /**
-         * The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). Omitted, a buyer agent's context uses the phone it gave discount.apply.
+         * Accepted, not used: a code limited per customer is judged when the order is placed (`discounts[].perCustomerLimit` says so to a guest). A page opened before an upgrade still sends it.
          */
         customerPhone?: string | null;
         /**
@@ -26842,8 +26836,11 @@ export type PostApiV1OrdersLookupSendOtpResponses = {
         success: true;
         data: {
             message: string;
-            destination: string;
-            channel: 'email' | 'sms' | 'whatsapp';
+            /**
+             * Null once the order had too many wrong contacts today: the answer then says the same whether the contact was right or not.
+             */
+            destination: string | null;
+            channel: 'email' | 'sms' | 'whatsapp' | null;
             resendAfterSeconds: number;
         };
     };
@@ -39442,7 +39439,7 @@ export type PatchApiV1AdminResourcesTaxRatesByIdData = {
         taxClassId?: string;
         name?: string;
         /**
-         * Basis points, 0 to 10000: 1500 is 15.00%.
+         * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps?: number;
         /**
@@ -39539,7 +39536,7 @@ export type PostApiV1AdminResourcesTaxRatesData = {
         taxClassId: string;
         name: string;
         /**
-         * Basis points, 0 to 10000: 1500 is 15.00%.
+         * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
          */
         rateBps: number;
         /**
@@ -63349,6 +63346,84 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
 
 export type GetApiV1AdminDashboardHomeSummaryResponse = GetApiV1AdminDashboardHomeSummaryResponses[keyof GetApiV1AdminDashboardHomeSummaryResponses];
 
+export type GetApiV1AdminDashboardHomeOrdersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/dashboard/home-orders';
+};
+
+export type GetApiV1AdminDashboardHomeOrdersErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type GetApiV1AdminDashboardHomeOrdersError = GetApiV1AdminDashboardHomeOrdersErrors[keyof GetApiV1AdminDashboardHomeOrdersErrors];
+
+export type GetApiV1AdminDashboardHomeOrdersResponses = {
+    /**
+     * Newest orders and waiting order work
+     */
+    200: {
+        success: true;
+        data: {
+            recentOrders: Array<{
+                id: string;
+                orderNumber: number | null;
+                customerName: string;
+                totalAmount: number;
+                currencyCode: string;
+                status: string;
+                createdAt: string | number;
+            }>;
+            toFulfil: {
+                count: number;
+                atLeast: boolean;
+            };
+            overdueInvoices: {
+                count: number;
+                atLeast: boolean;
+            };
+            moneyToReturn: {
+                count: number;
+                atLeast: boolean;
+            };
+            refundsToResolve: {
+                count: number;
+                atLeast: boolean;
+            };
+            disputes: {
+                awaitingResponse: number;
+                nextEvidenceDueAt: string | null;
+            };
+        };
+    };
+};
+
+export type GetApiV1AdminDashboardHomeOrdersResponse = GetApiV1AdminDashboardHomeOrdersResponses[keyof GetApiV1AdminDashboardHomeOrdersResponses];
+
 export type GetApiV1AdminDashboardActivityData = {
     body?: never;
     path?: never;
@@ -74360,6 +74435,7 @@ export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsData = {
             review_pending?: Array<'push' | 'email'>;
             digital_keys_exhausted?: Array<'push' | 'email'>;
             payment_disputed?: Array<'push' | 'email'>;
+            agent_approval_waiting?: Array<'push' | 'email'>;
         };
         expectedRevision: number;
     };
@@ -91291,6 +91367,10 @@ export type PostApiV1AdminCatalogProjectionsDerivedResponses = {
                 drift: number;
                 repaired: boolean;
             };
+            discountUses: {
+                drift: number;
+                repaired: boolean;
+            };
             nextAfterOrderId?: string | null;
             done?: boolean;
         };
@@ -95168,6 +95248,10 @@ export type PostApiV1AdminAppsByIdUpdateData = {
          * A listed version; left out, the newest one.
          */
         version?: string;
+        /**
+         * A Super Admin's yes to a new developer: the key id a `signature_developer_new` refusal named. Needed once, when an app installed without a signature gets its first signed version.
+         */
+        acceptDeveloper?: string;
     };
     path: {
         /**
@@ -95255,6 +95339,10 @@ export type PostApiV1AdminAppsUploadData = {
          * true: a Super Admin trusts the package's developer key from now on.
          */
         trustDeveloper?: 'true' | 'false';
+        /**
+         * A Super Admin's yes to a new developer: the key id a `signature_developer_new` refusal named. Needed once, when an app installed without a signature gets its first signed version.
+         */
+        acceptDeveloper?: string;
     };
     url: '/api/v1/admin/apps/upload';
 };
@@ -95320,14 +95408,19 @@ export type PostApiV1AdminAppsUploadResponses = {
 
 export type PostApiV1AdminAppsUploadResponse = PostApiV1AdminAppsUploadResponses[keyof PostApiV1AdminAppsUploadResponses];
 
-export type PostApiV1AdminAppsStopThirdPartyData = {
-    body?: never;
+export type PostApiV1AdminAppsStopAllData = {
+    body: {
+        /**
+         * true: only say what would stop.
+         */
+        dryRun: boolean;
+    };
     path?: never;
     query?: never;
-    url: '/api/v1/admin/apps/stop-third-party';
+    url: '/api/v1/admin/apps/stop-all';
 };
 
-export type PostApiV1AdminAppsStopThirdPartyErrors = {
+export type PostApiV1AdminAppsStopAllErrors = {
     /**
      * Validation error
      */
@@ -95349,26 +95442,56 @@ export type PostApiV1AdminAppsStopThirdPartyErrors = {
      */
     409: ErrorResponse;
     /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
      * Service unavailable
      */
     503: ErrorResponse;
 };
 
-export type PostApiV1AdminAppsStopThirdPartyError = PostApiV1AdminAppsStopThirdPartyErrors[keyof PostApiV1AdminAppsStopThirdPartyErrors];
+export type PostApiV1AdminAppsStopAllError = PostApiV1AdminAppsStopAllErrors[keyof PostApiV1AdminAppsStopAllErrors];
 
-export type PostApiV1AdminAppsStopThirdPartyResponses = {
+export type PostApiV1AdminAppsStopAllResponses = {
     /**
-     * Stopped
+     * The apps, and what goes off with them
      */
     200: {
         success: true;
         data: {
-            stopped: Array<string>;
+            dryRun: boolean;
+            apps: Array<{
+                id: string;
+                name: string;
+            }>;
+            /**
+             * What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service.
+             */
+            services: Array<{
+                /**
+                 * <plugin id>:<provider id>, as the store's settings keep it.
+                 */
+                id: string;
+                kind: 'payment' | 'courier' | 'sms';
+                name: string;
+            }>;
+            /**
+             * The apps that draw parts of the published theme; the store's own design shows instead.
+             */
+            themeApps: Array<string>;
         };
     };
 };
 
-export type PostApiV1AdminAppsStopThirdPartyResponse = PostApiV1AdminAppsStopThirdPartyResponses[keyof PostApiV1AdminAppsStopThirdPartyResponses];
+export type PostApiV1AdminAppsStopAllResponse = PostApiV1AdminAppsStopAllResponses[keyof PostApiV1AdminAppsStopAllResponses];
 
 export type PostApiV1AdminAppsByIdStopData = {
     body?: never;
@@ -103070,6 +103193,9 @@ export type GetApiV1AdminSettingsCheckoutLanguagesResponses = {
                     showOrderNotesField: boolean;
                     showAreaField: boolean;
                 };
+                /**
+                 * In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here.
+                 */
                 isActive: boolean;
                 isDefault: boolean;
                 revision: number;
@@ -103108,20 +103234,12 @@ export type PostApiV1AdminSettingsCheckoutLanguagesData = {
             [key: string]: string;
         };
         /**
-         * Field visibility settings
+         * Field visibility settings. The text in use (`isActive`) decides them for every language.
          */
         fieldVisibility?: {
             showOrderNotesField?: boolean;
             showAreaField?: boolean;
         };
-        /**
-         * Whether this language is active
-         */
-        isActive?: boolean;
-        /**
-         * Whether this is the default language
-         */
-        isDefault?: boolean;
     };
     path?: never;
     query?: never;
@@ -103185,6 +103303,9 @@ export type PostApiV1AdminSettingsCheckoutLanguagesResponses = {
                     showOrderNotesField: boolean;
                     showAreaField: boolean;
                 };
+                /**
+                 * In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here.
+                 */
                 isActive: boolean;
                 isDefault: boolean;
                 revision: number;
@@ -103295,6 +103416,9 @@ export type GetApiV1AdminSettingsCheckoutLanguagesByIdResponses = {
                 showOrderNotesField: boolean;
                 showAreaField: boolean;
             };
+            /**
+             * In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here.
+             */
             isActive: boolean;
             isDefault: boolean;
             revision: number;
@@ -103368,20 +103492,12 @@ export type PutApiV1AdminSettingsCheckoutLanguagesByIdData = {
             [key: string]: string;
         };
         /**
-         * Field visibility settings
+         * Field visibility settings. The text in use (`isActive`) decides them for every language.
          */
         fieldVisibility?: {
             showOrderNotesField?: boolean;
             showAreaField?: boolean;
         };
-        /**
-         * Whether this language is active
-         */
-        isActive?: boolean;
-        /**
-         * Whether this is the default language
-         */
-        isDefault?: boolean;
         /**
          * The revision the editor loaded; a stale one is refused with 409 settings_revision_conflict.
          */
@@ -103455,6 +103571,9 @@ export type PutApiV1AdminSettingsCheckoutLanguagesByIdResponses = {
                     showOrderNotesField: boolean;
                     showAreaField: boolean;
                 };
+                /**
+                 * In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here.
+                 */
                 isActive: boolean;
                 isDefault: boolean;
                 revision: number;
