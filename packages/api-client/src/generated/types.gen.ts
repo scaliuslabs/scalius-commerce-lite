@@ -1979,6 +1979,10 @@ export type StorefrontCartDiscount = {
          * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
          */
         replaces?: string;
+        /**
+         * A guest's code only: how often one customer may use it. The quote does not say whether this customer did; placing the order refuses a used code (400, `details.reason` `discount_already_used`).
+         */
+        perCustomerLimit?: number;
     }>;
     offers: Array<{
         promotionId: string;
@@ -2004,7 +2008,7 @@ export type StorefrontCartDiscount = {
     }>;
     rejectedCodes: Array<{
         code: string;
-        reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
+        reason: 'not_found' | 'already_used' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
         message: string;
         shortfallAmount?: number;
         shortfallQuantity?: number;
@@ -2031,7 +2035,6 @@ export type StorefrontCartDiscount = {
                 price: number | null;
             }>;
         };
-        requiresCustomerPhone?: boolean;
         /**
          * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
          */
@@ -2202,6 +2205,10 @@ export type StorefrontCheckoutQuote = {
          * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
          */
         replaces?: string;
+        /**
+         * A guest's code only: how often one customer may use it. The quote does not say whether this customer did; placing the order refuses a used code (400, `details.reason` `discount_already_used`).
+         */
+        perCustomerLimit?: number;
     }>;
     /**
      * Automatic Buy X get Y discounts the buyer has earned but not claimed: the items to get are not in the cart yet.
@@ -2233,7 +2240,7 @@ export type StorefrontCheckoutQuote = {
      */
     rejectedCodes: Array<{
         code: string;
-        reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
+        reason: 'not_found' | 'already_used' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
         message: string;
         shortfallAmount?: number;
         shortfallQuantity?: number;
@@ -2260,7 +2267,6 @@ export type StorefrontCheckoutQuote = {
                 price: number | null;
             }>;
         };
-        requiresCustomerPhone?: boolean;
         /**
          * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
          */
@@ -14274,10 +14280,6 @@ export type PutApiV1StorefrontAgentContextsByContextIdDiscountData = {
     body: {
         revision: number;
         code: string;
-        /**
-         * The buyer's phone, checked against a per-customer limit. The context keeps it with the code, so checkout.quote and checkout.validate need it no more; omitted, the phone an earlier apply kept is used. Removing the discount, a cart edit, closing the context and placing the order clear it.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14430,10 +14432,6 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateData = {
         giftCards?: Array<{
             handle: string;
         }>;
-        /**
-         * The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14557,10 +14555,6 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
         giftCards?: Array<{
             handle: string;
         }>;
-        /**
-         * The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14652,7 +14646,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
          */
         billingPostalCode?: string | null;
         /**
-         * The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). Omitted, a buyer agent's context uses the phone it gave discount.apply.
+         * Accepted, not used: a code limited per customer is judged when the order is placed (`discounts[].perCustomerLimit` says so to a guest). A page opened before an upgrade still sends it.
          */
         customerPhone?: string | null;
         /**
@@ -26842,8 +26836,11 @@ export type PostApiV1OrdersLookupSendOtpResponses = {
         success: true;
         data: {
             message: string;
-            destination: string;
-            channel: 'email' | 'sms' | 'whatsapp';
+            /**
+             * Null once the order had too many wrong contacts today: the answer then says the same whether the contact was right or not.
+             */
+            destination: string | null;
+            channel: 'email' | 'sms' | 'whatsapp' | null;
             resendAfterSeconds: number;
         };
     };
@@ -95156,6 +95153,10 @@ export type PostApiV1AdminAppsByIdUpdateData = {
          * A listed version; left out, the newest one.
          */
         version?: string;
+        /**
+         * A Super Admin's yes to a new developer: the key id a `signature_developer_new` refusal named. Needed once, when an app installed without a signature gets its first signed version.
+         */
+        acceptDeveloper?: string;
     };
     path: {
         /**
@@ -95243,6 +95244,10 @@ export type PostApiV1AdminAppsUploadData = {
          * true: a Super Admin trusts the package's developer key from now on.
          */
         trustDeveloper?: 'true' | 'false';
+        /**
+         * A Super Admin's yes to a new developer: the key id a `signature_developer_new` refusal named. Needed once, when an app installed without a signature gets its first signed version.
+         */
+        acceptDeveloper?: string;
     };
     url: '/api/v1/admin/apps/upload';
 };
