@@ -425,14 +425,16 @@ export function kitUnitsSql(variantId: SQL, channelId: string = ONLINE_STORE_CHA
     // Each tracked item's whole kits (never below 0), the least of them; -1 when no item tracks stock.
     // An integer over an integer, so both engines round down: PostgreSQL's sum() is numeric, and
     // 9 units over 10 a kit would read 0.9 kits, in stock, while checkout sells none.
-    const tracked = sql`COALESCE(MIN(CASE WHEN kit_unit_sku.track_inventory = 1
-        THEN CAST(MAX(kit_unit_sku.stock - ${unlinked} - kit_unit_sku.reserved_stock, 0) AS INTEGER) / kit_unit.quantity END), -1)`;
+    // Each item's two facts are columns of their own table, so their depth does not add to the kit's (D1 refuses past 100).
     return sql<number | null>`(SELECT CASE
-            WHEN count(kit_unit.component_variant_id) = 0 THEN NULL
-            WHEN MAX(CASE WHEN ${stops} THEN 1 ELSE 0 END) = 1 THEN 0
-            ELSE ${tracked} END
-        FROM variant_components AS kit_unit
-        LEFT JOIN product_variants AS kit_unit_sku ON kit_unit_sku.id = kit_unit.component_variant_id AND kit_unit_sku.deleted_at IS NULL
-        LEFT JOIN products AS kit_unit_product ON kit_unit_product.id = kit_unit_sku.product_id
-        WHERE kit_unit.kit_variant_id = ${variantId})`;
+            WHEN count(*) = 0 THEN NULL
+            WHEN MAX(kit_unit_item.stops) = 1 THEN 0
+            ELSE COALESCE(MIN(kit_unit_item.kits), -1) END
+        FROM (SELECT CASE WHEN ${stops} THEN 1 ELSE 0 END AS stops,
+                CASE WHEN kit_unit_sku.track_inventory = 1
+                    THEN CAST(MAX(kit_unit_sku.stock - ${unlinked} - kit_unit_sku.reserved_stock, 0) AS INTEGER) / kit_unit.quantity END AS kits
+            FROM variant_components AS kit_unit
+            LEFT JOIN product_variants AS kit_unit_sku ON kit_unit_sku.id = kit_unit.component_variant_id AND kit_unit_sku.deleted_at IS NULL
+            LEFT JOIN products AS kit_unit_product ON kit_unit_product.id = kit_unit_sku.product_id
+            WHERE kit_unit.kit_variant_id = ${variantId}) AS kit_unit_item)`;
 }
