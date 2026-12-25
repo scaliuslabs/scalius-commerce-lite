@@ -47,6 +47,7 @@ import { STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PAYLOAD_STYLE
 import { formatNumber, getLocale, hasMessage, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { paymentsMessages } from "~/i18n/settings-payments";
+import { savedNotOnText } from "~/i18n/api-refusals";
 import { saveBarMessages } from "~/i18n/save-bar";
 import {
   getCheckoutFlowPreviewIssues,
@@ -249,8 +250,12 @@ function GatewayFields({
     canEdit: useCanEditPaymentKeys(),
     problems: (draft) => {
       const missing = turnOn ? missingKeys(draft) : [];
-      return problemsAt(Object.fromEntries(missing.map((key) =>
-        [GATEWAY_KEYS[gateway][key], t("turnOnNeeds", { fields: keyList(missing), method: t(gateway) })])));
+      const secret = String(draft.webhookSecret ?? "").trim();
+      return problemsAt({
+        ...Object.fromEntries(missing.map((key) => [GATEWAY_KEYS[gateway][key], t("turnOnNeeds", { fields: keyList(missing), method: t(gateway) })])),
+        // Stripe has no check for this one, so its form is all that can be told.
+        ...(secret && secret !== String(saved?.webhookSecret ?? "") && !secret.startsWith("whsec_") ? { "stripe-webhook": t("webhookSecretForm") } : {}),
+      });
     },
     fields: GATEWAY_KEYS[gateway],
   });
@@ -386,6 +391,20 @@ export function PaymentMethodsCard() {
     onError: (error, id) => setTestResults((current) => ({ ...current, [id]: { ok: false, message: getServerFnError(error) } })),
     // The outcome is kept: the providers list reads it back for each row.
     onSettled: () => queryClient.invalidateQueries({ queryKey: appPaymentProvidersQuery.queryKey }),
+  });
+  const turnOnSaved = useCommand({
+    mutationFn: async (gateway: keyof typeof GATEWAY_KEYS) => {
+      const { revision } = await queryClient.fetchQuery({ ...gatewayQuery(gateway), staleTime: 0 });
+      return apiData(postApiV1AdminSettingsStripe({ body: { enabled: true, showAtCheckout: true, expectedRevision: Number(revision) } }));
+    },
+    onSuccess: async (result, gateway) => {
+      await Promise.all([gatewayQuery(gateway).queryKey, paymentMethodsQuery.queryKey, checkoutFlowQuery.queryKey, queryKeys.settings.checkoutReadiness()]
+        .map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+      const notOn = savedNotOnText(result);
+      if (notOn) toast.warning(notOn, { duration: 10_000 });
+      else toast.success(bar("saved"));
+    },
+    onError: (error) => toast.error(getServerFnError(error, common("saveFailed")), { duration: 10_000 }),
   });
   // The form validates its empty defaults before the first read too. The
   // invoice is ready once the draft names who may pay by it.
@@ -523,6 +542,8 @@ export function PaymentMethodsCard() {
     const reorderable = selected && values.enabledMethods.length > 1;
     // Flipping on a built-in gateway that still needs keys opens its setup;
     // the invoice turns on and opens its settings below the row.
+    // Its keys are saved and it is off (Stripe did not answer when they were saved): one tick asks it again.
+    const turnsOnWithSavedKeys = keyForm !== null && canEditKeys && outcome.state === "provider_off";
     const turnsOnThroughSetup = ((keyForm !== null && canEditKeys) || invoiceRow) && outcome.state === "needs_setup";
     const testResult = testResults[method];
     const testing = connectionTest.isPending && connectionTest.variables === method;
@@ -636,12 +657,16 @@ export function PaymentMethodsCard() {
           <Checkbox
             checked={selected}
             // Fail closed: a method that can't be used can only be turned off.
-            disabled={!canEdit || (!selected && !outcome.canSelect && !turnsOnThroughSetup)}
+            disabled={!canEdit || (!selected && !outcome.canSelect && !turnsOnThroughSetup && !turnsOnWithSavedKeys) || (turnOnSaved.isPending && turnOnSaved.variables === method)}
             aria-label={t("showAtCheckout", { method: name })}
             onCheckedChange={(checked) => {
               const on = checked === true;
               if (invoiceRow) {
                 toggle(method, on);
+                return;
+              }
+              if (on && turnsOnWithSavedKeys) {
+                turnOnSaved.mutate(keyForm, { onSuccess: ({ notOn }) => { if (!notOn) toggle(method, true); } });
                 return;
               }
               if (on && turnsOnThroughSetup) {

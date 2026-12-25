@@ -77434,6 +77434,10 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 quantity: number;
             }>;
             /**
+             * An app's payment method by its provider's own name; null for a built-in one.
+             */
+            paymentMethodName: string | null;
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
@@ -77693,6 +77697,10 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 itemId: string;
                 quantity: number;
             }>;
+            /**
+             * An app's payment method by its provider's own name; null for a built-in one.
+             */
+            paymentMethodName: string | null;
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */

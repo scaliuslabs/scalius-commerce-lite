@@ -35,8 +35,6 @@ function formatMoney(
   decimalPlaces: number | null,
   minor = false,
   language: InvoiceLanguage = "en",
-  /** An app's payment method by its provider's own name ("SSLCommerz"); built-in methods have their words here. */
-  appPaymentMethodName: string | null = null,
 ): string {
   const code = currencyCode?.trim().toUpperCase() || "BDT";
   const decimals = decimalPlaces == null ? 2 : Math.min(3, Math.max(0, decimalPlaces));
@@ -98,6 +96,8 @@ export function renderPrintableInvoice(
    * the staff member's for a staff copy. Words, dates, numbers and money all follow it.
    */
   language: InvoiceLanguage = "en",
+  /** An app's payment method by its provider's own name ("SSLCommerz"); built-in methods have their words here. */
+  appPaymentMethodName: string | null = null,
 ): string {
   const { order, businessInfo } = document;
   const decimals = order.currencyDecimalPlaces;
