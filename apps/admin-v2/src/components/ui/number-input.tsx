@@ -2,6 +2,7 @@ import * as React from "react";
 import { cn } from "@scalius/shared/utils";
 import { Input, type InputProps } from "./input";
 import { numberText, POINT_DECIMAL, readNumber, readNumberText } from "@scalius/shared/number-text";
+import { formatNumber } from "~/i18n";
 import { dashboardNumberStyle } from "~/lib/number-style";
 
 /**
@@ -14,9 +15,9 @@ export function parseLocaleNumber(text: string): number | null {
   return readNumber(text, dashboardNumberStyle());
 }
 
-/** Plain number text as the store types it: its decimal mark, no grouping. */
+/** Plain number text with the decimal mark the dashboard prints, no grouping. */
 function typedText(plain: string): string {
-  return dashboardNumberStyle().comma === "decimal" ? plain.replace(".", ",") : plain;
+  return plain.replace(".", formatNumber(0.5, { numberingSystem: "latn" }).charAt(1));
 }
 
 /** A form's text ("12.50", "", "abc") as the field reports numbers: "12.5", "", "NaN". */
