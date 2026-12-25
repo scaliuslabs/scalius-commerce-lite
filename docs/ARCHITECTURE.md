@@ -383,10 +383,10 @@ The stable app API pages every list one way: `cursor` and `limit` in, `{ <plural
 
 ## Toolchain
 
-- The root `typescript` stays on 6.x for the tools that use the compiler API (typescript-eslint, Astro
-  check, `openapi-ts`); the root `typescript7` alias (`npm:typescript@7`) is the compiler for every
-  package `typecheck` (`tsc --build` project references). The storefront stays on `astro check` until its
-  embedded-language tooling supports TypeScript 7.
+- The root `typescript` stays on 6.x for the tools that use the compiler API (typescript-eslint,
+  `openapi-ts`, `astro check`); the root `typescript7` alias (`npm:typescript@7`) is the compiler for every
+  package `typecheck` (`tsc --build` project references). Astro's content mapper turns the storefront's
+  `.astro` files into TypeScript for it; the weekly CI run also runs `astro check` as a cross-check.
 - Generated files marked `merge=scalius-generated` in `.gitattributes` keep our side on merge; run
   `pnpm regen` after a merge or rebase and commit the result (`pnpm regen:check` fails on a stale one).
 - `pnpm test:affected` runs the tests a change reaches, by what each test loaded, read and spawned on

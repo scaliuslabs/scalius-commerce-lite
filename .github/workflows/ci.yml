@@ -346,6 +346,11 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      - name: Astro check
+        # The cross-check of `pnpm typecheck`, which reads .astro files through a content mapper.
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: pnpm --filter @scalius/storefront check:astro
+
   rulebook-proof:
     name: Rulebook proof
     # Every rule's cited tests, the real-runtime invariants and the scenarios included, each
