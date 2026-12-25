@@ -20,7 +20,7 @@
 // guessing. Part of the versioned plugin API.
 
 import { z } from "zod";
-import { STOREFRONT_STORE_PATH_RESERVED, storefrontStorePathSchema } from "../storefront-theme/links";
+import { storefrontStorePathSchema } from "../storefront-theme/links";
 import { PLUGIN_KEY_PATTERN, PLUGIN_KEY_RULE, PLUGIN_URL_NAME_PATTERN, PLUGIN_URL_NAME_RULE } from "./manifest-patterns";
 import { APP_ROUTE_SUBPATH_MAX, APP_ROUTE_SUBPATH_PATTERN } from "./route-path";
 import { PURCHASE_OPTION_ID_MAX_LENGTH, PURCHASE_OPTION_ID_PATTERN } from "./ids";
@@ -192,12 +192,6 @@ const httpsUrl = z.string().max(2048).url().refine((value) => {
     return false;
   }
 }, "Use an https:// address.");
-/**
- * The store's machinery, never a page a buyer link opens (`STOREFRONT_STORE_PATH_RESERVED`): its API,
- * the app proxy (an app reaches its own routes with a `route` action), the app file gateway (an app's
- * files are drawn through `{ app }` sources) and every `_` or `~` first segment.
- */
-export const PLUGIN_UI_STORE_PATH_RESERVED = STOREFRONT_STORE_PATH_RESERVED;
 export const PLUGIN_UI_STORE_PATH_REASON = "store_path_reserved";
 /** A page on this store (`/products/x`): the storefront's one store-path schema. */
 const storePath = storefrontStorePathSchema(PLUGIN_UI_STORE_PATH_REASON);
@@ -241,7 +235,6 @@ export const pluginUiRouteActionSchema = z.object({
   body: z.record(z.string().max(64), json).optional(),
 }).strict();
 export type PluginUiRouteAction = z.input<typeof pluginUiRouteActionSchema>;
-
 
 /**
  * A change to one of the calling app's own line inputs (manifest
@@ -1272,22 +1265,6 @@ export function parsePluginUiActionResult(value: unknown):
 }
 
 // ── What the dashboard sends ──────────────────────────────────────────────
-
-/**
- * The query a card, widget or page request carries, and the JSON body of a
- * resource action (`ids` for a bulk action, one id otherwise). Plugins read
- * them with the SDK's `adminContext(request)`.
- */
-export const PLUGIN_ADMIN_QUERY = {
-  /** The resource type a card or action is attached to (`order`). */
-  resource: "resource",
-  /** The resource id a card is shown for. */
-  id: "id",
-  /** A table's pagination cursor. */
-  cursor: "cursor",
-  /** The widget or card id (manifest) that asked. */
-  surface: "surface",
-} as const;
 
 export interface PluginAdminActionBody {
   /** The resource type the action is attached to. */

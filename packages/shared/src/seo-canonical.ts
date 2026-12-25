@@ -43,14 +43,6 @@ export function isValidCanonicalPath(value: string): boolean {
   }
 }
 
-export function normalizeCanonicalPath(
-  value: string | null | undefined,
-): string | null {
-  const normalized = normalizeCanonicalPathInput(value);
-  if (!normalized) return null;
-  return isValidCanonicalPath(normalized) ? normalized : null;
-}
-
 function getResourceCanonicalSegment(
   kind: CanonicalResourceKind,
   value: string,

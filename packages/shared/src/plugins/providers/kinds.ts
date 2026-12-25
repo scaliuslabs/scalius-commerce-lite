@@ -96,10 +96,6 @@ export const PROVIDER_PORT_TIERS = {
 } as const satisfies Record<ProviderKind, "stable" | "beta">;
 export type ProviderPortTier = (typeof PROVIDER_PORT_TIERS)[ProviderKind];
 
-export function isStableProviderPort(kind: ProviderKind): boolean {
-  return PROVIDER_PORT_TIERS[kind] === "stable";
-}
-
 export type ProviderOperationName<K extends ProviderKind> =
   | (typeof PROVIDER_OPERATIONS)[K]["required"][number]
   | (typeof PROVIDER_OPERATIONS)[K]["optional"][number];
@@ -109,12 +105,6 @@ export type ProviderOperationName<K extends ProviderKind> =
  * (MARKETS-DESIGN D8). App tax providers are `<plugin id>:<provider id>`.
  */
 export const SYSTEM_TAX_PROVIDER_ID = "system";
-
-export function isProviderOperation(kind: ProviderKind, operation: string): boolean {
-  const operations = PROVIDER_OPERATIONS[kind];
-  return (operations.required as readonly string[]).includes(operation)
-    || (operations.optional as readonly string[]).includes(operation);
-}
 
 // ── Identity ────────────────────────────────────────────────────────────────
 
