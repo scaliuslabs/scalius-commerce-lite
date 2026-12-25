@@ -1548,6 +1548,7 @@ export type AgentContextCart = {
         variantLabel: string | null;
         requestedQuantity: number;
         availableQuantity?: number;
+        heldInCart?: boolean;
         submittedPrice?: number;
         currentPrice?: number;
     }>;
@@ -1625,11 +1626,11 @@ export type StorefrontCartValidation = {
              */
             accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
             /**
-             * `file`: the largest file, already bounded by the deployment's plan.
+             * `file`: the largest file, already bounded by the deployment's capacity.
              */
             maxBytes?: number;
             /**
-             * `file`: the most files of one answer, already bounded by the plan.
+             * `file`: the most files of one answer, already bounded by the store.
              */
             maxFiles?: number;
             products?: {
@@ -1743,6 +1744,7 @@ export type StorefrontCartIssue = {
     variantLabel: string | null;
     requestedQuantity: number;
     availableQuantity?: number;
+    heldInCart?: boolean;
     submittedPrice?: number;
     currentPrice?: number;
     propertyKey?: string | null;
@@ -8335,6 +8337,10 @@ export type StoreLanguage = {
      */
     presences: Array<string>;
     /**
+     * Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished.
+     */
+    livePaths: Array<string>;
+    /**
      * Resources with a translation in this language (any market).
      */
     translatedResources: number;
@@ -9107,7 +9113,7 @@ export type RegistryApp = {
      */
     updateAvailable: boolean;
     /**
-     * The operator's command on Workers Free (bundles the app; then deploy).
+     * The operator's command where live installs are off: it builds the app in; then deploy.
      */
     installCommand: string;
 };
@@ -9429,7 +9435,7 @@ export type AppDetail = AppSummary & {
         }>;
     };
     /**
-     * What one run may use: the app's own limits within the plan's.
+     * What one run may use: the app's own limits within the store's.
      */
     limits: {
         cpuMs: number;
@@ -10841,12 +10847,12 @@ export type GetApiV1CollectionsByIdResponses = {
             };
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 on a Paid deployment): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -11079,7 +11085,7 @@ export type GetApiV1BrandsBySlugProductsData = {
          */
         presence?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 on a Paid deployment): use `cursor` to go deeper
+         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -11234,12 +11240,12 @@ export type GetApiV1BrandsBySlugProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 on a Paid deployment): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -13005,11 +13011,11 @@ export type GetApiV1StorefrontLayoutResponses = {
                      */
                     accept?: Array<'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'>;
                     /**
-                     * `file`: the largest file, already bounded by the deployment's plan.
+                     * `file`: the largest file, already bounded by the deployment's capacity.
                      */
                     maxBytes?: number;
                     /**
-                     * `file`: the most files of one answer, already bounded by the plan.
+                     * `file`: the most files of one answer, already bounded by the store.
                      */
                     maxFiles?: number;
                     products?: {
@@ -22797,12 +22803,20 @@ export type PostApiV1AbandonedCheckoutsRecoverResponses = {
         success: true;
         data: {
             presence: string | null;
+            discountCodes: Array<string>;
             lines: Array<{
                 productId: string;
                 variantId: string | null;
                 quantity: number;
                 title: string;
                 slug: string | null;
+                properties: Array<{
+                    key: string;
+                    value: string;
+                    label: string;
+                    revision?: string;
+                }>;
+                purchaseOptions: Array<string>;
             }>;
         };
     };
@@ -23724,6 +23738,10 @@ export type GetApiV1ShippingMethodsResponses = {
                 name: string;
                 fee: number;
                 /**
+                 * The currency of every amount of this rate.
+                 */
+                currencyCode: string;
+                /**
                  * flat for a configured fee; otherwise the courier provider. Calculated fees are available only in the checkout quote.
                  */
                 rateSource: string;
@@ -23831,7 +23849,7 @@ export type GetApiV1ProductsData = {
          */
         search?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 on a Paid deployment): use `cursor` to go deeper
+         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -23955,12 +23973,12 @@ export type GetApiV1ProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 on a Paid deployment): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -24288,7 +24306,7 @@ export type GetApiV1ProductsFeedResponses = {
                      */
                     overfullFiles: Array<number>;
                     /**
-                     * The maintenance is still splitting files that hold more products than a file lists (after a plan change or on its first run).
+                     * The maintenance is still splitting files that hold more products than a file lists (after the capacity changes or on its first run).
                      */
                     checking: boolean;
                 };
@@ -25729,7 +25747,7 @@ export type GetApiV1CategoriesBySlugProductsData = {
          */
         presence?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 on a Paid deployment): use `cursor` to go deeper
+         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -25963,12 +25981,12 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 on a Paid deployment): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -26169,12 +26187,12 @@ export type GetApiV1CategoriesBySlugProductSummariesResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 on a Paid deployment): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -34121,7 +34139,7 @@ export type PostApiV1AdminResourcesGiftCardsByIdAdjustResponse = PostApiV1AdminR
 export type PostApiV1AdminResourcesProductsBatchData = {
     body: {
         /**
-         * The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created.
+         * The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created.
          */
         items: Array<{
             name: string;
@@ -34910,7 +34928,7 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         amountMinor: number;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund.
          */
         lines?: Array<{
             orderItemId: string;
@@ -42240,7 +42258,7 @@ export type PutApiV1AdminCategoriesByIdResponse = PutApiV1AdminCategoriesByIdRes
 export type PostApiV1AdminCategoriesBatchData = {
     body: {
         /**
-         * The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created.
+         * The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created.
          */
         items: Array<{
             name: string;
@@ -43099,7 +43117,7 @@ export type PutApiV1AdminBrandsByIdResponse = PutApiV1AdminBrandsByIdResponses[k
 export type PostApiV1AdminBrandsBatchData = {
     body: {
         /**
-         * The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created.
+         * The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created.
          */
         items: Array<{
             name: string;
@@ -46905,7 +46923,7 @@ export type GetApiV1AdminCustomersData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 on a Paid deployment (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -47032,7 +47050,7 @@ export type GetApiV1AdminCustomersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -47046,7 +47064,7 @@ export type GetApiV1AdminCustomersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 on a Paid deployment). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -49539,7 +49557,7 @@ export type GetApiV1AdminDiscountsData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows (10,000 on a Paid deployment).
+         * Page number; reaches the first 1,000 rows (10,000 at standard capacity).
          */
         page?: number;
         limit?: number;
@@ -49681,7 +49699,7 @@ export type GetApiV1AdminDiscountsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -57432,6 +57450,10 @@ export type GetApiV1AdminInventoryLevelsResponses = {
                 variantId: string;
                 locationId: string;
                 onHand: number;
+                /**
+                 * Of those, the units a transfer can take: never ones open orders hold
+                 */
+                movable: number;
             }>;
             /**
              * Units coming to each location (not on hand); rows with nothing incoming are omitted
@@ -58013,7 +58035,7 @@ export type GetApiV1AdminNavigationPreviewProductsResponses = {
         data: {
             count: number;
             /**
-             * More products match than `count` (a lower bound: 1,000; 10,000 on a Paid deployment).
+             * More products match than `count` (a lower bound: 1,000; 10,000 at standard capacity).
              */
             countIsCapped: boolean;
         };
@@ -63172,12 +63194,6 @@ export type GetApiV1AdminDashboardHomeSummaryResponses = {
                     revenue: number | null;
                     orderGrowth: number | null;
                     revenueGrowth: number | null;
-                    orderStatus: {
-                        delivered: number;
-                        processing: number;
-                        shipping: number;
-                        cancelled: number;
-                    } | null;
                 };
                 lastMonth: {
                     orders: number | null;
@@ -63221,7 +63237,7 @@ export type GetApiV1AdminDashboardActivityResponses = {
                 date: string;
                 orders: number | null;
                 revenue: number | null;
-                newCustomers: number;
+                newCustomers: number | null;
             }>;
         };
     };
@@ -63357,12 +63373,12 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                 failure?: 'threw' | 'timed_out' | 'invalid_answer' | 'call_refused' | 'could_not_run';
             }>;
             /**
-             * The D1 database's size against the plan's cap; null on Turso and PostgreSQL, or when D1 reports no size.
+             * The D1 database's size against the store's cap; null on Turso and PostgreSQL, or when D1 reports no size.
              */
             databaseStorage: {
                 usedBytes: number;
                 /**
-                 * The largest D1 database the deployment's Workers plan allows.
+                 * The largest D1 database the deployment's capacity allows.
                  */
                 capBytes: number;
                 /**
@@ -66542,7 +66558,7 @@ export type GetApiV1AdminSettingsSeoFeedDiagnosticsResponses = {
              */
             files?: {
                 /**
-                 * Products one feed file lists (the plan's `feedProductsPerRequest`).
+                 * Products one feed file lists (the store's `feedProductsPerRequest`).
                  */
                 perFile: number;
                 files: Array<{
@@ -66566,7 +66582,7 @@ export type GetApiV1AdminSettingsSeoFeedDiagnosticsResponses = {
                     registered: boolean;
                 }>;
                 /**
-                 * The maintenance is still checking every file (after a plan change or on its first run): new links may still appear.
+                 * The maintenance is still checking every file (after the capacity changes or on its first run): new links may still appear.
                  */
                 checking: boolean;
                 /**
@@ -66644,7 +66660,7 @@ export type PostApiV1AdminSettingsSeoFeedFilesRegisteredResponses = {
         success: true;
         data: {
             /**
-             * Products one feed file lists (the plan's `feedProductsPerRequest`).
+             * Products one feed file lists (the store's `feedProductsPerRequest`).
              */
             perFile: number;
             files: Array<{
@@ -66668,7 +66684,7 @@ export type PostApiV1AdminSettingsSeoFeedFilesRegisteredResponses = {
                 registered: boolean;
             }>;
             /**
-             * The maintenance is still checking every file (after a plan change or on its first run): new links may still appear.
+             * The maintenance is still checking every file (after the capacity changes or on its first run): new links may still appear.
              */
             checking: boolean;
             /**
@@ -75224,6 +75240,18 @@ export type GetApiV1AdminSettingsProvidersResponses = {
                 environment: 'test' | 'live' | 'unknown';
                 connection: AppProviderConnection;
             }>;
+            /**
+             * The port's services in installed apps whose feature is off (turned on with dashboard.apps.feature_enable).
+             */
+            switchedOff: Array<{
+                id: string;
+                pluginId: string;
+                appName: string;
+                featureId: string;
+                appActive: boolean;
+                name: string;
+                icon: string | null;
+            }>;
         };
     };
 };
@@ -76174,9 +76202,9 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownResponse 
 export type PostApiV1AdminOrdersByIdRefundData = {
     body: {
         /**
-         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Omit to refund everything still refundable. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.
+         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.
          */
-        amountMinor?: number;
+        amountMinor: number;
         reason?: string;
         /**
          * Refund only payments taken by this method (`cod`, a gateway id, an app provider's `<plugin id>:<provider id>`, or gift_card: only the gift-card tenders).
@@ -76196,7 +76224,7 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         requestKey?: string;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund.
          */
         lines?: Array<{
             orderItemId: string;
@@ -77718,11 +77746,11 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
+                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs carry their own discount.
+                 * Some SKUs are on sale and others are not.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -77788,7 +77816,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -77802,7 +77830,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 on a Paid deployment). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -77827,7 +77855,7 @@ export type GetApiV1AdminOrdersData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 on a Paid deployment (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -78117,7 +78145,7 @@ export type GetApiV1AdminOrdersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78131,7 +78159,7 @@ export type GetApiV1AdminOrdersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 on a Paid deployment). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -78422,7 +78450,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 on a Paid deployment (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -78664,7 +78692,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78678,7 +78706,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 on a Paid deployment). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79547,7 +79575,7 @@ export type PostApiV1AdminOrdersBulkShipResponses = {
                 [key: string]: unknown;
             }>;
             /**
-             * Orders not handled by this request (over the plan's per-request size), in the order sent. Send them again in a next request.
+             * Orders not handled by this request (over the store's per-request size), in the order sent. Send them again in a next request.
              */
             remaining: Array<string>;
         };
@@ -79607,7 +79635,7 @@ export type PostApiV1AdminOrdersBulkConfirmResponses = {
                 error?: string;
             }>;
             /**
-             * Orders not handled by this request (over the plan's per-request size), in the order sent. Send them again in a next request.
+             * Orders not handled by this request (over the store's per-request size), in the order sent. Send them again in a next request.
              */
             remaining: Array<string>;
         };
@@ -79669,7 +79697,7 @@ export type PostApiV1AdminOrdersBulkFulfillResponses = {
                 error?: string;
             }>;
             /**
-             * Orders not handled by this request (over the plan's per-request size), in the order sent. Send them again in a next request.
+             * Orders not handled by this request (over the store's per-request size), in the order sent. Send them again in a next request.
              */
             remaining: Array<string>;
         };
@@ -81196,9 +81224,9 @@ export type PostApiV1AdminOrdersByIdFulfillmentsData = {
          */
         kind: 'ship' | 'pickup' | 'service';
         /**
-         * Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet.
+         * Which units to hand over; part of a line is fine. For the whole order, name every line with the units not handed over yet.
          */
-        lines?: Array<{
+        lines: Array<{
             /**
              * The order line (`lines[].id` from dashboard.orders.get).
              */
@@ -84095,7 +84123,7 @@ export type GetApiV1AdminProductsData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 on a Paid deployment (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
          */
         page?: number;
         /**
@@ -84238,11 +84266,11 @@ export type GetApiV1AdminProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
+                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs carry their own discount.
+                 * Some SKUs are on sale and others are not.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -84264,7 +84292,7 @@ export type GetApiV1AdminProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -84278,7 +84306,7 @@ export type GetApiV1AdminProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 on a Paid deployment). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -84351,7 +84379,7 @@ export type PostApiV1AdminProductsData = {
              */
             mediaId?: string;
             /**
-             * A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it. One create imports at most 2 addresses of files up to 5 MB on Workers Free (20 up to 20 MB on Paid); import more or larger files with dashboard.media.import_url and name them by mediaId.
+             * A public HTTPS image address, instead of mediaId: the create downloads it into the media library (once per store: a URL imported before is reused) and attaches it. One create imports a few addresses (20 at most, and files up to 20 MB; fewer and smaller where the store's host allows less, and the refusal names the number); import more or larger files with dashboard.media.import_url and name them by mediaId.
              */
             sourceUrl?: string;
             altText?: string | null;
@@ -84658,7 +84686,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 on a Paid deployment), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -84672,7 +84700,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 on a Paid deployment). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -84977,7 +85005,7 @@ export type PostApiV1AdminProductsBulkEditResponses = {
                 field?: string;
             }>;
             /**
-             * Products not saved by this request (the plan's per-request share): send them again.
+             * Products not saved by this request (the store's per-request share): send them again.
              */
             remaining: Array<string>;
         };
@@ -90410,7 +90438,6 @@ export type PostApiV1AdminAttributesBulkDeleteResponse = PostApiV1AdminAttribute
 export type PostApiV1AdminAttributesBulkRestoreData = {
     body: {
         ids: Array<string>;
-        permanent?: boolean;
     };
     path?: never;
     query?: never;
@@ -91552,7 +91579,14 @@ export type GetApiV1AdminTaxesRatesResponse = GetApiV1AdminTaxesRatesResponses[k
 
 export type PostApiV1AdminTaxesRatesData = {
     body: {
-        taxClassId: string;
+        /**
+         * The rate's tax class. Send it or `newTaxClassName`, one of the two.
+         */
+        taxClassId?: string;
+        /**
+         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
+         */
+        newTaxClassName?: string;
         taxRegionId: string;
         name: string;
         rateBps: number;
@@ -93703,7 +93737,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                    code?: 'money_field' | 'step_reference' | 'body_not_shown';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'left_out_all' | 'no_amount';
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                     entries?: Array<number>;
@@ -93780,7 +93814,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                code?: 'money_field' | 'step_reference' | 'body_not_shown';
+                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'left_out_all' | 'no_amount';
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'part';
                 entries?: Array<number>;
@@ -94460,7 +94494,7 @@ export type GetApiV1AdminAppsResponses = {
              * First-party apps not bundled into this deployment: each installs with its installCommand, then a deploy.
              */
             available: Array<AppListing>;
-            sandboxAvailable: boolean;
+            liveInstalls: boolean;
         };
     };
 };
@@ -94614,9 +94648,9 @@ export type GetApiV1AdminAppsRegistryResponses = {
              */
             officialConfigured: boolean;
             /**
-             * dashboard: one-click install (Workers Paid); command: run installCommand, then deploy.
+             * True: install and update apps here while the store runs. False: run an app's installCommand, then deploy.
              */
-            installMode: 'dashboard' | 'command';
+            liveInstalls: boolean;
             registries: Array<RegistryState>;
             apps: Array<RegistryApp>;
         };
@@ -99545,7 +99579,7 @@ export type GetApiV1AdminGiftCardsResponses = {
             items: Array<AdminGiftCardSummary>;
             nextCursor: string | null;
             /**
-             * Cards the filter matches: exact up to the count cap (1,000; 10,000 on a Paid deployment), else the cap with totalIsCapped.
+             * Cards the filter matches: exact up to the count cap (1,000; 10,000 at standard capacity), else the cap with totalIsCapped.
              */
             total: number;
             totalIsCapped: boolean;

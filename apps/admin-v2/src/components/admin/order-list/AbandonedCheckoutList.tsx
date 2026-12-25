@@ -273,7 +273,7 @@ function CheckoutSheet({
                   {display.discountCodes.length > 0 ? (
                     <li className="flex justify-between gap-3 py-3">
                       <span>{t("discountCodes")}</span>
-                      <span className="min-w-0 break-words text-right">{display.discountCodes.join(", ")}</span>
+                      <span className="min-w-0 break-words text-end">{display.discountCodes.join(", ")}</span>
                     </li>
                   ) : null}
                   <li className="flex justify-between py-3 font-medium">

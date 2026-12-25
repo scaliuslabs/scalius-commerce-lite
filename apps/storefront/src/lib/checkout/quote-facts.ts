@@ -158,6 +158,12 @@ export function displayText(value: unknown, maxLength: number): string {
   return normalizeText(value, maxLength) ?? "";
 }
 
+/** Words the page shows with their line breaks (a delivery option's description), cut the same way. */
+export function displayLines(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") fail();
+  return value.split("\n").map((line) => normalizeText(line, maxLength) ?? "").join("\n").trim().slice(0, maxLength);
+}
+
 export function positiveQuantity(value: unknown): number {
   if (
     typeof value !== "number" ||

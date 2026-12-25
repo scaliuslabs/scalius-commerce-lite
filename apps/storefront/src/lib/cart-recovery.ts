@@ -9,7 +9,7 @@ import type { SavedCartProperty } from "@scalius/shared/saved-cart";
 
 const CHECKOUT_RECOVERY_TOKEN = /^cr1\.ab_ch_[A-Za-z0-9_-]{1,64}\.[0-9a-z]{1,10}\.[A-Za-z0-9_-]{43}$/;
 
-export interface RecoveredLine {
+interface RecoveredLine {
   productId: string;
   variantId: string | null;
   quantity: number;
