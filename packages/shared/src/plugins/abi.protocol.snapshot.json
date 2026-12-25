@@ -23325,7 +23325,7 @@
   },
   "api_operation_not_stable": {
    "status": 403,
-   "meaning": "The operation is beta or internal; a third-party app calls stable operations only."
+   "meaning": "The operation is beta or internal; apps call stable operations only."
   },
   "api_operation_forbidden": {
    "status": 403,
