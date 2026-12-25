@@ -18,9 +18,6 @@ export interface PagePermissionConfig {
   orOfApp?: true;
 }
 
-/** The app whose page or full screen an address is. */
-const APP_OF_PAGE = /^\/(?:admin\/apps|app-screen)\/([^/]+)\//;
-
 const TEAM_PAGE_PERMISSIONS = [
   PERMISSIONS.TEAM_VIEW,
   PERMISSIONS.TEAM_MANAGE,
@@ -430,8 +427,8 @@ export function hasPageAccess(
   const config = getPagePermission(pathname);
   if (!config) return false;
   if (config.allowAnyAdmin) return true;
-  const ofApp = config.orOfApp && APP_OF_PAGE.exec(pathname)?.[1];
-  if (ofApp && holdsAppPermission(permissions, ofApp)) return true;
+  // The app is the part of the address before `/pages/<page>` or `/<screen>`.
+  if (config.orOfApp && holdsAppPermission(permissions, pathname.replace("/pages/", "/").split("/").at(-2)!)) return true;
 
   if (config.permission) {
     return permissions.has(config.permission);

@@ -22,9 +22,8 @@ export function appOfPermission(permission: string): string | null {
 
 /** Whether any of these belongs to this app (`true`: to any app). */
 export function holdsAppPermission(permissions: Iterable<string>, pluginId: string | true): boolean {
-  for (const permission of permissions) {
+  return [...permissions].some((permission) => {
     const app = appOfPermission(permission);
-    if (app !== null && (pluginId === true || app === pluginId)) return true;
-  }
-  return false;
+    return app !== null && (pluginId === true || app === pluginId);
+  });
 }
