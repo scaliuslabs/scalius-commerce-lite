@@ -185,9 +185,7 @@ export const STOREFRONT_EMBED_TAG = "scalius-embed";
  * nothing. Reviews and related products have their own embeds.
  * Each name is the theme's own module id (`blocks.product.below`). The
  * warranty is the buy form's, never a module: a skin places it apart with
- * a `buy_form_part` embed (`warranty`). `description` with
- * `data-description="false"` draws the details tabs without the
- * description, for a skin that draws `descriptionHtml` itself.
+ * a `buy_form_part` embed (`warranty`).
  */
 export const STOREFRONT_PRODUCT_MODULE_EMBEDS = [
   "description", "spec_table", "key_attributes", "about_bullets", "content_blocks", "compare_similar", "policies", "recently_viewed",
