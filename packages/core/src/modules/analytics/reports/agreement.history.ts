@@ -307,8 +307,7 @@ export async function writeHistory(store: HistoryStore, seed: string, options: {
       if (outcome === "pending") return;
       await store.run(`UPDATE order_payments SET status = '${outcome}' WHERE id = ${q(key)}`);
       if (outcome === "failed") return;
-      order.notForgiven += notForgivenOf({ amountMinor: amount, totalAmountMinor: order.total, deferred: order.method === "manual", ledger: ledgerOf(order),
-        closes: amount === left && !(order.method === "manual" && order.paid < order.total), namesGoods: false, goodwill: false });
+      order.notForgiven += notForgivenOf({ amountMinor: amount, totalAmountMinor: order.total, deferred: order.method === "manual", ledger: ledgerOf(order), namesGoods: false, goodwill: false });
       order.given += amount;
       await setPaid(order);
       if (order.given === order.paid && order.status !== "cancelled" && dice.chance(0.8)) await setStatus(order, "refunded");

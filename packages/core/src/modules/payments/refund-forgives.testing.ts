@@ -49,8 +49,10 @@ export const REFUND_FORGIVES_CASES: RefundForgivesCase[] = [
     steps: [{ refund: 30_000, goodwill: true, forgivesAllBut: 0 }], after: { due: 80_000, over: 0, paid: 90_000, status: "partial" } },
   { id: "invoice_all", why: "all an invoice received goes back: it stays open and owes everything", received: 120_000, termsDays: 30,
     steps: [{ refund: 120_000, forgivesAllBut: 120_000 }], after: { due: TOTAL, over: 0, paid: 0, status: "unpaid" } },
+  { id: "deposit_all", why: "a deposit goes back whole: closed, nothing owed", received: 60_000,
+    steps: [{ refund: 60_000, forgivesAllBut: 60_000 }], after: { due: 0, over: 0, paid: 0, status: "refunded" } },
   { id: "all", why: "edited to 1,500.00, then everything back: closed, nothing owed", received: TOTAL,
-    steps: [{ total: 150_000 }, { refund: TOTAL, forgivesAllBut: 0 }], after: { due: 0, over: 0, paid: 0, status: "refunded" } },
+    steps: [{ total: 150_000 }, { refund: TOTAL, forgivesAllBut: 50_000 }], after: { due: 0, over: 0, paid: 0, status: "refunded" } },
 ];
 
 export function seedRefundForgivesSql({ id, received, termsDays }: RefundForgivesCase): string {

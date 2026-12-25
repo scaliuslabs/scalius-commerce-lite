@@ -30,7 +30,7 @@ import {
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { webhookEventMove } from "./webhook-events";
 import { lateReturnDueAgain, setAsideRowSql } from "./late-mark";
-import { deriveOrderPaymentState, ledgerTotalsCondition, notForgivenOf, paymentLedgerTotalsSql, refundClosesOrder } from "./payment-state";
+import { deriveOrderPaymentState, ledgerTotalsCondition, notForgivenOf, paymentLedgerTotalsSql } from "./payment-state";
 import { canOperateExistingPayments, type GatewayProviderRefund, type GatewayRefundProbe } from "./gateways/port";
 import { finalizeAcceptedRefundAttemptIds, isInternalRefundProviderStatus, refundNotificationOutboxId } from "./refund-service";
 import {
@@ -682,8 +682,7 @@ async function insertExternalRefundAttempt(
   }).from(orders).where(eq(orders.id, params.sourcePayment.orderId)).get();
   // A refund of money set aside is none of the order's: the mark on its payment leaves both out.
   const notForgivenMinor = order
-    ? notForgivenOf({ amountMinor: params.amountMinor, totalAmountMinor: order.totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger: order,
-      closes: refundClosesOrder(order, params.amountMinor), namesGoods: false, goodwill: false })
+    ? notForgivenOf({ amountMinor: params.amountMinor, totalAmountMinor: order.totalAmountMinor, deferred: order.paymentTermsDays !== null, ledger: order, namesGoods: false, goodwill: false })
     : 0;
 
   try {

@@ -2198,7 +2198,6 @@ export async function prepareRefund(
         totalAmountMinor: order.totalAmountMinor,
         deferred: order.paymentTermsDays !== null,
         ledger: ledgerTotals,
-        closes: isFullRefund,
         namesGoods: refundLines.length > 0,
         goodwill: params.goodwill === true,
     });

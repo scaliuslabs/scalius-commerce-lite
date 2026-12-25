@@ -153,9 +153,10 @@ export function withReceived(totals: PaymentLedgerTotals, amountMinor: number): 
  * off as much as it gives back, so it never makes a balance: not when it is
  * made, and not when an edit raises the total afterwards.
  *
- * - Everything that counted was given back and forgiven: refunded, nothing
- *   paid, nothing owed. A part-paid invoice stays open all the same: its
- *   refunds let the buyer off what they gave back, never what was not paid yet.
+ * - All the money went back: the order is over, refunded, nothing owed. Only
+ *   what really went back counts, so a refund of which one part failed ends
+ *   nothing. A part-paid invoice is never over this way: what was not paid
+ *   yet stays owed.
  * - Something is owed: unpaid, or partial once anything is kept.
  * - Nothing is owed: paid, or partially refunded when what is kept no longer
  *   covers the total.
@@ -174,15 +175,14 @@ export function deriveOrderPaymentState(input: {
   const totalAmountMinor = Math.max(0, input.totalAmountMinor);
   const { receivedMinor, returnedMinor, notForgivenMinor, withdrawnMinor } = input.ledger;
   const countedMinor = receivedMinor - notForgivenMinor;
-  const forgivenMinor = returnedMinor - notForgivenMinor;
-  if (forgivenMinor > 0 && forgivenMinor >= countedMinor && !(input.deferred && countedMinor < totalAmountMinor)) {
+  const paidAmountMinor = Math.max(0, receivedMinor - returnedMinor);
+  if (returnedMinor > 0 && paidAmountMinor === 0 && !(input.deferred && countedMinor < totalAmountMinor)) {
     return { isFullRefund: true, paidAmountMinor: 0, balanceDueMinor: 0, paymentStatus: PaymentStatus.REFUNDED, disputedMinor: 0 };
   }
-  const paidAmountMinor = Math.max(0, receivedMinor - returnedMinor);
   const balanceDueMinor = Math.max(0, totalAmountMinor - countedMinor);
   const paymentStatus = paidAmountMinor === 0 ? PaymentStatus.UNPAID
     : balanceDueMinor > 0 ? PaymentStatus.PARTIAL
-      : forgivenMinor > 0 && paidAmountMinor < totalAmountMinor ? PaymentStatus.PARTIALLY_REFUNDED
+      : paidAmountMinor < totalAmountMinor ? PaymentStatus.PARTIALLY_REFUNDED
         : PaymentStatus.PAID;
   return { isFullRefund: false, paidAmountMinor, balanceDueMinor, paymentStatus, disputedMinor: Math.min(paidAmountMinor, Math.max(0, withdrawnMinor)) };
 }
@@ -223,22 +223,22 @@ export function overpaidMinor(totalAmountMinor: number, ledger: PaymentLedgerTot
 
 /**
  * How much of a refund being claimed forgives nothing, decided once and kept
- * with it: all of it while the buyer still owes (part of a deposit or of a
- * part-paid invoice goes back, and is owed again), else the money the order
- * does not cost. A refund that names goods is for them, and one that closes
- * the order ends it: both forgive everything. So does goodwill while the buyer
- * still owes: a gift is never asked back.
+ * with it, as if the order goes on (one that gives everything back ends it by
+ * itself, `deriveOrderPaymentState`): all of it while the buyer still owes
+ * (part of a deposit or of a part-paid invoice goes back, and is owed again),
+ * else the money the order does not cost. A refund that names goods is for
+ * them and forgives everything; so does goodwill while the buyer still owes: a
+ * gift is never asked back.
  */
 export function notForgivenOf(input: {
   amountMinor: number;
   totalAmountMinor: number;
   deferred: boolean;
   ledger: PaymentLedgerTotals;
-  closes: boolean;
   namesGoods: boolean;
   goodwill: boolean;
 }): number {
-  if (input.closes || input.namesGoods) return 0;
+  if (input.namesGoods) return 0;
   const { balanceDueMinor } = deriveOrderPaymentState(input);
   if (balanceDueMinor > 0) return input.goodwill ? 0 : input.amountMinor;
   return Math.min(input.amountMinor, overpaidMinor(input.totalAmountMinor, input.ledger));
