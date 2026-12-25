@@ -1,6 +1,17 @@
 import { loadLazyScript } from "@/scripts/lazy-script";
 import type { BuyerUiOptions } from "./index";
 
+const loadRenderer = () => loadLazyScript(() => import("./index"));
+
+/**
+ * Starts the renderer's download beside the answer that brings the blocks, on a page whose store has an app that
+ * draws there: fetched after it, the two together outlasted the first view's wait on a slow line.
+ */
+export function prepareBuyerUi(): void {
+  // Ahead of need: a failure says nothing here, the draw itself tries again.
+  void loadLazyScript(() => import("./index"), { needed: false }).catch(() => undefined);
+}
+
 /**
  * Draws the store apps' buyer UI blocks (`renderBuyerUi`), loading the
  * renderer and its block schema (zod) only once there is a block to draw or
@@ -21,7 +32,7 @@ export function renderBuyerUiWhenNeeded(value: unknown, options: BuyerUiOptions 
   const blocks = Array.isArray(value) ? value : [];
   if (blocks.length === 0 && !hasDrawnBlocks(root)) return Promise.resolve();
   // Without its file the page shows no app blocks; the next render tries again.
-  return track(loadLazyScript(() => import("./index")).then(({ renderBuyerUi }) => {
+  return track(loadRenderer().then(({ renderBuyerUi }) => {
     if (tickets.get(scope) === ticket) renderBuyerUi(value, options);
   }, () => undefined));
 }
@@ -68,7 +79,7 @@ export function enhanceBuyerUiWhenNeeded(root: ParentNode = document): Promise<v
     for (const carrier of carriers) delete carrier.dataset.buyerUi;
     return Promise.resolve();
   }
-  return track(loadLazyScript(() => import("./index")).then(({ enhanceBuyerUi }) => enhanceBuyerUi(root), () => undefined));
+  return track(loadRenderer().then(({ enhanceBuyerUi }) => enhanceBuyerUi(root), () => undefined));
 }
 
 function isEmptyCarrier(value: string | undefined): boolean {

@@ -155,6 +155,8 @@ export interface GridBreak {
 /** One SKU of the grid as the merchant edits it (major units; NaN is a refused entry). */
 export interface GridRow {
   variantId: string;
+  /** Of a row just added: its product's other SKUs can come with it. */
+  productId?: string;
   productName: string;
   variantLabel: string | null;
   sku: string;
@@ -189,9 +191,10 @@ export function gridRow(variant: PriceListVariant): GridRow {
  * A SKU added from the picker: priced at its product price until the merchant
  * types one. A list in another currency starts empty: 1,200 taka is not 1,200 dollars.
  */
-export function newGridRow(variant: { id: string; productName: string | null; optionLabel: string | null; sku: string; price: number }, inStoreCurrency: boolean): GridRow {
+export function newGridRow(variant: { id: string; productId?: string; productName: string | null; optionLabel: string | null; sku: string; price: number }, inStoreCurrency: boolean): GridRow {
   return {
     variantId: variant.id,
+    productId: variant.productId,
     productName: variant.productName ?? "",
     variantLabel: variant.optionLabel,
     sku: variant.sku,

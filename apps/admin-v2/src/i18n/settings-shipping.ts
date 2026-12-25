@@ -497,3 +497,19 @@ export const bangladeshPlacesMessages = defineMessages({
     failed: "বাংলাদেশের এলাকা লোড করা গেল না। আবার চেষ্টা করুন, বা {app} খুলুন।",
   },
 });
+
+/** Countries a market sells to that no delivery charge serves (UndeliveredCountries). */
+export const undeliveredMessages = defineMessages({
+  en: {
+    title: "No delivery charge yet for {countries}",
+    live: "Buyers there can't order anything that is delivered. Add a zone with a charge for it.",
+    draft: "Add a zone with a charge before this market goes live, or buyers there can't order anything that is delivered.",
+    open: "Set delivery charges",
+  },
+  bn: {
+    title: "{countries}-এর জন্য এখনো ডেলিভারি চার্জ নেই",
+    live: "সেখানকার কাস্টমাররা ডেলিভারি লাগে এমন কিছু অর্ডার করতে পারছেন না। চার্জসহ একটি জোন যোগ করুন।",
+    draft: "মার্কেটটি চালু করার আগে চার্জসহ একটি জোন যোগ করুন, না হলে সেখানকার কাস্টমাররা ডেলিভারি লাগে এমন কিছু অর্ডার করতে পারবেন না।",
+    open: "ডেলিভারি চার্জ ঠিক করুন",
+  },
+});

@@ -42,11 +42,13 @@ import { getServerFnError } from "~/lib/api-helpers";
 import { isAdminApiNotFoundError } from "~/lib/admin-api-error";
 import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import { languageName } from "~/lib/language-name";
+import { LANGUAGE_CODES } from "../../translations/translation-form";
 import { marketCurrenciesQueryOptions, marketWriteInvalidations, marketsQueryOptions, saveMarket, useDeleteMarket } from "~/lib/api-query-options/markets";
 import { SettingsCard, SettingsCardLoading, SettingsField, SettingsPage } from "../SettingsPage";
 import { SettingsCheckbox } from "../SettingsCheckbox";
 import { SettingsAdvanced } from "../SettingsAdvanced";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
+import { UndeliveredCountries } from "../UndeliveredCountries";
 import { ExchangeRateSource } from "./ExchangeRateSource";
 import { MarketCountryPicker, countryName } from "./MarketCountryPicker";
 import { MarketPriceLists } from "./MarketPriceLists";
@@ -178,6 +180,7 @@ export function MarketEditor({ marketId }: { marketId: string }) {
           onChange={(countries) => setValue("countries", countries)}
         />
         {problems.countries ? <p id="market-countries-note" role="alert" className="text-body text-destructive">{t(problems.countries)}</p> : null}
+        <UndeliveredCountries marketId={marketId} />
       </SettingsCard>
 
       <CurrencyCard values={values} savedCurrency={saved.data.currencyCode} canEdit={canEdit} rateValid={!problems.rate} setValues={setValues} />
@@ -337,8 +340,8 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateValid, setValues }: 
 
 /**
  * A market's own web address and the languages buyers can read it in, one
- * address each (/nl-be, /fr-be), the first shown first. A store with one
- * language is told where to add another; the ending is asked only when the
+ * address each (/nl-be, /fr-be), the first shown first. A language the store
+ * does not have yet joins it with the save; the ending is asked only when the
  * market sells to more than one country.
  */
 function WebAddressCard({ values, saved, canEdit, setValues }: {
@@ -350,7 +353,10 @@ function WebAddressCard({ values, saved, canEdit, setValues }: {
   const t = useMessages(settingsMarketsMessages);
   const locale = useLocale();
   const storeLanguages = useQuery(storeLanguagesQueryOptions()).data;
-  const addable = (storeLanguages ?? []).map((language) => language.locale).filter((code) => !values.languages.includes(code));
+  // The store's own first; any other joins the store with this market's save.
+  const own = new Set((storeLanguages ?? []).map((language) => language.locale));
+  const addable = storeLanguages ? [...own, ...LANGUAGE_CODES.filter((code) => !own.has(code)).sort((left, right) => languageName(left, locale).localeCompare(languageName(right, locale), locale))]
+    .filter((code) => !values.languages.includes(code)) : [];
   const endings = addressEndings(values);
   const oldPaths = values.subfolder ? marketAddresses(saved).filter((path) => !marketAddresses(values).includes(path)) : [];
   const name = (code: string) => languageName(code, locale);
@@ -403,12 +409,9 @@ function WebAddressCard({ values, saved, canEdit, setValues }: {
                 value=""
                 placeholder={t("addLanguage")}
                 triggerClassName="block w-full sm:w-64"
-                options={addable.map((code) => ({ value: code, label: name(code), keywords: [code] }))}
+                options={addable.map((code) => ({ value: code, label: name(code), keywords: [code], ...(own.has(code) ? {} : { description: t("newLanguage") }) }))}
                 onValueChange={(code) => setValues((draft) => withLanguage(draft, code, "add"))}
               />
-            ) : null}
-            {storeLanguages && addable.length === 0 ? (
-              <Link to="/admin/settings/languages" className={standaloneLinkClassName}>{t("storeLanguagesLink")}</Link>
             ) : null}
           </div>
           {endings.length > 1 ? (

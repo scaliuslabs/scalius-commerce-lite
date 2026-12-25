@@ -3,6 +3,7 @@ import { seededName, savedSeededName } from "~/lib/seeded-names";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { BangladeshPlacesNotice, useBangladeshPlacesMissing } from "./BangladeshPlacesNotice";
+import { UndeliveredCountries } from "./UndeliveredCountries";
 import { toast } from "~/lib/toast";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
@@ -996,9 +997,14 @@ export function DeliveryZonesCard() {
       id="deliveryCharges"
       title={t("zonesTitle")}
       description={data.zones.length ? t("zonesDescription") : t(suggestsSetups ? "noZones" : "noZonesOwn")}
-      children={placesMissing && (getStoreRegion() === "BD" || data.zones.some((zone) => countryDraftsOf(zone).some((country) => country.code === BD)))
-        ? <BangladeshPlacesNotice />
-        : undefined}
+      children={
+        <>
+          {placesMissing && (getStoreRegion() === "BD" || data.zones.some((zone) => countryDraftsOf(zone).some((country) => country.code === BD)))
+            ? <BangladeshPlacesNotice />
+            : null}
+          <UndeliveredCountries />
+        </>
+      }
       action={
         <SettingsDialog layout={settingsSheet} title={t("addZone")} trigger={<Button type="button" variant="outline" size="sm" disabled={!canEdit}>{t("addZone")}</Button>}>
           <ZoneForm zone={null} zones={data.zones} />
