@@ -23,7 +23,8 @@ import { isPluginHostAllowed } from "@scalius/shared/plugins/manifest";
 import type { PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
-import { pluginWithinRateLimit, resolvePluginPrincipal } from "./authority";
+import { pluginWithinRate, resolvePluginPrincipal } from "./authority";
+import { storeLimits } from "@scalius/shared/capacity";
 
 /** What the host lets one installation do, derived from its manifest and approved grant. */
 export interface PluginBridgeAuthority {
@@ -360,8 +361,9 @@ export class PluginBridgeHost implements PluginBridgeApi {
       // lookup, a booking), paced by the request or background run that needs it, so its
       // calls to its own provider are not the app's to limit: an SMS gateway
       // must keep up with a burst of sign-in codes.
-      if (!this.props.provider && !(await pluginWithinRateLimit(this.runtime.env, "http", this.pluginId))) {
-        fail("rate_limited", "Too many outbound requests; try again in a minute.");
+      const perMinute = storeLimits().plugins.callsPerMinute;
+      if (!this.props.provider && !(await pluginWithinRate(this.runtime.env, "http", this.pluginId, perMinute))) {
+        fail("rate_limited", `Over ${perMinute} outbound requests a minute; try again in a minute.`);
       }
 
       const deadline = Date.now() + timeoutMs;
