@@ -31,7 +31,7 @@ import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { APP_JOB_RUN_KIND, bulkRuns } from "@scalius/database/schema";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, postponeTimedAppJobsStatement, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, postponeTimedAppJobsStatement, PLUGIN_STAFF_NOTICE_KEPT_MS, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { storeLimits } from "@scalius/shared/capacity";
 import {
   checkPluginJobTime,
@@ -409,7 +409,7 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
             host.noticeStaff(runner, "jobs", {
               title: `${runner.manifest.name} is on but cannot run`,
               body: "Its reminders and other timed work wait. They go out by themselves once the store can run the app again. The app's page says why it cannot.",
-              repeatMs: 24 * 60 * 60 * 1000,
+              repeatMs: PLUGIN_STAFF_NOTICE_KEPT_MS,
             });
           }
           await appCannotRun(db, row, stored.pluginId);

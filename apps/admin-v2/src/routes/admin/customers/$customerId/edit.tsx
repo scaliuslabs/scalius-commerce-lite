@@ -19,7 +19,6 @@ function CustomerPage() {
   const { data } = useSuspenseQuery(customerQueryOptions(customerId));
   return (
     <CustomerForm
-      key={customerId}
       isEdit
       record={data}
       defaultValues={{

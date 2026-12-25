@@ -35,7 +35,7 @@ function writes(statement: SQLiteBatchItem): boolean {
  * `safeBatch`: for a batch that changes many rows naming the same dependency
  * keys (90 products of one category, a product and its SKUs). Without it each
  * trigger moves the clock, so the next row's trigger writes the shared keys
- * again; held (migration 0241), every key of the batch takes the one value
+ * again; held (migration 0243), every key of the batch takes the one value
  * the clock reaches at its end, and a key that has it is not written again.
  * The flag is set and cleared inside the batch's own transaction, so no other
  * write sees it and a failed batch leaves none. PostgreSQL gives a

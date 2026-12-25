@@ -70,6 +70,8 @@ export interface BulkOptions {
   channels?: string;
   /** publish: publish | unpublish. */
   action?: string;
+  /** Finish this failed run instead of starting one; the other flags as they were. */
+  continueRun?: string;
   dryRun: boolean;
   yes: boolean;
   approval?: string;
@@ -217,7 +219,7 @@ function bodyFor(kind: BulkKind, options: BulkOptions, money: StoreMoney | undef
   }
 }
 
-const FRIENDLY_FLAGS = ["ids", "filter", "set", "percent", "amount", "items", "quantity", "location", "reason", "add", "remove", "status", "channels", "action", "minor"] as const;
+const FRIENDLY_FLAGS = ["ids", "filter", "set", "percent", "amount", "items", "quantity", "location", "reason", "add", "remove", "status", "channels", "action", "minor", "continueRun"] as const;
 
 /** The exact `{body}` the kind's operation takes: from the flags, or the raw --input. */
 function bulkBody(kind: BulkKind, options: BulkOptions, money?: StoreMoney): StructuredInput {
@@ -231,7 +233,7 @@ function bulkBody(kind: BulkKind, options: BulkOptions, money?: StoreMoney): Str
   if (options.minor && (kind !== "prices" || (options.set === undefined && options.amount === undefined))) {
     throw invalid("--minor goes with bulk prices --set or --amount: it says the amount is in minor units.");
   }
-  const body = bodyFor(kind, options, money);
+  const body = { ...bodyFor(kind, options, money), ...(options.continueRun ? { continueRunId: options.continueRun } : {}) };
   return { body: options.dryRun ? { ...body, dryRun: true } : body };
 }
 

@@ -74,4 +74,4 @@ DROP TRIGGER IF EXISTS `cdep_promotion_redemptions_upd_old`;
 --> statement-breakpoint
 DROP TRIGGER IF EXISTS `cdep_promotion_redemptions_del`;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (240, '0240_promotion_usage', 'f6495a3486dd8477c055fc84f77d4c44a73630cfcd32a68a7b0b47ede656f05a');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (242, '0242_promotion_usage', 'f6495a3486dd8477c055fc84f77d4c44a73630cfcd32a68a7b0b47ede656f05a');

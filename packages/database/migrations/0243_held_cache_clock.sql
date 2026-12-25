@@ -32,4 +32,4 @@ BEGIN
   SELECT RAISE(IGNORE);
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (241, '0241_held_cache_clock', '1f4fc177b32581e18d8d5ce7af83d1bd7a13a11eab0de0002d95441bc4274988');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (243, '0243_held_cache_clock', '1f4fc177b32581e18d8d5ce7af83d1bd7a13a11eab0de0002d95441bc4274988');

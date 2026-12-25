@@ -19,5 +19,5 @@ export const Route = createFileRoute("/admin/online-store/navigation/$menuId")({
 
 function MenuRoute() {
   const { menuId } = Route.useParams();
-  return <MenuPage key={menuId} menuId={menuId} />;
+  return <MenuPage menuId={menuId} />;
 }

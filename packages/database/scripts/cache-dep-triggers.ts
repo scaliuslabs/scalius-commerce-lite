@@ -414,7 +414,7 @@ export const CACHE_DEP_DROPPED_RULES: Readonly<Record<string, DroppedCacheDepRul
   promotion_redemptions: {
     after: "promotion_effects",
     inBaseline: true,
-    droppedIn: "0240_promotion_usage",
+    droppedIn: "0242_promotion_usage",
     spec: {
       kinds: ["promo"],
       noise: [],
@@ -512,7 +512,7 @@ BEGIN
 END`,
 ];
 
-/** `CLOCK_TRIGGERS_SQLITE` as 0241 replaces them, for a batch that holds the clock (`holdCacheClock`). */
+/** `CLOCK_TRIGGERS_SQLITE` as 0243 replaces them, for a batch that holds the clock (`holdCacheClock`). */
 export const CACHE_DEP_HELD_CLOCK_SQLITE: readonly string[] = [
   ...CLOCK_TRIGGERS_SQLITE.map((trigger) => trigger.replace(
     "\nBEGIN\n",

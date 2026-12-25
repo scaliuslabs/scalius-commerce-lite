@@ -171,12 +171,22 @@ export async function clearFunctionInflight(db: Database, input: { pluginId: str
     .where(and(registration(input.pluginId, input.point), isNotNull(pluginRegistrations.circuitInflightAt)));
 }
 
+/** One of an app's functions that is failing, for its dashboard page. */
+export interface FailingFunction extends FunctionCircuitState {
+  point: string;
+  /** How it fails and since when (unix seconds), where that is kept: a blocking function's failures, and any function's answers refused as invalid. */
+  failure: FunctionFailure | null;
+  since: number | null;
+}
+
 /** An app's function circuits that are open or counting failures, for its dashboard page. */
-export async function listFunctionCircuits(db: Database, pluginId: string): Promise<Array<{ point: string } & FunctionCircuitState>> {
+export async function listFunctionCircuits(db: Database, pluginId: string): Promise<FailingFunction[]> {
   const rows = await db.select({
     point: pluginRegistrations.name,
     failures: pluginRegistrations.circuitFailures,
     openUntil: pluginRegistrations.circuitOpenUntil,
+    since: pluginRegistrations.refusingSince,
+    reason: pluginRegistrations.lastRefusal,
   }).from(pluginRegistrations)
     .where(and(
       eq(pluginRegistrations.kind, "function"),
@@ -184,7 +194,16 @@ export async function listFunctionCircuits(db: Database, pluginId: string): Prom
       or(gt(pluginRegistrations.circuitFailures, 0), isNotNull(pluginRegistrations.circuitOpenUntil)),
     ))
     .all();
-  return rows.map((row) => ({ point: row.point, failures: Number(row.failures), openUntil: row.openUntil === null ? null : Number(row.openUntil) }));
+  return rows.map((row) => {
+    const failure = storedFailure(row.reason);
+    return {
+      point: row.point,
+      failures: Number(row.failures),
+      openUntil: row.openUntil === null ? null : Number(row.openUntil),
+      failure,
+      since: failure && row.since !== null ? Number(row.since) : null,
+    };
+  });
 }
 
 // ── Refusals ───────────────────────────────────────────────────────────────
@@ -248,7 +267,7 @@ export async function clearFunctionRefusals(db: Database, input: { pluginId: str
 }
 
 /**
- * Why a blocking function failed, in the host's words (never the app's: its
+ * Why a function failed, in the host's words (never the app's: its
  * error text can carry buyer data, and Home and checkout readiness are read
  * by staff and agents without `apps.view`). The app's log keeps the full text.
  */
@@ -340,8 +359,9 @@ export async function listRefusingFunctions(
       && ((row.openUntil !== null && Number(row.openUntil) > nowSeconds) || Number(row.refusals) >= FUNCTION_CIRCUIT.failures);
     const failedOnce = blockingFailed && !failing;
     if (failedOnce && !options.includeFailedOnce) return [];
-    if (!blockingFailed && Number(row.refusals) < FUNCTION_REFUSALS.warnAfter) return [];
     const failure = storedFailure(row.reason);
+    // An optional function whose answers are refused as invalid keeps nobody from ordering (`listFunctionCircuits` says it).
+    if (!blockingFailed && (failure || Number(row.refusals) < FUNCTION_REFUSALS.warnAfter)) return [];
     return [{
       pluginId: row.pluginId,
       name: installation?.manifest.name ?? row.pluginId,
