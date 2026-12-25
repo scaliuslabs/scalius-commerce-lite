@@ -12,7 +12,7 @@ import { FilterControl } from "~/components/admin/data-table/FilterControl";
 import { Input } from "~/components/ui/input";
 import { DataTable } from "~/components/admin/data-table/DataTable";
 import { ListDate } from "~/components/admin/data-table/ListDate";
-import { serverTableFeatures, useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
+import { useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
 import { EmptyState } from "~/components/admin/states";
 import { PageHeader } from "~/components/admin/resource/PageHeader";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
@@ -118,17 +118,13 @@ export function ObjectRecordsList({ type }: { type: string }) {
     },
   ], [type, t, definition, indexedKeys, fmt]);
   const table = useTable({
-    features: serverTableFeatures,
     data: rows,
     columns,
     getRowId: (row) => row.id,
-    manualPagination: true,
-    manualSorting: true,
     rowCount: total ?? -1,
     pageCount: page + (entries.data?.nextCursor ? 1 : 0),
     state: { pagination: { pageIndex: page - 1, pageSize: OBJECT_RECORD_PAGE_SIZE }, sorting: [] },
-    onPaginationChange: (updater) => {
-      const next = typeof updater === "function" ? updater({ pageIndex: page - 1, pageSize: OBJECT_RECORD_PAGE_SIZE }) : updater;
+    onPaginationChange: (next) => {
       if (next.pageIndex >= page) {
         if (!entries.data?.nextCursor || entries.isPlaceholderData) return;
         setCursors((current) => [...current.slice(0, page), entries.data!.nextCursor!]);

@@ -600,7 +600,7 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
     if (newClassName === null) return (await insertRate)[0]!;
     try {
         // The class, its rate and the store's default stand or fall together.
-        const [, rows] = await safeBatch(db, [
+        const results = await safeBatch(db, [
             db.insert(taxClasses).values({ id: taxClassId, name: newClassName, createdAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` }),
             insertRate,
             db.insert(taxSettings).values({ id: "default", defaultTaxClassId: taxClassId }).onConflictDoUpdate({
@@ -608,8 +608,8 @@ export async function createTaxRate(db: Database, input: CreateTaxRateInput) {
                 set: { defaultTaxClassId: taxClassId, version: sql`${taxSettings.version} + 1`, updatedAt: sql`unixepoch()` },
                 setWhere: isNull(taxSettings.defaultTaxClassId),
             }),
-        ]);
-        return (rows as Array<typeof taxRates.$inferSelect>)[0]!;
+        ]) as unknown as [unknown, Awaited<typeof insertRate>, unknown];
+        return results[1][0]!;
     } catch (error) {
         if (isTaxClassNameConstraint(error)) throw new ConflictError(TAX_CLASS_NAME_TAKEN);
         throw error;

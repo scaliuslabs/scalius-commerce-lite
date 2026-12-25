@@ -34,7 +34,7 @@ import type {
 } from "@scalius/core/modules/notifications/browser";
 import type { getCountries } from "@scalius/shared/customer-utils";
 import { parseMerchantCspSources } from "@scalius/shared/security-csp";
-import type { NetTermsSettings } from "@scalius/shared/payment-terms";
+import type { NetTermsSettings } from "@scalius/shared/net-terms";
 import { countClearableAgentConnections, listAgentConnections } from "~/components/admin/agent-access/api";
 import type { GatewayStatus } from "~/components/admin/settings/payment-method-outcome";
 import type { PolicyKind } from "~/components/admin/settings/policy-templates";

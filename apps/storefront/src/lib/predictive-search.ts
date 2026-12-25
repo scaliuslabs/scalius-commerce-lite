@@ -9,10 +9,10 @@ import type { StorefrontImage, StorefrontSearchSuggestion } from "@scalius/share
 import { STOREFRONT_SEARCH_SUGGESTIONS_MAX } from "@scalius/shared/plugins/storefront-protocol";
 import { priceLineClaim, toMinor } from "@scalius/shared/money";
 import { isSearchableQuery } from "@scalius/shared/search-query";
-import { browserApiUrl } from "@/lib/api/browser-url";
+import { marketApiUrl } from "@/lib/api/browser-url";
 import { pageLocale, searchProvider } from "@/lib/app-services";
 import { formatMinorMoney, getCurrencyCode, getDecimalPlaces } from "@/lib/currency";
-import { currentPresence, pagePath } from "@/lib/presence-url";
+import { pagePath } from "@/lib/presence-url";
 import { getProductImageUrl, hasProductImage } from "@/lib/product-media";
 import { normalizeSearchQuery } from "@/lib/search-query";
 
@@ -147,9 +147,6 @@ export function predictiveSearchUrl(query: string): string {
     searchCategories: "true",
     searchPages: "true",
   });
-  // A presence page's market prices the hits (MARKETS-DESIGN D5).
-  const presence = currentPresence();
-  if (presence) params.set("presence", presence);
   // The store's search app ranks the hits; the API falls back to built-in
   // search by itself, so nothing changes without one.
   const provider = searchProvider();
@@ -157,7 +154,7 @@ export function predictiveSearchUrl(query: string): string {
     params.set("provider", provider);
     params.set("locale", pageLocale());
   }
-  return browserApiUrl(`/search?${params}`);
+  return marketApiUrl(`/search?${params}`);
 }
 
 function abortError(signal: AbortSignal): unknown {

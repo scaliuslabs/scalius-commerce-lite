@@ -250,7 +250,8 @@ export interface Order {
   updatedAt: OrderTimestamp;
   items: OrderItem[];
   totalAmount: number;
-  currencyCode?: string | null;
+  /** The order's own currency: every amount on it is in this one. */
+  currencyCode: string;
   /** A cancelled order that still holds its stock (a refund's cancel its location refused): why, and which SKUs. */
   stockHeld?: { reason: "location_short" | "stock_changed" | "refused"; skus: string[] } | null;
   /** Shop-currency amounts of an order paid in a market's own currency (MARKETS-DESIGN D3); null: same-currency. */
@@ -266,7 +267,7 @@ export interface Order {
     taxShopAmount: number;
     totalShopAmount: number;
   } | null;
-  currencyDecimalPlaces?: number | null;
+  currencyDecimalPlaces: number;
   subtotalAmountMinor?: number | null;
   shippingAmountMinor?: number | null;
   shippingMethodId?: string | null;

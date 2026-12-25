@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Every limit of a store: its value, where it comes from and what it means (docs/HOSTING.md).
 //
-//   pnpm limits                                  the small capacity (add --capacity standard|large)
+//   pnpm limits                                  the small capacity (add --capacity standard)
 //   pnpm limits --database-provider postgres     with another database than D1 (turso, postgres); --host names another host
 //   pnpm limits lists                            only names containing "lists"
 //   pnpm limits --facts                          what the host and the database allow, with sources

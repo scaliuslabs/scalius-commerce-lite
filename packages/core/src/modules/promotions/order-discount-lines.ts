@@ -32,7 +32,8 @@ export interface OrderDiscountLine {
     shippingAmountMinor: number;
 }
 
-export async function listOrderDiscountLines(db: Database, orderId: string): Promise<OrderDiscountLine[]> {
+/** The two reads of an order's discount lines, for a batch of the caller's own (`resolveOrderDiscountLines`). */
+export function orderDiscountLineStatements(db: Database, orderId: string) {
     const target = orderDiscountAllocations.target;
     const amount = orderDiscountAllocations.discountAmountMinor;
     // Lower wins within one discount: Buy X get Y, then product, order, delivery.
@@ -61,11 +62,19 @@ export async function listOrderDiscountLines(db: Database, orderId: string): Pro
             orderDiscountAllocations.method,
         )
         .orderBy(asc(kindRank), asc(orderDiscountAllocations.promotionName));
-    // One round trip: the promotion allocations and the app discount facts.
-    const [rows, appRows] = await db.batch([
-        promotionQuery,
-        selectOrderAppFactRows(db, [orderId], ["app_discount"]),
-    ]);
+    // The promotion allocations, then the app discount facts.
+    return [promotionQuery, selectOrderAppFactRows(db, [orderId], ["app_discount"])] as const;
+}
+
+type DiscountLineStatements = ReturnType<typeof orderDiscountLineStatements>;
+
+export async function listOrderDiscountLines(db: Database, orderId: string): Promise<OrderDiscountLine[]> {
+    return resolveOrderDiscountLines(await db.batch(orderDiscountLineStatements(db, orderId)));
+}
+
+export function resolveOrderDiscountLines(
+    [rows, appRows]: readonly [Awaited<DiscountLineStatements[0]>, Awaited<DiscountLineStatements[1]>],
+): OrderDiscountLine[] {
     const promotionLines: OrderDiscountLine[] = rows.map(({ kindRank: rank, ...row }) => ({
         ...row,
         appId: null,

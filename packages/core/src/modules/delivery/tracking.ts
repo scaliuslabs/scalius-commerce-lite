@@ -1,5 +1,6 @@
-import { deliveryShipments, orders, ShipmentStatus } from "@scalius/database/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { deliveryShipments, orderFulfillments, orders, OrderStatus, ShipmentStatus } from "@scalius/database/schema";
+import { eq, and, inArray, ne, or, isNull, sql } from "drizzle-orm";
+import { ConflictError } from "@scalius/core/errors";
 import { applyInventoryForStatusChangeWithImpact } from "../inventory";
 import {
   assertNoActivePaymentSessionAttempt,
@@ -66,8 +67,24 @@ async function reconcileShipmentInventory(
   }
 }
 
+/** Whether goods of the order left in a hand-over other than this shipment's, and are still out. */
+async function anotherParcelIsOut(db: Database, orderId: string, shipmentId: string): Promise<boolean> {
+  const other = await db.select({ id: orderFulfillments.id }).from(orderFulfillments).where(and(
+    eq(orderFulfillments.orderId, orderId),
+    eq(orderFulfillments.status, "active"),
+    inArray(orderFulfillments.kind, ["ship", "pickup"]),
+    or(isNull(orderFulfillments.shipmentId), ne(orderFulfillments.shipmentId, shipmentId)),
+  )).limit(1).get();
+  return Boolean(other);
+}
+
+/** Reads of the order a courier's word may take when others keep changing it. */
+const ORDER_SYNC_ATTEMPTS = 3;
+
 /**
- * Updates the order status based on shipment status if applicable
+ * Updates the order status based on shipment status if applicable. An order
+ * that changed since it was read is read again: the courier says it once, so
+ * its word is never dropped for a staff edit that landed beside it.
  * @param db - The database instance
  * @param shipmentId - The ID of the shipment
  * @param newStatus - The new status of the shipment
@@ -77,6 +94,14 @@ export async function updateOrderStatusFromShipment(
   shipmentId: string,
   newStatus: string,
 ) {
+  for (let attempt = 1; attempt <= ORDER_SYNC_ATTEMPTS; attempt += 1) {
+    const synced = await syncOrderOnce(db, shipmentId, newStatus);
+    if (synced !== "order_changed") return synced;
+  }
+  throw new ConflictError("The order kept changing while the courier's update was applied. Try again.");
+}
+
+async function syncOrderOnce(db: Database, shipmentId: string, newStatus: string) {
   try {
     // Get the shipment
     const [shipment] = await db
@@ -136,16 +161,15 @@ export async function updateOrderStatusFromShipment(
         newOrderStatus = "delivered";
         break;
       case "returned":
-        newOrderStatus = "returned";
+        // The order comes back only with its last parcel. One of several takes
+        // its own units back (the fulfilment ledger): a sent order waits for
+        // them again, a delivered one takes a return for them.
+        if (!await anotherParcelIsOut(db, order.id, shipment.id)) newOrderStatus = "returned";
+        else if (order.status === OrderStatus.SHIPPED) newOrderStatus = "confirmed";
         break;
-      case "pickup_failed":
-      case "delivery_failed":
       case "failed":
-        // Only update if the order is in shipped or processing status
-        if (order.status === "shipped" || order.status === "processing") {
-          // For failed deliveries, we revert to confirmed (to try again)
-          newOrderStatus = "confirmed";
-        }
+        // The courier gave the parcel up: the order waits to be sent again.
+        if (order.status === "shipped" || order.status === "processing") newOrderStatus = "confirmed";
         break;
       case "cancelled":
         // Cancellation can come from various source points, handle differently
@@ -161,10 +185,12 @@ export async function updateOrderStatusFromShipment(
         }
         // Otherwise keep the current status
         break;
+      // A failed attempt ends nothing: the booking stands, and the courier tries again, brings it back or cancels.
+      case "pickup_failed":
+      case "delivery_failed":
       case "on_hold":
       case "unknown":
       case "pending":
-        // No change for pending shipments
         break;
       default:
         console.log(
@@ -201,10 +227,7 @@ export async function updateOrderStatusFromShipment(
         .returning({ id: orders.id });
 
       if (result.length === 0) {
-        console.log(
-          `Skipping order ${order.id} status update: order was modified concurrently (version conflict). Admin change takes priority.`,
-        );
-        return null;
+        return "order_changed" as const;
       }
 
       // CAS succeeded; if inventory reconciliation fails, the webhook/admin

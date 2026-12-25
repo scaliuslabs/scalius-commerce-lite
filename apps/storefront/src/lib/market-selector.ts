@@ -13,6 +13,7 @@ import {
   isStorefrontPagePath,
   marketLanguagePresences,
   marketOfPresence,
+  presenceMarketCountry,
   presenceOfPath,
   stripPresencePath,
   type MarketMatrix,
@@ -107,10 +108,10 @@ export function languageOptions(market: PublicMarket): LanguageOption[] {
   return marketLanguagePresences(market).map(({ locale }) => ({ locale, name: languageName(locale) }));
 }
 
-/** The country the selector shows as chosen: the first of the page's market. */
+/** The country the selector shows as chosen: the one the page's subfolder names, else its market's first. */
 export function selectedMarketCountry(matrix: MarketMatrix, presence: string | null): string | null {
-  const market = presence ? marketOfPresence(matrix, presence)?.market : backupMarket(matrix);
-  return market?.countries[0] ?? null;
+  const market = pageMarket(matrix, presence);
+  return market ? presenceMarketCountry(market, presence) : null;
 }
 
 export interface MarketSelectorCopy {

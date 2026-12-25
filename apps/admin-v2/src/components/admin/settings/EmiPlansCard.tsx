@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 import { Plus, Trash2 } from "lucide-react";
 import { getApiV1AdminSettingsEmi, putApiV1AdminSettingsEmi } from "@scalius/api-client/sdk";
-import { EMI_MAX_MONTHS, EMI_MAX_PLANS, EMI_MIN_MONTHS } from "@scalius/shared/emi";
+import { EMI_MAX_MONTHS, EMI_MAX_PLANS, EMI_MIN_MONTHS } from "@scalius/shared/emi-limits";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { SectionEmpty } from "~/components/admin/states/EmptyState";

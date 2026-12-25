@@ -3,7 +3,7 @@
 // invoice (customer tags, segments, or an app's checkout decision). Guests
 // never see it, so with nobody named it stays off.
 import { useQuery } from "@tanstack/react-query";
-import { NET_TERMS_DAYS, NET_TERMS_SEGMENTS_MAX, NET_TERMS_TAGS_MAX, type NetTermsSettings } from "@scalius/shared/payment-terms";
+import { NET_TERMS_DAYS, NET_TERMS_SEGMENTS_MAX, NET_TERMS_TAGS_MAX, type NetTermsSettings } from "@scalius/shared/net-terms";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { FieldGroup, Inset } from "~/components/ui/field";

@@ -85,7 +85,7 @@ pnpm --filter @scalius/database upgrade:schema --provider postgres \
 - The flag selects a deployment operation only: it does not install credentials, change the Worker's `DATABASE_PROVIDER` pin or add Wrangler `vars`. Keep the installed runtime credentials and pin pointed at the target you upgraded. Without the flag (or a legacy custom-config selector), a D1 binding still selects D1 for deployment, regardless of the installed Worker secrets.
 - External API deployments require `--api-url <origin>` (or the existing `SCALIUS_API_URL` input). The existing readiness samples must name exactly the selected database provider as healthy; `--health-only` cannot replace this check. This proves the runtime provider, not its hostname: readiness does not expose connection URLs. `--migrate-only` and `--local` remain D1-only modes.
 
-After the frozen upgrade and read-only check succeed, a normal full deployment can retain the small capacity/standard capacity and uploaded-app options:
+After the frozen upgrade and read-only check succeed, a normal full deployment can retain the capacity and uploaded-app options:
 
 ```bash
 # PostgreSQL shown; use --database-provider turso for TursoDB.
@@ -94,9 +94,9 @@ pnpm run deploy --database-provider postgres --database-target-host <host> \
   --capacity standard --yes
 ```
 
-Omit `--capacity standard` for a small capacity store. The normal generated profiles still supply the CPU limit, plan definition and Worker Loader. Use `--only api` when deploying only the API/dashboard; deploy the storefront separately when it also needs the new release.
+Omit `--capacity standard` for a small capacity store. The normal generated profiles still supply the CPU limit, the capacity and the Worker Loader. Use `--only api` when deploying only the API/dashboard; deploy the storefront separately when it also needs the new release.
 
-A custom config is needed only for distinct bindings such as Hyperdrive, not to select the database provider. Use `--only api --wrangler-config <path>` with the same provider, target-host and API-origin flags, and retain that config's existing binding/profile setup. A custom config does not combine with `--capacity`: it must already carry any `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` it needs. This flag does not change that advanced path's restrictions.
+A custom config is needed only for distinct bindings such as Hyperdrive, not to select the database provider. Use `--only api --wrangler-config <path>` with the same provider, target-host and API-origin flags, and retain that config's existing binding/profile setup. A custom config does not combine with `--capacity`: it must already carry any `limits.cpu_ms`, `define.__SCALIUS_CAPACITY__` and `worker_loaders` it needs. The deploy reads the capacity from it and refuses the old `define.__SCALIUS_PLAN__`, an unknown capacity, or a CPU limit without one. This flag does not change that advanced path's restrictions.
 
 Legacy operator-owned configs with `vars.DATABASE_PROVIDER` remain readable for compatibility. A conflicting explicit flag is refused; a matching flag is accepted. New instructions use the flag and installed runtime secrets, not Wrangler vars. Do not remove a legacy runtime pin until its intended provider is represented by the installed secrets/bindings.
 

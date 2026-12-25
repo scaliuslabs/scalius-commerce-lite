@@ -43,7 +43,7 @@ import {
 import type { ProtectedCustomerData } from "@scalius/shared/plugins/protected-data";
 import { checkOutboundUrl } from "@scalius/shared/outbound-url";
 import { providerFetch } from "../../integrations/provider-fetch";
-import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { ConflictError, NotFoundError, ValidationError } from "../../errors";
 import {
@@ -372,6 +372,8 @@ export type WebhookDeliveryOutcome =
     endpointFailed?: boolean;
     /** That failure was about the endpoint (`failureHoldsEndpoint`): its other rows wait; a payload's own 4xx leaves them going. */
     holdsEndpoint?: boolean;
+    /** The wait the endpoint named (a 429's `Retry-After`). */
+    retryAfterSeconds?: number | null;
   }
   | { status: "skipped"; deliveryId: string; reason: "missing" | "not_due" };
 
@@ -481,7 +483,9 @@ export async function processWebhookDelivery(options: {
       db.update(webhookSubscriptions)
         .set({ failureStreak: 0, failingSince: null, lastSuccessAt: sql`unixepoch()`, updatedAt: sql`unixepoch()` })
         .where(eq(webhookSubscriptions.id, subscription.id)),
-    ]);
+      // The endpoint answers again: the rows that waited for it go on.
+      ...(subscription.failureStreak > 0 ? [resumeEndpointDeliveries(db, subscription.id)] : []),
+    ] as [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]]);
     return { status: "succeeded", deliveryId, subscriptionDisabled: false, retryInSeconds: null };
   }
   const urlRefused = result.error?.startsWith("url_refused") ?? false;
@@ -588,7 +592,7 @@ async function recordFailure(
     deliveryId: delivery.id,
     subscriptionDisabled,
     retryInSeconds,
-    ...(policy.countsAgainstEndpoint ? { endpointFailed: true, holdsEndpoint: failureHoldsEndpoint(result) } : {}),
+    ...(policy.countsAgainstEndpoint ? { endpointFailed: true, holdsEndpoint: failureHoldsEndpoint(result), retryAfterSeconds: result.retryAfterSeconds } : {}),
   };
 }
 
@@ -657,30 +661,67 @@ export async function listDueWebhookDeliveryTargets(db: Database, limit = MAX_DE
  */
 export const WEBHOOK_ENDPOINT_PARK_SECONDS = 60;
 
+/** One endpoint's rows that wait for a try. */
+const waitingRows = (subscriptionId: SQL | string) => and(
+  eq(webhookDeliveries.kind, "event"),
+  sql`${webhookDeliveries.subscriptionId} = ${subscriptionId}`,
+  inArray(webhookDeliveries.status, WEBHOOK_DELIVERY_QUEUE.statuses("waiting", "retrying")),
+)!;
+
+/** When a row's own backoff ends (0: never tried), whatever its endpoint's failures made it wait. */
+const ownRetryAt = sql`COALESCE(${webhookDeliveries.lastAttemptAt} + CASE ${webhookDeliveries.attempts} ${
+  sql.join(WEBHOOK_RETRY_DELAYS_SECONDS.map((delay, index) => sql.raw(`WHEN ${index + 1} THEN ${delay}`)), sql` `)} END, 0)`;
+
 /**
  * An endpoint that just failed a send for a reason about the endpoint
- * (`failureHoldsEndpoint`: a timeout, a refused connection, a 5xx, a 429 for
- * its `Retry-After`; never a 4xx about one payload, which backs off alone):
- * its other waiting rows (due now, or
- * waiting behind an earlier try) wait until `seconds` plus
- * WEBHOOK_ENDPOINT_PARK_SECONDS, in one statement. The failed row itself is
- * retried at `seconds`, so while the endpoint is down only that one row comes
- * due at each backoff's end: its backlog never fills a drain's due slice and
- * never holds another endpoint's retry back. They were not attempted, so
- * their own attempts stay as they were; the failed send counted against the
- * endpoint's health, which disables it after a day of failures and then ends
- * these rows too. When the try succeeds, the rest come due a drain later.
+ * (`failureHoldsEndpoint`: a timeout, a refused connection, a 5xx, a 429;
+ * never a 4xx about one payload, which backs off alone) is tried again with
+ * one row, after as long as it has been failing (a minute at least, the
+ * longest retry delay at most, never before the wait a 429 named). That row
+ * is the one that has waited longest since its own last try, not the one that
+ * just failed (nor one whose own backoff still runs): an endpoint that
+ * refuses one kind of event with a 500 still gets the others. The rest wait WEBHOOK_ENDPOINT_PARK_SECONDS longer, for
+ * that try's answer. Only rows about to come due move, so a dead endpoint's
+ * backlog is written once per try, not once per new event. They were not
+ * attempted, so their attempts stay as they were; the failed send counted
+ * against the endpoint's health, which disables it after a day of failures.
  */
-export async function deferDueEndpointDeliveries(db: Database, deliveryId: string, seconds: number): Promise<void> {
-  const waitUntil = sql`unixepoch() + ${Math.max(1, Math.floor(seconds)) + WEBHOOK_ENDPOINT_PARK_SECONDS}`;
-  await db.update(webhookDeliveries)
-    .set({ nextAttemptAt: waitUntil })
+export async function deferDueEndpointDeliveries(db: Database, deliveryId: string, retryAfterSeconds?: number | null): Promise<void> {
+  const failed = sql`(SELECT d.subscription_id FROM webhook_event_deliveries AS d WHERE d.id = ${deliveryId})`;
+  const failingFor = sql`(SELECT unixepoch() - COALESCE(s.failing_since, unixepoch()) FROM webhook_subscriptions AS s WHERE s.id = ${failed})`;
+  const atLeast = Math.max(WEBHOOK_ENDPOINT_PARK_SECONDS, retryAfterSeconds ?? 0);
+  const wait = sql`max(${atLeast}, min(${MAX_RETRY_AFTER_SECONDS}, ${failingFor}))`;
+  const [next] = await db.select({ id: webhookDeliveries.id, wait: sql<number>`${wait}`.as("wait") })
+    .from(webhookDeliveries)
     .where(and(
-      eq(webhookDeliveries.kind, "event"),
-      sql`${webhookDeliveries.subscriptionId} = (SELECT d.subscription_id FROM webhook_event_deliveries AS d WHERE d.id = ${deliveryId})`,
+      waitingRows(failed),
       sql`${webhookDeliveries.id} <> ${deliveryId}`,
-      inArray(webhookDeliveries.status, WEBHOOK_DELIVERY_QUEUE.statuses("waiting", "retrying")),
-      lt(webhookDeliveries.nextAttemptAt, waitUntil),
+      lte(ownRetryAt, sql`unixepoch() + ${atLeast}`),
+      // Through the due index: an endpoint's delivered rows are never read.
+      lt(webhookDeliveries.nextAttemptAt, NEVER_DUE),
+    ))
+    .orderBy(sql`COALESCE(${webhookDeliveries.lastAttemptAt}, ${webhookDeliveries.createdAt})`, asc(webhookDeliveries.id))
+    .limit(1);
+  // No other row waits: the failed one keeps its own backoff.
+  if (!next) return;
+  const seconds = Number(next.wait);
+  await db.update(webhookDeliveries)
+    .set({ nextAttemptAt: sql`unixepoch() + CASE WHEN ${webhookDeliveries.id} = ${next.id} THEN ${sql.raw(String(seconds))} ELSE ${sql.raw(String(seconds + WEBHOOK_ENDPOINT_PARK_SECONDS))} END` })
+    .where(and(
+      waitingRows(failed),
+      // Due now, by the next drain or before the endpoint asked; a row already waiting longer keeps its time.
+      lte(webhookDeliveries.nextAttemptAt, sql`unixepoch() + ${atLeast}`),
+    ));
+}
+
+/** Rows an endpoint's failures made wait longer go back to their own time: now, or the backoff after their own last try. */
+function resumeEndpointDeliveries(db: Database, subscriptionId: string) {
+  return db.update(webhookDeliveries)
+    .set({ nextAttemptAt: sql`max(unixepoch(), ${ownRetryAt})` })
+    .where(and(
+      waitingRows(subscriptionId),
+      sql`${webhookDeliveries.nextAttemptAt} > unixepoch()`,
+      sql`${webhookDeliveries.nextAttemptAt} > ${ownRetryAt}`,
     ));
 }
 
@@ -859,7 +900,7 @@ export const PRUNE_BATCH_SIZE = 500;
  * Bounded deletes (at most 500 rows per table per run) of settled events and
  * terminal deliveries past retention. Deliveries keep their topic and
  * resource after their event is pruned (the foreign key sets null). An event
- * an app delivery still waits for (an app that is off keeps its events,
+ * a delivery still waits for (an app that is off keeps its events,
  * plugins/event-deliveries.ts) stays until that delivery ends.
  */
 export async function pruneEventsAndDeliveries(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<{ events: number; deliveries: number }> {
@@ -889,6 +930,8 @@ export async function pruneEventsAndDeliveries(db: Database, nowSeconds = Math.f
             lt(eventOutbox.dispatchedAt, nowSeconds - EVENT_RETENTION_SECONDS),
             sql`NOT EXISTS (SELECT 1 FROM ${pluginEventDeliveries} WHERE ${pluginEventDeliveries.eventId} = ${eventOutbox.id}
               AND ${pluginEventDeliveries.status} IN ('pending', 'processing', 'failed'))`,
+            sql`NOT EXISTS (SELECT 1 FROM ${webhookDeliveries} WHERE ${webhookDeliveries.eventId} = ${eventOutbox.id}
+              AND ${webhookDeliveries.status} IN ('pending', 'processing', 'failed'))`,
           ),
           and(eq(eventOutbox.status, "dead_lettered"), lt(eventOutbox.occurredAt, nowSeconds - DEAD_EVENT_RETENTION_SECONDS)),
         ))

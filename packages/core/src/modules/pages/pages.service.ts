@@ -613,7 +613,7 @@ export async function getPublicArticles(
       .select({ ...PAGE_READ_COLUMNS, ...translationColumns(translation, "page", pages.id) })
       .from(pages)
       .where(whereClause)
-      .orderBy(desc(pages.publishedAt), desc(pages.createdAt), desc(pages.id))
+      .orderBy(sql`${pages.publishedAt} DESC NULLS LAST`, desc(pages.createdAt), desc(pages.id))
       .limit(limit)
       .offset((page - 1) * limit),
     and(eq(pages.contentType, "article"), tagCondition),

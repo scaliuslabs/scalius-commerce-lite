@@ -66,6 +66,7 @@ const counted = <T>(value: T, orders: boolean): T | null => (orders ? value : nu
 // ─── Response schemas ──
 
 const dashboardStatsSchema = z.object({
+    /** Orders and revenue are the Analytics overview's sales orders and total sales. */
     currentMonth: z.object({
         /** Null without the "View orders" permission. */
         orders: z.number().nullable(),
@@ -73,13 +74,6 @@ const dashboardStatsSchema = z.object({
         revenue: z.number().nullable(),
         orderGrowth: z.number().nullable(),
         revenueGrowth: z.number().nullable(),
-        /** Null without the "View orders" permission. */
-        orderStatus: z.object({
-            delivered: z.number(),
-            processing: z.number(),
-            shipping: z.number(),
-            cancelled: z.number(),
-        }).nullable(),
     }),
     lastMonth: z.object({
         orders: z.number().nullable(),
@@ -91,7 +85,9 @@ const recentOrderSchema = z.object({
     id: z.string().max(DASHBOARD_ORDER_ID_MAX_LENGTH),
     orderNumber: z.number().int().nullable(),
     customerName: pii("name", z.string().max(DASHBOARD_CUSTOMER_NAME_MAX_LENGTH)),
+    /** In the order's own currency (`currencyCode`). */
     totalAmount: z.number(),
+    currencyCode: z.string(),
     status: z.string().max(DASHBOARD_ORDER_STATUS_MAX_LENGTH),
     createdAt: timestampSchema,
 });
@@ -102,7 +98,8 @@ const dailyActivitySchema = z.object({
     orders: z.number().nullable(),
     /** Null without the "View sales numbers" permission. */
     revenue: z.number().nullable(),
-    newCustomers: z.number(),
+    /** Customers whose first sales order was that day. */
+    newCustomers: z.number().nullable(),
 });
 
 const dashboardHomeSummaryResponseSchema = successEnvelope(z.object({
@@ -143,7 +140,6 @@ app.openapi(dashboardHomeSummaryRoute, async (c) => {
                 ...stats.currentMonth,
                 orders: counted(stats.currentMonth.orders, access.orders),
                 orderGrowth: counted(stats.currentMonth.orderGrowth, access.orders),
-                orderStatus: counted(stats.currentMonth.orderStatus, access.orders),
                 revenue: money(stats.currentMonth.revenue, access.sales),
                 revenueGrowth: access.sales ? stats.currentMonth.revenueGrowth : null,
             },
@@ -158,6 +154,7 @@ app.openapi(dashboardHomeSummaryRoute, async (c) => {
             orderNumber: order.orderNumber ?? null,
             customerName: boundedText(order.customerName, DASHBOARD_CUSTOMER_NAME_MAX_LENGTH),
             totalAmount: order.totalAmount,
+            currencyCode: order.currencyCode,
             status: boundedText(order.status, DASHBOARD_ORDER_STATUS_MAX_LENGTH),
             createdAt: order.createdAt,
         })),
@@ -195,7 +192,7 @@ app.openapi(dashboardActivityRoute, async (c) => {
             date: boundedText(entry.date, 10),
             orders: counted(entry.orders, orders),
             revenue: money(entry.revenue, sales),
-            newCustomers: entry.newCustomers,
+            newCustomers: counted(entry.newCustomers, orders),
         })),
     });
 });

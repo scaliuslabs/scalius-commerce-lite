@@ -17,7 +17,7 @@ import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { SecretInput } from "~/components/admin/shared/SecretInput";
+import { SecretField } from "./SecretField";
 import { useCurrency } from "~/hooks/use-currency";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
@@ -63,7 +63,7 @@ import {
 } from "./payment-method-outcome";
 import { COD_METHOD, NET_TERMS_METHOD, paymentMethodRows, type PaymentMethodRow } from "./payment-method-rows";
 import { NetTermsPanel } from "./NetTermsPanel";
-import { DEFAULT_NET_TERMS_SETTINGS, netTermsNamesAnyone, type NetTermsSettings } from "@scalius/shared/payment-terms";
+import { DEFAULT_NET_TERMS_SETTINGS, netTermsNamesAnyone, type NetTermsSettings } from "@scalius/shared/net-terms";
 import { OfficialProviderMark, PROVIDER_MARKS, type ProviderMarkId } from "./provider-marks";
 import { AppIcon } from "~/components/admin/apps/AppIcon";
 import { appProviderSetupPath } from "~/components/admin/apps/app-sections";
@@ -81,9 +81,6 @@ import { useCommand } from "~/lib/use-command";
 
 /** An app provider whose last test is unknown: only a test run here has anything to say. */
 const NOT_TESTABLE = { status: "none", testedAt: null, message: null } as const;
-
-/** Saved secrets come back masked; sending the mask back keeps them. */
-const MASKED = "••••••••••••";
 
 type CheckoutFlow = Omit<ApiResult<typeof getApiV1AdminSettingsCheckoutFlow>, "revision">;
 type GatewayKey = "secretKey" | "publishableKey" | "webhookSecret";
@@ -105,6 +102,11 @@ function useKeyList() {
 
 function useCanEditPayments() {
   return useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
+}
+
+/** Whose account card payments go to: a permission of its own, off for Managers. */
+function useCanEditPaymentKeys() {
+  return useHasPermission(ADMIN_PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT);
 }
 
 /** The checkout flow (guest checkout, gateways, advance payment, when downloads are sent). */
@@ -201,41 +203,6 @@ function hasKeyForm(id: string): id is keyof typeof GATEWAY_KEYS {
 }
 
 /**
- * A write-only key. A saved one never comes back: the field shows the mask as
- * its placeholder and says it's saved; typing replaces it, and clearing the
- * field keeps the saved key.
- */
-function PasswordField({
-  id,
-  label,
-  value,
-  saved,
-  error,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  saved: boolean;
-  error?: string | null;
-  onChange: (value: string) => void;
-}) {
-  const t = useMessages(paymentsMessages);
-  const keepsSaved = saved && value === MASKED;
-  return (
-    <SettingsField id={id} label={label} help={keepsSaved ? t("secretSaved") : undefined} error={error}>
-      <SecretInput
-        id={id}
-        value={keepsSaved ? "" : value}
-        placeholder={keepsSaved ? MASKED : undefined}
-        aria-describedby={`${id}-note`}
-        onChange={(event) => onChange(event.target.value || (saved ? MASKED : ""))}
-      />
-    </SettingsField>
-  );
-}
-
-/**
  * A gateway's keys. They can be saved a few at a time; the gateway turns on
  * once every key is there. `turnOn` (the merchant ticked it for checkout)
  * requires every key, marks the missing ones, and offers the gateway at
@@ -277,7 +244,7 @@ function GatewayFields({
     invalidateQueryKeys: [paymentMethodsQuery.queryKey, checkoutFlowQuery.queryKey, queryKeys.settings.checkoutReadiness()],
     defaultValues: {},
     errorMessage: common("saveFailed"),
-    canEdit: useCanEditPayments(),
+    canEdit: useCanEditPaymentKeys(),
     isValid: (draft) => !turnOn || missingKeys(draft).length === 0,
     fields: GATEWAY_KEYS[gateway],
   });
@@ -287,11 +254,13 @@ function GatewayFields({
   const turnOnError = (key: GatewayKey) =>
     missing.includes(key) ? t("turnOnNeeds", { fields: keyList(missing), method: t(gateway) }) : null;
   const secret = (id: string, key: GatewayKey, label: string) => (
-    <PasswordField
+    <SecretField
       id={id}
       label={label}
       value={text(key)}
-      saved={saved[key] === MASKED}
+      saved={String(saved[key] ?? "")}
+      // Stripe's keys go together, with Remove keys.
+      removable={false}
       error={turnOnError(key)}
       onChange={(value) => setValue(key, value)}
     />
@@ -396,6 +365,7 @@ export function PaymentMethodsCard() {
   const common = useMessages(settingsMessages);
   const keyList = useKeyList();
   const canEdit = useCanEditPayments();
+  const canEditKeys = useCanEditPaymentKeys();
   const queryClient = useQueryClient();
   // Flipping on a gateway that still needs keys opens its setup to finish it.
   const [turningOn, setTurningOn] = useState<MethodKey | null>(null);
@@ -551,7 +521,7 @@ export function PaymentMethodsCard() {
     const reorderable = selected && values.enabledMethods.length > 1;
     // Flipping on a built-in gateway that still needs keys opens its setup;
     // the invoice turns on and opens its settings below the row.
-    const turnsOnThroughSetup = (keyForm !== null || invoiceRow) && outcome.state === "needs_setup";
+    const turnsOnThroughSetup = ((keyForm !== null && canEditKeys) || invoiceRow) && outcome.state === "needs_setup";
     const testResult = testResults[method];
     const testing = connectionTest.isPending && connectionTest.variables === method;
     const appActions = row.kind === "app" ? (
@@ -600,6 +570,9 @@ export function PaymentMethodsCard() {
             <p className="text-body text-muted-foreground">{t("fromApp", { app: providerLabel(row.appName) })}</p>
           ) : null}
           <p className="text-body text-muted-foreground">{detail}</p>
+          {keyForm !== null && canEdit && !canEditKeys ? (
+            <p className="text-body text-muted-foreground">{t("keysAskOwner")}</p>
+          ) : null}
           {row.kind === "app" ? (
             // The answer of a test run here, else the stored one: a failed test says why after a reload too.
             <AppProviderConnectionNote
@@ -635,7 +608,7 @@ export function PaymentMethodsCard() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={!canEdit}
+                    disabled={!canEditKeys}
                     onClick={() => {
                       setTurningOn(pendingTurnOn.current);
                       pendingTurnOn.current = null;

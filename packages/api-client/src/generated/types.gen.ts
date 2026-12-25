@@ -1548,7 +1548,6 @@ export type AgentContextCart = {
         variantLabel: string | null;
         requestedQuantity: number;
         availableQuantity?: number;
-        heldInCart?: boolean;
         submittedPrice?: number;
         currentPrice?: number;
     }>;
@@ -1740,7 +1739,6 @@ export type StorefrontCartIssue = {
     variantLabel: string | null;
     requestedQuantity: number;
     availableQuantity?: number;
-    heldInCart?: boolean;
     submittedPrice?: number;
     currentPrice?: number;
     propertyKey?: string | null;
@@ -8333,10 +8331,6 @@ export type StoreLanguage = {
      */
     presences: Array<string>;
     /**
-     * Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished.
-     */
-    livePaths: Array<string>;
-    /**
      * Resources with a translation in this language (any market).
      */
     translatedResources: number;
@@ -10843,12 +10837,12 @@ export type GetApiV1CollectionsByIdResponses = {
             };
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -11081,7 +11075,7 @@ export type GetApiV1BrandsBySlugProductsData = {
          */
         presence?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
+         * Page number; empty past the products `total` counts exactly: use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -11236,12 +11230,12 @@ export type GetApiV1BrandsBySlugProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -23828,7 +23822,7 @@ export type GetApiV1ProductsData = {
          */
         search?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
+         * Page number; empty past the products `total` counts exactly: use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -23952,12 +23946,12 @@ export type GetApiV1ProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -25722,7 +25716,7 @@ export type GetApiV1CategoriesBySlugProductsData = {
          */
         presence?: string;
         /**
-         * Page number; empty past the first 1,000 products (10,000 at standard capacity): use `cursor` to go deeper
+         * Page number; empty past the products `total` counts exactly: use `cursor` to go deeper
          */
         page?: number;
         /**
@@ -25956,12 +25950,12 @@ export type GetApiV1CategoriesBySlugProductsResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -26162,12 +26156,12 @@ export type GetApiV1CategoriesBySlugProductSummariesResponses = {
             }>;
             pagination: {
                 /**
-                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the first 1,000 products (10,000 at standard capacity): deeper ones are empty.
+                 * Page number; 0 for a page read with `cursor`. Numbered pages reach the products `total` counts exactly: deeper ones are empty.
                  */
                 page: number;
                 limit: number;
                 /**
-                 * Matching products: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching products: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -46890,7 +46884,7 @@ export type GetApiV1AdminCustomersData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -47017,7 +47011,7 @@ export type GetApiV1AdminCustomersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -47031,7 +47025,7 @@ export type GetApiV1AdminCustomersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -49524,7 +49518,7 @@ export type GetApiV1AdminDiscountsData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows (10,000 at standard capacity).
+         * Page number; reaches the first rows only, as many as `total` counts exactly.
          */
         page?: number;
         limit?: number;
@@ -49666,7 +49660,7 @@ export type GetApiV1AdminDiscountsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -57417,10 +57411,6 @@ export type GetApiV1AdminInventoryLevelsResponses = {
                 variantId: string;
                 locationId: string;
                 onHand: number;
-                /**
-                 * Of those, the units a transfer can take: never ones open orders hold
-                 */
-                movable: number;
             }>;
             /**
              * Units coming to each location (not on hand); rows with nothing incoming are omitted
@@ -58002,7 +57992,7 @@ export type GetApiV1AdminNavigationPreviewProductsResponses = {
         data: {
             count: number;
             /**
-             * More products match than `count` (a lower bound: 1,000; 10,000 at standard capacity).
+             * More products match than `count` (a lower bound: the store's count cap).
              */
             countIsCapped: boolean;
         };
@@ -75213,18 +75203,6 @@ export type GetApiV1AdminSettingsProvidersResponses = {
                 environment: 'test' | 'live' | 'unknown';
                 connection: AppProviderConnection;
             }>;
-            /**
-             * The port's services in installed apps whose feature is off (turned on with dashboard.apps.feature_enable).
-             */
-            switchedOff: Array<{
-                id: string;
-                pluginId: string;
-                appName: string;
-                featureId: string;
-                appActive: boolean;
-                name: string;
-                icon: string | null;
-            }>;
         };
     };
 };
@@ -77719,11 +77697,11 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
+                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs are on sale and others are not.
+                 * Some SKUs carry their own discount.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -77785,7 +77763,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -77799,7 +77777,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -77824,7 +77802,7 @@ export type GetApiV1AdminOrdersData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -78114,7 +78092,7 @@ export type GetApiV1AdminOrdersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78128,7 +78106,7 @@ export type GetApiV1AdminOrdersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -78419,7 +78397,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper
          */
         page?: number | null;
         /**
@@ -78661,7 +78639,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78675,7 +78653,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -84088,7 +84066,7 @@ export type GetApiV1AdminProductsData = {
     path?: never;
     query?: {
         /**
-         * Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper
+         * Page number; reaches the first rows only, as many as `total` counts exactly (page_too_deep beyond), use after/before to go deeper
          */
         page?: number;
         /**
@@ -84231,11 +84209,11 @@ export type GetApiV1AdminProductsResponses = {
                  */
                 onHand: number | null;
                 /**
-                 * Units the SKUs can still sell: on hand minus open orders, never below 0 per SKU, a bundle's from its items; null when nothing limits them.
+                 * Units tracked SKUs can still sell: on hand minus open orders, never below 0 per SKU; null when no SKU tracks quantity.
                  */
                 available: number | null;
                 /**
-                 * Some SKUs are on sale and others are not.
+                 * Some SKUs carry their own discount.
                  */
                 hasVariantDiscount: boolean;
                 /**
@@ -84257,7 +84235,7 @@ export type GetApiV1AdminProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -84271,7 +84249,7 @@ export type GetApiV1AdminProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -84647,7 +84625,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the count cap (1,000; 10,000 at standard capacity), otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -84661,7 +84639,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first 1,000 rows (10,000 at standard capacity). `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -91533,14 +91511,7 @@ export type GetApiV1AdminTaxesRatesResponse = GetApiV1AdminTaxesRatesResponses[k
 
 export type PostApiV1AdminTaxesRatesData = {
     body: {
-        /**
-         * The rate's tax class. Send it or `newTaxClassName`, one of the two.
-         */
-        taxClassId?: string;
-        /**
-         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
-         */
-        newTaxClassName?: string;
+        taxClassId: string;
         taxRegionId: string;
         name: string;
         rateBps: number;
@@ -99533,7 +99504,7 @@ export type GetApiV1AdminGiftCardsResponses = {
             items: Array<AdminGiftCardSummary>;
             nextCursor: string | null;
             /**
-             * Cards the filter matches: exact up to the count cap (1,000; 10,000 at standard capacity), else the cap with totalIsCapped.
+             * Cards the filter matches: exact up to the store's count cap, else the cap with totalIsCapped.
              */
             total: number;
             totalIsCapped: boolean;

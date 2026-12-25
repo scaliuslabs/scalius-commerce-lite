@@ -17596,16 +17596,6 @@
           ],
           "isUnique": false,
           "where": "\"notification_delivery_receipts\".\"order_id\" IS NOT NULL"
-        },
-        "notification_delivery_receipts_provider_failure_idx": {
-          "name": "notification_delivery_receipts_provider_failure_idx",
-          "columns": [
-            "channel",
-            "provider",
-            "updated_at"
-          ],
-          "isUnique": false,
-          "where": "\"notification_delivery_receipts\".\"status\" IN ('skipped', 'failed')"
         }
       },
       "foreignKeys": {

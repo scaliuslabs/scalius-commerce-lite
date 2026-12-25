@@ -9,7 +9,7 @@ import { DataTable } from "~/components/admin/data-table/DataTable";
 import { DataTableToolbar } from "~/components/admin/data-table/DataTableToolbar";
 import { FilterControl } from "~/components/admin/data-table/FilterControl";
 import { ListDate } from "~/components/admin/data-table/ListDate";
-import { serverTableFeatures, useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
+import { useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
 import { FilteredEmptyState } from "~/components/admin/states";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { typedActor } from "~/lib/actor";
@@ -37,7 +37,6 @@ import {
   type MovementFilter,
   type MovementType,
 } from "./inventory-search";
-
 
 type CounterChange = {
   label: "counterStock" | "onHand" | "committed" | "counterPreorder" | "onHandAtLocation" | "onHandAllLocations" | "committedAllLocations";
@@ -269,12 +268,9 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
   ], [severalLocations, t]);
 
   const table = useTable({
-    features: serverTableFeatures,
     data: movements,
     columns,
     getRowId: (row) => row.id,
-    manualPagination: true,
-    manualSorting: true,
     rowCount: -1,
     state: { pagination: { pageIndex: cursors.length - 1, pageSize: MOVEMENT_PAGE_SIZE }, sorting: [] },
   });

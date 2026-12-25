@@ -28,7 +28,7 @@ import { createSelectColumn } from "@/components/admin/data-table/columns/column
 import type { ColumnDef, Row } from "@/components/admin/data-table/table-config";
 import { ConfirmDialog } from "@/components/admin/shared/ConfirmDialog";
 import { customerContactLinks } from "~/components/admin/orderview/contact-links";
-import { useCurrency } from "@/hooks/use-currency";
+import { useOrderCurrency } from "@/hooks/use-order-currency";
 import { useOrderActionPermissions } from "@/hooks/use-order-action-permissions";
 import { apiData } from "@/lib/api";
 import {
@@ -104,9 +104,15 @@ function CustomerCell({ checkout }: { checkout: AbandonedCheckout }) {
   );
 }
 
+/** Money in the currency the buyer's page showed (the store's when an older snapshot did not say). */
+function useCheckoutMoney(display: ParsedAbandonedCheckoutDisplay | null) {
+  const { fmtIn, storeCurrencyCode } = useOrderCurrency();
+  return { fmt: (amount: number) => fmtIn(amount, display?.currencyCode ?? storeCurrencyCode) };
+}
+
 function TotalCell({ checkout }: { checkout: AbandonedCheckout }) {
-  const { fmt } = useCurrency();
   const display = displayOf(checkout);
+  const { fmt } = useCheckoutMoney(display);
   return <span className="font-medium tabular-nums">{display.kind === "unknown" ? "—" : fmt(display.total)}</span>;
 }
 
@@ -181,9 +187,9 @@ function CheckoutSheet({
   const t = useMessages(orderListAbandonedMessages);
   const tl = useMessages(orderListMessages);
   const td = useMessages(orderDetailMessages);
-  const { fmt } = useCurrency();
   const navigate = useNavigate();
   const display = checkout ? displayOf(checkout) : null;
+  const { fmt } = useCheckoutMoney(display);
   const variantLabels = useLineVariantLabels(display?.items ?? []);
   const info: AbandonedCheckoutCustomerInfo = display?.customerInfo ?? {};
   const name = info.name || t("noName");
@@ -259,9 +265,10 @@ function CheckoutSheet({
                         <p className="text-muted-foreground">
                           {[
                             ...(item.options?.length
-                              ? item.options.map((option) => `${option.name}: ${option.value}`)
+                              ? item.options.map((option) => `${option.name}: ${option.label}`)
                               // A line saved without its option labels: its SKU's, as the order form reads them.
                               : [variantLabels[index]].filter((label): label is string => Boolean(label))),
+                            ...(item.properties ?? []).map((input) => `${input.label}: ${input.value}`),
                             tl("qtyTimesPrice", { qty: item.quantity, price: fmt(item.price) }),
                           ].join(" · ")}
                         </p>
@@ -269,6 +276,12 @@ function CheckoutSheet({
                       <p className="shrink-0 font-medium tabular-nums">{fmt(item.price * item.quantity)}</p>
                     </li>
                   ))}
+                  {display.discountCodes.length > 0 ? (
+                    <li className="flex justify-between gap-3 py-3">
+                      <span>{t("discountCodes")}</span>
+                      <span className="min-w-0 break-words text-end">{display.discountCodes.join(", ")}</span>
+                    </li>
+                  ) : null}
                   <li className="flex justify-between py-3 font-medium">
                     <span>{t("cartTotal")}</span>
                     <span className="tabular-nums">{fmt(display.total)}</span>

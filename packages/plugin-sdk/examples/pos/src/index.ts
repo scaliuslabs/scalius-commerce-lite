@@ -19,7 +19,7 @@
 //   the change. `sell` sends the quoted total as `expectedTotalMinor`, so a
 //   price that moved in between is refused rather than charged.
 
-import { definePlugin, PLUGIN_API_VERSION, type PluginContext, type PluginManifestInput } from "@scalius/plugin-sdk";
+import { definePlugin, PLUGIN_API_VERSION, type OperationData, type PluginContext, type PluginManifestInput, type StableSchemas } from "@scalius/plugin-sdk";
 
 export const manifest = {
   id: "acme.pos",
@@ -28,7 +28,7 @@ export const manifest = {
   apiVersion: PLUGIN_API_VERSION,
   description: "Rings up in-person sales at the store's shops.",
   author: { name: "Acme" },
-  scopes: ["read_products", "read_orders", "write_orders", "read_staff"],
+  scopes: ["read_products", "read_orders", "write_orders", "write_payments", "read_staff"],
   salesChannels: [{ id: "counter", name: "Shop counter" }],
   routes: {
     admin: [
@@ -58,44 +58,19 @@ export type SaleInput = {
 /** A basket to price: a sale without its id or buyer, tenders so far optional. */
 export type QuoteInput = Pick<SaleInput, "locationId" | "items"> & { cashierId?: string; tenders?: Tender[] };
 /** `orders.quote`'s answer. */
-export type SaleQuote = {
-  currency: string;
-  lines: Array<{ productId: string; variantId: string; title: string; quantity: number; unitPriceMinor: number; totalMinor: number }>;
-  subtotalMinor: number;
-  discountMinor: number;
-  taxMinor: number;
-  totalMinor: number;
-  pointOfSale: { locationId: string; tenderedMinor: number; changeMinor: number; dueMinor: number } | null;
-};
+export type SaleQuote = OperationData<"orders.quote">["quote"];
 
-type StaffMember = { id: string; name: string; active: boolean; roles: Array<{ displayName: string }> };
-/** An order as the app reads it (`OrderResource`). */
-export type SaleOrder = {
-  id: string;
-  orderNumber: number | null;
-  channel: string;
-  status: string;
-  paymentStatus: string;
-  fulfillmentStatus: string;
-  salesChannelId: string;
-  fulfillmentLocationId: string | null;
-  currency: string;
-  totalMinor: number;
-  taxMinor: number;
-  paidMinor: number;
-  balanceDueMinor: number;
-  lines: Array<{ id: string; variantId: string | null; title: string | null; quantity: number; unitPriceMinor: number; fulfilledQuantity: number }>;
-  pointOfSale: { locationId: string; staffMemberId: string | null; tenders: Tender[]; tenderedMinor: number; changeMinor: number } | null;
-};
+/** An order as the app reads it. */
+export type SaleOrder = StableSchemas["OrderResource"];
 
 async function cashiers(ctx: PluginContext) {
-  const page = await ctx.api.call<{ staffMembers: StaffMember[]; nextCursor: string | null }>("staff.list", { query: { active: "true", limit: 50 } });
+  const page = await ctx.api.call("staff.list", { query: { active: "true", limit: 50 } });
   if (!page.ok || !page.data) return { error: page.error?.code ?? `http_${page.status}`, cashiers: [] };
   return { error: null, cashiers: page.data.staffMembers.map((member) => ({ id: member.id, name: member.name, roles: member.roles.map((role) => role.displayName) })) };
 }
 
 async function counters(ctx: PluginContext) {
-  const page = await ctx.api.call<{ locations: Array<{ id: string; name: string }>; nextCursor: string | null }>("inventory_locations.list", {
+  const page = await ctx.api.call("inventory_locations.list", {
     query: { salesChannelId: POS_SALES_CHANNEL_ID, status: "active", limit: 100 },
   });
   if (!page.ok || !page.data) return { error: page.error?.code ?? `http_${page.status}`, counters: [] };
@@ -103,7 +78,7 @@ async function counters(ctx: PluginContext) {
 }
 
 async function quote(ctx: PluginContext, basket: QuoteInput) {
-  const priced = await ctx.api.call<{ quote: SaleQuote }>("orders.quote", {
+  const priced = await ctx.api.call("orders.quote", {
     body: {
       items: basket.items,
       shippingMinor: 0,
@@ -116,7 +91,7 @@ async function quote(ctx: PluginContext, basket: QuoteInput) {
 }
 
 async function sell(ctx: PluginContext, sale: SaleInput) {
-  const placed = await ctx.api.call<{ order: SaleOrder }>("orders.create", {
+  const placed = await ctx.api.call("orders.create", {
     body: {
       contact: sale.buyer,
       items: sale.items,
@@ -131,7 +106,7 @@ async function sell(ctx: PluginContext, sale: SaleInput) {
   const order = placed.data.order;
   let cashier: string | null = null;
   if (order.pointOfSale?.staffMemberId) {
-    const member = await ctx.api.call<{ staffMember: StaffMember }>("staff.get", { path: { id: order.pointOfSale.staffMemberId } });
+    const member = await ctx.api.call("staff.get", { path: { id: order.pointOfSale.staffMemberId } });
     cashier = member.ok && member.data ? member.data.staffMember.name : null;
   }
   return {
