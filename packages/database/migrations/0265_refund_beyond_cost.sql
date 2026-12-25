@@ -3,8 +3,8 @@
 -- charge that came down, cash above the balance, a payment that came twice. Refunds made since 0261 do; this marks the
 -- earlier ones, in the order they were made: goodwill returns that money first, one that named items only with what it
 -- gave beyond their value, both only as far as it was there by then (while the buyer still owed they were gifts, paid
--- again by mistake since); one that named nothing returns it too, or was asked for again and paid. What an order owes
--- does not change.
+-- again by mistake since); one that named nothing returns it too, or was asked for again and paid. The buyer's balance
+-- is not touched; what the store has to give back may come out right where it was not.
 -- rewrites order_payments: one row per refund of an order that received more than its total, bounded by those refunds
 UPDATE `order_payments` SET `not_forgiven_minor` = `part`.`minor`
 FROM (
@@ -46,6 +46,7 @@ FROM (
 							AND `o`.`id` IN (SELECT `order_id` FROM `refund_attempts`)
 					) AS `paid`
 					INNER JOIN `order_payments` AS `back` ON `back`.`order_id` = `paid`.`order_id` AND `back`.`payment_type` = 'refund' AND `back`.`status` IN ('pending', 'refunded')
+						AND `back`.`created_at` < (SELECT `applied_at` FROM `scalius_schema_migrations` WHERE `version` = 261)
 					INNER JOIN `refund_attempts` AS `try` ON `try`.`refund_payment_id` = `back`.`id`
 					LEFT JOIN `order_refunds` AS `gift` ON `gift`.`id` = `try`.`refund_group_id`
 					LEFT JOIN `order_payments` AS `source` ON `source`.`id` = `try`.`source_payment_id`
