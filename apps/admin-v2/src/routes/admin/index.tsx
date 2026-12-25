@@ -27,11 +27,7 @@ import {
   dashboardActivityQueryOptions,
   dashboardSummaryQueryOptions,
   homeLowStockQueryOptions,
-  homeOpenOrdersQueryOptions,
-  homeOverdueInvoicesQueryOptions,
-  homeMoneyToReturnQueryOptions,
-  homeRefundsToResolveQueryOptions,
-  homeDisputesQueryOptions,
+  homeOrdersQueryOptions,
   setupGuideQueryOptions,
 } from "~/lib/api-query-options/dashboard-home";
 import { currencySettingsQueryOptions } from "~/lib/api-query-options/currency";
@@ -49,9 +45,11 @@ export const Route = createFileRoute("/admin/")({
   loader: ({ context: { queryClient, permissions, isSuperAdmin } }) => {
     const canOpen = (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin });
     // Order counts and recent orders are order data: read only for a role that may see orders.
-    const reads = homeReads(canOpen);
-    if (reads.summary) void queryClient.prefetchQuery(dashboardSummaryQueryOptions());
-    if (reads.activity) void queryClient.prefetchQuery(dashboardActivityQueryOptions());
+    if (canOpen("/admin/orders")) void queryClient.prefetchQuery(homeOrdersQueryOptions());
+    if (readsOrderCounts(canOpen)) {
+      void queryClient.prefetchQuery(dashboardSummaryQueryOptions());
+      void queryClient.prefetchQuery(dashboardActivityQueryOptions());
+    }
     void queryClient.prefetchQuery(currencySettingsQueryOptions());
     void queryClient.prefetchQuery(setupGuideQueryOptions());
     // The sales strip's code downloads with the navigation, then starts its
@@ -61,7 +59,6 @@ export const Route = createFileRoute("/admin/")({
         .then(({ homeOverviewQuery }) => queryClient.prefetchQuery(homeOverviewQuery("last_30_days")))
         .catch(() => undefined);
     }
-    if (canOpen("/admin/orders")) void queryClient.prefetchQuery(homeOpenOrdersQueryOptions());
     if (canOpen("/admin/inventory")) void queryClient.prefetchQuery(homeLowStockQueryOptions());
     if (canOpen("/admin/online-store/preferences")) void queryClient.prefetchQuery({ ...feedDiagnosticsQueryOptions(), staleTime: HOME_FEED_STALE_TIME_MS });
     if (canOpen("/admin/online-store/navigation")) void queryClient.prefetchQuery(navigationPlacementsQueryOptions());
@@ -71,14 +68,9 @@ export const Route = createFileRoute("/admin/")({
   component: HomePage,
 });
 
-/**
- * What Home reads for this role: the order summary (counts and recent orders)
- * only for a role that may see orders, and the daily counts only when the
- * sales strip (Analytics) does not already show them.
- */
-function homeReads(canOpen: (to: string) => boolean): { summary: boolean; activity: boolean } {
-  const orders = canOpen("/admin/orders");
-  return { summary: orders, activity: orders && !canOpen("/admin/analytics") };
+/** The month's and the day's order counts: only for a role that may see orders and has no sales strip (Analytics), which shows them. */
+function readsOrderCounts(canOpen: (to: string) => boolean): boolean {
+  return canOpen("/admin/orders") && !canOpen("/admin/analytics");
 }
 
 // The sales strip (its chart, tiles and copy) loads just after Home's own code;
@@ -111,14 +103,11 @@ function HomePage() {
   const { fmtIn } = useOrderCurrency();
   const { permissions, isSuperAdmin } = usePermissions();
   const canOpen = (to: string) => canAccessAdminPath(to, { permissions, isSuperAdmin });
-  const reads = homeReads(canOpen);
-  const summary = useQuery({ ...dashboardSummaryQueryOptions(), enabled: reads.summary });
-  const activity = useQuery({ ...dashboardActivityQueryOptions(), enabled: reads.activity });
-  const openOrders = useQuery({ ...homeOpenOrdersQueryOptions(), enabled: canOpen("/admin/orders") });
-  const overdueInvoices = useQuery({ ...homeOverdueInvoicesQueryOptions(), enabled: canOpen("/admin/orders") });
-  const moneyToReturn = useQuery({ ...homeMoneyToReturnQueryOptions(), enabled: canOpen("/admin/orders") });
-  const refundsToResolve = useQuery({ ...homeRefundsToResolveQueryOptions(), enabled: canOpen("/admin/orders") });
-  const disputes = useQuery({ ...homeDisputesQueryOptions(), enabled: canOpen("/admin/orders") });
+  const canSeeOrders = canOpen("/admin/orders");
+  const orderCounts = readsOrderCounts(canOpen);
+  const summary = useQuery({ ...dashboardSummaryQueryOptions(), enabled: orderCounts });
+  const activity = useQuery({ ...dashboardActivityQueryOptions(), enabled: orderCounts });
+  const homeOrders = useQuery({ ...homeOrdersQueryOptions(), enabled: canSeeOrders });
   const lowStock = useQuery({ ...homeLowStockQueryOptions(), enabled: canOpen("/admin/inventory") });
   // Store readiness (Shopify's Home tasks): products the product feed leaves
   // out for a fixable reason, and a storefront header without a menu.
@@ -135,23 +124,25 @@ function HomePage() {
 
   // One failed read never blanks Home (polish bar R3): its own cards say so
   // with Retry, the setup guide, sales strip and to-dos still render.
-  const summaryError = summary.isError ? (
-    <InlineError title={t("loadFailed")} error={summary.error} onRetry={() => void summary.refetch()} />
-  ) : null;
-  const recentOrders = summary.data?.recentOrders;
+  const loadError = ({ isError, error, refetch }: { isError: boolean; error: Error | null; refetch: () => unknown }) =>
+    isError ? <InlineError title={t("loadFailed")} error={error} onRetry={() => void refetch()} /> : null;
+  const orders = homeOrders.data;
+  const recentOrders = orders?.recentOrders;
   const month = summary.data?.stats.currentMonth;
 
   // Sales numbers come from Analytics (the same definitions); a role without
   // "View analytics" sees order counts only, and the API sends it no money.
   const sales = canOpen("/admin/analytics");
-  const canSeeOrders = canOpen("/admin/orders");
   const today = (activity.data?.dailyActivityData ?? []).find((day) => day.date === adminCalendarDateKey());
-  const openCount = openOrders.data?.pagination.total ?? 0;
-  const overdueCount = overdueInvoices.data?.pagination.total ?? 0;
-  const returnCount = moneyToReturn.data?.pagination.total ?? 0;
-  const stuckRefundCount = refundsToResolve.data?.pagination.total ?? 0;
-  const disputeCount = disputes.data?.awaitingResponse ?? 0;
-  const disputeDue = disputes.data?.nextEvidenceDueAt ? formatDateTime(new Date(disputes.data.nextEvidenceDueAt), { dateStyle: "medium" }) : null;
+  // Order work: [orders tab, its count, the words for one and for more].
+  const orderWork = orders ? ([
+    ["unfulfilled", orders.toFulfil, "orderToFulfil", "ordersToFulfil", Inbox],
+    ["overdue", orders.overdueInvoices, "overdueInvoiceOne", "overdueInvoices", CalendarClock],
+    ["money_to_return", orders.moneyToReturn, "moneyToReturnOne", "moneyToReturn", TriangleAlert],
+    ["refunds_to_resolve", orders.refundsToResolve, "refundsToResolveOne", "refundsToResolve", TriangleAlert],
+  ] as const).filter(([, { count }]) => count > 0) : [];
+  const disputeCount = orders?.disputes.awaitingResponse ?? 0;
+  const disputeDue = orders?.disputes.nextEvidenceDueAt ? formatDateTime(new Date(orders.disputes.nextEvidenceDueAt), { dateStyle: "medium" }) : null;
   // Products to restock, with their SKUs (Home counts what its words say: products).
   const lowProducts = lowStock.data?.totals.products ?? 0;
   const lowSkus = lowStock.data?.totals.skus ?? 0;
@@ -171,7 +162,11 @@ function HomePage() {
   // A D1 database refuses writes, orders included, at its size cap: warned from 70%, or half a year before it is full.
   const storage = setupGuide.data?.databaseStorage;
   const storageFilling = storage && storage.state !== "ok" ? storage : null;
-  const caughtUp = openCount === 0 && overdueCount === 0 && returnCount === 0 && stuckRefundCount === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && onlinePaymentBlocked === 0 && refusingApps.length === 0 && !storageFilling;
+  // "All caught up" is said only once every read this role makes has answered.
+  const checks = [homeOrders, lowStock, feed, placements, sms, setupGuide].filter((query) => query.isEnabled);
+  const unchecked = checks.filter((query) => query.isError);
+  const checking = checks.some((query) => query.data === undefined && !query.isError);
+  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && onlinePaymentBlocked === 0 && refusingApps.length === 0 && !storageFilling;
 
   return (
     <div className="space-y-4 pb-8">
@@ -194,7 +189,7 @@ function HomePage() {
             <Metric label={t("ordersToday")} value={formatNumber(today?.orders ?? 0)} />
             {month ? <Metric label={t("ordersThisMonth")} value={formatNumber(month.orders ?? 0)} change={month.orderGrowth} /> : null}
           </div>
-          {summaryError}
+          {loadError(summary)}
           <p className="text-body text-muted-foreground">{t("noSalesAccess")}</p>
         </>
       ) : null}
@@ -210,8 +205,8 @@ function HomePage() {
               </Button>
             </CardHeader>
             <CardContent className="p-0">
-              {summaryError && !recentOrders ? (
-                <div className="px-4 pb-4">{summaryError}</div>
+              {homeOrders.isError && !recentOrders ? (
+                <div className="px-4 pb-4">{loadError(homeOrders)}</div>
               ) : !recentOrders ? (
                 <RecentOrdersSkeleton />
               ) : recentOrders.length === 0 ? (
@@ -253,35 +248,12 @@ function HomePage() {
             <CardTitle>{t("toDo")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1">
-            {openCount > 0 ? (
-              <TodoLink to="/admin/orders" search={{ view: "unfulfilled" }} icon={<Inbox className="h-4 w-4" />}>
-                {openCount === 1 && !openOrders.data?.pagination.totalIsCapped
-                  ? t("orderToFulfil")
-                  // The count stops at the API's cap: "1,000+ orders to fulfil".
-                  : t("ordersToFulfil", { count: openOrders.data?.pagination.totalIsCapped ? `${formatNumber(openCount)}+` : openCount })}
+            {orderWork.map(([view, { count, atLeast }, one, many, Icon]) => (
+              <TodoLink key={view} to="/admin/orders" search={{ view }} icon={<Icon className="h-4 w-4" />}>
+                {/* The count stops at the API's cap: "1,000+ orders to fulfil". */}
+                {count === 1 && !atLeast ? t(one) : t(many, { count: atLeast ? `${formatNumber(count)}+` : count })}
               </TodoLink>
-            ) : null}
-            {overdueCount > 0 ? (
-              <TodoLink to="/admin/orders" search={{ view: "overdue" }} icon={<CalendarClock className="h-4 w-4" />}>
-                {overdueCount === 1 && !overdueInvoices.data?.pagination.totalIsCapped
-                  ? t("overdueInvoiceOne")
-                  : t("overdueInvoices", { count: overdueInvoices.data?.pagination.totalIsCapped ? `${formatNumber(overdueCount)}+` : overdueCount })}
-              </TodoLink>
-            ) : null}
-            {returnCount > 0 ? (
-              <TodoLink to="/admin/orders" search={{ view: "money_to_return" }} icon={<TriangleAlert className="h-4 w-4" />}>
-                {returnCount === 1 && !moneyToReturn.data?.pagination.totalIsCapped
-                  ? t("moneyToReturnOne")
-                  : t("moneyToReturn", { count: moneyToReturn.data?.pagination.totalIsCapped ? `${formatNumber(returnCount)}+` : returnCount })}
-              </TodoLink>
-            ) : null}
-            {stuckRefundCount > 0 ? (
-              <TodoLink to="/admin/orders" search={{ view: "refunds_to_resolve" }} icon={<TriangleAlert className="h-4 w-4" />}>
-                {stuckRefundCount === 1 && !refundsToResolve.data?.pagination.totalIsCapped
-                  ? t("refundsToResolveOne")
-                  : t("refundsToResolve", { count: refundsToResolve.data?.pagination.totalIsCapped ? `${formatNumber(stuckRefundCount)}+` : stuckRefundCount })}
-              </TodoLink>
-            ) : null}
+            ))}
             {disputeCount > 0 ? (
               <TodoLink to="/admin/orders" search={{ view: "disputes" }} icon={<TriangleAlert className="h-4 w-4" />}>
                 {disputeDue ? t("disputesAwaitingDue", { count: disputeCount, date: disputeDue }) : t("disputesAwaiting", { count: disputeCount })}
@@ -338,6 +310,14 @@ function HomePage() {
                   ...databaseSizeVars(storageFilling),
                 })}
               </TodoLink>
+            ) : null}
+            {checking ? <div aria-busy="true" className="flex min-h-11 items-center px-2 md:pointer-fine:min-h-9"><Skeleton className="h-4 w-48 max-w-full" /></div> : null}
+            {unchecked.length > 0 ? (
+              <InlineError
+                title={t("toDoNotChecked")}
+                error={unchecked[0]!.error}
+                onRetry={() => { for (const query of unchecked) void query.refetch(); }}
+              />
             ) : null}
             {caughtUp ? <p className="text-body text-muted-foreground">{t("allDone")}</p> : null}
           </CardContent>

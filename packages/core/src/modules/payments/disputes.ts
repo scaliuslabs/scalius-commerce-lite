@@ -502,7 +502,7 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
         for (const event of applied) statements.push(disputeTransition(db, event, id));
         if (touchOrder) {
             // The order's disputed money from its ledger, and its version: a refund claimed on the old read loses.
-            // standard capacity, due and status stay: a bank's withdrawal is the store's loss, not a balance the buyer owes.
+            // Paid, due and status stay: a bank's withdrawal is the store's loss, not a balance the buyer owes.
             statements.push(db.update(orders).set({
                 disputedMinor: money.disputedMinor,
                 version: nextVersion,
@@ -811,18 +811,26 @@ export async function listOrderDisputes(db: Database, orderId: string): Promise<
 
 /**
  * Disputes waiting for the merchant's answer, and the nearest deadline among
- * them (Home's to-do): read from the partial index of those disputes.
+ * them (Home's to-do): read from the partial index of those disputes. The two
+ * statements for a caller's batch, and what their rows say.
  */
-export async function readDisputesAwaitingResponse(db: Database): Promise<{ count: number; nextEvidenceDueAt: Date | null }> {
-    const [counted, nearest] = await db.batch([
+export function disputesAwaitingResponseQueries(db: Database) {
+    return [
         db.select({ count: sql<number>`count(*)`.mapWith(Number) }).from(paymentDisputes)
             .where(eq(paymentDisputes.status, "needs_response")),
         db.select({ evidenceDueAt: paymentDisputes.evidenceDueAt }).from(paymentDisputes)
             .where(and(eq(paymentDisputes.status, "needs_response"), sql`${paymentDisputes.evidenceDueAt} IS NOT NULL`))
             .orderBy(asc(paymentDisputes.evidenceDueAt))
             .limit(1),
-    ]);
+    ] as const;
+}
+
+export function disputesAwaitingResponse(counted: Array<{ count: number }>, nearest: Array<{ evidenceDueAt: Date | null }>): { count: number; nextEvidenceDueAt: Date | null } {
     return { count: counted[0]?.count ?? 0, nextEvidenceDueAt: nearest[0]?.evidenceDueAt ?? null };
+}
+
+export async function readDisputesAwaitingResponse(db: Database): Promise<{ count: number; nextEvidenceDueAt: Date | null }> {
+    return disputesAwaitingResponse(...await db.batch(disputesAwaitingResponseQueries(db)));
 }
 
 /** The order ids with a dispute (the orders list's Disputes view): the dispute table's order index. */
