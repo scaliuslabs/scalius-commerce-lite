@@ -12,6 +12,8 @@ export interface BookedParcel {
   externalId?: string;
   trackingId?: string;
   trackingUrl?: string;
+  courierChargeMinor?: number;
+  labelUrl?: string;
 }
 
 export interface ShipmentResult {
@@ -34,10 +36,10 @@ export type MerchantOrderShipmentLookup =
     confirmed: true;
     /** The courier that confirmed the booking, merchant-facing. */
     courier: string;
-    /** The booking id, when the courier's lookup returns it. */
-    externalId: string | null;
     status: string;
     rawStatus: string;
+    /** What the courier told of the booking: as much of `createShipment`'s answer as it repeats. */
+    booking: Pick<BookedParcel, "externalId" | "trackingId" | "trackingUrl" | "courierChargeMinor" | "labelUrl">;
   }
   | {
     confirmed: false;

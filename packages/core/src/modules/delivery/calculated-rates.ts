@@ -79,7 +79,7 @@ export async function resolveCalculatedDeliveryRates(input: {
     const locked = await readRate(input.token, key, { methodId: selected.id, currency: request.currency, destHash, parcelHash, ...(options.acceptQuotedCod ? {} : { cod: request.cod }) }, selected.rateService ?? null);
     // Commit consumes the chosen signed rate; it does not contact any carrier.
     if (locked) return input.rows.flatMap((row) => row.id === selected.id
-      ? [{ ...row, feeMinor: locked.amountMinor, rateCurrency: request.currency, rateCod: locked.cod, rateToken: input.token! }]
+      ? [{ ...row, feeMinor: locked.amountMinor, rateCurrency: request.currency, rateCod: locked.cod, rateToken: input.token!, rateChosen: locked.service }]
       : !row.rateSource || row.rateSource === "flat" || row.kind === "pickup" ? [row] : []);
   }
   const locationExternalIds = new Map<string, Record<string, string | number>>();
@@ -89,7 +89,7 @@ export async function resolveCalculatedDeliveryRates(input: {
   const sign = async (row: DeliveryRateRow, parcelHash: string, amountMinor: number, service: string | null) => {
     const destHash = await sha256(JSON.stringify({ destination: request.destination, provider: row.rateSource, service: row.rateService ?? null }));
     const proof: RateProof = { methodId: row.id, service, amountMinor, currency: request.currency, destHash, parcelHash, cod: request.cod, exp: Math.floor(Date.now() / 1000) + 900 };
-    return { ...row, feeMinor: amountMinor, rateCurrency: request.currency, rateCod: request.cod, rateToken: await signRate(proof, key!) };
+    return { ...row, feeMinor: amountMinor, rateCurrency: request.currency, rateCod: request.cod, rateToken: await signRate(proof, key!), rateChosen: service };
   };
   const settled = new Map<string, DeliveryRateRow | null>();
   const pending = new Map<string, Promise<ReturnType<typeof courierRatesSchema.parse> | null>>();

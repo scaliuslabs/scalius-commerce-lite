@@ -187,7 +187,7 @@ export default {
         const saved = await ctx.objects.orders.get(input.orderId);
         const booking = saved?.booking;
         if (!booking) return { found: false, message: "Acme Parcel has no booking for this order." };
-        return { found: true, externalId: booking.externalId, tracking: { status: booking.status, rawStatus: booking.rawStatus, updatedAt: AT } };
+        return { found: true, externalId: booking.externalId, trackingId: booking.trackingId, chargeMinor: booking.chargeMinor, label: booking.label, tracking: { status: booking.status, rawStatus: booking.rawStatus, updatedAt: AT } };
       },
       async verifyWebhook(request, ctx) {
         if (request.headers["x-parcel-signature"] !== ctx.settings.secret) return { status: "invalid", reason: "Bad signature" };

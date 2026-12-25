@@ -460,6 +460,7 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
         shippingMethodDescription: od.shippingMethodDescription,
         shippingMethodBaseAmountMinor: od.shippingMethodBaseAmountMinor,
         shippingFeeWaived: od.shippingFeeWaived,
+        ...(od.shippingRate ? { shippingRate: od.shippingRate } : {}),
         // A payload without the fulfilment facts ships; the orders trigger re-checks the address.
         requiresShipping: od.requiresShipping ?? true,
         shippingMethodKind: od.shippingMethodKind ?? null,

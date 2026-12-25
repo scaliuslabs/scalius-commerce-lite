@@ -104,7 +104,10 @@ export const courierShipmentInputSchema = z.object({
   note: text(1000).nullable(),
   itemCount: z.number().int().min(1).max(1_000_000).nullable(),
   itemDescription: text(500).nullable(),
+  /** What this parcel holds: the units of the order still to ship. */
   parcel: courierParcelSchema,
+  /** The `service` of your rate the buyer chose at checkout (`rates`); null when the order's delivery option was not priced by you. */
+  service: text(128).nullable().optional(),
   /**
    * Staff choices for the courier's own booking options, by the keys its
    * manifest entry declares (`bookingOptions`): only declared keys, each with
@@ -115,6 +118,11 @@ export const courierShipmentInputSchema = z.object({
     .refine((options) => Object.keys(options).length <= 10, "At most 10 options."),
 }).strict();
 export type CourierShipmentInput = z.infer<typeof courierShipmentInputSchema>;
+
+const courierLabelSchema = z.union([
+  z.object({ url: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "Use an https URL.") }).strict(),
+  z.object({ pdfBase64: z.string().min(8).max(1_400_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).strict(),
+]);
 
 /** A booking as the courier confirmed it. */
 export const courierShipmentSchema = z.object({
@@ -128,10 +136,7 @@ export const courierShipmentSchema = z.object({
   /** The delivery charge the courier quoted for this booking, in minor units of the order currency. */
   chargeMinor: providerMinorSchema.nullable(),
   /** A printable label: a URL the courier hosts, or a PDF the platform stores privately. */
-  label: z.union([
-    z.object({ url: z.string().url().max(2048).refine((value) => value.startsWith("https://"), "Use an https URL.") }).strict(),
-    z.object({ pdfBase64: z.string().min(8).max(1_400_000).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).strict(),
-  ]).nullable(),
+  label: courierLabelSchema.nullable(),
   /** The courier's own booking facts kept with the shipment for staff (fee, invoice): never contact data or secrets. */
   details: providerDetailsSchema.optional(),
 }).strict();
@@ -142,6 +147,7 @@ export type CourierTrackInput = z.infer<typeof courierTrackInputSchema>;
 
 export const courierTrackingSchema = z.object({
   status: courierShipmentStatusSchema,
+  /** The courier's own words, shown to staff beside the state (why a delivery failed). */
   rawStatus: text(100),
   /** When the courier recorded this state (ISO 8601). */
   updatedAt: z.string().datetime({ offset: true }),
@@ -153,7 +159,15 @@ export type CourierTracking = z.infer<typeof courierTrackingSchema>;
 export const courierFindInputSchema = z.object({ orderId: providerRefSchema }).strict();
 /** Positive-only: `found: false` never means "not booked", only "not confirmed". */
 export const courierFindSchema = z.discriminatedUnion("found", [
-  z.object({ found: z.literal(true), externalId: providerRefSchema.nullable(), tracking: courierTrackingSchema }).strict(),
+  z.object({
+    found: z.literal(true),
+    externalId: providerRefSchema.nullable(),
+    tracking: courierTrackingSchema,
+    /** What `createShipment` would have answered, so a booking whose answer was lost ends as complete as any other. */
+    trackingId: providerRefSchema.nullable().optional(),
+    chargeMinor: providerMinorSchema.nullable().optional(),
+    label: courierLabelSchema.nullable().optional(),
+  }).strict(),
   z.object({ found: z.literal(false), message: providerTextSchema }).strict(),
 ]);
 export type CourierFind = z.infer<typeof courierFindSchema>;
@@ -165,7 +179,7 @@ export const courierCancelInputSchema = z.object({
 }).strict();
 export const courierCancelSchema = z.object({ cancelled: z.boolean(), message: providerMessageSchema }).strict();
 
-export const courierQuoteInputSchema = courierShipmentInputSchema.omit({ idempotencyKey: true, orderId: true }).strict();
+export const courierQuoteInputSchema = courierShipmentInputSchema.omit({ idempotencyKey: true, orderId: true, service: true }).strict();
 export const courierQuoteSchema = z.object({
   amountMinor: providerMinorSchema,
   currency: providerCurrencySchema,

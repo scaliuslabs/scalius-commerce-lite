@@ -232,6 +232,7 @@ export function describeTimelineEvent(
         words: text(data.rawStatus) ?? text(data.reportedStatus) ?? "",
       };
       const outcome = text(data.outcome);
+      if (outcome === "not_delivered") return { text: t("timeline.courierNotDelivered", vars), detail: null };
       if (outcome === "recorded") return { text: t("timeline.courierReportLate", vars), detail: null };
       if (outcome === "dismissed") return { text: t("timeline.courierReportDismissed", vars), detail: null };
       return { text: t("timeline.courierReport", vars), detail: t("timeline.courierReportDetail") };

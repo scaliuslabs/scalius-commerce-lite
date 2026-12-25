@@ -129,6 +129,9 @@ export interface ManualOrderDeliveryMethod {
     kind: DeliveryMethodKind;
     pickupAddress: string | null;
     pickupHours: string | null;
+    /** The courier that prices it and its service, when one does. */
+    rateSource?: string | null;
+    rateService?: string | null;
 }
 
 /** A line the amendment keeps: its agreed price and frozen buyer inputs. */
@@ -336,6 +339,8 @@ async function loadManualOrderDeliveryMethod(
         kind: shippingMethods.kind,
         pickupAddress: shippingMethods.pickupAddress,
         pickupHours: shippingMethods.pickupHours,
+        rateSource: shippingMethods.rateSource,
+        rateService: shippingMethods.rateService,
     }).from(shippingMethods).where(and(
         eq(shippingMethods.id, shippingMethodId),
         isNull(shippingMethods.deletedAt),
