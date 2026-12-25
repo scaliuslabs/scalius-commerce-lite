@@ -175,6 +175,38 @@ function courierCall(settings: unknown, db: Database): CourierCall {
   return { settings, signal: new AbortController().signal, db };
 }
 
+/** How long staff wait for a courier's answer to a cancel. */
+const CANCEL_LIMIT_MS = 10_000;
+
+/**
+ * Asks a courier to cancel a booking of its own. Changes nothing here: the
+ * caller applies a "cancelled". A certain refusal is the courier's no; any
+ * other failure leaves open whether it heard the request (`no_answer`). The
+ * key is the booking's, so asking again is the same request.
+ */
+export async function askCourierToCancel(
+  db: Database,
+  shipment: { id: string; providerId: string; externalId: string },
+  encryptionKey: string | undefined,
+  couriers: CourierProvidersSource | undefined,
+): Promise<{ outcome: "cancelled" | "refused" | "requested" | "no_answer"; message: string | null; courierName: string }> {
+  const provider = await getDeliveryProvider(db, shipment.providerId);
+  if (!provider) throw new NotFoundError("This parcel's courier is no longer connected. Cancel it in your courier account.");
+  const { courier, settings } = await requireCourierSettings(provider, encryptionKey, couriers);
+  if (!courier.cancelShipment) throw new ValidationError(`${courier.label} can't be asked from here. Cancel the parcel in your ${courier.label} account.`);
+  try {
+    const answer = await courier.cancelShipment(
+      { externalId: shipment.externalId, idempotencyKey: `cancel:${shipment.id}`, reason: null },
+      { ...courierCall(settings, db), signal: AbortSignal.timeout(CANCEL_LIMIT_MS) },
+    );
+    return { outcome: answer.outcome, message: answer.message?.trim() || null, courierName: courier.label };
+  } catch (error) {
+    const failure = providerErrorOf(error);
+    if (!failure) console.error("[delivery] a courier's cancel failed", { shipmentId: shipment.id, courier: courier.id, error: error instanceof Error ? error.name : typeof error });
+    return { outcome: failure?.category === "declined" ? "refused" : "no_answer", message: failure?.message ?? null, courierName: courier.label };
+  }
+}
+
 /** Whether a setup may be switched on: the courier's own blockers, thrown as one validation error. */
 export async function assertDeliveryProviderActivatable(
   provider: Pick<CourierRow, "type">,

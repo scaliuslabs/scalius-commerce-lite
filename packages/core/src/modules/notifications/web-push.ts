@@ -405,7 +405,7 @@ export async function sendAppPush(appProviders: AppProviders | undefined, provid
 }
 
 /**
- * The delivery port for one buyer (an app's `ctx.messaging.pushCustomer`,
+ * The delivery port for one buyer (an app's `ctx.messaging.push`,
  * any core sender): the store's choice of push provider, Web Push by
  * default. Answers whether any browser (Web Push) or the app took it.
  */

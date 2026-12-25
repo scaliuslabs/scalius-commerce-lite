@@ -1,7 +1,7 @@
 // The signed-in buyer's Web Push (packages/plugin-sdk/docs/apps.md, "Push"): the
 // VAPID key the account page subscribes with, whether this browser is
 // subscribed, and subscribe and unsubscribe. Order notifications and apps
-// (`ctx.messaging.pushCustomer`) send to these browsers.
+// (`ctx.messaging.push`) send to these browsers.
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import {

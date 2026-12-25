@@ -140,6 +140,7 @@ const FULFILLMENT_STATUS_LABELS: Record<string, string> = {
   pending: "Unfulfilled",
   partial: "Partly fulfilled",
   complete: "Fulfilled",
+  refunded: "Nothing to send",
 };
 const CHANNEL_LABELS: Record<OrderChannel, string> = {
   online_store: "Online store",

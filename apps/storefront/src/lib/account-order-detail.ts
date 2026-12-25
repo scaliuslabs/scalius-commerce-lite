@@ -1,6 +1,7 @@
 // /account/orders/[id]: where the order is, what was bought, delivery,
 // payment (with a link to pay what is due) and order help.
 
+import { builtInWords } from "@/lib/country-name";
 import { checkoutText, pageDigits, pageOrderNumber, pagePhone, typedQuantity } from "@/lib/checkout-text";
 import { readAddOnRows } from "@scalius/shared/add-on-totals";
 import { addOnDocumentRows } from "@scalius/shared/add-on-document";
@@ -514,7 +515,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
         ? [block.text]
         : [
             block.address,
-            formatOrderPlaces(order, pageLanguage()),
+            formatOrderPlaces(order, builtInWords()),
             order.shippingMethodName ? words.deliveryMethod(order.shippingMethodName) : null,
           ];
     address.innerHTML = [

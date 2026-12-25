@@ -183,7 +183,22 @@ export const courierCancelInputSchema = z.object({
   idempotencyKey: providerIdempotencyKeySchema,
   reason: text(300).nullable(),
 }).strict();
-export const courierCancelSchema = z.object({ cancelled: z.boolean(), message: providerMessageSchema }).strict();
+/** The answer of an app built before `outcome`. */
+const outcomeOf = (answer: unknown): unknown => answer !== null && typeof answer === "object" && "cancelled" in answer && !("outcome" in answer)
+  ? (({ cancelled, ...rest }) => ({ outcome: cancelled === true ? "cancelled" : "refused", ...rest }))(answer as { cancelled: unknown })
+  : answer;
+export const courierCancelSchema = z.preprocess(outcomeOf, z.object({
+  /**
+   * `cancelled`: you will not carry it (already cancelled counts). The store
+   * puts its units back on sale at once, so never answer it on a guess.
+   * `refused`: it is still on its way, and its cash is still collected.
+   * `requested`: you decide later, and say so by a push or in `trackShipment`.
+   */
+  outcome: z.enum(["cancelled", "refused", "requested"]),
+  /** Your own words for staff: why not, or what happens next. */
+  message: providerMessageSchema.optional(),
+}).strict());
+export type CourierCancel = z.infer<typeof courierCancelSchema>;
 
 const HEADER_NAME = /^[a-z0-9!#$%&'*+.^_`|~-]{1,128}$/;
 /** Headers a courier's answer may carry (an integration secret it echoes): never cookies, a redirect or the content type. */

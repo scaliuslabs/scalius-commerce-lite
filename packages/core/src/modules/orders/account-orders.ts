@@ -173,8 +173,8 @@ const MILESTONE_COPY: Record<CustomerOrderMilestone, { label: string; details: s
 };
 
 /** Where the tracker puts an order (its steps; the storefront words them for pickup and service). */
-function orderMilestone(status: string): CustomerOrderMilestone {
-    const word = buyerOrderStatusWord({ status });
+function orderMilestone(status: string, fulfillmentStatus?: string | null): CustomerOrderMilestone {
+    const word = buyerOrderStatusWord({ status, fulfillmentStatus });
     return word === "awaiting_payment" || word === "checkout_expired" ? "placed" : word as CustomerOrderMilestone;
 }
 
@@ -287,7 +287,7 @@ export function buildCustomerOrderTracking(input: CustomerOrderTrackingInput): {
 
     // An order sent in parts stays confirmed until the last one leaves; the buyer's first parcel is on its way.
     const partSent = input.order.fulfillmentStatus === "partial" && input.order.status === "confirmed" && input.shipments.length > 0 && reachedAt.has("shipped");
-    const current = partSent ? "shipped" : orderMilestone(input.order.status);
+    const current = partSent ? "shipped" : orderMilestone(input.order.status, input.order.fulfillmentStatus);
     // A customer's return that brought the whole order back is told as the return's arrival.
     if (current === "returned" && !reachedAt.has("returned")) {
         reach("returned", timestampToIso(input.statusEvents.find((event) => event.notificationType === "return_received")?.createdAt ?? null));
@@ -467,6 +467,7 @@ export function buyerOrderViewSelection() {
 
 export interface BuyerOrderFactsRow {
     status: string;
+    fulfillmentStatus: string;
     paymentStatus: string;
     paymentMethod: string | null;
     paymentTermsDays: number | null;
@@ -486,6 +487,7 @@ export interface BuyerOrderFactsRow {
 export function buyerOrderFacts(order: BuyerOrderFactsRow): BuyerOrderFacts {
     return {
         status: order.status,
+        fulfillmentStatus: order.fulfillmentStatus,
         paymentStatus: order.paymentStatus,
         paymentMethod: order.paymentMethod,
         shippingMethodKind: order.shippingMethodKind,

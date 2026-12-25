@@ -153,11 +153,6 @@ export function orderConsent(
   };
 }
 
-/** Deletes snapshots older than the retention, oldest first, at most `limit`. */
-export async function purgeExpiredTrackingSignals(db: Database, options: { limit: number; nowSeconds?: number }): Promise<number> {
-  return (await expiredTrackingSignalsDelete(db, options)).length;
-}
-
 /** The purge as one batchable statement (the cron runs it in its tracking batch). */
 export function expiredTrackingSignalsDelete(db: Database, options: { limit: number; nowSeconds?: number }) {
   const cutoff = (options.nowSeconds ?? Math.floor(Date.now() / 1000)) - TRACKING_SIGNALS_RETENTION_SECONDS;

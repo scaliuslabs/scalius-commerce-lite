@@ -23,7 +23,7 @@ Follow the loop in `scalius`: search, describe, read facts, dry run, approval wh
 
 ## Stock
 
-- Count (stocktake): `dashboard.inventory.set_stock`. Change by an amount: `dashboard.inventory.adjust_stock`. Between locations: a transfer (create, ship, receive). Each takes an idempotency key; the tools add one.
+- Count (stocktake): `dashboard.inventory.set_stock`. Change by an amount: `dashboard.inventory.adjust`. Between locations: a transfer (create, ship, receive). Each takes an idempotency key; the tools add one.
 - Buyers see an availability band, never the exact count.
 
 ## Bulk

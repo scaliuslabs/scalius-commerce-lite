@@ -26,6 +26,8 @@ export const FULFILLMENT_STATUSES = [
   "pending",
   "partial",
   "complete",
+  /** Every unit was refunded before any left: nothing was sent, and nothing is left to send. */
+  "refunded",
 ] as const;
 
 export type OrderStatusValue = (typeof ORDER_STATUSES)[number];
@@ -114,12 +116,6 @@ export function getAvailableTransitions(
 ): string[] {
   const current = normalizeOrderStatus(currentStatus);
   return current ? [...ORDER_STATUS_TRANSITIONS[current]] : [];
-}
-
-export function getAvailableOrderStatusTransitions(
-  currentStatus: string,
-): string[] {
-  return getAvailableTransitions("order", currentStatus);
 }
 
 export function canTransitionTo(

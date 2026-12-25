@@ -5,6 +5,7 @@ import type { Context } from "hono";
 import {
     assertShipmentDeletable,
     bulkShipOrders,
+    cancelCourierParcel,
     lookupUnknownOrderShipment,
     markOrderDelivered,
     processCodAction,
@@ -400,7 +401,7 @@ const postCodRoute = createRoute({
     // Collecting the cash also needs the right to record payments; the handler asks by action.
     permission: { anyOf: [PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT] },
     agent: { risk: "financial", openWorld: true, batch: "forbidden" },
-    when: "Use when an unpaid online order will be paid in cash instead (start), when the rider or courier brought the cash of a cash on delivery order (collected), or when its delivery failed or came back. A refund needs the cash recorded first.",
+    when: "Use when an unpaid online order will be paid in cash instead (start), the rider or courier brought the cash of a cash on delivery order (collected), or the buyer refused the parcel, or it failed or came back; refunds need the cash first.",
     method: "post",
     path: "/{id}/cod",
     tags: ["Admin - Orders"],
@@ -437,7 +438,7 @@ app.openapi(postCodRoute, async (c) => {
 const getShipmentsRoute = createRoute({
     operationId: "dashboard.orders.shipments",
     permission: PERMISSIONS.ORDERS_VIEW,
-    when: "Use when asked where an order's parcel is: its courier shipments and tracking.",
+    when: "Use when asked where an order's parcel is, or which tracking code or courier it has: its shipments and their tracking.",
     method: "get",
     path: "/{id}/shipments",
     tags: ["Admin - Orders"],
@@ -472,7 +473,7 @@ const createShipmentRoute = createRoute({
     operationId: "dashboard.orders.create_shipment",
     permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
     agent: { openWorld: true, batch: "forbidden" },
-    when: "Use when booking a courier (Pathao, Steadfast, RedX...) for an order: creates the shipment and fulfils it.",
+    when: "Use when booking a courier (Pathao, Steadfast, RedX...) for an order's parcel: creates the shipment and fulfils the order.",
     method: "post",
     path: "/{id}/shipments",
     tags: ["Admin - Orders"],
@@ -598,7 +599,7 @@ const refreshShipmentRoute = createRoute({
     operationId: "dashboard.orders.shipment_refresh",
     permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
     agent: { openWorld: true, batch: "forbidden" },
-    when: "Use when updating an order's courier status and tracking now.",
+    when: "Use when checking a parcel's courier status and tracking now.",
     method: "post",
     path: "/{id}/shipments/{shipmentId}/refresh",
     tags: ["Admin - Orders"],
@@ -627,6 +628,44 @@ app.openapi(refreshShipmentRoute, async (c) => {
     });
 
     return ok(c, result.payload);
+});
+
+// ─── POST /:id/shipments/{shipmentId}/cancel ──────────────────────────────────
+
+const cancelShipmentRoute = createRoute({
+    operationId: "dashboard.orders.shipment_cancel",
+    permission: PERMISSIONS.ORDERS_MANAGE_SHIPMENTS,
+    agent: { openWorld: true, batch: "forbidden" },
+    when: "Use when a booked parcel nobody has picked up must not go: asks its courier to cancel the booking.",
+    method: "post",
+    path: "/{id}/shipments/{shipmentId}/cancel",
+    tags: ["Admin - Orders"],
+    summary: "Ask the courier to cancel a booked parcel",
+    description: "Waits up to 10 seconds for the courier. Only its `cancelled` changes anything: the units are back in the store and the order can be booked or cancelled. With any other outcome the parcel may still be on its way.",
+    request: { params: z.object({ id: z.string(), shipmentId: z.string() }) },
+    responses: {
+        200: jsonResponse("What the courier answered", successEnvelope(z.object({
+            outcome: z.enum(["cancelled", "refused", "requested", "no_answer", "moved"]).openapi({
+                description: "`cancelled`: done. `refused`: the courier goes on with the parcel and collects its cash. `requested`: it decides later. `no_answer`: nobody knows whether it heard. `moved`: it reported another state while it was asked (`shipmentStatus`).",
+            }),
+            courierName: z.string(),
+            message: z.string().nullable().openapi({ description: "The courier's own words, when it gave any." }),
+            shipmentStatus: z.string(),
+        }))),
+    },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
+});
+
+app.openapi(cancelShipmentRoute, async (c) => {
+    const { id: orderId, shipmentId } = c.req.valid("param");
+    const { outcome, courierName, message, shipmentStatus } = await cancelCourierParcel(c.get("db"), {
+        orderId,
+        shipmentId,
+        actorId: requestStaffId(c),
+        encryptionKey: getCredentialEncryptionKey(c.env as Record<string, unknown>),
+        couriers: requestCourierProviders(c),
+    });
+    return ok(c, { outcome, courierName, message, shipmentStatus });
 });
 
 // ─── POST /:id/shipments/{shipmentId}/reconcile ─────────────────────────────

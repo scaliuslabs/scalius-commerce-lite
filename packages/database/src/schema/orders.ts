@@ -182,7 +182,7 @@ export const orders = sqliteTable("orders", {
     paymentTermsDays: integer("payment_terms_days"),
     /** When a deferred order's payment is due: placement + its terms. Null when not deferred. */
     paymentDueAt: integer("payment_due_at", { mode: "timestamp" }),
-    /** Valid: pending | partial | complete (see FulfillmentStatus enum) */
+    /** Valid: pending | partial | complete | refunded (see FulfillmentStatus enum) */
     fulfillmentStatus: text("fulfillment_status").notNull().default(FulfillmentStatus.PENDING),
     /** Valid: regular | preorder | backorder (see InventoryPool enum) */
     inventoryPool: text("inventory_pool").notNull().default(InventoryPool.REGULAR),
@@ -1212,7 +1212,7 @@ export const orderRefundLines = sqliteTable("order_refund_lines", {
         .notNull()
         .references(() => orderItems.id, { onDelete: "restrict" }),
     quantity: integer("quantity").notNull(),
-    /** Of them, units that had not left the store when the refund was made: they never settle goods that come back. */
+    /** Of them, units that had not left the store when the refund was made, or whose parcel came back without them reaching the buyer: they never leave, and never settle goods that come back. The one fact of a line that grows. */
     unsentQuantity: integer("unsent_quantity").notNull().default(0),
     createdAt: integer("created_at").notNull().default(UNIX_NOW),
 }, (table) => [

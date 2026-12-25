@@ -39,11 +39,11 @@ import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../orde
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { checkoutAttributeLines, presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
 import { isOnlinePaymentMethod } from "@scalius/shared/order-payment-methods";
-import { emailDocument, paymentMethodsDocument } from "../settings";
+import { emailDocument, firebaseDocument, paymentMethodsDocument } from "../settings";
 import { rememberSettingsDocuments, selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 
-/** The notification, template and email documents an order message's channels read. */
-const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument];
+/** The documents an order message's channels read, `firebase` for the staff push. */
+const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument, firebaseDocument];
 
 /**
  * The emails that offer paying online what is still due. Not once a parcel is
@@ -78,7 +78,7 @@ export interface OrderMessageContext {
   /** The same variables and facts in the store's language (money, dates, words), for staff. */
   staff: { variables: NotificationVariableValues; facts: OrderEmailFacts };
   /** What the buyer may pay online now, when the store takes online payments; the email then carries a payment link. */
-  payable: { amount: string } | null;
+  payable: { amount: string; cash: boolean } | null;
 }
 
 /**
@@ -540,7 +540,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     locale: scope.locale,
     contact: { email: order.customerEmail, phone: order.customerPhone, customerId: order.customerId },
     payable: takesOnlinePayment
-      ? { amount: formatMoney(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }) }
+      ? { amount: formatMoney(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }), cash: order.paymentMethod === "cod" && order.depositDueMinor === null }
       : null,
     ...buyer,
     // Staff read the store's language: the same facts in it, when the buyer's differs.
@@ -566,7 +566,7 @@ export function composeOrderEmail(context: OrderMessageContext, template: EmailT
     language: context.language,
     facts: context.facts,
     ...renderEmailTemplate(context.event, context.language, template, context.variables),
-    payLink: context.payable && payHref ? { href: payHref, amount: context.payable.amount } : null,
+    payLink: context.payable && payHref ? { href: payHref, ...context.payable } : null,
   });
   return { ...email, fromName: context.facts.store.name ?? undefined };
 }

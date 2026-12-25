@@ -14,8 +14,8 @@ The store's live contract is the authority. Never invent ids, revisions, prices 
 
 ## The loop
 
-1. A data question: `scalius_answer` (CLI `scalius ask "..."`). If unavailable, go on.
-2. `scalius_search` the goal. Prefer a workflow hit and its plan; obey a control hit that asks or refuses.
+1. A data question: `scalius_answer` runs a reviewed read by name, or shows reads that answer.
+2. `scalius_search` the goal; choose by what each hit says. None fits: other words, or list an `area`.
 3. `scalius_describe` only the ids you will call: inputs (`!` = required), rules, an example.
 4. Read the facts: ids, current revision, amounts. Ask the merchant for anything missing.
 5. `scalius_write` with `dryRun:true`. A destructive or financial change returns `confirmation.summary`: show it to the merchant as written and wait for a yes.

@@ -13,7 +13,7 @@ import { eq } from "drizzle-orm";
 import { media, orderItems, orders } from "@scalius/database/schema";
 import { maskPhone } from "@scalius/core/modules/notifications";
 import { foldBuyerOrderLines, returnedNotChargedMinor } from "@scalius/core/modules/order-kernel";
-import { isPayLinkToken, orderLineTypesSql, readPayLink } from "@scalius/core/modules/orders";
+import { isPayLinkToken, orderLineTypesSql, readPayLink, startCheckoutOver } from "@scalius/core/modules/orders";
 import { orderMoneyAmounts, orderMoneySelection } from "@scalius/core/modules/orders/browser";
 import { publishedMediaObjectKey } from "@scalius/core/modules/media-references";
 import { storedObjectKeyUrl } from "@scalius/core/integrations/storage";
@@ -188,6 +188,51 @@ app.openapi(createRoute({
     },
     payment,
   });
+});
+
+app.use("/start-over", authMiddleware);
+app.openapi(createRoute({
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    reason: "Service-authenticated storefront proxy: it takes the raw receipt token of the browser that placed the order.",
+  },
+  method: "post",
+  path: "/start-over",
+  tags: ["Orders"],
+  summary: "End an unpaid online checkout so its buyer can pay another way or change the cart",
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: z.object({
+            orderId: z.string().min(1).max(80),
+            receiptToken: z.string().min(1).max(2048).openapi({ description: "The order's receipt token; a payment link's token does not do." }),
+          }).strict(),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Whether the checkout ended",
+      content: {
+        "application/json": {
+          schema: successEnvelope(z.object({
+            ended: z.boolean().openapi({ description: "False: it is no longer unpaid, or its payment is being started or completed; the payment page says which." }),
+          })),
+        },
+      },
+    },
+  },
+}), async (c) => {
+  const db = c.get("db");
+  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
+  const { orderId, receiptToken } = c.req.valid("json");
+  await validateReceiptToken(db, orderId, receiptToken);
+  return ok(c, { ended: await startCheckoutOver(db, orderId) });
 });
 
 export { app as payLinkRoutes };

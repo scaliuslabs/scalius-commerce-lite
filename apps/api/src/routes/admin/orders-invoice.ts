@@ -10,6 +10,8 @@ import {
   renderPrintableInvoice,
 } from "@scalius/core/modules/orders";
 import { readOrderMessageScope } from "@scalius/core/modules/notifications";
+import { isAppPaymentMethod } from "@scalius/core/modules/payments";
+import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { NotFoundError } from "../../utils/api-error";
 import { appOwnedField, protectedField as pii } from "../../schemas/protected";
@@ -200,6 +202,9 @@ const invoiceDataSchema = z.object({
   buyerLanguage: z.enum(["en", "bn"]).openapi({
     description: "The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.",
   }),
+  paymentMethodName: z.string().nullable().openapi({
+    description: "The name an installed app gives the order's payment method (`SSLCommerz`); null for the platform's own methods and for an app that is gone.",
+  }),
 });
 
 const paramsSchema = z.object({
@@ -229,7 +234,7 @@ const issueInvoiceRoute = createRoute({
   operationId: "dashboard.orders.invoice_issue",
   permission: PERMISSIONS.ORDERS_ISSUE_INVOICE,
   agent: { idempotency: "required", revision: "required", batch: "forbidden" },
-  when: "Use when issuing a numbered invoice for an order.",
+  when: "Use when a buyer wants an official invoice or VAT receipt for an order: issues a numbered one.",
   method: "post",
   path: "/{id}/invoice",
   tags: ["Admin - Orders"],
@@ -259,7 +264,7 @@ const printInvoiceRoute = createRoute({
       delivery: "authenticated-handle",
     },
   },
-  when: "Use when producing a printable invoice for an order.",
+  when: "Use when printing or downloading an order's invoice or receipt (PDF, paper).",
   method: "get",
   path: "/{id}/invoice/print",
   tags: ["Admin - Orders"],
@@ -286,11 +291,17 @@ async function buyerLanguageOf(db: Parameters<typeof readOrderMessageScope>[0], 
   return (await readOrderMessageScope(db, orderId)).language;
 }
 
+/** The app's own name for its payment method: whoever prints the paper, with or without the payment settings right, reads the same. */
+async function appMethodName(c: Parameters<typeof requestPaymentProviders>[0], method: string | null): Promise<string | null> {
+  if (!method || !isAppPaymentMethod(method)) return null;
+  return (await requestPaymentProviders(c, method)).get(method)?.label ?? null;
+}
+
 app.openapi(getInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
   const [document, buyerLanguage] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerLanguageOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
-  return ok(c, { ...document, buyerLanguage });
+  return ok(c, { ...document, buyerLanguage, paymentMethodName: await appMethodName(c, document.order.paymentMethod) });
 });
 
 app.openapi(issueInvoiceRoute, async (c) => {
@@ -315,7 +326,11 @@ app.openapi(issueInvoiceRoute, async (c) => {
     actorId: actingStaffId,
     data: { number: document.invoiceNumber },
   });
-  return ok(c, { ...document, buyerLanguage: await buyerLanguageOf(c.get("db"), c.req.valid("param").id) });
+  const [buyerLanguage, paymentMethodName] = await Promise.all([
+    buyerLanguageOf(c.get("db"), c.req.valid("param").id),
+    appMethodName(c, document.order.paymentMethod),
+  ]);
+  return ok(c, { ...document, buyerLanguage, paymentMethodName });
 });
 
 app.openapi(printInvoiceRoute, async (c) => {
@@ -326,7 +341,7 @@ app.openapi(printInvoiceRoute, async (c) => {
   const basename = (document.invoiceNumber ?? `draft-${document.order.id}`)
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .slice(0, 100);
-  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), language);
+  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), language, await appMethodName(c, document.order.paymentMethod));
   const artifactBytes = new TextEncoder().encode(artifact).byteLength;
   return c.html(artifact, 200, {
     "Cache-Control": "private, no-store",

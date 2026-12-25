@@ -66,4 +66,4 @@ FROM (
 ) AS `less`
 WHERE `less`.`order_id` = `orders`.`id` AND `less`.`minor` > 0;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (272, '0272_returned_goods_not_due', '52496252d7eab056237f1119703871060bd1f83cb4bc3f7ff8c1f1d6b29f1212');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (274, '0274_returned_goods_not_due', '52496252d7eab056237f1119703871060bd1f83cb4bc3f7ff8c1f1d6b29f1212');

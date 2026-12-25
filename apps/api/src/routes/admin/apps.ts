@@ -16,6 +16,7 @@ import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
+import { countPeopleAtAppMessageLimit } from "@scalius/core/modules/customers";
 import { goneEventsOf } from "@scalius/shared/gone";
 import { pluginSettingIssues } from "@scalius/shared/plugins/settings-schema";
 import { user as userTable, PLUGIN_EVENT_DELIVERY_STATUSES } from "@scalius/database/schema";
@@ -101,8 +102,8 @@ import {
   providerIconUrl,
 } from "../../plugins/listing";
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
-import { providerUse, publishedThemeAppReferences, putServicesToUse } from "../../plugins/provider-adoption";
-import { providerConnections } from "../../plugins/provider-connection";
+import { providerUse, publishedThemeAppReferences, putServicesToUse, tryServicesInUse } from "../../plugins/provider-adoption";
+import { providerConnections, recordProviderConnectionTest } from "../../plugins/provider-connection";
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
 import { staffHoldsScope } from "../../plugins/staff-scope";
@@ -353,6 +354,7 @@ const appDetailSchema = appSummarySchema.extend({
   granted: grantSchema.nullable(),
   added: grantSchema.openapi({ description: "What the request adds to the approved grant (everything before the first approval)." }),
   goneEvents: z.array(z.string()).openapi({ description: "Events the app lists that the platform no longer sends: the rest of the app runs." }),
+  peopleAtMessageLimit: z.number().int().openapi({ description: "People this app sent the most messages it may send one person in the last 24 hours (marketing has its own limit). It reads that it may go on later." }),
   requiredQuestions: z.array(z.object({ id: z.string(), label: z.string() })).openapi({ description: "The questions of `request.requiredQuestions` with the words buyers see." }),
   checkoutContinues: z.array(z.object({
     point: z.enum(PLUGIN_FUNCTION_POINTS),
@@ -650,7 +652,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
   const request = pluginApprovableRequest(installation, installation.features);
   const described = describePluginSettings(installation);
   const caps = storeLimits().plugins;
-  const [approver, lastRuns, scopes, registrySettings, features, uses, connections, usage, circuits, refusing] = await Promise.all([
+  const [approver, lastRuns, scopes, registrySettings, features, uses, connections, usage, circuits, refusing, peopleAtMessageLimit] = await Promise.all([
     installation.activatedBy
       ? db.select({ id: userTable.id, name: userTable.name }).from(userTable).where(eq(userTable.id, installation.activatedBy)).get()
       : Promise.resolve(undefined),
@@ -663,6 +665,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     themeUsage(db, installation),
     listFunctionCircuits(db, installation.pluginId),
     listRefusingFunctions(db, installation.pluginId, { includeFailedOnce: true }),
+    countPeopleAtAppMessageLimit(db, installation.pluginId),
   ]);
   const available = runtimeAvailable(c, installation);
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -675,6 +678,7 @@ async function detail(c: Context<{ Bindings: Env }>, installation: PluginInstall
     granted: installation.grant,
     added: pluginGrantAdditions(installation.grant, request),
     goneEvents: goneEventsOf(installation.declaredManifest),
+    peopleAtMessageLimit,
     requiredQuestions: pluginRequiredQuestions(installation.declaredManifest),
     checkoutContinues: installation.checkoutContinues.map((entry) => ({ point: entry.point, at: new Date(entry.at * 1000).toISOString() })),
     scopes,
@@ -1099,7 +1103,7 @@ const storefrontProblemsRoute = createRoute({
   // pages and the theme editor (where those parts are placed) both show it.
   permission: { anyOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.SETTINGS_THEME_EDIT] },
   agent: { limits: { response: 65_536 }, stability: "internal" },
-  when: "Use when an app's section, block or design does not show on the storefront: which apps' parts the store drew without in the last day, and why.",
+  when: "Use when an app is slow, or its section or block does not show on the website: which apps' parts the store drew without in the last day, and why.",
   tags: ["Admin - Apps"],
   summary: "List apps whose storefront parts the store recently drew without",
   description: "The newest storefront render problem of each installed app with storefront parts in the last 24 hours: a section, block or skin a page was drawn without (unavailable, late, failed or refused), as written in the app's log. Pages never fail because of it; the store draws its own instead.",
@@ -1422,13 +1426,18 @@ const settingsRoute = createRoute({
 app.openapi(settingsRoute, async (c) => {
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
+  const context = lifecycleContext(c);
+  // The services buyers already meet keep working: new keys are tried before they replace the old ones.
+  let tried: Awaited<ReturnType<typeof tryServicesInUse>> = [];
   const installation = await writePluginSettings(c.get("db"), id, body.values, {
     expectedRevision: body.expectedRevision,
+    check: async (candidate, current) => { tried = await tryServicesInUse({ ...context, language: staffLanguage(c.req.raw) }, candidate, current); },
     ...(body.translations !== undefined ? { translations: body.translations } : {}),
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
+  for (const { declaration, result } of tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
   // Saving keys can make a waiting SMS provider ready; features adopt in the lifecycle.
-  await putServicesToUse(lifecycleContext(c), installation, []);
+  await putServicesToUse(context, installation);
   return ok(c, { app: await detail(c, installation) });
 });
 

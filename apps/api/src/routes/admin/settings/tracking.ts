@@ -17,6 +17,7 @@ import {
   trackingConsentDocument,
 } from "@scalius/core/integrations/tracking/settings";
 import { releaseHeldTrackingDeliveries } from "@scalius/core/integrations/tracking/deliveries";
+import { checkTikTokPixel, requireAccepted } from "@scalius/core/integrations/service-check";
 import { CONSENT_REGIMES } from "@scalius/shared/tracking-consent";
 import { ok } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
@@ -190,6 +191,11 @@ app.openapi(saveRoute, async (c) => {
     const hasToken = accessToken === undefined ? existing.tiktokTokenStored : Boolean(accessToken);
     if (isEnabled && (!pixelCode || !hasToken)) {
       throw new ValidationError("TikTok Events API needs a pixel code and an access token before it can be enabled.");
+    }
+    const current = existing.tiktok.value;
+    const nextToken = accessToken ?? current.accessToken;
+    if (isEnabled && nextToken && (!current.isEnabled || nextToken !== current.accessToken || pixelCode !== current.pixelCode)) {
+      requireAccepted("TikTok", await checkTikTokPixel({ accessToken: nextToken, pixelCode }));
     }
     await tiktokEventsDocument.write(db, {
       isEnabled,

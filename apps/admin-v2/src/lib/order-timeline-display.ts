@@ -260,6 +260,10 @@ export function describeTimelineEvent(
         words: text(data.rawStatus) ?? text(data.reportedStatus) ?? "",
       };
       const outcome = text(data.outcome);
+      // Staff asked the courier to cancel the booking: its answer, and its own words.
+      if (outcome === "cancel_cancelled" || outcome === "cancel_refused" || outcome === "cancel_requested" || outcome === "cancel_no_answer" || outcome === "cancel_moved") {
+        return { text: t(`timeline.${outcome}`, vars), detail: text(data.rawStatus) };
+      }
       if (outcome === "not_delivered") return { text: t("timeline.courierNotDelivered", vars), detail: null };
       if (outcome === "recorded") return { text: t("timeline.courierReportLate", vars), detail: null };
       if (outcome === "dismissed") return { text: t("timeline.courierReportDismissed", vars), detail: null };
