@@ -20,6 +20,7 @@ import RichContent from "@/components/RichContent.astro";
 import Container from "@/components/ui/Container.astro";
 import CatalogDescription from "./CatalogDescription.astro";
 import CatalogListing from "./CatalogListing.astro";
+import { namedCatalogFacets } from "@/lib/catalog-filters";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { THEME_EDITOR_MARKS } from "@scalius/shared/theme-editor-bridge";
 import { catalogCountText } from "@/lib/catalog-paging";
@@ -74,7 +75,10 @@ interface Props {
   childCategories?: ReadonlyArray<{ name: string; slug: string; canonicalPath?: string | null; imageUrl?: string | null }>;
 }
 
-const { kind, listing, hero, content, data: pageData = {}, listingId = null, template, fields = {}, childCategories = [] } = Astro.props;
+const { kind, hero, content, data: pageData = {}, listingId = null, template, fields = {}, childCategories = [] } = Astro.props;
+const requestTheme = await currentRequestTheme(Astro.locals);
+const copy = catalogCopy(requestTheme.language);
+const listing = { ...Astro.props.listing, facets: namedCatalogFacets(Astro.props.listing.facets, copy.filters) };
 // The listing's buyer event (lib/buyer-events/listing.ts): what the buyer was shown, ids, titles and prices only.
 const data = {
   ...pageData,
@@ -86,14 +90,12 @@ const data = {
     products: listing.products.slice(0, 50).map((product) => ({ productId: product.id, title: product.name, price: product.discountedPrice ?? null })),
   }),
 };
-const requestTheme = await currentRequestTheme(Astro.locals);
 const templateData = template ? await templateSectionData("collection", requestTheme) : null;
 const { resolved, preview } = requestTheme;
 const collectionTemplate = template ? resolved.pages.templates.collection : null;
 const currency = template ? (await getLayoutData())?.currency ?? DEFAULT_CURRENCY : DEFAULT_CURRENCY;
 const toolbar = new Set(resolved.blocks.listing.toolbar);
 const banner = toolbar.has("category-banner") ? hero.banner : null;
-const copy = catalogCopy(requestTheme.language);
 const countLabel = hero.countLabel === undefined
   ? copy.listing.products(catalogCountText(hero.count, hero.countCapped), hero.count === 1 && !hero.countCapped)
   : hero.countLabel;

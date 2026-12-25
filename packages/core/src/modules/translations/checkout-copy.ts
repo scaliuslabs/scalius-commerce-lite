@@ -29,16 +29,20 @@ export function pageLocaleSql(locale: string | null): SQL {
 }
 
 export interface CheckoutCopyRow {
-  code: string;
-  languageData: string;
-  isActive: boolean;
+  /** Null on the one row of a store that saved no copy a page may read. */
+  code: string | null;
+  languageData: string | null;
+  isActive: boolean | null;
   /** The page's locale (the store default language at the root). */
   pageLocale: string | null;
 }
 
+/** One row the copies are joined to: a store that saved none still reads its language. */
+export const COPY_PAGE = sql`(SELECT 1 AS one) AS copy_page`;
+
 /**
  * The copies a page may read, best first: its language's, then the one in
- * use, then the fallback one (at most three rows, one statement). Declares
+ * use, then the fallback one (one to three rows, one statement). Declares
  * `lang` (the copies) and `tr:locales` (the default language).
  */
 export function selectCheckoutCopyRows(db: Database, locale: string | null) {
@@ -53,8 +57,8 @@ export function selectCheckoutCopyRows(db: Database, locale: string | null) {
       isActive: checkoutLanguages.isActive,
       pageLocale: sql<string | null>`${pageLocale}`.as("page_locale"),
     })
-    .from(checkoutLanguages)
-    .where(and(
+    .from(COPY_PAGE)
+    .leftJoin(checkoutLanguages, and(
       isNull(checkoutLanguages.deletedAt),
       or(ownLanguage, sql`${checkoutLanguages.isActive} = 1`, sql`${checkoutLanguages.isDefault} = 1`),
     ))
@@ -65,11 +69,12 @@ export function selectCheckoutCopyRows(db: Database, locale: string | null) {
 /** The copy a page reads, by the chain above (`locale`: a presence's; null at the root). */
 export function pickCheckoutCopy(rows: readonly CheckoutCopyRow[], locale: string | null = null): { code: string; copy: CheckoutLanguageData } {
   locale ??= rows[0]?.pageLocale ?? null;
-  const own = locale ? rows.find((row) => checkoutLanguageBaseCode(row.code) === locale) : undefined;
-  if (own) return { code: own.code, copy: resolveCheckoutLanguageData(own.code, own.languageData) };
+  const saved = rows.filter((row) => row.code !== null);
+  const own = locale ? saved.find((row) => checkoutLanguageBaseCode(row.code) === locale) : undefined;
+  if (own?.code) return { code: own.code, copy: resolveCheckoutLanguageData(own.code, own.languageData) };
   if (locale && BUILT_IN_COPY_LOCALES.has(locale)) return { code: locale, copy: getCheckoutLanguagePreset(locale) };
-  const fallback = rows[0];
-  if (fallback) return { code: fallback.code, copy: resolveCheckoutLanguageData(fallback.code, fallback.languageData) };
+  const fallback = saved[0];
+  if (fallback?.code) return { code: fallback.code, copy: resolveCheckoutLanguageData(fallback.code, fallback.languageData) };
   return { code: "en", copy: getCheckoutLanguagePreset("en") };
 }
 
