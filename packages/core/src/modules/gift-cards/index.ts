@@ -72,7 +72,6 @@ export {
     applyGiftCardCode,
     checkGiftCardBalance,
     findGiftCardByCode,
-    giftCardUsability,
     isGiftCardExpired,
     quoteGiftCardTender,
     resolveGiftCardTenderCards,

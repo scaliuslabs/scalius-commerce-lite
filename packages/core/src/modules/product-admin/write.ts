@@ -1619,6 +1619,7 @@ function customizationInputFromView(view: CustomizationView | null): Customizati
             required: field.required,
             help: field.help,
             ...(field.maxLength !== null ? { maxLength: field.maxLength } : {}),
+            ...(field.digits ? { digits: true } : {}),
             ...(field.type === "select"
                 ? { options: field.options.map((option) => ({ value: option.value, label: option.label, price: option.price })) }
                 : { price: field.price }),

@@ -20,6 +20,7 @@ export interface CustomizationView {
     required: boolean;
     help: string | null;
     maxLength: number | null;
+    digits?: boolean;
     priceMinor: number;
     /** `confirm`: an app's choice taken only once the buyer agrees to its agreement. */
     options: Array<{ value: string; label: string; priceMinor: number; confirm?: LineInputConfirm }>;
@@ -53,7 +54,7 @@ export function customizationFromView(view: CustomizationView | null | undefined
         return { ...base, type: "select", options: field.options.map(({ value, label, priceMinor, confirm }) => ({ value, label, priceMinor, ...(confirm ? { confirm } : {}) })) };
       }
       if (field.type === "checkbox") return { ...base, type: "checkbox", priceMinor: field.priceMinor };
-      return { ...base, type: field.type, maxLength: field.maxLength ?? (field.type === "text" ? 200 : 1000), priceMinor: field.priceMinor };
+      return { ...base, type: field.type, maxLength: field.maxLength ?? (field.type === "text" ? 200 : 1000), ...(field.type === "text" && field.digits ? { digits: true as const } : {}), priceMinor: field.priceMinor };
     }),
   };
 }
