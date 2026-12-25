@@ -696,7 +696,7 @@ export const orderDetailMessages = defineMessages({
     "cancelRequest.send": "কাস্টমার এই অর্ডারটি বাতিল করতে চেয়েছেন। তবুও পাঠাবেন?",
     "refund.reason.returned_items": "ফেরত আসা পণ্য",
     "items.returned": "{count}টি ফেরত এসেছে",
-    "items.buyerName": "ক্রেতা দেখেন: {name}",
+    "items.buyerName": "কাস্টমার দেখেন: {name}",
     "items.refunded": "{count}টির টাকা ফেরত দেওয়া হয়েছে",
     "items.alreadySent": "{count}টি আগেই দেওয়া হয়েছে",
     "delivery.free": "ফ্রি",
