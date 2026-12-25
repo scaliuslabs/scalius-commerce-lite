@@ -7087,6 +7087,9 @@ export type ObjectField = {
         regex?: string | null;
         choices?: Array<string> | null;
     };
+    contact?: {
+        onErase: 'delete' | 'clear';
+    };
 };
 
 export type ObjectRecord = {
@@ -63473,6 +63476,23 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
                  * How a failing function failed, in the platform's words (never the app's text).
                  */
                 failure?: 'threw' | 'timed_out' | 'invalid_answer' | 'call_refused' | 'could_not_run';
+            }>;
+            /**
+             * Active markets whose app has given no new exchange rate for half a day or more; empty otherwise.
+             */
+            oldRates: Array<{
+                marketId: string;
+                market: string;
+                appId: string;
+                app: string;
+                /**
+                 * When its app last gave a rate (ISO 8601); null when it never did.
+                 */
+                asOf: string | null;
+                /**
+                 * Buyers there cannot order any more: the rate is older than a day.
+                 */
+                stopped: boolean;
             }>;
             /**
              * The D1 database's size against the store's cap; null on Turso and PostgreSQL, or when D1 reports no size.
