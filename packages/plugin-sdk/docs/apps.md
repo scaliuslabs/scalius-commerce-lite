@@ -132,6 +132,7 @@ The consent screen marks these as **Sensitive**: every contact data scope, `read
 Rules worth knowing:
 
 - Stock belongs to `read_inventory` and `write_inventory`, never to `write_products`.
+- A buyer question an order cannot be placed without (a `required` checkout attribute, a line input with a `decision`) is listed on the consent screen by its label. One an update adds is optional until it is approved.
 - `write_marketing` sends to customers who agreed to marketing. The platform resolves the address and never returns it.
 - `write_payments` records money received: against an invoice, as a counter sale's tenders (`orders.create` with `pointOfSale`, beside `write_orders`) or as cash taken at a hand-over (`fulfillments.create` with `cashReceivedMinor`, beside `write_fulfillments`). Without it these are refused with 403 `app_scope_required`. `write_payment_methods` charges, captures and voids, and lists and removes saved methods, only for your own purchase options. `write_refunds` gives money back.
 - `read_conversations` reads the inbox (`conversations.*`): order, store and chat-channel threads and their lines, staff notes included. A chat thread's contact name and address read null without `read_customer_names` / `read_customer_phones`. An app's own webhook endpoint gets `conversation.*` topics (`*` included) only with it; otherwise the subscription is refused with 403 `conversation_scope_required`.

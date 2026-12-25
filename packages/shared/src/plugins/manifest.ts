@@ -1272,12 +1272,32 @@ export interface PluginGrantRequest {
   messageRecipients: string[];
   /** Asks buyers to upload files (a checkout attribute or line input of type `file`): it receives their files. */
   buyerFiles: boolean;
+  /**
+   * Buyer questions an order cannot be placed without (`pluginRequiredQuestions`):
+   * each one can stop every checkout, so each is approved by name.
+   */
+  requiredQuestions: string[];
+}
+
+/** One buyer question an order cannot be placed without. */
+export interface PluginRequiredQuestion {
+  /** `attribute.<key>` (a `required` checkout attribute) or `line.<key>` (a line input with a `decision`). */
+  id: string;
+  label: string;
+}
+
+/** The buyer questions the manifest says an order cannot be placed without. */
+export function pluginRequiredQuestions(manifest: Pick<PluginManifest, "checkout">): PluginRequiredQuestion[] {
+  return [
+    ...(manifest.checkout?.attributes ?? []).filter((field) => field.required).map((field) => ({ id: `attribute.${field.key}`, label: field.label })),
+    ...(manifest.checkout?.lineInputs ?? []).filter((input) => input.decision).map((input) => ({ id: `line.${input.key}`, label: input.label })),
+  ];
 }
 
 /** The list dimensions of a grant request, in key order. */
 export const PLUGIN_GRANT_LIST_DIMENSIONS = [
   "allowedHosts", "blockingFunctions", "customFieldOwners", "events", "extensions", "features", "functions",
-  "messageRecipients", "providers", "scopes", "storefrontConnect", "storefrontScripts",
+  "messageRecipients", "providers", "requiredQuestions", "scopes", "storefrontConnect", "storefrontScripts",
 ] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
 /** The flag dimensions of a grant request, in key order. */
 export const PLUGIN_GRANT_FLAG_DIMENSIONS = ["buyerFiles", "publicRoutes", "storefrontBuyerPages", "storefrontCode", "storefrontPixel", "storefrontSurfaces"] as const satisfies ReadonlyArray<keyof PluginGrantRequest>;
@@ -1288,7 +1308,7 @@ export function emptyPluginGrantRequest(): PluginGrantRequest {
     scopes: [], allowedHosts: [], events: [], functions: [], extensions: [], blockingFunctions: [], providers: [],
     publicRoutes: false, storefrontScripts: [], storefrontSurfaces: false, customFieldOwners: [],
     storefrontCode: false, storefrontConnect: [], storefrontPixel: false, storefrontBuyerPages: false, features: [], messageRecipients: [],
-    buyerFiles: false,
+    buyerFiles: false, requiredQuestions: [],
   };
 }
 
@@ -1324,6 +1344,7 @@ export function pluginGrantRequest(declared: PluginManifest, features: Iterable<
     messageRecipients: sorted(manifest.messaging.recipients.map(pluginMessageRecipientKey)),
     buyerFiles: (manifest.checkout?.attributes ?? []).some((field) => field.type === "file")
       || (manifest.checkout?.lineInputs ?? []).some((input) => input.type === "file"),
+    requiredQuestions: sorted(pluginRequiredQuestions(manifest).map((question) => question.id)),
   };
 }
 
@@ -1385,6 +1406,7 @@ export function pluginGrantAdditions(granted: PluginGrantRequest | null, next: P
     features: added(granted.features, next.features),
     messageRecipients: added(granted.messageRecipients, next.messageRecipients),
     buyerFiles: next.buyerFiles && !granted.buyerFiles,
+    requiredQuestions: added(granted.requiredQuestions, next.requiredQuestions),
   };
 }
 

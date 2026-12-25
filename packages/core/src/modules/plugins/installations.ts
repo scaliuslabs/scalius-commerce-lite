@@ -250,6 +250,8 @@ export function parseStoredPluginGrant(value: string | null): PluginGrantRequest
   if (messageRecipients === null) return null;
   const extensions = raw.extensions === undefined ? [] : stringList(raw.extensions);
   if (extensions === null) return null;
+  const requiredQuestions = raw.requiredQuestions === undefined ? [] : stringList(raw.requiredQuestions);
+  if (requiredQuestions === null) return null;
   return {
     ...(parsed as Record<(typeof lists)[number], string[]>),
     publicRoutes: raw.publicRoutes,
@@ -262,6 +264,7 @@ export function parseStoredPluginGrant(value: string | null): PluginGrantRequest
     features,
     messageRecipients,
     extensions,
+    requiredQuestions,
   } as PluginGrantRequest;
 }
 
