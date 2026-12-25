@@ -32,11 +32,11 @@ ops: dashboard.inventory.lookup_sku -> dashboard.inventory.adjust
 - Require an exact SKU, signed quantity delta, and reason.
 
 ### Move stock between locations (`dashboard.inventory-transfer`)
-ops: dashboard.inventory_locations.list -> dashboard.inventory.lookup_sku -> dashboard.inventory_transfers.create -> dashboard.inventory_transfers.get -> dashboard.inventory_transfers.ship -> dashboard.inventory_transfers.receive
+ops: dashboard.inventory_locations.list -> dashboard.inventory.lookup_sku -> dashboard.resources.inventory_transfers.create -> dashboard.resources.inventory_transfers.get -> dashboard.resources.inventory_transfers.ship -> dashboard.resources.inventory_transfers.receive
 - Resolve both locations and every SKU exactly before creating the transfer.
 
 ### Receive a purchase order (`dashboard.purchase-order-receive`)
-ops: dashboard.purchase_orders.list -> dashboard.purchase_orders.get -> dashboard.purchase_orders.receive
+ops: dashboard.purchase_orders.list -> dashboard.resources.purchase_orders.get -> dashboard.resources.purchase_orders.receive
 - Receive only open quantities of the exact purchase order lines.
 
 ### Generate barcode labels (`dashboard.barcode-labels`)

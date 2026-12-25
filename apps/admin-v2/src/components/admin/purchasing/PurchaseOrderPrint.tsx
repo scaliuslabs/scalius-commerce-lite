@@ -35,11 +35,11 @@ const PURCHASE_ORDER_PRINT_CSS = `
 `;
 
 /** The purchase order as a paper document: who, where, when, the lines and the totals. */
-function PurchaseOrderSheet({ order, storeName, t, fmt }: {
+function PurchaseOrderSheet({ order, storeName, t, money }: {
   order: PurchaseOrder;
   storeName: string;
   t: Translate;
-  fmt: (amount: number) => string;
+  money: (amount: number) => string;
 }) {
   const supplier = order.supplier;
   const dated = formatMoment(order.orderedAt ?? order.createdAt);
@@ -97,18 +97,18 @@ function PurchaseOrderSheet({ order, storeName, t, fmt }: {
               <td className="po-mono">{line.sku}</td>
               <td className="po-num">{formatNumber(line.quantity)}</td>
               {/* The supplier's copy is printed only by staff who see costs. */}
-              <td className="po-num">{fmt(line.unitCost ?? 0)}</td>
-              <td className="po-num">{fmt(line.lineTotal ?? 0)}</td>
+              <td className="po-num">{money(line.unitCostMinor)}</td>
+              <td className="po-num">{money(line.quantity * line.unitCostMinor)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="po-totals">
-        <div><span>{t("subtotal")}</span><span className="po-num">{fmt(order.subtotal ?? 0)}</span></div>
-        {order.shipping ? <div><span>{t("shipping")}</span><span className="po-num">{fmt(order.shipping)}</span></div> : null}
-        {order.otherCosts ? <div><span>{t("otherCosts")}</span><span className="po-num">{fmt(order.otherCosts)}</span></div> : null}
-        {order.tax ? <div><span>{t("tax")}</span><span className="po-num">{fmt(order.tax)}</span></div> : null}
-        <div className="po-total"><span>{t("total")}</span><span className="po-num">{fmt(order.total ?? 0)}</span></div>
+        <div><span>{t("subtotal")}</span><span className="po-num">{money(order.subtotalMinor)}</span></div>
+        {order.shippingMinor ? <div><span>{t("shipping")}</span><span className="po-num">{money(order.shippingMinor)}</span></div> : null}
+        {order.otherCostsMinor ? <div><span>{t("otherCosts")}</span><span className="po-num">{money(order.otherCostsMinor)}</span></div> : null}
+        {order.taxMinor ? <div><span>{t("tax")}</span><span className="po-num">{money(order.taxMinor)}</span></div> : null}
+        <div className="po-total"><span>{t("total")}</span><span className="po-num">{money(order.totalMinor)}</span></div>
       </div>
       {order.notes ? (
         <div className="po-notes">
@@ -129,7 +129,7 @@ export function printPurchaseOrder(input: {
   order: PurchaseOrder;
   storeName: string;
   t: Translate;
-  fmt: (amount: number) => string;
+  money: (amount: number) => string;
   lang: string;
 }): boolean {
   const printWindow = window.open("", "_blank");
@@ -143,7 +143,7 @@ export function printPurchaseOrder(input: {
   const container = doc.createElement("div");
   doc.body.replaceChildren(container);
   const root = createRoot(container);
-  flushSync(() => root.render(<PurchaseOrderSheet order={input.order} storeName={input.storeName} t={input.t} fmt={input.fmt} />));
+  flushSync(() => root.render(<PurchaseOrderSheet order={input.order} storeName={input.storeName} t={input.t} money={input.money} />));
   printWindow.addEventListener("pagehide", () => root.unmount(), { once: true });
   printWindow.focus();
   printWindow.print();

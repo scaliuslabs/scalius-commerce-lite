@@ -39,7 +39,7 @@ Note: For a fixed price use --set <amount> or --amount <amount> in the store cur
 ## Move 10 units of TS-RED-M from Dhaka to Chittagong
 1. read   dashboard.inventory_locations.list
 2. read   dashboard.resources.variants.lookup: the SKU id and stock by location
-3. write  dashboard.inventory_transfers.create needs body.originLocationId, body.destinationLocationId: lines [{variantId, quantity:10}]
-4. write  dashboard.inventory_transfers.ship rev; key; needs path.transferId
-5. write  dashboard.inventory_transfers.receive key; needs path.transferId, body.lines: when the units arrive
-6. verify dashboard.inventory_transfers.get
+3. write  dashboard.resources.inventory_transfers.create needs body.originLocationId, body.destinationLocationId: lines [{variantId, quantity:10}]
+4. write  dashboard.resources.inventory_transfers.ship rev; key; needs path.id
+5. write  dashboard.resources.inventory_transfers.receive key; needs path.id, body.lines: when the units arrive
+6. verify dashboard.resources.inventory_transfers.get

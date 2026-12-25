@@ -1,19 +1,20 @@
-// Stock documents in the stable app API (operation-registry/README.md),
-// mounted at /admin/resources: per-location stock levels, suppliers,
-// purchase orders and transfers, for ERP and inventory-sync apps. Each write
-// calls the same inventory service the dashboard's beta routes call
-// (`@scalius/core/modules/inventory`); stock moves only through its
-// ledger-v2 stock commands, keyed by the caller's Idempotency-Key. Purchase
-// orders and transfers answer the sealed representations a webhook delivery
-// carries (`purchase_order`, `inventory_transfer`); money is integer minor
-// units of the purchase order's `currency`. Lists page by cursor in
-// (updatedAt, id) order; `updatedSince` starts a sync.
+// Stock levels, suppliers, purchase orders and transfers, mounted at
+// /admin/resources: what the dashboard, an ERP or inventory-sync app and an
+// assistant read and change (the dashboard's lists, and what no app does, are
+// inventory-purchasing.ts). Stock moves only through the inventory service's
+// ledger-v2 stock commands, keyed by the caller's Idempotency-Key. A purchase
+// order or transfer read or written answers what a webhook delivery carries
+// (`purchase_order`, `inventory_transfer`) and what its page shows beside it;
+// a list answers the first alone. Money is integer minor units of the purchase
+// order's `currency`; staff without "View product costs" get none of it. Lists
+// page by cursor in (updatedAt, id) order; `updatedSince` starts a sync.
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import type { Context } from "hono";
 import { and, asc, eq, gt, gte, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import {
+  INVENTORY_TRANSFER_MOVEMENT_KINDS,
   INVENTORY_TRANSFER_STATUSES,
   PURCHASE_ORDER_STATUSES,
   SUPPLIER_STATUSES,
@@ -29,7 +30,9 @@ import {
   createPurchaseOrder,
   createSupplier,
   createTransfer,
+  getPurchaseOrder,
   getSupplier,
+  getTransfer,
   INVENTORY_TRANSFER_MAX_LINES,
   markPurchaseOrderOrdered,
   PURCHASE_ORDER_MAX_LINES,
@@ -39,15 +42,16 @@ import {
   updatePurchaseOrder,
   updateSupplier,
   updateTransfer,
+  unitCostLimitMinor,
   UNIT_COST_MAX,
+  withoutCosts,
+  type PurchaseOrderDetail,
   type SupplierRecord,
 } from "@scalius/core/modules/inventory";
-import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { keysetCondition, keysetOrderBy } from "@scalius/core/utils/keyset";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
-import { getDecimalPlaces } from "@scalius/shared/currency";
-import { fromMinor, MAX_MINOR_AMOUNT } from "@scalius/shared/money";
+import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { formatNumber } from "@scalius/shared/locale-format";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { adminRouter } from "./admin-router";
@@ -62,13 +66,15 @@ import {
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
-import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQueryWith, updatedOrder, updatedSeconds, type ResourceRowFields } from "../../utils/resource-page";
+import { inventoryTransferActionsSchema, purchaseOrderActionsSchema } from "../../schemas/record-actions";
+import { costsVisible } from "./cost-access";
 import { requestActorId } from "./request-actor";
 import { minorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
+const { INVENTORY_VIEW, INVENTORY_MANAGE, PRODUCTS_VIEW_COSTS } = PERMISSIONS;
 
 const TAG = "App API - Inventory";
 const PurchaseOrderResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.purchase_order, "PurchaseOrderResource");
@@ -87,8 +93,6 @@ const stockCommandHeaders = z.object({
   }),
 });
 
-/** The largest cost the inventory service keeps, in minor units of a currency with `places` decimals. */
-const unitCostLimitMinor = (places: number) => Math.min(MAX_MINOR_AMOUNT, UNIT_COST_MAX * 10 ** places);
 const COST_BOUND = `At most ${formatNumber(UNIT_COST_MAX, "en")} in major units of the purchase order's currency (${formatNumber(unitCostLimitMinor(2), "en")} minor units for a currency of two decimals); a larger value is refused with validation_error.`;
 const minorCost = (description: string) => minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).openapi({ description: `${description} ${COST_BOUND}` });
 
@@ -148,7 +152,7 @@ app.openapi(createRoute({
   // representation always carries its money, so every purchase-order
   // operation also needs products.view_costs (an app: read_product_costs).
   // =============================================
-  permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW] },
+  permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, INVENTORY_VIEW] },
   // The stable app API's stock documents (routes/admin/resources-inventory.ts):
   // the same inventory services as above, minor units in and out, the sealed
   // purchase_order and inventory_transfer representations. Stock commands
@@ -198,7 +202,7 @@ app.openapi(createRoute({
 // ─── Suppliers ───────────────────────────────────────────────────────────────
 
 /** A supplier: a business the store buys from. Its contact is the supplier's, not a buyer's. */
-const SupplierResource = z.object({
+export const SupplierResource = z.object({
   id: z.string(),
   name: z.string(),
   contactName: z.string().nullable().openapi({ description: "The person to speak to at the supplier." }),
@@ -207,27 +211,17 @@ const SupplierResource = z.object({
   notes: z.string().nullable(),
   status: z.enum(SUPPLIER_STATUSES),
   revision: z.number().int(),
+  openPurchaseOrders: z.number().int().optional().openapi({ description: "Purchase orders still expected from the supplier; left out of `suppliers.list`." }),
   createdAt: isoTimestampSchema,
   updatedAt: isoTimestampSchema,
 }).openapi("SupplierResource");
 type SupplierResourceValue = z.infer<typeof SupplierResource>;
 
-function supplierResource(record: Pick<SupplierRecord, "id" | "name" | "contactName" | "phone" | "email" | "notes" | "status" | "version" | "createdAt" | "updatedAt">): SupplierResourceValue {
-  return {
-    id: record.id,
-    name: record.name,
-    contactName: record.contactName,
-    phone: record.phone,
-    email: record.email,
-    notes: record.notes,
-    status: record.status,
-    revision: record.version,
-    createdAt: record.createdAt.toISOString(),
-    updatedAt: record.updatedAt.toISOString(),
-  };
+export function supplierResource({ version, createdAt, updatedAt, ...record }: Omit<SupplierRecord, "openPurchaseOrders"> & Partial<Pick<SupplierRecord, "openPurchaseOrders">>): SupplierResourceValue {
+  return { ...record, revision: version, createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString() };
 }
 
-const supplierEnvelope = successEnvelope(z.object({ supplier: SupplierResource }));
+export const supplierEnvelope = successEnvelope(z.object({ supplier: SupplierResource }));
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
 const supplierFields = {
   contactName: optionalText(120),
@@ -238,7 +232,7 @@ const supplierFields = {
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.suppliers.list",
-  permission: PERMISSIONS.INVENTORY_VIEW,
+  permission: INVENTORY_VIEW,
   when: "Use when an ERP or purchasing app syncs the store's suppliers page by page by updatedAt.",
   method: "get",
   path: "/suppliers",
@@ -275,8 +269,8 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.suppliers.get",
-  permission: PERMISSIONS.INVENTORY_VIEW,
-  when: "Use when an app reads one supplier's contact details and status.",
+  permission: INVENTORY_VIEW,
+  when: "Use when reading one supplier's contact details and status.",
   method: "get",
   path: "/suppliers/{id}",
   tags: [TAG],
@@ -287,9 +281,8 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.suppliers.create",
-  permission: PERMISSIONS.INVENTORY_MANAGE,
-  agent: { batch: "forbidden" },
-  when: "Use when an ERP or purchasing app adds a supplier the store buys stock from.",
+  permission: INVENTORY_MANAGE,
+  when: "Use when adding a supplier or vendor the store buys stock from: their name, phone, email and notes.",
   method: "post",
   path: "/suppliers",
   tags: [TAG],
@@ -302,9 +295,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.suppliers.update",
-  permission: PERMISSIONS.INVENTORY_MANAGE,
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app changes a supplier's name or contact details at the revision it read.",
+  permission: INVENTORY_MANAGE,
+  agent: { revision: "required" },
+  when: "Use when editing a supplier's name or contact details.",
   method: "patch",
   path: "/suppliers/{id}",
   tags: [TAG],
@@ -318,34 +311,75 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("The supplier", supplierEnvelope) },
   errors: [409],
 }), async (c) => {
-  const db = c.get("db");
-  const id = c.req.valid("param").id;
-  const { expectedRevision: version, ...changes } = c.req.valid("json");
-  const current = await getSupplier(db, id);
-  const pick = <K extends keyof typeof changes>(key: K, fallback: string | null) => changes[key] !== undefined ? changes[key] : fallback;
-  const updated = await updateSupplier(db, id, {
-    name: changes.name ?? current.name,
-    contactName: pick("contactName", current.contactName),
-    phone: pick("phone", current.phone),
-    email: pick("email", current.email),
-    notes: pick("notes", current.notes),
-    expectedVersion: version,
-  });
-  return ok(c, { supplier: supplierResource(updated) });
+  const { expectedRevision: expectedVersion, ...changes } = c.req.valid("json");
+  return ok(c, { supplier: supplierResource(await updateSupplier(c.get("db"), c.req.valid("param").id, { ...changes, expectedVersion })) });
 });
 
 const revisionBody = z.object({ expectedRevision }).strict();
 
 // ─── Purchase orders ─────────────────────────────────────────────────────────
 
-const purchaseOrderEnvelope = successEnvelope(z.object({ purchaseOrder: PurchaseOrderResource }));
+/** What a page names a document's line by. */
+const documentLineNames = {
+  productId: z.string(),
+  productName: z.string().nullable(),
+  sku: z.string(),
+  barcode: z.string().nullable(),
+  optionLabel: z.string().nullable().openapi({ description: "The SKU's options (`Red / M`)." }),
+  retired: z.boolean().openapi({ description: "The SKU was removed from its product." }),
+};
+const documentLocation = z.object({ id: z.string(), name: z.string(), code: z.string(), status: z.string() });
+/** Who did a step of a document, by name. */
+const documentStep = {
+  operationKey: z.string(),
+  createdAt: isoTimestampSchema,
+  actorName: z.string().openapi({ description: "The staff member's name, an app's id, \"Former admin\" or \"System\": `actorType` says which." }),
+  actorType: z.enum(["system", "admin", "former_admin", "app"]),
+};
+const documentNotes = z.string().nullable().openapi({ description: "The store's own notes." });
+
+const poRepresentation = EVENT_REPRESENTATION_SCHEMAS.purchase_order.shape;
+const cost = (description: string) => minorMoney(z.number().int()).openapi({ description: `${description}, in minor units.` });
+/** A purchase order as its page reads it. Staff without "View product costs" get every field but the amounts (`...Minor`). */
+export const PurchaseOrderDetailResource = EVENT_REPRESENTATION_SCHEMAS.purchase_order.extend({
+  displayNumber: z.string().openapi({ description: "`PO1001`." }),
+  status: z.enum(PURCHASE_ORDER_STATUSES),
+  supplier: z.object({
+    id: z.string(), name: z.string(), status: z.string(), phone: z.string().nullable(), email: z.string().nullable(), contactName: z.string().nullable(),
+  }).nullable(),
+  destination: documentLocation,
+  notes: documentNotes,
+  quantity: z.number().int().openapi({ description: "Units ordered, every line." }),
+  receivedQuantity: z.number().int(),
+  subtotalMinor: cost("Every line's quantity at its unit cost"),
+  totalMinor: cost("The subtotal with shipping, other costs and tax"),
+  createdBy: z.string().nullable(),
+  lines: z.array(poRepresentation.lines.element.extend({
+    ...documentLineNames,
+    currentCostMinor: cost("The SKU's unit cost now").nullable(),
+  })),
+  receipts: z.array(z.object({
+    ...documentStep,
+    lines: z.array(z.object({
+      lineId: z.string(),
+      variantId: z.string(),
+      sku: z.string(),
+      quantity: z.number().int(),
+      unitCostMinor: cost("The unit cost received"),
+      costBeforeMinor: cost("The SKU's unit cost before the receipt").nullable(),
+      costAfterMinor: cost("The SKU's unit cost after it").nullable(),
+      costUpdated: z.boolean(),
+    })),
+  })).openapi({ description: "Each receipt booked, the first one first." }),
+  actions: purchaseOrderActionsSchema,
+}).openapi("PurchaseOrderDetailResource");
+
+const purchaseOrderEnvelope = successEnvelope(z.object({ purchaseOrder: PurchaseOrderDetailResource }));
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, "Use a date like 2026-10-31.");
 
-async function purchaseOrderAnswer(c: Context, id: string) {
-  const [purchaseOrder] = await readPurchaseOrderRepresentations(c.get("db"), [id]);
-  if (!purchaseOrder) throw new NotFoundError("Purchase order not found");
-  return { purchaseOrder };
-}
+/** A purchase order, or a list of them, as this caller may read it: the one place its costs are left out. */
+export const presentCosts = <T,>(c: Context, record: T): T => costsVisible(c) ? record : withoutCosts(record);
+const purchaseOrderAnswer = (c: Context, order: PurchaseOrderDetail) => ({ purchaseOrder: presentCosts(c, order) });
 
 const purchaseOrderLineInput = z.object({
   variantId: z.string().trim().min(1).max(128),
@@ -357,41 +391,15 @@ const purchaseOrderHeaderInput = {
   supplierId: z.string().trim().min(1).max(128).nullable().optional().openapi({ description: "An active supplier (`suppliers.list`), or null for none." }),
   expectedOn: dateOnly.nullable().optional().openapi({ description: "Expected arrival date (YYYY-MM-DD)." }),
   reference: optionalText(100).openapi({ description: "The supplier's invoice or order reference." }),
+  notes: optionalText(2000),
   shippingMinor: minorCost("Shipping charged by the supplier, in minor units.").optional(),
   otherCostsMinor: minorCost("Other charges, in minor units.").optional(),
   taxMinor: minorCost("Tax charged by the supplier, in minor units.").optional(),
 };
 
-/** Refuses a cost above what the service keeps for this currency, naming the field. */
-function assertCostBounds(input: { shippingMinor?: number; otherCostsMinor?: number; taxMinor?: number; lines?: { unitCostMinor: number }[] }, currencyCode: string): void {
-  const limit = unitCostLimitMinor(getDecimalPlaces(currencyCode));
-  const issues = [
-    ...(["shippingMinor", "otherCostsMinor", "taxMinor"] as const).filter((field) => (input[field] ?? 0) > limit).map((field) => ({ path: [field] })),
-    ...(input.lines ?? []).flatMap((line, index) => line.unitCostMinor > limit ? [{ path: ["lines", index, "unitCostMinor"] }] : []),
-  ].map((issue) => ({ ...issue, code: "too_big", maximum: limit, message: `At most ${limit} minor units of ${currencyCode}.` }));
-  if (issues.length > 0) throw new ValidationError(`A cost is over the most the store keeps (${limit} minor units of ${currencyCode}).`, { issues });
-}
-
-/** Minor units of `currencyCode` as the inventory service's major-unit cost (exact: it converts back to the same minor units). */
-function majorCosts<T extends { shippingMinor?: number; otherCostsMinor?: number; taxMinor?: number; lines?: z.infer<typeof purchaseOrderLineInput>[] }>(
-  input: T,
-  currencyCode: string,
-) {
-  const places = getDecimalPlaces(currencyCode);
-  const major = (minor: number | undefined) => minor === undefined ? undefined : fromMinor(minor, places);
-  return {
-    ...(input.shippingMinor !== undefined ? { shipping: major(input.shippingMinor) } : {}),
-    ...(input.otherCostsMinor !== undefined ? { otherCosts: major(input.otherCostsMinor) } : {}),
-    ...(input.taxMinor !== undefined ? { tax: major(input.taxMinor) } : {}),
-    ...(input.lines !== undefined
-      ? { lines: input.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity, unitCost: fromMinor(line.unitCostMinor, places) })) }
-      : {}),
-  };
-}
-
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.list",
-  permission: { allOf: [PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  permission: { allOf: [INVENTORY_VIEW, PRODUCTS_VIEW_COSTS] },
   when: "Use when an ERP syncs purchase orders to suppliers page by page by updatedAt, costs in minor units.",
   method: "get",
   path: "/purchase-orders",
@@ -431,22 +439,22 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.get",
-  permission: { allOf: [PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
-  when: "Use when an app reads one purchase order with its lines, received quantities and costs in minor units.",
+  permission: INVENTORY_VIEW,
+  appPermission: PRODUCTS_VIEW_COSTS,
+  when: "Use when reading one purchase order with its lines, what arrived and what it cost.",
   method: "get",
   path: "/purchase-orders/{id}",
   tags: [TAG],
   summary: "Get a purchase order",
-  description: "The purchase order as webhooks carry it: its lines with ordered and received quantities and unit costs in minor units of `currency`.",
+  description: "The purchase order as webhooks carry it (its lines with ordered and received quantities and unit costs in minor units of `currency`), with names, totals, notes, receipts and the `actions` open next.",
   request: { params: idParam },
   responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
-}), async (c) => ok(c, await purchaseOrderAnswer(c, c.req.valid("param").id)));
+}), async (c) => ok(c, purchaseOrderAnswer(c, await getPurchaseOrder(c.get("db"), c.req.valid("param").id))));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.create",
-  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
-  agent: { batch: "forbidden" },
-  when: "Use when an ERP drafts a purchase order to a supplier with unit costs in minor units.",
+  permission: { allOf: [INVENTORY_MANAGE, PRODUCTS_VIEW_COSTS] },
+  when: "Use when ordering or buying more goods from a supplier or factory at a cost each, to arrive on a date: creates a draft purchase order.",
   method: "post",
   path: "/purchase-orders",
   tags: [TAG],
@@ -462,26 +470,13 @@ app.openapi(createRoute({
   },
   responses: { 201: jsonResponse("The purchase order", purchaseOrderEnvelope) },
   errors: [409],
-}), async (c) => {
-  const db = c.get("db");
-  const body = c.req.valid("json");
-  const currency = await readStoreCurrency(db);
-  assertCostBounds(body, currency.code);
-  const draft = await createPurchaseOrder(db, {
-    ...(body.supplierId !== undefined ? { supplierId: body.supplierId } : {}),
-    ...(body.destinationLocationId !== undefined ? { destinationLocationId: body.destinationLocationId } : {}),
-    ...(body.expectedOn !== undefined ? { expectedOn: body.expectedOn } : {}),
-    ...(body.reference !== undefined ? { reference: body.reference } : {}),
-    ...majorCosts(body, currency.code),
-  }, actorId(c));
-  return created(c, await purchaseOrderAnswer(c, draft.id));
-});
+}), async (c) => created(c, purchaseOrderAnswer(c, await createPurchaseOrder(c.get("db"), c.req.valid("json"), actorId(c)))));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.update",
-  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app edits a purchase order's supplier, dates, reference, charges or a draft's lines.",
+  permission: { allOf: [INVENTORY_MANAGE, PRODUCTS_VIEW_COSTS] },
+  agent: { revision: "required" },
+  when: "Use when editing a purchase order's supplier, dates, reference, notes, charges or a draft's lines.",
   method: "patch",
   path: "/purchase-orders/{id}",
   tags: [TAG],
@@ -499,29 +494,14 @@ app.openapi(createRoute({
   },
   responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
   errors: [409],
-}), async (c) => {
-  const db = c.get("db");
-  const id = c.req.valid("param").id;
-  const body = c.req.valid("json");
-  const header = await db.select({ currencyCode: purchaseOrders.currencyCode }).from(purchaseOrders).where(eq(purchaseOrders.id, id)).get();
-  if (!header) throw new NotFoundError("Purchase order not found");
-  assertCostBounds(body, header.currencyCode);
-  await updatePurchaseOrder(db, id, {
-    expectedRevision: body.expectedRevision,
-    ...(body.supplierId !== undefined ? { supplierId: body.supplierId } : {}),
-    ...(body.destinationLocationId !== undefined ? { destinationLocationId: body.destinationLocationId } : {}),
-    ...(body.expectedOn !== undefined ? { expectedOn: body.expectedOn } : {}),
-    ...(body.reference !== undefined ? { reference: body.reference } : {}),
-    ...majorCosts(body, header.currencyCode),
-  });
-  return ok(c, await purchaseOrderAnswer(c, id));
-});
+}), async (c) => ok(c, purchaseOrderAnswer(c, await updatePurchaseOrder(c.get("db"), c.req.valid("param").id, c.req.valid("json")))));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.mark_ordered",
-  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app records that a draft purchase order went to the supplier, so its units become incoming.",
+  permission: INVENTORY_MANAGE,
+  appPermission: PRODUCTS_VIEW_COSTS,
+  agent: { revision: "required" },
+  when: "Use when a draft purchase order was sent to the supplier, so its units become incoming.",
   method: "post",
   path: "/purchase-orders/{id}/mark-ordered",
   tags: [TAG],
@@ -530,22 +510,22 @@ app.openapi(createRoute({
   request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(revisionBody) },
   responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
   errors: [409],
-}), async (c) => {
-  const id = c.req.valid("param").id;
-  await markPurchaseOrderOrdered(c.get("db"), id, c.req.valid("json").expectedRevision);
-  return ok(c, await purchaseOrderAnswer(c, id));
-});
+}), async (c) => ok(c, purchaseOrderAnswer(c, await markPurchaseOrderOrdered(c.get("db"), c.req.valid("param").id, c.req.valid("json").expectedRevision))));
 
 const receiptLines = (max: number) => z.array(z.object({
   lineId: z.string().trim().min(1).max(128).openapi({ description: "The line's `id` in the representation." }),
   quantity: z.number().int().min(1).max(1_000_000),
 }).strict()).min(1).max(max);
+const countedRevision = z.number().int().min(1).optional().openapi({ description: "The revision the units were counted against: a receipt booked since is refused with 409. Left out, the receipt is booked whatever happened since." });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.receive",
-  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
-  agent: { idempotency: "required", batch: "forbidden" },
-  when: "Use when goods from a supplier arrived and an app books the received quantities into stock.",
+  permission: INVENTORY_MANAGE,
+  appPermission: PRODUCTS_VIEW_COSTS,
+  // Moving a SKU's unit cost writes a cost: only for those who see them.
+  optionPermissions: { updateCost: PRODUCTS_VIEW_COSTS },
+  agent: { idempotency: "required" },
+  when: "Use when goods ordered from a supplier arrived: receives the units that came in good order into stock (damaged ones are left out).",
   method: "post",
   path: "/purchase-orders/{id}/receive",
   tags: [TAG],
@@ -557,24 +537,26 @@ app.openapi(createRoute({
     body: jsonBody(z.object({
       lines: receiptLines(PURCHASE_ORDER_MAX_LINES),
       updateCost: z.boolean().default(false),
+      expectedRevision: countedRevision,
     }).strict()),
   },
   responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
   errors: [409],
 }), async (c) => {
+  const db = c.get("db");
   const id = c.req.valid("param").id;
-  const body = c.req.valid("json");
   const operationKey = await scopedRequestKey(c, "dashboard.resources.purchase_orders.receive", c.req.valid("header")["idempotency-key"]);
-  await receivePurchaseOrder(c.get("db"), id, { operationKey, lines: body.lines, updateCost: body.updateCost }, actorId(c));
-  return ok(c, await purchaseOrderAnswer(c, id));
+  await receivePurchaseOrder(db, id, { ...c.req.valid("json"), operationKey }, actorId(c));
+  return ok(c, purchaseOrderAnswer(c, await getPurchaseOrder(db, id)));
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.purchase_orders.cancel",
-  permission: { allOf: [PERMISSIONS.INVENTORY_MANAGE, PERMISSIONS.PRODUCTS_VIEW_COSTS] },
+  permission: INVENTORY_MANAGE,
+  appPermission: PRODUCTS_VIEW_COSTS,
   // Cancelling a document is a write (what was received stays): agents still confirm it.
-  agent: { confirmation: "required", revision: "required", batch: "forbidden" },
-  when: "Use when an app stops the rest of a purchase order to a supplier (not a customer order).",
+  agent: { confirmation: "required", revision: "required" },
+  when: "Use when cancelling the rest of a purchase order to a supplier (not a customer order).",
   method: "post",
   path: "/purchase-orders/{id}/cancel",
   tags: [TAG],
@@ -583,21 +565,33 @@ app.openapi(createRoute({
   request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(revisionBody) },
   responses: { 200: jsonResponse("The purchase order", purchaseOrderEnvelope) },
   errors: [409],
-}), async (c) => {
-  const id = c.req.valid("param").id;
-  await cancelPurchaseOrder(c.get("db"), id, c.req.valid("json").expectedRevision);
-  return ok(c, await purchaseOrderAnswer(c, id));
-});
+}), async (c) => ok(c, purchaseOrderAnswer(c, await cancelPurchaseOrder(c.get("db"), c.req.valid("param").id, c.req.valid("json").expectedRevision))));
 
 // ─── Transfers ───────────────────────────────────────────────────────────────
 
-const transferEnvelope = successEnvelope(z.object({ transfer: InventoryTransferResource }));
+/** A transfer as its page reads it. */
+export const InventoryTransferDetailResource = EVENT_REPRESENTATION_SCHEMAS.inventory_transfer.extend({
+  displayNumber: z.string().openapi({ description: "`T1001`." }),
+  status: z.enum(INVENTORY_TRANSFER_STATUSES),
+  origin: documentLocation,
+  destination: documentLocation,
+  notes: documentNotes,
+  quantity: z.number().int().openapi({ description: "Units on the transfer, every line." }),
+  receivedQuantity: z.number().int(),
+  returnedQuantity: z.number().int(),
+  inTransitQuantity: z.number().int().openapi({ description: "Shipped, not yet received or returned: out of both locations and of stock." }),
+  createdBy: z.string().nullable(),
+  lines: z.array(EVENT_REPRESENTATION_SCHEMAS.inventory_transfer.shape.lines.element.extend({ ...documentLineNames, inTransitQuantity: z.number().int() })),
+  activity: z.array(z.object({
+    ...documentStep,
+    kind: z.enum(INVENTORY_TRANSFER_MOVEMENT_KINDS),
+    lines: z.array(z.object({ lineId: z.string(), variantId: z.string(), sku: z.string(), quantity: z.number().int(), locationId: z.string() })),
+  })).openapi({ description: "Each shipment, receipt and return, the first one first." }),
+  actions: inventoryTransferActionsSchema,
+}).openapi("InventoryTransferDetailResource");
 
-async function transferAnswer(c: Context, id: string) {
-  const [transfer] = await readInventoryTransferRepresentations(c.get("db"), [id]);
-  if (!transfer) throw new NotFoundError("Transfer not found");
-  return { transfer };
-}
+const transferEnvelope = successEnvelope(z.object({ transfer: InventoryTransferDetailResource }));
+const transferAnswer = async (c: Context, id: string) => ({ transfer: await getTransfer(c.get("db"), id) });
 
 const transferLineInput = z.object({
   variantId: z.string().trim().min(1).max(128),
@@ -623,7 +617,7 @@ async function transfersAtLocation(db: Database, locationId: string, fields: Res
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.list",
-  permission: PERMISSIONS.INVENTORY_VIEW,
+  permission: INVENTORY_VIEW,
   when: "Use when an ERP syncs stock transfers between locations page by page by updatedAt.",
   method: "get",
   path: "/inventory-transfers",
@@ -660,22 +654,21 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.get",
-  permission: PERMISSIONS.INVENTORY_VIEW,
-  when: "Use when an app reads one stock transfer with its shipped, received and returned quantities.",
+  permission: INVENTORY_VIEW,
+  when: "Use when reading one stock transfer with its lines and progress.",
   method: "get",
   path: "/inventory-transfers/{id}",
   tags: [TAG],
   summary: "Get a stock transfer",
-  description: "The transfer as webhooks carry it: its lines with shipped, received and returned quantities.",
+  description: "The transfer as webhooks carry it (its lines with shipped, received and returned quantities), with names, notes, activity and the `actions` open next.",
   request: { params: idParam },
   responses: { 200: jsonResponse("The transfer", transferEnvelope) },
 }), async (c) => ok(c, await transferAnswer(c, c.req.valid("param").id)));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.create",
-  permission: PERMISSIONS.INVENTORY_MANAGE,
-  agent: { batch: "forbidden" },
-  when: "Use when an app drafts moving stock from one location to another (warehouse to shop).",
+  permission: INVENTORY_MANAGE,
+  when: "Use when moving stock between shops, branches or a warehouse: creates the draft transfer, then ship and receive it.",
   method: "post",
   path: "/inventory-transfers",
   tags: [TAG],
@@ -688,21 +681,19 @@ app.openapi(createRoute({
       destinationLocationId: locationId("Where they arrive."),
       expectedOn: dateOnly.nullable().optional().openapi({ description: "Expected arrival date (YYYY-MM-DD)." }),
       reference: optionalText(100),
+      notes: optionalText(2000),
       lines: z.array(transferLineInput).max(INVENTORY_TRANSFER_MAX_LINES).optional(),
     }).strict()),
   },
   responses: { 201: jsonResponse("The transfer", transferEnvelope) },
   errors: [409],
-}), async (c) => {
-  const draft = await createTransfer(c.get("db"), c.req.valid("json"), actorId(c));
-  return created(c, await transferAnswer(c, draft.id));
-});
+}), async (c) => created(c, { transfer: await createTransfer(c.get("db"), c.req.valid("json"), actorId(c)) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.update",
-  permission: PERMISSIONS.INVENTORY_MANAGE,
-  agent: { revision: "required", batch: "forbidden" },
-  when: "Use when an app edits a draft stock transfer's locations, date, reference or lines.",
+  permission: INVENTORY_MANAGE,
+  agent: { revision: "required" },
+  when: "Use when editing a draft stock transfer's lines, locations, date, reference or notes.",
   method: "patch",
   path: "/inventory-transfers/{id}",
   tags: [TAG],
@@ -717,22 +708,19 @@ app.openapi(createRoute({
       destinationLocationId: locationId("Where they arrive.").optional(),
       expectedOn: dateOnly.nullable().optional(),
       reference: optionalText(100),
+      notes: optionalText(2000),
       lines: z.array(transferLineInput).max(INVENTORY_TRANSFER_MAX_LINES).optional(),
     }).strict()),
   },
   responses: { 200: jsonResponse("The transfer", transferEnvelope) },
   errors: [409],
-}), async (c) => {
-  const id = c.req.valid("param").id;
-  await updateTransfer(c.get("db"), id, c.req.valid("json"));
-  return ok(c, await transferAnswer(c, id));
-});
+}), async (c) => ok(c, { transfer: await updateTransfer(c.get("db"), c.req.valid("param").id, c.req.valid("json")) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.ship",
-  permission: PERMISSIONS.INVENTORY_MANAGE,
-  agent: { idempotency: "required", revision: "required", batch: "forbidden" },
-  when: "Use when a stock transfer leaves its origin location and an app takes the units out of stock in transit.",
+  permission: INVENTORY_MANAGE,
+  agent: { idempotency: "required", revision: "required" },
+  when: "Use when a draft stock transfer leaves the origin location (units go in transit).",
   method: "post",
   path: "/inventory-transfers/{id}/ship",
   tags: [TAG],
@@ -744,15 +732,15 @@ app.openapi(createRoute({
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.ship", c.req.valid("header")["idempotency-key"]);
-  await shipTransfer(c.get("db"), id, { operationKey, expectedRevision: c.req.valid("json").expectedRevision }, actorId(c));
+  await shipTransfer(c.get("db"), id, { ...c.req.valid("json"), operationKey }, actorId(c));
   return ok(c, await transferAnswer(c, id));
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.receive",
-  permission: PERMISSIONS.INVENTORY_MANAGE,
-  agent: { idempotency: "required", batch: "forbidden" },
-  when: "Use when transferred units arrived and an app books them in at the destination location.",
+  permission: INVENTORY_MANAGE,
+  agent: { idempotency: "required" },
+  when: "Use when transferred units arrived at the destination location.",
   method: "post",
   path: "/inventory-transfers/{id}/receive",
   tags: [TAG],
@@ -761,22 +749,22 @@ app.openapi(createRoute({
   request: {
     params: idParam,
     headers: stockCommandHeaders,
-    body: jsonBody(z.object({ lines: receiptLines(INVENTORY_TRANSFER_MAX_LINES) }).strict()),
+    body: jsonBody(z.object({ lines: receiptLines(INVENTORY_TRANSFER_MAX_LINES), expectedRevision: countedRevision }).strict()),
   },
   responses: { 200: jsonResponse("The transfer", transferEnvelope) },
   errors: [409],
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.receive", c.req.valid("header")["idempotency-key"]);
-  await receiveTransfer(c.get("db"), id, { operationKey, lines: c.req.valid("json").lines }, actorId(c));
+  await receiveTransfer(c.get("db"), id, { ...c.req.valid("json"), operationKey }, actorId(c));
   return ok(c, await transferAnswer(c, id));
 });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.inventory_transfers.cancel",
-  permission: PERMISSIONS.INVENTORY_MANAGE,
-  agent: { confirmation: "required", idempotency: "required", revision: "required", batch: "forbidden" },
-  when: "Use when an app cancels a stock transfer; units still in transit go back to the origin.",
+  permission: INVENTORY_MANAGE,
+  agent: { confirmation: "required", idempotency: "required", revision: "required" },
+  when: "Use when cancelling a stock transfer; units still in transit go back to the origin.",
   method: "post",
   path: "/inventory-transfers/{id}/cancel",
   tags: [TAG],
@@ -788,7 +776,7 @@ app.openapi(createRoute({
 }), async (c) => {
   const id = c.req.valid("param").id;
   const operationKey = await scopedRequestKey(c, "dashboard.resources.inventory_transfers.cancel", c.req.valid("header")["idempotency-key"]);
-  await cancelTransfer(c.get("db"), id, { operationKey, expectedRevision: c.req.valid("json").expectedRevision }, actorId(c));
+  await cancelTransfer(c.get("db"), id, { ...c.req.valid("json"), operationKey }, actorId(c));
   return ok(c, await transferAnswer(c, id));
 });
 

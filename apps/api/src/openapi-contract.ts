@@ -270,7 +270,7 @@ function excludedMetadata(path: string, method: string): AgentOperationMetadata 
   };
 }
 
-function operationRbac(path: string, { permission, optionPermissions }: Pick<OperationPolicy, "permission" | "optionPermissions">): AgentOperationRbac {
+function operationRbac(path: string, { permission, appPermission, optionPermissions }: Pick<OperationPolicy, "permission" | "appPermission" | "optionPermissions">): AgentOperationRbac {
   if (path === "/agent-artifacts" || path.startsWith("/agent-artifacts/")) {
     return { type: "agentGrant" };
   }
@@ -301,7 +301,7 @@ function operationRbac(path: string, { permission, optionPermissions }: Pick<Ope
     return { type: "public" };
   }
   if (!permission) return { type: "unmapped" };
-  const options = optionPermissions ? { options: { ...optionPermissions } } : {};
+  const options = { ...(appPermission ? { app: appPermission } : {}), ...(optionPermissions ? { options: { ...optionPermissions } } : {}) };
   const routePermission: RoutePermission = typeof permission === "string" ? { permission } : permission;
   if (routePermission.allowAnyAdmin) return { type: "allowAnyAdmin" };
   if (routePermission.permission) {
@@ -470,8 +470,8 @@ function applyOperationContract(spec: OpenApiDocument): void {
       }
 
       const operationId = operation.operationId ?? generatedOperationId(path, method);
-      const { permission, optionPermissions, agent, when } = takeOperationPolicy(operation);
-      const rbac = operationRbac(path, { permission, optionPermissions });
+      const { permission, appPermission, optionPermissions, agent, when } = takeOperationPolicy(operation);
+      const rbac = operationRbac(path, { permission, appPermission, optionPermissions });
       const metadata = agent || when
         ? operationMetadata(operationId, method, { agent, when }, rbac)
         : excludedMetadata(path, method);

@@ -17,7 +17,7 @@ interface SurfaceAreas {
 
 const bySurface = new Map<AgentResource, SurfaceAreas>();
 
-/** `dashboard.orders.refund` is in `orders`; `dashboard.inventory_transfers.ship` in `inventory`, the area its name starts with. */
+/** `dashboard.orders.refund` is in `orders`; `dashboard.inventory_transfers.delete` in `inventory`, the area its name starts with. */
 function areasOf(surface: AgentResource): SurfaceAreas {
   const known = bySurface.get(surface);
   if (known) return known;

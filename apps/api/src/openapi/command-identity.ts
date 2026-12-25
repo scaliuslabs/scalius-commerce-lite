@@ -1,8 +1,8 @@
 // Which domain commands each route handler runs, read from the route modules'
 // source with the TypeScript parser: the identity command-aliases.test.ts
 // pairs operations by, so two operations that run one command (an app's
-// `suppliers.create` and the dashboard's `inventory_suppliers.create` both
-// call `createSupplier`) are found whatever they are named. Test-only.
+// `refunds.create` and the dashboard's `orders.refund` both
+// call `executeOrderRefund`) are found whatever they are named. Test-only.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import ts from "typescript";

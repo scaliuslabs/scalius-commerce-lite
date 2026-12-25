@@ -22,7 +22,7 @@ export function PurchaseOrderReceive({ order, onReload }: { order: PurchaseOrder
   const { inventory: { canViewCosts } } = useCatalogActionPermissions();
   const [costChoice, setUpdateCost] = useState(false);
   const updateCost = canViewCosts && costChoice;
-  const lines = order.lines.map((line) => ({ ...line, open: line.openQuantity, received: line.receivedQuantity, total: line.quantity }));
+  const lines = order.lines.map((line) => ({ ...line, open: line.quantity - line.receivedQuantity, received: line.receivedQuantity, total: line.quantity }));
   return (
     <ReceiveDocument
       kind="purchase-order"

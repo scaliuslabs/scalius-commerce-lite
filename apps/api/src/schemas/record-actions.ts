@@ -32,9 +32,9 @@ export const returnActionsSchema = actionsOf([...Object.keys(RETURN_LIFECYCLE.co
 });
 
 export const purchaseOrderActionsSchema = actionsOf(Object.keys(PURCHASE_ORDER_LIFECYCLE.commands), stockDocumentActionState).openapi("PurchaseOrderActions", {
-  description: "What may be done to the purchase order now, by command (`dashboard.purchase_orders.<command>`): available, or blocked with its reason.",
+  description: "What may be done to the purchase order now, by command (`dashboard.resources.purchase_orders.<command>`; `delete` is `dashboard.purchase_orders.delete`): available, or blocked with its reason.",
 });
 
 export const inventoryTransferActionsSchema = actionsOf(Object.keys(INVENTORY_TRANSFER_LIFECYCLE.commands), stockDocumentActionState).openapi("InventoryTransferActions", {
-  description: "What may be done to the transfer now, by command (`dashboard.inventory_transfers.<command>`): available, or blocked with its reason.",
+  description: "What may be done to the transfer now, by command (`dashboard.resources.inventory_transfers.<command>`; `delete` is `dashboard.inventory_transfers.delete`): available, or blocked with its reason.",
 });
