@@ -21,11 +21,15 @@ const SECTION = '[data-slot="card"], [role="dialog"], [role="alertdialog"]';
 const usable = (element: HTMLElement) =>
   element.isConnected && !element.matches(":disabled, [inert] *") && element.closest("[hidden]") === null;
 
+/** How long a control with a `data-focus-key` may take to be drawn again. */
+const HEIR_WAIT_MS = 2_000;
+
 export function keepFocus(doc: Document = document): () => void {
   let last: HTMLElement | null = null;
   /** Where `last` stood, nearest first: what is left of it says where to go. */
   let trail: HTMLElement[] = [];
   let queued = false;
+  let lostAt = 0;
 
   const nothingFocused = () => doc.activeElement === null || doc.activeElement === doc.body;
   const check = () => {
@@ -37,6 +41,12 @@ export function keepFocus(doc: Document = document): () => void {
     const key = last.dataset.focusKey;
     const heir = key ? doc.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`) : null;
     if (heir) return heir.focus({ preventScroll: true });
+    // It is drawn again once the change is saved and read back: wait for it before settling for its card.
+    if (key && lostAt === 0) {
+      lostAt = Date.now();
+      setTimeout(check, HEIR_WAIT_MS);
+    }
+    if (key && Date.now() - lostAt < HEIR_WAIT_MS) return;
     const section = trail.find((element) => element.isConnected && element.matches(SECTION));
     last = null;
     if (section) focusQuietly(section);
@@ -50,6 +60,7 @@ export function keepFocus(doc: Document = document): () => void {
   const focused = (event: Event) => {
     const target = event.target as HTMLElement;
     last = target.id === PAGE_REGION_ID ? null : target;
+    lostAt = 0;
     trail = [];
     for (let up = target.parentElement; up; up = up.parentElement) trail.push(up);
   };

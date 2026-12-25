@@ -15,7 +15,7 @@ CardHeader.displayName = "CardHeader";
 
 /** A heading: the card is a section of its page, and a screen reader's heading list names it. */
 const CardTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTMLHeadingElement>>(
-  ({ className, ...props }, ref) => <h2 ref={ref} className={cn("text-heading-sm", className)} {...props} />,
+  ({ className, children, ...props }, ref) => <h2 ref={ref} className={cn("text-heading-sm", className)} {...props}>{children}</h2>,
 );
 CardTitle.displayName = "CardTitle";
 
