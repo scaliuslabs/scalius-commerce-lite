@@ -33,7 +33,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { bundlePlugin, bundleStorefrontModule } from "./plugin-build.mjs";
+import { bundleIsland, bundlePlugin, bundleStorefrontModule } from "./plugin-build.mjs";
 import { CHECKOUT, loadEsbuild } from "./plugin-host.mjs";
 import { scaffoldFiles } from "./plugin-scaffold.mjs";
 
@@ -139,6 +139,8 @@ export const SDK_SIZE_BUDGETS_KIB = {
     // `t` writes a sentence's numbers and amounts too, so a theme that says a word carries the currency table (+1.9).
     "scaffold --theme storefront.js": 18.5, // 17.6
     "root helper storefront.js": 11.5, // 9.5 (16.6)
+    // What the SDK adds to every island a phone loads: a table that cannot be dropped shows here first.
+    "empty island": 0.2, // 0.1 (1.5 until 2026-12-25)
     "example cart-recovery plugin.js": 15, // 12.7 (32.8)
     "example chat plugin.js": 16, // 13.7 (33.9)
     "example delivery-slots plugin.js": 25, // 23.0 (41.3)
@@ -259,6 +261,9 @@ export async function measureSdk() {
       const storefront = join(directory, "src/storefront.tsx");
       if (existsSync(storefront)) apps[`${label} storefront.js`] = Buffer.byteLength(await bundleStorefrontModule(storefront, directory, sdk));
     }
+    const island = join(scratch, "apps", "island.ts");
+    writeFileSync(island, "import { defineIsland } from \"@scalius/plugin-sdk/island\";\nexport default defineIsland(() => {});\n");
+    apps["empty island"] = Buffer.byteLength((await bundleIsland(island, dirname(island), sdk)).outputFiles[0].text);
     return { entries, inputs: result.metafile.inputs, apps };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
