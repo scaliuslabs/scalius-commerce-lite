@@ -49,7 +49,7 @@ import type { OrderBillingAddressFields, OrderPaymentRecoveryFilter, OrderShipme
 import { orderBillingAddressFields, orderBillingAddressSelection } from "../billing-address";
 import { orderNumberSearchCondition } from "../number";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
-import { failedRefundOwedSql } from "./refund-kept";
+import { triedRefundSql } from "./refund-kept";
 import { readMoneyToReturn } from "./money-to-return";
 import { formatOrderCsvLineProperties } from "../csv-export";
 import {
@@ -272,8 +272,8 @@ const openRequestOrders = (db: Database): NamedSet => namedOrders(db, openReques
  * - the order is cancelled and still holds money (paid, net of refunds, less
  *   what banks withdrew in disputes and kept), whatever way it came back, a
  *   dispute won after the cancel included;
- * - its latest refund ended without all its money going back, the store holds
- *   some, and staff have not kept it since (`failedRefundOwedSql`);
+ * - a refund staff decided on did not go back, the store holds money, and
+ *   nobody decided anew since (`triedRefundSql`);
  * - a payment that came late has not gone back in full, or a hold the order
  *   could not take is still held (`lateMoneyToReturnSql`), whatever the order
  *   is and whether or not that money counts as paid on it;
@@ -285,7 +285,7 @@ function moneyToReturnCondition(db: Database): SQL {
     return sql`${ordersAmong(db, moneyToReturnCandidateIds())}
         AND ${noActiveRefundAttemptForOrderColumnCondition()}
         AND ((${orders.status} = ${OrderStatus.CANCELLED} AND ${orders.paidAmountMinor} > ${orders.disputedMinor})
-            OR (${failedRefundOwedSql(orderId)} > 0 AND ${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(orderId)} > 0)
+            OR (${triedRefundSql(orderId)} > 0 AND ${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(orderId)} > 0)
             OR ${lateMoneyToReturnSql(orderId)}
             OR ${owesMoneyBackSql()} = 1)`;
 }
@@ -1073,7 +1073,7 @@ export async function listOrders(db: Database, options: {
             ...publicOrder,
             ...orderMoneyAmounts(order),
             ...presentOrderListFacts(order),
-            ...(toReturn ? { moneyToReturn: fromMinor(toReturn.get(order.id) ?? 0, order.currencyDecimalPlaces) } : {}),
+            ...(toReturn ? { moneyToReturn: fromMinor(toReturn.get(order.id)?.minor ?? 0, order.currencyDecimalPlaces) } : {}),
             createdAt: new Date(order.createdAt * 1000),
             updatedAt: new Date(order.updatedAt * 1000),
             itemCount: items?.count || 0,

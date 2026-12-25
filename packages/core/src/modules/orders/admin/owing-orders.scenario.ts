@@ -4,11 +4,13 @@
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { AppError } from "@scalius/core/errors";
+import { ProviderError } from "@scalius/shared/plugins/providers";
 import { FAKE_GATEWAY_ID } from "../../payments/gateways/testing";
 import { recordOrderPayment } from "../../payments/recorded-payment";
 import { processRefund } from "../../payments/refund-service";
 import { gateway, REFUNDED_UNITS_STORE, refundedUnitsOrder, send, sendBack } from "../../fulfilment/refunded-units.scenario";
 import { getOrderDetails } from "./detail";
+import { listOrders } from "./list";
 import { keepOwedRefund } from "./refund-kept";
 
 export const OWING_ORDERS_STORE = `${REFUNDED_UNITS_STORE}
@@ -54,6 +56,7 @@ class Account {
   takesDelivery(minor: number): boolean { return minor <= this.deliveryLeft && this.owed >= this.price; }
   /** Naming the units back that no refund named yet, or none. It is their money, whether it was owed or not; what is beyond their price and all that was owed is delivery. */
   refund(minor: number, namesUnits: boolean): void {
+    this.tried = null;
     const { price } = this;
     const delivery = namesUnits ? Math.min(this.deliveryLeft, Math.max(0, minor - Math.max(price, this.owed))) : 0;
     if (namesUnits) Object.assign(this.named, this.back);
@@ -61,8 +64,15 @@ class Account {
     this.shouldHavePaid -= delivery;
     this.deliveryLeft -= delivery;
   }
-  gift(minor: number): void { this.paid -= minor; this.shouldHavePaid -= minor; }
-  keep(): void { this.kept += this.owed; }
+  gift(minor: number): void { this.tried = null; this.paid -= minor; this.shouldHavePaid -= minor; }
+  /** What staff decided to give back that did not go: only their last word counts. */
+  tried: { minor: number; gesture: boolean } | null = null;
+  /** All that goes back: a try for what is owed is the same money, a gesture comes on top. */
+  get toReturn(): number {
+    if (!this.tried) return this.owed;
+    return Math.min(this.paid, this.tried.gesture ? this.owed + this.tried.minor : Math.max(this.owed, this.tried.minor));
+  }
+  keep(): void { this.kept += this.owed; this.tried = null; }
   sendBack(units: Units): void {
     for (const sku of SKUS) {
       const before = this.back[sku] ?? 0;
@@ -98,7 +108,7 @@ export async function assertOwingOrdersWalk(db: Database, open: (sql: string) =>
     const log = [`${JSON.stringify(ordered)}, ${advance} paid`];
     for (let step = 0; step < input.steps; step += 1) {
       // Nobody does two of these in one second.
-      await open(`UPDATE order_refunds SET created_at = created_at - 10 WHERE order_id = '${id}'; UPDATE order_events SET created_at = created_at - 10 WHERE order_id = '${id}'`);
+      await open(`UPDATE order_refunds SET created_at = created_at - 10, updated_at = updated_at - 10 WHERE order_id = '${id}'; UPDATE order_events SET created_at = created_at - 10 WHERE order_id = '${id}'`);
       const now = (await getOrderDetails(db, id))!;
       const of = (sku: string) => now.items.find((item) => item.id === `${id}_${sku}`)!;
       /** The units the refund window suggests. */
@@ -106,8 +116,22 @@ export async function assertOwingOrdersWalk(db: Database, open: (sql: string) =>
       const refund = (amountMinor: number, more: { lines?: typeof suggested; goodwill?: true }) => processRefund(db, {
         orderId: id, amountMinor, reason: "x", requestKey: crypto.randomUUID(), manualSettlementConfirmed: true, ...more,
       }, undefined, gateway.providers);
+      /** The provider declines the call: whatever was not sent before it stays, and is what staff wished for. */
+      const declined = async (amountMinor: number, more: { lines?: typeof suggested; goodwill?: true }) => {
+        gateway.state.refundError = new ProviderError("declined", "The refund window has closed.", { code: "window_closed" });
+        await refund(amountMinor, more).catch((error: unknown) => { if (!(error instanceof AppError || error instanceof ProviderError)) throw error; });
+        const called = gateway.state.refundError === null;
+        gateway.state.refundError = null;
+        const went = paid - Math.round((await getOrderDetails(db, id))!.paidAmount * 100);
+        if (went > 0) { if (more.goodwill) account.gift(went); else account.refund(went, more.lines !== undefined); }
+        if (went > 0 && went < amountMinor) done.inPart = (done.inPart ?? 0) + 1;
+        account.tried = went < amountMinor ? { minor: amountMinor - went, gesture: more.goodwill === true } : null;
+        return `${went} of ${amountMinor}${called ? "" : ", by hand"}`;
+      };
       const pay = async (amountMinor: number) => {
-        await recordOrderPayment(db, { orderId: id, amountMinor, via: "bank_transfer", recordedBy: "staff", requestKey: crypto.randomUUID() });
+        const { paymentId } = await recordOrderPayment(db, { orderId: id, amountMinor, via: "bank_transfer", recordedBy: "staff", requestKey: crypto.randomUUID() });
+        // Half of them by a payment link: the money sits with a provider, which can decline to give it back.
+        if (random(2)) await open(`UPDATE order_payments SET payment_method = '${FAKE_GATEWAY_ID}', provider_ref = 'gw_${paymentId}', provider_secondary_ref = 'txn_${paymentId}', metadata = NULL WHERE id = '${paymentId}'`);
         account.pay(amountMinor);
         return amountMinor;
       };
@@ -154,8 +178,11 @@ export async function assertOwingOrdersWalk(db: Database, open: (sql: string) =>
           account.refund(9_000, true);
           return 9_000;
         },
+        declinedOwed: async () => owed === 0 ? "skip" : declined(owed, suggested.length > 0 ? { lines: suggested } : {}),
+        declinedLess: async () => owed <= 5_000 || suggested.length === 0 ? "skip" : declined(owed - 5_000, { lines: suggested }),
+        declinedGesture: async () => paid <= 3_000 ? "skip" : declined(3_000, { goodwill: true }),
         async keepRest() {
-          if (owed === 0) return "skip";
+          if (owed === 0 && account.toReturn === 0) return "skip";
           await keepOwedRefund(db, id, null);
           account.keep();
           return owed;
@@ -167,8 +194,8 @@ export async function assertOwingOrdersWalk(db: Database, open: (sql: string) =>
           return 2_000;
         },
       };
-      const names = owed > 0 ? ["refundOwed", "refundLess", "refundLess", "refundWithDelivery", "refundWithDelivery", "keepRest", "goodwill", "sendBack"]
-        : due > 0 ? ["payPart", "payRest", "refundWhileDue", "refundWhileDue", "sendBack", "sendBack", "goodwill"] : ["sendBack", "sendBack", "sendBack", "goodwill"];
+      const names = owed > 0 ? ["refundOwed", "refundLess", "refundLess", "refundWithDelivery", "refundWithDelivery", "declinedOwed", "declinedOwed", "declinedLess", "declinedGesture", "keepRest", "goodwill", "sendBack"]
+        : due > 0 ? ["payPart", "payRest", "refundWhileDue", "refundWhileDue", "sendBack", "sendBack", "goodwill"] : ["sendBack", "sendBack", "sendBack", "goodwill", "declinedGesture", "keepRest"];
       const name = names[random(names.length)]!;
       let detail: unknown;
       try {
@@ -183,10 +210,12 @@ export async function assertOwingOrdersWalk(db: Database, open: (sql: string) =>
       if (typeof detail === "string" && detail.startsWith("refused")) throw new Error(`${id}: ${at}`);
       done[name] = (done[name] ?? 0) + 1;
       const after = (await getOrderDetails(db, id))!;
-      const says = { due: Math.round(after.balanceDue * 100), owed: Math.round(after.refundDue * 100), beyond: Math.round((after.overpaid ?? 0) * 100), paid: Math.round(after.paidAmount * 100) };
+      const says = { due: Math.round(after.balanceDue * 100), owed: Math.round(after.refundDue * 100), beyond: Math.round((after.overpaid ?? 0) * 100), paid: Math.round(after.paidAmount * 100), toReturn: Math.round(after.moneyToReturn! * 100) };
       // All its money back ends an order: nothing is asked any more.
       const ended = after.paymentStatus === "refunded";
-      expect(says, `${id}: ${at}`).toEqual({ due: ended ? 0 : account.due, owed: account.owed, beyond: 0, paid: account.paid });
+      expect(says, `${id}: ${at}`).toEqual({ due: ended ? 0 : account.due, owed: account.owed, beyond: 0, paid: account.paid, toReturn: account.toReturn });
+      const [listed] = (await listOrders(db, { ids: [id], view: "money_to_return" })).orders;
+      expect(Math.round((listed?.moneyToReturn ?? 0) * 100), `listed, ${id}: ${at}`).toBe(account.toReturn);
       if (ended) break;
     }
   }
