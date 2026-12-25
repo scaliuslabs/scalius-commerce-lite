@@ -46,9 +46,7 @@ export type WorkflowResolverControl = {
   reasonCode: string;
   trigger: {
     allOf: string[][];
-    anyOf?: Array<{ allOf: string[][] }>;
     ignoreWhenNegated: boolean;
-    noneOf?: string[];
   };
   safeOperationIds: string[];
   forbiddenOperationIds: string[];
@@ -1398,20 +1396,9 @@ function matchControl(
   const promptTokens = controlTokens(prompt);
   return controls.find((control) => {
     if (control.surface !== "any" && control.surface !== surface) return false;
-    if (control.trigger.noneOf?.some((phrase) =>
-      matchedControlPhrase(promptTokens, phrase).unnegated
-    )) return false;
     const base = matchControlGroups(promptTokens, control.trigger.allOf);
     if (!base.matched) return false;
-    const branches = control.trigger.anyOf?.map((branch) =>
-      matchControlGroups(promptTokens, branch.allOf)
-    );
-    if (branches && !branches.some((branch) => branch.matched)) return false;
-    if (!control.trigger.ignoreWhenNegated) return true;
-    if (base.hasNegatedGroup) return false;
-    return branches === undefined || branches.some((branch) =>
-      branch.matched && !branch.hasNegatedGroup
-    );
+    return !control.trigger.ignoreWhenNegated || !base.hasNegatedGroup;
   }) ?? null;
 }
 

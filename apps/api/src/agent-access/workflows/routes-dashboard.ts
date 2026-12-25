@@ -2,38 +2,6 @@ import type { AgentWorkflowIntentRoute } from "./types";
 
 export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
   {
-    id: "dashboard.thirty-day-booked-operations-brief",
-    surface: "dashboard",
-    kind: "read",
-    title: "30-day booked brief",
-    summary: "Read PII-free booked activity, current backlog totals, and gaps.",
-    examples: [
-      "Give me a concise last-30-days owner briefing with booked/paid revenue, actually collected or settled cash if known, order counts by status, top 10 SKUs by units and revenue, gross margin if supported, low-stock/stockout risk, abandoned checkouts, payment-recovery backlog, and traffic/conversion; exclude all customer PII and clearly mark unavailable/non-comparable metrics.",
-      "Give a PII-free 30-day owner brief with booked activity and current stock/checkout/recovery totals; where other metrics are unsupported, say unavailable.",
-    ],
-    tags: ["briefing", "30-day", "operations", "sku"],
-    workflowId: "operations.thirty-day-booked-brief.v1",
-    fixedCalendarDays: 30,
-    operationIds: [
-      "dashboard.home.activity",
-      "dashboard.settings.currency_get",
-      "dashboard.inventory.list",
-      "dashboard.abandoned_checkouts.summaries_list",
-      "dashboard.orders.payment_recovery_list",
-    ],
-    requiresFacts: false,
-    requiresConfirmation: false,
-    requiresVerification: false,
-    rules: [
-      "brief.daily.activity is exactly 30 store calendar days (the store time zone) including zero days; bookedRevenue is booked gross, not paid/settled/net/margin.",
-      "brief.currency is saved currency; missing fails the brief.",
-      "Stock, abandoned, and recovery totals are current snapshots, not period metrics or cohorts.",
-      "paymentRecovery.total is all recoverable hosted-payment work; paymentNeedsAttention.total is actionable failed/stale work. Snapshots can race; never subtract.",
-      "Any requested field absent from fixed selectors (status, cash/economics, SKU ranks, traffic/conversion) is unavailable; never infer, approximate, or claim coverage.",
-      "Projections only, never raw rows/PII. Any read/projection failure fails: no partial, zero, or unsupported label.",
-    ],
-  },
-  {
     id: "dashboard.daily-operations-snapshot",
     surface: "dashboard",
     kind: "read",
@@ -108,6 +76,7 @@ export const DASHBOARD_AGENT_WORKFLOW_ROUTES = [
       "Orders count by placement date; cancelled and incomplete orders are excluded (cancellations only in the cancellation rate); returns and refunds count against the order's own date.",
       "Read dashboard.reports.list first; a report with available=false is unavailable (customer_access or unit_cost): say so, never approximate it.",
       "Customer reports name people only with customers.view; never repeat customer phones beyond what the merchant asked for.",
+      "Visits, traffic and conversion are not measured: say so, never infer them from orders.",
     ],
   },
   {
