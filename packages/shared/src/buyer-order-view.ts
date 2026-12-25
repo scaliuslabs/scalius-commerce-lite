@@ -68,11 +68,16 @@ export type BuyerPaymentAction = (typeof BUYER_PAYMENT_ACTIONS)[number];
  * `final` for this checkout or `passing`: a passing refusal (the order is
  * busy, a payment is being set up, a method is disabled or not set up right
  * now) keeps the page's payment buttons and clears on its own; a final one
- * never does (`method_not_accepted`: no method can take this order, for its
- * currency, its amount or its plan).
+ * never does (`no_online_method`: the store takes no online payment;
+ * `payment_held`: a card is authorized for the order and the store confirms
+ * it, so the page offers no second payment;
+ * `method_not_accepted`: no method can take this order, for its currency,
+ * its amount or its plan).
  */
 export const PAYMENT_REFUSALS = {
   not_payable: "final",
+  payment_held: "final",
+  no_online_method: "final",
   checkout_expired: "final",
   payment_attempts_exhausted: "final",
   payment_window_ended: "final",

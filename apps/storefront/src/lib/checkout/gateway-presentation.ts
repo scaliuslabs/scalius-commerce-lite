@@ -15,7 +15,7 @@ export type GatewayPresentation = {
 };
 
 /** The checkout-language words a built-in method is named and described with. */
-export const GATEWAY_PRESENTATION_COPY_KEYS = [
+const GATEWAY_PRESENTATION_COPY_KEYS = [
   "creditDebitCardText",
   "paySecurelyByCardText",
   "onlinePaymentText",

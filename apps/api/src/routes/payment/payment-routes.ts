@@ -23,13 +23,14 @@ import {
   type PaymentType,
 } from "@scalius/core/modules/payments";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
+import { isPayLinkToken, readPayLink } from "@scalius/core/modules/orders";
 import { validateReceiptToken } from "../../utils/order-receipt-token";
 import { successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { createPaymentSession, isPaymentSessionProcessingResult } from "./payment-session-create";
+import { createPaymentSession, isPaymentSessionProcessingResult, shownPaymentSchema } from "./payment-session-create";
 import { acceptedPaymentSessionProcessing, paymentSessionProcessingResponse } from "./payment-session-response";
-import { withPaymentProviderDeadline } from "./payment-provider-deadline";
+import { answerOfReturn } from "./payment-return";
 import {
   claimAndApplyPaymentEvent,
   loadCallbackSettings,
@@ -41,15 +42,20 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 const RECEIPT_TOKEN_HEADER = "X-Receipt-Token";
 const providerParamSchema = z.object({ provider: z.string().min(1).max(160) });
 
-async function validateReceiptProof(
-  c: { env: Env; req: { header: (name: string) => string | undefined } },
+/** The buyer's proof for paying the order: its receipt, or the pay link staff sent (`order-kernel/pay-links.ts`). */
+async function paymentProof(
+  c: { req: { header: (name: string) => string | undefined } },
   db: Database,
   body: { orderId: string; receiptToken?: string },
-): Promise<string> {
-  const receiptToken = body.receiptToken ?? (c.req.header(RECEIPT_TOKEN_HEADER)?.trim() || undefined);
-  await validateReceiptToken(db, body.orderId, receiptToken);
-  if (!receiptToken) throw new Error("Receipt token validation returned without proof.");
-  return receiptToken;
+): Promise<{ kind: "receipt"; receiptToken: string } | { kind: "pay_link"; token: string }> {
+  const token = body.receiptToken ?? (c.req.header(RECEIPT_TOKEN_HEADER)?.trim() || undefined);
+  if (isPayLinkToken(token)) {
+    const link = await readPayLink(db, token);
+    if (link?.state !== "active" || link.orderId !== body.orderId) throw new NotFoundError("Payment link not found");
+    return { kind: "pay_link", token };
+  }
+  await validateReceiptToken(db, body.orderId, token);
+  return { kind: "receipt", receiptToken: token! };
 }
 
 // ─── POST /{provider}/session ────────────────────────────────────────────────
@@ -60,6 +66,7 @@ const sessionSchema = z.object({
   paymentType: z.enum(["full", "deposit", "balance"]).optional(),
   depositAmount: z.number().positive().optional(),
   replaceExistingAttempt: z.boolean().optional(),
+  shown: shownPaymentSchema,
 });
 
 const cardSessionSchema = z.object({
@@ -106,15 +113,16 @@ app.openapi(createSessionRoute, async (c) => {
   const db = c.get("db");
   const { provider } = c.req.valid("param");
   const body = c.req.valid("json");
-  const receiptToken = await validateReceiptProof(c, db, body);
+  const proof = await paymentProof(c, db, body);
 
   const result = await createPaymentSession(c, provider, {
     orderId: body.orderId,
     paymentType: body.paymentType,
     depositAmount: body.depositAmount,
     replaceExistingAttempt: body.replaceExistingAttempt,
-    proof: { kind: "receipt", receiptToken },
-    returnTarget: { kind: "receipt" },
+    shown: body.shown,
+    proof,
+    returnTarget: { kind: proof.kind },
   });
   if (isPaymentSessionProcessingResult(result)) return acceptedPaymentSessionProcessing(c, result);
   return ok(c, (result.stripe ?? result.hosted)!);
@@ -166,7 +174,7 @@ app.openapi(reconcileRoute, async (c) => {
   const db = c.get("db");
   const { provider } = c.req.valid("param");
   const body = c.req.valid("json");
-  await validateReceiptProof(c, db, body);
+  await paymentProof(c, db, body);
 
   const { data, accepted } = await reconcileOrderPayment({
     db,
@@ -231,7 +239,7 @@ async function buildReturnRedirectUrl(
     return new URL(`/checkout/continue/${encodeURIComponent(continuationId)}`, storefront).toString();
   }
 
-  const url = page("/order-success");
+  const url = page(returnTo === "pay" && orderId ? "/pay" : "/order-success");
   url.searchParams.set("orderId", orderId);
   url.searchParams.set("payment", provider);
   if (result) url.searchParams.set("result", result);
@@ -259,16 +267,13 @@ async function handleSuccessReturn(c: ReturnContext): Promise<Response> {
       const db = c.get("db");
       const loaded = await loadCallbackSettings(gateway, db, c.env);
       if (loaded.status === "ready") {
-        const verification = await withPaymentProviderDeadline(
-          gateway.label,
-          (signal) => gateway.verifyReturn!(request, { settings: loaded.settings, signal }),
-        );
-        if (verification.status === "event" && (verification.event.kind === "confirmed" || verification.event.kind === "authorized")) {
+        const { event } = await answerOfReturn(db, gateway, loaded.settings, request, { orderId, paymentType: callbackPaymentType(request.query) });
+        if (event && (event.kind === "confirmed" || event.kind === "authorized")) {
           await claimAndApplyPaymentEvent({
             db,
             caller: c,
             provider: gateway.id,
-            event: verification.event,
+            event,
             source: "buyer_return",
           });
         }
@@ -327,11 +332,12 @@ async function handleAuthenticatedReturn(c: ReturnContext, gateway: PaymentGatew
   let result: HostedPaymentReturnResult | undefined;
   try {
     const loaded = await loadCallbackSettings(gateway, db, c.env);
-    const verification = loaded.status === "ready"
-      ? await withPaymentProviderDeadline(gateway.label, (signal) => gateway.verifyReturn!(request, { settings: loaded.settings, signal }))
+    const answer = loaded.status === "ready"
+      ? await answerOfReturn(db, gateway, loaded.settings, request, { orderId, paymentType: callbackPaymentType(request.query) })
       : null;
-    if (verification?.status === "event") {
-      const event = verification.event;
+    if (answer?.tookNothing) result = "cancelled";
+    if (answer?.event) {
+      const { event } = answer;
       orderId = event.orderId;
       if (event.kind === "confirmed" || event.kind === "authorized") {
         await claimAndApplyPaymentEvent({ db, caller: c, provider: gateway.id, event, source: "buyer_return" });

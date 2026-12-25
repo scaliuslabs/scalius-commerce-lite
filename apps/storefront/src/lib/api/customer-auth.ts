@@ -11,12 +11,6 @@ import { clearBuyerAttributes } from "../buyer-ui/state";
 // so Set-Cookie headers are processed by the browser. Cross-origin
 // Cross-origin Set-Cookie is silently dropped
 // by modern browsers.
-import {
-  PaymentSessionProcessingTimeoutError,
-  fetchPaymentSessionWithProcessingRetry,
-  unwrapPaymentSessionPayload,
-  type PaymentSessionRetryOptions,
-} from "../checkout/payment-session-retry";
 import type {
   BuyerOrderFulfilment,
   OrderFulfilmentFacts,
@@ -39,7 +33,7 @@ import { reconcileCheckoutAfterSignIn } from "../checkout/session-state";
 interface AuthApiEnvelope<T = unknown> {
   success: boolean;
   data?: T;
-  error?: string | { code?: string; message?: string; details?: { retryAfterSeconds?: number; attemptsLeft?: number; reason?: string; field?: string } };
+  error?: string | { code?: string; message?: string; details?: { retryAfterSeconds?: number; reason?: string; field?: string } };
 }
 
 interface SendOtpData {
@@ -56,41 +50,6 @@ interface VerifyOtpData {
 interface SessionData {
   authenticated: boolean;
   customer?: CustomerInfo;
-}
-
-interface CustomerOrderPaymentSessionData {
-  gateway: string;
-  paymentType: "full" | "deposit" | "balance";
-  amount: number;
-  currency: string;
-  stripe?: {
-    clientSecret?: string;
-    paymentIntentId?: string;
-    publishableKey: string;
-    amount: number;
-    currency: string;
-  };
-  hosted?: {
-    gatewayUrl?: string;
-    sessionKey?: string;
-    checkoutId?: string;
-  };
-}
-
-interface CustomerOrderPaymentSessionProcessingData {
-  status: "processing";
-  retryable?: boolean;
-  retryAfterSeconds?: number;
-  message?: string;
-}
-
-function isCustomerOrderPaymentSession(value: unknown): value is CustomerOrderPaymentSessionData {
-  if (!value || typeof value !== "object") return false;
-  const session = value as Partial<CustomerOrderPaymentSessionData>;
-  return (
-    typeof session.gateway === "string" && session.gateway.length > 0 &&
-    (session.paymentType === "full" || session.paymentType === "deposit" || session.paymentType === "balance")
-  );
 }
 
 type CustomerOtpChannel = "email" | "sms" | "whatsapp";
@@ -131,7 +90,8 @@ export type SendCustomerOtpResult =
 export type VerifyCustomerOtpResult =
   | { success: true; status: "signed_in"; customer: CustomerInfo; isNewUser: boolean }
   | { success: true; status: "needs_account_details"; suggestion: NewCustomerSuggestion | null }
-  | { success: false; error: string; attemptsLeft?: number };
+  /** `codeRefused`: the code itself was refused (wrong, used, expired: never which). */
+  | { success: false; error: string; codeRefused?: true };
 
 function optionalText(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -204,7 +164,7 @@ async function readEnvelope<T>(res: Response): Promise<AuthApiEnvelope<T>> {
   }
 }
 
-function errorDetails(raw: AuthApiEnvelope): { retryAfterSeconds?: number; attemptsLeft?: number; reason?: string; field?: string } {
+function errorDetails(raw: AuthApiEnvelope): { retryAfterSeconds?: number; reason?: string; field?: string } {
   return typeof raw.error === "object" && raw.error.details ? raw.error.details : {};
 }
 
@@ -332,7 +292,7 @@ export async function verifyCustomerOtp(input: VerifyCustomerOtpInput): Promise<
     const raw = await readEnvelope<VerifyOtpData>(res);
     const data = raw.data;
     if (!res.ok || isFailedEnvelope(raw) || !data?.status) {
-      return { success: false, error: failureMessage(res, raw), attemptsLeft: errorDetails(raw).attemptsLeft };
+      return { success: false, error: failureMessage(res, raw), ...(buyerApiErrorKind(raw, res.status) === "codeRefused" ? { codeRefused: true as const } : {}) };
     }
     if (data.status === "needs_account_details") {
       return { success: true, status: data.status, suggestion: readSuggestion(data.suggestion) };
@@ -641,8 +601,6 @@ interface CustomerOrderSupportRequestData {
   supportRequestIntro: string;
 }
 
-export type CustomerOrderPaymentSession = CustomerOrderPaymentSessionData;
-
 export interface CustomerOrderProgress {
   steps: Array<{ key: "placed" | "confirmed" | "shipped" | "delivered"; label: string; done: boolean; happenedAt: string | null }>;
   outcome: { key: string; label: string; happenedAt: string | null } | null;
@@ -765,7 +723,7 @@ export type PhoneCodeConfirmWith = "email" | "phone";
  * - `phone_on_another_account`: the number is proven on another account: sign in with it.
  * - `current_sign_in_code_required`: the code sent to `confirmWith` is missing.
  * - `codes_still_valid`: too soon for new codes; the codes already sent still work.
- * - `wrong_code` / `expired_code`: one of the two codes is wrong, or can't be used anymore.
+ * - `code_refused`: one of the two codes is wrong or can't be used anymore (the API never says which).
  * - `codes_unavailable`: the store can't send text codes right now.
  * - `invalid_phone` / `bd_mobile_required` / `country_not_accepted`: the new number can't be read, isn't a Bangladesh mobile, or is from a country the store doesn't take.
  */
@@ -774,8 +732,7 @@ export type PhoneCodeRefusal =
   | "phone_on_another_account"
   | "current_sign_in_code_required"
   | "codes_still_valid"
-  | "wrong_code"
-  | "expired_code"
+  | "code_refused"
   | "codes_unavailable"
   | "invalid_phone"
   | "bd_mobile_required"
@@ -787,7 +744,7 @@ export type SendPhoneVerificationCodeResult =
 
 export type VerifyPhoneResult =
   | { success: true; movedOrders: number }
-  | { success: false; error: string; status: number; attemptsLeft?: number; refusal?: PhoneCodeRefusal };
+  | { success: false; error: string; status: number; refusal?: PhoneCodeRefusal };
 
 const NAMED_PHONE_REFUSALS: ReadonlySet<string> = new Set(["no_sign_in_to_confirm", "phone_on_another_account", "current_sign_in_code_required"]);
 /** How the API reads a typed number (`parseContactPhone`'s reasons) on the `phone` field. */
@@ -801,10 +758,7 @@ function phoneCodeRefusal(res: Response, raw: AuthApiEnvelope): PhoneCodeRefusal
   if (reason && NAMED_PHONE_REFUSALS.has(reason)) return reason as PhoneCodeRefusal;
   if (reason && field === "phone" && Object.hasOwn(PHONE_NUMBER_REFUSALS, reason)) return PHONE_NUMBER_REFUSALS[reason];
   if (isCodeStillValidRefusal(reason)) return "codes_still_valid";
-  const kind = buyerApiErrorKind(raw, res.status);
-  if (kind === "wrongCode") return "wrong_code";
-  if (kind === "expiredCode") return "expired_code";
-  return undefined;
+  return buyerApiErrorKind(raw, res.status) === "codeRefused" ? "code_refused" : undefined;
 }
 
 /**
@@ -862,7 +816,6 @@ export async function verifyPhone(codes: { code: string; currentCode: string; ph
         success: false,
         error: failureMessage(res, raw),
         status: res.status,
-        attemptsLeft: errorDetails(raw).attemptsLeft,
         ...(refusal ? { refusal } : {}),
       };
     }
@@ -949,54 +902,3 @@ export async function createCustomerOrderSupportRequest(
   }
 }
 
-/**
- * Create a payment session for an order owned by the signed-in customer.
- * This endpoint never accepts or returns receipt tokens.
- */
-type CreateCustomerOrderPaymentSessionOptions = Pick<PaymentSessionRetryOptions, "onProcessing"> & {
-  gateway?: string;
-  replaceExistingAttempt?: boolean;
-};
-
-export async function createCustomerOrderPaymentSession(orderId: string, options: CreateCustomerOrderPaymentSessionOptions = {}): Promise<{
-  success: boolean;
-  session?: CustomerOrderPaymentSession;
-  error?: string;
-  status?: number;
-}> {
-  if (!orderId) {
-    return { success: false, error: buyerApiErrorText(null, { status: 400 }), status: 400 };
-  }
-
-  try {
-    const { data: rawResponse, response: res } = await fetchPaymentSessionWithProcessingRetry(() => customerAuthFetch(authUrl(`orders/${encodeURIComponent(orderId)}/payment-session`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      cache: "no-store",
-      body: JSON.stringify({
-        ...(options.gateway ? { gateway: options.gateway } : {}),
-        ...(options.replaceExistingAttempt !== undefined
-          ? { replaceExistingAttempt: options.replaceExistingAttempt }
-          : {}),
-      }),
-    }, CUSTOMER_AUTH_WRITE_TIMEOUT_MS), {
-      onProcessing: options?.onProcessing,
-    });
-    const raw = rawResponse as unknown as AuthApiEnvelope<CustomerOrderPaymentSessionData | CustomerOrderPaymentSessionProcessingData>;
-    const session = unwrapPaymentSessionPayload(rawResponse) as unknown as CustomerOrderPaymentSessionData | CustomerOrderPaymentSessionProcessingData;
-    if (!res.ok || isFailedEnvelope(raw) || !isCustomerOrderPaymentSession(session)) {
-      return {
-        success: false,
-        error: failureMessage(res, raw),
-        status: res.status,
-      };
-    }
-    return { success: true, session: session as CustomerOrderPaymentSessionData };
-  } catch (error: unknown) {
-    if (error instanceof PaymentSessionProcessingTimeoutError) {
-      return { success: false, error: buyerApiErrorText({ code: "payment_session_processing" }), status: error.status };
-    }
-    return { success: false, error: networkErrorMessage(error), status: 0 };
-  }
-}

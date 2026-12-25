@@ -1,13 +1,11 @@
 import { buyerApiErrorCopy } from "./buyer-api-error-copy";
 import { pageLanguage } from "./store-time-zone";
-// Server side of the order-code pages (Track your order, Finish paying): the
+// Server side of Track your order's codes: the
 // API calls, used both by the pages' no-JavaScript form posts and by the JSON
 // proxies their scripts call. The receipt token only ever becomes an httpOnly
 // cookie; it is never returned to the browser or logged.
-import { getAccountOwnerReceiptProof } from "@/lib/api/orders";
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "@/lib/api/customer-auth";
 import { apiFetch } from "@/lib/api/transport";
-import { getCustomerSessionTokenFromCookie } from "@/lib/customer-session-cookie";
 import { createOrderReceiptCookieHeader } from "@/lib/order-receipt-cookie";
 import {
   DEFAULT_RESEND_AFTER_SECONDS,
@@ -78,7 +76,6 @@ async function postOrderCodeApi(
         errorCode: trimmedString(error.code) || options.fallbackCode,
         ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
         ...(trimmedString(details.reason) ? { reason: trimmedString(details.reason) } : {}),
-        ...(typeof details.attemptsLeft === "number" ? { attemptsLeft: Math.max(0, details.attemptsLeft) } : {}),
       },
     };
   } catch (error) {
@@ -114,17 +111,15 @@ function sentResult(result: OrderCodeResult<Record<string, unknown>>): OrderCode
 
 function verifiedResult(
   result: OrderCodeResult<Record<string, unknown>>,
-  expectedOrderId: string | null,
-  redirectUrl: (orderId: string, data: Record<string, unknown>) => string,
   unavailableCode: string,
 ): OrderCodeResult<VerifiedOrderReceipt> {
   if (!result.ok) return result;
   const orderId = trimmedString(result.data.orderId);
   const receiptToken = trimmedString(result.data.receiptToken);
-  if (!orderId || !receiptToken || (expectedOrderId && orderId !== expectedOrderId)) {
+  if (!orderId || !receiptToken) {
     return { ok: false, failure: { status: 502, errorCode: unavailableCode } };
   }
-  return { ok: true, data: { orderId, receiptToken, redirectUrl: redirectUrl(orderId, result.data) } };
+  return { ok: true, data: { orderId, receiptToken, redirectUrl: trackedReceiptUrl(orderId) } };
 }
 
 /** A tracked order opens as a status page, not the checkout confirmation. */
@@ -200,6 +195,7 @@ export async function getOrderLookupStatus(
         status: response.ok ? 502 : response.status,
         errorCode: trimmedString(error.code) || "order_lookup_failed",
         ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
+        ...(trimmedString(details.reason) ? { reason: trimmedString(details.reason) } : {}),
       },
     };
   } catch (error) {
@@ -223,63 +219,8 @@ export async function verifyOrderLookupCode(input: { reference: string; code: st
       auth: true,
       fallbackCode: "order_lookup_verification_failed",
     }),
-    null,
-    trackedReceiptUrl,
     "order_lookup_receipt_unavailable",
   );
-}
-
-/** Finish paying: the API picks where a code can reach the buyer, and stays neutral for other orders. */
-export async function sendPaymentRecoveryCode(input: { orderId: string }) {
-  return sentResult(await postOrderCodeApi(
-    "/orders/payment-recovery/send-otp",
-    { orderId: input.orderId },
-    { auth: false, fallbackCode: "payment_recovery_send_failed" },
-  ));
-}
-
-export async function verifyPaymentRecoveryCode(input: { orderId: string; code: string }) {
-  return verifiedResult(
-    await postOrderCodeApi("/orders/payment-recovery/verify-otp", input, {
-      auth: true,
-      fallbackCode: "payment_recovery_verification_failed",
-    }),
-    input.orderId,
-    (orderId, data) => paymentRecoveryReceiptUrl(orderId, isRecord(data.redirectParams) ? data.redirectParams : {}),
-    "payment_recovery_receipt_unavailable",
-  );
-}
-
-/** The receipt, reopened on the payment the buyer was finishing. */
-function paymentRecoveryReceiptUrl(orderId: string, redirect: Record<string, unknown>): string {
-  const params = new URLSearchParams({ orderId });
-  for (const key of ["payment", "result", "paymentType"] as const) {
-    const value = trimmedString(redirect[key]);
-    if (value) params.set(key, value);
-  }
-  const deposit = typeof redirect.depositAmount === "string" && redirect.depositAmount.trim()
-    ? Number(redirect.depositAmount)
-    : redirect.depositAmount;
-  if (typeof deposit === "number" && Number.isFinite(deposit)) params.set("depositAmount", String(deposit));
-  return `/order-success?${params}`;
-}
-
-/**
- * A signed-in owner needs no code: their session proves the order, so they go
- * straight to the receipt (which says what, if anything, is left to pay).
- * Null when there is no session or it doesn't own the order.
- */
-export async function accountOwnerReceiptRedirect(
-  orderId: string,
-  cookieHeader: string | null,
-  search: URLSearchParams,
-): Promise<Response | null> {
-  const sessionToken = getCustomerSessionTokenFromCookie(cookieHeader);
-  if (!orderId || !sessionToken) return null;
-  const receiptToken = await getAccountOwnerReceiptProof(orderId, sessionToken).catch(() => null);
-  if (!receiptToken) return null;
-  const redirectUrl = paymentRecoveryReceiptUrl(orderId, Object.fromEntries(search));
-  return verifiedReceiptResponse({ orderId, receiptToken, redirectUrl }, "redirect");
 }
 
 function orderCodeHeaders(extra?: Record<string, string>): Headers {
@@ -287,21 +228,20 @@ function orderCodeHeaders(extra?: Record<string, string>): Headers {
 }
 
 /** JSON for page scripts: machine facts only; the page chooses localized refusal copy. */
-export function orderCodeFailureResponse(failure: OrderCodeFailure): Response {
-  const { status, errorCode, retryAfterSeconds, attemptsLeft, reason } = failure;
+function orderCodeFailureResponse(failure: OrderCodeFailure): Response {
+  const { status, errorCode, retryAfterSeconds, reason } = failure;
   return new Response(JSON.stringify({
     success: false,
     errorCode,
     ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
     ...(reason ? { reason } : {}),
-    ...(attemptsLeft !== undefined ? { attemptsLeft } : {}),
   }), {
     status,
     headers: orderCodeHeaders(retryAfterSeconds ? { "Retry-After": String(retryAfterSeconds) } : undefined),
   });
 }
 
-export function orderCodeJsonResponse(body: Record<string, unknown>, status = 200): Response {
+function orderCodeJsonResponse(body: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: orderCodeHeaders() });
 }
 

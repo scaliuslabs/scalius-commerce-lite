@@ -39,7 +39,6 @@ export {
   COD_COUNTRIES,
   COD_LABEL,
   COD_PAYMENT_METHOD,
-  GIFT_CARD_TENDER_METHOD,
   isAppPaymentMethod,
   isManualSettlementMethod,
   isOnlinePaymentMethod,

@@ -31,6 +31,8 @@ import {
   isOnlinePaymentMethod,
   onlinePaymentMethodCondition,
   PAYMENT_BLOCKED_ORDER_STATUSES,
+    paymentTakenCondition,
+    paymentUnderwayCondition,
   setAsideRowSql,
 } from "../../payments";
 import { sql, eq, inArray, isNull, and, notInArray, type SQL } from "drizzle-orm";
@@ -87,8 +89,8 @@ export function orderEditEvidenceSelection() {
         shipmentClaimId: orders.shipmentClaimId,
         archivedAt: orders.archivedAt,
         hasTaxSnapshot: exists(sql`${orderTaxSnapshots}`, sql`${orderTaxSnapshots.orderId}`),
-        hasPaymentHistory: exists(sql`${orderPayments}`, sql`${orderPayments.orderId}`),
-        hasPaymentSessionHistory: exists(sql`${paymentSessionAttempts}`, sql`${paymentSessionAttempts.orderId}`),
+        hasPaymentHistory: sql<number>`${paymentTakenCondition(OUTER_ORDER_ID)}`,
+        hasPaymentUnderway: sql<number>`${paymentUnderwayCondition(OUTER_ORDER_ID)}`,
         // One column for both facts: the order page's read is at D1's limit of 100.
         parcels: sql<number | null>`(SELECT MAX(CASE WHEN ${parcelOutCondition()} THEN 2 ELSE 1 END)
             FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${OUTER_ORDER_ID})`.mapWith(Number),
@@ -222,18 +224,18 @@ export function paymentRecoveryLifecycleCondition() {
     END`;
 }
 
-export function isActivePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
+function isActivePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
     return attempt.status === "processing"
         && attempt.claimExpiresAt !== null
         && attempt.claimExpiresAt > nowSeconds;
 }
 
-export function isStalePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
+function isStalePaymentAttempt(attempt: OrderListPaymentAttemptRow, nowSeconds: number) {
     return attempt.status === "processing"
         && (attempt.claimExpiresAt === null || attempt.claimExpiresAt <= nowSeconds);
 }
 
-export function findLatestAttempt(
+function findLatestAttempt(
     attempts: OrderListPaymentAttemptRow[],
     predicate: (attempt: OrderListPaymentAttemptRow) => boolean,
 ) {

@@ -255,7 +255,7 @@ const orderShipmentSummarySchema = z.object({
   createdAt: timestampSchema,
 });
 
-export const orderPaymentRecoverySchema = z.object({
+const orderPaymentRecoverySchema = z.object({
   state: z.enum(["none", "awaiting_payment", "processing", "needs_attention"]),
   label: z.string(),
   message: z.string().nullable(),
@@ -314,6 +314,7 @@ const orderEditLockReasonSchema = z.enum([
   "closed",
   "paid",
   "online_payment",
+  "paying",
   "discount",
   "history",
   "inventory",
@@ -624,6 +625,7 @@ export const orderDetailSchema = z.object({
   discountAmount: z.number(),
   currencyCode: z.string(),
   currencyDecimalPlaces: z.number().int(),
+  cashAtDoor: z.boolean().optional().openapi({ description: "The order was placed to be paid in cash at the door, or by a payment plan: a courier may have been told to collect its balance." }),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),

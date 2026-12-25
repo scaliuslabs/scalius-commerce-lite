@@ -20,6 +20,21 @@ import { isQualifiedProviderId } from "./plugins/providers/kinds";
 export const BUILT_IN_ORDER_PAYMENT_METHODS = ["cod", "net_terms", "manual", "gift_card", "stripe"] as const;
 export type BuiltInOrderPaymentMethod = (typeof BUILT_IN_ORDER_PAYMENT_METHODS)[number];
 
+/** The built-in gateways (core's payments/gateways/registry.ts holds their adapters, in this order). */
+export const BUILT_IN_PAYMENT_GATEWAY_IDS = ["stripe"] as const;
+
+/**
+ * Whether an id names an online gateway: a built-in one or an app provider
+ * (`<plugin id>:<provider id>`). Stored orders, attempts and payments keep
+ * this meaning after the app is deactivated or removed, so recovery,
+ * reconciliation and refunds still treat them as online (and fail closed
+ * when the gateway cannot be reached).
+ */
+export function isOnlinePaymentMethod(id: unknown): id is string {
+  return typeof id === "string"
+    && ((BUILT_IN_PAYMENT_GATEWAY_IDS as readonly string[]).includes(id) || isQualifiedProviderId(id));
+}
+
 /** Money staff pay back by hand, never sent back by Scalius: cash (on delivery, at pickup, on service) and payments recorded as paid to the store. */
 export function isHandSettledPaymentMethod(method: unknown): boolean {
   return method === "cod" || method === "manual";

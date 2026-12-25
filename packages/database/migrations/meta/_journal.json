@@ -1756,7 +1756,7 @@
       "idx": 250,
       "version": "6",
       "when": 1798171800157,
-      "tag": "0250_app_sign_ins",
+      "tag": "0250_idle_payment_pages",
       "breakpoints": true
     }
   ]

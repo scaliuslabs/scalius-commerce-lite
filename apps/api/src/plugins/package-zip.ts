@@ -13,22 +13,27 @@ function invalid(message: string): never {
   throw new PluginError("package_invalid", message);
 }
 
-async function inflateRaw(data: Uint8Array, expectedSize: number): Promise<Uint8Array> {
+function damaged(name?: string): never {
+  return invalid(`The package file is damaged${name ? ` (${name} cannot be read)` : ""}. Download it again, or ask the developer for a new copy.`);
+}
+
+/** One deflated file; bytes that do not inflate are the package's fault (`package_invalid`), never an internal error. */
+async function inflateRaw(name: string, data: Uint8Array, expectedSize: number): Promise<Uint8Array> {
   const stream = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await reader.read().catch(() => damaged(name));
     if (done) break;
     size += value.byteLength;
     if (size > expectedSize || size > MAX_FILE_BYTES) {
       await reader.cancel().catch(() => undefined);
-      invalid("A file in the package is larger than it says.");
+      damaged(name);
     }
     chunks.push(value);
   }
-  if (size !== expectedSize) invalid("A file in the package is damaged.");
+  if (size !== expectedSize) damaged(name);
   const out = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) {
@@ -55,14 +60,14 @@ export async function readPluginPackageZip(bytes: Uint8Array): Promise<Map<strin
   const directorySize = view.getUint32(eocd + 12, true);
   const directoryOffset = view.getUint32(eocd + 16, true);
   if (count > MAX_ENTRIES) invalid(`The package holds more than ${MAX_ENTRIES} files.`);
-  if (directoryOffset + directorySize > eocd) invalid("The package is damaged.");
+  if (directoryOffset + directorySize > eocd) damaged();
 
   const files = new Map<string, Uint8Array>();
   let total = 0;
   let at = directoryOffset;
   const decoder = new TextDecoder("utf-8", { fatal: true });
   for (let index = 0; index < count; index += 1) {
-    if (at + 46 > eocd || view.getUint32(at, true) !== 0x02014b50) invalid("The package is damaged.");
+    if (at + 46 > eocd || view.getUint32(at, true) !== 0x02014b50) damaged();
     const flags = view.getUint16(at + 8, true);
     const method = view.getUint16(at + 10, true);
     const compressedSize = view.getUint32(at + 20, true);
@@ -86,12 +91,12 @@ export async function readPluginPackageZip(bytes: Uint8Array): Promise<Map<strin
     if (size > MAX_FILE_BYTES || compressedSize > MAX_FILE_BYTES) invalid(`${name} is larger than 16 MiB.`);
     total += size;
     if (total > PLUGIN_PACKAGE_MAX_BYTES) invalid("The package expands to more than 20 MiB.");
-    if (localOffset + 30 > bytes.byteLength || view.getUint32(localOffset, true) !== 0x04034b50) invalid("The package is damaged.");
+    if (localOffset + 30 > bytes.byteLength || view.getUint32(localOffset, true) !== 0x04034b50) damaged();
     const dataStart = localOffset + 30 + view.getUint16(localOffset + 26, true) + view.getUint16(localOffset + 28, true);
-    if (dataStart + compressedSize > bytes.byteLength) invalid("The package is damaged.");
+    if (dataStart + compressedSize > bytes.byteLength) damaged();
     const data = bytes.subarray(dataStart, dataStart + compressedSize);
-    if (method === 0 && compressedSize !== size) invalid("The package is damaged.");
-    files.set(name, method === 0 ? data.slice() : await inflateRaw(data, size));
+    if (method === 0 && compressedSize !== size) damaged();
+    files.set(name, method === 0 ? data.slice() : await inflateRaw(name, data, size));
   }
   // `zip -r acme-app.zip acme-app/` puts every file under one folder.
   const names = [...files.keys()];

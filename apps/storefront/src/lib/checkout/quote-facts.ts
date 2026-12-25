@@ -35,6 +35,8 @@ export interface CheckoutDiscountLine {
   shippingAmount: number;
   /** A code only: the automatic discount it replaced (it saves more; they can't be combined). */
   replaces?: string;
+  /** A guest's code only: how often one customer may use it (placing the order decides). */
+  perCustomerLimit?: number;
 }
 
 /**
@@ -84,7 +86,7 @@ export interface CheckoutDiscountOffer {
 
 type CheckoutRejectedCodeReason =
   | "not_found"
-  | "needs_phone"
+  | "already_used"
   | "minimum_subtotal"
   | "minimum_quantity"
   | "get_items"
@@ -106,7 +108,6 @@ export interface CheckoutRejectedCode {
   shortfallQuantity?: number;
   conflictsWith?: string;
   offer?: CheckoutDiscountOffer;
-  requiresCustomerPhone?: boolean;
   /** The code applies, but the quantity-bundle saving is bigger, so the bundle is used. */
   bundleSavesMore?: true;
 }
@@ -299,7 +300,7 @@ export function parsePreviewBundleDiscountLine(data: Record<string, unknown>): C
 }
 
 const REJECTED_CODE_REASONS = new Set<CheckoutRejectedCodeReason>([
-  "not_found", "needs_phone", "minimum_subtotal", "minimum_quantity",
+  "not_found", "already_used", "minimum_subtotal", "minimum_quantity",
   "get_items", "buy_items", "not_combinable", "lower_savings", "needs_delivery",
   "delivery_discount_applied", "unavailable",
 ]);
@@ -325,6 +326,7 @@ export function parseDiscountFacts(data: Record<string, unknown>): CheckoutDisco
         amount: nonNegativeAmount(line.amount),
         shippingAmount: nonNegativeAmount(line.shippingAmount),
         ...(line.replaces === undefined ? {} : { replaces: displayText(line.replaces, 160) }),
+        ...(line.perCustomerLimit === undefined ? {} : { perCustomerLimit: positiveQuantity(line.perCustomerLimit) }),
       };
     }),
     // A newer API's offer kind or rejection reason never fails the quote: the offer is left out, and the
@@ -340,7 +342,6 @@ export function parseDiscountFacts(data: Record<string, unknown>): CheckoutDisco
         ...(typeof rejection.shortfallQuantity === "number" ? { shortfallQuantity: positiveQuantity(Math.min(rejection.shortfallQuantity, MAX_QUANTITY)) } : {}),
         ...(typeof rejection.conflictsWith === "string" ? { conflictsWith: displayText(rejection.conflictsWith, 160) } : {}),
         ...(rejection.offer !== undefined && !isLaterOffer(rejection.offer) ? { offer: parseOffer(rejection.offer) } : {}),
-        ...(rejection.requiresCustomerPhone === true ? { requiresCustomerPhone: true } : {}),
         ...(rejection.bundleSavesMore === true ? { bundleSavesMore: true as const } : {}),
       };
     }),

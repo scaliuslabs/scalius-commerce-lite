@@ -26,6 +26,7 @@ import {
   processPaymentFailed,
   reconcilePaymentCommand,
   refundLatePayment,
+  releaseDueHolds,
   releaseLateHold,
   verifyObservedRefund,
   type PaymentCommandDeps,
@@ -122,10 +123,11 @@ export async function applyClaimedPaymentEvent(
  * the off-session commands (charge, capture, void) still open past their
  * next look, then the payment sessions to close at their provider (an
  * unpaid checkout's hold ended, a newer session replaced them, or a placed
- * order's page sat idle past its bound), `limit` of them in all. A command is settled from the ledger, looked up
+ * order's page sat idle past its bound), then the holds left with nothing
+ * to pay, `limit` of them in all. A command is settled from the ledger, looked up
  * at its gateway, or expired (core saved-method-charges.ts); a session is
  * closed through the port, or locally when its provider cannot
- * (core session-lifecycle.ts). The counts cover all three.
+ * (core session-lifecycle.ts). The counts cover all four.
  */
 export async function drainPaymentEvents(
   db: Database,
@@ -140,9 +142,12 @@ export async function drainPaymentEvents(
   const afterCommands = afterEvents - commands.scanned;
   // A placed order's payment page the buyer left idle is closed like a replaced one (in the same read batch).
   const sessions = afterCommands > 0 ? await cancelDueSessions(db, paymentCommandDeps(db, env, ctx), afterCommands) : { scanned: 0, closed: 0 };
+  // A card held for an order that was paid another way meanwhile is let go.
+  const afterSessions = afterCommands - sessions.scanned;
+  const holds = afterSessions > 0 ? await releaseDueHolds(db, paymentCommandDeps(db, env, ctx), afterSessions) : { scanned: 0, released: 0 };
   return {
-    scanned: events.scanned + commands.scanned + sessions.scanned,
-    processed: events.processed + commands.processed + sessions.closed,
+    scanned: events.scanned + commands.scanned + sessions.scanned + holds.scanned,
+    processed: events.processed + commands.processed + sessions.closed + holds.released,
   };
 }
 

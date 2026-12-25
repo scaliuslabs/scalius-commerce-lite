@@ -56,6 +56,8 @@ import {
   deriveOrderPaymentState,
   isCODCollectionConflictError,
   type OrderCurrencySnapshot,
+  PAYMENT_BLOCKED_ORDER_STATUSES,
+  requestSessionCancelStatement,
   resolveOrderCurrencySnapshot,
   setAsideRowSql,
 } from "../../payments";
@@ -265,45 +267,35 @@ export function manualDeliveryEvidenceUpdate(db: Database, orderId: string): SQL
     ), { rawStatus: ShipmentStatus.DELIVERED }) as SQLiteBatchItem;
 }
 
+/** The cash recorded at the order's door: all the rider brought, what was above the balance too. */
 export async function getRecordedCodCollection(
     db: Database,
     orderId: string,
     currency: OrderCurrencySnapshot,
 ): Promise<{ amountMinor: number; collectedBy: string } | null> {
-    const payment = await db
+    // A collection above the balance is two rows: what paid the order, and what goes back.
+    const rows = await db
         .select({
-            id: orderPayments.id,
             amountMinor: orderPayments.amountMinor,
             currency: orderPayments.currency,
             collectedBy: orderPayments.codCollectedBy,
         })
         .from(orderPayments)
+        .innerJoin(codTracking, and(
+            eq(codTracking.orderId, orderPayments.orderId),
+            eq(codTracking.codStatus, CodStatus.COLLECTED),
+            sql`trim(${codTracking.collectedBy}) = trim(${orderPayments.codCollectedBy})`,
+        ))
         .where(and(
             eq(orderPayments.orderId, orderId),
             eq(orderPayments.paymentMethod, PaymentMethod.COD),
             eq(orderPayments.status, PaymentRecordStatus.SUCCEEDED),
         ))
-        .get();
-
-    if (!payment) return null;
-    assertOrderPaymentCurrency(payment.currency, currency, "Recorded COD payment");
-
-    const tracking = await db
-        .select({
-            id: codTracking.id,
-            collectedBy: codTracking.collectedBy,
-        })
-        .from(codTracking)
-        .where(and(
-            eq(codTracking.orderId, orderId),
-            eq(codTracking.codStatus, CodStatus.COLLECTED),
-        ))
-        .get();
-
-    if (!tracking) return null;
-    const collectedBy = payment.collectedBy?.trim();
-    if (!collectedBy || tracking.collectedBy?.trim() !== collectedBy) return null;
-    return { amountMinor: payment.amountMinor, collectedBy };
+        .all();
+    const collectedBy = rows[0]?.collectedBy?.trim();
+    if (!collectedBy) return null;
+    for (const row of rows) assertOrderPaymentCurrency(row.currency, currency, "Recorded COD payment");
+    return { amountMinor: rows.reduce((total, row) => total + row.amountMinor, 0), collectedBy };
 }
 
 /**
@@ -625,6 +617,8 @@ async function attemptOrderStatusChange(
     }
     statements.push(...inventory.statements);
     if (isDeliveredOrCompleted) statements.push(manualDeliveryEvidenceUpdate(db, orderId));
+    // Nobody pays a closed order: the payment page the buyer left open closes with it.
+    if (changed && (PAYMENT_BLOCKED_ORDER_STATUSES as readonly string[]).includes(nextStatus)) statements.push(requestSessionCancelStatement(db, orderId, landed) as unknown as SQLiteBatchItem);
 
     // Build notification payload if the new status warrants one
     const notificationType = options.notify?.notificationType ?? (changed ? NOTIFICATION_STATUSES[nextStatus] : undefined);

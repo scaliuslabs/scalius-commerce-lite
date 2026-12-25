@@ -53,11 +53,9 @@ export const GET: APIRoute = async ({ request, url }) => {
   }
 
   try {
-    // The poll needs only the order's kind; whether a payment would start is
-    // decided (gateway and settings reads) only when the page asks (`retry=1`).
-    const recovery = url.searchParams.get("retry") === "1" ? "include" : "omit";
+    // The poll needs only the order's kind: whether a payment would start (gateway and settings reads) is /pay's.
     const response = await apiFetch(
-      `/orders/receipt/${encodeURIComponent(orderId)}?paymentRecovery=${recovery}`,
+      `/orders/receipt/${encodeURIComponent(orderId)}?paymentRecovery=omit`,
       {
         headers: { "X-Receipt-Token": receiptToken },
         cache: "no-store",
@@ -83,13 +81,6 @@ export const GET: APIRoute = async ({ request, url }) => {
         // The kind the API decided, as the receipt page drew it.
         state: order.buyerView.kind,
         updatedAt: order.updatedAt ?? null,
-        // Whether a retry is still offered, and the session route's own code when it is not.
-        ...(recovery === "include" ? {
-          retry: {
-            canRetryPayment: order.buyerView.paymentAction === "retry",
-            refusal: order.paymentRecovery?.refusal ?? null,
-          },
-        } : {}),
         // The receipt checks back until its paid downloads are delivered.
         downloadsPreparing: (order.items ?? []).some((line) => isDigitalLinePreparing(line, order)),
       },

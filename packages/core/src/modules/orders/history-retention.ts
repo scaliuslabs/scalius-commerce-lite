@@ -150,7 +150,7 @@ async function pruneCheckoutAndMessageRows(
         db.delete(orderReceipts)
             .where(inArray(orderReceipts.tokenHash, db.select({ tokenHash: orderReceipts.tokenHash }).from(orderReceipts)
                 .where(and(
-                    eq(orderReceipts.status, "active"),
+                    inArray(orderReceipts.status, ["active", "cancelled"]),
                     lt(orderReceipts.expiresAt, now - ORDER_HISTORY_RETENTION_DAYS.receiptsAfterExpiry * DAY),
                 ))
                 .limit(limit)))

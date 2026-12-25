@@ -13,8 +13,6 @@ import {
     customers,
     customerHistory,
     deliveryShipments,
-    paymentSessionAttempts,
-    orderPayments,
     codTracking,
     refundAttempts,
     paymentPlans,
@@ -53,7 +51,7 @@ import type {
 import { AppError, NotFoundError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
 import { buildOrderEventInsert, newOrderEventId, recordOrderEvent } from "../timeline";
 import { currentWarrantyRevisionSql } from "../commit-order";
-import { resolveOrderCurrencySnapshot } from "../../payments";
+import { paymentTakenCondition, paymentUnderwayCondition, requestSessionCancelStatement, resolveOrderCurrencySnapshot } from "../../payments";
 import { validateCustomerPhoneCountry } from "../../settings";
 import type { TaxQuote, TaxQuoteCustomer } from "../../tax/browser";
 import type { AppProviders } from "../../../integrations/provider-port";
@@ -313,8 +311,8 @@ function amendmentCommitGuard(orderId: string, expectedVersion: number) {
               AND ${codTracking.collectedAt} IS NULL
               AND COALESCE(${codTracking.collectedAmountMinor}, 0) = 0
           )
-          AND NOT EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId})
-          AND NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts} WHERE ${paymentSessionAttempts.orderId} = ${orderId})
+          AND NOT ${paymentTakenCondition(sql`${orderId}`)}
+          AND NOT ${paymentUnderwayCondition(sql`${orderId}`)}
           AND NOT EXISTS (SELECT 1 FROM ${paymentPlans} WHERE ${paymentPlans.orderId} = ${orderId})
           AND NOT EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${orderId})
           AND NOT EXISTS (SELECT 1 FROM ${refundAttempts} WHERE ${refundAttempts.orderId} = ${orderId})
@@ -687,6 +685,8 @@ export async function confirmManualOrderAmendment(
         }).where(eq(orderTaxSnapshots.orderId, orderId)),
         db.update(codTracking).set({ updatedAt: sql`unixepoch()` })
             .where(and(eq(codTracking.orderId, orderId), eq(codTracking.codStatus, "pending"))),
+        // A payment page the buyer left open asks for the old total: it closes with the change.
+        requestSessionCancelStatement(db, orderId, sql`1 = 1`),
         buildBatchGuard(db, sql`EXISTS (
             SELECT 1 FROM ${orders}
             INNER JOIN ${orderAmendments} ON ${orderAmendments.orderId} = ${orders.id}
