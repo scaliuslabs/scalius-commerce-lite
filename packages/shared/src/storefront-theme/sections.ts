@@ -731,7 +731,8 @@ function filled(...values: Array<string | null | undefined>): boolean {
  * storefront never renders them. Sections that show store data (products,
  * categories, brands, delivery facts) are judged on that data instead.
  */
-export function storefrontSectionNeedsContent(section: StorefrontSection): boolean {
+export function storefrontSectionNeedsContent(saved: StorefrontSection): boolean {
+  const section = storefrontSectionHeaded(saved);
   // Hidden blocks show nothing: a hero whose slides are all hidden needs content.
   const each = storefrontVisibleSection(section);
   switch (each.type) {
