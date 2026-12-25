@@ -1,13 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-<<<<<<<< HEAD:packages/database/migrations/meta/0239_snapshot.json
-  "id": "36f14a04-41cb-4eb2-98d6-e3e2db4b5d41",
-  "prevId": "ca32dd9b-3a23-4c3d-a0e9-22ddc482718c",
-========
-  "id": "66fc393e-2c8f-41e9-beba-71bfc4fab145",
-  "prevId": "55ff686f-d2ec-469d-a3f4-aeb843627849",
->>>>>>>> wt/pay-links-only:packages/database/migrations/meta/0242_snapshot.json
+  "id": "3ef61b38-068c-421e-935c-05c99fcee5db",
+  "prevId": "66fc393e-2c8f-41e9-beba-71bfc4fab145",
   "tables": {
     "account": {
       "name": "account",
