@@ -8,6 +8,7 @@ import { defineMessages } from "./index";
  */
 export const appKindsMessages = defineMessages({
   en: {
+    loadFailed: "Couldn't load these apps.",
     chatTitle: "Chat apps",
     chatDescription: "Apps that send messages in chat, such as Messenger, Telegram or Viber.",
     chatEmpty: "No chat app is installed.",
@@ -40,6 +41,7 @@ export const appKindsMessages = defineMessages({
     payoutEmpty: "No payout app is installed.",
   },
   bn: {
+    loadFailed: "অ্যাপগুলো লোড করা যায়নি।",
     chatTitle: "চ্যাট অ্যাপ",
     chatDescription: "যেসব অ্যাপ চ্যাটে মেসেজ পাঠায়, যেমন মেসেঞ্জার, টেলিগ্রাম বা ভাইবার।",
     chatEmpty: "কোনো চ্যাট অ্যাপ ইনস্টল করা নেই।",

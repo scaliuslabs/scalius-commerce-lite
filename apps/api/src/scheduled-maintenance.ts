@@ -731,8 +731,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
   {
     // Retention of settled events and deliveries, after the dispatch sweep.
     name: "event_outbox_retention",
-    cost: { own: 15 },
-    async run({ db, timed, runContext, share }) {
+    cost: { own: 18 },
+    async run({ db, env, timed, runContext, share }) {
       const nowSeconds = Math.floor(tickDate(runContext).getTime() / 1000);
       // Three independent purges: a failure of one is logged (by `timed`) and
       // rethrown after the others ran, so it never skips them.
@@ -758,7 +758,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         },
         async () => {
           // Per-order history past every window that reads it (checkout replays,
-          // receipts, notification dedupe, review requests): one round trip.
+          // receipts, notification dedupe, courier updates, review requests): one round trip.
           // small capacity caps the rows it deletes a day (storeLimits), so a store with a
           // long history catches up without spending its daily writes.
           const cursor = await readMaintenanceCursor(db, "order-history");
@@ -768,22 +768,28 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             limit: share.scaled(ORDER_HISTORY_RETENTION_LIMIT),
             saved: cursor.value,
           });
+          // The first run of a day saves the database's size, which Home reads its pace from.
+          if (cursor.value.day !== String(allowance.day)) {
+            const { saveDatabaseSize } = await import("./scheduled/database-size");
+            await timed("database_size_save", () => saveDatabaseSize(db, env, nowSeconds * 1000));
+          }
           if (allowance.limit === 0) return;
           const history = await timed("order_history_retention", () => pruneOrderHistory(db, {
             nowSeconds,
             limit: allowance.limit,
-            checkoutCursor: cursor.value.checkoutAttempts,
+            cursors: cursor.value,
           }));
           const deleted = orderHistoryRowsDeleted(history);
           await cursor.save({
-            checkoutAttempts: history.checkoutCursor,
+            ...history.cursors,
             day: String(allowance.day),
             spent: String(allowance.spent + deleted),
           });
-          if (history.checkoutAttempts + history.receipts + history.notifications + history.reviewRequests > 0) {
+          if (deleted > 0) {
             console.log(
               `[scheduled] Order history retention: checkoutAttempts=${history.checkoutAttempts}, receipts=${history.receipts}, ` +
-                `notifications=${history.notifications}, reviewRequests=${history.reviewRequests}`,
+                `notifications=${history.notifications}, notificationReceipts=${history.notificationReceipts}, ` +
+                `courierUpdates=${history.courierUpdates}, reviewRequests=${history.reviewRequests}`,
             );
           }
         },

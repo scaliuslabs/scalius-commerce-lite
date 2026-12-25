@@ -131,6 +131,34 @@ function translatedDocument(document: StorefrontThemeDocument, text: StorefrontT
   };
 }
 
+/** The parts of a document with words of their own beside its sections: a block slot, or a landing page. */
+export type StorefrontWordPlace = { section: StorefrontSection } | { block: keyof typeof STOREFRONT_BLOCK_TEXT } | { landing: string };
+
+/** The buyer words a part of the document holds, in its own language, each once: what a translator is asked for. */
+export function storefrontThemeWords(document: StorefrontThemeDocument, place: StorefrontWordPlace): string[] {
+  const words = new Set<string>();
+  const collect: StorefrontThemeText = (source) => {
+    words.add(source);
+    return source;
+  };
+  if ("section" in place) translateSection(place.section, collect, null);
+  else if ("block" in place) translatePaths(document.blocks[place.block]?.settings, STOREFRONT_BLOCK_TEXT[place.block], collect);
+  else translatePaths(document.pages.landing[place.landing], STOREFRONT_LANDING_TEXT, collect);
+  return [...words];
+}
+
+/** The document with one text's translation set for every market of a language; an empty one goes back to the source words. */
+export function withStorefrontThemeTranslation(document: StorefrontThemeDocument, locale: string, source: string, translation: string): StorefrontThemeDocument {
+  const rows = document.translations ?? [];
+  const row = rows.find((each) => each.locale === locale && each.marketId === null);
+  const { [source]: _before, ...rest } = row?.fields ?? {};
+  const fields = translation.trim() === "" ? rest : { ...rest, [source]: translation };
+  const others = rows.filter((each) => each !== row);
+  const next = Object.keys(fields).length > 0 ? [...others, { locale, marketId: null, fields }] : others;
+  const { translations: _translations, ...untranslated } = document;
+  return next.length > 0 ? { ...untranslated, translations: next } : untranslated;
+}
+
 /** The document as buyers get it: without its translations. */
 function withoutTranslations(document: StorefrontThemeDocument): StorefrontThemeDocument {
   if (document.translations === undefined) return document;
