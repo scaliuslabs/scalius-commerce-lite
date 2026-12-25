@@ -34,6 +34,9 @@ import { queryKeys } from "~/lib/query-keys";
 import { formatNumber, useMessages } from "~/i18n";
 import { inventoryMessages } from "~/i18n/inventory";
 import { resourceMessages } from "~/i18n/resource";
+import { putApiV1AdminInventoryByVariantIdAlertLevel } from "@scalius/api-client/sdk";
+import { apiData } from "~/lib/api";
+import { AlertLevelForm } from "./AlertLevelForm";
 import {
   STOCK_FILTERS,
   variantsQuery,
@@ -325,7 +328,7 @@ export function VariantsTab({ filters, onFiltersChange, onSelectionChange }: Var
       cell: ({ row }) => adjustActions(row.original),
       enableSorting: false,
     },
-  ], [adjustActions, filterLocation, r, showCosts, storeLevel, t]);
+  ], [adjustActions, filterLocation, permissions.canSetAlertLevels, r, showCosts, storeLevel, t]);
 
   const { table, isFetching, isLoading, error, refetch, selectedIds, selectedRows, clearSelection } = useServerTable<InventoryVariant>({
     columns,

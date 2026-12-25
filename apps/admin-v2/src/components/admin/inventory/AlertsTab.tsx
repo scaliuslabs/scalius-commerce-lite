@@ -12,14 +12,11 @@ import { EmptyState, FilteredEmptyState } from "~/components/admin/states";
 import { useServerTable } from "~/components/admin/data-table/useServerTable";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { Field } from "~/components/ui/field";
-import { NumberInput } from "~/components/ui/number-input";
 import { Popover, PopoverContent, PopoverTrigger } from "~/components/ui/popover";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { useCatalogActionPermissions } from "~/hooks/use-catalog-action-permissions";
 import { apiData } from "~/lib/api";
 import { inventoryQueryOptions, type InventoryAlert, type InventoryOverview } from "~/lib/api-query-options/inventory";
-import { homeLowStockQueryOptions } from "~/lib/api-query-options/dashboard-home";
 import { DEFAULT_PAGE_SIZE, createDataSelector, readSavedPageSize } from "~/lib/list-helpers";
 import { queryKeys } from "~/lib/query-keys";
 import { formatNumber, useMessages } from "~/i18n";
@@ -51,7 +48,6 @@ export function toDate(value: string | number): Date {
   return new Date(typeof value === "number" && value < 10_000_000_000 ? value * 1000 : value);
 }
 
-const ALERT_LEVEL_MAX = 1_000_000;
 
 /** Shopify's store-wide low-stock level: one small popover, used by variants without their own level. */
 function StoreAlertLevel({ level, canEdit, open, onOpenChange }: {
