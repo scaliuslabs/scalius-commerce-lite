@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SettingsPage } from "~/components/admin/settings/SettingsPage";
 import { settingsHead } from "~/components/admin/settings/settings-nav";
 import { LanguagesSettings } from "~/components/admin/settings/languages/LanguagesSettings";
-import { storeLanguagesQueryOptions } from "~/lib/api-query-options/translations";
+import { storeLanguagesQueryOptions } from "~/lib/api-query-options/store-languages";
 import { RouteErrorComponent } from "~/lib/route-error";
 
 // Settings › Languages (docs/MARKETS-DESIGN.md D9): the store's languages.

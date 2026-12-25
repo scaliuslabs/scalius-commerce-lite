@@ -37,16 +37,18 @@ import {
   type StorefrontSectionType,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
-import { useMessages } from "~/i18n";
+import { messageKeys, useMessages } from "~/i18n";
 import { onlineStoreCommonMessages } from "~/i18n/online-store-common";
 import { themeEditorMessages } from "~/i18n/theme-editor";
-import { themeSettingMessages } from "~/i18n/theme-settings";
-import { settingLabelKey, sectionLabelScope } from "../schema-form/labels";
+import { themeRowMessages } from "~/i18n/theme-setting-rows";
+import { labelKeyIn, sectionLabelScope } from "../schema-form/label-keys";
 import { appValuesInvalid } from "../schema-form/app-settings";
 import { useFitReason } from "../use-fit-reason";
 import { EDITOR_PARTS, PRODUCT_MODULES, isSamplePage, moduleId, pageMain, pageSections, pageShowsSharedParts, pageTemplate, type EditorPage } from "./editor-pages";
 import { blockId } from "./editor-selection";
-import { blockList, canAddBlock, canRemoveBlock, pageItems, type AppSectionEntry } from "./editor-state";
+import type { AppSectionEntry } from "./section-names";
+import { blockList, canAddBlock, canRemoveBlock, pageItems } from "./editor-state";
+import { useSectionName } from "./section-names";
 import type { TreeGroupModel, TreeItemModel } from "./LayerTree";
 
 type Theme = StorefrontThemeDocument;
@@ -81,6 +83,11 @@ export interface TreeHandlers {
   toggleModule: (module: (typeof PRODUCT_MODULES)[number]) => void;
 }
 
+const ROW_KEYS = new Set<string>(messageKeys(themeRowMessages));
+/** What a block of this list is called, or the words that add one; null when the list has none of its own. */
+const rowLabelKey = (type: string, path: string, suffix: "item" | "add") =>
+  labelKeyIn(ROW_KEYS, sectionLabelScope(type), path, suffix) as keyof (typeof themeRowMessages)["en"] | null;
+
 /** The first words of a block (its heading, title, question), for its row. */
 function blockSummary(item: unknown): string {
   if (typeof item !== "object" || item === null) return "";
@@ -92,21 +99,10 @@ function blockSummary(item: unknown): string {
   return "";
 }
 
-export function useSectionName(apps: ReadonlyMap<string, AppSectionEntry>) {
-  const store = useMessages(onlineStoreCommonMessages);
-  // The merchant's own heading names a section; its type otherwise.
-  return (section: Section): string => {
-    if (isStorefrontAppSection(section)) return apps.get(section.settings.app)?.section.name ?? section.settings.app;
-    const settings = section.settings as { title?: unknown; heading?: unknown };
-    const own = [settings.title, settings.heading].find((value): value is string => typeof value === "string" && value.trim() !== "");
-    return own?.trim() || store(`section_${section.type}` as MessageKey);
-  };
-}
-
 export function useBlockName() {
-  const labels = useMessages(themeSettingMessages);
+  const labels = useMessages(themeRowMessages);
   return (section: Section, path: string, index: number, block: unknown): string => {
-    const key = section.type === "app" ? null : settingLabelKey(sectionLabelScope(section.type), path, "item");
+    const key = section.type === "app" ? null : rowLabelKey(section.type, path, "item");
     const name = key ? labels(key, { number: index + 1 }) : labels("f.item", { number: index + 1 });
     const summary = blockSummary(block);
     return summary ? `${name}: ${summary}` : name;
@@ -128,7 +124,7 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, he
 }): TreeGroupModel[] {
   const t = useMessages(themeEditorMessages);
   const store = useMessages(onlineStoreCommonMessages);
-  const labels = useMessages(themeSettingMessages);
+  const labels = useMessages(themeRowMessages);
   const fitReason = useFitReason(resolved.facts);
   const sectionName = useSectionName(appSections);
   const blockName = useBlockName();
@@ -173,7 +169,7 @@ export function useEditorTree({ theme, page, pageName, resolved, appSections, he
             onRemove: editable && removable ? () => handlers.removeBlock(section.id, list.path, index) : undefined,
           };
         });
-        const addKey = settingLabelKey(sectionLabelScope(section.type), list.path, "add");
+        const addKey = rowLabelKey(section.type, list.path, "add");
         if (editable && canAddBlock(section, list.path)) {
           rows.push({
             id: `${section.id}/${list.path}/add`,

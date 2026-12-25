@@ -21,7 +21,7 @@ import {
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
 import { canvasTextField } from "./canvas-text";
-import type { AppSectionEntry } from "./editor-state";
+import type { AppSectionEntry } from "./section-names";
 import { pageScope, pageSections, type EditorPage } from "./editor-pages";
 import type { PreviewCommand } from "./use-preview";
 import { sameFormValue } from "~/lib/form-values";

@@ -13,19 +13,31 @@ import { runWithPublicRenderContext } from "./runtime/public-render-context";
 import { isWithinRateLimit } from "./utils/rate-limit";
 import { withoutClientAddress } from "./utils/client-ip";
 
+/** What a render may know of the request beside its URL: the limiter's address and the logs' ids. */
+const RENDER_REQUEST_HEADERS = ["cf-connecting-ip", "x-forwarded-for", "cf-ray", "x-request-id"] as const;
+
 /**
  * One anonymous public read, rendered the same way wherever it is served:
  * the runtime app (routing, validation, error mapping), then the baseline
  * security headers, then the public cache headers. Direct reads and storefront
  * batches both render through this. `runtimeEnv` is the invocation's composed env
  * (`composeApiRuntimeEnv`).
+ *
+ * The answer is stored for every reader, so the render sees only the URL and
+ * what identifies the caller to the limiter and the logs: no website
+ * (`Origin`), language or browser can shape it.
  */
 export async function renderPublicRead(
   request: Request,
   runtimeEnv: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
-  const response = await fetchRuntimeApiApp(request, runtimeEnv, ctx);
+  const headers = new Headers();
+  for (const name of RENDER_REQUEST_HEADERS) {
+    const value = request.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  const response = await fetchRuntimeApiApp(new Request(request.url, { method: request.method, headers }), runtimeEnv, ctx);
   const decorated = decoratePublicApiResponse(
     applyBaselineSecurityHeaders(request, response, { frameProtection: "deny", contentSecurityPolicy: ANSWER_CSP }),
   );
@@ -157,6 +169,18 @@ const DEP_SEQ_HEADER = "X-Scalius-Dep-Seq";
 const VALID_UNTIL_HEADER = "X-Scalius-Valid-Until";
 const SOFT_MAX_AGE_HEADER = "X-Scalius-Soft-Max-Age";
 const RENDERED_AT_HEADER = "X-Scalius-Rendered-At";
+/** The answer's own headers that a stored entry keeps; any other belongs to the request that rendered it. */
+const STORED_HEADERS = [
+  "Content-Type",
+  "Content-Language",
+  "Content-Security-Policy",
+  "Permissions-Policy",
+  "Referrer-Policy",
+  "Strict-Transport-Security",
+  "X-Content-Type-Options",
+  "X-Frame-Options",
+  "Access-Control-Allow-Origin",
+] as const;
 /** Internal entry headers, never sent to a browser. */
 const DVC_ENTRY_HEADERS = [DEPS_HEADER, DEP_COUNT_HEADER, DEP_SEQ_HEADER, VALID_UNTIL_HEADER, SOFT_MAX_AGE_HEADER, RENDERED_AT_HEADER] as const;
 /** A key list above this does not fit a stored header comfortably: such an entry is not stored. */
@@ -187,12 +211,14 @@ export function decodeDvcEntryMeta(stored: Response): DvcEntryMeta | null {
 export function encodeDvcEntry(response: Response, meta: DvcEntryMeta, retentionSeconds = DEPENDENCY_CACHE_RETENTION_SECONDS): Response | null {
   const joined = meta.deps.join(" ");
   if (joined.length > MAX_DEPS_HEADER_LENGTH) return null;
-  const headers = new Headers(response.headers);
+  const headers = new Headers();
+  for (const name of STORED_HEADERS) {
+    const value = response.headers.get(name);
+    if (value !== null) headers.set(name, value);
+  }
+  // This private Cache API copy has its own lifetime; the answer's own cache
+  // headers are set again when it is returned.
   headers.set("Cache-Control", `public, max-age=${retentionSeconds}`);
-  // Downstream no-store applies to browser-facing responses, not this private
-  // Cache API copy. Restore it only when returning the validated response.
-  headers.delete("Cloudflare-CDN-Cache-Control");
-  headers.delete("CDN-Cache-Control");
   headers.set(DEPS_HEADER, joined);
   headers.set(DEP_COUNT_HEADER, String(meta.deps.length));
   headers.set(DEP_SEQ_HEADER, String(meta.s0));
