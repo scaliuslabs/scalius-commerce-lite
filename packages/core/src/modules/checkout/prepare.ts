@@ -130,6 +130,8 @@ export interface StorefrontDeliveryPreflightResult {
     shippingMinor: number;
     rateToken?: string;
     rateCod?: boolean;
+    /** The courier rate chosen, as the order keeps it (`orders.shipping_rate`). */
+    shippingRate?: string;
     rateRows?: DeliveryRateRow[];
     /**
      * The options the preflight read with the chosen one (its zone's and
@@ -430,6 +432,7 @@ export async function resolveStorefrontDeliveryPreflightWithRates(
     const selected = rateRows.find((row) => row.id === data.shippingMethodId);
     result.rateToken = selected?.rateToken;
     result.rateCod = selected?.rateCod;
+    if (selected?.rateSource && selected.rateChosen) result.shippingRate = JSON.stringify({ courier: selected.rateSource, service: selected.rateChosen });
     return result;
 }
 
@@ -1133,6 +1136,7 @@ export async function createStorefrontOrder(
             shippingMethodDescription: shippingMethod?.description ?? null,
             shippingMethodBaseAmountMinor: shippingMethod?.baseAmountMinor ?? null,
             shippingFeeWaived: shippingMethod?.feeWaived ?? null,
+            ...(deliveryPreflight.shippingRate ? { shippingRate: deliveryPreflight.shippingRate } : {}),
             requiresShipping,
             shippingMethodKind: deliveryPreflight.kind,
             pickupAddress: deliveryPreflight.pickup?.address ?? null,

@@ -75,7 +75,7 @@ const clipPlaces = (places: Places, max: number): Places => ({
  * needs (a long item list), and the app receives no more than the port
  * promises.
  */
-function fitShipmentInput<T extends Omit<CourierShipmentInput, "idempotencyKey" | "orderId">>(input: T, declaration: CourierDeclaration): T {
+function fitShipmentInput<T extends Omit<CourierShipmentInput, "idempotencyKey" | "orderId" | "service">>(input: T, declaration: CourierDeclaration): T {
   const { recipient } = input;
   return {
     ...input,

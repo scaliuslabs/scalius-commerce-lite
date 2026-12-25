@@ -114,6 +114,8 @@ export const orders = sqliteTable("orders", {
     shippingMethodDescription: text("shipping_method_description"),
     shippingMethodBaseAmountMinor: integer("shipping_method_base_amount_minor"),
     shippingFeeWaived: integer("shipping_fee_waived", { mode: "boolean" }),
+    /** The courier rate the buyer chose, as that courier named it (JSON `{ courier, service }`): it is booked with it. */
+    shippingRate: text("shipping_rate"),
     /** Snapshot of `shipping_methods.kind`; null for historical orders and orders with nothing physical. */
     shippingMethodKind: text("shipping_method_kind", { enum: ["delivery", "pickup"] }),
     /** Pickup location and hours shown to the buyer, frozen at checkout. */

@@ -78,6 +78,7 @@ import {
   customers,
   orderLineMessages,
   orders,
+  deliveryShipments,
   orderTrackingSignals,
   pluginCustomerRoles,
   productReviews,
@@ -408,6 +409,8 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
       updatedAt: now,
     }).where(and(theirOrders, orderStillNamesBuyer())),
     db.delete(orderTrackingSignals).where(orderIdSet(orderTrackingSignals.orderId)),
+    // A courier's label prints the buyer's name, phone and address.
+    db.update(deliveryShipments).set({ labelUrl: null }).where(and(orderIdSet(deliveryShipments.orderId), isNotNull(deliveryShipments.labelUrl))),
     // The delivery messages staff wrote for them (sealed sign-ins, instructions): deleted.
     db.delete(orderLineMessages).where(orderIdSet(orderLineMessages.orderId)),
     db.update(trackingDeliveries).set({ matchSignals: null }).where(and(orderIdSet(trackingDeliveries.orderId), isNotNull(trackingDeliveries.matchSignals))),

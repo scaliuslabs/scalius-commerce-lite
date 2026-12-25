@@ -391,6 +391,7 @@ export async function createManualOrder(
             shippingMethodDescription: method?.description ?? null,
             shippingMethodBaseAmountMinor: method?.feeMinor ?? null,
             shippingFeeWaived: null,
+            ...(method?.rateSource && method.rateService ? { shippingRate: JSON.stringify({ courier: method.rateSource, service: method.rateService }) } : {}),
             requiresShipping,
             shippingMethodKind: deliveryMethodKind,
             pickupAddress: deliveryMethodKind === "pickup" ? shippingMethod?.pickupAddress ?? null : null,

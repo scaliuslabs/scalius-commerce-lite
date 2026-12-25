@@ -196,6 +196,8 @@ export interface DeliveryRateRow {
     rateCurrency?: string;
     rateCod?: boolean;
     rateToken?: string;
+    /** The service the courier priced it as (`rateService`, or the cheapest it offered). */
+    rateChosen?: string | null;
     freeOverMinor: number | null;
     isActive: boolean;
     deletedAt?: Date | number | null;

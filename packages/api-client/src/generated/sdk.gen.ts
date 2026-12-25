@@ -7985,7 +7985,7 @@ export const getApiV1AdminOrdersDisputesSummary = <ThrowOnError extends boolean 
 /**
  * Record a chargeback by hand on a payment
  *
- * For a payment whose gateway reports no disputes itself (cash on delivery, a bank transfer, a regional wallet): the buyer's bank took back, or asks to take back, part or all of it. The disputed amount comes off what the order was paid while it is withdrawn; refunds drawing on the payment wait while the dispute is open. Stock and fulfilment are not touched. Refused for a gateway that reports disputes (Stripe).
+ * For a payment whose gateway reports no disputes itself (cash on delivery, a bank transfer, a regional wallet): the buyer's bank took back, or asks to take back, part or all of it. The disputed amount is kept beside what the order was paid while it is withdrawn; refunds drawing on the payment wait while the dispute is open. Stock and fulfilment are not touched. Refused for a gateway that reports disputes (Stripe).
  */
 export const postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesResponses, PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesResponses, PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/{id}/payments/{paymentId}/disputes',
@@ -8929,7 +8929,7 @@ export const postApiV1AdminCatalogProjectionsRebuild = <ThrowOnError extends boo
 /**
  * Check, repair or rebuild the derived order projections
  *
- * Seals finished analytics days, then compares the analytics facts and sealed days, recommendation order pairs and inbox counters with their sources and rewrites what differs. `rebuild` recomputes the next 500 orders after `afterOrderId` instead of a sample: call again with the returned cursor until `done`.
+ * Seals finished analytics days, then compares the analytics facts and sealed days, recommendation order pairs, inbox counters and discount code uses with their sources and rewrites what differs. `rebuild` recomputes the next 500 orders after `afterOrderId` instead of a sample: call again with the returned cursor until `done`.
  */
 export const postApiV1AdminCatalogProjectionsDerived = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCatalogProjectionsDerivedData, ThrowOnError>): RequestResult<PostApiV1AdminCatalogProjectionsDerivedResponses, PostApiV1AdminCatalogProjectionsDerivedErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminCatalogProjectionsDerivedResponses, PostApiV1AdminCatalogProjectionsDerivedErrors, ThrowOnError>({
     url: '/api/v1/admin/catalog/projections/derived',

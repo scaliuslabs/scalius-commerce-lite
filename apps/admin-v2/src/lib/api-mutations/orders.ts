@@ -413,7 +413,8 @@ export const useReconcileShipment = () => useOrderCommand({
 
 export const useLookupUnknownShipment = () => useOrderCommand({
   subject: ({ shipmentId }) => shipmentId,
-  done: "toast.courierChecked", failure: "banner", stock: onceLanded,
+  // The courier's answer is the point of the check: "no parcel for this order" is read as it said it.
+  done: "toast.courierChecked", failure: "banner", explainConflict: true, stock: onceLanded,
   mutationFn: ({ orderId, shipmentId, expectedOrderVersion }: OrderShipmentRef &
     Omit<ApiBody<typeof postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup>, "operationKey">, operationKey: string) =>
     apiData(postApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownLookup({

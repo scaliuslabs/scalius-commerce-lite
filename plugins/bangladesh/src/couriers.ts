@@ -45,6 +45,9 @@ type Details = NonNullable<CourierTracking["details"]>;
 
 // ── Status mapping (unchanged) ─────────────────────────────────────────────
 
+/** Pathao's delivery types by the service our rates name. */
+const PATHAO_SERVICES: Record<string, number> = { regular: 48, express: 12 };
+
 // Pathao: webhook event names ("order.pickup-cancelled") and the order info
 // endpoint's `order_status` ("Pickup Cancel", "Pickup_Cancelled") share one table.
 const PATHAO_STATUS: Record<string, CourierShipmentStatus> = {
@@ -311,7 +314,7 @@ const pathao = defineCourierProvider({
       if (!response.ok || !OBJECT(answer) || answer.code !== 200 || !data || amountMinor === null) throw new Error("Invalid Pathao price plan");
       if (input.cod && data.cod_enabled !== 1) return { rates: [] };
       // This is transport only: COD settlement fees depend on the eventual collection amount, not cart line totals.
-      return { rates: [{ service: deliveryType === 12 ? "express" : "regular", name: deliveryType === 12 ? "Pathao Express" : "Pathao Regular", amountMinor, estimatedDays: null }] };
+      return { rates: [{ service: Object.keys(PATHAO_SERVICES).find((service) => PATHAO_SERVICES[service] === deliveryType)!, name: deliveryType === 12 ? "Pathao Express" : "Pathao Regular", amountMinor, estimatedDays: null }] };
     } catch {
       throw new ProviderError("retryable", "Pathao could not quote delivery. Try again or choose another delivery method.", { code: "pathao_rates_failed" });
     }
@@ -379,7 +382,7 @@ const pathao = defineCourierProvider({
     try {
       const account = pathaoAccount(ctx);
       // The staff's booking choices (the declared `bookingOptions`), else the store's defaults.
-      const deliveryType = Number(input.options.deliveryType ?? ctx.settings.pathao_delivery_type ?? 48);
+      const deliveryType = Number(input.options.deliveryType ?? PATHAO_SERVICES[input.service ?? ""] ?? ctx.settings.pathao_delivery_type ?? 48);
       const itemType = Number(input.options.itemType ?? ctx.settings.pathao_item_type ?? 2);
       if (Number.isNaN(weight)) throw new Error("Unusable Pathao weight");
       request = {

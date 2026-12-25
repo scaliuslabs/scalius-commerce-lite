@@ -219,6 +219,10 @@ export const deliveryShipments = sqliteTable("delivery_shipments", {
     lastChecked: integer("last_checked", { mode: "timestamp" }),
     /** Amount to collect for this shipment, in minor units of the order currency. */
     shipmentAmountMinor: integer("shipment_amount_minor"),
+    /** What the courier charges the store for this parcel, as it answered the booking, in minor units of the order currency. */
+    courierChargeMinor: integer("courier_charge_minor"),
+    /** The courier's printable label for this parcel (https). */
+    labelUrl: text("label_url"),
     isFinalShipment: integer("is_final_shipment", { mode: "boolean" }).notNull().default(false),
     createdAt: integer("created_at", { mode: "timestamp" })
         .notNull()

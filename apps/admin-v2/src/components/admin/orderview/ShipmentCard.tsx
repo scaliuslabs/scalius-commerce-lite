@@ -87,6 +87,26 @@ function shipmentLines(
   }));
 }
 
+/** States whose `rawStatus` is the store's own reason, not the courier's words. */
+const STORE_WORDED_STATES = new Set(["creating", "reconcile_required"]);
+const plain = (words: string) => words.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** What the courier said beside the state it reported ("Customer did not answer the phone"), or null when it said no more. */
+export function courierWords(shipment: Pick<OrderShipment, "providerType" | "status" | "rawStatus" | "metadata">): string | null {
+  if (shipment.providerType === "manual" || STORE_WORDED_STATES.has(shipment.status)) return null;
+  if (shipment.status === "failed" || shipment.status === "unknown") {
+    const { metadata } = shipment;
+    let details: unknown = metadata;
+    try {
+      if (typeof metadata === "string") details = JSON.parse(metadata);
+    } catch { /* Unreadable details say nothing. */ }
+    const refusal = (details as { error?: unknown } | null | undefined)?.error;
+    if (typeof refusal === "string" && refusal) return refusal;
+  }
+  const words = shipment.rawStatus?.trim();
+  return words && plain(words) !== plain(shipment.status) ? words : null;
+}
+
 function toIsoTimestamp(value: OrderShipment["lastChecked"]): string | undefined {
   if (value instanceof Date) return value.toISOString();
   if (typeof value === "string") return value;
@@ -214,6 +234,7 @@ function ShipmentRow({
   const [expanded, setExpanded] = useState(false);
   const refreshable = Boolean(shipment.providerId);
   const trackingUrl = trackingUrlFor(shipment);
+  const words = courierWords(shipment);
   const provider = shipment.providerType === "manual"
     ? shipment.courierName || t("fulfill.defaultCourier")
     : shipment.providerName ?? shipment.courierName ?? shipment.providerType;
@@ -232,6 +253,7 @@ function ShipmentRow({
         <span className="text-muted-foreground">{formatOrderDate(shipment.createdAt)}</span>
       </div>
       {failureNote ? <p className="whitespace-pre-wrap text-muted-foreground">{failureNote}</p> : null}
+      {words ? <p className="break-words text-muted-foreground">{t("shipments.courierSays", { courier: provider ?? t("fulfill.defaultCourier"), words })}</p> : null}
       <p>
         {provider}
         {shipment.providerType !== "manual" && shipment.courierName && shipment.courierName !== shipment.providerName ? ` · ${shipment.courierName}` : ""}
@@ -258,6 +280,12 @@ function ShipmentRow({
         <p className="text-muted-foreground tabular-nums">
           {t("shipments.cost", { amount: money(shipment.shipmentAmount) })}
         </p>
+      ) : null}
+      {shipment.courierCharge != null ? (
+        <p className="text-muted-foreground tabular-nums">{t("shipments.courierCharge", { amount: money(shipment.courierCharge) })}</p>
+      ) : null}
+      {shipment.labelUrl ? (
+        <a href={shipment.labelUrl} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">{t("shipments.label")}</a>
       ) : null}
       {shipment.note ? <p className="whitespace-pre-wrap text-muted-foreground">{shipment.note}</p> : null}
       {shipment.metadata && shipment.providerType !== "manual" ? (
