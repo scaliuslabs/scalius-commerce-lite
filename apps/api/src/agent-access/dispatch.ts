@@ -656,8 +656,6 @@ export interface DispatchOperationOptions<P extends OperationPrincipal> {
   approvalId?: string;
   /** A read asked for its file's text in the result (`inline: true`); only operations with an inline cap take it. */
   inlineArtifact?: true;
-  /** The call that runs this charged the rate limit for it already. */
-  prepaid?: true;
 }
 
 /** The input a native dry run sends: `dryRun: true` in the JSON body, or the query for GET/DELETE-style calls. */
@@ -778,7 +776,7 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       if (principal.kind !== "agent" || operation.surface !== "dashboard") {
         throw new AgentDispatchError("validate_only_unsupported", "Only dashboard operations validate before they run", 500);
       }
-    } else if (!options.prepaid && !(await tracePhase("dispatch.rate_limit", () => authority.withinRateLimit(principal, env), traceLabel))) {
+    } else if (!(await tracePhase("dispatch.rate_limit", () => authority.withinRateLimit(principal, env), traceLabel))) {
       throw new AgentDispatchError("rate_limited", "Operation rate limit exceeded", 429);
     }
 
