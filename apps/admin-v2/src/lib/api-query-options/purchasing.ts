@@ -235,7 +235,7 @@ export function useDeletePurchaseOrder() {
 export function useReceivePurchaseOrder() {
   const queryClient = useQueryClient();
   return useCommand({
-    mutationFn: ({ id, ...body }: { id: string } & Omit<PurchaseOrderReceiveBody, "operationKey">, operationKey: string) =>
+    mutationFn: ({ id, ...body }: { id: string; expectedRevision: number } & Omit<PurchaseOrderReceiveBody, "operationKey" | "expectedRevision">, operationKey: string) =>
       apiData(postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive({
         path: { purchaseOrderId: id },
         body: { ...body, operationKey },
