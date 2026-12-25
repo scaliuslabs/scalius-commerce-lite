@@ -60,16 +60,18 @@ export async function resolveGiftCardIssuedContent(
   if (!message) return null;
   // The message's language and links: the presence the card's order was placed on.
   const scope = await readOrderMessageScope(db, message.orderId);
+  const orderNumber = message.orderId ? formatOrderNumber(message.orderNumber, message.orderId) : null;
   return {
     recipient: message.recipient,
     orderId: message.orderId,
-    orderNumber: message.orderId ? formatOrderNumber(message.orderNumber, message.orderId) : null,
+    orderNumber,
     extraTemplateData: {
       gift_card_code: message.code,
       gift_card_value: cardValue(message.amountMinor, message.currencyCode, scope.language),
       gift_card_expires: formatExpiry(message.expiresAt, scope.language, storeTimeZoneOf(env)),
       gift_card_message: message.message ?? "",
       gift_card_sender: message.senderName ?? "",
+      gift_card_refund_order: message.isRefund ? orderNumber ?? "" : "",
       // The balance page (never a URL carrying the code), in that presence.
       gift_card_link: buyerStorefrontLink(env.STOREFRONT_URL, scope.presence, "/gift-card-balance") ?? "",
     },

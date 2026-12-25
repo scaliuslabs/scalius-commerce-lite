@@ -1,3 +1,4 @@
+import { fromMinor } from "@scalius/shared/money";
 import { orderEventData } from "../../utils/agent-attribution";
 import { and, desc, eq, notInArray, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -22,8 +23,13 @@ export const ORDER_EVENT_KINDS = [
     "cod_collected",
     "cod_failed",
     "cod_returned",
-    /** Staff or an app recorded a payment against an invoice; `data`: amount, via, reference. */
+    /**
+     * Staff or an app recorded money received by hand; `data`: amount, via, reference, and `alsoPaid` (an order's
+     * number, or its id) when they recorded a transaction that is on another order too.
+     */
     "payment_recorded",
+    /** A transaction recorded on this order was recorded on another one too; `data`: amount, reference, `alsoPaid`. */
+    "payment_shared",
     "refund_recorded",
     /** Staff kept the rest of a return's value (a restocking fee); `data`: amount, amountMinor. Clears that much refund owed. */
     "refund_kept",
@@ -60,6 +66,13 @@ export const ORDER_EVENT_KINDS = [
      * when that refund could not be made and staff must return the money.
      */
     "late_payment",
+    /**
+     * Staff sent or turned off the order's payment links (pay-links.ts), or a
+     * message with one was not sent. `data`: `change` (`sent`, `off`,
+     * `not_sent`), `via` (`copy`, `email`, `sms`) and why it was not sent,
+     * `reason` (`turned_off`, `nothing_due`, `held`); never the link.
+     */
+    "payment_link",
     /**
      * A dispute (chargeback) on a payment moved (payments/disputes.ts): one
      * line per fact applied. `data`: `disputeId`, `opened`, `change` (the
@@ -250,6 +263,43 @@ export function buildOrderEventInsert(
                ${orderEventData(input.data)}, ${actor.actorId ?? sql`NULL`}, ${actor.actorAppId}, unixepoch()
         WHERE ${landed}
     `).onConflictDoNothing({ target: orderEvents.id });
+}
+
+/**
+ * The lines of a payment recorded by hand, for its own batch: who recorded it
+ * on this order and, when its transaction is on another order too, the same
+ * on that one, so both say where the rest of the transfer went.
+ */
+export async function recordedPaymentLines(
+    db: Database,
+    input: { orderId: string; actorId: string | null; amountMinor: number; via: string; reference: string | null; appId?: string },
+    line: {
+        paymentId: string; currency: { decimalPlaces: number }; landed: SQL;
+        orderNumber: number | null; alsoPaid: { orderId: string; orderNumber: number | null } | null;
+    },
+): Promise<{ statements: unknown[] }> {
+    const { orderId, actorId, reference } = input;
+    const { alsoPaid } = line;
+    const amount = fromMinor(input.amountMinor, line.currency.decimalPlaces);
+    const named = (order: { orderId: string; orderNumber: number | null }) => order.orderNumber ?? order.orderId;
+    return {
+        statements: [
+            buildOrderEventInsert(db, {
+                id: await orderEventIdForRequest(orderId, "payment_recorded", line.paymentId),
+                orderId,
+                kind: "payment_recorded",
+                actorId,
+                data: { amount, via: input.via, reference, ...(input.appId ? { appId: input.appId } : {}), ...(alsoPaid ? { alsoPaid: named(alsoPaid) } : {}) },
+            }, line.landed),
+            ...(alsoPaid && alsoPaid.orderId !== orderId ? [buildOrderEventInsert(db, {
+                id: await orderEventIdForRequest(alsoPaid.orderId, "payment_shared", line.paymentId),
+                orderId: alsoPaid.orderId,
+                kind: "payment_shared",
+                actorId,
+                data: { amount, reference, alsoPaid: named({ orderId, orderNumber: line.orderNumber }) },
+            }, line.landed)] : []),
+        ],
+    };
 }
 
 /**

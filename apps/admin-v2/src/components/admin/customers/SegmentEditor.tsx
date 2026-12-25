@@ -27,6 +27,7 @@ import {
   SaveNotCompleted,
   useSaveBar,
   useSaveScope,
+  problemsAt,
 } from "~/components/admin/shared/SaveBar";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { isAdminApiConflictError } from "~/lib/admin-api-error";
@@ -38,7 +39,7 @@ import { useMessages } from "~/i18n";
 import { customerSegmentMessages, type CustomerSegmentMessageKey } from "~/i18n/customer-segments";
 import { fieldErrorMessages, saveBarMessages } from "~/i18n/save-bar";
 import { DeleteSegmentDialog, useSegmentExport } from "./segment-actions";
-import { SegmentConditionRow } from "./SegmentConditionRow";
+import { SegmentConditionRow, conditionNoteId, conditionProblemText } from "./SegmentConditionRow";
 import { SegmentPreview } from "./SegmentPreview";
 import {
   definitionFromDraft,
@@ -87,7 +88,6 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
   const [draft, setDraft] = useState<SegmentDraft>(base.draft);
   const { definition, problems } = useMemo(() => definitionFromDraft(draft), [draft]);
   const nameProblem = segmentNameProblem(draft.name);
-  const descriptionTooLong = draft.description.trim().length > SEGMENT_DESCRIPTION_MAX;
   const dirty = canEdit && !sameSegmentDraft(draft, base.draft);
   useCreateDraft({ enabled: !segment && canEdit, read: () => draft, restore: setDraft });
   const hasCustomField = draft.conditions.some((condition) => condition.field === "custom_field");
@@ -138,7 +138,18 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
   useSaveBar({
     label: t("segment"),
     dirty,
-    invalid: !canEdit || nameProblem !== null || descriptionTooLong || definition === null,
+    locked: !canEdit,
+    problems: problemsAt({
+      "segment-name": nameProblem === "required"
+        ? t("nameRequired")
+        : nameProblem === "too_long" && t("nameTooLong", { count: SEGMENT_NAME_MAX }),
+      "segment-description": draft.description.trim().length > SEGMENT_DESCRIPTION_MAX && fieldError("maxLength", { count: SEGMENT_DESCRIPTION_MAX }),
+      "segment-add-filter": draft.conditions.length === 0 && t("needFilter"),
+      ...Object.fromEntries(draft.conditions.map(({ key, field }) => {
+        const problem = problems[key];
+        return [conditionNoteId(key), problem && `${t(`field.${field}` as CustomerSegmentMessageKey)}: ${conditionProblemText(t, problem)}`];
+      })),
+    }),
     save,
     discard: () => setDraft(base.draft),
     // After a conflict: the latest saved version becomes the base; these edits stay.
@@ -153,9 +164,6 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
   const addCondition = (field: CustomerSegmentField) =>
     update({ conditions: [...draft.conditions, newCondition(field)] });
   const full = draft.conditions.length >= SEGMENT_CONDITIONS_MAX;
-  const nameError = nameProblem === "required"
-    ? t("nameRequired")
-    : nameProblem === "too_long" ? t("nameTooLong", { count: SEGMENT_NAME_MAX }) : undefined;
 
   return (
     <Page width="form" className="pb-6">
@@ -184,7 +192,7 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
                   <CardTitle>{t("details")}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <SettingsField id="segment-name" label={t("name")} error={nameError}>
+                  <SettingsField id="segment-name" label={t("name")}>
                     <Input
                       id="segment-name"
                       value={draft.name}
@@ -197,7 +205,6 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
                     id="segment-description"
                     label={t("description")}
                     help={t("descriptionHelp")}
-                    error={descriptionTooLong ? fieldError("maxLength", { count: SEGMENT_DESCRIPTION_MAX }) : undefined}
                   >
                     <Textarea
                       id="segment-description"
@@ -214,7 +221,7 @@ function SegmentEditorPage({ segment }: { segment: CustomerSegment | null }) {
                   <CardTitle>{t("filters")}</CardTitle>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="outline" size="sm" disabled={!canEdit || full}>
+                      <Button id="segment-add-filter" type="button" variant="outline" size="sm" disabled={!canEdit || full}>
                         <Plus aria-hidden="true" />
                         {t("addFilter")}
                       </Button>

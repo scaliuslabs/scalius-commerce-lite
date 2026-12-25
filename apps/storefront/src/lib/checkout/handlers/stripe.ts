@@ -2,7 +2,8 @@ import type { CheckoutLanguageData, CheckoutLanguageKey } from "@scalius/shared/
 import type { GatewayHandler, PaymentContext, PaymentResult } from "../types";
 import { createOrder } from "../create-order";
 import { CheckoutCopyError } from "../error-messages";
-import { fetchPaymentSessionWithProcessingRetry, PaymentSessionProcessingTimeoutError } from "../payment-session-retry";
+import { fetchPaymentSessionWithProcessingRetry, paymentSessionRequest, PaymentSessionProcessingTimeoutError } from "../payment-session-retry";
+import { PAYMENT_AMOUNT_CHANGED } from "../payment-session-proxy";
 import { pagePath } from "@/lib/presence-url";
 import { paymentFailure } from "./failure";
 import { stripeErrorCopyKey, type StripeError } from "../stripe-error";
@@ -213,38 +214,20 @@ export const stripeHandler: GatewayHandler = {
       const { orderId } = createdOrder;
       if (!ctx.orderId) ctx.onOrderCreated?.(orderId, "stripe");
 
-      let clientSecret = createdOrder.initialPaymentSession?.gateway === "stripe"
-        ? createdOrder.initialPaymentSession.clientSecret
-        : undefined;
+      const { data: intentData, response: intentRes } = await fetchPaymentSessionWithProcessingRetry(() => fetch("/api/checkout/payment-session/stripe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(paymentSessionRequest(ctx, orderId)),
+      }));
 
-      if (!clientSecret && createdOrder.initialPaymentSessionError) {
-        throw new CheckoutCopyError("paymentStartFailedText", createdOrder.initialPaymentSessionError);
+      if (!intentRes.ok) {
+        // The order changed while the page was open: nothing was taken, and its payment page shows the new amount.
+        if (intentData.errorCode === PAYMENT_AMOUNT_CHANGED) {
+          return { success: true, errorCode: PAYMENT_AMOUNT_CHANGED, redirectUrl: pagePath(`/pay?orderId=${encodeURIComponent(orderId)}&changed=1`) };
+        }
+        throw new CheckoutCopyError("paymentStartFailedText", String(intentData.error ?? intentRes.status));
       }
-
-      if (!clientSecret) {
-        const intentPayload: Record<string, unknown> = {
-          orderId,
-          ...(ctx.orderId
-            ? {
-                paymentType: ctx.paymentType,
-                ...(ctx.paymentType === "deposit" && ctx.depositAmount
-                  ? { depositAmount: ctx.depositAmount }
-                  : {}),
-                replaceExistingAttempt: ctx.replaceExistingAttempt ?? true,
-              }
-            : {}),
-        };
-
-        const { data: intentData, response: intentRes } = await fetchPaymentSessionWithProcessingRetry(() => fetch("/api/checkout/payment-session/stripe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(intentPayload),
-        }));
-
-        if (!intentRes.ok) throw new CheckoutCopyError("paymentStartFailedText", String(intentData.error ?? intentRes.status));
-
-        clientSecret = typeof intentData.clientSecret === "string" ? intentData.clientSecret : undefined;
-      }
+      const clientSecret = typeof intentData.clientSecret === "string" ? intentData.clientSecret : undefined;
       if (!clientSecret) throw new CheckoutCopyError("paymentStartFailedText", "no client secret");
 
       const { error, paymentIntent } = await stripeInstance.confirmCardPayment(clientSecret, {

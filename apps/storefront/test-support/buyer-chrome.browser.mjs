@@ -37,9 +37,8 @@
 //   and guest versions follow the server's hint on the host, and the store's
 //   own "Menu" button (a 44px target above the theme's header, nothing over
 //   it) opens the theme's drawer as the store's panel, which Escape closes;
-// - an account order's page: a paid order draws the theme's chrome and no
-//   payment card (no `data-payment-step`); an order the buyer can still pay
-//   draws the store's chrome, marked, with its card;
+// - an account order's page draws the theme's chrome, paid or not: paying
+//   happens on /pay, which an order that still owes links to;
 // - no request answers 5xx.
 //
 // From the repo root (under the lock: it starts a Vite server and a browser):
@@ -483,7 +482,7 @@ for (const width of [390, 1280]) {
   }
 }
 
-// ── An account order's page: the payment step decided on the server, the card drawn only where it was.
+// ── An account order's page: the theme's chrome always, and a link to /pay only while the order owes.
 for (const width of [390, 1280]) {
   for (const [kind, id] of Object.entries(orders)) {
     const label = `${width}px light (an account order, ${kind})`;
@@ -494,15 +493,13 @@ for (const width of [390, 1280]) {
       await page.waitForSelector("#orderContent:not(.hidden)", { timeout: 10000 });
       await page.waitForTimeout(300);
       const seen = await page.evaluate(() => {
-        const card = document.getElementById("orderPaymentRecovery");
+        const pay = document.getElementById("orderPay");
         return {
           theme: document.querySelector('scalius-chrome[data-chrome="header"]') !== null,
-          marked: document.querySelector("[data-order-detail-page]")?.hasAttribute("data-payment-step") ?? null,
-          card: Boolean(card && !card.classList.contains("hidden") && card.getBoundingClientRect().height > 0),
-          methods: document.querySelectorAll("[data-recovery-gateway]").length,
+          pay: Boolean(pay && pay.getBoundingClientRect().height > 0),
         };
       });
-      const expected = kind === "paid" ? { theme: true, marked: false, card: false, methods: 0 } : { theme: false, marked: true, card: true };
+      const expected = { theme: true, pay: kind !== "paid" };
       for (const [key, value] of Object.entries(expected)) {
         if (seen[key] !== value) problems.push(`order: the ${kind} order's page draws ${JSON.stringify(seen)}`);
       }

@@ -183,7 +183,7 @@ export function TagInput({
         onBlur={() => commit(text)}
       />
       {problem ? (
-        <p id={`${id}-problem`} role="alert" className="text-body text-destructive">{problem}</p>
+        <p id={`${id}-problem`} data-slot="field-error" role="alert" className="text-body text-destructive">{problem}</p>
       ) : note ? (
         <p id={`${id}-note`} aria-live="polite" className={note.tone === "error" ? "text-body text-destructive" : "text-body text-muted-foreground"}>{note.text}</p>
       ) : null}

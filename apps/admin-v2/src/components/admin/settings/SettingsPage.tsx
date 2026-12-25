@@ -16,7 +16,7 @@ import {
 } from "~/components/ui/dialog";
 import { Field } from "~/components/ui/field";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { SaveErrorBanner, SaveScope, useSaveScope, useServerFieldError, type SaveScopeState } from "../shared/SaveBar";
+import { SaveErrorBanner, SaveScope, useSaveScope, useFieldProblem, type SaveScopeState } from "../shared/SaveBar";
 import { useMessages } from "~/i18n";
 import { saveBarMessages } from "~/i18n/save-bar";
 import { settingsMessages, settingsNavMessages } from "~/i18n/settings";
@@ -166,8 +166,9 @@ export function SettingsCardLoading() {
 
 /**
  * A settings `Field` that shows its error once the merchant leaves the field
- * (or presses Save), and the server's error for it after a rejected save. Its
- * help or error is `<id>-note`.
+ * (or presses Save), and the server's error for it after a rejected save. The
+ * error is the save entry's problem with this field's id as its `target`;
+ * `error` is for a field outside a save entry. Its help or error is `<id>-note`.
  */
 export function SettingsField({
   id,
@@ -194,12 +195,13 @@ export function SettingsField({
   // field until it's edited.
   const [left, setLeft] = useState(false);
   const [edited, setEdited] = useState(false);
-  const server = useServerFieldError(id);
+  const server = useFieldProblem(id);
   const onEdit = () => {
     setEdited(true);
     if (server.error) server.clear();
   };
-  const clientShown = error && (showNow || left || server.revealed) ? error : null;
+  const wrong = error ?? server.problem;
+  const clientShown = wrong && (showNow || left || server.revealed) ? wrong : null;
   const shown = clientShown ?? server.error;
   // A control that does not read its `Field` (a plain button, a switch) still gets the state.
   const isControl = isValidElement<{ id?: string }>(children) && children.props.id === id;
@@ -207,7 +209,7 @@ export function SettingsField({
     ? children
     : shown
       ? cloneElement(children as ReactElement<Record<string, unknown>>, { "aria-invalid": true, "aria-describedby": `${id}-note` })
-      : error
+      : wrong
         ? cloneElement(children as ReactElement<Record<string, unknown>>, { "aria-invalid": false })
         : children;
   return (
@@ -338,9 +340,9 @@ export function SettingsDialog({
       <Button
         type="button"
         loading={state.busy}
-        disabled={!state.dirty}
+        disabled={!state.savable}
         onClick={() => void (async () => {
-          if (await state.saveAll()) setOpen(false);
+          if (await state.saveAll({ all: !state.dirty })) setOpen(false);
         })()}
       >
         {state.busy && savingLabel ? savingLabel : t("save")}

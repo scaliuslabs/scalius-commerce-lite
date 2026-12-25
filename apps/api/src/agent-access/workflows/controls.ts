@@ -675,5 +675,5 @@ export const AGENT_WORKFLOW_CONTROL_GUARDS: Readonly<Record<string, readonly { f
   "dashboard.locked-currency-force": [{ file: "packages/core/src/modules/settings/site-settings.service.ts", symbol: "isCurrencyCodeLocked" }],
   "dashboard.no-secret-reveal": [{ file: "apps/api/src/routes/admin/settings/payments.ts", symbol: "maskedSecret", test: "apps/api/src/routes/admin/settings/payments.test.ts" }],
   "storefront.no-exact-stock": [{ file: "packages/shared/src/buyer-availability.ts", symbol: "resolveBuyerAvailabilityBand", test: "packages/shared/src/buyer-availability.test.ts" }],
-  "storefront.no-receipt-proof-url": [{ file: "packages/core/src/modules/orders/receipts.ts", symbol: "validateOrderReceiptProof", test: "packages/core/src/modules/orders/receipts.test.ts" }],
+  "storefront.no-receipt-proof-url": [{ file: "packages/core/src/modules/order-kernel/receipts.ts", symbol: "validateOrderReceiptProof", test: "packages/core/src/modules/order-kernel/receipts.test.ts" }],
 };

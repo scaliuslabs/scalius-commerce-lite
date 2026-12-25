@@ -6,6 +6,7 @@
 // A namespace's counters are shared by every Worker in the Cloudflare account
 // that binds the same namespace_id, and the hosted platform packs many stores
 // into one account, so every key is scoped to this store and the purpose.
+import { STANDARD_UNITS_PER_WINDOW, storeRateLimitKey } from "@scalius/shared/rate-limit";
 import { RateLimitError, ServiceUnavailableError } from "./api-error";
 
 export type RateLimitTier = "RL_STRICT" | "RL_STANDARD";
@@ -13,8 +14,7 @@ export type RateLimitTier = "RL_STRICT" | "RL_STANDARD";
 /** Both namespaces count per 60 s: the wait every refusal of theirs names. */
 export const RATE_LIMIT_WINDOW_SECONDS = 60;
 
-/** `RL_STANDARD`'s limit in both Wrangler configs: every budget a minute divides it, so each is exact. */
-export const STANDARD_UNITS_PER_WINDOW = 6_000;
+export { STANDARD_UNITS_PER_WINDOW };
 /** The standard budget: calls a minute per subject, unless the caller names its own. */
 const STANDARD_PER_MINUTE = 60;
 
@@ -28,12 +28,8 @@ function storeScope(env: Env): string {
 }
 
 /** Store-scoped limiter key. Hashed so phone numbers and IPs never reach the limiter in clear. */
-export async function rateLimitKey(env: Env, purpose: string, subject: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${storeScope(env)}\0${purpose}\0${subject}`),
-  );
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+export function rateLimitKey(env: Env, purpose: string, subject: string): Promise<string> {
+  return storeRateLimitKey(storeScope(env), purpose, subject);
 }
 
 /**

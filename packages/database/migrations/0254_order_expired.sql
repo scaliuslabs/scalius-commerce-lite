@@ -6,4 +6,4 @@ BEGIN
   INSERT INTO `event_outbox` (`id`, `topic`, `resource_type`, `resource_id`, `data`) VALUES ('evt_' || CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER) || lower(hex(randomblob(6))), 'order.expired', 'order', NEW.`id`, json_object('orderId', NEW.`id`));
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (252, '0252_order_expired', 'ee3bac4e614cfac8b6b633e2b50253010f07307bb0ebba981505fe59067a2c17');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (254, '0254_order_expired', 'ee3bac4e614cfac8b6b633e2b50253010f07307bb0ebba981505fe59067a2c17');

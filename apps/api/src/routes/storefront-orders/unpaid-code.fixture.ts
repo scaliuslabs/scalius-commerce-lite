@@ -47,13 +47,14 @@ interface Tried { status: number; discountMinor: number; orderId?: string; said?
 type Limits = { maxRedemptions?: number; maxRedemptionsPerCustomer?: number; maxDiscountSpendMinor?: number; budgetCurrencyCode?: string };
 
 /** The migration's own statement for the checkouts cleaned up before it. */
-const PAST_RELEASES = readFileSync(new URL("../../../../../packages/database/migrations/0250_unpaid_code_release.sql", import.meta.url), "utf8")
+const PAST_RELEASES = readFileSync(new URL("../../../../../packages/database/migrations/0252_unpaid_code_release.sql", import.meta.url), "utf8")
   .split("--> statement-breakpoint").find((statement) => statement.trim().startsWith("INSERT INTO promotion_redemption_releases"))!;
 
 const RINA = "+8801711000001";
 const KARIM = "+8801711000002";
 const MINA = "+8801711000003";
 const ACCEPTED = { status: 201, discountMinor: 5_000 };
+const REFUSED = { status: 400 };
 const sample = Math.random().toString(36).slice(2);
 let requests = 0;
 
@@ -74,7 +75,7 @@ async function openShop(store: UnpaidCodeStore) {
       customerPhone: phone, items: [{ cartKey: "line:0", productId: "p_tea", variantId: "v_tea", quantity: 1, price: 500 }],
       city: "city_1", zone: "zone_1", shippingMethodId: "m_std", discountCodes: [code],
     };
-    const quoted = await browser.request<{ quoteFingerprint: string; discountMinor: number; rejectedCodes: Array<{ reason: string }> }>("/orders/tax-quote", cart);
+    const quoted = await browser.request<{ quoteFingerprint: string; discountMinor: number }>("/orders/tax-quote", cart);
     expect(quoted.status, JSON.stringify(quoted.json)).toBe(200);
     const pay = async (paymentMethod = "stripe"): Promise<Tried> => {
       const placed = await browser.request<{ orderId: string }>("/orders", {
@@ -84,7 +85,7 @@ async function openShop(store: UnpaidCodeStore) {
       const { discountMinor } = quoted.json.data;
       return placed.status === 201
         ? { status: 201, discountMinor, orderId: placed.json.data.orderId }
-        : { status: placed.status, discountMinor, said: placed.json.error?.message, reason: quoted.json.data.rejectedCodes[0]?.reason };
+        : { status: placed.status, discountMinor, said: placed.json.error?.message, reason: placed.json.error?.details?.reason as string | undefined };
     };
     return { pay };
   }
@@ -141,7 +142,7 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     const paid = await processPaymentConfirmed(shop.db, { orderId: order.orderId!, provider: "stripe", amountMinor: 51_000, currency: "BDT", providerRef: "pi_second", secondaryRef: "ch_second" });
     expect(paid).toMatchObject({ success: true });
     // Paid for: the code is used.
-    expect(await shop.checkout(RINA, "ONCE")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout(RINA, "ONCE")).toMatchObject(REFUSED);
   });
 
   it("b2. a new order at once, the first still waiting, is refused the code in words that say what to do", async () => {
@@ -150,7 +151,7 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     await processPaymentFailed(shop.db, { orderId: first.orderId!, provider: "stripe", providerRef: "pi_first" });
     for (const method of ["stripe", "cod"]) {
       const again = await shop.checkout(RINA, "ONCE", method);
-      expect(again).toMatchObject({ discountMinor: 0, reason: "already_used" });
+      expect(again).toMatchObject({ ...REFUSED, reason: "discount_already_used" });
       expect(again.said).toContain("If that order's payment didn't go through, pay for that order or try again in a few hours.");
     }
   });
@@ -159,14 +160,14 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     const shop = await shopWith("FIRST", { maxRedemptions: 1 });
     await leaveUnpaid(shop, RINA, "FIRST");
     expect(await shop.checkout(KARIM, "FIRST", "cod")).toMatchObject(ACCEPTED);
-    expect(await shop.checkout(MINA, "FIRST", "cod")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout(MINA, "FIRST", "cod")).toMatchObject(REFUSED);
   });
 
   it("c2. an unpaid checkout gives the money back to the code's budget", async () => {
     const shop = await shopWith("BUDGET", { maxDiscountSpendMinor: 5_000, budgetCurrencyCode: "BDT" });
     await leaveUnpaid(shop, RINA, "BUDGET");
     expect(await shop.checkout(KARIM, "BUDGET", "cod")).toMatchObject(ACCEPTED);
-    expect(await shop.checkout(MINA, "BUDGET", "cod")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout(MINA, "BUDGET", "cod")).toMatchObject(REFUSED);
   });
 
   it("d. an unpaid order staff cancel gives its use back as the cleanup does", async () => {
@@ -180,7 +181,7 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     const shop = await shopWith("ONCE", { maxRedemptions: 1 });
     const order = await shop.checkout(RINA, "ONCE", "cod");
     await shop.cancel(order);
-    expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject(REFUSED);
   });
 
   it("e1. of two checkouts at once for the last use, one gets it", async () => {
@@ -198,7 +199,7 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     await Promise.allSettled([shop.sweep(), shop.sweep(), shop.cancel(left)]);
     await shop.sweep();
     expect(await shop.checkout(MINA, "TWO", "cod")).toMatchObject(ACCEPTED);
-    expect(await shop.checkout("+8801711000004", "TWO", "cod")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout("+8801711000004", "TWO", "cod")).toMatchObject(REFUSED);
   });
 
   it("e3. the cleanup beside two new checkouts for the use it gives back lets one of them have it", async () => {
@@ -208,7 +209,7 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     await Promise.all([shop.sweep(), shop.checkout(KARIM, "LAST", "cod"), shop.checkout(MINA, "LAST", "cod")]);
     // Whoever came first, exactly one order holds the use in the end.
     await shop.checkout("+8801711000005", "LAST", "cod");
-    expect(await shop.checkout("+8801711000006", "LAST", "cod")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout("+8801711000006", "LAST", "cod")).toMatchObject(REFUSED);
     expect(await shop.holding()).toBe(1);
   });
 
@@ -218,7 +219,7 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     await Promise.all([shop.sweep(), shop.checkout(RINA, "ONCE")]);
     await shop.sweep();
     await shop.checkout(RINA, "ONCE");
-    expect(await shop.checkout(RINA, "ONCE")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout(RINA, "ONCE")).toMatchObject(REFUSED);
     expect(await shop.holding()).toBe(1);
   });
 
@@ -233,8 +234,8 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     const [{ status }] = await shop.db.all<{ status: string }>(sql`SELECT status FROM orders WHERE id = ${order.orderId!}`) as [{ status: string }];
     if (when !== "beside") expect(status).toBe(when === "before" ? "pending" : "cancelled");
     expect(["pending", "cancelled"]).toContain(status);
-    expect((await shop.checkout(KARIM, "LAST", "cod")).discountMinor).toBe(status === "cancelled" ? 5_000 : 0);
-    expect((await shop.checkout(MINA, "LAST", "cod")).discountMinor).toBe(0);
+    expect(await shop.checkout(KARIM, "LAST", "cod")).toMatchObject(status === "cancelled" ? ACCEPTED : REFUSED);
+    expect(await shop.checkout(MINA, "LAST", "cod")).toMatchObject(REFUSED);
   });
 
   it("shows the merchant the uses and savings of placed orders, and the nightly check agrees", async () => {
@@ -254,9 +255,9 @@ export function unpaidCodeTests(open: () => Promise<UnpaidCodeStore> | UnpaidCod
     // As it stood before: the use still counted.
     await shop.run("DELETE FROM promotion_redemption_releases");
     await shop.run("UPDATE promotion_usage SET uses = 1, discount_minor = 5000");
-    expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject(REFUSED);
     await shop.run(PAST_RELEASES);
     expect(await shop.checkout(KARIM, "ONCE", "cod")).toMatchObject(ACCEPTED);
-    expect(await shop.checkout(MINA, "ONCE", "cod")).toMatchObject({ discountMinor: 0 });
+    expect(await shop.checkout(MINA, "ONCE", "cod")).toMatchObject(REFUSED);
   });
 }

@@ -11,26 +11,19 @@ export interface ReceiptRecoveryState {
 /**
  * /order-success with no usable order id, or no proof for it in this browser:
  * a friendly page that answers 404 (nothing to show here), never 400, and
- * points to Track your order or, after a hosted payment, to recovery.
+ * points to Track your order.
  */
 export function receiptLinkRecoveryState(
-  input: { requestedOrderId: string; recoveryUrl?: string },
+  requestedOrderId: string,
   copy: Pick<
     CheckoutLanguageData,
-    | "orderReceiptMissingTitleText"
-    | "orderReceiptIncompleteTitleText"
-    | "orderReceiptBrowserRecoveryMessageText"
-    | "orderReceiptTrackOrderHelpText"
-    | "orderReceiptVerifyRecoveryText"
-    | "trackOrderText"
+    "orderReceiptMissingTitleText" | "orderReceiptIncompleteTitleText" | "orderReceiptTrackOrderHelpText" | "trackOrderText"
   >,
 ): ReceiptRecoveryState {
   return {
-    title: input.requestedOrderId ? copy.orderReceiptMissingTitleText : copy.orderReceiptIncompleteTitleText,
-    message: input.recoveryUrl ? copy.orderReceiptBrowserRecoveryMessageText : copy.orderReceiptTrackOrderHelpText,
+    title: requestedOrderId ? copy.orderReceiptMissingTitleText : copy.orderReceiptIncompleteTitleText,
+    message: copy.orderReceiptTrackOrderHelpText,
     status: 404,
-    action: input.recoveryUrl
-      ? { href: input.recoveryUrl, label: copy.orderReceiptVerifyRecoveryText }
-      : { href: "/track-order", label: copy.trackOrderText },
+    action: { href: "/track-order", label: copy.trackOrderText },
   };
 }

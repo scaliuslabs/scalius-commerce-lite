@@ -31,6 +31,7 @@ import { MetaConnectionFields, RecentEvents, ScriptList } from "./AppsSettings";
 import { OfficialProviderMark, type ProviderMarkId } from "./provider-marks";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField } from "./SettingsPage";
+import { SettingsCheckbox } from "./SettingsCheckbox";
 import { useTrackingStatus, type DestinationReading } from "./tracking-status";
 import {
   DESTINATION_SCRIPT_TYPES,
@@ -52,6 +53,7 @@ import {
   type TrackingHealth,
 } from "./tracking-settings";
 import { useCommand } from "~/lib/use-command";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 const SettingsAdvanced = lazy(() => import("./SettingsAdvanced").then((module) => ({ default: module.SettingsAdvanced })));
 
@@ -198,7 +200,6 @@ function useSectionForm(section: "ga4" | "tiktok", ids: TagIds) {
   const savedRef = useRef<PrivacyValues>(PRIVACY_DEFAULTS);
   const idsRef = useRef(ids);
   idsRef.current = ids;
-  const enabledField = section === "ga4" ? "ga4-enabled" : "tiktok-enabled";
   const form = useSettingsForm<PrivacyValues, Loaded, Revisions>({
     label: t(section === "ga4" ? "googleTitle" : "tiktokTitle"),
     queryKey: trackingSettingsQuery.queryKey,
@@ -212,12 +213,9 @@ function useSectionForm(section: "ga4" | "tiktok", ids: TagIds) {
     defaultValues: PRIVACY_DEFAULTS,
     errorMessage: common("saveFailed"),
     canEdit,
-    isValid: (values) => Object.keys(privacyProblems(values, idsRef.current)).some((field) => field.startsWith(section)) === false,
     // The save bar names the reason and moves focus to the checkbox (C5, F8).
-    problems: (values) => {
-      const problem = privacyProblems(values, idsRef.current)[enabledField];
-      return problem ? [{ message: t(problem), target: enabledField }] : [];
-    },
+    problems: (values) => problemsAt(Object.fromEntries(Object.entries(privacyProblems(values, idsRef.current))
+      .filter(([field]) => field.startsWith(section)).map(([field, problem]) => [field, t(problem)]))),
     fields: (path) => {
       if (path.startsWith("ga4.measurementId")) return "ga4-measurement-id";
       if (path.startsWith("ga4.apiSecret")) return "ga4-api-secret";
@@ -231,36 +229,6 @@ function useSectionForm(section: "ga4" | "tiktok", ids: TagIds) {
   return { form, canEdit };
 }
 
-/** The checkbox that turns a destination's server events on, its reason under it while it can't be saved (C5, F8). */
-function SendSalesChoice({ id, label, help, error, checked, disabled, onChange }: {
-  id: string;
-  label: string;
-  help: string;
-  error: string | undefined;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  return (
-    <ChoiceField
-      id={id}
-      label={label}
-      help={help}
-      error={error}
-      control={
-        <Checkbox
-          id={id}
-          checked={checked}
-          disabled={disabled}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : `${id}-help`}
-          onCheckedChange={(value) => onChange(value === true)}
-        />
-      }
-    />
-  );
-}
-
 /** The tracking document as the server channels read it (the route loads it with the page). */
 function useTrackingSettings() {
   return useQuery(trackingSettingsQuery);
@@ -272,24 +240,22 @@ function GoogleServerFields({ ids }: { ids: TagIds }) {
   if (form.isLoadError) return <SettingsLoadFailure title={t("loadSettings")} error={form.loadError} onRetry={form.refetch} />;
   if (!form.isLoaded) return <SettingsCardLoading />;
   const { values, setValue } = form;
-  const problems = privacyProblems(values, ids);
   const ga4 = values.ga4;
   const reusesTag = Boolean(ids.ga4) && (!ga4.measurementId.trim() || ga4.measurementId.trim() === ids.ga4);
   return (
     <>
-      <SendSalesChoice
+      <SettingsCheckbox
         id="ga4-enabled"
         label={t("ga4Enabled")}
         help={t("ga4EnabledHelp")}
-        error={problems["ga4-enabled"] ? t(problems["ga4-enabled"]) : undefined}
         checked={ga4.isEnabled}
         disabled={!canEdit}
-        onChange={(on) => setValue("ga4", { ...ga4, isEnabled: on })}
+        onCheckedChange={(on) => setValue("ga4", { ...ga4, isEnabled: on })}
       />
       {reusesTag ? (
         <ReadOnlyValue label={t("measurementId")} value={ids.ga4} help={t("measurementIdFromTag")} mono />
       ) : (
-        <SettingsField id="ga4-measurement-id" label={t("measurementId")} help={t("measurementIdHelp")} error={problems["ga4-measurement-id"] ? t(problems["ga4-measurement-id"]) : undefined}>
+        <SettingsField id="ga4-measurement-id" label={t("measurementId")} help={t("measurementIdHelp")}>
           <Input id="ga4-measurement-id" value={ga4.measurementId} placeholder="G-1A2B3C4D5E" autoComplete="off" spellCheck={false} maxLength={32} disabled={!canEdit} onChange={(event) => setValue("ga4", { ...ga4, measurementId: event.target.value })} />
         </SettingsField>
       )}
@@ -310,24 +276,22 @@ function TikTokServerFields({ ids }: { ids: TagIds }) {
   if (form.isLoadError) return <SettingsLoadFailure title={t("loadSettings")} error={form.loadError} onRetry={form.refetch} />;
   if (!form.isLoaded) return <SettingsCardLoading />;
   const { values, setValue } = form;
-  const problems = privacyProblems(values, ids);
   const tiktok = values.tiktok;
   const reusesTag = Boolean(ids.tiktok) && (!tiktok.pixelCode.trim() || tiktok.pixelCode.trim() === ids.tiktok);
   return (
     <>
-      <SendSalesChoice
+      <SettingsCheckbox
         id="tiktok-enabled"
         label={t("tiktokEnabled")}
         help={t("tiktokEnabledHelp")}
-        error={problems["tiktok-enabled"] ? t(problems["tiktok-enabled"]) : undefined}
         checked={tiktok.isEnabled}
         disabled={!canEdit}
-        onChange={(on) => setValue("tiktok", { ...tiktok, isEnabled: on })}
+        onCheckedChange={(on) => setValue("tiktok", { ...tiktok, isEnabled: on })}
       />
       {reusesTag ? (
         <ReadOnlyValue label={t("pixelCode")} value={ids.tiktok} help={t("pixelCodeFromTag")} mono />
       ) : (
-        <SettingsField id="tiktok-pixel-code" label={t("pixelCode")} help={t("pixelCodeHelp")} error={problems["tiktok-pixel-code"] ? t(problems["tiktok-pixel-code"]) : undefined}>
+        <SettingsField id="tiktok-pixel-code" label={t("pixelCode")} help={t("pixelCodeHelp")}>
           <Input id="tiktok-pixel-code" value={tiktok.pixelCode} autoComplete="off" spellCheck={false} maxLength={64} disabled={!canEdit} onChange={(event) => setValue("tiktok", { ...tiktok, pixelCode: event.target.value })} />
         </SettingsField>
       )}

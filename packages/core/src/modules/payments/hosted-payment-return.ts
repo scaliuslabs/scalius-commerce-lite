@@ -21,7 +21,7 @@ import {
 } from "drizzle-orm";
 import { setAsideRowSql } from "./late-mark";
 import type { PaymentType } from "./types";
-import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
+import { PAYMENT_HOLDING_STATUSES, PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
 import { noActiveShipmentClaimCondition } from "../order-kernel";
 import { hostedSession, sessionTransition } from "./session-lifecycle";
 
@@ -45,13 +45,16 @@ export interface ReconcileHostedPaymentReturnInput {
 }
 
 const HOSTED_PAYMENT_RETURN_GUARD = "hosted_payment_return_conflict";
-const UNSAFE_PAYMENT_STATUSES = PAYMENT_HOLDING_STATUSES;
+/** A placed order may hold earlier payments (a deposit): only one still on its way blocks another. */
+const blockingPaymentStatuses = (order: { status: string }) =>
+  [...(isPlaced(order) ? PAYMENT_IN_FLIGHT_STATUSES : PAYMENT_HOLDING_STATUSES)];
 const RETRYABLE_ATTEMPT_STATUSES = new Set(["failed"]);
-const TERMINAL_ORDER_STATUSES = new Set<string>([
-  OrderStatus.CANCELLED,
-  OrderStatus.RETURNED,
-  OrderStatus.REFUNDED,
-]);
+const TERMINAL_ORDER_STATUSES = [OrderStatus.CANCELLED, OrderStatus.RETURNED, OrderStatus.REFUNDED];
+
+/** Past checkout: its method and state are its own, whatever becomes of an online payment. */
+const isPlaced = (order: { status: string }) => order.status !== OrderStatus.INCOMPLETE;
+/** What a placed order that still owes money reads. */
+const OWING_PAYMENT_STATUSES = [PaymentStatus.UNPAID, PaymentStatus.FAILED, PaymentStatus.PARTIAL];
 
 type HostedReturnOrder = {
   id: string;
@@ -76,9 +79,11 @@ type HostedReturnAttempt = {
  * Converge an unsuccessful hosted-browser return into a same-order retry.
  *
  * The callback URL is context, not payment authority. A transition is allowed
- * only when a matching server-created attempt still belongs to the current
- * incomplete, unpaid order. A pending/confirmed/succeeded payment row blocks
- * the transition so an in-flight or late provider success wins safely.
+ * only when a matching server-created attempt still belongs to an order that
+ * can be paid: an unfinished checkout, which becomes `failed` with its
+ * session, or a placed order that owes money (cash, an invoice, a balance),
+ * where only the session ends and the order stays as it was. A payment row
+ * that holds money blocks it, so an in-flight or late provider success wins.
  */
 export async function reconcileHostedPaymentReturn(
   db: Database,
@@ -92,39 +97,34 @@ export async function reconcileHostedPaymentReturn(
   const { order, attempt } = snapshot;
   // Provider fail and buyer cancel converge on one state, `failed`
   // (`buyer_returned_failed` in the session table); lastError keeps which.
-  const isBalanceReturn = input.paymentType === "balance";
+  const placed = isPlaced(order);
   const nowSeconds = Math.floor(Date.now() / 1000);
-  // The one shipment-claim guard: an expired claim still locks unless its attempt booked nothing.
-  const noActiveShipmentClaim = noActiveShipmentClaimCondition();
-  const eligibleOrderPaymentState = isBalanceReturn
-    ? sql`
-        ${orders.status} NOT IN (
-          ${OrderStatus.CANCELLED},
-          ${OrderStatus.RETURNED},
-          ${OrderStatus.REFUNDED}
-        )
-        AND ${orders.paymentStatus} = ${PaymentStatus.PARTIAL}
-        AND ${orders.paidAmountMinor} > 0
-        AND ${orders.balanceDueMinor} > 0
-      `
-    : sql`
-        ${orders.status} = ${OrderStatus.INCOMPLETE}
-        AND ${orders.paymentStatus} IN (${PaymentStatus.UNPAID}, ${PaymentStatus.FAILED})
-        AND ${orders.paidAmountMinor} <= 0
-      `;
+  const orderIsAsRead = and(
+    eq(orders.id, order.id),
+    eq(orders.version, order.version),
+    sql`${orders.deletedAt} IS NULL`,
+    ...(placed
+      ? [
+          notInArray(orders.status, [OrderStatus.INCOMPLETE, ...TERMINAL_ORDER_STATUSES]),
+          inArray(orders.paymentStatus, OWING_PAYMENT_STATUSES),
+          sql`${orders.balanceDueMinor} > 0`,
+        ]
+      : [
+          eq(orders.paymentMethod, input.gateway),
+          eq(orders.status, OrderStatus.INCOMPLETE),
+          inArray(orders.paymentStatus, [PaymentStatus.UNPAID, PaymentStatus.FAILED]),
+          sql`${orders.paidAmountMinor} <= 0`,
+        ]),
+  );
   const eligibility = sql`EXISTS (
     SELECT 1 FROM ${orders}
-    WHERE ${orders.id} = ${order.id}
-      AND ${orders.version} = ${order.version}
-      AND ${orders.paymentMethod} = ${input.gateway}
-      AND ${eligibleOrderPaymentState}
-      AND ${orders.deletedAt} IS NULL
-      AND ${noActiveShipmentClaim}
+    WHERE ${orderIsAsRead}
+      AND ${noActiveShipmentClaimCondition()}
       AND NOT EXISTS (
         SELECT 1 FROM ${orderPayments}
         WHERE ${orderPayments.orderId} = ${order.id}
           AND ${orderPayments.paymentType} = ${input.paymentType}
-          AND ${inArray(orderPayments.status, [...PAYMENT_HOLDING_STATUSES])}
+          AND ${inArray(orderPayments.status, blockingPaymentStatuses(order))}
           AND NOT ${setAsideRowSql()}
       )
       AND EXISTS (
@@ -136,37 +136,10 @@ export async function reconcileHostedPaymentReturn(
           AND ${paymentSessionAttempts.status} = ${attempt.status}
       )
   )`;
-
-  const orderUpdateConditions = [
-    eq(orders.id, order.id),
-    eq(orders.version, order.version),
-    eq(orders.paymentMethod, input.gateway),
-    sql`${orders.deletedAt} IS NULL`,
-    ...(isBalanceReturn
-      ? [
-          notInArray(orders.status, [
-            OrderStatus.CANCELLED,
-            OrderStatus.RETURNED,
-            OrderStatus.REFUNDED,
-          ]),
-          eq(orders.paymentStatus, PaymentStatus.PARTIAL),
-          sql`${orders.paidAmountMinor} > 0`,
-          sql`${orders.balanceDueMinor} > 0`,
-        ]
-      : [
-          eq(orders.status, OrderStatus.INCOMPLETE),
-          inArray(orders.paymentStatus, [PaymentStatus.UNPAID, PaymentStatus.FAILED]),
-          sql`${orders.paidAmountMinor} <= 0`,
-        ]),
-  ];
-  const orderUpdate = db
+  const orderUpdate = placed ? [] : [db
     .update(orders)
-    .set({
-      ...(isBalanceReturn ? {} : { paymentStatus: PaymentStatus.FAILED }),
-      version: order.version + 1,
-      updatedAt: sql`${nowSeconds}`,
-    })
-    .where(and(...orderUpdateConditions));
+    .set({ paymentStatus: PaymentStatus.FAILED, version: order.version + 1, updatedAt: sql`${nowSeconds}` })
+    .where(orderIsAsRead)];
 
   try {
     if (attempt.status === "created") {
@@ -178,14 +151,14 @@ export async function reconcileHostedPaymentReturn(
             : "Hosted payment failed before completion.",
           updatedAt: sql`${nowSeconds}`,
         }),
-        orderUpdate,
+        ...orderUpdate,
       ]);
     } else {
       // Repair a legacy/partial transition where the attempt was already
       // terminal but the incomplete order remained unpaid.
       await safeBatch(db, [
         buildBatchGuard(db, eligibility, HOSTED_PAYMENT_RETURN_GUARD),
-        orderUpdate,
+        ...orderUpdate,
       ]);
     }
   } catch (error: unknown) {
@@ -250,7 +223,7 @@ async function loadHostedReturnSnapshot(
     .where(and(
       eq(orderPayments.orderId, input.orderId),
       eq(orderPayments.paymentType, input.paymentType),
-      inArray(orderPayments.status, [...UNSAFE_PAYMENT_STATUSES]),
+      inArray(orderPayments.status, blockingPaymentStatuses(order)),
       sql`NOT ${setAsideRowSql()}`,
     ))
     .get();
@@ -275,7 +248,7 @@ function classifyHostedReturnSnapshot(
 
   if (
     order.deletedAt != null ||
-    order.paymentMethod !== input.gateway ||
+    (!isPlaced(order) && order.paymentMethod !== input.gateway) ||
     order.paymentStatus === PaymentStatus.PAID ||
     order.paymentStatus === PaymentStatus.REFUNDED ||
     hasUnsafePayment
@@ -287,19 +260,13 @@ function classifyHostedReturnSnapshot(
     return "ignored";
   }
 
-  const isBalanceReturn = input.paymentType === "balance";
-  const eligibleOrderState = isBalanceReturn
-    ? (
-        !TERMINAL_ORDER_STATUSES.has(order.status) &&
-        order.paymentStatus === PaymentStatus.PARTIAL &&
-        order.paidAmountMinor > 0 &&
-        order.balanceDueMinor > 0
-      )
-    : (
-        order.status === OrderStatus.INCOMPLETE &&
-        (order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED) &&
-        order.paidAmountMinor <= 0
-      );
+  const placed = isPlaced(order);
+  const eligibleOrderState = placed
+    ? !(TERMINAL_ORDER_STATUSES as string[]).includes(order.status)
+      && (OWING_PAYMENT_STATUSES as string[]).includes(order.paymentStatus)
+      && order.balanceDueMinor > 0
+    : (order.paymentStatus === PaymentStatus.UNPAID || order.paymentStatus === PaymentStatus.FAILED)
+      && order.paidAmountMinor <= 0;
 
   if (
     !eligibleOrderState ||
@@ -309,13 +276,8 @@ function classifyHostedReturnSnapshot(
     return "ignored";
   }
 
-  if (
-    RETRYABLE_ATTEMPT_STATUSES.has(attempt.status) &&
-    (
-      (isBalanceReturn && order.paymentStatus === PaymentStatus.PARTIAL) ||
-      (!isBalanceReturn && order.paymentStatus === PaymentStatus.FAILED)
-    )
-  ) {
+  // The session already ended: a placed order needs nothing more, an unfinished checkout its `failed`.
+  if (RETRYABLE_ATTEMPT_STATUSES.has(attempt.status) && (placed || order.paymentStatus === PaymentStatus.FAILED)) {
     return "retry_ready";
   }
 

@@ -19,6 +19,7 @@ import { settingsMessages } from "~/i18n/settings";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsField } from "./SettingsPage";
 import { SettingsCheckbox } from "./SettingsCheckbox";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 type MarketingChannel = MarketingConsentSettings["checkout"]["channels"][number];
 type Values = { settings: MarketingConsentSettings };
@@ -61,6 +62,12 @@ export function MarketingConsentCard() {
   const c = useMessages(customersMessages);
   const common = useMessages(settingsMessages);
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
+  const labelError = (label: string) => {
+    const problem = marketingLabelProblem(label);
+    return problem === "required"
+      ? t("checkboxTextRequired")
+      : problem === "too_long" && t("checkboxTextTooLong", { count: MARKETING_CONSENT_LABEL_MAX });
+  };
   const { values, setValue, isLoadError, refetch } = useSettingsForm<Values, Values & { revision: number }, number>({
     label: t("marketingSettingsTitle"),
     queryKey: marketingConsentQuery.queryKey,
@@ -78,24 +85,19 @@ export function MarketingConsentCard() {
       return SENDING.find(({ key }) => path.startsWith(`settings.sending.${key}`))?.id;
     },
     // The first render after the read can still hold the empty default.
-    isValid: ({ settings }) =>
-      Boolean(settings) &&
-      settings.checkout.channels.length > 0 &&
-      marketingLabelProblem(settings.checkout.label.en) === null &&
-      marketingLabelProblem(settings.checkout.label.bn) === null &&
-      SENDING.every((field) => inRange(settings.sending[field.key], field)),
+    problems: ({ settings }) => !settings ? [] : problemsAt({
+      "marketing-channels": settings.checkout.channels.length === 0 && t("channelsRequired"),
+      [LABEL_ID.en]: labelError(settings.checkout.label.en),
+      [LABEL_ID.bn]: labelError(settings.checkout.label.bn),
+      ...Object.fromEntries(SENDING.map((field) =>
+        [field.id, !inRange(settings.sending[field.key], field) && t("sendingRange", { min: field.min, max: field.max })])),
+    }),
   });
   if (isLoadError) return <SettingsLoadFailure title={t("loadMarketingSettings")} onRetry={refetch} />;
   if (!values.settings) return <SettingsCardLoading />;
   const settings = values.settings;
   const set = (next: MarketingConsentSettings) => setValue("settings", next);
   const checkout = settings.checkout;
-  const labelError = (language: Language) => {
-    const problem = marketingLabelProblem(checkout.label[language]);
-    return problem === "required"
-      ? t("checkboxTextRequired")
-      : problem === "too_long" ? t("checkboxTextTooLong", { count: MARKETING_CONSENT_LABEL_MAX }) : undefined;
-  };
 
   return (
     <SettingsCard id="marketingConsent" title={t("marketingSettingsTitle")} description={t("marketingSettingsDescription")}>
@@ -137,7 +139,6 @@ export function MarketingConsentCard() {
               key={language}
               id={LABEL_ID[language]}
               label={t(language === "en" ? "checkboxTextEn" : "checkboxTextBn")}
-              error={labelError(language)}
             >
               <Input
                 id={LABEL_ID[language]}
@@ -173,7 +174,6 @@ export function MarketingConsentCard() {
             id={field.id}
             label={t(field.key)}
             help={t(`${field.key}Help`)}
-            error={inRange(settings.sending[field.key], field) ? undefined : t("sendingRange", { min: field.min, max: field.max })}
           >
             <NumberInput
               id={field.id}

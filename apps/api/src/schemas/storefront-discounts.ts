@@ -32,6 +32,9 @@ export const quotedDiscountLineSchema = appliedDiscountLineSchema.extend({
   replaces: z.string().optional().openapi({
     description: "A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.",
   }),
+  perCustomerLimit: z.number().int().optional().openapi({
+    description: "A guest's code only: how often one customer may use it. The quote does not say whether this customer did; placing the order refuses a used code (400, `details.reason` `discount_already_used`).",
+  }),
 });
 
 /** A discount an order used, as receipts and order pages show it. */
@@ -75,7 +78,7 @@ export const rejectedDiscountCodeSchema = z.object({
   code: z.string(),
   reason: z.enum([
     "not_found",
-    "needs_phone",
+    "already_used",
     "minimum_subtotal",
     "minimum_quantity",
     "get_items",
@@ -84,7 +87,6 @@ export const rejectedDiscountCodeSchema = z.object({
     "lower_savings",
     "needs_delivery",
     "delivery_discount_applied",
-    "already_used",
     "unavailable",
   ]),
   message: z.string(),
@@ -92,7 +94,6 @@ export const rejectedDiscountCodeSchema = z.object({
   shortfallQuantity: z.number().int().optional(),
   conflictsWith: z.string().optional(),
   offer: discountOfferSchema.optional(),
-  requiresCustomerPhone: z.boolean().optional(),
   bundleSavesMore: z.literal(true).optional().openapi({
     description: "The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).",
   }),

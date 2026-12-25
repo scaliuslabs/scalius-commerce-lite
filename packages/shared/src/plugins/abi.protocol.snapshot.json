@@ -13815,9 +13815,31 @@
          "maxLength": 100
         },
         "error": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 300
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
         },
         "responsePayload": {
          "type": "object",
@@ -13860,9 +13882,31 @@
          "maxLength": 100
         },
         "error": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 300
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
         },
         "responsePayload": {
          "type": "object",
@@ -14978,8 +15022,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -16015,9 +16090,31 @@
          "const": false
         },
         "message": {
-         "type": "string",
-         "minLength": 1,
-         "maxLength": 300
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
         }
        },
        "required": [
@@ -16071,8 +16168,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -16968,8 +17096,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -17093,8 +17252,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -17240,8 +17430,39 @@
        "type": "boolean"
       },
       "message": {
-       "type": "string",
-       "maxLength": 300
+       "anyOf": [
+        {
+         "type": "string",
+         "maxLength": 300
+        },
+        {
+         "anyOf": [
+          {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 300
+          },
+          {
+           "type": "object",
+           "properties": {
+            "en": {
+             "type": "string",
+             "minLength": 1,
+             "maxLength": 300
+            }
+           },
+           "required": [
+            "en"
+           ],
+           "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+           }
+          }
+         ]
+        }
+       ]
       }
      },
      "required": [
@@ -28505,7 +28726,7 @@
      "/checkout/continue/[continuationId]",
      "/agent/continue/[continuationId]",
      "/cart/recover/[token]",
-     "/payment-recovery",
+     "/pay",
      "/gift-card-balance",
      "/newsletter",
      "/newsletter/confirm",

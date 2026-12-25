@@ -1,7 +1,7 @@
 import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { customerAuthOtpRateLimits } from "@scalius/database/schema";
 import type { Database } from "@scalius/database/client";
-import { and, eq, gt, lt, lte, sql } from "drizzle-orm";
+import { and, eq, gt, gte, lt, lte, or, sql } from "drizzle-orm";
 import { RateLimitError } from "@scalius/core/errors";
 import { sha256Hex } from "@scalius/shared/hash";
 import { rateLimitHmacSha256Hex } from "../../utils/credential-encryption";
@@ -30,7 +30,7 @@ export const OTP_CONTACT_SENDER_RATE_LIMIT = { attempts: 5, windowSeconds: 15 * 
 export const OTP_CONTACT_RATE_LIMIT = { attempts: 10, windowSeconds: 60 * 60 } as const;
 export const OTP_IP_RATE_LIMIT = { attempts: 30, windowSeconds: 10 * 60 } as const;
 export const OTP_STORE_CHANNEL_RATE_LIMIT = { attempts: 60 * OTP_CONTACT_RATE_LIMIT.attempts, windowSeconds: 60 * 60 } as const;
-const BASE_RESEND_COOLDOWN_SECONDS = 60;
+export const BASE_RESEND_COOLDOWN_SECONDS = 60;
 const MAX_RESEND_COOLDOWN_SECONDS = 10 * 60;
 
 export const OTP_RATE_LIMIT_MESSAGE = "Too many codes.";
@@ -60,6 +60,15 @@ export class OtpContactCeilingError extends RateLimitError {
     }
 }
 
+interface OtpSendLimitInput {
+    ip: string;
+    identifiers: string[];
+    hashKey?: string;
+    nowSeconds?: number;
+}
+
+const limitedContacts = (identifiers: string[]) => [...new Set(identifiers.map((value) => value.trim().toLowerCase()).filter(Boolean))];
+
 /**
  * Counts one code request against every contact it targets, per sender and
  * overall, and the caller's IP. Throws RateLimitError with the honest wait
@@ -67,38 +76,81 @@ export class OtpContactCeilingError extends RateLimitError {
  * store's channel ceiling is separate (countOtpStoreChannelSend): it counts
  * only codes that are sent.
  */
-export async function enforceOtpSendRateLimits(
-    db: Database,
-    input: {
-        ip: string;
-        identifiers: string[];
-        hashKey?: string;
-        nowSeconds?: number;
-    },
-): Promise<OtpSendAllowance> {
+export async function enforceOtpSendRateLimits(db: Database, input: OtpSendLimitInput): Promise<OtpSendAllowance> {
+    await enforceOtpSenderRateLimits(db, input);
+    return enforceOtpContactRateLimit(db, input);
+}
+
+/** The sender's part: this contact from this address, and the address's flood ceiling. */
+export async function enforceOtpSenderRateLimits(db: Database, input: OtpSendLimitInput): Promise<void> {
     const nowSeconds = input.nowSeconds ?? currentUnixSeconds();
     const ip = input.ip.trim() || "unknown";
-    const contacts = [...new Set(input.identifiers.map((value) => value.trim().toLowerCase()).filter(Boolean))];
-    let recentContactSends = 1;
-    for (const contact of contacts) {
+    for (const contact of limitedContacts(input.identifiers)) {
         const sender = await consumeRateLimitBucket(db, {
             scope: "identifier", subject: `${contact}|${ip}`, ...OTP_CONTACT_SENDER_RATE_LIMIT, hashKey: input.hashKey, nowSeconds,
         });
         if ("retryAfterSeconds" in sender) throw new RateLimitError(OTP_RATE_LIMIT_MESSAGE, sender.retryAfterSeconds);
+    }
+    const flood = await consumeRateLimitBucket(db, { scope: "ip", subject: ip, ...OTP_IP_RATE_LIMIT, hashKey: input.hashKey, nowSeconds });
+    if ("retryAfterSeconds" in flood) throw new RateLimitError(OTP_RATE_LIMIT_MESSAGE, flood.retryAfterSeconds);
+}
+
+/**
+ * The contact's own ceiling, whoever asks. Where a request must prove
+ * something first (Track your order asks for a contact on the order), it is
+ * counted after that, so a stranger cannot use it up for the buyer.
+ */
+export async function enforceOtpContactRateLimit(db: Database, input: Omit<OtpSendLimitInput, "ip">): Promise<OtpSendAllowance> {
+    const nowSeconds = input.nowSeconds ?? currentUnixSeconds();
+    let recentContactSends = 1;
+    for (const contact of limitedContacts(input.identifiers)) {
         const overall = await consumeRateLimitBucket(db, {
             scope: "identifier", subject: contact, ...OTP_CONTACT_RATE_LIMIT, hashKey: input.hashKey, nowSeconds,
         });
         if ("retryAfterSeconds" in overall) throw new OtpContactCeilingError(overall.retryAfterSeconds);
         recentContactSends = Math.max(recentContactSends, overall.attempts);
     }
-    const flood = await consumeRateLimitBucket(db, { scope: "ip", subject: ip, ...OTP_IP_RATE_LIMIT, hashKey: input.hashKey, nowSeconds });
-    if ("retryAfterSeconds" in flood) throw new RateLimitError(OTP_RATE_LIMIT_MESSAGE, flood.retryAfterSeconds);
     return {
         resendCooldownSeconds: Math.min(
             MAX_RESEND_COOLDOWN_SECONDS,
             BASE_RESEND_COOLDOWN_SECONDS * 2 ** Math.max(0, recentContactSends - 2),
         ),
     };
+}
+
+/**
+ * Track your order: wrong contacts one order reference takes in a day, from
+ * every address together. Four digits are 10,000 guesses: at 20 a day one
+ * order's take 250 days on average. A full day closes the contact check, never
+ * the code to the order's own contact (`sendOrderLookupOtp`). A reference
+ * that names no order counts the same, so a full day says nothing about it.
+ */
+export const ORDER_LOOKUP_MISS_LIMIT = { attempts: 20, windowSeconds: 24 * 60 * 60 } as const;
+
+const orderLookupMissSubject = (referenceKey: string) => `order-lookup-miss|${referenceKey}`;
+
+export function orderLookupMissKey(referenceKey: string, hashKey: string | undefined): Promise<string> {
+    return buildCustomerAuthOtpRateLimitKey("identifier", orderLookupMissSubject(referenceKey), hashKey);
+}
+
+/** When the reference's day of wrong contacts is full: the second it ends; no row otherwise. */
+export function orderLookupMissesFullQuery(db: Database, missKey: string, nowSeconds: number) {
+    return db.select({ endsAt: customerAuthOtpRateLimits.windowExpiresAt }).from(customerAuthOtpRateLimits).where(and(
+        eq(customerAuthOtpRateLimits.key, missKey),
+        gt(customerAuthOtpRateLimits.windowExpiresAt, nowSeconds),
+        gte(customerAuthOtpRateLimits.attempts, ORDER_LOOKUP_MISS_LIMIT.attempts),
+    ));
+}
+
+/** Counts one wrong contact; the wait in seconds when the day was already full. */
+export async function countOrderLookupMiss(
+    db: Database,
+    input: { referenceKey: string; hashKey?: string; nowSeconds: number },
+): Promise<number | null> {
+    const counted = await consumeRateLimitBucket(db, {
+        scope: "identifier", subject: orderLookupMissSubject(input.referenceKey), ...ORDER_LOOKUP_MISS_LIMIT, hashKey: input.hashKey, nowSeconds: input.nowSeconds,
+    });
+    return "retryAfterSeconds" in counted ? counted.retryAfterSeconds : null;
 }
 
 const storeChannelSubject = (channel: string) => `store-channel|${channel.trim().toLowerCase()}`;
@@ -213,6 +265,11 @@ export async function enforceNewsletterSignupRateLimits(
     }
 }
 
+/**
+ * Counts one use of a bucket, in one statement whether the bucket is new, over
+ * or running, so neither the answer's work nor its time tells who used it
+ * before. A full bucket writes nothing and answers its wait.
+ */
 async function consumeRateLimitBucket(
     db: Database,
     input: {
@@ -227,44 +284,25 @@ async function consumeRateLimitBucket(
     const { nowSeconds } = input;
     const key = await buildCustomerAuthOtpRateLimitKey(input.scope, input.subject, input.hashKey);
     const windowExpiresAt = nowSeconds + input.windowSeconds;
+    const { attempts, windowExpiresAt: storedExpiry } = customerAuthOtpRateLimits;
 
-    const inserted = await db
+    const [counted] = await db
         .insert(customerAuthOtpRateLimits)
-        .values({
-            key,
-            scope: input.scope,
-            attempts: 1,
-            windowExpiresAt,
-            createdAt: nowSeconds,
-            updatedAt: nowSeconds,
+        .values({ key, scope: input.scope, attempts: 1, windowExpiresAt, createdAt: nowSeconds, updatedAt: nowSeconds })
+        .onConflictDoUpdate({
+            target: customerAuthOtpRateLimits.key,
+            set: {
+                attempts: sql`case when ${storedExpiry} > ${nowSeconds} then ${attempts} + 1 else 1 end`,
+                windowExpiresAt: sql`case when ${storedExpiry} > ${nowSeconds} then ${storedExpiry} else ${windowExpiresAt} end`,
+                updatedAt: nowSeconds,
+            },
+            where: or(lte(storedExpiry, nowSeconds), lt(attempts, input.attempts)),
         })
-        .onConflictDoNothing()
-        .returning({ key: customerAuthOtpRateLimits.key });
-    if (inserted[0]?.key) return { attempts: 1 };
-
-    const reset = await db
-        .update(customerAuthOtpRateLimits)
-        .set({ attempts: 1, windowExpiresAt, updatedAt: nowSeconds })
-        .where(and(
-            eq(customerAuthOtpRateLimits.key, key),
-            lte(customerAuthOtpRateLimits.windowExpiresAt, nowSeconds),
-        ))
-        .returning({ key: customerAuthOtpRateLimits.key });
-    if (reset[0]?.key) return { attempts: 1 };
-
-    const incremented = await db
-        .update(customerAuthOtpRateLimits)
-        .set({ attempts: sql`${customerAuthOtpRateLimits.attempts} + 1`, updatedAt: nowSeconds })
-        .where(and(
-            eq(customerAuthOtpRateLimits.key, key),
-            gt(customerAuthOtpRateLimits.windowExpiresAt, nowSeconds),
-            lt(customerAuthOtpRateLimits.attempts, input.attempts),
-        ))
-        .returning({ attempts: customerAuthOtpRateLimits.attempts });
-    if (incremented[0]) return { attempts: incremented[0].attempts };
+        .returning({ attempts });
+    if (counted) return counted;
 
     const row = await db
-        .select({ windowExpiresAt: customerAuthOtpRateLimits.windowExpiresAt })
+        .select({ windowExpiresAt: storedExpiry })
         .from(customerAuthOtpRateLimits)
         .where(eq(customerAuthOtpRateLimits.key, key))
         .get();

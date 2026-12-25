@@ -27,6 +27,8 @@ import {
 } from "../analytics";
 import {
   type HomeProductList,
+  cardDeliveryFeeOf,
+  selectCardDeliveryFee,
   planCollectionProducts,
   planHomeBrands,
   planHomeProductLists,
@@ -413,6 +415,7 @@ export async function getHomepageData(
     ...bindingTypes.map(({ namespace, type, handles }) => ({ typeId: objectTypeId(namespace, type), limit: 24, handles })),
   ]);
   const cardFieldsPlan = planProductCardFields(db, [...collectionPlan.productIdQueries, ...listPlan.productIdQueries], theme.blocks.card.fields ?? []);
+  const showsCards = collectionPlan.productRowSlots.length + listPlan.productRowSlots.length > 0;
   const statements: BatchItem[] = [
     ...collectionPlan.statements,
     ...listPlan.statements,
@@ -423,6 +426,8 @@ export async function getHomepageData(
     ...productPlan.statements,
     ...objectPlan.statements,
     ...cardFieldsPlan.statements,
+    // The delivery line of every card on the page: one read, beside the cards.
+    ...(showsCards ? [selectCardDeliveryFee(db, translation?.presence ?? null)] : []),
   ];
   // The page's market before any card is read: it was looked up beside batch 1, so this
   // waits on nothing, and a presence whose market is gone answers "not found" without
@@ -449,9 +454,10 @@ export async function getHomepageData(
   const extraMedia = extraMediaPlan.statements.length > 0
     ? extraMediaPlan.resolve(await safeBatch(db, extraMediaPlan.statements), 0)
     : [];
-  const cardFields = cardFieldsPlan.resolve(results, statements.length - cardFieldsPlan.statements.length);
-  const resolvedMap = collectionPlan.resolve(results, marketShopAmounts(market, "fee"), cardFields);
-  const productLists = listPlan.resolve(results, listOffset, marketShopAmounts(market, "fee"), cardFields);
+  const cardFields = cardFieldsPlan.resolve(results, objectOffset + objectPlan.statements.length);
+  const pageCards = { deliveryFeeMinor: showsCards ? cardDeliveryFeeOf(results.at(-1)) : null, presentShopAmount: marketShopAmounts(market, "fee"), fields: cardFields };
+  const resolvedMap = collectionPlan.resolve(results, pageCards);
+  const productLists = listPlan.resolve(results, listOffset, pageCards);
 
   // The collections sections' collections that have products to show.
   const formattedCollections = sectionCollections.flatMap((col) => {

@@ -12,6 +12,7 @@ import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import {
   discountLineKey,
   type CheckoutDiscountFacts,
+  type CheckoutDiscountLine,
   type CheckoutDiscountOffer,
   type CheckoutRejectedCode,
 } from "../checkout/quote-facts";
@@ -21,7 +22,6 @@ export interface DiscountPanelActions {
   removeCode(code: string): void;
   /** One-tap add of a simple product that completes an offer. */
   addOfferProduct(offer: CheckoutDiscountOffer, productIndex: number): void;
-  focusPhone(): void;
 }
 
 function itemNames(offer: CheckoutDiscountOffer | undefined): string {
@@ -42,8 +42,8 @@ export function describeRejectedCode(
   switch (rejection.reason) {
     case "not_found":
       return copy.invalidDiscountCodeText;
-    case "needs_phone":
-      return text(copy.discountNeedsPhoneText, { code });
+    case "already_used":
+      return text(copy.discountAlreadyUsedText, { code });
     case "minimum_subtotal":
       return rejection.shortfallAmount !== undefined
         ? text(copy.discountMinimumSubtotalText, { code, amount: formatMoney(rejection.shortfallAmount, { code: currencyCode }) })
@@ -80,8 +80,6 @@ export function describeRejectedCode(
       return rejection.conflictsWith
         ? text(copy.discountOneDeliveryText, { other: rejection.conflictsWith })
         : copy.discountLowerSavingsText;
-    case "already_used":
-      return copy.discountAlreadyUsedText;
     case "later":
       // A reason a newer API added: the storefront's own words, never the API's text (it is not in the store's language).
       return text(copy.discountUnavailableText, { code });
@@ -90,10 +88,17 @@ export function describeRejectedCode(
   }
 }
 
+/** How often one customer may use an applied code, for a guest: only placing the order can tell whether they did. */
+export function perCustomerLimitText(line: Pick<CheckoutDiscountLine, "code" | "perCustomerLimit"> | undefined, copy: CheckoutLanguageData): string {
+  if (!line?.code || !line.perCustomerLimit) return "";
+  return line.perCustomerLimit === 1
+    ? checkoutText(copy.discountOncePerCustomerText, { code: line.code })
+    : checkoutText(copy.discountTimesPerCustomerText, { code: line.code, count: line.perCustomerLimit });
+}
+
 /** Reasons the buyer can fix by changing the cart: the code stays applied and is re-checked. */
 export function isPendingCodeReason(reason: CheckoutRejectedCode["reason"]): boolean {
-  return reason === "needs_phone"
-    || reason === "needs_delivery"
+  return reason === "needs_delivery"
     || reason === "minimum_subtotal"
     || reason === "minimum_quantity"
     || reason === "get_items"
@@ -202,20 +207,16 @@ export function renderDiscountPanel(
   const notes = state.codes.flatMap((code) => {
     const rejection = facts?.rejectedCodes.find((candidate) => candidate.code === code);
     if (!rejection) {
-      // An applied code that took the place of an automatic discount says so, once.
-      const replaced = facts?.discounts.find((line) => line.code === code)?.replaces;
-      return replaced
-        ? [element("li", "basis-full text-sm text-muted-foreground", checkoutText(copy.discountReplacesText, { code, other: replaced }))]
-        : [];
+      // An applied code says once what the buyer should know: the automatic discount it replaced, a guest's limit.
+      const line = facts?.discounts.find((candidate) => candidate.code === code);
+      return [
+        line?.replaces ? checkoutText(copy.discountReplacesText, { code, other: line.replaces }) : "",
+        perCustomerLimitText(line, copy),
+      ].filter(Boolean).map((note) => element("li", "basis-full text-sm text-muted-foreground", note));
     }
     const item = element("li", "basis-full text-sm text-muted-foreground");
     item.append(element("p", "", `${code}: ${describeRejectedCode(rejection, copy, facts?.currencyCode)}`));
-    if (rejection.reason === "needs_phone") {
-      const button = element("button", `${ACTION_CLASS} mt-1`, copy.customerPhoneLabel);
-      button.type = "button";
-      button.addEventListener("click", () => actions.focusPhone());
-      item.append(button);
-    } else if (rejection.offer && rejection.reason === "get_items") {
+    if (rejection.offer && rejection.reason === "get_items") {
       const row = offerActions(rejection.offer, copy, actions);
       if (row) item.append(row);
     }

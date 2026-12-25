@@ -1979,6 +1979,10 @@ export type StorefrontCartDiscount = {
          * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
          */
         replaces?: string;
+        /**
+         * A guest's code only: how often one customer may use it. The quote does not say whether this customer did; placing the order refuses a used code (400, `details.reason` `discount_already_used`).
+         */
+        perCustomerLimit?: number;
     }>;
     offers: Array<{
         promotionId: string;
@@ -2004,7 +2008,7 @@ export type StorefrontCartDiscount = {
     }>;
     rejectedCodes: Array<{
         code: string;
-        reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'already_used' | 'unavailable';
+        reason: 'not_found' | 'already_used' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
         message: string;
         shortfallAmount?: number;
         shortfallQuantity?: number;
@@ -2031,7 +2035,6 @@ export type StorefrontCartDiscount = {
                 price: number | null;
             }>;
         };
-        requiresCustomerPhone?: boolean;
         /**
          * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
          */
@@ -2155,7 +2158,7 @@ export type StorefrontCheckoutQuote = {
         hours: string | null;
     } | null;
     /**
-     * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
+     * Payment methods for the amount due. Exactly ["gift_card"] when gift cards cover the whole order, and ["none"] when it costs nothing: place it with that method and there is no payment to start; cash on delivery only when something is shipped, collected or performed, and only for a delivery to a country it serves (Bangladesh).
      */
     allowedPaymentMethods: Array<string>;
     /**
@@ -2202,6 +2205,10 @@ export type StorefrontCheckoutQuote = {
          * A code only: the automatic discount it replaced, because the code saves more and the two can't be combined.
          */
         replaces?: string;
+        /**
+         * A guest's code only: how often one customer may use it. The quote does not say whether this customer did; placing the order refuses a used code (400, `details.reason` `discount_already_used`).
+         */
+        perCustomerLimit?: number;
     }>;
     /**
      * Automatic Buy X get Y discounts the buyer has earned but not claimed: the items to get are not in the cart yet.
@@ -2233,7 +2240,7 @@ export type StorefrontCheckoutQuote = {
      */
     rejectedCodes: Array<{
         code: string;
-        reason: 'not_found' | 'needs_phone' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'already_used' | 'unavailable';
+        reason: 'not_found' | 'already_used' | 'minimum_subtotal' | 'minimum_quantity' | 'get_items' | 'buy_items' | 'not_combinable' | 'lower_savings' | 'needs_delivery' | 'delivery_discount_applied' | 'unavailable';
         message: string;
         shortfallAmount?: number;
         shortfallQuantity?: number;
@@ -2260,7 +2267,6 @@ export type StorefrontCheckoutQuote = {
                 price: number | null;
             }>;
         };
-        requiresCustomerPhone?: boolean;
         /**
          * The code applies, but the quantity-bundle saving is bigger, so the bundle prices the order (reason `lower_savings`).
          */
@@ -3454,7 +3460,7 @@ export type BuyerPaymentRecovery = {
     /**
      * Why no session would start, a code the storefront words; null exactly when eligible.
      */
-    refusal: 'not_payable' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
+    refusal: 'not_payable' | 'payment_held' | 'no_online_method' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
     requiresCardForm: boolean;
     hostedRedirect: boolean;
 };
@@ -5038,6 +5044,43 @@ export type StagedBuyerUpload = {
     filename: string;
     mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
     sizeBytes: number;
+};
+
+export type PaymentLinkOrder = {
+    id: string;
+    orderNumber: number | null;
+    /**
+     * First name only.
+     */
+    firstName: string | null;
+    status: string;
+    paymentStatus: string;
+    /**
+     * The order's own method (`cod`, `net_terms` or a gateway); it stays so until an online payment lands.
+     */
+    paymentMethod: string;
+    /**
+     * The delivery area without the street line; null when nothing ships.
+     */
+    address: string | null;
+    /**
+     * The last four digits of the phone, masked.
+     */
+    phone: string | null;
+    currencyCode: string;
+    subtotal: number;
+    shipping: number;
+    discount: number;
+    tax: number;
+    total: number;
+    paid: number;
+    balanceDue: number;
+    items: Array<{
+        productName: string | null;
+        variantLabel: string | null;
+        quantity: number;
+        productImage: string | null;
+    }>;
 };
 
 export type OrderResource = {
@@ -8213,7 +8256,7 @@ export type NotificationTemplateResource = {
     /**
      * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
      */
-    event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+    event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
     /**
      * The store language it is in.
      */
@@ -8719,6 +8762,11 @@ export type AdminOrderLine = {
     discountAmountMinor: number | null;
     taxableAmountMinor: number | null;
     taxAmountMinor: number;
+    refundedQuantity?: number;
+    /**
+     * Returned units no refund names yet.
+     */
+    returnOwedQuantity?: number;
     extras?: OrderLineExtras;
 };
 
@@ -8749,6 +8797,10 @@ export type OrderRefundAttempt = {
      */
     locksOrder?: boolean;
     reason?: string;
+    lines?: Array<{
+        orderItemId: string;
+        quantity: number;
+    }>;
     refundPaymentId?: string;
     sourcePaymentId?: string;
     sourceTransactionId?: string | null;
@@ -8849,6 +8901,50 @@ export type OrderBuyerUpload = {
     url: string;
     urlExpiresAt: string;
     attachedAt: string;
+};
+
+export type OrderPaymentLink = {
+    /**
+     * The order can be paid online now; when false, `refusal` says why.
+     */
+    payable: boolean;
+    /**
+     * Why a link would not take a payment: `not_payable` (paid, cancelled or refunded), `no_online_method` (the store has no online payment method turned on), `checkout_expired` (an unpaid checkout ran out: place the order again), `payment_held` (a card is authorized for the order: charge or cancel it first), `payment_in_progress` and `order_busy` (try again soon), `method_unavailable` and `method_not_accepted` (no turned-on method can take this order).
+     */
+    refusal: 'not_payable' | 'payment_held' | 'no_online_method' | 'checkout_expired' | 'payment_attempts_exhausted' | 'payment_window_ended' | 'method_not_accepted' | 'payment_in_progress' | 'order_busy' | 'method_unavailable' | null;
+    /**
+     * What the buyer pays now, in the order's currency: all of it, a deposit, or the rest.
+     */
+    amountDue: number;
+    currency: string;
+    paymentType: 'full' | 'deposit' | 'balance' | null;
+    /**
+     * The online payment methods the buyer can choose from.
+     */
+    methods: Array<string>;
+    /**
+     * Where a message would go, masked; null when the order has no such contact, the store cannot send by it, or its notification rule is off.
+     */
+    sendTo: {
+        email: string | null;
+        sms: string | null;
+    };
+    /**
+     * Links already sent or copied that still open the order.
+     */
+    activeLinks: number;
+    /**
+     * When the last active link stops working.
+     */
+    expiresAt: string | null;
+    /**
+     * Staff turned the order's links off: no order email or message still waiting makes one. Sending a link turns them on again.
+     */
+    off: boolean;
+    /**
+     * The courier or the store's own rider that has the parcel and was told what cash to collect; empty when it has no name. Paying online does not change that: ask them to collect less.
+     */
+    courier: string | null;
 };
 
 export type ProductMutationConflict = {
@@ -14270,10 +14366,6 @@ export type PutApiV1StorefrontAgentContextsByContextIdDiscountData = {
     body: {
         revision: number;
         code: string;
-        /**
-         * The buyer's phone, checked against a per-customer limit. The context keeps it with the code, so checkout.quote and checkout.validate need it no more; omitted, the phone an earlier apply kept is used. Removing the discount, a cart edit, closing the context and placing the order clear it.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14426,10 +14518,6 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutValidateData = {
         giftCards?: Array<{
             handle: string;
         }>;
-        /**
-         * The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14557,10 +14645,6 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutCheckData = {
         giftCards?: Array<{
             handle: string;
         }>;
-        /**
-         * The buyer's phone, for codes limited per customer. Omitted, a buyer agent's context uses the phone it gave discount.apply.
-         */
-        customerPhone?: string | null;
     };
     path: {
         contextId: string;
@@ -14652,7 +14736,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutQuoteData = {
          */
         billingPostalCode?: string | null;
         /**
-         * The buyer's phone, for a discount limited per customer: without it such a code is not applied (`rejectedCodes[].reason` `needs_phone`). Omitted, a buyer agent's context uses the phone it gave discount.apply.
+         * Accepted, not used: a code limited per customer is judged when the order is placed (`discounts[].perCustomerLimit` says so to a guest). A page opened before an upgrade still sends it.
          */
         customerPhone?: string | null;
         /**
@@ -14798,7 +14882,7 @@ export type PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData = {
         notes: string | null;
         shippingRateToken?: string | null;
         /**
-         * `cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), or `gift_card` only when the applied gift cards cover the whole order.
+         * `cod`, a gateway id or an app provider's `<plugin id>:<provider id>` (online methods continue to secure payment), `gift_card` only when the applied gift cards cover the whole order, or `none` only when it costs nothing: what the quote's `allowedPaymentMethods` says.
          */
         paymentMethod?: string;
         /**
@@ -16545,7 +16629,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 id: string;
                 name: string;
                 flow: 'card' | 'hosted' | 'cod' | 'deferred';
-                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'none' | 'online';
                 dueInDays?: number;
                 currencies: Array<string>;
                 countries?: Array<string>;
@@ -16564,7 +16648,7 @@ export type GetApiV1CheckoutConfigResponses = {
                 id: string;
                 name: string;
                 flow: 'card' | 'hosted' | 'cod' | 'deferred';
-                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'online';
+                paymentKind: 'cash_on_delivery' | 'invoice' | 'paid_to_store' | 'gift_card' | 'none' | 'online';
                 dueInDays?: number;
                 countries?: Array<string>;
                 testMode?: boolean;
@@ -18722,6 +18806,14 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 note: string | null;
                 shipmentAmount: number | null;
                 isFinalShipment: boolean;
+                /**
+                 * What this parcel carries when the order went out in parts; empty when it carries everything
+                 */
+                items: Array<{
+                    name: string | null;
+                    variantLabel: string | null;
+                    quantity: number;
+                }>;
                 statusLabel: string;
                 lastChecked: NullableTimestamp;
                 updatedAt: NullableTimestamp;
@@ -19028,6 +19120,13 @@ export type PostApiV1CustomerAuthOrdersByIdPaymentSessionData = {
     body: {
         gateway?: string;
         replaceExistingAttempt?: boolean;
+        /**
+         * The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.
+         */
+        shown: {
+            amount: number;
+            currency: string;
+        };
     };
     path: {
         id: string;
@@ -26476,156 +26575,6 @@ export type GetApiV1OrdersStatusByTokenResponses = {
 
 export type GetApiV1OrdersStatusByTokenResponse = GetApiV1OrdersStatusByTokenResponses[keyof GetApiV1OrdersStatusByTokenResponses];
 
-export type PostApiV1OrdersPaymentRecoverySendOtpData = {
-    body: {
-        orderId: string;
-        channel?: 'email' | 'sms' | 'whatsapp';
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/orders/payment-recovery/send-otp';
-};
-
-export type PostApiV1OrdersPaymentRecoverySendOtpErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1OrdersPaymentRecoverySendOtpError = PostApiV1OrdersPaymentRecoverySendOtpErrors[keyof PostApiV1OrdersPaymentRecoverySendOtpErrors];
-
-export type PostApiV1OrdersPaymentRecoverySendOtpResponses = {
-    /**
-     * Payment recovery code request accepted
-     */
-    200: {
-        success: true;
-        data: {
-            message: string;
-            destination?: string;
-            orderNumber?: number | null;
-            resendAfterSeconds?: number;
-        };
-    };
-};
-
-export type PostApiV1OrdersPaymentRecoverySendOtpResponse = PostApiV1OrdersPaymentRecoverySendOtpResponses[keyof PostApiV1OrdersPaymentRecoverySendOtpResponses];
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpData = {
-    body: {
-        orderId: string;
-        code: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/orders/payment-recovery/verify-otp';
-};
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpError = PostApiV1OrdersPaymentRecoveryVerifyOtpErrors[keyof PostApiV1OrdersPaymentRecoveryVerifyOtpErrors];
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpResponses = {
-    /**
-     * Payment recovery verified
-     */
-    200: {
-        success: true;
-        data: {
-            orderId: string;
-            receiptToken: string;
-            expiresAt: number;
-            gateway: string;
-            paymentType: 'full' | 'deposit' | 'balance' | null;
-            depositAmount: number | null;
-            redirectParams: {
-                payment: string;
-                result: 'failed';
-                paymentType?: string;
-                depositAmount?: number;
-            };
-        };
-    };
-};
-
-export type PostApiV1OrdersPaymentRecoveryVerifyOtpResponse = PostApiV1OrdersPaymentRecoveryVerifyOtpResponses[keyof PostApiV1OrdersPaymentRecoveryVerifyOtpResponses];
-
 export type PostApiV1OrdersLookupStatusData = {
     body: {
         /**
@@ -26752,6 +26701,14 @@ export type PostApiV1OrdersLookupStatusResponses = {
                          * http(s) courier tracking link
                          */
                         trackingUrl: string | null;
+                        /**
+                         * What this parcel carries when the order went out in parts; empty when it carries everything
+                         */
+                        items: Array<{
+                            name: string | null;
+                            variantLabel: string | null;
+                            quantity: number;
+                        }>;
                     }>;
                 };
                 codeOptions: Array<{
@@ -26842,8 +26799,11 @@ export type PostApiV1OrdersLookupSendOtpResponses = {
         success: true;
         data: {
             message: string;
-            destination: string;
-            channel: 'email' | 'sms' | 'whatsapp';
+            /**
+             * Null once the order had too many wrong contacts today: the answer then says the same whether the contact was right or not.
+             */
+            destination: string | null;
+            channel: 'email' | 'sms' | 'whatsapp' | null;
             resendAfterSeconds: number;
         };
     };
@@ -27980,6 +27940,14 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                          * http(s) courier tracking link
                          */
                         trackingUrl: string | null;
+                        /**
+                         * What this parcel carries when the order went out in parts; empty when it carries everything
+                         */
+                        items: Array<{
+                            name: string | null;
+                            variantLabel: string | null;
+                            quantity: number;
+                        }>;
                     }>;
                 };
                 taxAmountMinor: number;
@@ -30371,6 +30339,83 @@ export type GetApiV1OrdersUploadsByIdByExpBySigResponses = {
 
 export type GetApiV1OrdersUploadsByIdByExpBySigResponse = GetApiV1OrdersUploadsByIdByExpBySigResponses[keyof GetApiV1OrdersUploadsByIdByExpBySigResponses];
 
+export type PostApiV1OrdersPaymentViewData = {
+    body: {
+        /**
+         * A payment link's token, or the order's receipt token.
+         */
+        token: string;
+        /**
+         * The order to read. Without it a link's token answers only which order it opens; a receipt token needs it.
+         */
+        orderId?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/orders/payment-view';
+};
+
+export type PostApiV1OrdersPaymentViewErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1OrdersPaymentViewError = PostApiV1OrdersPaymentViewErrors[keyof PostApiV1OrdersPaymentViewErrors];
+
+export type PostApiV1OrdersPaymentViewResponses = {
+    /**
+     * The link's state, and the order when it is open
+     */
+    200: {
+        success: true;
+        data: {
+            link: 'active' | 'expired' | 'off';
+            orderId: string | null;
+            order: PaymentLinkOrder | null;
+            payment: BuyerPaymentRecovery & unknown;
+        };
+    };
+};
+
+export type PostApiV1OrdersPaymentViewResponse = PostApiV1OrdersPaymentViewResponses[keyof PostApiV1OrdersPaymentViewResponses];
+
 export type GetApiV1AdminResourcesOrdersData = {
     body?: never;
     path?: never;
@@ -31242,7 +31287,7 @@ export type PostApiV1AdminResourcesOrdersByIdPaymentsData = {
          */
         via: 'bank_transfer' | 'cash' | 'cheque' | 'card_terminal' | 'mobile_wallet' | 'other';
         /**
-         * The bank, cheque or transfer reference.
+         * The transaction, bank or cheque reference, such as a bKash transaction id. One already recorded on another payment is refused with 409 `payment_reference_used` (`details.orderId`, `details.orderNumber`); capitals and spaces do not matter. Not checked for `cash` and `other`.
          */
         reference?: string | null;
         note?: string | null;
@@ -31250,6 +31295,10 @@ export type PostApiV1AdminResourcesOrdersByIdPaymentsData = {
          * The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is.
          */
         expectedRevision?: number;
+        /**
+         * Record it although its reference is on another recorded payment: one transfer paid for both. Ask staff first.
+         */
+        allowReusedReference?: boolean;
         /**
          * Record it, for the amount given, even though the buyer has a payment page open for the order that could still be paid: the order's open payment pages are cancelled at their provider in the same write, whether or not one was open when you read the order. If the buyer still pays on one, that payment is applied to what the order then owes when it is exactly that; on an order already paid in full it is refunded automatically (a late payment, with a timeline line; the order shows it as received until the refund lands); any other amount is left on the order for staff to reconcile, never counted. Without it, an open page (one the buyer touched within the last 24 hours, or a provider still processing a payment on one), or a payment being set up or charged right now, refuses the payment with 409 `payment_in_progress` (`details.paymentAttemptId`, `details.status`); one being set up or charged is refused either way.
          */
@@ -35084,12 +35133,16 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         amountMinor: number;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
             quantity: number;
         }>;
+        /**
+         * True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.
+         */
+        goodwill?: boolean;
         /**
          * Why, for the order timeline (staff read it).
          */
@@ -62197,7 +62250,7 @@ export type GetApiV1AdminResourcesNotificationTemplatesByEventData = {
         /**
          * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
          */
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
     };
     query?: {
         /**
@@ -62279,7 +62332,7 @@ export type PatchApiV1AdminResourcesNotificationTemplatesByEventData = {
         /**
          * The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow.
          */
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
     };
     query?: never;
     url: '/api/v1/admin/resources/notification-templates/{event}';
@@ -73710,6 +73763,10 @@ export type GetApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
                         subject: string;
                         body: string;
                     };
+                    payment_request: {
+                        subject: string;
+                        body: string;
+                    };
                     conversation_reply: {
                         subject: string;
                         body: string;
@@ -73785,6 +73842,9 @@ export type GetApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
                     review_request: {
                         body: string;
                     };
+                    payment_request: {
+                        body: string;
+                    };
                     conversation_reply: {
                         body: string;
                     };
@@ -73825,7 +73885,7 @@ export type GetApiV1AdminSettingsNotificationChannelsTemplatesResponse = GetApiV
 
 export type PutApiV1AdminSettingsNotificationChannelsTemplatesData = {
     body: {
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
         email?: {
             subject: string;
             body: string;
@@ -73989,6 +74049,10 @@ export type PutApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
                         subject: string;
                         body: string;
                     };
+                    payment_request: {
+                        subject: string;
+                        body: string;
+                    };
                     conversation_reply: {
                         subject: string;
                         body: string;
@@ -74064,6 +74128,9 @@ export type PutApiV1AdminSettingsNotificationChannelsTemplatesResponses = {
                     review_request: {
                         body: string;
                     };
+                    payment_request: {
+                        body: string;
+                    };
                     conversation_reply: {
                         body: string;
                     };
@@ -74080,7 +74147,7 @@ export type PutApiV1AdminSettingsNotificationChannelsTemplatesResponse = PutApiV
 export type PostApiV1AdminSettingsNotificationChannelsTemplatesTestData = {
     body: {
         channel: 'email';
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
         subject: string;
         body: string;
         /**
@@ -74089,7 +74156,7 @@ export type PostApiV1AdminSettingsNotificationChannelsTemplatesTestData = {
         locale?: string;
     } | {
         channel: 'sms';
-        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'conversation_reply';
+        event: 'order_created' | 'order_confirmed' | 'order_processing' | 'order_shipped' | 'order_ready_for_pickup' | 'order_delivered' | 'order_completed' | 'order_cancelled' | 'order_returned' | 'order_updated' | 'return_approved' | 'return_received' | 'refund_processing' | 'refund_failed' | 'order_refunded' | 'order_partially_refunded' | 'payment_balance_paid' | 'support_request_submitted' | 'support_request_status_updated' | 'order_digital_delivered' | 'gift_card_issued' | 'gift_card_sent' | 'review_request' | 'payment_request' | 'conversation_reply';
         body: string;
         phone: string;
         /**
@@ -74286,6 +74353,7 @@ export type PutApiV1AdminSettingsNotificationChannelsData = {
             gift_card_issued?: Array<'email' | 'sms'>;
             gift_card_sent?: Array<'email' | 'sms'>;
             review_request?: Array<'email' | 'sms'>;
+            payment_request?: Array<'email' | 'sms'>;
         };
         whatsappTemplate?: {
             templateName: string;
@@ -75785,6 +75853,10 @@ export type PostApiV1AdminOrdersByIdMarkDeliveredData = {
          * The order's revision you read: `revision` in the order orders.get and every order write answer (the dashboard's order page calls it `version`). A change since is refused with 409 `order_revision_conflict` and nothing changes. Omit it to act on the order as it is.
          */
         expectedRevision?: number;
+        /**
+         * False sends the customer no delivered message. Default true.
+         */
+        notifyCustomer?: boolean;
     };
     headers?: {
         /**
@@ -75897,7 +75969,7 @@ export type PostApiV1AdminOrdersByIdCodData = {
         action: 'collected';
         collectedBy: string;
         /**
-         * The cash collected, in minor units of the order's currency; the whole balance due.
+         * All the cash the rider brought, in minor units of the order's currency: at least the balance due. What is above it, or all of it when the order was paid online meanwhile, is listed as money to return to the customer.
          */
         collectedAmountMinor: number;
         receiptUrl?: string;
@@ -76531,7 +76603,7 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdResolveUnknownResponse 
 export type PostApiV1AdminOrdersByIdRefundData = {
     body: {
         /**
-         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid.
+         * What goes back, in minor units of the order's currency; at most what was paid less what was refunded. Lines never set it. An amount naming no lines is on the store's price increment (whole taka in a BDT store) unless it is everything still paid, or exactly the order's refundDue.
          */
         amountMinor: number;
         reason?: string;
@@ -76553,12 +76625,16 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         requestKey?: string;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
             quantity: number;
         }>;
+        /**
+         * True for money given for no item (a late delivery): items that come back later are still owed in full. Without it, a refund settles what the order owes for returned goods, now or later. Not together with lines.
+         */
+        goodwill?: boolean;
     };
     headers?: {
         /**
@@ -76922,6 +76998,14 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
             orderVersion: number;
             refundedSinceIssue?: number;
             /**
+             * The order was cancelled or came back since; nothing unpaid on it is due
+             */
+            orderClosedAs?: 'cancelled' | 'returned';
+            /**
+             * The buyer's note on the order, for the packing slip
+             */
+            deliveryNote?: string;
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
@@ -77166,6 +77250,14 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             renderVersion: 'invoice-v1';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * The order was cancelled or came back since; nothing unpaid on it is due
+             */
+            orderClosedAs?: 'cancelled' | 'returned';
+            /**
+             * The buyer's note on the order, for the packing slip
+             */
+            deliveryNote?: string;
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -78431,7 +78523,7 @@ export type GetApiV1AdminOrdersResponses = {
                  */
                 channelSource: string | null;
                 /**
-                 * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+                 * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
                  */
                 salesChannelId: string;
                 openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -78444,7 +78536,7 @@ export type GetApiV1AdminOrdersResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Value of received returns not refunded yet.
+                 * Owed for returned goods: their value less the money that settled it.
                  */
                 refundDue: number;
                 refundedAmount: number;
@@ -78604,6 +78696,10 @@ export type PostApiV1AdminOrdersData = {
          */
         expectedTotalMinor?: number;
         abandonedCheckoutId?: string | null;
+        /**
+         * Send the customer the confirmed order (order_confirmed): what they bought, what is paid and what is due. Default false.
+         */
+        notifyCustomer?: boolean;
     };
     headers?: {
         /**
@@ -78978,7 +79074,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                  */
                 channelSource: string | null;
                 /**
-                 * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+                 * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
                  */
                 salesChannelId: string;
                 openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -78991,7 +79087,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Value of received returns not refunded yet.
+                 * Owed for returned goods: their value less the money that settled it.
                  */
                 refundDue: number;
                 refundedAmount: number;
@@ -80076,7 +80172,7 @@ export type GetApiV1AdminOrdersByIdTimelineResponses = {
         data: {
             events: Array<{
                 id: string;
-                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+                kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
                 /**
                  * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
                  */
@@ -80163,7 +80259,7 @@ export type PostApiV1AdminOrdersByIdTimelineResponses = {
         success: true;
         data: {
             id: string;
-            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
+            kind: 'placed' | 'comment' | 'status_changed' | 'details_edited' | 'items_edited' | 'shipment_created' | 'cod_started' | 'cod_collected' | 'cod_failed' | 'cod_returned' | 'payment_recorded' | 'payment_shared' | 'refund_recorded' | 'refund_kept' | 'return_created' | 'return_approved' | 'return_received' | 'parcel_returned' | 'request_submitted' | 'request_resolved' | 'archived' | 'unarchived' | 'invoice_issued' | 'fulfillment_location_changed' | 'prices_set' | 'pos_sale' | 'app_event' | 'stock_held' | 'late_payment' | 'payment_link' | 'payment_dispute' | 'delivery_message' | 'terms_accepted' | 'courier_report';
             /**
              * The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`.
              */
@@ -80290,77 +80386,6 @@ export type PostApiV1AdminOrdersByIdHoldsByHoldIdReleaseResponses = {
 
 export type PostApiV1AdminOrdersByIdHoldsByHoldIdReleaseResponse = PostApiV1AdminOrdersByIdHoldsByHoldIdReleaseResponses[keyof PostApiV1AdminOrdersByIdHoldsByHoldIdReleaseResponses];
 
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/orders/{id}/payment-recovery-link';
-};
-
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * Service unavailable
-     */
-    503: ErrorResponse;
-};
-
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkError = PostApiV1AdminOrdersByIdPaymentRecoveryLinkErrors[keyof PostApiV1AdminOrdersByIdPaymentRecoveryLinkErrors];
-
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkResponses = {
-    /**
-     * Hosted-payment recovery link issued
-     */
-    201: {
-        success: true;
-        data: {
-            orderId: string;
-            url: string;
-            expiresAt: string | number | null;
-            accessMode: 'buyer_verified_receipt';
-            note: string;
-            gateway: string;
-            paymentType: 'full' | 'deposit' | 'balance' | null;
-            depositAmount: number | null;
-            paymentRecovery: {
-                state: 'none' | 'awaiting_payment' | 'processing' | 'needs_attention';
-                label: string;
-                message: string | null;
-                gateway: string | null;
-                paymentType: string | null;
-                status: string | null;
-                attempts: number;
-                activeProcessing: boolean;
-                staleProcessing: boolean;
-                updatedAt: NullableTimestamp;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminOrdersByIdPaymentRecoveryLinkResponse = PostApiV1AdminOrdersByIdPaymentRecoveryLinkResponses[keyof PostApiV1AdminOrdersByIdPaymentRecoveryLinkResponses];
-
 export type GetApiV1AdminOrdersByIdData = {
     body?: never;
     path: {
@@ -80406,6 +80431,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
             discountAmount: number;
             currencyCode: string;
             currencyDecimalPlaces: number;
+            /**
+             * Placed to be paid at the door or by a plan: a courier may have been told to collect its balance.
+             */
+            cashAtDoor?: boolean;
             paymentTerms: {
                 kind: 'net';
                 days: number;
@@ -80416,6 +80445,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 reason: 'location_short' | 'stock_changed' | 'refused';
                 skus: Array<string>;
             } | null;
+            latestEventId?: string | null;
             moneyChain?: {
                 shopCurrencyCode: string;
                 /**
@@ -80619,7 +80649,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
              */
             channelSource: string | null;
             /**
-             * The sales channel the order sold from (MARKETS-DESIGN D6): sc_online_store, sc_agents, or a channel staff picked.
+             * The sales channel the order sold from: sc_online_store, sc_agents, or a channel staff picked.
              */
             salesChannelId: string;
             openRequestType: 'cancel_pre_shipment' | 'return' | 'refund' | null;
@@ -80632,7 +80662,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 deliveryAttempts: number;
             } | null;
             /**
-             * Value of received returns not refunded yet.
+             * Owed for returned goods: their value less the money that settled it.
              */
             refundDue: number;
             refundedAmount: number;
@@ -80655,17 +80685,17 @@ export type GetApiV1AdminOrdersByIdResponses = {
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
             /**
-             * The delivery the received returns' items were charged (their shipping profile's share), suggested with refundDue for the refund; 0 without received returns.
+             * Delivery suggested with refundDue: the returned items' share of what was charged.
              */
             returnDeliveryShare?: number;
             editReadiness: {
                 items: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
                 details: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
             };
             fulfillmentLocationId: string | null;
@@ -81023,6 +81053,11 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             discountAmountMinor: number | null;
             taxableAmountMinor: number | null;
             taxAmountMinor: number;
+            refundedQuantity?: number;
+            /**
+             * Returned units no refund names yet.
+             */
+            returnOwedQuantity?: number;
             /**
              * The order's currency: the line's amounts are in it.
              */
@@ -81408,11 +81443,11 @@ export type GetApiV1AdminOrdersByIdFormDataResponses = {
             editReadiness: {
                 items: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
                 details: {
                     allowed: boolean;
-                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
+                    reason: 'shipped' | 'part_sent' | 'closed' | 'paid' | 'online_payment' | 'paying' | 'discount' | 'history' | 'inventory' | 'archived' | 'busy' | 'unavailable' | null;
                 };
             };
             productsWithVariants: Array<{
@@ -82514,6 +82549,215 @@ export type PostApiV1AdminOrdersByIdItemsByItemIdDeliveryMessageRevealResponses 
 };
 
 export type PostApiV1AdminOrdersByIdItemsByItemIdDeliveryMessageRevealResponse = PostApiV1AdminOrdersByIdItemsByItemIdDeliveryMessageRevealResponses[keyof PostApiV1AdminOrdersByIdItemsByItemIdDeliveryMessageRevealResponses];
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/payment-link';
+};
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkError = DeleteApiV1AdminOrdersByIdPaymentLinkErrors[keyof DeleteApiV1AdminOrdersByIdPaymentLinkErrors];
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkResponses = {
+    /**
+     * The order's payment link state, with no active links
+     */
+    200: {
+        success: true;
+        data: OrderPaymentLink;
+    };
+};
+
+export type DeleteApiV1AdminOrdersByIdPaymentLinkResponse = DeleteApiV1AdminOrdersByIdPaymentLinkResponses[keyof DeleteApiV1AdminOrdersByIdPaymentLinkResponses];
+
+export type GetApiV1AdminOrdersByIdPaymentLinkData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/payment-link';
+};
+
+export type GetApiV1AdminOrdersByIdPaymentLinkErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type GetApiV1AdminOrdersByIdPaymentLinkError = GetApiV1AdminOrdersByIdPaymentLinkErrors[keyof GetApiV1AdminOrdersByIdPaymentLinkErrors];
+
+export type GetApiV1AdminOrdersByIdPaymentLinkResponses = {
+    /**
+     * Whether a payment link would work, the amount, and where it can be sent
+     */
+    200: {
+        success: true;
+        data: OrderPaymentLink;
+    };
+};
+
+export type GetApiV1AdminOrdersByIdPaymentLinkResponse = GetApiV1AdminOrdersByIdPaymentLinkResponses[keyof GetApiV1AdminOrdersByIdPaymentLinkResponses];
+
+export type PostApiV1AdminOrdersByIdPaymentLinkData = {
+    body: {
+        /**
+         * `copy` returns the link once, to paste in a chat; `email` and `sms` send it to the order's own contact.
+         */
+        via: 'copy' | 'email' | 'sms';
+    };
+    headers?: {
+        /**
+         * Retry key (8 to 200 printable characters): repeating the request with it within 24 hours returns the first response (Idempotent-Replayed: true) instead of acting twice.
+         */
+        'idempotency-key'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/payment-link';
+};
+
+export type PostApiV1AdminOrdersByIdPaymentLinkErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
+     */
+    413: {
+        success: false;
+        error: {
+            code: string;
+            message: string;
+            details?: unknown;
+        };
+    };
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminOrdersByIdPaymentLinkError = PostApiV1AdminOrdersByIdPaymentLinkErrors[keyof PostApiV1AdminOrdersByIdPaymentLinkErrors];
+
+export type PostApiV1AdminOrdersByIdPaymentLinkResponses = {
+    /**
+     * The link, or where it was sent
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * The private link, returned once and only for `copy`. Anyone who has it can pay the order.
+             */
+            url: string | null;
+            /**
+             * The masked contact the message goes to.
+             */
+            sentTo: string | null;
+            /**
+             * When the copied link stops working.
+             */
+            expiresAt: string | null;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdPaymentLinkResponse = PostApiV1AdminOrdersByIdPaymentLinkResponses[keyof PostApiV1AdminOrdersByIdPaymentLinkResponses];
 
 export type GetApiV1AdminConversationsData = {
     body?: never;
@@ -95251,6 +95495,10 @@ export type PostApiV1AdminAppsByIdUpdateData = {
          * A listed version; left out, the newest one.
          */
         version?: string;
+        /**
+         * A Super Admin's yes to a new developer: the key id a `signature_developer_new` refusal named. Needed once, when an app installed without a signature gets its first signed version.
+         */
+        acceptDeveloper?: string;
     };
     path: {
         /**
@@ -95338,6 +95586,10 @@ export type PostApiV1AdminAppsUploadData = {
          * true: a Super Admin trusts the package's developer key from now on.
          */
         trustDeveloper?: 'true' | 'false';
+        /**
+         * A Super Admin's yes to a new developer: the key id a `signature_developer_new` refusal named. Needed once, when an app installed without a signature gets its first signed version.
+         */
+        acceptDeveloper?: string;
     };
     url: '/api/v1/admin/apps/upload';
 };
@@ -103188,6 +103440,9 @@ export type GetApiV1AdminSettingsCheckoutLanguagesResponses = {
                     showOrderNotesField: boolean;
                     showAreaField: boolean;
                 };
+                /**
+                 * In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here.
+                 */
                 isActive: boolean;
                 isDefault: boolean;
                 revision: number;
@@ -103226,20 +103481,12 @@ export type PostApiV1AdminSettingsCheckoutLanguagesData = {
             [key: string]: string;
         };
         /**
-         * Field visibility settings
+         * Field visibility settings. The text in use (`isActive`) decides them for every language.
          */
         fieldVisibility?: {
             showOrderNotesField?: boolean;
             showAreaField?: boolean;
         };
-        /**
-         * Whether this language is active
-         */
-        isActive?: boolean;
-        /**
-         * Whether this is the default language
-         */
-        isDefault?: boolean;
     };
     path?: never;
     query?: never;
@@ -103303,6 +103550,9 @@ export type PostApiV1AdminSettingsCheckoutLanguagesResponses = {
                     showOrderNotesField: boolean;
                     showAreaField: boolean;
                 };
+                /**
+                 * In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here.
+                 */
                 isActive: boolean;
                 isDefault: boolean;
                 revision: number;
@@ -103413,6 +103663,9 @@ export type GetApiV1AdminSettingsCheckoutLanguagesByIdResponses = {
                 showOrderNotesField: boolean;
                 showAreaField: boolean;
             };
+            /**
+             * In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here.
+             */
             isActive: boolean;
             isDefault: boolean;
             revision: number;
@@ -103486,20 +103739,12 @@ export type PutApiV1AdminSettingsCheckoutLanguagesByIdData = {
             [key: string]: string;
         };
         /**
-         * Field visibility settings
+         * Field visibility settings. The text in use (`isActive`) decides them for every language.
          */
         fieldVisibility?: {
             showOrderNotesField?: boolean;
             showAreaField?: boolean;
         };
-        /**
-         * Whether this language is active
-         */
-        isActive?: boolean;
-        /**
-         * Whether this is the default language
-         */
-        isDefault?: boolean;
         /**
          * The revision the editor loaded; a stale one is refused with 409 settings_revision_conflict.
          */
@@ -103573,6 +103818,9 @@ export type PutApiV1AdminSettingsCheckoutLanguagesByIdResponses = {
                     showOrderNotesField: boolean;
                     showAreaField: boolean;
                 };
+                /**
+                 * In use: the default language's text, shown too where a page's language has none. It follows the store's default language; it is never set here.
+                 */
                 isActive: boolean;
                 isDefault: boolean;
                 revision: number;
@@ -103757,6 +104005,13 @@ export type PostApiV1PaymentByProviderSessionData = {
         paymentType?: 'full' | 'deposit' | 'balance';
         depositAmount?: number;
         replaceExistingAttempt?: boolean;
+        /**
+         * The amount (in the order's currency) and the currency the buyer was shown. The payment starts only for exactly this: otherwise 409 `payment_amount_changed`, with the amount and currency the order asks for now.
+         */
+        shown: {
+            amount: number;
+            currency: string;
+        };
     };
     headers?: {
         'X-Receipt-Token'?: string;

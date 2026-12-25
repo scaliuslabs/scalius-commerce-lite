@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { standaloneLinkClassName } from "~/components/ui/link";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useMessages } from "~/i18n";
@@ -35,7 +36,7 @@ export function OrderHoldCard({ order }: { order: Pick<Order, "id" | "holds"> })
     <>
       <Card role="note" aria-labelledby="order-hold-title">
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle id="order-hold-title">{t("holds.title")}</CardTitle>
+          <CardTitle as="h2" id="order-hold-title">{t("holds.title")}</CardTitle>
           <Badge variant="warning">{t("holds.badge")}</Badge>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -46,7 +47,7 @@ export function OrderHoldCard({ order }: { order: Pick<Order, "id" | "holds"> })
               return (
                 <li key={hold.id} className="space-y-1">
                   <p className="flex flex-wrap items-center gap-x-2">
-                    <Link to="/admin/apps/$pluginId" params={{ pluginId: hold.appId }} className="font-medium text-link hover:underline">
+                    <Link to="/admin/apps/$pluginId" params={{ pluginId: hold.appId }} className={`${standaloneLinkClassName} font-medium`}>
                       {hold.appName}
                     </Link>
                     {when ? <time dateTime={orderTimestampIso(hold.placedAt)}>{t("holds.placedAt", { when })}</time> : null}

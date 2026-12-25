@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 const root = resolve(import.meta.dirname, "../../..");
 const src = join(root, "apps/storefront/src");
 const CATALOGUE = join(root, "packages/shared/src/checkout-language-presets.ts");
-const PAGES = ["cart", "checkout", "order-success", "payment-recovery"];
+const PAGES = ["cart", "checkout", "order-success", "pay/index"];
 
 /** Modules the build makes up (astro.config.mjs): no file, no phrase. */
 const BUILT = new Set(["@/config/build-id"]);

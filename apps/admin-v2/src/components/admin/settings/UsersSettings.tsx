@@ -24,7 +24,7 @@ import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { builtInRoleKey } from "@scalius/shared/built-in-roles";
 import { builtInRoleMessages, permissionGroupMessages, permissionMessages, usersMessages } from "~/i18n/settings-users";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsDialog, SettingsField, SettingsCardLoading } from "./SettingsPage";
 import {
@@ -211,15 +211,14 @@ function AddStaffForm() {
   const roles = useQuery(rolesQuery);
   const empty = { name: "", email: "", roleId: "" };
   const [draft, setDraft] = useState(empty);
-  const errors = {
-    name: draft.name.trim() ? undefined : t("nameRequired"),
-    email: EMAIL.test(draft.email.trim()) ? undefined : t("emailInvalid"),
-    roleId: draft.roleId ? undefined : t("chooseRole"),
-  };
   useSaveBar({
     fields: { name: "staff-name", email: "staff-email", roleId: "staff-role" },
     dirty: Boolean(draft.name || draft.email || draft.roleId),
-    invalid: Object.values(errors).some(Boolean),
+    problems: problemsAt({
+      "staff-name": !draft.name.trim() && t("nameRequired"),
+      "staff-email": !EMAIL.test(draft.email.trim()) && t("emailInvalid"),
+      "staff-role": !draft.roleId && t("chooseRole"),
+    }),
     save: async () => {
       try {
         const result = await apiData(postApiV1AdminAuthUsers({
@@ -241,7 +240,7 @@ function AddStaffForm() {
   return (
     <>
       <FieldRow>
-        <SettingsField id="staff-name" label={t("name")} error={errors.name}>
+        <SettingsField id="staff-name" label={t("name")}>
           <Input
             id="staff-name"
             autoComplete="off"
@@ -250,7 +249,7 @@ function AddStaffForm() {
             onChange={(event) => setDraft({ ...draft, name: event.target.value })}
           />
         </SettingsField>
-        <SettingsField id="staff-email" label={t("email")} error={errors.email}>
+        <SettingsField id="staff-email" label={t("email")}>
           <Input
             id="staff-email"
             inputMode="email"
@@ -269,7 +268,6 @@ function AddStaffForm() {
         <SettingsField
           id="staff-role"
           label={t("role")}
-          error={errors.roleId}
           help={[
             roles.data && !list.length ? t("noRoles") : chosenRole ? t(`roleHelp_${chosenRole}`) : null,
             limited ? t("onlyYourAccess") : null,

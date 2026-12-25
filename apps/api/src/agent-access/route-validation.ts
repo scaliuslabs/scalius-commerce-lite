@@ -92,7 +92,7 @@ function probeFor(operation: AgentOperationPolicy, route: Record<string, unknown
   probe.notFound((c) => c.json({ success: false, error: { code: "not_found", message: "Not found" } }, 404));
   const definition = { ...config, path: operation.pathTemplate, hide: true } as unknown as Parameters<OpenAPIHono["openapi"]>[0];
   probe.openapi(
-    operation.pathTemplate.startsWith(`${API_BASE_PATH}/admin/`) ? withUnknownFieldGuard(definition) : definition,
+    operation.pathTemplate.startsWith(`${API_BASE_PATH}/admin/`) ? withUnknownFieldGuard(definition, "deep") : definition,
     ((c: Context) => c.body(null, 204)) as never,
   );
   probes.set(operation.operationId, probe);

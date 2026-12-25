@@ -53,4 +53,4 @@ BEGIN
 	SELECT RAISE(ABORT, 'PROMOTION_REDEMPTION_CUSTOMER_LIMIT');
 END;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (250, '0250_unpaid_code_release', 'ed26b68c6403fae65542f87118c30ca1ae436e252d0d0acd4562ee0a50dacc76');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (252, '0252_unpaid_code_release', 'ed26b68c6403fae65542f87118c30ca1ae436e252d0d0acd4562ee0a50dacc76');

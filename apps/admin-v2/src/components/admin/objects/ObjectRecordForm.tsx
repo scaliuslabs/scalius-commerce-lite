@@ -23,7 +23,7 @@ import { ReadOnlyNotice } from "~/components/admin/resource/ReadOnlyNotice";
 import { StatusBadge } from "~/components/admin/resource/StatusBadge";
 import { SettingsField } from "~/components/admin/settings/SettingsPage";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { SaveBarProvider, SaveErrorBanner, useSaveBar, useSaveScope } from "~/components/admin/shared/SaveBar";
+import { SaveBarProvider, SaveErrorBanner, useSaveBar, useSaveScope, problemsAt } from "~/components/admin/shared/SaveBar";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
@@ -110,7 +110,14 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
   useSaveBar({
     label: t("entryDetails"),
     dirty,
-    invalid: !canEdit || hasEntryProblems(problems),
+    locked: !canEdit,
+    problems: problemsAt({
+      "object-entry-handle": problems.handle && t("handleInvalid"),
+      ...Object.fromEntries(definition.fields.map((field) => {
+        const found = problems.fields[field.key];
+        return [`object-entry-${field.key}`, found && (found.kind === "required" ? t("requiredToPublish") : problemText(objectFieldInputType(field.type), found.problem))];
+      })),
+    }),
     fields: (path) => {
       if (path === "handle") return "object-entry-handle";
       const key = /^data\.([^.]+)/.exec(path)?.[1];
@@ -242,7 +249,6 @@ function EntryFormPage({ definition, initial }: { definition: ObjectType; initia
                     id="object-entry-handle"
                     label={t("entryHandle")}
                     help={saved ? t("entryHandleSaved") : t("entryHandleNew")}
-                    error={problems.handle ? t("handleInvalid") : undefined}
                   >
                     <Input
                       id="object-entry-handle"

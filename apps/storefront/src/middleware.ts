@@ -13,7 +13,8 @@ import {
   getWorkerEnv,
   runWithRequestRuntime,
 } from "@/lib/api/runtime";
-import { marketOfPresence } from "@scalius/shared/markets";
+import { activePresences, gonePresenceTarget, marketOfPresence, presenceOfRedirect } from "@scalius/shared/markets";
+import { getUrlRedirect } from "@/lib/api/navigation";
 import { getLayoutData } from "@/lib/api/storefront";
 import { getCdnBase, getSameOriginMediaSource } from "@/lib/media-url";
 import { setPageCspHeader } from "@/lib/middleware-helper/csp-handler";
@@ -108,15 +109,18 @@ const responsePolicyMiddleware = defineMiddleware(async (context, next) => {
   // loads; pages already awaited this read.
   const layout = await getLayoutData();
   // A subfolder presence no active market holds is not a page (MARKETS-DESIGN
-  // D4): the URL alone decides, the same for every buyer. Astro renders the
+  // D4): the URL alone decides where it leads, the same for every buyer. Astro renders the
   // 404 page for an empty 404; that render is left alone.
   const presence = getRuntimePresence();
+  const matrix = layout?.markets ?? { markets: [] };
   if (
-    presence && layout && !marketOfPresence(layout.markets ?? { markets: [] }, presence)
+    presence && layout && !marketOfPresence(matrix, presence)
     && context.routePattern !== "/404" && context.routePattern !== "/500"
   ) {
     await response.body?.cancel().catch(() => undefined);
-    return gonePresenceResponse(request.method, url);
+    // Where the address was changed to: asked only here, and only while another address is live to lead to.
+    const movedTo = activePresences(matrix).length > 1 && request.method !== "POST" ? await getUrlRedirect(`/${presence}`) : null;
+    return gonePresenceResponse(request.method, url, gonePresenceTarget(matrix, presence, presenceOfRedirect(movedTo)));
   }
   response.headers.set("X-Storefront-Build", BUILD_ID);
   // The cache lane, decided in one place (response-cache-lane.ts): only a MISS is stored.
