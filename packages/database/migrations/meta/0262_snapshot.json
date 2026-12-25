@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "48b264e6-3625-474c-8d97-d6ee37422392",
-  "prevId": "50f2453e-6bcc-4fbb-9d5a-9fcd0905c8fb",
+  "id": "0819686c-13e6-4269-8939-5cf65c9393d1",
+  "prevId": "48b264e6-3625-474c-8d97-d6ee37422392",
   "tables": {
     "account": {
       "name": "account",
@@ -11362,6 +11362,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'assumed'"
+        },
+        "not_forgiven_minor": {
+          "name": "not_forgiven_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         }
       },
       "indexes": {
@@ -36377,10 +36385,11 @@
           ],
           "isUnique": true
         },
-        "bulk_runs_status_created_idx": {
-          "name": "bulk_runs_status_created_idx",
+        "bulk_runs_due_idx": {
+          "name": "bulk_runs_due_idx",
           "columns": [
             "status",
+            "lease_until",
             "created_at"
           ],
           "isUnique": false
@@ -36393,6 +36402,24 @@
           ],
           "isUnique": false,
           "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
+        },
+        "bulk_runs_app_jobs_idx": {
+          "name": "bulk_runs_app_jobs_idx",
+          "columns": [
+            "created_by",
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" = 'app.job'"
+        },
+        "bulk_runs_finished_jobs_idx": {
+          "name": "bulk_runs_finished_jobs_idx",
+          "columns": [
+            "finished_at"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" = 'app.job' AND \"bulk_runs\".\"finished_at\" IS NOT NULL"
         }
       },
       "foreignKeys": {},

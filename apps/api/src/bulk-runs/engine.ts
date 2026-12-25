@@ -969,7 +969,7 @@ function togetherFrom<T extends { kind: string; stalls: number }>(runs: readonly
 }
 
 /** Seconds a drain goes on taking steps: on the tick, and after a response, where the host ends the run half a minute later. */
-export const TICK_DRAIN_SECONDS = 40;
+const TICK_DRAIN_SECONDS = 40;
 export const AFTER_RESPONSE_DRAIN_SECONDS = 10;
 
 /**
