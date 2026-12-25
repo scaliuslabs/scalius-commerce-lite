@@ -21,7 +21,7 @@
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { objectRecords, objectTypes } from "@scalius/database/schema";
-import { and, asc, desc, eq, gt, gte, lt, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, lt, sql, type SQL } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import type { AppObjectCommit } from "@scalius/shared/checkout-app-facts";
 import { ObjectError } from "./errors";
@@ -581,11 +581,10 @@ export async function queryObjectRecords(
   let condition = planCondition(plan);
   if (input.cursor) {
     const { id, sort } = decodeCursor(plan, input.orderBy?.direction, input.cursor);
-    const later = descending ? lt(objectRecords.id, id) : gt(objectRecords.id, id);
-    // The cursor takes the place of the bound it is past, so a page deep in a range reads its own rows only.
-    condition = !sortColumn ? and(condition, later)
-      : descending ? and(gte(sortColumn, plan.range!.gte), lte(sortColumn, sort), or(lt(sortColumn, sort), later))
-        : and(gte(sortColumn, sort), lt(sortColumn, plan.range!.lt), or(gt(sortColumn, sort), later));
+    // The cursor takes the place of the bound it is past, as one pair, so a page deep in a range reads its own rows only.
+    const later = sql.raw(descending ? "<" : ">");
+    condition = !sortColumn ? and(condition, descending ? lt(objectRecords.id, id) : gt(objectRecords.id, id))
+      : and(sql`(${sortColumn}, ${objectRecords.id}) ${later} (${sort}, ${id})`, descending ? gte(sortColumn, plan.range!.gte) : lt(sortColumn, plan.range!.lt));
   }
   const direction = descending ? desc : asc;
   const statement = db.select({

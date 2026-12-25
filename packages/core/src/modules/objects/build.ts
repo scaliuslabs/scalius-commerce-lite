@@ -77,11 +77,11 @@ interface BuildingType { id: string; revision: number; fieldsJson: string; index
 interface Room {
   /** Pages left, one database call each; a page of a unique set asks once more for each set. */
   pages: number;
-  /** Rows of the database left to write (an estimate: `ROW_WRITES`). */
+  /** Rows of the database left to write (an estimate: `rowWrites`). */
   writes: number;
 }
-/** Rows one filled record writes: itself, and for each index or total the entry it leaves and the one it takes. */
-const rowWrites = (slots: number) => 1 + 2 * slots;
+/** Rows one filled record writes: itself, an entry for each index or total, and one it leaves or starts. */
+const rowWrites = (slots: number) => 2 + slots;
 
 export interface ObjectBuildResult {
   records: number;
@@ -124,12 +124,12 @@ async function buildType(db: Database, type: BuildingType, room: Room, result: O
     const uniques = build.slots.filter((slot) => slot.startsWith("u"));
     const slots = uniques.length < build.slots.length ? build.slots.filter((slot) => !uniques.includes(slot)) : uniques;
     const columns = [...new Set(slots.map((slot) => (slot.startsWith("t:") ? "totalsJson" : slot) as Column))];
+    if (room.writes < OBJECT_BUILD_PAGE * rowWrites(slots.length)) return false;
     // The first call only claims the walk, and reads its page in the same transaction.
     let next: ObjectBuild | null = build;
     let fills: Fill[] = [];
     let stands = false;
     if (page) {
-      if (page.length * rowWrites(slots.length) > room.writes) return false;
       const planned = planPage(declaration, columns, page);
       fills = planned.fills;
       const shared: { at: number; message: string } | undefined = slots === uniques ? await sharedValue(db, type.id, declaration.unique, columns, page, fills, room) : undefined;
@@ -215,6 +215,7 @@ async function sharedValue(db: Database, typeId: string, unique: ObjectShape["un
 function fillStatement(db: Database, typeId: string, columns: readonly Column[], fills: readonly Fill[]) {
   const value = (key: string, type = "TEXT") => sql.raw(`CAST(json_extract(fill.value, '$.${key}') AS ${type}) AS fill_${key.toLowerCase()}`);
   return db.update(objectRecords).set(Object.fromEntries(columns.map((column) => [column, sql.raw(`filled.fill_${column.toLowerCase()}`)])))
-    .from(sql`(SELECT ${sql.join([value("id"), value("revision", "INTEGER"), ...columns.map((column) => value(column))], sql`, `)} FROM json_each(${JSON.stringify(fills)}) AS fill) AS filled`)
-    .where(sql`${eq(objectRecords.typeId, typeId)} AND ${objectRecords.id} = filled.fill_id AND ${objectRecords.revision} = filled.fill_revision`);
+    // The type rides in each row, so that the database looks each record up by its key, and never reads the type's records for each row.
+    .from(sql`(SELECT ${sql.join([value("type"), value("id"), value("revision", "INTEGER"), ...columns.map((column) => value(column))], sql`, `)} FROM json_each(${JSON.stringify(fills.map((fill) => ({ type: typeId, ...fill })))}) AS fill) AS filled`)
+    .where(sql`${objectRecords.typeId} = filled.fill_type AND ${objectRecords.id} = filled.fill_id AND ${objectRecords.revision} = filled.fill_revision`);
 }
