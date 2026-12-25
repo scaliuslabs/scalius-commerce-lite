@@ -6,6 +6,7 @@ import {
     getOrderSupportRequestStatusLabel,
     createOrderReturn,
     createOrderReturnSchema,
+    getOrderReturn,
     listOrderReturns,
     listOrderSupportRequests,
     recordOrderEvent,
@@ -24,6 +25,7 @@ import { orderSupportRequestSchema } from "../../schemas/entities";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { notificationSender } from "../../background/notification-sender";
+import { runApproveOrderReturn } from "./orders-returns";
 import { requestStaffId } from "./request-actor";
 
 const app = adminRouter();
@@ -33,7 +35,7 @@ type AdminRouteHandler<R extends RouteConfig> = RouteHandler<R, { Bindings: Env 
 const updateSupportRequestStatusBodySchema = z.object({
     status: z.enum(ADMIN_ORDER_SUPPORT_REQUEST_STATUSES),
     note: z.string().max(1000).nullable().optional(),
-    /** Required when approving an unlinked buyer return request. */
+    /** What comes back: needed to accept a return request, which opens the return and approves it. */
     returnRequest: createOrderReturnSchema.optional(),
 });
 
@@ -91,6 +93,10 @@ const updateSupportRequestStatusHandler: AdminRouteHandler<
             toldOtherwise = true;
         }
         if (supportRequest.type === "return") {
+            // Accepting approves the items, so it needs the right to do that.
+            if (!c.get("adminPermissions").has(PERMISSIONS.ORDERS_CHANGE_STATUS)) {
+                throw new ForbiddenError("You don't have permission to approve returns.");
+            }
             toldOtherwise = true;
             linkedReturnId = supportRequest.returnId
                 ?? (await listOrderReturns(db, orderId)).find(
@@ -112,6 +118,15 @@ const updateSupportRequestStatusHandler: AdminRouteHandler<
                     { source: "support_request", sourceReferenceId: requestId },
                 );
                 linkedReturnId = createdReturn.returnId;
+            }
+            // One decision: staff just chose what comes back, so nobody approves it a second time.
+            const accepted = await getOrderReturn(db, orderId, linkedReturnId);
+            if (accepted.status === "requested") {
+                await runApproveOrderReturn(c, orderId, linkedReturnId, {
+                    commandKey: `${requestId}:accept`,
+                    expectedVersion: accepted.version,
+                    lines: accepted.lines.map((line) => ({ lineId: line.id, approvedQuantity: line.requestedQuantity, rejectedQuantity: 0 })),
+                });
             }
         }
     }

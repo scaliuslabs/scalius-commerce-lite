@@ -610,6 +610,7 @@ export const orderSupportRequestSchema = z.object({
   actionLabel: z.string(),
   reason: buyerText(z.string()),
   returnId: z.string().nullable(),
+  items: z.array(z.object({ orderItemId: z.string(), quantity: z.number().int() })).optional(),
   submittedAt: nullableTimestampSchema,
   resolvedAt: nullableTimestampSchema,
   createdAt: nullableTimestampSchema,

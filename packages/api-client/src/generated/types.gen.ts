@@ -78272,6 +78272,13 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                /**
+                 * What the buyer asks to send back.
+                 */
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -78289,6 +78296,13 @@ export type PutApiV1AdminOrdersByIdSupportRequestsByRequestIdStatusResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                /**
+                 * What the buyer asks to send back.
+                 */
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;
@@ -79393,11 +79407,11 @@ export type GetApiV1AdminOrdersResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Owed for returned goods: their value less the money that settled it.
+                 * Owed for returned goods.
                  */
                 refundDue: number;
                 /**
-                 * With `view=money_to_return` only: how much is to go back to the buyer, for whatever reason (returned goods, a cancelled order, a payment that came late or twice, a refund that failed).
+                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
                  */
                 moneyToReturn?: number;
                 refundedAmount: number;
@@ -79952,11 +79966,11 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     deliveryAttempts: number;
                 } | null;
                 /**
-                 * Owed for returned goods: their value less the money that settled it.
+                 * Owed for returned goods.
                  */
                 refundDue: number;
                 /**
-                 * With `view=money_to_return` only: how much is to go back to the buyer, for whatever reason (returned goods, a cancelled order, a payment that came late or twice, a refund that failed).
+                 * What is to go back to the buyer, for whatever reason (view=money_to_return only).
                  */
                 moneyToReturn?: number;
                 refundedAmount: number;
@@ -81568,11 +81582,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 deliveryAttempts: number;
             } | null;
             /**
-             * Owed for returned goods: their value less the money that settled it.
+             * Owed for returned goods.
              */
             refundDue: number;
             /**
-             * With `view=money_to_return` only: how much is to go back to the buyer, for whatever reason (returned goods, a cancelled order, a payment that came late or twice, a refund that failed).
+             * What is to go back to the buyer, for whatever reason (view=money_to_return only).
              */
             moneyToReturn?: number;
             refundedAmount: number;
@@ -81595,7 +81609,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             pickupReadyAt: NullableTimestamp;
             actions: OrderAdminActions;
             /**
-             * Delivery suggested with refundDue: the returned items' share of what was charged.
+             * The returned items' share of the delivery charge, suggested with refundDue.
              */
             returnDeliveryShare?: number;
             /**
@@ -81634,6 +81648,13 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 actionLabel: string;
                 reason: string;
                 returnId: string | null;
+                /**
+                 * What the buyer asks to send back.
+                 */
+                items?: Array<{
+                    orderItemId: string;
+                    quantity: number;
+                }>;
                 submittedAt: NullableTimestamp;
                 resolvedAt: NullableTimestamp;
                 createdAt: NullableTimestamp;

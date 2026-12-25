@@ -31,6 +31,8 @@ export interface OrderSupportRequestView {
     actionLabel: string;
     reason: string;
     returnId: string | null;
+    /** An open return request on the order page: what the buyer asked to send back. */
+    items?: Array<{ orderItemId: string; quantity: number }>;
     submittedAt: string | null;
     resolvedAt: string | null;
     createdAt: string | null;
