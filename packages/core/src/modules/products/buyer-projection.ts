@@ -366,19 +366,15 @@ export function marketListSkuInPriceRangeSql(
  * common min/max shortcut where a product with only 50 and 150 SKUs
  * incorrectly matches an 80–120 filter. In a market with live lists
  * (`market`), a SKU with a list price is tested by it, in the market's
- * currency; the others by the base bounds.
+ * currency; the others by the base bounds. As on the card, only what can be
+ * bought counts (a bundle by its items, a digital SKU by its files), unless
+ * the card itself says nothing of the product can (its stored flag).
  */
 export function buyerCatalogHasSkuInPriceRange(
     minPriceMinor?: number | SQL<number>,
     maxPriceMinor?: number | SQL<number>,
     market?: MarketListPriceFilter,
 ): SQL {
-    // As the card's projection reads it: a bundle by its items, a digital SKU by what it can deliver.
-    const available = (sku: string) => sql`${sellableUnitsSql({
-        ...skuStockRefs(sku),
-        track: sql.raw(`${sku}.track_inventory`),
-        fulfillmentKind: sql.raw(`${sku}.fulfillment_kind`),
-    })} <> 0`;
     const effectivePrice = effectivePriceMinorSql({
         priceMinor: sql.raw("buyer_filter_sku.price_minor"),
         discountType: sql.raw("buyer_filter_sku.discount_type"),
@@ -414,26 +410,15 @@ export function buyerCatalogHasSkuInPriceRange(
               )
           )
           AND (
-              ${available("buyer_filter_sku")}
-              OR NOT EXISTS (
+              ${sellableUnitsSql({
+                  ...skuStockRefs("buyer_filter_sku"),
+                  track: sql.raw("buyer_filter_sku.track_inventory"),
+                  fulfillmentKind: sql.raw("buyer_filter_sku.fulfillment_kind"),
+              })} <> 0
+              OR EXISTS (
                   SELECT 1
-                  FROM product_variants AS buyer_filter_available_sku
-                  WHERE buyer_filter_available_sku.product_id = ${products.id}
-                    AND buyer_filter_available_sku.deleted_at IS NULL
-                    AND buyer_filter_available_sku.id <> 'default'
-                    AND (
-                        buyer_filter_available_sku.is_default = 0
-                        OR NOT EXISTS (
-                            SELECT 1
-                            FROM product_variants AS buyer_filter_available_option_sku
-                            WHERE buyer_filter_available_option_sku.product_id = ${products.id}
-                              AND buyer_filter_available_option_sku.deleted_at IS NULL
-                              AND buyer_filter_available_option_sku.id <> 'default'
-                              AND buyer_filter_available_option_sku.is_default = 0
-                              AND trim(coalesce(buyer_filter_available_option_sku.option_combination_key, '')) <> ''
-                        )
-                    )
-                    AND ${available("buyer_filter_available_sku")}
+                  FROM product_buyer_state AS buyer_filter_card
+                  WHERE buyer_filter_card.product_id = ${products.id} AND buyer_filter_card.available_for_sale = 0
               )
           )
           ${inRange}
