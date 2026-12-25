@@ -6,7 +6,7 @@ import {
   normalizeSeoReturnPolicySettings,
   type SeoReturnPolicySettings,
 } from "@scalius/shared/seo-return-policy";
-import { Input } from "~/components/ui/input";
+import { NumberInput } from "~/components/ui/number-input";
 import { PoliciesCard, StorePagePicker } from "~/components/admin/settings/PoliciesCard";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
@@ -111,19 +111,16 @@ function ReturnPolicyCard({ canEdit }: { canEdit: boolean }) {
       </RadioGroup>
       {values.enabled && values.category === "finite" ? (
         <SettingsField id="return-days" label={t("days")} error={validDays(values.returnWindowDays) ? null : t("daysInvalid")}>
-          <Input
+          <NumberInput
             id="return-days"
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="365"
+            integer
             className="max-w-32"
             suffix={forms("daysUnit")}
             disabled={!canEdit}
-            value={values.returnWindowDays ?? ""}
+            value={values.returnWindowDays}
             aria-invalid={!validDays(values.returnWindowDays)}
             aria-describedby="return-days-note"
-            onChange={(event) => setValue("returnWindowDays", event.target.value ? Number(event.target.value) : null)}
+            onValueChange={(days) => setValue("returnWindowDays", days)}
           />
         </SettingsField>
       ) : null}
