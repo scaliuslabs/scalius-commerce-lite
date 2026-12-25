@@ -16,6 +16,8 @@ import {
   STOREFRONT_DEFAULT_FOCAL_POINT,
   STOREFRONT_HERO_SLIDE_LIMIT,
   STOREFRONT_HERO_SLIDE_TEXT_LIMITS,
+  STOREFRONT_SECTION_WORDS,
+  type StorefrontSectionWordKey,
   STOREFRONT_SECTION_REGISTRY,
   isStorefrontAppSection,
   storefrontSectionBlockLists,
@@ -45,6 +47,7 @@ import {
   type MediaPreviews,
   type SectionMediaPreview,
 } from "./schema-form/resource-fields";
+import type { AppSkinEntry } from "./theme-settings";
 import { SchemaSettingsForm } from "./schema-form/SchemaSettingsForm";
 import { blockListSpec } from "./theme-editor/editor-state";
 import { Field } from "~/components/ui/field";
@@ -130,7 +133,7 @@ function SlideImage({ id, name, label, help, viewport, mediaId, previews, focalP
 }
 
 /** An optional slide text: absent (not an empty string) when cleared. */
-function withSlideText(slide: StorefrontHeroSlide, key: "heading" | "text" | "buttonLabel", value: string): StorefrontHeroSlide {
+function withSlideText(slide: StorefrontHeroSlide, key: "eyebrow" | "heading" | "text" | "buttonLabel", value: string): StorefrontHeroSlide {
   const next = { ...slide };
   if (value === "") delete next[key];
   else next[key] = value;
@@ -167,11 +170,13 @@ function SlideText({ id, label, help, value, max, error, onChange }: {
 }
 
 /** One slide's images, words and link: in the hero's list, or alone when the editor opens the slide as a block. */
-function HeroSlideFields({ id, index, slide, media, error, onChange }: {
+function HeroSlideFields({ id, index, slide, drawsEyebrow, media, error, onChange }: {
   /** The slides' field id (`theme-section-hero-slides`). */
   id: string;
   index: number;
   slide: StorefrontHeroSlide;
+  /** Whether the slides' design draws the small words over the heading. */
+  drawsEyebrow: boolean;
   media: MediaPreviews;
   /** The error at a part of this slide (`image`, `alt`). */
   error: (part: string) => string | undefined;
@@ -221,6 +226,9 @@ function HeroSlideFields({ id, index, slide, media, error, onChange }: {
       </div>
       <SlideText id={field("alt")} label={labels("s.hero.slides.alt")} help={labels("s.hero.slides.alt.help")} value={slide.alt} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt} error={error("alt")} onChange={(alt) => onChange({ ...slide, alt })} />
       <DynamicSourcePicker id={field("alt")} path="alt" type="text" label={labels("s.hero.slides.alt")} />
+      {drawsEyebrow || slide.eyebrow ? (
+        <SlideText id={field("eyebrow")} label={labels("f.eyebrow")} help={labels(drawsEyebrow ? "f.eyebrow.help" : "form.undrawn")} value={slide.eyebrow ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.eyebrow} error={error("eyebrow")} onChange={(eyebrow) => onChange(withSlideText(slide, "eyebrow", eyebrow))} />
+      ) : null}
       <SlideText id={field("heading")} label={labels("s.hero.slides.heading")} help={labels("s.hero.slides.heading.help")} value={slide.heading ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.heading} error={error("heading")} onChange={(heading) => onChange(withSlideText(slide, "heading", heading))} />
       <DynamicSourcePicker id={field("heading")} path="heading" type="text" label={labels("s.hero.slides.heading")} />
       <SlideText id={field("text")} label={labels("s.hero.slides.text")} value={slide.text ?? ""} max={STOREFRONT_HERO_SLIDE_TEXT_LIMITS.text} error={error("text")} onChange={(text) => onChange(withSlideText(slide, "text", text))} />
@@ -303,15 +311,30 @@ function settingApplies(section: StorefrontPlatformSection, path: string): boole
 }
 
 /**
+ * The words around a section's heading that its design does not draw (the
+ * store's own design draws them all, but a ticker is one line). Such a field
+ * is not offered; one the merchant already filled stays, and says so.
+ */
+export function undrawnWords(section: StorefrontPlatformSection, skins: ReadonlyMap<string, AppSkinEntry>): ReadonlySet<string> {
+  const words: readonly StorefrontSectionWordKey[] = section.type in STOREFRONT_SECTION_WORDS ? STOREFRONT_SECTION_WORDS[section.type as keyof typeof STOREFRONT_SECTION_WORDS] : [];
+  const design = section.skin && skins.get(section.skin.app)?.skin;
+  if (design) return new Set(words.filter((word) => !design.draws.includes(word)));
+  return new Set(section.type === "usp_strip" && section.settings.style === "ticker" ? words : []);
+}
+const DRAWS_ALL: ReadonlySet<string> = new Set();
+
+/**
  * The generated settings form of one platform section: its own settings,
  * without its blocks (the editor's tree lists them; each opens on its own).
  */
-export function SectionSettingsForm({ section, media, onChange, errors }: {
+export function SectionSettingsForm({ section, undrawn = DRAWS_ALL, media, onChange, errors }: {
   section: StorefrontPlatformSection;
+  undrawn?: ReadonlySet<string>;
   media: MediaPreviews;
   onChange: (settings: StorefrontPlatformSection["settings"]) => void;
   errors?: ReadonlyMap<string, string>;
 }) {
+  const t = useMessages(themeSettingMessages);
   const blocks = blockPaths(section.type);
   return (
     <SchemaSettingsForm
@@ -321,15 +344,17 @@ export function SectionSettingsForm({ section, media, onChange, errors }: {
       value={section.settings as Record<string, unknown>}
       onChange={(settings) => onChange(settings as StorefrontPlatformSection["settings"])}
       errors={errors}
-      visible={(path) => !blocks.has(path) && settingApplies(section, path)}
+      visible={(path, settings) => !blocks.has(path) && settingApplies(section, path) && (!undrawn.has(path) || Boolean(settings[path]))}
+      note={(path) => undrawn.has(path) ? t("form.undrawn") : undefined}
       media={media}
     />
   );
 }
 
 /** One block of a section (a slide, a question, a card) on its own: its fields, as the section's list draws them. */
-export function BlockSettingsForm({ section, path, index, media, onChange, errors }: {
+export function BlockSettingsForm({ section, undrawn = DRAWS_ALL, path, index, media, onChange, errors }: {
   section: StorefrontPlatformSection;
+  undrawn?: ReadonlySet<string>;
   path: string;
   index: number;
   media: MediaPreviews;
@@ -352,6 +377,7 @@ export function BlockSettingsForm({ section, path, index, media, onChange, error
         id={`${prefix}-slides`}
         index={index}
         slide={item as StorefrontHeroSlide}
+        drawsEyebrow={!undrawn.has("eyebrow")}
         media={media}
         error={(part) => errors?.get(`slides.${index}.${part}`)}
         onChange={set}

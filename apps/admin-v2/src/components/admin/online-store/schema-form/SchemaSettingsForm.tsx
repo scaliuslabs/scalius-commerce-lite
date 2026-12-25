@@ -83,6 +83,7 @@ interface FormContext {
   errors: ReadonlyMap<string, string>;
   widgets: Readonly<Record<string, SettingWidget>>;
   visible?: (path: string, parent: Values) => boolean;
+  note?: (path: string) => string | undefined;
   media: MediaPreviews;
 }
 
@@ -532,7 +533,7 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
   const id = settingFieldId(form.idPrefix, dataPath);
   const label = labels.label(path, fieldKey);
   // A hint about one choice shows only while it is chosen (never beside another position).
-  const help = labels.help(path, value);
+  const help = form.note?.(path) ?? labels.help(path, value);
   const error = form.errors.get(dataPath);
   const Widget = form.widgets[path] ?? KEY_WIDGETS[fieldKey];
   if (Widget) {
@@ -567,16 +568,30 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
         : <ListSetting id={id} label={label} help={help} path={path} dataPath={dataPath} value={value} spec={spec} onChange={onChange} />;
     case "object":
       if (spec.nullable) {
+        const on = () => fieldKey === "cta" ? storefrontButtonSample(language) : settingDefault({ ...spec, nullable: false });
+        // One the store has its own for (a product row's "Shop all"): the store's own, the merchant's, or none.
+        const unset = spec.optional ? labels.suffix(path, "unset") : null;
+        const chosen = value ? "own" : value === null ? "none" : "unset";
         // A group that can be left out (a banner's button): a switch, then its settings.
         return (
           <div className="space-y-3">
-            <SwitchSetting
-              id={id}
-              label={label}
-              help={help}
-              value={value !== null && value !== undefined}
-              onChange={(on) => onChange(on ? (fieldKey === "cta" ? storefrontButtonSample(language) : settingDefault({ ...spec, nullable: false })) : null)}
-            />
+            {unset ? (
+              <Field id={id} label={label} help={help} error={error} noteId={`${id}-note`}>
+                <SearchableSelect
+                  id={id}
+                  value={chosen}
+                  options={[
+                    { value: "unset", label: unset },
+                    { value: "own", label: labels.suffix(path, "own") ?? "own" },
+                    { value: "none", label: labels.suffix(path, "none") ?? "none" },
+                  ]}
+                  onValueChange={(next) => next !== chosen && onChange(next === "own" ? on() : next === "none" ? null : undefined)}
+                  triggerClassName="w-full"
+                />
+              </Field>
+            ) : (
+              <SwitchSetting id={id} label={label} help={help} value={Boolean(value)} onChange={(turned) => onChange(turned ? on() : spec.optional ? undefined : null)} />
+            )}
             {value ? <ObjectFields spec={spec} path={path} dataPath={dataPath} value={value as Values} onChange={onChange} /> : null}
           </div>
         );
@@ -704,6 +719,8 @@ export interface SchemaSettingsFormProps {
   widgets?: Readonly<Record<string, SettingWidget>>;
   /** Shows a setting only when its siblings call for it. */
   visible?: (path: string, parent: Values) => boolean;
+  /** What is to be said of a setting in place of its help. */
+  note?: (path: string) => string | undefined;
   media: MediaPreviews;
   /** Where the value sits in its settings, when it is one item of a list (`slides`, with `slides.2`): labels and errors follow it. */
   rootPath?: string;
@@ -712,9 +729,9 @@ export interface SchemaSettingsFormProps {
 
 const NO_ERRORS: ReadonlyMap<string, string> = new Map();
 
-export function SchemaSettingsForm({ idPrefix, scope, spec, value, onChange, errors = NO_ERRORS, widgets = {}, visible, media, rootPath = "", rootDataPath = "" }: SchemaSettingsFormProps) {
+export function SchemaSettingsForm({ idPrefix, scope, spec, value, onChange, errors = NO_ERRORS, widgets = {}, visible, note, media, rootPath = "", rootDataPath = "" }: SchemaSettingsFormProps) {
   return (
-    <Context.Provider value={{ idPrefix, scope, errors, widgets, visible, media }}>
+    <Context.Provider value={{ idPrefix, scope, errors, widgets, visible, note, media }}>
       <SettingValue spec={spec} path={rootPath} dataPath={rootDataPath} value={value} onChange={(next) => onChange(next as Values)} />
     </Context.Provider>
   );

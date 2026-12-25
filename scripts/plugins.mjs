@@ -157,7 +157,7 @@ async function bundle(source) {
   const normalized = normalizeSource(source);
   const packed = await packPlugin(normalized);
   const lockfile = readLockfile();
-  const entry = { id: packed.id, version: packed.version, source: normalized, sha256: packed.sha256 };
+  const entry = { id: packed.id, version: packed.version, source: normalized, sha256: packed.sha256, draws: packed.draws };
   lockfile.plugins = [...lockfile.plugins.filter((plugin) => plugin.id !== packed.id), entry];
   await regenerate(lockfile);
   // An app that is now built from somewhere else leaves no second copy behind.
@@ -217,7 +217,7 @@ async function build(ids) {
   }
   lockfile.plugins = lockfile.plugins.map((plugin) => {
     const packed = packedById.get(plugin.id);
-    return packed ? { ...plugin, version: packed.version, sha256: packed.sha256 } : plugin;
+    return packed ? { ...plugin, version: packed.version, sha256: packed.sha256, draws: packed.draws } : plugin;
   });
   await regenerate(lockfile);
 }

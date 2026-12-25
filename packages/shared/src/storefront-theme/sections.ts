@@ -32,7 +32,7 @@ const aiDraft = z.literal(true).optional();
  * template (a built-in id or `<app id>/<template id>`). It arrives hidden, and
  * the editor says where it came from until the merchant shows it.
  */
-const keptFrom = z.union([z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), storefrontAppKeySchema]).optional();
+export const storefrontSectionKeptFromSchema = z.union([z.string().regex(/^[a-z][a-z0-9-]{0,39}$/), storefrontAppKeySchema]);
 
 /** How `category_tiles` draws the categories (see the section's comment). */
 export const STOREFRONT_CATEGORY_TILE_STYLES = ["photo", "photo-grid", "round", "round-small", "round-row", "icons", "quad", "square"] as const;
@@ -46,7 +46,11 @@ const title = z.string().trim().max(80);
 const heading = z.string().trim().max(120);
 /** The words around a section's heading (`words`, below), on every type that has them. */
 export const STOREFRONT_SECTION_WORD_LIMITS = { eyebrow: 60, text: 400, ctaLabel: 40 } as const;
-const eyebrow = z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.eyebrow).optional();
+/** Each says in a few words what it is for: an assistant reads it in the API's contract, where it stands once (`StorefrontSectionParts`). */
+export const storefrontSectionEyebrowSchema = z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.eyebrow)
+  .meta({ description: "A few small words above the heading; alone they are the heading." });
+export const storefrontSectionTextSchema = z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.text)
+  .meta({ description: "One or two sentences under the heading." });
 const recordId = z.string().trim().min(1).max(64);
 const mediaId = recordId.nullable();
 /** A same-store path or an https URL. */
@@ -58,22 +62,8 @@ const href = z.string().trim().max(300)
     params: { reason: STOREFRONT_INVALID_LINK },
   })
   .meta({ pattern: HREF_SHAPE.source });
-/**
- * The words around a section's heading: a few small ones above it (alone they
- * are the heading, `storefrontSectionHeaded`), a sentence under it, and one
- * button. The same names on every type, so a design draws them once. Absent
- * is not a byte: no default, nothing in the page. `cta` absent is the store's
- * own link where a product section has one ("Shop all"); null is no link.
- */
-const words = {
-  eyebrow,
-  text: z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.text).optional(),
-  cta: z.object({ label: z.string().trim().min(1).max(STOREFRONT_SECTION_WORD_LIMITS.ctaLabel), href }).strict().nullable().optional(),
-};
-/** Where every item is a link of its own, a button more says nothing. */
-const wordsWithoutCta = { eyebrow, text: words.text };
-/** Where the section's own long text stands under the heading. */
-const wordsOverBody = { eyebrow, cta: words.cta };
+export const storefrontSectionCtaSchema = z.object({ label: z.string().trim().min(1).max(STOREFRONT_SECTION_WORD_LIMITS.ctaLabel), href }).strict().nullable()
+  .meta({ description: "The section's one link: absent, the store's own if it has one (Shop all); null, none." });
 /** Ids a section names (categories, collections): unique, in the merchant's order. */
 const idList = (max: number, what: string) =>
   z.array(recordId).max(max).refine((ids) => new Set(ids).size === ids.length, `Each ${what} appears once.`);
@@ -124,7 +114,7 @@ export const storefrontHeroSlideSchema = z.object({
   focalPoint: storefrontFocalPointSchema,
   phoneFocalPoint: storefrontFocalPointSchema.optional(),
   alt: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt),
-  eyebrow,
+  eyebrow: storefrontSectionEyebrowSchema.optional(),
   heading: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.heading).optional(),
   text: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.text).optional(),
   buttonLabel: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.buttonLabel).optional(),
@@ -162,6 +152,12 @@ export interface StorefrontSectionParts {
   productSource: typeof storefrontProductSourceSchema;
   /** An app section's setting values. */
   appValues: typeof storefrontAppValuesSchema;
+  /** The theme a switch kept the section from. */
+  keptFrom: typeof storefrontSectionKeptFromSchema;
+  /** The words around a section's heading (`words`, below). */
+  eyebrow: typeof storefrontSectionEyebrowSchema;
+  text: typeof storefrontSectionTextSchema;
+  cta: typeof storefrontSectionCtaSchema;
   /** The style every section takes, a platform's and an app's alike (section-style.ts). */
   style: typeof storefrontSectionStyleSchema;
 }
@@ -170,10 +166,29 @@ const SECTION_PARTS: StorefrontSectionParts = {
   bindings: storefrontSettingBindingsSchema,
   productSource: storefrontProductSourceSchema,
   appValues: storefrontAppValuesSchema,
+  keptFrom: storefrontSectionKeptFromSchema,
+  eyebrow: storefrontSectionEyebrowSchema,
+  text: storefrontSectionTextSchema,
+  cta: storefrontSectionCtaSchema,
   style: storefrontSectionStyleSchema,
 };
 
-function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: StorefrontSectionParts) {
+function storefrontSectionRegistryOf({ skin, bindings, productSource, style, ...parts }: StorefrontSectionParts) {
+  /**
+   * The words around a section's heading: a few small ones above it (alone
+   * they are the heading, `storefrontSectionHeaded`), a sentence under it,
+   * and one button. The same names on every type, so a design draws them
+   * once. Absent is not a byte: no default, nothing in the page.
+   */
+  const eyebrow = parts.eyebrow.optional();
+  const keptFrom = parts.keptFrom.optional();
+  const text = parts.text.optional();
+  const cta = parts.cta.optional();
+  const words = { eyebrow, text, cta };
+  /** Where every item is a link of its own, a button more says nothing. */
+  const wordsWithoutCta = { eyebrow, text };
+  /** Where the section's own long text stands under the heading. */
+  const wordsOverBody = { eyebrow, cta };
   const blockHidden = { hidden: z.boolean().optional(), bindings: bindings.optional() };
   /**
    * One section type. `version` is its settings' version (1 unless given);
@@ -413,9 +428,9 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
         layout: z.enum(["full", "two-up", "four-up"]),
         eyebrow,
         heading,
-        text: z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.text),
+        text: parts.text,
         mediaId,
-        cta: words.cta.unwrap(),
+        cta: parts.cta,
         look: storefrontBannerLookSchema.optional(),
       }).strict(),
       defaults: { layout: "full", heading: "", text: "", mediaId: null, cta: null },
@@ -556,7 +571,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       settings: z.object({
         eyebrow,
         heading,
-        text: z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.text),
+        text: parts.text,
         mediaId: mediaId.optional(),
         email: z.enum(STOREFRONT_NEWSLETTER_EMAIL_FIELDS).optional(),
         whatsapp: z.boolean().optional(),
@@ -578,14 +593,14 @@ export const STOREFRONT_MAX_SECTIONS = 24;
  * `<plugin id>/<type>`, `settings.values` are the merchant's values for the
  * app's section settings.
  */
-function storefrontAppSectionSchemaOf({ appValues, bindings, style }: StorefrontSectionParts) {
+function storefrontAppSectionSchemaOf({ appValues, bindings, style, keptFrom }: StorefrontSectionParts) {
   return z.object({
     id: sectionIdSchema,
     type: z.literal("app"),
     version: z.literal(1),
     hidden: z.boolean().optional(),
     aiDraft,
-    keptFrom,
+    keptFrom: keptFrom.optional(),
     style: style.optional(),
     settings: z.object({ app: storefrontAppKeySchema, values: appValues }).strict(),
     bindings: bindings.optional(),
@@ -829,6 +844,38 @@ export function storefrontVisibleSection<Section extends StorefrontSection>(sect
   }
   return settings === section.settings ? section : { ...section, settings } as Section;
 }
+
+/** A field a design may leave undrawn: the words around the heading, and the heading itself where the type had none before. */
+export const STOREFRONT_SECTION_WORD_KEYS = ["heading", "eyebrow", "text", "cta"] as const;
+export type StorefrontSectionWordKey = (typeof STOREFRONT_SECTION_WORD_KEYS)[number];
+const ALL_WORDS = ["eyebrow", "text", "cta"] as const;
+/**
+ * The words each type has beside what it always held. An app's design draws
+ * the ones it knows: the build finds them by rendering it (`skins[].draws`),
+ * and the theme editor offers no other. A hero's is each slide's.
+ */
+export const STOREFRONT_SECTION_WORDS = {
+  hero: ["eyebrow"],
+  "usp_strip": ["heading", "eyebrow", "text"],
+  "category_tiles": ALL_WORDS,
+  "product_rail": ALL_WORDS,
+  "product_grid": ALL_WORDS,
+  "deal_block": ALL_WORDS,
+  "product_tabs": ALL_WORDS,
+  "shop_by": ALL_WORDS,
+  "banner_mosaic": ["heading", ...ALL_WORDS],
+  lookbook: ALL_WORDS,
+  banner: ["eyebrow"],
+  "brand_wall": ALL_WORDS,
+  editorial: ["eyebrow", "cta"],
+  specifications: ["eyebrow", "text"],
+  faq: ALL_WORDS,
+  "utility_cards": ["heading", "eyebrow", "text"],
+  video: ALL_WORDS,
+  "seo_text": ["eyebrow", "cta"],
+  objects: ALL_WORDS,
+  newsletter: ["eyebrow"],
+} as const satisfies Partial<Record<StorefrontSectionType, readonly StorefrontSectionWordKey[]>>;
 
 /** Types that may stand without a heading: the store gives every other one words of its own ("New arrivals", "Questions"). */
 const OPTIONAL_HEADINGS: Partial<Record<string, "heading" | "title">> = {
