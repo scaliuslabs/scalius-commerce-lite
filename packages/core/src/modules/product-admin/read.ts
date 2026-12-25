@@ -20,7 +20,7 @@ import {
 } from "../../utils/keyset";
 import { BULK_MATCHING_SLICE, matchingSliceCondition, nextMatchingCursor } from "../../utils/bulk-matching";
 import { searchKeyColumn, searchKeys, searchRank } from "../../search";
-import { anySetIsSmall } from "../../utils/list-lead";
+import { setIsSmall } from "../../utils/list-lead";
 import { ValidationError } from "@scalius/core/errors";
 import {
   buildBuyerCatalogPricingProjection,
@@ -124,7 +124,7 @@ function productSearchKeys(db: Database, search: string): SQL | undefined {
 export async function productListLeads(db: Database, filter: Pick<ProductListFilter, "search">): Promise<boolean> {
     const search = filter.search?.trim();
     const keys = search ? productSearchKeys(db, search) : undefined;
-    return keys ? anySetIsSmall(db, [keys]) : false;
+    return keys ? setIsSmall(db, keys) : false;
 }
 
 /**

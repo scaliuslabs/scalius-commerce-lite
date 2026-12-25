@@ -1163,6 +1163,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   inventory_operations: DERIVED_STOCK,
   inventory_locations: "Where physical stock is held; buyers see SKU availability bands, never locations.",
   product_low_stock_alerts: DERIVED_STOCK,
+  inventory_restock: DERIVED_STOCK,
   // Purchasing and transfers (0109): staff-only documents. Their stock
   // effect is ledger movements, whose buyer-visible effect is the SKU band.
   inventory_commands: DERIVED_STOCK,

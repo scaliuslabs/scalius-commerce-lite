@@ -180,6 +180,41 @@ export function searchMatch<S extends SearchSource>(db: Database, source: S, que
   return keys ? sql`${sql.raw(source)}.${sql.raw(searchKeyColumn(db))} IN (${keys})` : undefined;
 }
 
+/** The text of a row a list has already read, one value per searchable column. */
+type RowText = ReadonlyArray<string | null>;
+
+/** FTS5 splits a word at a character past the Basic Multilingual Plane that is no letter, digit or mark (an emoji); the search index keeps it in the word. */
+const ASTRAL_SEPARATOR = /[^\0-\uFFFF\p{L}\p{N}\p{Co}\p{Mc}\p{Mn}]/gu;
+
+/**
+ * `searchKeys` asked of a row already read: whether its text has every word
+ * of `query`. A search too common to read whole walks the list in its own
+ * order and keeps the rows this finds (`utils/list-lead.ts`), so it answers
+ * exactly as the provider's index does: a word a separator splits is a phrase
+ * on FTS5, and terms of one column on the search index. Undefined when the
+ * query has no word.
+ */
+export function searchMatcher(db: Database, query: string): ((columns: RowText) => boolean) | undefined {
+  const words = indexQuery(query);
+  if (!words) return undefined;
+  const fts5 = isFts5SearchEnabled(db);
+  const has = (term: string | undefined, wanted: IndexTerm) =>
+    term !== undefined && (wanted.prefix ? term.startsWith(wanted.term) : term === wanted.term);
+  const hasWord = (terms: string[], word: IndexTerm[]) => fts5
+    ? terms.some((_, start) => word.every((wanted, index) => has(terms[start + index], wanted)))
+    : word.every((wanted) => terms.some((term) => has(term, wanted)));
+  return (columns) => {
+    if (words.length === 0) return false;
+    const terms = columns.map((text) => text === null ? [] : searchTerms(fts5 ? text.replace(ASTRAL_SEPARATOR, " ") : text));
+    return words.every((word) => terms.some((column) => hasWord(column, word)));
+  };
+}
+
+/** `searchPrefixKeys` asked of a column already read: whether one of its tokens starts with one of `prefixes`. */
+export function matchesSearchPrefix(text: string | null, prefixes: readonly string[]): boolean {
+  return text !== null && searchTerms(text).some((term) => prefixes.some((prefix) => term.startsWith(prefix)));
+}
+
 /**
  * The FTS5 bm25 score (lower is better; `weights` per column, else 1 each)
  * of each row of `source` that matches every word of `query`, 0 for any

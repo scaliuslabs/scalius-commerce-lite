@@ -1891,6 +1891,13 @@
       "when": 1798149600008,
       "tag": "0269_refunded_units_stay",
       "breakpoints": true
+    },
+    {
+      "idx": 270,
+      "version": "6",
+      "when": 1798149600004,
+      "tag": "0270_inventory_restock",
+      "breakpoints": true
     }
   ]
 }
