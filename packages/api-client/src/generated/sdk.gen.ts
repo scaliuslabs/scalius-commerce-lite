@@ -760,7 +760,7 @@ export const getApiV1CheckoutConfig = <ThrowOnError extends boolean = false>(opt
 /**
  * Apply a gift card to checkout
  *
- * Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays at the checkout's locked rate. Any unusable card (unknown, disabled, expired, spent or in a currency the store does not sell in) answers the same way.
+ * Proves a gift-card code and returns an opaque apply handle for the tax quote and the order. A card in the shop currency or a market's own currency pays an order in any currency of the store, at the store's rates. Any unusable card (unknown, disabled, expired, spent or in a currency the store has no rate for) answers the same way.
  */
 export const postApiV1CheckoutGiftCardsApply = <ThrowOnError extends boolean = false>(options: Options<PostApiV1CheckoutGiftCardsApplyData, ThrowOnError>): RequestResult<PostApiV1CheckoutGiftCardsApplyResponses, PostApiV1CheckoutGiftCardsApplyErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1CheckoutGiftCardsApplyResponses, PostApiV1CheckoutGiftCardsApplyErrors, ThrowOnError>({
     url: '/api/v1/checkout/gift-cards/apply',
