@@ -325,6 +325,11 @@ export function resolveStorefrontDeliveryPreflightFromRows(
     };
     if (destination.countryCode === DELIVERY_HIERARCHY_COUNTRY) {
         if (!destination.city || !destination.zone) {
+            // A chosen option the store no longer has was a pickup point (no address came with it): it is
+            // gone, which the checkout repairs by itself. Asking for an address would blame the buyer.
+            if (data.shippingMethodId && !storedRateRow) {
+                resolveDeliveryRate({ rate: undefined, addressZoneId: null, lines: [] });
+            }
             throw new ValidationError(
                 "Enter the delivery address, city and thana, or choose pickup.",
                 { reason: DELIVERY_ADDRESS_REQUIRED_REASON },

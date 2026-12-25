@@ -3,10 +3,8 @@ import {
   isCheckoutGatewayUsableForFlow,
   type CheckoutPaymentMethodId,
 } from "./flow";
-import {
-  ServiceUnavailableError,
-  ValidationError,
-} from "../../errors";
+import { ValidationError } from "../../errors";
+import { PAYMENT_METHOD_UNAVAILABLE_REASON } from "./app-functions";
 import type { StorefrontCheckoutAuthoritySnapshot } from "./authority";
 import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
 
@@ -56,8 +54,10 @@ export function assertStorefrontCheckoutPolicy(
   assertCheckoutPhoneCountry(customerPhone, authority.allowedCountries);
 
   if (!(authority.activePaymentMethods.enabledMethods as readonly string[]).includes(paymentMethod)) {
-    throw new ServiceUnavailableError(
+    // Switched off since the buyer chose it: the checkout prices again and offers what is left.
+    throw new ValidationError(
       `${providers.label(paymentMethod)} is not enabled for checkout.`,
+      { reason: PAYMENT_METHOD_UNAVAILABLE_REASON },
     );
   }
 
@@ -69,6 +69,7 @@ export function assertStorefrontCheckoutPolicy(
   })) {
     throw new ValidationError(
       `${providers.label(paymentMethod)} is not available for the current checkout settings.`,
+      { reason: PAYMENT_METHOD_UNAVAILABLE_REASON },
     );
   }
 

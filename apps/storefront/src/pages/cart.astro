@@ -2184,10 +2184,13 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
      * changes how this buyer pays stops the press, and the buyer presses again
      * on the screen that shows it.
      */
-    type Press = { total: string; placesCash: boolean; accountChecked: boolean; cartChecked: boolean };
+    type Press = { total: string; placesCash: boolean; accountChecked: boolean; cartChecked: boolean; choiceGone?: boolean };
 
     // The press whose checks may still act: a later press, or Back/Forward, ends an earlier one.
     let currentPress: Press | null = null;
+    // The delivery option or pickup point the press confirmed is gone and another took its place: said at the
+    // options, and never ordered by this press, not even at the same price (another shop to collect from).
+    window.addEventListener("delivery-rate-rejected", () => { if (currentPress) currentPress.choiceGone = true; }, { signal: cartPageSignal });
     class PressSuperseded extends Error {}
     /** A check's answer for `press`, within the step limit (`bounded` false: the buyer's own choice). */
     async function answer<T>(press: Press, work: Promise<T> | T, bounded = true): Promise<T> {
@@ -2349,6 +2352,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
       // The payment step's handoff waits for a total still on its way (cash posts only once quoted).
       if (!codOnly) await answer(press, window.cartTotalsSettled?.());
       if (paymentChanged(press)) return false;
+      if (press.choiceGone) return fail("delivery_option_gone");
       syncOrderTotal();
       // The summary already shows the new total; the next press confirms it.
       if (lastShownTotal !== press.total) return fail("total_changed", checkoutCopy.totalChangedReviewText);
