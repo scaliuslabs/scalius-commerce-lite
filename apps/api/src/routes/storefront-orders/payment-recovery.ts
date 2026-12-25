@@ -10,7 +10,7 @@ import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { requestAppProviders } from "../../plugins/providers/app-providers";
 import { ok } from "../../utils/api-response";
-import { successEnvelope, errorResponses, serviceUnavailableResponse } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import { authMiddleware } from "../../middleware/auth";
 import { getTrustedClientIp } from "../../utils/client-ip";
 import { sendAuthOtp } from "../../background/otp-sender";
@@ -61,9 +61,8 @@ const sendOrderPaymentRecoveryOtpRoute = createRoute({
         },
       },
     },
-    503: serviceUnavailableResponse,
-    ...errorResponses,
   },
+  errors: [503],
 });
 
 app.openapi(sendOrderPaymentRecoveryOtpRoute, async (c) => {
@@ -149,9 +148,8 @@ const verifyOrderPaymentRecoveryOtpRoute = createRoute({
         },
       },
     },
-    503: serviceUnavailableResponse,
-    ...errorResponses,
   },
+  errors: [503],
 });
 
 app.use("/payment-recovery/verify-otp", authMiddleware);

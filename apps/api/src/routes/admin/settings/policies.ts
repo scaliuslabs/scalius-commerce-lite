@@ -6,7 +6,7 @@ import { getStorePolicies, saveStorePolicies } from "@scalius/core/modules/pages
 
 import { ok } from "../../../utils/api-response";
 
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
@@ -29,7 +29,7 @@ const getPoliciesRoute = createRoute({
   tags: ["Admin - Settings"],
   summary: "Get store policy pages",
   description: "Which of the store's content pages is its return and refund, privacy, terms of service, shipping and contact policy (page ids; null when not set).",
-  responses: { 200: jsonResponse("Store policy pages", successEnvelope(policiesPayloadSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Store policy pages", successEnvelope(policiesPayloadSchema)) },
 });
 
 app.openapi(getPoliciesRoute, async (c) => ok(c, await getStorePolicies(c.get("db"))));
@@ -45,7 +45,8 @@ const savePoliciesRoute = createRoute({
   summary: "Link store policies to pages",
   description: "Links each policy to one of the store's own content pages, or clears it. Unknown or trashed pages are refused against their field.",
   request: { body: jsonBody(policiesSchema.partial().extend({ expectedRevision: z.number().int().nonnegative() }).strict()) },
-  responses: { 200: jsonResponse("Store policy pages saved", successEnvelope(policiesPayloadSchema)), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("Store policy pages saved", successEnvelope(policiesPayloadSchema)) },
+  errors: [409],
 });
 
 app.openapi(savePoliciesRoute, async (c) => {

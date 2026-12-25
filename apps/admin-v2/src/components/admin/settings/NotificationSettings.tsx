@@ -27,13 +27,12 @@ import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
 import { apiData, type ApiBody, type ApiResult } from "~/lib/api";
+import { appProvidersQuery, type AppProvider } from "~/lib/api-query-options/app-providers";
 import {
-  appProvidersQuery,
   authQuery,
   customerRulesQuery,
   emailQuery,
   smsQuery,
-  type AppProvider,
 } from "~/lib/api-query-options/settings-screens";
 import { useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";

@@ -35,7 +35,7 @@ import {
 import { ValidationError } from "@scalius/core/errors";
 
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { requestActorId } from "./request-actor";
 import { majorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -168,7 +168,6 @@ const listResourcesRoute = createRoute({
             selected: navigationResourceOptionSchema.nullable(),
             nextCursor: z.string().nullable(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -213,7 +212,6 @@ const previewProductsRoute = createRoute({
                 description: "More products match than `count` (a lower bound: the store's count cap).",
             }),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -290,7 +288,6 @@ const listMenusRoute = createRoute({
             })),
             nextCursor: z.string().nullable(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -330,9 +327,8 @@ const createMenuRoute = createRoute({
         200: jsonResponse("Navigation menu created", successEnvelope(z.object({
             menu: z.record(z.string(), z.unknown()),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(createMenuRoute, async (c) => {
@@ -353,7 +349,6 @@ const getMenuRoute = createRoute({
         200: jsonResponse("Navigation menu", successEnvelope(z.object({
             menu: z.record(z.string(), z.unknown()),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -385,9 +380,8 @@ const updateMenuRoute = createRoute({
             name: z.string(),
             handle: z.string(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(updateMenuRoute, async (c) => {
@@ -414,9 +408,8 @@ const trashMenuRoute = createRoute({
         200: jsonResponse("Menu moved to Trash", successEnvelope(z.object({
             revision: z.number().int().positive(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(trashMenuRoute, async (c) => {
@@ -445,9 +438,8 @@ const restoreMenuRoute = createRoute({
         200: jsonResponse("Menu restored", successEnvelope(z.object({
             revision: z.number().int().positive(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(restoreMenuRoute, async (c) => {
@@ -483,7 +475,6 @@ const listMenuItemsRoute = createRoute({
             })),
             nextCursor: z.string().nullable(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -525,7 +516,6 @@ const searchMenuItemsRoute = createRoute({
                 isMatch: z.boolean(),
             })),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -552,7 +542,6 @@ const getMenuItemRoute = createRoute({
             item: flatMenuItemSchema,
             childCount: z.number().int().nonnegative(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -599,7 +588,6 @@ const getMenuMoveOptionsRoute = createRoute({
                 childCount: z.number().int().nonnegative(),
             })),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -634,9 +622,8 @@ const createMenuItemRoute = createRoute({
             item: z.unknown(),
             revision: z.number().int().positive(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(createMenuItemRoute, async (c) => {
@@ -664,9 +651,8 @@ const updateMenuItemRoute = createRoute({
             item: z.unknown(),
             revision: z.number().int().positive(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(updateMenuItemRoute, async (c) => {
@@ -697,9 +683,8 @@ const moveMenuItemRoute = createRoute({
         200: jsonResponse("Menu item moved", successEnvelope(z.object({
             revision: z.number().int().positive(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(moveMenuItemRoute, async (c) => {
@@ -727,9 +712,8 @@ const deleteMenuItemRoute = createRoute({
             deletedCount: z.number().int().positive(),
             revision: z.number().int().positive(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(deleteMenuItemRoute, async (c) => {
@@ -760,9 +744,8 @@ const publishMenuRoute = createRoute({
             itemCount: z.number().int().nonnegative(),
             checksum: z.string(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(publishMenuRoute, async (c) => {
@@ -802,7 +785,6 @@ const listMenuPublicationsRoute = createRoute({
             })),
             nextCursor: z.number().int().positive().nullable(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -839,9 +821,8 @@ const rollbackMenuRoute = createRoute({
             itemCount: z.number().int().nonnegative(),
             checksum: z.string(),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(rollbackMenuRoute, async (c) => {
@@ -880,7 +861,6 @@ const placementManifestRoute = createRoute({
             placements: z.array(z.record(z.string(), z.unknown())),
             slots: placementSlotsSchema,
         }))),
-        ...errorResponses,
     },
 });
 
@@ -904,7 +884,6 @@ const listPlacementSettingsRoute = createRoute({
             placements: z.array(z.record(z.string(), z.unknown())),
             slots: placementSlotsSchema,
         }))),
-        ...errorResponses,
     },
 });
 
@@ -945,9 +924,8 @@ const savePlacementRoute = createRoute({
         200: jsonResponse("Navigation placement saved", successEnvelope(z.object({
             placement: z.record(z.string(), z.unknown()),
         }))),
-        409: conflictResponse,
-        ...errorResponses,
     },
+    errors: [409],
 });
 
 app.openapi(savePlacementRoute, async (c) => {

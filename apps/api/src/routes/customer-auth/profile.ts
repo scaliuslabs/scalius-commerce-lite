@@ -2,7 +2,7 @@
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { updateCustomerProfile } from "@scalius/core/modules/customers";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { customerAuthProfileSchema, requireCustomerSession } from "./shared";
 
@@ -33,9 +33,8 @@ const updateProfileRoute = createRoute({
     200: jsonResponse("Profile updated", successEnvelope(z.object({
       customer: customerAuthProfileSchema,
     }))),
-    ...errorResponses,
-    409: conflictResponse,
   },
+  errors: [409],
 });
 
 app.openapi(updateProfileRoute, async (c) => {

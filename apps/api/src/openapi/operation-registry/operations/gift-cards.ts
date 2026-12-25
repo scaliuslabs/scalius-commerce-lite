@@ -10,7 +10,7 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { isWholeUnitIncrement } from "@scalius/shared/currency-policy";
 import { isIncrementMultipleMinor, priceIncrementMessage, toMinor } from "@scalius/shared/money";
 import { majorMoney } from "@scalius/shared/money-field";
-import { conflictResponse, errorResponses, successEnvelope } from "../../../schemas/responses";
+import { errorResponses, successEnvelope } from "../../../schemas/responses";
 import { protectedField as pii } from "../../../schemas/protected";
 import { UnauthorizedError, ValidationError } from "../../../utils/api-error";
 import { idempotencyKeyHeaderSchema } from "../../../routes/admin/idempotency";
@@ -99,10 +99,9 @@ export const GIFT_CARD_ADJUST = defineOperation({
         description: "Adjusted gift card",
         content: { "application/json": { schema: successEnvelope(z.object({ giftCard: giftCardSummarySchema })) } },
       },
-      ...errorResponses,
-      409: conflictResponse,
       422: keyReusedResponse,
     },
+    errors: [409],
   },
   // Gift cards issue money: their own sensitive permission, never folded into orders permissions.
   permission: { permission: PERMISSIONS.GIFT_CARDS_MANAGE },

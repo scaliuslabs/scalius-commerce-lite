@@ -8,7 +8,7 @@ import {
 } from "@scalius/shared/seo-return-policy";
 
 import { ok } from "../utils/api-response";
-import { errorResponses, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonResponse, successEnvelope } from "../schemas/responses";
 // Create an OpenAPIHono app for SEO routes
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -51,8 +51,8 @@ const getSeoSettingsRoute = createRoute({
         returnPolicy: returnPolicySchema,
       }),
     )),
-    500: errorResponses[500],
   },
+  onlyErrors: [500],
 });
 
 app.openapi(getSeoSettingsRoute, async (c) => {

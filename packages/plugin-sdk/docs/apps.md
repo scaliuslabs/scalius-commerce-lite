@@ -248,7 +248,7 @@ One module and one handler contract run in both loaders. Harness tests prove the
 
 Code outside your handlers runs once, when a file of your app is first loaded, and not inside a request. There Cloudflare refuses `crypto.randomUUID()` and other random values from `crypto`, timers and `fetch`. A file that does one of these at its top level never loads: the app is marked failed and everything it offers, a payment method included, is gone until it is fixed.
 
-```ts
+```ts fragment
 const id = crypto.randomUUID();            // refused: runs while the file loads
 
 function requestId() { return crypto.randomUUID(); } // fine: runs when a handler calls it
@@ -538,7 +538,7 @@ An admin action one run cannot finish is a job. Declare it (`jobs: [{ name, titl
 
 ### Timed jobs
 
-```ts
+```ts fragment
 // On order.created: remind in a day, if it is still unpaid then.
 await ctx.jobs.start("payment_reminder", {
   input: { orderId },

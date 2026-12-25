@@ -36,6 +36,7 @@ import { STAFF_KNOWN_DEVICE_PURPOSE, deriveRuntimeSecret, readMasterSecret, type
 import { hmacSha256Hex } from "@scalius/shared/hash";
 import { getTrustedClientIpFromRequest } from "../utils/client-ip";
 import { withEnvFields } from "../runtime/runtime-env";
+import { constantTimeEqual } from "../utils/timing-safe";
 
 const AUTH_RETRY_DELAYS_MS = [200, 500, 1000] as const;
 const NO_STORE = "private, no-store, max-age=0, must-revalidate";
@@ -706,13 +707,6 @@ async function withRetryAfter(response: Response): Promise<Response> {
     statusText: response.statusText,
     headers,
   });
-}
-
-function constantTimeEqual(left: string, right: string): boolean {
-  if (left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
-  return difference === 0;
 }
 
 type SessionHolder = NonNullable<Awaited<ReturnType<typeof getAdminSessionFromCookieHeader>>>;
