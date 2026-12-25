@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "55efd375-cf84-46cd-abf3-e8045c7909b3",
-  "prevId": "2e0653e3-6eca-447b-a2ba-0438dec7b641",
+  "id": "50f2453e-6bcc-4fbb-9d5a-9fcd0905c8fb",
+  "prevId": "55efd375-cf84-46cd-abf3-e8045c7909b3",
   "tables": {
     "account": {
       "name": "account",
@@ -13494,6 +13494,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "shipping_rate": {
+          "name": "shipping_rate",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "shipping_method_kind": {
           "name": "shipping_method_kind",
           "type": "text",
@@ -14056,6 +14063,14 @@
           ],
           "isUnique": false,
           "where": "\"orders\".\"status\" = 'cancelled' AND \"orders\".\"paid_amount_minor\" > \"orders\".\"disputed_minor\""
+        },
+        "orders_overpaid_idx": {
+          "name": "orders_overpaid_idx",
+          "columns": [
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"orders\".\"paid_amount_minor\" > \"orders\".\"total_amount_minor\""
         },
         "orders_payment_due_idx": {
           "name": "orders_payment_due_idx",
@@ -20668,6 +20683,20 @@
           "notNull": false,
           "autoincrement": false
         },
+        "courier_charge_minor": {
+          "name": "courier_charge_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "label_url": {
+          "name": "label_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "is_final_shipment": {
           "name": "is_final_shipment",
           "type": "integer",
@@ -22731,6 +22760,45 @@
           "value": "\"promotion_effects\".\"kind\" <> 'free' OR \"promotion_effects\".\"target\" = 'shipping'"
         }
       }
+    },
+    "promotion_redemption_releases": {
+      "name": "promotion_redemption_releases",
+      "columns": {
+        "redemption_id": {
+          "name": "redemption_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(cast(strftime('%s','now') as int))"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "promotion_redemption_releases_redemption_id_promotion_redemptions_id_fk": {
+          "name": "promotion_redemption_releases_redemption_id_promotion_redemptions_id_fk",
+          "tableFrom": "promotion_redemption_releases",
+          "tableTo": "promotion_redemptions",
+          "columnsFrom": [
+            "redemption_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "promotion_redemptions": {
       "name": "promotion_redemptions",

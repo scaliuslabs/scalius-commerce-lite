@@ -4455,6 +4455,7 @@ export declare function createPluginTestHarness(module: unknown, options?: Plugi
         id?: string;
         occurredAt?: string;
     }) => Promise<PluginInvocationResult>;
+    expireOrder: (orderId: string) => Promise<PluginInvocationResult>;
     deliver: (event: PluginEvent) => Promise<PluginInvocationResult>;
     lineInputs: (language?: string) => AppLineInputDeclaration[];
     fn: <P extends PluginFunctionPoint>(point: P, input: PluginFunctionInputDraft<P>) => Promise<PluginFunctionTestResult<P>>;
@@ -5516,6 +5517,9 @@ export declare const EVENT_FACT_SCHEMAS: {
         orderId: z.ZodString;
         previousStatus: z.ZodType<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", unknown, z.core.$ZodTypeInternals<"confirmed" | "cancelled" | "processing" | "pending" | "delivered" | "returned" | "shipped" | "completed" | "refunded" | "incomplete", unknown>>;
     }, z.core.$strip>;
+    readonly "order.expired": z.ZodObject<{
+        orderId: z.ZodString;
+    }, z.core.$strip>;
     readonly "order.fulfilled": z.ZodObject<{
         orderId: z.ZodString;
         fulfillmentId: z.ZodString;
@@ -5783,6 +5787,7 @@ export declare const EVENT_TOPICS: readonly [
     "order.updated",
     "order.paid",
     "order.cancelled",
+    "order.expired",
     "order.fulfilled",
     "order.refunded",
     "return.updated",
@@ -5825,8 +5830,8 @@ export declare const EVENT_TOPICS: readonly [
 ];
 export type EventFacts<T extends EventTopic = EventTopic> = z.infer<(typeof EVENT_FACT_SCHEMAS)[T]>;
 export type EventResourceType = "object" | "checkout" | "order" | "warranty" | "product" | "variant" | "customer" | "return" | "payment" | "payout" | "refund" | "review" | "purchase_order" | "inventory_transfer" | "fulfillment" | "shipment" | "discount" | "gift_card" | "gift_card_transaction" | "conversation";
-export type EventTopic = "order.created" | "order.updated" | "order.paid" | "order.cancelled" | "order.fulfilled" | "order.refunded" | "return.updated" | "product.created" | "product.updated" | "product.deleted" | "product.publication_changed" | "variant.inventory_changed" | "purchase_order.updated" | "inventory_transfer.updated" | "customer.created" | "customer.updated" | "customer.consent_changed" | "fulfillment.created" | "fulfillment.voided" | "refund.created" | "refund.updated" | "shipment.updated" | "payment.updated" | "checkout.abandoned" | "discount.created" | "discount.updated" | "discount.deleted" | "discount.redeemed" | "review.created" | "review.updated" | "gift_card.created" | "gift_card.updated" | "gift_card_transaction.created" | "object.created" | "object.updated" | "object.deleted" | "customer.erased" | "conversation.message_received" | "payout.created" | "payout.updated" | "payout.reversal_updated" | "warranty.issued" | "warranty.voided";
-export type EventTopicFilter = "order.created" | "order.updated" | "order.paid" | "order.cancelled" | "order.fulfilled" | "order.refunded" | "return.updated" | "product.created" | "product.updated" | "product.deleted" | "product.publication_changed" | "variant.inventory_changed" | "purchase_order.updated" | "inventory_transfer.updated" | "customer.created" | "customer.updated" | "customer.consent_changed" | "fulfillment.created" | "fulfillment.voided" | "refund.created" | "refund.updated" | "shipment.updated" | "payment.updated" | "checkout.abandoned" | "discount.created" | "discount.updated" | "discount.deleted" | "discount.redeemed" | "review.created" | "review.updated" | "gift_card.created" | "gift_card.updated" | "gift_card_transaction.created" | "object.created" | "object.updated" | "object.deleted" | "customer.erased" | "conversation.message_received" | "payout.created" | "payout.updated" | "payout.reversal_updated" | "warranty.issued" | "warranty.voided" | "object.*" | "checkout.*" | "order.*" | "warranty.*" | "product.*" | "variant.*" | "customer.*" | "return.*" | "payment.*" | "payout.*" | "refund.*" | "review.*" | "purchase_order.*" | "inventory_transfer.*" | "fulfillment.*" | "shipment.*" | "discount.*" | "gift_card.*" | "gift_card_transaction.*" | "conversation.*" | "*";
+export type EventTopic = "order.created" | "order.updated" | "order.paid" | "order.cancelled" | "order.expired" | "order.fulfilled" | "order.refunded" | "return.updated" | "product.created" | "product.updated" | "product.deleted" | "product.publication_changed" | "variant.inventory_changed" | "purchase_order.updated" | "inventory_transfer.updated" | "customer.created" | "customer.updated" | "customer.consent_changed" | "fulfillment.created" | "fulfillment.voided" | "refund.created" | "refund.updated" | "shipment.updated" | "payment.updated" | "checkout.abandoned" | "discount.created" | "discount.updated" | "discount.deleted" | "discount.redeemed" | "review.created" | "review.updated" | "gift_card.created" | "gift_card.updated" | "gift_card_transaction.created" | "object.created" | "object.updated" | "object.deleted" | "customer.erased" | "conversation.message_received" | "payout.created" | "payout.updated" | "payout.reversal_updated" | "warranty.issued" | "warranty.voided";
+export type EventTopicFilter = "order.created" | "order.updated" | "order.paid" | "order.cancelled" | "order.expired" | "order.fulfilled" | "order.refunded" | "return.updated" | "product.created" | "product.updated" | "product.deleted" | "product.publication_changed" | "variant.inventory_changed" | "purchase_order.updated" | "inventory_transfer.updated" | "customer.created" | "customer.updated" | "customer.consent_changed" | "fulfillment.created" | "fulfillment.voided" | "refund.created" | "refund.updated" | "shipment.updated" | "payment.updated" | "checkout.abandoned" | "discount.created" | "discount.updated" | "discount.deleted" | "discount.redeemed" | "review.created" | "review.updated" | "gift_card.created" | "gift_card.updated" | "gift_card_transaction.created" | "object.created" | "object.updated" | "object.deleted" | "customer.erased" | "conversation.message_received" | "payout.created" | "payout.updated" | "payout.reversal_updated" | "warranty.issued" | "warranty.voided" | "object.*" | "checkout.*" | "order.*" | "warranty.*" | "product.*" | "variant.*" | "customer.*" | "return.*" | "payment.*" | "payout.*" | "refund.*" | "review.*" | "purchase_order.*" | "inventory_transfer.*" | "fulfillment.*" | "shipment.*" | "discount.*" | "gift_card.*" | "gift_card_transaction.*" | "conversation.*" | "*";
 export declare function signWebhookPayload(secret: string, timestamp: number, body: string): Promise<string>;
 export declare function verifyWebhookSignature(options: {
     secret: string;

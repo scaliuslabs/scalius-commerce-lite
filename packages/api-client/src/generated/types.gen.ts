@@ -31064,6 +31064,10 @@ export type PatchApiV1AdminResourcesOrdersByIdData = {
             };
             name?: string | null;
         } | null;
+        /**
+         * For a shipping address of another delivery method: `update` moves the order to that method's charge (its total, what is due and what is to give back follow), `keep` leaves the charge. Left out: kept. The answer's `deliveryChange` says what the address costs either way.
+         */
+        deliveryCharge?: 'update' | 'keep';
     };
     headers?: {
         /**
@@ -31130,6 +31134,64 @@ export type PatchApiV1AdminResourcesOrdersByIdResponses = {
         success: true;
         data: {
             order: OrderResource;
+            /**
+             * Set when the address belongs to another delivery method than the order's; null otherwise.
+             */
+            deliveryChange: {
+                /**
+                 * The order's currency, of every amount here.
+                 */
+                currencyCode: string;
+                /**
+                 * The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                 */
+                currentMinor: number;
+                /**
+                 * Its delivery method; null for a charge set by hand.
+                 */
+                currentMethodName: string | null;
+                /**
+                 * The new address's delivery method and charge; null when no method serves it.
+                 */
+                offered: {
+                    methodId: string;
+                    methodName: string;
+                    methodDescription: string | null;
+                    /**
+                     * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    baseMinor: number;
+                    /**
+                     * What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    amountMinor: number;
+                } | null;
+                /**
+                 * Whether this edit moved the order to the offered charge.
+                 */
+                applied: boolean;
+                /**
+                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
+                 */
+                locked: 'invoice' | 'deposit' | 'refunded' | 'paying' | 'tax' | 'discount' | 'cash' | null;
+                /**
+                 * The order's money with the offered charge; null when it can't be taken.
+                 */
+                after: {
+                    /**
+                     * The order's total with the offered charge. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    totalAmountMinor: number;
+                    /**
+                     * What the customer then still owes. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    balanceDueMinor: number;
+                    /**
+                     * What was paid beyond the new total: the store's to give back. Refund it marked `goodwill`: it is for no item. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    giveBackMinor: number;
+                } | null;
+            } | null;
         };
     };
 };
@@ -36558,7 +36620,7 @@ export type PostApiV1AdminResourcesWebhookSubscriptionsData = {
          * HTTPS endpoint on one of the app's approved hosts (`allowedHosts`). Private, loopback and reserved addresses are refused.
          */
         url: string;
-        topics: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided'>;
+        topics: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided'>;
         description?: string | null;
         /**
          * The buyer contact data deliveries include, within the app's protected data scopes; the rest read null. None by default.
@@ -36710,7 +36772,7 @@ export type PatchApiV1AdminResourcesWebhookSubscriptionsByIdData = {
          * HTTPS endpoint on one of the app's approved hosts (`allowedHosts`). Private, loopback and reserved addresses are refused.
          */
         url?: string;
-        topics?: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided'>;
+        topics?: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided'>;
         description?: string | null;
         /**
          * The buyer contact data deliveries include, within the app's protected data scopes; the rest read null. None by default.
@@ -79804,6 +79866,7 @@ export type PostApiV1AdminOrdersByIdAmendmentsPreviewData = {
          */
         shippingMinor: number;
         expectedVersion: number;
+        shippingMethodId?: string | null;
         items: Array<{
             productId: string;
             variantId: string | null;
@@ -79938,6 +80001,39 @@ export type PostApiV1AdminOrdersByIdAmendmentsPreviewResponses = {
              * What is left to collect once amended. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency.
              */
             balanceDueMinor: number;
+            /**
+             * Set when the address belongs to another delivery method than the order's; null otherwise.
+             */
+            deliveryChange: {
+                /**
+                 * The order's currency, of every amount here.
+                 */
+                currencyCode: string;
+                /**
+                 * The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                 */
+                currentMinor: number;
+                /**
+                 * Its delivery method; null for a charge set by hand.
+                 */
+                currentMethodName: string | null;
+                /**
+                 * The new address's delivery method and charge; null when no method serves it.
+                 */
+                offered: {
+                    methodId: string;
+                    methodName: string;
+                    methodDescription: string | null;
+                    /**
+                     * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    baseMinor: number;
+                    /**
+                     * What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    amountMinor: number;
+                } | null;
+            } | null;
             quoteFingerprint: string;
         };
     };
@@ -79985,6 +80081,7 @@ export type PostApiV1AdminOrdersByIdAmendmentsData = {
          */
         shippingMinor: number;
         expectedVersion: number;
+        shippingMethodId?: string | null;
         items: Array<{
             productId: string;
             variantId: string | null;
@@ -81066,6 +81163,16 @@ export type PutApiV1AdminOrdersByIdDetailsData = {
         billingAdminArea?: string | null;
         billingPostalCode?: string | null;
         expectedVersion: number;
+        deliveryCharge?: 'update' | 'keep';
+        /**
+         * Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+         */
+        expectedDeliveryMinor?: number;
+        dryRun?: boolean;
+        /**
+         * Send the customer the updated order (order_updated) when its total changed. Default false.
+         */
+        notifyCustomer?: boolean;
     };
     path: {
         id: string;
@@ -81119,6 +81226,64 @@ export type PutApiV1AdminOrdersByIdDetailsResponses = {
         data: {
             id: string;
             version: number;
+            /**
+             * Set when the address belongs to another delivery method than the order's; null otherwise.
+             */
+            deliveryChange: {
+                /**
+                 * The order's currency, of every amount here.
+                 */
+                currencyCode: string;
+                /**
+                 * The delivery charge the order has. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                 */
+                currentMinor: number;
+                /**
+                 * Its delivery method; null for a charge set by hand.
+                 */
+                currentMethodName: string | null;
+                /**
+                 * The new address's delivery method and charge; null when no method serves it.
+                 */
+                offered: {
+                    methodId: string;
+                    methodName: string;
+                    methodDescription: string | null;
+                    /**
+                     * The fee before its free-delivery amount. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    baseMinor: number;
+                    /**
+                     * What checkout charges the order's items at the new address. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    amountMinor: number;
+                } | null;
+                /**
+                 * Whether this edit moved the order to the offered charge.
+                 */
+                applied: boolean;
+                /**
+                 * Why the order's total can't change although its address can: an issued invoice, a deposit, a refund or return, a payment running now, tax a tax app worked out, a discount that pays for the delivery, or a total cash on delivery can't collect.
+                 */
+                locked: 'invoice' | 'deposit' | 'refunded' | 'paying' | 'tax' | 'discount' | 'cash' | null;
+                /**
+                 * The order's money with the offered charge; null when it can't be taken.
+                 */
+                after: {
+                    /**
+                     * The order's total with the offered charge. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    totalAmountMinor: number;
+                    /**
+                     * What the customer then still owes. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    balanceDueMinor: number;
+                    /**
+                     * What was paid beyond the new total: the store's to give back. Refund it marked `goodwill`: it is for no item. Integer minor units (100 = 1.00 in a two-decimal currency) of the order currency.
+                     */
+                    giveBackMinor: number;
+                } | null;
+            } | null;
         };
     };
 };
@@ -94994,7 +95159,7 @@ export type PostApiV1AdminWebhooksData = {
          * HTTPS endpoint on a public host. Private, loopback, link-local and reserved addresses are refused.
          */
         url: string;
-        topics: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided'>;
+        topics: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided'>;
         description?: string | null;
         /**
          * The buyer contact data deliveries include: names, emails, phones, street addresses. The rest read null; none by default.
@@ -95161,7 +95326,7 @@ export type PatchApiV1AdminWebhooksByIdData = {
          * HTTPS endpoint on a public host. Private, loopback, link-local and reserved addresses are refused.
          */
         url?: string;
-        topics?: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided'>;
+        topics?: Array<'*' | 'order.*' | 'return.*' | 'product.*' | 'variant.*' | 'purchase_order.*' | 'inventory_transfer.*' | 'customer.*' | 'fulfillment.*' | 'refund.*' | 'shipment.*' | 'payment.*' | 'checkout.*' | 'discount.*' | 'review.*' | 'gift_card.*' | 'gift_card_transaction.*' | 'object.*' | 'conversation.*' | 'payout.*' | 'warranty.*' | 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided'>;
         description?: string | null;
         /**
          * The buyer contact data deliveries include: names, emails, phones, street addresses. The rest read null; none by default.
@@ -95457,7 +95622,7 @@ export type GetApiV1AdminEventsData = {
     body?: never;
     path?: never;
     query?: {
-        topic?: 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided';
+        topic?: 'order.created' | 'order.updated' | 'order.paid' | 'order.cancelled' | 'order.expired' | 'order.fulfilled' | 'order.refunded' | 'return.updated' | 'product.created' | 'product.updated' | 'product.deleted' | 'product.publication_changed' | 'variant.inventory_changed' | 'purchase_order.updated' | 'inventory_transfer.updated' | 'customer.created' | 'customer.updated' | 'customer.consent_changed' | 'fulfillment.created' | 'fulfillment.voided' | 'refund.created' | 'refund.updated' | 'shipment.updated' | 'payment.updated' | 'checkout.abandoned' | 'discount.created' | 'discount.updated' | 'discount.deleted' | 'discount.redeemed' | 'review.created' | 'review.updated' | 'gift_card.created' | 'gift_card.updated' | 'gift_card_transaction.created' | 'object.created' | 'object.updated' | 'object.deleted' | 'customer.erased' | 'conversation.message_received' | 'payout.created' | 'payout.updated' | 'payout.reversal_updated' | 'warranty.issued' | 'warranty.voided';
         resourceType?: 'order' | 'return' | 'product' | 'variant' | 'customer' | 'purchase_order' | 'inventory_transfer' | 'fulfillment' | 'refund' | 'shipment' | 'payment' | 'checkout' | 'discount' | 'review' | 'gift_card' | 'gift_card_transaction' | 'object' | 'conversation' | 'payout' | 'warranty';
         resourceId?: string;
         /**
