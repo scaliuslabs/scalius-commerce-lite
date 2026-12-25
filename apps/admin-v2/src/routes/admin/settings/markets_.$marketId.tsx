@@ -21,5 +21,5 @@ export const Route = createFileRoute("/admin/settings/markets_/$marketId")({
 function MarketPage() {
   const { marketId } = Route.useParams();
   // A fresh editor per market: switching markets never carries a draft over.
-  return <MarketEditor key={marketId} marketId={marketId} />;
+  return <MarketEditor marketId={marketId} />;
 }

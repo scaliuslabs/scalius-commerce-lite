@@ -13,7 +13,10 @@
 // buyer-safe message). Each failed answer counts toward the app's circuit at
 // that point (core plugins/function-circuit.ts): after repeated failures the
 // circuit opens, checkout applies the same policy without calling the app,
-// and the staff are told; a good answer closes it.
+// and the staff are told; a good answer closes it. An invalid answer is the
+// app's to fix, however seldom it comes: the staff hear of it once a day, by
+// the app's name, and the app's page says it until a good answer
+// (`invalidAnswerNotice`).
 //
 // Declared reads (manifest `reads`, core checkout/app-reads.ts): each app
 // gets its own as `input.reads`, from the request's reads cache (filled by
@@ -72,6 +75,7 @@ import {
   markFunctionInflight,
   orderFunctionRegistrations,
   PluginError,
+  PLUGIN_STAFF_NOTICE_KEPT_MS,
   recordFunctionFailure,
   recordFunctionSuccess,
   recordFunctionRefusal,
@@ -426,10 +430,12 @@ export async function runPluginFunctions<P extends PluginRunPoint>(
       // the app's page say since when and how (function-circuit.ts).
       const count = (failure: FunctionFailure) => {
         if (options.uncounted) return;
+        const invalid = failure === "invalid_answer";
+        if (invalid) host.noticeStaff(installation, point, invalidAnswerNotice(installation.manifest.name, point, blocking));
         settle(recordFunctionFailure(db, { pluginId: installation.pluginId, point }).then((state) => (
-          state.opened ? noticeOpenCircuit(db, env, host, installation, point, state, blocking) : undefined
+          state.opened ? noticeOpenCircuit(db, env, host, installation, point, state, blocking, !invalid) : undefined
         )));
-        if (blocking && functionRefusalDue(registration.refusals, nowSeconds)) {
+        if ((blocking || invalid) && functionRefusalDue(registration.refusals, nowSeconds)) {
           settle(recordFunctionRefusal(db, { pluginId: installation.pluginId, point, reason: functionFailureRecord(failure) }));
         }
       };
@@ -625,9 +631,33 @@ async function prepareCommits(
   return prepared;
 }
 
+/** What buyers go without while an app's answers there cannot be used, as staff read it: "<app>'s discounts are not applied". */
+const UNUSED_ANSWER: Record<PluginRunPoint, string> = {
+  "cart.transform": "changes to carts are not applied",
+  "cart.line_prices": "prices are not applied",
+  "cart.validate": "order checks are not applied",
+  "checkout.discounts": "discounts are not applied",
+  "checkout.shipping_rates": "delivery rates are not applied",
+  "checkout.payment_methods": "payment rules are not applied",
+  [PLUGIN_EXTENSION_RUN]: "parts of the store's pages are not shown",
+};
+
+/** The staff notice of an answer refused as invalid: the app was built for another release of the store, or has a fault, so it stays until the app changes. */
+function invalidAnswerNotice(name: string, point: PluginRunPoint, blocking: boolean) {
+  const why = "The app needs an update: its answers are not ones this store can use.";
+  return {
+    title: blocking ? `${name} is stopping orders` : `${name}'s ${UNUSED_ANSWER[point]}`,
+    body: blocking
+      ? `${why} It is approved to stop checkout, so orders wait for it. Update it, or on its page let checkout continue when it fails, or pause it.`
+      : `${why} Until then buyers shop without them.`,
+    repeatMs: PLUGIN_STAFF_NOTICE_KEPT_MS,
+  };
+}
+
 /**
  * A function's circuit just opened (function-circuit.ts): the app's log says
- * so and the staff are told, once per opening. A blocking function keeps
+ * so and the staff are told, once per opening (`push`: not where they already
+ * hear of its invalid answers once a day). A blocking function keeps
  * checkout refusing meanwhile, so the notice names the way out.
  */
 async function noticeOpenCircuit(
@@ -638,6 +668,7 @@ async function noticeOpenCircuit(
   point: PluginRunPoint,
   state: { failures: number; openUntil: number | null },
   blocking: boolean,
+  push: boolean,
 ): Promise<void> {
   const name = installation.manifest.name;
   const minutes = Math.round(FUNCTION_CIRCUIT.openSeconds / 60);
@@ -649,6 +680,7 @@ async function noticeOpenCircuit(
     `function:${point}`,
     `${point} failed ${state.failures} times; checkout stops calling it for ${minutes} minutes, then tries it once. ${consequence}`,
   );
+  if (!push) return;
   try {
     const { resolveDashboardLink, sendAdminPushNotice } = await import("@scalius/core/modules/notifications");
     await sendAdminPushNotice(db, env, {

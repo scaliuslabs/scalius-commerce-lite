@@ -578,7 +578,7 @@ function renderProgress(detail: AccountOrderDetail): void {
 
 function renderItemsAndSummary(detail: AccountOrderDetail): void {
   const { order } = detail;
-  const places = order.currencyDecimalPlaces ?? 2;
+  const places = order.currencyDecimalPlaces;
   const minor = (value: number) => accountMoney(fromMinor(value, places), order.currencyCode);
   const items = byId("orderItems");
   // An order-level promotion is one line in the summary, never a discount on each item.

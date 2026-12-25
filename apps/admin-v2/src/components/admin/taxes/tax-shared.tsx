@@ -60,24 +60,25 @@ export function useRefreshTaxes() {
 
 /** A yes/no saved with the page or the dialog: a checkbox (DESIGN F9). */
 export function CheckRow({
+  id,
   label,
   help,
   checked,
   disabled,
   onCheckedChange,
 }: {
+  id?: string;
   label: string;
   help?: string;
   checked: boolean;
   disabled?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }) {
-  const id = useId();
-  return <SettingsCheckbox id={id} label={label} help={help} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />;
+  const ownId = useId();
+  return <SettingsCheckbox id={id ?? ownId} label={label} help={help} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />;
 }
 
 export function useGroupName() {
   const t = useMessages(taxesMessages);
   return (group: TaxClassRecord) => (group.isExempt ? t("taxFreeName", { name: group.name }) : group.name);
 }
-

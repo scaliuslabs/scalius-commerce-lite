@@ -249,7 +249,8 @@ const createOrderSchema = z.object({
     }),
   customerName: z
     .string()
-    .min(3, "Customer name must be at least 3 characters")
+    .trim()
+    .min(1, "Customer name is required")
     .max(100, "Customer name must be less than 100 characters"),
   /**
    * Read in the shipping country (`shippingCountryCode`): a national number
@@ -391,7 +392,7 @@ export const checkoutSubmitBodySchema = z.object({
     example: "taxq_abcdefghijklmnopqrstuv",
   }),
   idempotencyKey: idempotencyKeySchema.optional().openapi({ description: "Retry key: a retry with the same key and details replays the order. May come as the Idempotency-Key header." }),
-  customerName: z.string().min(3, "Customer name must be at least 3 characters").max(100, "Customer name must be less than 100 characters"),
+  customerName: z.string().trim().min(1, "Customer name is required").max(100, "Customer name must be less than 100 characters"),
   customerPhone: z.string().trim().max(32, "Phone number too long").nullable().optional().openapi({
     example: "+8801712345678",
     description: "Customer phone number, read in the delivery country (international E.164 form avoids ambiguity, for example +8801712345678). Null only when the store lets this order go without one: only digital or service lines, paid in full online, outside Bangladesh; customerEmail is then required.",

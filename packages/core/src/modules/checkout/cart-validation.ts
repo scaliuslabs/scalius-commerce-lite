@@ -29,6 +29,7 @@ import {
     appLineInputApplies,
     parseAppLineInputFlags,
     type AppLineInputs,
+    type BundleParent,
     type CanonicalLineProperty,
     type ResolvedLineProperty,
 } from "@scalius/shared/line-properties";
@@ -42,6 +43,7 @@ import {
   kitComponentsSql,
   kitPrice,
   parseKitComponents,
+  digitalDeliverableSql,
   type KitItem,
   type ProductMediaProjection,
   resolveSkuImageRepresentation,
@@ -51,7 +53,6 @@ import {
 import { hasFulfiller } from "../fulfilment";
 import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
 import { giftCardLineRecipientIssue } from "../gift-cards";
-import { digitalDeliverableSql } from "../digital";
 import { licenceKeyStockSql } from "../inventory";
 import { appFlagsSql } from "../../utils/app-flags";
 import { shippingWeightGrams, type ShippingLine } from "../delivery/browser";
@@ -168,15 +169,15 @@ export interface CartLineBundle {
     canonicalProperties?: CanonicalLineProperty[];
     /** The app line inputs that apply to the bundle SKU (`lineInputs` of the buyer's line). */
     lineInputs?: string[];
+    /** The SKU and product the buyer chose, sold as its components; absent on merged lines. */
+    parent?: BundleParent;
     /**
-     * A kit's (products/kits.ts): the kit SKU, its product, its price for one
-     * kit in the cart's currency and how many components it has. Each of its
-     * lines is charged its exact share of that price (`kitPrice`); quantity
-     * tiers never count its lines.
+     * A kit's (products/kits.ts): its price for one kit in the cart's
+     * currency and how many components it has. Each of its lines is charged
+     * its exact share of that price (`kitPrice`); quantity tiers never count
+     * its lines.
      */
     kit?: {
-        variantId: string;
-        productId: string;
         unitPriceMinor: number;
         components: number;
         /** What priced the kit SKU, and its price in the store's currency: an app reads the kit as one line. */

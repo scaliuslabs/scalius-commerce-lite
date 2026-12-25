@@ -97,7 +97,7 @@ export default definePlugin({
       if (settings.count_by === "cart") {
         const tier = tierFor(cart.lines.reduce((total, line) => total + line.quantity, 0), tiers);
         return tier
-          ? { discounts: [{ title: `${title} (${tier.percent}% off)`, target: { kind: "order" as const }, value: { type: "percentage" as const, percent: tier.percent }, ...extras }] }
+          ? { discounts: [{ title: `${title} (${tier.percent}% off)`, target: { kind: "order" as const }, value: { type: "percentage" as const, percent: tier.percent }, combinesWith: { product: true, order: true, shipping: true }, ...extras }] }
           : { discounts: [] };
       }
 
@@ -116,6 +116,7 @@ export default definePlugin({
             title: `${title} (${percent}% off)`,
             target: { kind: "lines" as const, lineIds },
             value: { type: "percentage" as const, percent },
+            combinesWith: { product: true, order: true, shipping: true },
             ...extras,
           })),
       };

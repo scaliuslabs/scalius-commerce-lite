@@ -6,7 +6,6 @@
 import type { Database } from "@scalius/database/client";
 import { customerAddresses, customerMarketingConsents, customerOrderStats, customers } from "@scalius/database/schema";
 import { MARKETING_CHANNELS, type MarketingChannel } from "@scalius/shared/customer-marketing";
-import { fromMinor } from "@scalius/shared/money";
 import { and, asc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
@@ -15,7 +14,7 @@ import { readStoreCurrency } from "../markets";
 import { customerKind } from "./customer-identity";
 import { currentMarketingContactSql } from "./customer-segments";
 import { listTagsForCustomers } from "./customer-tags";
-import { customerListFilterSql, type CustomerListFilters } from "./customers.service";
+import { customerListFilterSql, customerOrderFacts, paidSpendAmount, type CustomerListFilters } from "./customers.service";
 
 export const CUSTOMER_EXPORT_MAX_ROWS = 10_000;
 export const CUSTOMER_EXPORT_MAX_BYTES = 16 * 1024 * 1024;
@@ -104,10 +103,8 @@ export async function buildCustomerCsvExport(
             cityName: sql<string | null>`COALESCE(${defaultAddress.cityName}, ${defaultAddress.locality})`,
             zoneName: sql<string | null>`COALESCE(${defaultAddress.zoneName}, ${defaultAddress.adminArea})`,
             countryCode: defaultAddress.countryCode,
-            ordersCount: sql<number>`COALESCE(${customerOrderStats.ordersCount}, 0)`,
-            totalSpentMinor: sql<number>`COALESCE(${customerOrderStats.totalSpentMinor}, 0)`,
+            ...customerOrderFacts(),
             firstOrderAt: customerOrderStats.firstOrderAt,
-            lastOrderAt: customerOrderStats.lastOrderAt,
             createdAt: sql<number>`CAST(${customers.createdAt} AS INTEGER)`,
             email_status: consentStatusSql("email"),
             sms_status: consentStatusSql("sms"),
@@ -136,8 +133,8 @@ export async function buildCustomerCsvExport(
                 customerKind({ accountClaimedAt: row.accountClaimedAt, origin: row.origin }),
                 row.cityName ?? "",
                 row.zoneName ?? "",
-                Number(row.ordersCount),
-                fromMinor(Number(row.totalSpentMinor), currency.decimalPlaces),
+                Number(row.totalOrders),
+                paidSpendAmount(row),
                 isoDate(row.firstOrderAt),
                 isoDate(row.lastOrderAt),
                 (tags.get(row.id) ?? []).join(", "),

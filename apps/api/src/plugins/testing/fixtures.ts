@@ -11,6 +11,7 @@ import {
   type PluginInstallation,
 } from "@scalius/core/modules/plugins";
 import { createSqliteD1Database } from "@scalius/database/testing/sqlite-d1";
+import { STANDARD_UNITS_PER_WINDOW } from "../../utils/rate-limit";
 import { BUNDLED_PLUGINS } from "../bundled.gen";
 import { manifest as helloManifest } from "./apps/hello/src/index";
 
@@ -28,6 +29,22 @@ export function pluginTestEnv(binding: D1Database, overrides: Record<string, unk
     CREDENTIAL_ENCRYPTION_KEY: PLUGIN_TEST_CREDENTIAL_KEY,
     ...overrides,
   } as unknown as Env;
+}
+
+/** The native standard limiter as wrangler.jsonc sets it: units a minute per key, of which a call takes `delta`. `calls` counts them by key. */
+export function countingLimiter() {
+  const units = new Map<string, number>();
+  const calls = new Map<string, number>();
+  return {
+    calls,
+    limit: vi.fn(async ({ key, delta = 1 }: { key: string; delta?: number }) => {
+      calls.set(key, (calls.get(key) ?? 0) + 1);
+      const used = (units.get(key) ?? 0) + delta;
+      if (used > STANDARD_UNITS_PER_WINDOW) return { success: false };
+      units.set(key, used);
+      return { success: true };
+    }),
+  };
 }
 
 /** A request context whose after-response work is tracked (scripts/test-background.mjs) and `settleBackground()` awaits. */

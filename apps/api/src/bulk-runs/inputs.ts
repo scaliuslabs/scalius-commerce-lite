@@ -23,6 +23,10 @@ const dryRun = z.boolean().optional().openapi({
   description: "true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.",
 });
 
+const continueRunId = z.string().regex(/^bulk_[a-f0-9]{32}$/u).optional().openapi({
+  description: "Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was.",
+});
+
 /** The product list's filter (as the dashboard's "select all matching"). */
 const bulkProductFilterSchema = z.object({
   search: z.string().trim().min(1).max(120).optional().openapi({ description: "Product name or SKU words." }),
@@ -47,6 +51,7 @@ export const bulkSetPricesSchema = z.object({
       .openapi({ description: "Add (or, negative, take off) this many minor units, rounded to the price increment." }),
   ]),
   dryRun,
+  continueRunId,
 }).refine((input) => (input.variants === undefined) !== (input.filter === undefined), "Send variants or filter, not both.");
 
 export const bulkSetStockSchema = z.object({
@@ -59,6 +64,7 @@ export const bulkSetStockSchema = z.object({
   })).min(1).max(BULK_RUN_MAX_ITEMS),
   reason: z.string().trim().min(1).max(200).optional().openapi({ description: "Shown on each stock movement (default: Bulk stock count)." }),
   dryRun,
+  continueRunId,
 }).refine((input) => new Set(input.items.map((item) => item.variantId)).size === input.items.length, "Each SKU appears once.");
 
 export const bulkTagCustomersSchema = z.object({
@@ -73,6 +79,7 @@ export const bulkTagCustomersSchema = z.object({
   add: z.array(z.string().trim().min(1).max(40)).min(1).max(CUSTOMER_TAGS_PER_REQUEST_MAX).optional(),
   remove: z.array(z.string().trim().min(1).max(40)).min(1).max(CUSTOMER_TAGS_PER_REQUEST_MAX).optional(),
   dryRun,
+  continueRunId,
 }).refine((input) => (input.customerIds === undefined) !== (input.filter === undefined), "Send customerIds or filter, not both.")
   .refine((input) => input.add !== undefined || input.remove !== undefined, "Add or remove at least one tag.");
 
@@ -85,6 +92,7 @@ export const bulkSetProductStatusSchema = z.object({
   filter: bulkProductFilterSchema.optional(),
   status: z.enum(["active", "draft"]).openapi({ description: "active sells the product; draft hides it. Activating skips a product without a price above 0." }),
   dryRun,
+  continueRunId,
 }).refine((input) => (input.products === undefined) !== (input.filter === undefined), "Send products or filter, not both.");
 
 export const bulkPublishProductsSchema = z.object({
@@ -93,14 +101,17 @@ export const bulkPublishProductsSchema = z.object({
   channelIds: z.array(salesChannelIdSchema).min(1).max(PUBLICATION_BULK_MAX_CHANNELS),
   action: z.enum(["publish", "unpublish"]),
   dryRun,
+  continueRunId,
 }).refine((input) => (input.productIds === undefined) !== (input.filter === undefined), "Send productIds or filter, not both.");
 
 export type BulkProductFilter = z.infer<typeof bulkProductFilterSchema>;
-export type BulkSetPricesInput = z.infer<typeof bulkSetPricesSchema>;
-export type BulkSetStockInput = z.infer<typeof bulkSetStockSchema>;
-export type BulkTagCustomersInput = z.infer<typeof bulkTagCustomersSchema>;
-export type BulkSetProductStatusInput = z.infer<typeof bulkSetProductStatusSchema>;
-export type BulkPublishProductsInput = z.infer<typeof bulkPublishProductsSchema>;
+/** What a run stores: the request without how it was asked. */
+type Stored<Schema extends z.ZodType> = Omit<z.infer<Schema>, "dryRun" | "continueRunId">;
+export type BulkSetPricesInput = Stored<typeof bulkSetPricesSchema>;
+export type BulkSetStockInput = Stored<typeof bulkSetStockSchema>;
+export type BulkTagCustomersInput = Stored<typeof bulkTagCustomersSchema>;
+export type BulkSetProductStatusInput = Stored<typeof bulkSetProductStatusSchema>;
+export type BulkPublishProductsInput = Stored<typeof bulkPublishProductsSchema>;
 
 export type BulkRunInput =
   | { kind: "variants.set_prices"; input: BulkSetPricesInput }

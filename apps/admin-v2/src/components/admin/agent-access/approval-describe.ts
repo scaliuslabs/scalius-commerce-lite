@@ -39,7 +39,7 @@ export interface ChangeRow {
   /** Every value the field carries: strings, numbers, booleans or null (the API's contract types them loosely). */
   values?: unknown[];
   type?: "enum" | "text" | "number" | "boolean" | "id" | "empty" | "masked";
-  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "left_out_all" | "no_amount";
+  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "whole_balance" | "no_amount";
   count?: number;
   /** A target row: the kind of record its ids name (named in `targets`), or `part` for a part of the record the change edits. */
   record?: string;
@@ -333,6 +333,10 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
     return list(values.map((value) => oneValue(field, value, row.type)));
   }
 
+  function savedMoney(amount: string, currencyCode: string): string {
+    return formatSavedMajorAmount(Number(amount), { currencyCode, decimalPlaces: safeDecimals(currencyCode) }, number);
+  }
+
   function noteValue(row: ChangeRow): string {
     switch (row.code) {
       case "money_field": return t("changeNoteMoneyField", { field: row.field ? label(row.field) : "" });
@@ -343,10 +347,13 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           return t("changeFieldUnknown");
         }
         return t(row.code === "refund_all" ? "changeNoteRefundAll" : "changeNoteRefundPart", {
-          paid: formatSavedMajorAmount(Number(row.amount), { currencyCode: row.currency, decimalPlaces: safeDecimals(row.currency) }, number),
+          paid: savedMoney(row.amount, row.currency),
         });
       case "no_amount": return t("changeNoteNoAmount");
-      case "left_out_all": return t("changeNoteLeftOutAll", { field: row.field ? label(row.field) : "" });
+      case "whole_balance":
+        return row.amount && row.currency
+          ? t("changeNoteWholeBalanceNow", { balance: savedMoney(row.amount, row.currency) })
+          : t("changeNoteWholeBalance");
       case "step_reference":
         cannot("step", "changeWhyLater");
         return t("changeNoteStepReference");

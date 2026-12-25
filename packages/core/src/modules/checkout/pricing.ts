@@ -35,7 +35,6 @@ import { readCheckoutCopy } from "./store-copy";
 import {
   applyAppPaymentMethodOperations,
   applyAppShippingRateOperations,
-  appCartFactIds,
   appCartMarketCountry,
   appLineTargets,
   buildAppFunctionCart,
@@ -60,6 +59,7 @@ import {
   type CheckoutRuleError,
   PAYMENT_METHOD_UNAVAILABLE_REASON,
 } from "./app-functions";
+import { appCartFactIds } from "./app-reads";
 
 /** The delivery facts pricing needs (a delivery preflight result has them). */
 export interface CheckoutPricingDelivery {
@@ -267,8 +267,8 @@ export function promotionCartLines(items: readonly PromotionLineSource[]) {
     quantity: item.quantity,
     // Gift-card lines are outside every promotion (§4.2).
     ...(item.isGiftCard ? { giftCard: true } : {}),
-    ...(item.bundle?.kit && item.bundle.units
-      ? { pricedAs: { id: item.bundle.id, productId: item.bundle.kit.productId, variantId: item.bundle.kit.variantId, quantity: item.bundle.units } }
+    ...(item.bundle?.kit && item.bundle.parent && item.bundle.units
+      ? { pricedAs: { id: item.bundle.id, ...item.bundle.parent, quantity: item.bundle.units } }
       : {}),
   }));
 }

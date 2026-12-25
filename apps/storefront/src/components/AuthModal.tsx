@@ -18,7 +18,7 @@ import {
 import { signOutCustomer } from "@/lib/customer-sign-out";
 import { focusMainHeading } from "@/lib/focus-main-heading";
 import type { CheckoutConfig } from "@/lib/api/checkout";
-import { browserApiUrl } from "@/lib/api/browser-url";
+import { marketApiUrl } from "@/lib/api/browser-url";
 import type { CustomerAuthOtpChannel, CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 
 import { toLatinDigits } from "@scalius/shared/phone-input";
@@ -75,7 +75,7 @@ function settingsFromConfig(config: CheckoutConfig | null | undefined): AuthSett
 
 async function fetchCheckoutConfig(): Promise<CheckoutConfig | null> {
   try {
-    const res = await fetch(browserApiUrl("/checkout/config"));
+    const res = await fetch(marketApiUrl("/checkout/config"));
     if (!res.ok) return null;
     const json = await res.json() as { success: boolean; data: CheckoutConfig };
     return json.data ?? null;

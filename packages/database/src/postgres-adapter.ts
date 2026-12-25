@@ -1,11 +1,9 @@
 import type { AsyncBatchRemoteCallback, AsyncRemoteCallback } from "drizzle-orm/sqlite-proxy";
-import { drizzleRemote } from "./drizzle-clients";
 import { neon } from "@neondatabase/serverless";
 import { Client as PgClient } from "pg";
 
-import { registerDatabaseProvider } from "./provider";
-import { observeStatement, reportDatabaseCall } from "./read-observer";
-import { withNamedRawRows } from "./remote-raw-rows";
+import { countDatabaseCall, observeStatement } from "./read-observer";
+import { remoteDatabase, type RemoteDatabaseCallbacks } from "./remote-raw-rows";
 import {
   compilePostgresJsonEachRowCounts,
   compileSqliteStatementForPostgres,
@@ -379,10 +377,10 @@ function remoteBatchRows(
  * `DatabaseError` mapped from its SQLSTATE (errors.ts). Read batches use one
  * repeatable-read snapshot.
  */
-export function createPostgresDatabase(
+export function postgresCallbacks(
   connectionString: string,
   options: PostgresAdapterOptions,
-): Database {
+): RemoteDatabaseCallbacks {
   const connection = options.connect(connectionString);
   const retryOptions = {
     maxSerializationAttempts:
@@ -432,7 +430,7 @@ export function createPostgresDatabase(
     const normalizedParams = normalizePostgresParameters(params);
     const mode = statement.readOnly ? "read" : "serializable";
     const execute = async (): Promise<PostgresFullResult> => {
-      reportDatabaseCall();
+      countDatabaseCall();
       let results: PostgresFullResult[];
       try {
         const query = connection.query(statement.sql, normalizedParams);
@@ -465,7 +463,7 @@ export function createPostgresDatabase(
     const compiled = compileBatchStatements(statements);
     const readOnly = compiled.every((statement) => statement.readOnly);
     const execute = async (): Promise<PostgresFullResult[]> => {
-      reportDatabaseCall();
+      countDatabaseCall();
       try {
         return await connection.transaction(
           compiled.map((statement) => connection.query(statement.sql, statement.params)),
@@ -499,10 +497,13 @@ export function createPostgresDatabase(
     }));
   };
 
-  // The application intentionally retains one SQLite-shaped query surface.
-  // This is the only PostgreSQL transport cast in application code.
-  return registerDatabaseProvider(
-    withNamedRawRows(drizzleRemote(executeOne, executeBatch), executeOne),
-    "postgres",
-  ) as unknown as Database;
+  return { executeOne, executeBatch };
+}
+
+/** A client whose driver is loaded already; `getDb` loads it with the first query. */
+export function createPostgresDatabase(
+  connectionString: string,
+  options: PostgresAdapterOptions,
+): Database {
+  return remoteDatabase("postgres", postgresCallbacks(connectionString, options));
 }

@@ -1,5 +1,5 @@
 import { trimTrailingCharacter } from "@scalius/shared/text-scan";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Copy } from "lucide-react";
@@ -13,7 +13,7 @@ import type { StorefrontDefaultListingSort } from "@scalius/shared/listing-sorts
 import { ChoiceField } from "~/components/ui/field";
 import { standaloneLinkTarget } from "~/components/ui/link";
 import { Textarea } from "~/components/ui/textarea";
-import { SaveBarProvider } from "~/components/admin/shared/SaveBar";
+import { SaveBarProvider, useSaveBar } from "~/components/admin/shared/SaveBar";
 import {
   SEARCH_DESCRIPTION_LENGTH,
   SEARCH_TITLE_LENGTH,
@@ -37,7 +37,8 @@ import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { formatDateTime, useMessages } from "~/i18n";
 import { onlineStoreMessages } from "~/i18n/online-store";
 import { ImageField } from "./ImageField";
-import { Field, OnlineStorePage, SectionCard, failSave, useDocumentDraft } from "./shared";
+import { Field, OnlineStorePage, SectionCard } from "./shared";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useCommand } from "~/lib/use-command";
 
 interface Preferences {
@@ -256,46 +257,38 @@ function FeedLeftOut() {
 function PreferencesCards() {
   const t = useMessages(onlineStoreMessages);
   const queryClient = useQueryClient();
-  const { data, refetch } = useSuspenseQuery(seoSettingsQueryOptions());
+  const { data } = useSuspenseQuery(seoSettingsQueryOptions());
   const { storefrontUrl } = useStorefrontUrl();
   const { name: storeName } = useStoreIdentity();
   const origin = trimTrailingCharacter((storefrontUrl ?? ""), "/");
-  const saved = useMemo<Preferences>(() => ({
-    homepageTitle: data.homepageTitle,
-    homepageMetaDescription: data.homepageMetaDescription,
-    socialImage: data.socialImage,
-    productCatalogEnabled: data.discovery.feeds.productCatalogEnabled,
-    includeUnavailableProducts: data.discovery.feeds.includeUnavailableProducts,
-  }), [data]);
-  const { draft, setDraft } = useDocumentDraft<Preferences>({
-    label: t("preferencesTitle"),
-    saved,
+  const { draft, setDraft, entry } = useRecordDraft(data, {
+    toDraft: (from): Preferences => ({
+      homepageTitle: from!.homepageTitle,
+      homepageMetaDescription: from!.homepageMetaDescription,
+      socialImage: from!.socialImage,
+      productCatalogEnabled: from!.discovery.feeds.productCatalogEnabled,
+      includeUnavailableProducts: from!.discovery.feeds.includeUnavailableProducts,
+    }),
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...seoSettingsQueryOptions(), staleTime: 0 }),
+    send: async ({ productCatalogEnabled, includeUnavailableProducts, ...listing }, from) => {
+      await apiData(postApiV1AdminSettingsSeo({
+        body: {
+          ...listing,
+          discovery: { feeds: { productCatalogEnabled, includeUnavailableProducts } },
+          expectedRevision: from!.revision,
+        },
+      }));
+      await queryClient.invalidateQueries({ queryKey: seoSettingsQueryOptions().queryKey });
+    },
     fields: (path) => ({
       homepageTitle: "preferences-title",
       homepageMetaDescription: "preferences-description",
+      productCatalogEnabled: "preferences-product-feed",
+      includeUnavailableProducts: "preferences-sold-out",
     } as Record<string, string>)[path],
-    save: async (next) => {
-      try {
-        await apiData(postApiV1AdminSettingsSeo({
-          body: {
-            homepageTitle: next.homepageTitle,
-            homepageMetaDescription: next.homepageMetaDescription,
-            socialImage: next.socialImage,
-            discovery: {
-              feeds: {
-                productCatalogEnabled: next.productCatalogEnabled,
-                includeUnavailableProducts: next.includeUnavailableProducts,
-              },
-            },
-            expectedRevision: data.revision,
-          },
-        }));
-        await queryClient.invalidateQueries({ queryKey: seoSettingsQueryOptions().queryKey });
-      } catch (error) {
-        failSave(error, () => void refetch());
-      }
-    },
   });
+  useSaveBar({ ...entry, label: t("preferencesTitle") });
   // Without a title of its own the homepage is listed under the store's name, as the storefront titles it.
   const shownTitle = draft.homepageTitle.trim() || storeName;
   const set = (updates: Partial<Preferences>) => setDraft((current) => ({ ...current, ...updates }));
@@ -400,23 +393,18 @@ const LISTING_SORTS = Object.keys(LISTING_SORT_LABELS) as StorefrontDefaultListi
 function ListingOrderCard() {
   const t = useMessages(onlineStoreMessages);
   const queryClient = useQueryClient();
-  const { data, refetch } = useSuspenseQuery(catalogSettingsQueryOptions());
-  const saved = useMemo(() => ({ defaultListingSort: data.defaultListingSort }), [data]);
-  const { draft, setDraft } = useDocumentDraft({
-    label: t("productListings"),
-    saved,
-    fields: (path) => (path === "defaultListingSort" ? "preferences-listing-sort" : undefined),
-    save: async (next) => {
-      try {
-        await apiData(postApiV1AdminSettingsCatalog({
-          body: { defaultListingSort: next.defaultListingSort, expectedRevision: data.revision },
-        }));
-        await queryClient.invalidateQueries({ queryKey: catalogSettingsQueryOptions().queryKey });
-      } catch (error) {
-        failSave(error, () => void refetch());
-      }
+  const { data } = useSuspenseQuery(catalogSettingsQueryOptions());
+  const { draft, setDraft, entry } = useRecordDraft(data, {
+    toDraft: (from) => ({ defaultListingSort: from!.defaultListingSort }),
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...catalogSettingsQueryOptions(), staleTime: 0 }),
+    send: async (next, from) => {
+      await apiData(postApiV1AdminSettingsCatalog({ body: { ...next, expectedRevision: from!.revision } }));
+      await queryClient.invalidateQueries({ queryKey: catalogSettingsQueryOptions().queryKey });
     },
+    fields: () => "preferences-listing-sort",
   });
+  useSaveBar({ ...entry, label: t("productListings") });
   return (
     <SectionCard title={t("productListings")} description={t("productListingsHelp")}>
       <Field id="preferences-listing-sort" label={t("defaultListingSort")} help={t("defaultListingSortHelp")}>

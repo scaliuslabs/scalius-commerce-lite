@@ -37,7 +37,8 @@ export function SectionStyleSettings({ section, media, onChange }: {
         </button>
       </h3>
       {open ? (
-        <div id={`${id}-body`} className="px-4 pb-4">
+        <div id={`${id}-body`} className="space-y-4 px-4 pb-4">
+          {section.type === "banner" && section.settings.layout !== "full" ? <p className="text-body text-muted-foreground">{t("y.bannerRow")}</p> : null}
           <SchemaSettingsForm
             idPrefix={`theme-section-style-${section.id}`}
             scope={SECTION_STYLE_LABEL_SCOPE}

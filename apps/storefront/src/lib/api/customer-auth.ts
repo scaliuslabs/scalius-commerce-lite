@@ -662,7 +662,7 @@ interface CustomerOrderDetailOrder {
   shippingCharge: number;
   discountAmount: number | null;
   currencyCode?: string | null;
-  currencyDecimalPlaces?: number | null;
+  currencyDecimalPlaces: number;
   subtotalAmountMinor?: number | null;
   shippingAmountMinor?: number | null;
   shippingMethodId?: string | null;
