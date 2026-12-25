@@ -15,6 +15,7 @@ import {
   refusedBookingOptions,
   PROVIDER_OUTCOME_UNKNOWN,
   shipmentMove,
+  type ShipmentResult,
 } from "../delivery";
 import {
   assertNoActivePaymentSessionAttempt,
@@ -48,6 +49,19 @@ import {
     SENDABLE_ORDER_STATUSES,
 } from "./shared";
 import { commitCourierBooking, recordCourierBookingFulfilment, recordOrderFulfilment } from "./ledger";
+
+/** What became of one order of a courier booking request. */
+export interface CourierBookingResult extends BulkOrderActionResult {
+    message?: string;
+    shipmentId?: string;
+    /** The parcel is with the courier, or may be: staff finish or check it on the order. */
+    reconciliationRequired?: boolean;
+    shipment?: ShipmentResult;
+    /** The messages that committed with the parcel, for the caller's sender. */
+    outboxIds?: string[];
+    /** Internal cache signal; API responses must not expose it. */
+    availabilityTransitionVariantIds?: string[];
+}
 
 /** Why staff finish a booking: the courier has the parcel, the order does not know it yet. */
 const BOOKING_NOT_FINISHED = "booking_not_finished";
@@ -97,7 +111,7 @@ export async function resolveExpiredShipmentClaim(
     db: Database,
     orderId: string,
     claimId: string,
-): Promise<{ blocked: true; changed?: true; result: Record<string, unknown> } | { blocked: false }> {
+): Promise<{ blocked: true; changed?: true; result: CourierBookingResult } | { blocked: false }> {
     const shipment = await db
         .select({
             id: deliveryShipments.id,
@@ -169,7 +183,7 @@ export async function bulkShipOrders(
     couriers?: CourierProvidersSource,
     /** Who booked, for the timeline. */
     actorId: string | null = null,
-) {
+): Promise<CourierBookingResult[]> {
     const parsedInput = bulkShipOrderSchema.safeParse({
         orderIds,
         providerId,
@@ -183,7 +197,7 @@ export async function bulkShipOrders(
     const validatedOrderIds = parsedInput.data.orderIds;
     const validatedProviderId = parsedInput.data.providerId;
     const validatedOptions = parsedInput.data.options ?? {};
-    const results = [];
+    const results: CourierBookingResult[] = [];
     const providerReadiness = await getDeliveryProviderActionReadiness(
         db,
         validatedProviderId,
