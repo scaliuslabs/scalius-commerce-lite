@@ -27,7 +27,7 @@ type CountryMode = CountryPolicy["allowedCountriesMode"];
 const storeDefaultsQuery = storeDefaultsQueryOptions();
 const useCanEditStore = () => useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
 
-const STORE_DEFAULTS_FALLBACK: StoreDefaultsPayload = { timeZone: "Asia/Dhaka", unitSystem: "metric", weightUnit: "g", revision: 0, countryCode: "BD" };
+const STORE_DEFAULTS_FALLBACK: StoreDefaultsPayload = { timeZone: "Asia/Dhaka", unitSystem: "metric", weightUnit: "g", revision: 0, countryCode: "BD", phoneCountries: ["BD"] };
 
 function useStoreDefaultsForm() {
   const common = useMessages(settingsMessages);
@@ -39,8 +39,8 @@ function useStoreDefaultsForm() {
         body: { expectedRevision, timeZone: draft.timeZone, unitSystem: draft.unitSystem, weightUnit: draft.weightUnit },
       }));
       setStoreTimeZone(saved.timeZone);
-      // The country is Settings → Markets'; this card leaves it as read.
-      return { ...saved, countryCode: draft.countryCode };
+      // The countries are Settings → Markets'; this card leaves them as read.
+      return { ...saved, countryCode: draft.countryCode, phoneCountries: draft.phoneCountries };
     },
     defaultValues: STORE_DEFAULTS_FALLBACK,
     // The platform document holds them: the web addresses card reloads its revision.

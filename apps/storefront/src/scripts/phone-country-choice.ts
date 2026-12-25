@@ -37,7 +37,12 @@ export function attachPhoneCountry(input: HTMLInputElement): void {
     const select = document.createElement("select");
     select.className = input.className;
     select.setAttribute("aria-label", phoneCountryWords(language).label);
-    select.append(new Option("+", ""), ...choices.map((choice) => new Option(phoneCountryOption(choice, language), choice.country)));
+    for (const [value, words] of [["", "+"], ...choices.map((choice) => [choice.country, phoneCountryOption(choice, language)])] as Array<[string, string]>) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = words;
+      select.append(option);
+    }
     select.addEventListener("change", () => {
       country = select.value;
       void loadRules().then(settle);
