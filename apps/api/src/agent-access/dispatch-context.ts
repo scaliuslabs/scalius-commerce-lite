@@ -81,6 +81,8 @@ export interface OperationDispatchClearance {
   moneyFieldsChanged?: readonly string[];
   /** The dashboard approval the dispatcher redeemed for this step, recorded on the write's audit row and timeline. */
   approvalId?: string;
+  /** What this step changes, for its audit row (./change-mark.ts). */
+  change?: Readonly<Record<string, string>>;
   /** The audit row the dispatcher writes for this step: the admin boundary records the write on it before it runs. */
   auditEventId?: string;
 }
@@ -118,6 +120,7 @@ export function withOperationDispatchPrincipal(
         ? { moneyFieldsChanged: Object.freeze([...clearance.moneyFieldsChanged]) }
         : {}),
       ...(typeof clearance.approvalId === "string" ? { approvalId: clearance.approvalId } : {}),
+      ...(clearance.change ? { change: Object.freeze({ ...clearance.change }) } : {}),
       ...(typeof clearance.auditEventId === "string" ? { auditEventId: clearance.auditEventId } : {}),
     }),
   });

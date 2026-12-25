@@ -144,6 +144,8 @@ export interface AgentStorefrontContextView {
   /** The delivery selection; `countryCode` is BD unless another country was set. */
   delivery: Required<AgentStorefrontDeliverySelection> & { countryCode: string };
   customerAuthorized: boolean;
+  /** Reading a buyer agent's empty cart: the order it became, if it did (its receipt has the amounts). */
+  placedOrder?: Omit<PlacedContextOrder, "totalAmountMinor" | "currencyCode">;
   expiresAt: string;
   lastUsedAt: string;
   createdAt: string;
@@ -424,7 +426,8 @@ export async function getAgentStorefrontContext(
       .get();
     if (touched) row = touched;
   }
-  return projectLiveContext(db, row);
+  const [view, placed] = await Promise.all([projectLiveContext(db, row), placedOrderOfEmptied(db, row)]);
+  return { ...view, ...placed };
 }
 
 export async function closeAgentStorefrontContext(
@@ -633,19 +636,12 @@ export class StorefrontCartAlreadyOrderedError extends AppError {
 }
 
 /**
- * Refuses a checkout of a cart that is ordered already: it is empty since the
- * order, or the caller names a revision from before it. Only the order this
- * context itself placed, while its grant lasts (what opens its receipt too),
- * so no other buyer's order is ever named. A browser's context has no order
- * grant: its own checkout page keeps the order.
+ * The newest order a context itself placed, while its grant lasts (what opens
+ * its receipt too), so no other buyer's order is ever named, and the revision
+ * the context moved to with it. A browser's context has no order grant: its own
+ * checkout page keeps the order.
  */
-export async function assertContextCartNotOrdered(
-  db: Database,
-  state: StorefrontContextCheckoutState,
-  expectedRevision: number | undefined,
-): Promise<void> {
-  const empty = state.items.length === 0;
-  if (state.owner !== "agent" || (!empty && (expectedRevision === undefined || expectedRevision >= state.row.revision))) return;
+async function placedOrderOf(db: Database, contextId: string): Promise<{ order: PlacedContextOrder; revision: number | null } | null> {
   const placed = await db.select({
     orderId: orders.id,
     orderNumber: orders.orderNumber,
@@ -658,7 +654,7 @@ export async function assertContextCartNotOrdered(
     .innerJoin(orders, eq(orders.id, agentStorefrontOrderGrants.orderId))
     .leftJoin(checkoutAttempts, eq(checkoutAttempts.orderId, orders.id))
     .where(and(
-      eq(agentStorefrontOrderGrants.contextId, state.row.id),
+      eq(agentStorefrontOrderGrants.contextId, contextId),
       eq(agentStorefrontOrderGrants.authorityKind, "created"),
       gt(agentStorefrontOrderGrants.expiresAt, new Date()),
       isNull(orders.deletedAt),
@@ -666,11 +662,36 @@ export async function assertContextCartNotOrdered(
     .orderBy(desc(agentStorefrontOrderGrants.createdAt), desc(orders.orderNumber))
     .limit(1)
     .get();
-  if (!placed) return;
+  if (!placed) return null;
   const { answer, ...order } = placed;
+  return { order, revision: contextRevisionOf(answer) };
+}
+
+/** What a read of a buyer agent's empty cart adds: the order it became, so nobody fills it again. */
+async function placedOrderOfEmptied(db: Database, row: ContextRow): Promise<Pick<AgentStorefrontContextView, "placedOrder">> {
+  if (row.browserTokenHash || parseAgentStorefrontCartJson(row.cartJson).length > 0) return {};
+  const placed = await placedOrderOf(db, row.id);
+  if (!placed) return {};
+  const { totalAmountMinor: _total, currencyCode: _currency, ...order } = placed.order;
+  return { placedOrder: order };
+}
+
+/**
+ * Refuses a checkout of a cart that is ordered already: it is empty since the
+ * order, or the caller names a revision from before it (`placedOrderOf`).
+ */
+export async function assertContextCartNotOrdered(
+  db: Database,
+  state: StorefrontContextCheckoutState,
+  expectedRevision: number | undefined,
+): Promise<void> {
+  const empty = state.items.length === 0;
+  if (state.owner !== "agent" || (!empty && (expectedRevision === undefined || expectedRevision >= state.row.revision))) return;
+  const placed = await placedOrderOf(db, state.row.id);
+  if (!placed) return;
   // The order's commit moved the context to this revision: an earlier one names the cart that was ordered.
-  if (!empty && !(expectedRevision! < (contextRevisionOf(answer) ?? 0))) return;
-  throw new StorefrontCartAlreadyOrderedError(order);
+  if (!empty && !(expectedRevision! < (placed.revision ?? 0))) return;
+  throw new StorefrontCartAlreadyOrderedError(placed.order);
 }
 
 function contextRevisionOf(answer: string | null): number | null {
@@ -1082,7 +1103,8 @@ export async function getAgentStorefrontCart(
   options: { now?: Date } = {},
 ): Promise<AgentStorefrontCartProjection> {
   const row = await loadActiveOwnedContext(db, grantId, contextId, options.now ?? new Date());
-  return rehydrateAgentStorefrontCart(db, row);
+  const [cart, placed] = await Promise.all([rehydrateAgentStorefrontCart(db, row), placedOrderOfEmptied(db, row)]);
+  return { ...cart, context: { ...cart.context, ...placed } };
 }
 
 /** The currency a context's cart is priced in (its market's): the currency the order it places will carry. */

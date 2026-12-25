@@ -3291,6 +3291,7 @@
           },
           "value": {
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."
           },
           "updatedAt": {
@@ -3390,6 +3391,7 @@
           },
           "value": {
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."
           },
           "updatedAt": {
@@ -4233,6 +4235,7 @@
           },
           "value": {
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."
           },
           "updatedAt": {
@@ -4374,6 +4377,7 @@
           },
           "value": {
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "JSON per the field type (lists as arrays, money as { amountMinor, currency }: integer minor units of the store currency); null when unset."
           },
           "updatedAt": {
@@ -8849,11 +8853,18 @@
           "body": {
            "type": "string",
            "nullable": true,
+           "x-scalius-buyer-text": true,
            "description": "The line's words. On `request_submitted` they are the buyer's own: an app without `read_conversations` gets null, here and in `data.reason`."
           },
           "data": {
            "type": "object",
            "nullable": true,
+           "properties": {
+            "reason": {
+             "nullable": true,
+             "x-scalius-buyer-text": true
+            }
+           },
            "additionalProperties": {}
           },
           "actorName": {
@@ -33095,7 +33106,8 @@
        },
        "title": {
         "type": "string",
-        "maxLength": 4000
+        "maxLength": 4000,
+        "x-scalius-buyer-text": true
        },
        "options": {
         "type": "array",
@@ -33104,11 +33116,13 @@
          "properties": {
           "name": {
            "type": "string",
-           "maxLength": 100
+           "maxLength": 100,
+           "x-scalius-buyer-text": true
           },
           "value": {
            "type": "string",
-           "maxLength": 200
+           "maxLength": 200,
+           "x-scalius-buyer-text": true
           }
          },
          "required": [
@@ -34446,7 +34460,8 @@
        "name": {
         "type": "string",
         "nullable": true,
-        "maxLength": 4000
+        "maxLength": 4000,
+        "x-scalius-buyer-text": true
        },
        "sizeBytes": {
         "type": "integer",
@@ -34683,7 +34698,8 @@
          "name": {
           "type": "string",
           "nullable": true,
-          "maxLength": 4000
+          "maxLength": 4000,
+          "x-scalius-buyer-text": true
          },
          "sizeBytes": {
           "type": "integer",

@@ -14,6 +14,7 @@ import { isAppPaymentMethod } from "@scalius/core/modules/payments";
 import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { NotFoundError } from "../../utils/api-error";
+import { buyerText } from "@scalius/shared/buyer-text";
 import { appOwnedField, protectedField as pii } from "../../schemas/protected";
 import { ok } from "../../utils/api-response";
 import {
@@ -90,9 +91,9 @@ const invoiceOrderSchema = z.object({
   shippingAddressLine2: pii("address", z.string().nullable()).optional(),
   shippingCountryCode: z.string().nullable().optional(),
   shippingDependentLocality: pii("address", z.string().nullable()).optional(),
-  shippingLocality: z.string().nullable().optional(),
-  shippingAdminArea: z.string().nullable().optional(),
-  shippingPostalCode: z.string().nullable().optional(),
+  shippingLocality: buyerText(z.string().nullable()).optional(),
+  shippingAdminArea: buyerText(z.string().nullable()).optional(),
+  shippingPostalCode: buyerText(z.string().nullable()).optional(),
   shippingCompany: pii("address", z.string().nullable()).optional(),
   shippingName: pii("name", z.string().nullable()).optional(),
   shippingPhone: pii("phone", z.string().nullable()).optional(),
@@ -104,9 +105,9 @@ const invoiceOrderSchema = z.object({
   billingAddressLine2: pii("address", z.string().nullable()).optional(),
   billingCountryCode: z.string().nullable().optional(),
   billingDependentLocality: pii("address", z.string().nullable()).optional(),
-  billingLocality: z.string().nullable().optional(),
-  billingAdminArea: z.string().nullable().optional(),
-  billingPostalCode: z.string().nullable().optional(),
+  billingLocality: buyerText(z.string().nullable()).optional(),
+  billingAdminArea: buyerText(z.string().nullable()).optional(),
+  billingPostalCode: buyerText(z.string().nullable()).optional(),
   city: z.string().nullable(),
   zone: z.string().nullable(),
   area: z.string().nullable(),

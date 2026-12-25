@@ -20,6 +20,7 @@ import { systemKv } from "@scalius/database/schema";
 import { getDb } from "@scalius/database/client";
 import type { AgentOperationPolicy } from "../../openapi/agent-operation-manifest";
 import { AgentDispatchError, type AgentOperationInput } from "../dispatch-error";
+import { canonical, changeMark, type ChangeMark } from "../change-mark";
 import type { OutsideReach } from "../outside";
 import type { LateRow } from "../late-names";
 import type { OrderPrice } from "../order-price";
@@ -197,16 +198,6 @@ export interface ConfirmStep {
   orderPrice?: Readonly<OrderPrice>;
 }
 
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (typeof value === "object" && value !== null) {
-    return Object.fromEntries(
-      Object.keys(value).sort().map((key) => [key, canonical((value as Record<string, unknown>)[key])]),
-    );
-  }
-  return value;
-}
-
 async function sha256Hex(value: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -220,6 +211,11 @@ export async function confirmBinding(steps: readonly ConfirmStep[]): Promise<str
     query: input.query ?? {},
     body: input.body ?? null,
   })))));
+}
+
+/** What the steps that wait for the owner change, as it runs, to be looked for among the changes that ran. */
+export function changeMarks(steps: readonly ConfirmStep[]): Promise<ChangeMark[]> {
+  return Promise.all(steps.filter(isStepGated).map((step) => changeMark(step.operation, step.input)));
 }
 
 async function confirmKey(env: Env): Promise<CryptoKey> {

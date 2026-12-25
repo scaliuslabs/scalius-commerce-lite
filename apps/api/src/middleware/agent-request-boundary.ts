@@ -13,13 +13,15 @@ import {
 } from "../agent-access/audit";
 import type { OperationDispatchClearance } from "../agent-access/dispatch-context";
 import { routedApiPath } from "../utils/routed-path";
+import { AGENT_GRANT_CALLS_PER_MINUTE, agentGrantSubject } from "../agent-access/limits";
 import { requireWithinRateLimit } from "../utils/rate-limit";
 
 export async function enforceAgentRateLimit(
   c: Context,
   principal: AgentPrincipal,
 ): Promise<void> {
-  await requireWithinRateLimit(c.env, "RL_STANDARD", "agent", `grant:${principal.grantId}`, "Agent request rate limit exceeded");
+  // The budget MCP counts the same connection on (`checkAgentGrantRateLimit`).
+  await requireWithinRateLimit(c.env, "RL_STANDARD", "agent", agentGrantSubject(principal.grantId), "Agent request rate limit exceeded", AGENT_GRANT_CALLS_PER_MINUTE);
 }
 
 export async function writeDeniedAgentRequestAudit(
@@ -80,6 +82,8 @@ async function labelBuyerTextForAgent(c: Context, operation: AgentOperationPolic
 export interface AgentWriteRecord {
   eventId: string;
   attribution: AgentAttribution;
+  /** What it changes (agent-access/change-mark.ts). */
+  change: Record<string, string>;
   /** The ids the request's path names. */
   pathValues: string[];
 }
@@ -112,6 +116,7 @@ export async function recordAgentWriteStart(
   const approval = clearance?.approvalId
     ? { approvalId: clearance.approvalId, approvedBy: principal.ownerUserId }
     : redeemed ?? null;
+  const change = clearance?.change ?? (c.get("agentChange") as Record<string, string> | undefined) ?? {};
   const pathValues = pathParamValues(operation.pathTemplate, routedApiPath(c));
   const eventId = clearance?.auditEventId ?? `aae_${nanoid(20)}`;
   try {
@@ -135,9 +140,9 @@ export async function recordAgentWriteStart(
       errorClass: AGENT_WRITE_IN_PROGRESS,
       requestId: c.req.header("X-Request-Id") ?? null,
       resourceIds: pathValues,
-      metadata: attributionMetadata(attribution),
+      metadata: { ...attributionMetadata(attribution), ...change },
     });
-    return { eventId, attribution, pathValues };
+    return { eventId, attribution, change, pathValues };
   } catch {
     throw new AppError(503, "agent_audit_unavailable", "Nothing ran: this change could not be recorded in the agent audit log. Try again in a moment.");
   }
@@ -185,7 +190,7 @@ export async function enforceAgentRequestBoundary(
         ...(write ? {
           eventId: write.eventId,
           resourceIds: agentWriteResourceIds(write.pathValues, outcome === "success" ? await answerJson(c.res) : null),
-          metadata: attributionMetadata(write.attribution),
+          metadata: { ...attributionMetadata(write.attribution), ...write.change },
         } : {}),
         grantId: principal.grantId,
         credentialId: principal.credentialId,
