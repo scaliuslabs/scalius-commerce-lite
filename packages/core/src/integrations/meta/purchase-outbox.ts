@@ -4,8 +4,6 @@ import {
     orderItems,
     orderTrackingSignals,
     orders,
-    PaymentMethod,
-    PaymentStatus,
     OrderStatus,
 } from "@scalius/database/schema";
 import { asc, eq, or } from "drizzle-orm";
@@ -41,14 +39,11 @@ type PurchaseOrder = Pick<
     | "currencyDecimalPlaces"
     | "totalAmountMinor"
     | "status"
-    | "paymentMethod"
-    | "paymentStatus"
-    | "paidAmountMinor"
     | "deletedAt"
 >;
 type PurchaseOrderItem = Pick<
     typeof orderItems.$inferSelect,
-    "productId" | "variantId" | "quantity" | "unitPriceMinor"
+    "productId" | "quantity" | "unitPriceMinor"
 >;
 
 export type MetaCapiPurchaseOutboxStatus =
@@ -115,32 +110,25 @@ export function createMetaPurchaseEventId(orderId: string): string {
     return `Purchase:${orderId}`;
 }
 
-export function isOrderEligibleForMetaPurchase(order: PurchaseOrder): boolean {
-    if (order.deletedAt) return false;
-    if (
-        order.status === OrderStatus.INCOMPLETE ||
-        order.status === OrderStatus.CANCELLED ||
-        order.status === OrderStatus.REFUNDED ||
-        order.status === OrderStatus.RETURNED
-    ) {
-        return false;
-    }
-
-    if (order.paymentMethod === PaymentMethod.COD) {
-        return true;
-    }
-
-    return (
-        order.paymentStatus === PaymentStatus.PAID ||
-        order.paymentStatus === PaymentStatus.PARTIAL ||
-        order.paidAmountMinor > 0
-    );
+/**
+ * Whether an order is a purchase to ad platforms: placed and still standing,
+ * paid or not. Cash on delivery and an invoice are bought before they are
+ * paid; a hosted payment is `incomplete` until its money lands. The browser's
+ * purchase (order-success) counts the same orders.
+ */
+export function isOrderEligibleForMetaPurchase(order: Pick<PurchaseOrder, "status" | "deletedAt">): boolean {
+    return !order.deletedAt && !NOT_A_PURCHASE.has(order.status);
 }
+
+const NOT_A_PURCHASE: ReadonlySet<string> = new Set([
+    OrderStatus.INCOMPLETE, OrderStatus.CANCELLED, OrderStatus.REFUNDED, OrderStatus.RETURNED,
+]);
 
 export function buildMetaPurchaseEvent(options: BuildMetaPurchaseEventOptions) {
     const { order, items } = options;
     const toAmount = (minor: number) => fromMinor(minor, order.currencyDecimalPlaces);
-    const contentIds = items.map((item) => item.variantId || item.productId);
+    // Product ids: the catalog feed's `item_group_id`, as the browser's events name them (storefront analytics.ts).
+    const contentIds = [...new Set(items.map((item) => item.productId))];
     // The buyer's country is the order's shipping country (Bangladesh when
     // nothing ships, as before country-aware addresses).
     // An order placed without a phone sends none.
@@ -179,7 +167,7 @@ export function buildMetaPurchaseEvent(options: BuildMetaPurchaseEventOptions) {
             currency: order.currencyCode,
             content_ids: contentIds,
             contents: items.map((item) => ({
-                id: item.variantId || item.productId,
+                id: item.productId,
                 quantity: item.quantity,
                 item_price: toAmount(item.unitPriceMinor),
                 delivery_category: "home_delivery" as const,
@@ -375,7 +363,7 @@ async function buildMetaPurchasePayloadForOutbox(
         return { sendable: false, reason: "Order no longer exists." };
     }
     if (!isOrderEligibleForMetaPurchase(order)) {
-        return { sendable: false, reason: `Order is not eligible for Purchase CAPI in status ${order.status}/${order.paymentStatus}.` };
+        return { sendable: false, reason: `Order is not eligible for Purchase CAPI in status ${order.status}.` };
     }
     if (items.length === 0) {
         return { sendable: false, reason: "Order has no items." };

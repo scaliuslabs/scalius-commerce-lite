@@ -5,8 +5,10 @@
 // production route groups, the contract app, a test that mounts the router
 // alone and the agent confirmation probe all run it.
 import { OpenAPIHono, type RouteConfig } from "@hono/zod-openapi";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler, Next } from "hono";
 import { STABLE_OPERATION_IDS } from "@scalius/shared/plugins/app-operations";
+import type { OperationPolicy } from "../../openapi/route";
+import { assertOptionPermissions } from "./option-permissions";
 import { unknownBodyFieldGuard, type UnknownFieldScope } from "../../utils/unknown-body-fields";
 
 const JSON_MEDIA_TYPE = /^application\/([a-z-.]+\+)?json/i;
@@ -40,11 +42,22 @@ export function withUnknownFieldGuard<R extends RouteConfig>(route: R): R {
   return { ...route, middleware: [guard, ...own] };
 }
 
-/** A dashboard API router whose JSON writes refuse unknown keys. */
+type Handler = (c: Context, next: Next) => unknown;
+
+/** The handler behind the route's `optionPermissions`, asked of the parsed body. */
+function withOptionPermissions(route: RouteConfig & OperationPolicy, handler: Handler): Handler {
+  if (!route.optionPermissions) return handler;
+  return (c, next) => {
+    assertOptionPermissions(route, c.req.valid("json" as never), c.get("adminPermissions"));
+    return handler(c, next);
+  };
+}
+
+/** A dashboard API router whose JSON writes refuse unknown keys and ask for what their options need. */
 export function adminRouter(): OpenAPIHono<{ Bindings: Env }> {
   const app = new OpenAPIHono<{ Bindings: Env }>();
   const register = app.openapi.bind(app);
-  app.openapi = ((route: RouteConfig, ...rest: unknown[]) =>
-    (register as (...args: unknown[]) => unknown)(withUnknownFieldGuard(route), ...rest)) as typeof app.openapi;
+  app.openapi = ((route: RouteConfig, handler: Handler, ...rest: unknown[]) =>
+    (register as (...args: unknown[]) => unknown)(withUnknownFieldGuard(route), withOptionPermissions(route, handler), ...rest)) as typeof app.openapi;
   return app;
 }

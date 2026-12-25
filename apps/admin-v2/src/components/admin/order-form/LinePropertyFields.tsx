@@ -25,7 +25,7 @@ export interface LinePropertyError {
 export function linePropertyErrors(
   schema: CustomizationSchema,
   values: Readonly<Record<string, string>>,
-  t: (key: "inputRequired" | "inputInvalid" | "inputTooLong" | "agreementRequired", vars: Record<string, string | number>) => string,
+  t: (key: "inputRequired" | "inputInvalid" | "inputDigitsOnly" | "inputTooLong" | "agreementRequired", vars: Record<string, string | number>) => string,
   agreed: ReadonlySet<string> = new Set(),
 ): LinePropertyError[] {
   const entries = schema.fields.map((field) => ({ key: field.key, value: values[field.key] ?? "" }));
@@ -33,7 +33,7 @@ export function linePropertyErrors(
     const label = schema.fields.find((field) => field.key === key)?.label ?? "";
     const message = problem.kind === "too_long"
       ? t("inputTooLong", { label, max: problem.maxLength })
-      : t(problem.kind === "required" ? "inputRequired" : "inputInvalid", { label });
+      : t(problem.kind === "required" ? "inputRequired" : problem.kind === "not_digits" ? "inputDigitsOnly" : "inputInvalid", { label });
     return { key, message };
   });
   // A choice that needs the buyer's agreement, chosen without the tick: the server would refuse it.
@@ -128,6 +128,7 @@ export function LinePropertyFields({ schema, values, onChange, errors, surcharge
                 id={id}
                 value={value}
                 maxLength={field.maxLength}
+                inputMode={field.digits ? "numeric" : undefined}
                 autoComplete="off"
                 onChange={(event) => onChange(field.key, event.target.value)}
               />

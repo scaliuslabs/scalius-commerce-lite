@@ -53,15 +53,8 @@ export function SignOutButton({ label = "signOut" }: { label?: AuthMessageKey })
     setBusy(true);
     clearPendingTwoFactorMethods();
     try {
-      // A missing or stalled cleanup chunk must not prevent ordinary sign-out.
-      let loadTimer: number | undefined;
-      const push = await Promise.race([
-        import("@/lib/web-push").catch(() => undefined),
-        new Promise<undefined>((resolve) => { loadTimer = window.setTimeout(resolve, 2_500); }),
-      ]).finally(() => window.clearTimeout(loadTimer));
-      await push?.releaseThisDeviceForSignOut().catch(() => undefined);
-      const { authClient } = await import("@/lib/auth-client");
-      await authClient.signOut();
+      const { endSession } = await import("@/lib/end-session");
+      await endSession();
     } catch {
       // The sign-in page reads the session again and sends a live one onward.
     }

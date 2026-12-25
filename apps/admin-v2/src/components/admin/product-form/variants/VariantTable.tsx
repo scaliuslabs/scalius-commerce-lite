@@ -470,8 +470,8 @@ export function VariantTable(props: VariantTableProps) {
         />
       ) : (
         <div ref={tableRef} onKeyDown={(event) => moveBetweenRows(event, onEdge)}>
-          {/* The header turns into the bulk bar while rows are selected, so the table never shifts. */}
-          <div className={cn(grid, "min-h-11 border-y bg-muted/50 text-body text-muted-foreground")}>
+          {/* The header turns into the bulk bar while rows are selected, so the table never shifts; it stays in view as the rows scroll. */}
+          <div className={cn(grid, "sticky top-0 z-10 min-h-11 border-y bg-muted text-body text-muted-foreground")}>
             <div className="flex justify-center">
               {!readOnly ? <Checkbox
                 checked={allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false}
@@ -541,6 +541,7 @@ export function VariantTable(props: VariantTableProps) {
               images={props.images}
               money={money}
               selectedCount={entry.group.variants.filter((variant) => selected.has(variant.id)).length}
+              issue={props.issue && entry.group.variants.some((variant) => variant.id === props.issue?.variantId) ? props.issue : null}
               layout={layout}
               onToggle={onToggleGroup}
               onSelect={onSelect}
@@ -792,6 +793,8 @@ type GroupRowProps = {
   images: ProductSkuImageChoice[];
   money: Money;
   selectedCount: number;
+  /** The problem being shown, when it is in this group. */
+  issue: DraftIssue | null;
   layout: RowLayout;
   onToggle: (valueId: string) => void;
   onSelect: (ids: readonly string[], checked: boolean) => void;
@@ -806,6 +809,7 @@ function sameGroupRow(previous: GroupRowProps, next: GroupRowProps): boolean {
     && previous.images === next.images
     && previous.money === next.money
     && previous.selectedCount === next.selectedCount
+    && previous.issue === next.issue
     && previous.layout === next.layout
     && previous.onChangeMany === next.onChangeMany
     && previous.group.label === next.group.label
@@ -813,7 +817,7 @@ function sameGroupRow(previous: GroupRowProps, next: GroupRowProps): boolean {
     && previous.group.variants.every((variant, index) => variant === next.group.variants[index]);
 }
 
-const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated, images, money, selectedCount, layout, onToggle, onSelect, onChangeMany }: GroupRowProps) {
+const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated, images, money, selectedCount, issue, layout, onToggle, onSelect, onChangeMany }: GroupRowProps) {
   const kindColumn = layout.kind;
   const t = useMessages(productVariantMessages);
   const ids = group.variants.map((variant) => variant.id);
@@ -823,11 +827,15 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
   const canAdjustStock = usePermissions().hasPermission(PERMISSIONS.PRODUCTS_ADJUST_STOCK);
   const quantityReadOnly = readOnly || !canAdjustStock;
   const allDigital = group.variants.every((variant) => isDigitalSku(kindRules, variant));
-  const same = <T,>(values: T[]): T | undefined => (values.every((value) => value === values[0]) ? values[0] : undefined);
+  // Object.is: a refused amount is NaN in every row, and the group's field still holds it.
+  const same = <T,>(values: T[]): T | undefined => (values.every((value) => Object.is(value, values[0])) ? values[0] : undefined);
   const prices = group.variants.map((variant) => variant.price).filter(Number.isFinite);
   const commonPrice = same(group.variants.map((variant) => variant.price));
   const commonStock = same(tracked.map((variant) => variant.stock));
   const commonImage = same(group.variants.map((variant) => variant.imageId));
+  // A group field is its rows' own field: what they refuse, it says too.
+  const priceError = issue?.field === "price" && commonPrice !== undefined ? issue.message : undefined;
+  const stockError = issue?.field === "stock" && commonStock !== undefined ? issue.message : undefined;
   // The field already shows the symbol: the range reads as plain numbers.
   const range = prices.length ? `${formatNumber(Math.min(...prices))}–${formatNumber(Math.max(...prices))}` : undefined;
   const allSelected = selectedCount === ids.length;
@@ -861,28 +869,26 @@ const GroupRow = React.memo(function GroupRow({ readOnly, group, open, repeated,
         <span className="shrink-0 font-normal text-muted-foreground">{t("variantCount", { count: group.variants.length })}</span>
       </button>
       <div className={PHONE_FIELDS}>
-        {readOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("priceForGroup", { name: group.label })}: </span>{commonPrice === undefined ? prices.length ? `${money.fmt(Math.min(...prices))}–${money.fmt(Math.max(...prices))}` : "—" : money.fmt(commonPrice)}</p> : <MoneyInput
+        <div className="min-w-0">{readOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("priceForGroup", { name: group.label })}: </span>{commonPrice === undefined ? prices.length ? `${money.fmt(Math.min(...prices))}–${money.fmt(Math.max(...prices))}` : "—" : money.fmt(commonPrice)}</p> : <MoneyInput
           currencyCode={money.code}
           value={commonPrice ?? null}
           placeholder={commonPrice === undefined ? t("mixedValues") : undefined}
           title={commonPrice === undefined ? range : undefined}
           data-cell="price"
+          aria-invalid={Boolean(priceError)}
           aria-label={t("priceForGroup", { name: group.label })}
-          onValueChange={(price) => {
-            if (price !== null && Number.isFinite(price)) onChangeMany(new Set(ids), { price: Math.max(0, price) });
-          }}
-        />}
+          onValueChange={(price) => onChangeMany(new Set(ids), { price: price ?? Number.NaN })}
+        />}{priceError ? <p className="text-body text-destructive">{priceError}</p> : null}</div>
         {!layout.quantity ? null : tracked.length > 0 ? (
-          quantityReadOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("quantityForGroup", { name: group.label })}: </span>{commonStock === undefined ? t("mixedValues") : formatNumber(commonStock)}</p> : <NumberInput
+          <div className="min-w-0">{quantityReadOnly ? <p className="py-2 text-body tabular-nums"><span className="sr-only">{t("quantityForGroup", { name: group.label })}: </span>{commonStock === undefined ? t("mixedValues") : formatNumber(commonStock)}</p> : <NumberInput
             integer
             value={commonStock ?? null}
             placeholder={commonStock === undefined ? t("mixedValues") : undefined}
             data-cell="stock"
+            aria-invalid={Boolean(stockError)}
             aria-label={t("quantityForGroup", { name: group.label })}
-            onValueChange={(stock) => {
-              if (stock !== null && Number.isInteger(stock)) onChangeMany(new Set(tracked.map((variant) => variant.id)), { stock: Math.max(0, stock) });
-            }}
-          />
+            onValueChange={(stock) => onChangeMany(new Set(tracked.map((variant) => variant.id)), { stock: stock ?? Number.NaN })}
+          />}{stockError ? <p className="text-body text-destructive">{stockError}</p> : null}</div>
         ) : allDigital ? <span /> : (
           <p className="py-2 text-body text-muted-foreground">{t("notTracked")}</p>
         )}

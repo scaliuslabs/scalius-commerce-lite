@@ -37,6 +37,8 @@ export const customizationFieldInputSchema = z.object({
     help: z.string().trim().max(CUSTOMIZATION_LIMITS.helpLength).nullable().optional(),
     /** text: at most 200; textarea: at most 1,000. */
     maxLength: z.number().int().min(1).max(CUSTOMIZATION_LIMITS.textareaMaxLength).optional(),
+    digits: z.boolean().optional()
+        .describe("text only: numbers and nothing else (a player ID). Bangla digits the buyer types are saved as 0-9."),
     /** text, textarea and checkbox only. */
     price: surchargeSchema.optional(),
     /** select only: 1-20 choices. */

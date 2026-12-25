@@ -235,7 +235,7 @@ function DigitalItems({ productId, readOnly }: { productId: string; readOnly: bo
     <>
       <section className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-body font-medium">{t("files")}</h3>
+          <h2 className="text-body font-medium">{t("files")}</h2>
           {readOnly ? null : (
             <div className="flex flex-wrap items-center gap-2">
               {digitalVariants.length > 1 ? (
@@ -345,7 +345,7 @@ function DigitalItems({ productId, readOnly }: { productId: string; readOnly: bo
 
       <section className="space-y-2 border-t pt-4">
         <div className="space-y-1">
-          <h3 className="text-body font-medium">{t("keys")}</h3>
+          <h2 className="text-body font-medium">{t("keys")}</h2>
           <p className="text-body text-muted-foreground">{t("keysHelp")}</p>
         </div>
         {digitalVariants.length === 0 ? (

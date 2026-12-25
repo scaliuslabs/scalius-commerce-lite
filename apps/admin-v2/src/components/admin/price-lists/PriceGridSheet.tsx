@@ -50,6 +50,7 @@ export function PriceGridSheet({ open, onOpenChange, list, onSaved }: {
   onSaved: (list: PriceList) => void;
 }) {
   const t = useMessages(priceListMessages);
+  const { code: storeCurrency } = useCurrency();
   const [page, setPage] = useState(1);
   const [typed, setTyped] = useState("");
   const search = useDebounce(typed.trim(), 300);
@@ -145,7 +146,7 @@ export function PriceGridSheet({ open, onOpenChange, list, onSaved }: {
                 id="price-grid-add"
                 addedIds={listed}
                 onPick={(variant) => {
-                  const row = newGridRow(variant);
+                  const row = newGridRow(variant, list.currencyCode === storeCurrency);
                   setRemoved((current) => {
                     const next = new Set(current);
                     next.delete(row.variantId);

@@ -12,7 +12,7 @@
  * only Bangladesh has delivery rates: another country fails closed with
  * "we don't deliver there yet".
  */
-import type { MarketMatrix } from "@scalius/shared/markets";
+import { presenceMarketCountry, type MarketMatrix } from "@scalius/shared/markets";
 
 /** Bangladesh: City → Thana → Area, the delivery locations couriers book with. */
 export const LOCATION_COUNTRY = "BD";
@@ -75,20 +75,25 @@ export function presenceMarketCountries(
 }
 
 /**
- * The country a form starts on: the page's market's first country (a
- * presence page sells to its market), else Bangladesh when the store sells
- * there, else the first country it sells to.
+ * The country a form starts on, of those the store sells to: on a presence
+ * page the one its subfolder names, else its market's first; at the root the
+ * backup market's (Bangladesh when it sells there, else its first). A country
+ * only another market sells to is never the start: a store whose main market
+ * is the United States and that also sells to Bangladesh starts in `US`.
  */
 export function defaultShippingCountry(
   matrix: MarketMatrix | null | undefined,
   presence: string | null | undefined,
   countries: readonly string[],
 ): string {
-  const market = presence
-    ? matrix?.markets.find((candidate) => candidate.presences.some((entry) => entry.value === presence))
-    : null;
-  const marketCountry = market?.countries.find((country) => countries.includes(country));
-  if (marketCountry) return marketCountry;
+  const markets = matrix?.markets ?? [];
+  const market = (presence ? markets.find((candidate) => candidate.presences.some((entry) => entry.value === presence)) : null)
+    ?? markets.find((candidate) => candidate.isBackup);
+  const sold = market?.countries.filter((country) => countries.includes(country)) ?? [];
+  if (market && sold.length > 0) {
+    if (market.isBackup && sold.includes(LOCATION_COUNTRY)) return LOCATION_COUNTRY;
+    return presenceMarketCountry({ ...market, countries: sold }, presence)!;
+  }
   return countries.includes(LOCATION_COUNTRY) ? LOCATION_COUNTRY : countries[0] ?? LOCATION_COUNTRY;
 }
 

@@ -1,4 +1,4 @@
-import type { EventTopicFilter } from "@scalius/shared/events";
+import type { EventTopicFilter } from "@scalius/shared/event-topics";
 import type { OutboundUrlIssue } from "@scalius/shared/outbound-url";
 import { defineMessages } from "./index";
 

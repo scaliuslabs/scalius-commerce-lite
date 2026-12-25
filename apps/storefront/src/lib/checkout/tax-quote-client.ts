@@ -13,6 +13,7 @@ import {
 } from "./tax-quote-contract";
 import { cartItemVariantLabel } from "../cart/item-options";
 import { purchaseOptionsField } from "../cart/purchase-option";
+import { currentPresence } from "../presence-url";
 import { isCheckoutDeliveryMode } from "./delivery-mode";
 import { giftCardRequestFields } from "./gift-card-storage";
 import type { CartRuleError, CartValidationIssue } from "../api/orders";
@@ -174,6 +175,7 @@ export function buildTaxQuoteRequest(
 
   try {
     return normalizeTaxQuoteRequest({
+      presence: currentPresence(),
       items,
       attributes: data.attributes,
       inventoryPool: data.inventoryPool,

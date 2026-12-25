@@ -21,7 +21,7 @@ import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
 import { LazyMenu } from "~/components/ui/lazy-menu";
-import { useCurrency } from "~/hooks/use-currency";
+import { useOrderMoney as useOrderFmt } from "~/hooks/use-order-currency";
 import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
@@ -46,7 +46,7 @@ import { returnedQuantities } from "./OrderItemsCard";
 import { BookCourier } from "./ShipmentCard";
 import { DeliveryMessagesCard } from "./DeliveryMessagesCard";
 import { DigitalLinesCard } from "./DigitalLinesCard";
-import { formatCurrencyAmount, formatOrderTimestamp } from "./formatters";
+import { formatOrderTimestamp } from "./formatters";
 import {
   fulfilledGroups,
   isManualGroup,
@@ -86,12 +86,12 @@ function hasIssuedGiftCards(order: Order): boolean {
 type Money = { major: (amount: number) => string; minor: (amount: number) => string };
 
 function useOrderMoney(order: Order): Money & { saved: ReturnType<typeof resolveSavedOrderMoneySummary> } {
-  const { fmt } = useCurrency();
+  const { fmt } = useOrderFmt(order);
   const saved = resolveSavedOrderMoneySummary(order);
-  const decimals = saved?.decimalPlaces ?? 2;
+  const decimals = order.currencyDecimalPlaces;
   return {
     saved,
-    major: (amount) => (saved ? formatSavedMajorAmount(amount, saved) : formatCurrencyAmount(amount, order.currencyCode ?? "BDT")),
+    major: (amount) => (saved ? formatSavedMajorAmount(amount, saved) : fmt(amount)),
     minor: (amount) => (saved ? formatSavedMinorAmount(amount, saved) : fmt(amount / 10 ** decimals)),
   };
 }

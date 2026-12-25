@@ -113,7 +113,7 @@ const checkoutConfigSchema = z.object({
     label: z.object({ en: z.string().max(200), bn: z.string().max(200) }),
   }),
   giftCardsLive: z.boolean().openapi({
-    description: "The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Where no method but cash is listed, a key, a download or a gift card can be bought only with one: without any, the storefront stops it early. Read only when every enabled method is cash on delivery; false on any other store.",
+    description: "The store holds a live gift card (active, unexpired, with a balance, in a currency this page sells in). Read only when every enabled method is cash on delivery or the invoice (a guest there has cash alone, or nothing, and a gift card is their other way to pay); false on any other store.",
   }),
 });
 

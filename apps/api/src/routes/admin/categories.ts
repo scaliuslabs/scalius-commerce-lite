@@ -477,6 +477,7 @@ const bulkDeleteRoute = createRoute({
     path: "/bulk-delete",
     operationId: "dashboard.categories.bulk_delete",
     permission: PERMISSIONS.CATEGORIES_DELETE,
+    optionPermissions: { permanent: PERMISSIONS.CATEGORIES_PERMANENT_DELETE },
     agent: { risk: "destructive", revision: "required" },
     when: "Use when moving several categories to trash at once.",
     tags: ["Admin - Categories"],

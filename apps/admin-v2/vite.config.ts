@@ -94,7 +94,7 @@ function dashboardDocumentPolicy(): Plugin {
  * index.html whose loader picks the stored language's entry
  * (scripts/admin-locale-build.mjs). The dev server serves both languages.
  */
-function dashboardConfig(command: "build" | "serve", locale: DashboardLocale, shared?: LocaleBuildShared): UserConfig {
+function dashboardConfig(command: "build" | "serve", locale: DashboardLocale, shared: LocaleBuildShared = { html: {}, graphs: {}, fileOf: null }, planning = false): UserConfig {
   return {
     // Builds keep their own dependency cache so a deploy or perf build never
     // breaks a dev server running in the same checkout.
@@ -131,10 +131,12 @@ function dashboardConfig(command: "build" | "serve", locale: DashboardLocale, sh
           // Chunks of API operations shared by several screens are named alike
           // for the same reason (scripts/admin-sdk-operations.mjs).
           chunkFileNames: (chunk) =>
-            `assets/immutable/${chunk.name.startsWith("admin-icons~") ? "admin-icons" : isSdkOperationChunk(chunk.name) ? "admin-sdk" : "[name]"}-[hash].js`,
+            `assets/immutable/${chunk.name.startsWith("admin-shared~") ? "admin-shared" : chunk.name.startsWith("admin-icons~") ? "admin-icons" : isSdkOperationChunk(chunk.name) ? "admin-sdk" : "[name]"}-[hash].js`,
           codeSplitting: {
             groups: [
               { name: "admin-shell", tags: ["$initial"], priority: 100 },
+              // Shared code in as few files as its screens allow (scripts/admin-chunk-plan.mjs).
+              { name: (id) => shared.fileOf?.get(id) ?? null, priority: 60, includeDependenciesRecursively: false },
               {
                 name: "admin-icons",
                 test: /node_modules[\\/]lucide-react/,
@@ -202,11 +204,12 @@ function dashboardConfig(command: "build" | "serve", locale: DashboardLocale, sh
         parse: parseAst,
         build,
         shared,
-        configFor: (next, { root, logLevel, outDir, shared: state }) => ({
-          ...mergeConfig(dashboardConfig("build", next, state), {
+        planning,
+        configFor: (next, { root, logLevel, outDir, shared: state, planning: plan = false }) => ({
+          ...mergeConfig(dashboardConfig("build", next, state, plan), {
             root,
             logLevel,
-            build: { outDir, emptyOutDir: false, copyPublicDir: false },
+            build: { outDir, write: !plan, emptyOutDir: false, copyPublicDir: false },
           }),
           configFile: false,
         }),
