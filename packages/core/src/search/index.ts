@@ -4,6 +4,7 @@
 export {
   isFts5SearchEnabled,
   matchesSearchPrefix,
+  searchBestFirst,
   sanitizeFtsQuery,
   sanitizeSearchTokens,
   searchKeyColumn,

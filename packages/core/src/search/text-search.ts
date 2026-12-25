@@ -158,6 +158,32 @@ export function searchKeys<S extends SearchSource>(db: Database, source: S, quer
 }
 
 /**
+ * The rows of `source` that match `query`, best first (bm25 with `weights`, as
+ * `searchRank`), for a read that stops after the best: D1's index hands its
+ * matches over in that order and is not read past them. The FTS5 table is
+ * `best_match`, its rowid the source's. Undefined where the matches must all
+ * be read to be ranked (Turso, PostgreSQL), or the query is written in a form
+ * the older rows of the index hold differently.
+ */
+export function searchBestFirst<S extends SearchSource>(
+  db: Database,
+  source: S,
+  query: string,
+  options: { weights: readonly number[]; column?: SearchColumn<S> },
+): { from: SQL; where: SQL } | undefined {
+  if (!isFts5SearchEnabled(db)) return undefined;
+  const sanitized = sanitizeFtsQuery(query);
+  if (!sanitized || rawFormFtsQuery(query, sanitized) !== null) return undefined;
+  const col = columnIndex(source, options.column);
+  const fts = sql.raw(`${source}_fts`);
+  return {
+    from: sql`${fts} AS best_match`,
+    where: sql`best_match.${fts} MATCH ${col === undefined ? sanitized : `${fts5ColumnNames(source)[col]} : (${sanitized})`}
+        AND best_match.rank MATCH ${`bm25(${options.weights.map((weight) => weight.toFixed(1)).join(", ")})`}`,
+  };
+}
+
+/**
  * The keys of the rows of `source` whose `column` has a token that starts
  * with one of `prefixes` (digits only: a phone in any of its forms, so the
  * FTS5 query needs no escaping). A stored "+880 1712-345678" is several

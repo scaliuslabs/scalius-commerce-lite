@@ -4,7 +4,8 @@ import { and, eq, isNull, min, or, sql, type SQL } from "drizzle-orm";
 
 import { publicCategoryConditions } from "../categories";
 import { searchTerms } from "@scalius/shared/search-text";
-import { searchMatch, searchRank } from "../../search";
+import { storeLimits } from "@scalius/shared/capacity";
+import { searchBestFirst, searchMatch, searchRank } from "../../search";
 import { deps } from "./declare-deps";
 
 /** The most products a SKU search lists: one page of a parts list. */
@@ -20,6 +21,11 @@ const MAX_CATEGORY_SLUG_SEARCH_LENGTH = 160;
  * the index finds the few categories to look at.
  */
 export function productCategoryNameMatch(db: Database, query: string, locale?: string): SQL | undefined {
+  const categoryIds = matchingCategoryIds(db, query, locale);
+  return categoryIds && sql`${products.categoryId} IN (${categoryIds})`;
+}
+
+function matchingCategoryIds(db: Database, query: string, locale?: string): SQL | undefined {
   const normalizedSlug = query.trim().toLowerCase();
   const categoryMatch = or(
     searchMatch(db, "categories", query, { column: "name" }),
@@ -33,12 +39,11 @@ export function productCategoryNameMatch(db: Database, query: string, locale?: s
   // A set of matching category ids, not a per-product EXISTS: OR-ed with the
   // products_fts rowid set, both sides stay index lookups instead of forcing
   // a scan of every product (1.4M rows read per search at 30k products).
-  return sql`${products.categoryId} IN (
+  return sql`
     SELECT "categories"."id"
     FROM "categories"
     WHERE ${and(...publicCategoryConditions())}
-      AND ${categoryMatch}
-  )`;
+      AND ${categoryMatch}`;
 }
 
 /** Every word of the query starts a word of the category's name in `locale`. */
@@ -79,7 +84,65 @@ export function productSearchRelevanceOrder(db: Database, query: string, locale?
  * "gaming" whose category match brings in thousands of products.
  */
 export function productSearchRank(db: Database, query: string) {
-  return searchRank(db, "products", query, { alias: "search_rank", weights: [10, 1] });
+  return searchRank(db, "products", query, { alias: "search_rank", weights: PRODUCT_WEIGHTS });
+}
+
+/** A product's title against its description. */
+const PRODUCT_WEIGHTS = [10, 1];
+
+/** The most products a best-match search without a filter ranks: a hundred pages of twenty. */
+export function searchBestMatchLimit(): number {
+  return Math.min(2_000, storeLimits().lists.facetLiveProducts);
+}
+
+/**
+ * What a best-match search without a filter lists: the public products whose
+ * words match best and those filed under a matching category, at most
+ * `searchBestMatchLimit` of each. A word half the catalogue holds ("shirt")
+ * is then as cheap as one on a thousand products; a search with fewer matches
+ * lists exactly what `searchMatch` finds, in the order of
+ * `productSearchRelevanceOrder`. A search with a filter still reads every
+ * match, or the filter would miss the weaker ones. Undefined where the
+ * provider's index cannot hand its matches over best first (`searchBestFirst`).
+ */
+export function productSearchBestMatches(db: Database, query: string, locale?: string): { productIds: SQL; page: (window: SQL) => SQL } | undefined {
+  const words = searchBestFirst(db, "products", query, { weights: PRODUCT_WEIGHTS });
+  const title = searchBestFirst(db, "products", query, { weights: PRODUCT_WEIGHTS, column: "name" });
+  if (!words || !title) return undefined;
+  const limit = sql.raw(String(searchBestMatchLimit()));
+  const categoryIds = matchingCategoryIds(db, query, locale);
+  // CROSS JOIN keeps the index outer: it is read best first, until enough public products are found.
+  const found = sql`
+    SELECT by_words.product_id, by_words.score FROM (
+      SELECT best_state.product_id AS product_id, best_match.rank AS score
+      FROM ${words.from}
+      CROSS JOIN products AS best_product
+      CROSS JOIN product_buyer_state AS best_state
+      WHERE ${words.where} AND best_product.rowid = best_match.rowid
+        AND best_state.product_id = best_product.id AND +best_state.is_public = 1
+      ORDER BY best_match.rank LIMIT ${limit}
+    ) AS by_words${categoryIds ? sql`
+    UNION ALL
+    SELECT by_category.product_id, 0 FROM (
+      SELECT filed_state.product_id AS product_id FROM product_buyer_state AS filed_state
+      WHERE filed_state.is_public = 1 AND filed_state.category_id IN (${categoryIds}) LIMIT ${limit}
+    ) AS by_category` : sql``}`;
+  return {
+    productIds: sql`SELECT found.product_id FROM (${found}) AS found`,
+    page: (window) => sql`
+      SELECT page_state.product_id AS page_product_id,
+        CASE WHEN page_product.rowid IN (SELECT best_match.rowid FROM ${title.from} WHERE ${title.where} ORDER BY best_match.rank LIMIT ${limit}) THEN 0
+          ${categoryIds ? sql`WHEN page_product.category_id IN (${categoryIds}) THEN 1` : sql``}
+          ELSE 2 END AS relevance_tier,
+        MIN(found.score) AS relevance_score
+      FROM (${found}) AS found
+      CROSS JOIN product_buyer_state AS page_state
+      CROSS JOIN products AS page_product
+      WHERE page_state.product_id = found.product_id AND page_product.id = found.product_id
+      GROUP BY page_state.product_id
+      ORDER BY relevance_tier, relevance_score, page_product.name, page_state.product_created_at DESC, page_state.product_id
+      ${window}`,
+  };
 }
 
 /**
