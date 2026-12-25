@@ -12,9 +12,10 @@ import {
   storefrontThemeChroma,
   storefrontThemeContrast,
   storefrontThemeMix,
+  storefrontThemeReadableOn,
   type StorefrontThemeColors,
 } from "./contrast";
-import { STOREFRONT_ELEVATION, buildStorefrontColorCss, storefrontThemeColorsAreDark, storefrontThemeReadableOn, type StorefrontThemeTokens } from "./tokens";
+import { STOREFRONT_ELEVATION, buildStorefrontColorCss, storefrontThemeColorsAreDark, type StorefrontThemeTokens } from "./tokens";
 
 /** Colours a section can take, each made from the theme's own: a soft panel, the accent, the button colour, or dark. */
 export const STOREFRONT_SECTION_SCHEMES = ["soft", "accent", "brand", "dark"] as const;
