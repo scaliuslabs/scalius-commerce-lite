@@ -758,7 +758,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         },
         async () => {
           // Per-order history past every window that reads it (checkout replays,
-          // receipts, notification dedupe, courier updates, review requests): one round trip.
+          // receipts, notification dedupe, courier updates, review requests): one round trip
+          // of five statements, whichever tables have their turn.
           // small capacity caps the rows it deletes a day (storeLimits), so a store with a
           // long history catches up without spending its daily writes.
           const cursor = await readMaintenanceCursor(db, "order-history");
@@ -768,22 +769,34 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
             limit: share.scaled(ORDER_HISTORY_RETENTION_LIMIT),
             saved: cursor.value,
           });
-          // The first run of a day saves the database's size, which Home reads its pace from.
-          if (cursor.value.day !== String(allowance.day)) {
-            const { saveDatabaseSize } = await import("./scheduled/database-size");
-            await timed("database_size_save", () => saveDatabaseSize(db, env, nowSeconds * 1000));
+          const today = String(allowance.day);
+          const { checkoutAttempts = null, notificationReceipts = null, courierUpdates = null, walkedOn = null, sizes = null } = cursor.value;
+          // On D1 the first run of a day asks the database's size, which Home reads its pace from, in place of deleting.
+          if (cursor.value.day !== today) {
+            const { databaseSizesToday } = await import("./scheduled/database-size");
+            const todays = await timed("database_size_read", () => databaseSizesToday(db, env, cursor.value, nowSeconds * 1000));
+            if (todays !== null) {
+              await cursor.save({ checkoutAttempts, notificationReceipts, courierUpdates, day: today, spent: "0", walkedOn, lastPass: null, sizes: todays });
+              return;
+            }
           }
           if (allowance.limit === 0) return;
+          // The message and courier walks run until they reach the end of the day's rows, taking turns with the other tables.
+          const walks = walkedOn !== today && cursor.value.lastPass !== "walks";
           const history = await timed("order_history_retention", () => pruneOrderHistory(db, {
             nowSeconds,
             limit: allowance.limit,
             cursors: cursor.value,
+            walks,
           }));
           const deleted = orderHistoryRowsDeleted(history);
           await cursor.save({
             ...history.cursors,
-            day: String(allowance.day),
+            day: today,
             spent: String(allowance.spent + deleted),
+            walkedOn: walks && !history.more ? today : walkedOn,
+            lastPass: walks && history.more ? "walks" : null,
+            sizes,
           });
           if (deleted > 0) {
             console.log(
