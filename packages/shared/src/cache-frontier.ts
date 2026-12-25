@@ -55,7 +55,21 @@ export interface CacheFrontierDelta {
   readonly clock: number;
   /** `[depHash, seq]`, oldest first. */
   readonly changes: ReadonlyArray<readonly [string, number]>;
+  /** The store is closed (`DATABASE_MIGRATION_FREEZE`): the API answers this question and refuses every other. */
+  readonly frozen?: boolean;
 }
+
+/**
+ * What a closed store's API says when its database need not or cannot be read: nothing was written since this very
+ * version closed the store, so an answer it gave before is still true.
+ */
+export interface CacheFrontierStill {
+  readonly stillFrozen: string;
+}
+
+/** Query of a frontier request that holds an answer of a closed store: the API version that gave it, and when (ms). */
+export const CACHE_FRONTIER_KEPT_PARAM = "kept";
+export const CACHE_FRONTIER_KEPT_AT_PARAM = "keptAt";
 
 /** The slow-path answer: whether any of the hashed keys changed after `s0`. */
 export interface CacheFrontierCheck {
@@ -104,6 +118,12 @@ export interface CacheFrontier {
   readonly floor: number;
   /** Dependency hash -> latest seq. */
   readonly changes: ReadonlyMap<string, number>;
+  /**
+   * Set while the store is closed. Closing makes a new API version, which can render nothing: the pages of the version
+   * that served before it (`pages`, null when this data center does not know it) stay valid under the same proof.
+   * `readAt`: when the database was read for this answer.
+   */
+  readonly frozen?: { readonly pages: string | null; readonly readAt: number };
 }
 
 /** A cached storefront page, as the hit rule sees it. */
@@ -153,11 +173,12 @@ export function isCacheDepHash(value: unknown): value is string {
  */
 export function mergeCacheFrontier(
   old: CacheFrontier | null,
-  delta: Pick<CacheFrontierDelta, "apiVersion" | "S" | "horizon" | "floor" | "changes">,
+  delta: Pick<CacheFrontierDelta, "apiVersion" | "S" | "horizon" | "floor" | "changes" | "frozen">,
   sentAt: number,
   cap: number = CACHE_FRONTIER_MAX_CHANGES,
 ): CacheFrontier {
-  const connects = old !== null && old.apiVersion === delta.apiVersion && delta.horizon <= old.S;
+  // The clock is the database's, so a closed store's answer goes on from any version's.
+  const connects = old !== null && (old.apiVersion === delta.apiVersion || delta.frozen === true) && delta.horizon <= old.S;
   const changes = new Map<string, number>(connects ? old.changes : []);
   let horizon = connects ? old.horizon : delta.horizon;
   const floor = Math.max(delta.floor, connects ? old.floor : 0);
@@ -172,7 +193,20 @@ export function mergeCacheFrontier(
     changes.clear();
     for (const [hash, seq] of ordered.slice(0, cap)) if (seq > horizon) changes.set(hash, seq);
   }
-  return { apiVersion: delta.apiVersion, sentAt, S: delta.S, horizon, floor, changes };
+  return {
+    apiVersion: delta.apiVersion, sentAt, S: delta.S, horizon, floor, changes,
+    ...(delta.frozen ? { frozen: { pages: connects ? pagesOfClosedStore(old, delta) : null, readAt: sentAt } } : {}),
+  };
+}
+
+/**
+ * The version whose pages a closed store may show: the one that served when it closed. A closed store that changes
+ * versions with nothing written between is still the same close (a move to another database, a deploy); one that was
+ * written to had opened in between, and pages from before that opening are not shown.
+ */
+function pagesOfClosedStore(old: CacheFrontier, delta: Pick<CacheFrontierDelta, "apiVersion" | "S">): string | null {
+  if (!old.frozen) return old.apiVersion;
+  return old.apiVersion === delta.apiVersion || old.S === delta.S ? old.frozen.pages : null;
 }
 
 /**
@@ -185,9 +219,11 @@ export function decideCacheFrontierHit(
   frontier: CacheFrontier,
   now: number,
 ): CacheFrontierDecision {
-  if (!entry.apiVersion || !frontier.apiVersion || entry.apiVersion !== frontier.apiVersion) return "render";
+  const pages = frontier.frozen ? frontier.frozen.pages : frontier.apiVersion;
+  if (!entry.apiVersion || !pages || entry.apiVersion !== pages) return "render";
   if (entry.validUntil !== null && now >= entry.validUntil) return "render";
-  if (entry.softMaxAgeSeconds !== null && now - entry.renderedAt >= entry.softMaxAgeSeconds * 1000) return "render";
+  // A closed store cannot render a fresher order of "popular"; the last one stands.
+  if (!frontier.frozen && entry.softMaxAgeSeconds !== null && now - entry.renderedAt >= entry.softMaxAgeSeconds * 1000) return "render";
   if (entry.s0 < frontier.floor) return "render";
   if (entry.s0 < frontier.horizon) return "slow";
   for (const hash of entry.depHashes) {

@@ -144,7 +144,7 @@ export function describePlan(plan: MovePlan): string {
     "",
     "What happens: the shop closes, everything is copied, every row is compared on both sides, the shop opens on PostgreSQL.",
     "If anything fails before it opens there, it opens on D1 as before and nothing is lost. Afterwards there is no way back.",
-    `The shop and the dashboard are closed for about ${duration(closed)}. Nobody can order or look at a page meanwhile.`,
+    `Ordering and the dashboard are closed for about ${duration(closed)}. Buyers see most pages meanwhile, with a sentence that ordering is paused.`,
     ...Object.entries(plan.closedSeconds).map(([part, seconds]) => `  ${part}: about ${duration(seconds)}`),
     "",
     `What it costs: Cloudflare counts about ${whole(plan.rows * 6)} rows read, once. The new database needs about ${megabytes(plan.targetBytes)}, and its provider bills it every hour of the month: the shop asks it something every minute, so it never sleeps. D1 stays as it was, closed, until you delete it.`,

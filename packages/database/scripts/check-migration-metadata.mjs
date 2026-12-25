@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { databaseRoot as ownRoot, FIRST_PROVIDER_NEUTRAL_MIGRATION, ledgerInsert, migrationIndex, sourceSha256 as sourcePayloadSha256, splitStatements } from "./migration-index.mjs";
 import { migrationWriteFindings } from "./migration-writes.mjs";
 
@@ -220,6 +221,41 @@ for (const [file, content] of migrationIndex(databaseRoot)) {
 for (const file of postgresSqlFiles) {
   if (!upgradeFiles.includes(file)) {
     errors.push(`PostgreSQL sidecar ${file} has no provider-neutral migration`);
+  }
+}
+
+/**
+ * A snapshot kept from a branch describes another schema: `drizzle-kit generate` then asks whether a column was renamed
+ * and writes nothing. The migrations up to the snapshot, run on an empty database, say what it must describe.
+ */
+function snapshotDifferences({ file, value }) {
+  const database = new DatabaseSync(":memory:");
+  const differences = [];
+  const compare = (what, described, built) => {
+    const missing = built.filter((name) => !described.includes(name));
+    const extra = described.filter((name) => !built.includes(name));
+    if (missing.length + extra.length > 0) differences.push(`${what}${missing.length > 0 ? ` lacks ${missing.join(", ")}` : ""}${extra.length > 0 ? ` has ${extra.join(", ")}` : ""}`);
+  };
+  try {
+    for (const migration of sqlFiles.filter((name) => name.slice(0, 4) <= file.slice(0, 4))) database.exec(readFileSync(join(migrationsDir, migration), "utf8"));
+    for (const table of Object.values(value.tables)) {
+      compare(table.name, Object.keys(table.columns), database.prepare("SELECT name FROM pragma_table_xinfo(?)").all(table.name).map(({ name }) => name));
+      for (const index of Object.values(table.indexes)) {
+        // An expression has no column name here (null): the plain columns are enough to know another index.
+        const built = database.prepare("SELECT name FROM pragma_index_info(?)").all(index.name).map(({ name }) => name);
+        if (built.length !== index.columns.length || built.some((name, at) => name !== null && name !== index.columns[at].replaceAll('"', "").replace(/ (?:DESC|ASC)$/i, ""))) differences.push(`${table.name} has another ${index.name}`);
+      }
+    }
+  } finally {
+    database.close();
+  }
+  return differences;
+}
+const describing = snapshotMetadata.at(-1);
+if (describing?.value.tables) {
+  const differences = snapshotDifferences(describing);
+  if (differences.length > 0) {
+    errors.push(`${describing.file} does not describe the schema its migrations build (${differences.slice(0, 5).join("; ")}): describe the merged schema again, for your own migration with pnpm db:renumber`);
   }
 }
 
