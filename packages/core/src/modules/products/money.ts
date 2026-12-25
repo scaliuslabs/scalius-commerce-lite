@@ -41,7 +41,7 @@ export function storeDecimalToMinorSql(amount: number): SQL<number> {
     const scale = sql.raw(`(CASE upper(trim(coalesce(`)
         .append(storeCurrencyCodeSql())
         .append(sql.raw(`, ''))) ${STORE_MINOR_SCALE_CASES} ELSE ${DEFAULT_MINOR_SCALE} END)`));
-    return sql<number>`CAST(round(CAST(${amount} AS DOUBLE PRECISION) * ${scale}) AS INTEGER)`;
+    return sql<number>`CAST(round(CAST(${amount} AS DOUBLE PRECISION) * ${scale}, 0) AS INTEGER)`;
 }
 
 /**
