@@ -232,8 +232,11 @@ app.openapi(createRoute({
 
 const chargeBody = z.object({
   paymentMethodId: z.string().min(1).max(128).openapi({ description: "A saved method of the order's customer (payment_methods.list)." }),
-  amountMinor: minorMoney(z.number().int().min(1).max(MAX_MINOR_AMOUNT), "order").optional().openapi({
-    description: "What to charge, in minor units of the order's `currency`. Default: its `balanceDueMinor`; another amount must be one the order takes (a deposit).",
+  amountMinor: minorMoney(z.union([
+    z.literal("balance"),
+    minorMoney(z.number().int().min(1).max(MAX_MINOR_AMOUNT), "order"),
+  ], { error: "Say what to charge: `amountMinor` is an amount in minor units of the order's currency, or \"balance\" for all that is due. Leaving it out meant \"balance\" before 2.0.0." }), "order").openapi({
+    description: "What to charge: an amount in minor units of the order's `currency` that the order takes (a deposit), or `balance`: its whole `balanceDueMinor`.",
   }),
   capture: z.enum(["automatic", "manual"]).default("automatic").openapi({
     description: "`manual` only authorizes (money held): capture it with payments.capture or release it with payments.void. Needs a provider that authorizes.",
@@ -269,7 +272,7 @@ app.openapi(createRoute({
     orderId: c.req.valid("param").id,
     paymentMethodId: body.paymentMethodId,
     actor: actorOf(c),
-    ...(body.amountMinor !== undefined ? { amountMinor: body.amountMinor } : {}),
+    ...(body.amountMinor === "balance" ? {} : { amountMinor: body.amountMinor }),
     capture: body.capture,
     ...(body.expectedRevision !== undefined ? { expectedVersion: body.expectedRevision } : {}),
     requestKey: await scopedRequestKey(c, "dashboard.resources.payments.charge", c.req.valid("header")["idempotency-key"]),

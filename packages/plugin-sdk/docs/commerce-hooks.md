@@ -59,7 +59,7 @@ They run in this order: `cart.transform`, then `cart.line_prices`, then `cart.va
 | `cart.transform` | | `{ operations: [{ op: "expand", lineId, title?, components: [{ variantId, quantity }] } \| { op: "merge", lineIds, title }] }` (50 operations; 20 components) |
 | `cart.line_prices` | `lines: [{ lineId, source, storeUnitPrice?, bundle }]` | `{ prices?: [{ lineId, unitPriceMinor }], addOns?: [{ lineId, amountMinor, title }] }` |
 | `cart.validate` | `contact` | `{ errors: [{ code, message, lineId? }], commit?: [{ as, record }] }` (20 errors) |
-| `checkout.discounts` | | `{ discounts: [{ title, code?, target, value, maxAmountMinor?, combinesWith? }], commit?: [{ as, record }] }` (10 discounts) |
+| `checkout.discounts` | | `{ discounts: [{ title, code?, target, value, combinesWith, maxAmountMinor? }], commit?: [{ as, record }] }` (10 discounts) |
 | `checkout.shipping_rates` | `rates: [{ rateId, name, amountMinor, kind }]` | `{ operations: [hide \| rename \| price \| reorder] }` |
 | `checkout.payment_methods` | `methods: [{ methodId, name, gated? }]` | `{ operations: [hide \| allow \| rename \| reorder] }` |
 
@@ -262,6 +262,7 @@ A third-party app calling a beta or internal operation gets `api_operation_not_s
   - The same key for a different request is 422 `idempotency_key_reused`. One still running is 409 `idempotency_in_progress`.
   - If the first answer was lost, a repeat after two minutes never acts twice: a keyed write answers its first result (and refuses another request under the key with 422 `idempotency_key_reused`), a revision-guarded write refuses as stale, and a create with no key of its own answers 409 `idempotency_outcome_unknown` (read to check, and create with a new key only if it is missing).
   - No request body carries a key.
+- **The most is said in words.** A field you leave out never means the largest effect; a misspelled or `undefined` one reads as left out. `fulfillments.create` takes `lines`: a list, or `"all"` for every unit not handed over yet. `payments.charge` takes `amountMinor`: an amount, or `"balance"`. `discounts.create` and `discounts.update` take `customerSegmentIds`: a list, or `"all"` for every customer; a product discount (`target: "line"`) names its products or collections; and an update sends every limit (`startsAt`, `endsAt`, the redemption and spend caps, `conditions`), `null` or `[]` for none. A bulk write needs ids or a filter with a condition in it.
 - **Revision preconditions.** A write that is not a create takes the revision it was based on (`expectedRevision`, or `expectedStockVersion` for a SKU's stock). A stale value is 409 and changes nothing. On the order's commands (`orders.set_status`, `orders.mark_delivered`, `orders.mark_pickup_ready`, `fulfillments.void`, `payments.create`, `payments.charge`) and the stock writes (`inventory.adjust`, `inventory.set_stock`) it is optional, and stays so: given and stale, it is refused with `order_revision_conflict` or `stock_version_conflict`; omitted, the write acts on the record as it is (the order's own states still refuse a move they do not allow). The bulk writes leave a changed record alone and list it in their failures. A few writes take none yet; adding one later is additive.
 - **Contact data.** Protected fields read `null` without their scope; filtering by them or setting them is refused (`contact_scope_required`).
 - **Named refusals.** A refusal names what happened, so an app can tell a stale read from a lost race from a mistake:
@@ -383,7 +384,7 @@ How they work:
 - A session for a signed-in customer may carry `savePaymentMethod: { customerId, usage: "off_session" }`. The provider's confirmed or `authorized` event then names `savedPaymentMethod: { ref, brand?, last4?, expiryMonth?, expiryYear?, label? }`: an opaque reference plus display facts, never card data. The store keeps it for that customer. Checkout asks to save only for a signed-in buyer whose order has a purchase-option line and a vaulting gateway.
 - A confirmed or `authorized` event may carry `review: { reason }` when the provider flagged the payment (its fraud or risk screen). A confirmed payment still counts as paid; an `authorized` one records held funds and credits nothing until it is captured. Either way the store holds the order for staff review in the same write, so nothing ships or is handed over until staff release the hold.
 - An `authorized` payment holds money without counting as paid. A held order cannot be cancelled or switched until it is captured or voided.
-- `payments.charge` charges a saved method without the buyer (`capture: "manual"` only authorizes); `payments.capture` and `payments.void` settle an authorization; `payment_methods.list` and `payment_methods.delete` manage saved methods. All need the Sensitive `write_payment_methods` and reach only the methods kept for your own purchase options. The mutations need an Idempotency-Key.
+- `payments.charge` charges a saved method without the buyer: `amountMinor` is an amount, or `"balance"` for all that is due (`capture: "manual"` only authorizes); `payments.capture` and `payments.void` settle an authorization; `payment_methods.list` and `payment_methods.delete` manage saved methods. All need the Sensitive `write_payment_methods` and reach only the methods kept for your own purchase options. The mutations need an Idempotency-Key.
 - Each command claims a payment attempt before any provider call, keyed from the caller's Idempotency-Key. An unanswered call stays uncertain; a repeat under the same key asks again instead of charging twice (`payment_outcome_unknown`).
 
 Core runs no subscription logic. A renewal is your `orders.create` plus `payments.charge`.
@@ -565,7 +566,7 @@ export default definePlugin({
 
 ### Discount classes
 
-An app discount's class follows its target: `lines` is a product discount, `order` an order discount, `shipping` a shipping discount. It may declare `combinesWith: { product?, order?, shipping? }` (each defaults to true). It applies only if it and every discount already applied, the store's own included, combine with each other's class. A skipped discount claims no code and commits nothing.
+An app discount's class follows its target: `lines` is a product discount, `order` an order discount, `shipping` a shipping discount. Its answer says what it stacks with: `combinesWith: { product, order, shipping }`, all three, true or false. It applies only if it and every discount already applied, the store's own included, combine with each other's class. A skipped discount claims no code and commits nothing.
 
 ## 7. App writes for building a store
 

@@ -28,9 +28,9 @@
 //    platform and app allocations together.
 // 10. Classes and combinations (Shopify's discount classes): a discount's
 //    class comes from its target (`lines`: product, `order`: order,
-//    `shipping`: shipping). A discount may say which classes it
-//    `combinesWith`; every key defaults to true, so an answer that says
-//    nothing stacks exactly as rules 1-9 say. Two discounts are compatible
+//    `shipping`: shipping). A discount says which classes it
+//    `combinesWith`; one that combines with all three stacks exactly as
+//    rules 1-9 say. Two discounts are compatible
 //    when each combines with the other's class. Candidates are taken in the
 //    order of rule 2; one is applied only when it is compatible with every
 //    discount already applied, the platform's included: promotions count as
@@ -737,17 +737,6 @@ function normalizeCode(code: string): string {
 type DiscountCombinations = Readonly<Record<FunctionDiscountClass, boolean>>;
 const COMBINES_WITH_EVERYTHING: DiscountCombinations = { product: true, order: true, shipping: true };
 
-/** A discount's `combinesWith` with its defaults (every class: true). */
-function discountCombinations(
-  value: PluginFunctionOutput<"checkout.discounts">["discounts"][number]["combinesWith"],
-): DiscountCombinations {
-  return {
-    product: value?.product ?? true,
-    order: value?.order ?? true,
-    shipping: value?.shipping ?? true,
-  };
-}
-
 /** The discount's total on `baseMinor`, by the rounding and cap rules above. */
 function discountAmount(
   value: PluginFunctionOutput<"checkout.discounts">["discounts"][number]["value"],
@@ -822,7 +811,7 @@ export function resolveAppDiscounts(input: {
       const code = discount.code?.trim() ? normalizeCode(discount.code) : null;
       if (code && !submitted.has(code)) continue;
       const discountClass = functionDiscountClass(discount.target.kind);
-      const combinesWith = discountCombinations(discount.combinesWith);
+      const { combinesWith } = discount;
       if (!taken.every((other) => combinesWith[other.discountClass] && other.combinesWith[discountClass])) continue;
       const take = () => taken.push({ discountClass, combinesWith });
       const base = {

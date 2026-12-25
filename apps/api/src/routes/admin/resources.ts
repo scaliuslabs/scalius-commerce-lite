@@ -648,10 +648,15 @@ const fulfillmentCreateBody = z.object({
   kind: z.enum(MANUAL_FULFILLMENT_TYPES).openapi({
     description: "`ship`: sent with your own rider or carrier. `pickup`: the buyer collected it. `service`: the service was performed.",
   }),
-  lines: z.array(z.object({
-    orderItemId: z.string().min(1).max(180),
-    quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
-  })).min(1).max(MAX_ORDER_LINES).optional().openapi({ description: "Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet." }),
+  lines: z.union([
+    z.literal("all"),
+    z.array(z.object({
+      orderItemId: z.string().min(1).max(180),
+      quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
+    })).min(1).max(MAX_ORDER_LINES),
+  ], { error: "Say what you hand over: `lines` is a list of order lines with their units, or \"all\" for every unit of this kind not handed over yet. Leaving it out meant \"all\" before 2.0.0." }).openapi({
+    description: "Which units to hand over (part of a line is fine), or `all`: every unit of this kind not handed over yet.",
+  }),
   tracking: z.object({
     courierName: z.string().trim().max(120).optional(),
     trackingId: z.string().trim().max(180).optional(),
@@ -669,7 +674,7 @@ export async function resourceHandOver(c: Context, body: z.infer<typeof fulfillm
   return {
     requestKey: await scopedRequestKey(c, "dashboard.resources.fulfillments.create", headerKey),
     kind: body.kind,
-    lines: body.lines?.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })),
+    ...(body.lines === "all" ? {} : { lines: body.lines.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })) }),
     tracking: body.tracking && {
       courierName: body.tracking.courierName,
       trackingId: body.tracking.trackingId,

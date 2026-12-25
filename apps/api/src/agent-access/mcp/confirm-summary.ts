@@ -168,6 +168,8 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   const order = new Map(schemaFields.map((field, index) => [field.path, index]));
   const fieldOf = (path: string) => fields.get(path) ?? fields.get(`${path}.*`);
   const disposition = (path: string) => fieldOf(path)?.disposition ?? approvalFieldDisposition(path);
+  /** A word the field lists beside an amount or ids ("balance", "all"): a setting, neither an amount nor a record's id. */
+  const isListed = (path: string, value: unknown) => typeof value === "string" && (fieldOf(path)?.enumValues?.includes(value) ?? false);
   const all: Leaf[] = [];
   if (input.body !== undefined) leaves(input.body, "body", null, all);
   if (input.query) leaves(input.query, "query", null, all);
@@ -185,7 +187,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     // A field union variants share is one field.
     if (!marker || seen.has(field.path)) continue;
     seen.add(field.path);
-    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null);
+    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null && !isListed(field.path, leaf.value));
     if (found.length === 0) continue;
     found.forEach((leaf) => shown.add(leaf));
     const label = fieldLabel(field.path);
@@ -244,7 +246,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       continue;
     }
     const entries = entriesOf(found);
-    const role = isApprovalIdField(label) ? approvalIdRole(operation, label) : null;
+    const role = isApprovalIdField(label) && !values.every((value) => isListed(path, value)) ? approvalIdRole(operation, label) : null;
     // An empty list of ids (`segmentIds: []`) names no record: it is a setting worded "none", never an empty target.
     if (role && role.role !== "value" && values.length > 0 && values.every((value) => typeof value === "string" || typeof value === "number")) {
       const ids = values.map((value) => cleanSummaryText(String(value), 64));

@@ -377,6 +377,9 @@ export function functionDiscountClass(targetKind: "lines" | "order" | "shipping"
   return targetKind === "lines" ? "product" : targetKind;
 }
 
+const COMBINES_WITH_MISSING = "Say what the discount stacks with: `combinesWith: { product, order, shipping }`, each true or false. Leaving one out meant true before 2.0.0.";
+const stacks = z.boolean({ error: COMBINES_WITH_MISSING });
+
 export const checkoutDiscountsOutputSchema = z.object({
   discounts: z.array(z.object({
     title: label,
@@ -394,19 +397,15 @@ export const checkoutDiscountsOutputSchema = z.object({
     /** Caps the discount's total. */
     maxAmountMinor: minor.positive().optional(),
     /**
-     * The classes this discount stacks with; every key defaults to true (it
-     * stacks with everything). Two discounts both apply only when each
+     * The classes this discount stacks with, each said: leaving one out must
+     * never give more away. Two discounts both apply only when each
      * combines with the other's class; the platform's own discounts combine
      * with everything, but an app discount that does not combine with their
      * class is skipped when they discounted that class. A skipped discount
      * claims no code and spends no `commit`. The same shape as a store
-     * discount's `combinesWith` (`discounts.create`), keys optional here.
+     * discount's `combinesWith` (`discounts.create`).
      */
-    combinesWith: z.object({
-      product: z.boolean().optional(),
-      order: z.boolean().optional(),
-      shipping: z.boolean().optional(),
-    }).strict().optional(),
+    combinesWith: z.object({ product: stacks, order: stacks, shipping: stacks }, { error: COMBINES_WITH_MISSING }).strict(),
   }).strict()).max(10),
   /**
    * New versions of records this function read (`as`: a single-key object
