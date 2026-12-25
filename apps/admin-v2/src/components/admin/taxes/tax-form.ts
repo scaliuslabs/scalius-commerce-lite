@@ -1,4 +1,4 @@
-import { isTaxRateBps, TAX_RATE_WHOLE, taxRateHundredths } from "@scalius/shared/tax-rate";
+import { TAX_RATE_WHOLE } from "@scalius/shared/tax-rate";
 import { SYSTEM_TAX_PROVIDER_ID } from "@scalius/shared/plugins/providers/kinds";
 import type {
   TaxConfigurationPayload,
@@ -7,9 +7,9 @@ import type {
   TaxSettingsRecord,
 } from "~/lib/api-query-options/taxes";
 
+/** A rate as staff read it. A tax app may report one above 100%, which no store rate can be. */
 export function basisPointsToPercent(rateBps: number): string {
-  if (!isTaxRateBps(rateBps)) return "0";
-  return String(taxRateHundredths(rateBps) / 10_000);
+  return Number.isFinite(rateBps) ? String(Math.round(rateBps * 100) / 10_000) : "0";
 }
 
 export function percentToBasisPoints(value: string): number | null {

@@ -104,10 +104,12 @@ function currencyOf(marker: MoneyFieldMarker, parent: Record<string, unknown> | 
   return currencies.byOperation?.[operationId] ?? null;
 }
 
-/** An amount in major units, formatted at its currency's decimals. */
-function majorText(value: number, unit: MoneyFieldMarker["unit"], code: string | null): string {
+/** An amount in major units, formatted at its currency's decimals; one with more decimals than that as it was sent, never rounded. */
+export function majorText(value: number, unit: MoneyFieldMarker["unit"], code: string | null): string {
   const decimals = decimalsOf(code);
-  return (unit === "minor" ? value / 10 ** decimals : value).toFixed(decimals);
+  const major = unit === "minor" ? value / 10 ** decimals : value;
+  const minor = major * 10 ** decimals;
+  return Math.abs(minor - Math.round(minor)) > 1e-6 ? String(major) : major.toFixed(decimals);
 }
 
 /** A target row's record: the kind of record its ids name, `part` for a part of the record the change edits, nothing when unknown. */
