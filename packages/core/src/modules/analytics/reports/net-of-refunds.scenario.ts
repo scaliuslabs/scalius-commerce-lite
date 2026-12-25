@@ -5,7 +5,7 @@
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { getDailyActivityData } from "../dashboard.service";
-import { deriveOrderPaymentState } from "../../payments/payment-state";
+import { deriveOrderPaymentState } from "../../payments";
 import { createAnalyticsContext } from "./context";
 import { getAnalyticsOverview } from "./overview";
 import { getAnalyticsReportPage } from "./service";

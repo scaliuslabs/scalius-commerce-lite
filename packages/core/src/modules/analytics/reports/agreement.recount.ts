@@ -2,8 +2,8 @@
 // rows and adds them up in plain TypeScript from the definitions in
 // ../README.md, sharing no SQL and no formula with the readers, so a mistake
 // in either side shows as a difference. An address's zone is checkout's own rule.
-import { normalizeDeliveryDestination } from "../../delivery/zones";
-import { resolveDestinationZoneId } from "../../delivery/zone-match";
+import { normalizeDeliveryDestination } from "../../delivery";
+import { resolveDestinationZoneId } from "../../delivery/browser";
 import { analyticsBuckets, type AnalyticsGranularity, type AnalyticsRange } from "@scalius/shared/analytics-period";
 import { dateTimeFormatter } from "@scalius/shared/locale-format";
 

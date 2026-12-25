@@ -6,7 +6,7 @@
 // currency, tax in and on top of the price, shipping discounts, gift cards
 // sold and spent, deleted products, merged and deleted customers, edited lines
 // and days sealed in between.
-import { deriveOrderPaymentState } from "../../payments/payment-state";
+import { deriveOrderPaymentState } from "../../payments";
 const DAY = 86_400;
 
 export interface HistoryStore {
