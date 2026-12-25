@@ -5,10 +5,13 @@
  */
 import type { SettingBindings } from "@scalius/shared/storefront-theme/bindings";
 import { SettingBindingScope } from "./schema-form/binding-context";
-import { useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useContext, useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import {
   STOREFRONT_COLOR_SCHEMES,
   STOREFRONT_THEME_MIN_CONTRAST,
+  STOREFRONT_THEME_PALETTES,
+  STOREFRONT_THEME_PALETTE_KEYS,
   isStorefrontThemeHexColor,
   storefrontBlockValue,
   storefrontVariantSpec,
@@ -17,6 +20,7 @@ import {
   type StorefrontThemeColorSet,
   type StorefrontThemeDocument,
   type StorefrontThemeFallback,
+  type StorefrontThemePaletteKey,
 } from "@scalius/shared/storefront-theme";
 import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
@@ -41,6 +45,8 @@ import {
   setColorScheme,
   setColorSchemeToggle,
   setThemeColor,
+  setThemePalette,
+  themePalette,
   themeColorSets,
   themeContrastProblems,
   type ColorRole,
@@ -190,6 +196,42 @@ function ColorSetFields({ theme, set, setDraft }: { theme: Theme; set: Storefron
   );
 }
 
+/** Ready-made colour sets, each readable everywhere; the swatches are the page, its panel, the text and the buttons. */
+function PaletteChoice({ theme, setDraft }: { theme: Theme; setDraft: SetTheme }) {
+  const t = useMessages(onlineStoreMessages);
+  const labelId = useId();
+  return (
+    <div className="space-y-1.5">
+      <p id={labelId} className="text-body font-medium">{t("palettes")}</p>
+      <RadioGroupPrimitive.Root
+        value={themePalette(theme) ?? ""}
+        onValueChange={(key) => setDraft((current) => setThemePalette(current, key as StorefrontThemePaletteKey))}
+        aria-labelledby={labelId}
+        className="grid grid-cols-2 gap-2"
+      >
+        {STOREFRONT_THEME_PALETTE_KEYS.map((key) => {
+          const colors = STOREFRONT_THEME_PALETTES[key];
+          return (
+            <RadioGroupPrimitive.Item
+              key={key}
+              value={key}
+              className="flex min-h-11 flex-col gap-1.5 rounded-lg border p-2 text-start text-body outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:border-primary data-[state=checked]:bg-muted"
+            >
+              <span aria-hidden="true" className="flex w-full overflow-hidden rounded-md border">
+                {([colors.background, colors.muted, colors.foreground, colors.primary]).map((color, index) => (
+                  <span key={index} className="h-6 flex-1 bg-(--swatch)" style={{ "--swatch": color } as CSSProperties} />
+                ))}
+              </span>
+              <span>{t(`palette_${key}`)}</span>
+            </RadioGroupPrimitive.Item>
+          );
+        })}
+      </RadioGroupPrimitive.Root>
+      <p className="text-body text-muted-foreground">{t("palettesHelp")}</p>
+    </div>
+  );
+}
+
 /** "Setting to fix" requests that already opened their tab. */
 const SHOWN_REVEALS = new WeakSet<object>();
 
@@ -229,6 +271,7 @@ export function ColorFields({ theme, setDraft }: { theme: Theme; setDraft: SetTh
   };
   return (
     <div className="space-y-4">
+      <PaletteChoice theme={theme} setDraft={setDraft} />
       <Field id="theme-color-scheme" label={t("colorScheme")}>
         <SearchableSelect
           id="theme-color-scheme"

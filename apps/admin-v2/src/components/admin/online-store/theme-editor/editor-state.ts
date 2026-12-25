@@ -9,11 +9,14 @@ import {
   STOREFRONT_DEFAULT_FOCAL_POINT,
   STOREFRONT_MAX_SECTIONS,
   storefrontNextSectionId,
-  storefrontSectionDefault,
+  storefrontBlockSample,
+  storefrontSectionSample,
   storefrontSettingAt,
   storefrontSettingWith,
   type StorefrontAppSection,
   type StorefrontSection,
+  type StorefrontSampleRecords,
+  type StorefrontSectionStyle,
   type StorefrontSectionType,
   type StorefrontThemeDocument,
 } from "@scalius/shared/storefront-theme";
@@ -206,9 +209,9 @@ export function addBlockedReason(sections: readonly Section[], type: Section["ty
   return null;
 }
 
-/** A platform section of a type at its defaults, with a free id. */
-export function newSection(type: StorefrontSectionType, sections: readonly Section[]): Section {
-  return storefrontSectionDefault(type, storefrontNextSectionId(type, sections)) as Section;
+/** A platform section of a type with its sample content, with a free id. */
+export function newSection(type: StorefrontSectionType, sections: readonly Section[], samples: StorefrontSampleRecords): Section {
+  return storefrontSectionSample(type, storefrontNextSectionId(type, sections), samples) as Section;
 }
 
 /** An app's section (`<plugin id>/<type>`) with the app's default values, with a free id. */
@@ -244,6 +247,12 @@ export function removeSection(items: readonly PageItem[], id: string): { items: 
 /** A section's items with one section replaced (by id). */
 export function mapSection(items: readonly PageItem[], id: string, update: (section: Section) => Section): PageItem[] {
   return items.map((item) => item.kind === "section" && item.section.id === id ? { kind: "section", section: update(item.section) } : item);
+}
+
+/** A section with its style changed; an empty style is no style. */
+export function withSectionStyle(section: Section, style: StorefrontSectionStyle): Section {
+  const { style: _before, ...rest } = section;
+  return (Object.keys(style).length > 0 ? { ...rest, style } : rest) as Section;
 }
 
 /** An app's homepage section as the workspace offers it, with its app. */
@@ -307,11 +316,13 @@ function withBlockList(section: Section, path: string, list: unknown[]): Section
   return { ...section, settings: storefrontSettingWith(section.settings, path, list) } as Section;
 }
 
-/** A new block at its defaults (a slide's focal points centred), or null when the list is full or absent. */
-export function newBlock(section: Section, path: string): unknown {
+/** A new block with its sample content (else its defaults, a slide's focal points centred), or null when the list is full or absent. */
+export function newBlock(section: Section, path: string, samples: StorefrontSampleRecords): unknown {
   if (section.type === "app") return null;
   const spec = blockListSpec(section.type, path, section.settings);
-  if (!spec || (spec.max !== null && blockList(section, path).length >= spec.max)) return null;
+  if (!spec || !canAddBlock(section, path)) return null;
+  const sample = storefrontBlockSample(section.type, path, blockList(section, path).length, samples);
+  if (sample) return sample;
   const value = settingDefault({ ...spec.item, nullable: false });
   if (path === "slides" && value && typeof value === "object") {
     return { ...value, focalPoint: { ...STOREFRONT_DEFAULT_FOCAL_POINT } };
@@ -319,8 +330,14 @@ export function newBlock(section: Section, path: string): unknown {
   return value;
 }
 
-export function addBlock(section: Section, path: string): Section | null {
-  const block = newBlock(section, path);
+/** Whether a block list takes one more. */
+export function canAddBlock(section: Section, path: string): boolean {
+  const spec = section.type === "app" ? null : blockListSpec(section.type, path, section.settings);
+  return spec !== null && (spec.max === null || blockList(section, path).length < spec.max);
+}
+
+export function addBlock(section: Section, path: string, samples: StorefrontSampleRecords): Section | null {
+  const block = newBlock(section, path, samples);
   return block === null ? null : withBlockList(section, path, [...blockList(section, path), block]);
 }
 

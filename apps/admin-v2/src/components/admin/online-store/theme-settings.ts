@@ -57,6 +57,10 @@ import {
   type StorefrontThemeSkinUnit,
   type StorefrontThemeTokens,
   type StorefrontTypePairing,
+  STOREFRONT_THEME_PALETTES,
+  STOREFRONT_THEME_PALETTE_KEYS,
+  storefrontTokensKeepingColorScheme,
+  type StorefrontThemePaletteKey,
 } from "@scalius/shared/storefront-theme";
 import { PLUGIN_PRODUCT_BLOCKS_MAX } from "@scalius/shared/plugins/storefront";
 import { STOREFRONT_SKIN_UNITS, storefrontComponentProductSlot } from "@scalius/shared/plugins/storefront-protocol";
@@ -352,6 +356,20 @@ const madeFrom = new WeakMap<object, Record<StorefrontThemeColorKey, string>>();
  * colours no field shows made from the fields (`fitThemeColors`). A colour
  * the role already has changes nothing.
  */
+/** The named palette a theme's colours are, or null once one was changed. */
+export function themePalette(theme: StorefrontThemeDocument): StorefrontThemePaletteKey | null {
+  return STOREFRONT_THEME_PALETTE_KEYS.find((key) => sameFormValue(STOREFRONT_THEME_PALETTES[key], theme.tokens.colors)) ?? null;
+}
+
+/** The theme in a named palette; its light or dark choice stays, and dark colours made from the old ones follow. */
+export function setThemePalette(theme: StorefrontThemeDocument, key: StorefrontThemePaletteKey): StorefrontThemeDocument {
+  const tokens = storefrontTokensKeepingColorScheme(
+    { ...theme.tokens, colors: { ...STOREFRONT_THEME_PALETTES[key] }, colorScheme: "light", darkColors: null, colorSchemeToggle: false },
+    theme.tokens,
+  );
+  return { ...theme, tokens: storefrontTokensWithReadablePaint(tokens) };
+}
+
 export function setThemeColor(theme: StorefrontThemeDocument, role: ColorRole, value: string, set: StorefrontThemeColorSet = "colors"): StorefrontThemeDocument {
   const current = theme.tokens[set];
   if (!current || COLOR_ROLES[role].every((token) => current[token] === value)) return theme;

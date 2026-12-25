@@ -121,8 +121,10 @@ function VersionItem({ version, live, draft, previewing, busy, sectionName, onPr
   const t = useMessages(themeEditorFull);
   const [comparing, setComparing] = useState(false);
   const document = useQuery(themeVersionDocumentQuery(comparing ? version.revision : null));
-  const text = useChangeText([draft], sectionName);
+  // Named by what the sections were in that version (their kind until it is loaded), never by today's headings.
+  const text = useChangeText(document.data ? [document.data] : [], sectionName);
   const publisher = themePublisher(version);
+  const kept = version.source === "migration" && version.publishedBy === null;
   const actorText = useActorText(publisher);
   return (
     <li className="space-y-2 border-b border-border px-4 py-4 last:border-b-0" data-theme-version={version.revision}>
@@ -132,13 +134,14 @@ function VersionItem({ version, live, draft, previewing, busy, sectionName, onPr
         {previewing ? <Badge variant="info">{t("previewingShort")}</Badge> : null}
       </div>
       <p className="text-body text-muted-foreground">
-        {t("versionAuthor", {
+        {/* The look a store starts with was published by no one: kept when the first publish replaced it. */}
+        {kept ? t("versionKept") : t("versionAuthor", {
           name: actorText(publisher),
           time: formatDateTime(new Date(version.createdAt), { dateStyle: "medium", timeStyle: "short" }),
         })}
       </p>
       {version.note ? <p className="whitespace-pre-wrap text-body">{version.note}</p> : null}
-      <ChangeList changes={version.changes} more={version.moreChanges} text={text} />
+      {kept ? null : <ChangeList changes={version.changes} more={version.moreChanges} text={text} />}
       <div className="flex flex-wrap gap-2 pt-1">
         <Button type="button" variant="outline" size="sm" aria-pressed={previewing} onClick={onPreview}>{t("versionPreview")}</Button>
         <Button type="button" variant="outline" size="sm" aria-expanded={comparing} onClick={() => setComparing((open) => !open)}>{t("compare")}</Button>

@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Info, Search, Sparkles } from "lucide-react";
-import { STOREFRONT_SECTION_RENDERERS, type StorefrontSectionType, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_SECTION_RENDERERS, type StorefrontSampleRecords, type StorefrontSectionType, type StorefrontThemeDocument } from "@scalius/shared/storefront-theme";
 import { cn } from "@scalius/shared/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -32,6 +32,7 @@ const CATEGORY_OF: Record<(typeof STOREFRONT_SECTION_RENDERERS)[number], Exclude
   "banner_mosaic": "banners",
   "shop_by": "banners",
   lookbook: "banners",
+  video: "banners",
   "product_rail": "products",
   "product_grid": "products",
   "deal_block": "products",
@@ -112,6 +113,8 @@ function SectionSketch({ type }: { type: StorefrontSectionType | "app" }): React
       return <span className="flex min-h-0 flex-1 flex-col justify-center gap-1.5 px-1">{[0, 1, 2].map((index) => <span key={index} className="flex items-center justify-between border-b border-(--sk-edge) pb-1"><Line className="w-2/3" /><Line className="w-1.5" /></span>)}</span>;
     case "usp_strip":
       return <span className="grid min-h-0 flex-1 grid-cols-4 items-center gap-1">{[0, 1, 2, 3].map((index) => <span key={index} className="flex items-center gap-0.5"><span className="size-1.5 rounded-full bg-(--sk-accent)" /><Line className="flex-1" /></span>)}</span>;
+    case "video":
+      return <span className="flex min-h-0 flex-1 items-center justify-center rounded-xs bg-(--sk-soft)"><span className="grid size-4 place-items-center rounded-full bg-(--sk-accent)"><span className="ms-px border-y-[3px] border-s-[5px] border-y-transparent border-s-(--sk-paper)" /></span></span>;
     case "utility_cards":
       return <Cards count={4} className="grid-cols-4" />;
     case "newsletter":
@@ -121,10 +124,12 @@ function SectionSketch({ type }: { type: StorefrontSectionType | "app" }): React
   }
 }
 
-export function SectionLibrary({ open, onOpenChange, theme, options, apps, preview, aiAvailable, onAdd, onDraftWithAi }: {
+export function SectionLibrary({ open, onOpenChange, theme, samples, options, apps, preview, aiAvailable, onAdd, onDraftWithAi }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   theme: StorefrontThemeDocument;
+  /** What a new section starts with: its preview shows the same. */
+  samples: StorefrontSampleRecords;
   options: readonly LibraryOption[];
   apps: readonly ThemeApp[];
   preview: LibraryPreviewContext;
@@ -273,7 +278,7 @@ export function SectionLibrary({ open, onOpenChange, theme, options, apps, previ
                 <p className="text-body text-muted-foreground">{active.description}</p>
               </div>
             </div>
-            {open && (desktop || detail) ? <SectionLibraryPreview selection={active.key} name={active.name} preview={preview} /> : null}
+            {open && (desktop || detail) ? <SectionLibraryPreview selection={active.key} name={active.name} samples={samples} preview={preview} /> : null}
             {/* Why a section cannot be added is information, not an error. */}
             {active.option.blocked || active.option.note ? <p className="flex gap-1.5 text-body text-muted-foreground">
               {active.option.blocked ? <span className="flex h-lh shrink-0 items-center"><Info aria-hidden="true" className="size-4" /></span> : null}

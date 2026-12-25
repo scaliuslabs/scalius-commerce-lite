@@ -83,7 +83,7 @@ export function AiDraftDialog({ open, onOpenChange, page, locale, canConnectAgen
       <DialogContent data-ai-draft>
         <DialogHeader>
           <DialogTitle>{t("draftWithAi")}</DialogTitle>
-          <DialogDescription>{t(query.isPending ? "aiChecking" : providers.length > 0 ? "aiHelp" : "aiNoProvider")}</DialogDescription>
+          <DialogDescription>{t(query.isPending ? "aiChecking" : providers.length > 0 ? "aiHelp" : "aiInstallAppHelp")}</DialogDescription>
         </DialogHeader>
         {query.isPending ? null : providers.length > 0 ? (
           <form
@@ -123,7 +123,6 @@ export function AiDraftDialog({ open, onOpenChange, page, locale, canConnectAgen
         ) : (
           // One next step: an AI app. Merchants who already run their own AI agent get a quieter second path.
           <div className="space-y-3">
-            <p className="text-body">{t("aiInstallAppHelp")}</p>
             <Button asChild><Link to="/admin/apps">{t("aiInstallAppAction")}</Link></Button>
             <p className="text-body text-muted-foreground">
               {t("aiConnectAgentHelp")}{" "}
@@ -133,15 +132,15 @@ export function AiDraftDialog({ open, onOpenChange, page, locale, canConnectAgen
             </p>
           </div>
         )}
-        <DialogFooter>
-          {providers.length > 0 ? <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button> : null}
-          {providers.length > 0 ? (
+        {providers.length > 0 ? (
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
             <Button type="submit" form="ai-draft-form" loading={working} disabled={!prompt.trim() || !providerId}>
               <Sparkles aria-hidden="true" />
               {t("aiCreate")}
             </Button>
-          ) : null}
-        </DialogFooter>
+          </DialogFooter>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

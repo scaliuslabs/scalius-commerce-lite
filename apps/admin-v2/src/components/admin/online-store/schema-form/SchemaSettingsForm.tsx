@@ -12,7 +12,7 @@ import { bindingSettingType } from "@scalius/shared/storefront-theme/bindings";
 import { DynamicSourcePicker } from "./DynamicSourcePicker";
 import { createContext, useContext, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from "lucide-react";
-import { STOREFRONT_CATEGORY_TILES_LIMIT, storefrontCategoryTilesMinimum, type StorefrontCategoryTileStyle } from "@scalius/shared/storefront-theme";
+import { STOREFRONT_CATEGORY_TILES_LIMIT, STOREFRONT_PICKED_PRODUCTS_LIMIT, storefrontButtonSample, storefrontCategoryTilesMinimum, type StorefrontCategoryTileStyle } from "@scalius/shared/storefront-theme";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -34,7 +34,9 @@ import {
   type VariantsSpec,
 } from "./introspect";
 import { settingHelpKey, settingLabelKey, type LabelScope } from "./labels";
+import { useStarterLanguage } from "../theme-editor/use-section-samples";
 import { ObjectTypeWidget } from "./ObjectTypeWidget";
+import { PlacementField } from "./PlacementField";
 import {
   CategoryPicks,
   CategorySelect,
@@ -43,6 +45,7 @@ import {
   LinkField,
   MediaField,
   ProductPick,
+  ProductPicks,
   PromotionSelect,
   moveAt,
   removeAt,
@@ -140,6 +143,20 @@ const KEY_WIDGETS: Readonly<Record<string, SettingWidget>> = {
   phoneImage: MediaWidget,
   link: LinkWidget,
   href: LinkWidget,
+  video: ({ id, label, help, value, spec, onChange, error }) => (
+    <Field id={id} label={label} help={help} error={error()} noteId={`${id}-note`}>
+      <Input
+        id={id}
+        type="url"
+        inputMode="url"
+        dir="ltr"
+        value={String(value ?? "")}
+        maxLength={spec.kind === "text" && spec.max !== null ? spec.max : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        {...described(id, help, error())}
+      />
+    </Field>
+  ),
   categoryId: ({ id, label, help, value, onChange, error }) => (
     <Field id={id} label={label} help={help} error={error()} noteId={`${id}-note`}>
       <CategorySelect id={id} value={String(value ?? "")} invalid={Boolean(error())} onChange={onChange} />
@@ -171,7 +188,18 @@ const KEY_WIDGETS: Readonly<Record<string, SettingWidget>> = {
       onChange={onChange}
     />
   ),
+  productIds: ({ id, label, value, spec, onChange, error }) => (
+    <ProductPicks
+      id={id}
+      label={label}
+      ids={(value as string[] | undefined) ?? []}
+      max={spec.kind === "list" && spec.max !== null ? spec.max : STOREFRONT_PICKED_PRODUCTS_LIMIT}
+      error={error()}
+      onChange={onChange}
+    />
+  ),
   typeId: ObjectTypeWidget,
+  placement: PlacementField,
   // A slide's product: the theme editor's product picker.
   product: ({ id, label, help, value, onChange, error }) => (
     <Field id={id} label={label} help={help} error={error()} noteId={`${id}-note`}>
@@ -504,6 +532,7 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
 }) {
   const form = useForm();
   const labels = useLabels();
+  const language = useStarterLanguage();
   const id = settingFieldId(form.idPrefix, dataPath);
   const label = labels.label(path, fieldKey);
   // A hint about one choice shows only while it is chosen (never beside another position).
@@ -550,7 +579,7 @@ function SettingControl({ fieldKey, spec, path, dataPath, value, parent, onChang
               label={label}
               help={help}
               value={value !== null && value !== undefined}
-              onChange={(on) => onChange(on ? settingDefault({ ...spec, nullable: false }) : null)}
+              onChange={(on) => onChange(on ? (fieldKey === "cta" ? storefrontButtonSample(language) : settingDefault({ ...spec, nullable: false })) : null)}
             />
             {value ? <ObjectFields spec={spec} path={path} dataPath={dataPath} value={value as Values} onChange={onChange} /> : null}
           </div>
