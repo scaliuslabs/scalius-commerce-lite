@@ -203,7 +203,7 @@ export const orderLineFulfilmentShape = {
 };
 
 /** Units of a line still to come: ordered, less handed over, less those refunded instead of sent. */
-export const unitsToHandOverSchema = z.number().int().openapi({ description: "Units left to hand over: ordered, less handed over, less those a refund took off the order." });
+export const unitsToHandOverSchema = z.number().int().openapi({ description: "Units left to hand over: never one a refund took off the order." });
 
 /** The bundle an order line was bought in, for the buyer's own order (Buy again puts a kit back as the kit). */
 export const orderLineBundleSchema = z.object({

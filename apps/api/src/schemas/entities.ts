@@ -525,8 +525,8 @@ export const orderItemSchema = z.object({
   /** Units refunds took off the order: named by one that did not fail and gave back what they cost the buyer. */
   refundedQuantity: z.number().int().optional(),
   returnOwedQuantity: z.number().int().optional().openapi({ description: "Returned units whose money is owed." }),
-  loweredMinor: z.number().int().optional().openapi({ description: "What price reductions took off its units still on the order." }),
-  loweredQuantity: z.number().int().optional().openapi({ description: "How many units those reductions named." }),
+  loweredMinor: z.number().int().optional().openapi({ description: "Price reductions of loweredQuantity of its units." }),
+  loweredQuantity: z.number().int().optional(),
   fulfillableQuantity: unitsToHandOverSchema,
 });
 
