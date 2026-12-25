@@ -34,7 +34,6 @@ import {
   processWebhookDelivery,
   pruneEventsAndDeliveries,
   WEBHOOK_REQUEST_TIMEOUT_MS,
-  WEBHOOK_RETRY_DELAYS_SECONDS,
   type EventDelivery,
   type EventFlushResult,
 } from "@scalius/core/modules/events";
@@ -171,7 +170,7 @@ export async function sendEventDeliveries(
     // which backs off alone while the lane goes on; not a platform fault before the send).
     if ((outcome.status === "failed" || outcome.status === "exhausted") && outcome.endpointFailed && outcome.holdsEndpoint) {
       // Its other due rows wait out its backoff: they would only fail too, and head every drain.
-      if (!outcome.subscriptionDisabled) await deferDueEndpointDeliveries(db, delivery.deliveryId, outcome.retryInSeconds ?? WEBHOOK_RETRY_DELAYS_SECONDS[0]);
+      if (!outcome.subscriptionDisabled) await deferDueEndpointDeliveries(db, delivery.deliveryId, outcome.retryAfterSeconds);
       return "unhealthy";
     }
   };

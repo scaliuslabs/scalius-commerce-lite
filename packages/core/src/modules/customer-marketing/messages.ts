@@ -19,7 +19,7 @@ import {
   type OrderNotificationDispatchResult,
   buyerMessageScope,
   readStoreIdentity,
-  recordProviderBlockedDeliveryIfNeeded,
+  pausedDelivery,
   recordSkippedDelivery,
   renderMessageEmail,
 } from "../notifications";
@@ -122,7 +122,7 @@ export async function sendMarketingOptInEmail(
         recipient: row.contact,
         recipientMasked: maskEmail(row.contact),
     };
-    const blocked = await recordProviderBlockedDeliveryIfNeeded(target);
+    const blocked = await pausedDelivery(target);
     if (blocked) return buildDispatchResult([blocked]);
     const context: EmailRuntimeContext = { db, env: runtime.env, encryptionKey: runtime.encryptionKey, appProviders: runtime.appProviders };
     return buildDispatchResult([await dispatchWithReceipt({

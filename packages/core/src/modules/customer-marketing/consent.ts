@@ -327,7 +327,7 @@ function optInOutboxStatement(db: Database, customerId: string, nonce: string, c
         claimId: text(null).as("claim_id"),
         claimExpiresAt: int(null).as("claim_expires_at"),
         lastError: text(null).as("last_error"),
-        queuedAt: int(null).as("queued_at"),
+        heldAt: int(null).as("queued_at"),
         sentAt: int(null).as("sent_at"),
         createdAt: int(Number(values.createdAt)).as("created_at"),
         updatedAt: int(Number(values.updatedAt)).as("updated_at"),

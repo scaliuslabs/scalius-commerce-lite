@@ -3,7 +3,7 @@
 import type { Database } from "@scalius/database/client";
 import type { OtpDelivery } from "@scalius/core/modules/customers";
 import { isMarketSubfolder, STOREFRONT_PRESENCE_HEADER } from "@scalius/shared/markets";
-import { afterResponse, type BackgroundCaller } from "./after-response";
+import { afterResponse, executionContextOf, type BackgroundCaller } from "./after-response";
 
 /** The code goes out right after the response with short inline retries. Never throws. */
 export async function sendAuthOtp(
@@ -16,6 +16,6 @@ export async function sendAuthOtp(
   const sent = isMarketSubfolder(presence) ? { ...delivery, presence } : delivery;
   await afterResponse(caller, "OTP delivery", async () => {
     const { deliverAuthOtpWithRetries } = await import("./otp");
-    await deliverAuthOtpWithRetries(sent, db, caller.env);
+    await deliverAuthOtpWithRetries(sent, db, caller.env, executionContextOf(caller));
   });
 }
