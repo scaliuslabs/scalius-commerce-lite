@@ -8027,7 +8027,7 @@ export const getApiV1AdminOrdersDisputesSummary = <ThrowOnError extends boolean 
 /**
  * Record a chargeback by hand on a payment
  *
- * For a payment whose gateway reports no disputes itself (cash on delivery, a bank transfer, a regional wallet): the buyer's bank took back, or asks to take back, part or all of it. The disputed amount comes off what the order was paid while it is withdrawn; refunds drawing on the payment wait while the dispute is open. Stock and fulfilment are not touched. Refused for a gateway that reports disputes (Stripe).
+ * For a payment whose gateway reports no disputes itself (cash on delivery, a bank transfer, a regional wallet): the buyer's bank took back, or asks to take back, part or all of it. The disputed amount is kept beside what the order was paid while it is withdrawn; refunds drawing on the payment wait while the dispute is open. Stock and fulfilment are not touched. Refused for a gateway that reports disputes (Stripe).
  */
 export const postApiV1AdminOrdersByIdPaymentsByPaymentIdDisputes = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesData, ThrowOnError>): RequestResult<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesResponses, PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesErrors, ThrowOnError> => (options.client ?? client).post<PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesResponses, PostApiV1AdminOrdersByIdPaymentsByPaymentIdDisputesErrors, ThrowOnError>({
     url: '/api/v1/admin/orders/{id}/payments/{paymentId}/disputes',
