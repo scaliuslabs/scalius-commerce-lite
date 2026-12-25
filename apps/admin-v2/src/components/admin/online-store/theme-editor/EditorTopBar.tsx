@@ -19,12 +19,14 @@ import {
   History,
   Keyboard,
   Monitor,
+  Moon,
   MoreHorizontal,
   MousePointer2,
   PanelLeftClose,
   Redo2,
   Smartphone,
   Sparkles,
+  Sun,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -97,7 +99,7 @@ const STATUS_DOT: Record<SaveStatus, string> = {
 };
 
 export function EditorTopBar({
-  status, heldCount, onRetry, onShowProblem, live, canEdit, sidebarOpen, onToggleSidebar, pagePicker, market, device, onDevice, desktopWidth, onDesktopWidth,
+  status, heldCount, onRetry, onShowProblem, live, canEdit, darkPreview, onDarkPreview, sidebarOpen, onToggleSidebar, pagePicker, market, device, onDevice, desktopWidth, onDesktopWidth,
   zoom, onZoom, scale, inspector, onInspector, canUndo, canRedo, onUndo, onRedo, onHistory, onShortcuts, onDraftWithAi, draftHere, onOpenPreview,
   canDiscard, onDiscard, canPublish, publishing, onPublish, phone,
 }: {
@@ -109,6 +111,9 @@ export function EditorTopBar({
   /** The draft matches what is live. */
   live: boolean;
   canEdit: boolean;
+  /** Whether the canvas shows the store's dark colors; null: the store has none. */
+  darkPreview: boolean | null;
+  onDarkPreview: (dark: boolean) => void;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   pagePicker: ReactNode;
@@ -264,9 +269,16 @@ export function EditorTopBar({
       </div>
       <div className="flex min-w-0 items-center justify-end gap-1">
         {phone ? null : (
+          <>
+          {darkPreview === null ? null : (
+            <TopBarButton label={t(darkPreview ? "previewLight" : "previewDark")} pressed={darkPreview} onClick={() => onDarkPreview(!darkPreview)} className="hidden lg:grid">
+              {darkPreview ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
+            </TopBarButton>
+          )}
           <TopBarButton label={t(inspector ? "inspectorOff" : "inspectorOn")} pressed={inspector} onClick={() => onInspector(!inspector)} className="hidden lg:grid">
             <MousePointer2 aria-hidden="true" />
           </TopBarButton>
+          </>
         )}
         {/* A phone keeps the bar's room for the page's name: Undo and Redo wait in More there. */}
         {phone ? null : (
@@ -303,6 +315,11 @@ export function EditorTopBar({
               <MousePointer2 aria-hidden="true" />{t(inspector ? "inspectorOff" : "inspectorOn")}
               {inspector ? <Check className="ms-auto" aria-hidden="true" /> : null}
             </DropdownMenuItem>
+            {darkPreview === null ? null : (
+              <DropdownMenuItem className="lg:hidden" onSelect={() => onDarkPreview(!darkPreview)}>
+                {darkPreview ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}{t(darkPreview ? "previewLight" : "previewDark")}
+              </DropdownMenuItem>
+            )}
             {onDraftWithAi ? (
               <DropdownMenuItem disabled={!draftHere} onSelect={onDraftWithAi}>
                 <Sparkles aria-hidden="true" />

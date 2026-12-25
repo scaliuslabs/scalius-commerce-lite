@@ -7,7 +7,7 @@ import { resolvePriceIncrementMinor } from "@scalius/shared/currency-policy";
 import { discountedPriceMinor, fromMinor, toMinor } from "@scalius/shared/money";
 import { addOnFoldLabel, addOnTotals, lineAddOnsOf, type AddOnFolding } from "@scalius/shared/add-on-folding";
 import type { AddOnTotals } from "@scalius/shared/add-on-totals";
-import { isLineAmountInRange } from "@scalius/shared/order-limits";
+import { isLineAmountInRange, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
 import { lineAdjustmentProperty, mapCustomizationPrices, NO_PROPERTIES_HASH } from "@scalius/shared/line-properties";
 import { isForeignPresentment, shopPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
@@ -16,7 +16,6 @@ import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import {
     isFulfillmentKind,
     allowsCashOnDelivery,
-    paymentMethodFits,
     resolveLineFulfillmentType,
     type FulfillmentKind,
     type FulfillmentType,
@@ -51,7 +50,6 @@ import {
   variantOptionLabelSql,
 } from "../products";
 import { hasFulfiller } from "../fulfilment";
-import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
 import { giftCardLineRecipientIssue } from "../gift-cards";
 import { licenceKeyStockSql } from "../inventory";
 import { appFlagsSql } from "../../utils/app-flags";
@@ -759,6 +757,8 @@ export function resolveStorefrontCartValidationFromRows(
          * here (one that could not be expanded) is refused, never sold as itself.
          */
         refuseKitLines?: boolean;
+        /** Kits (bundle ids) whose lines, laid out at their prices, would take the cart past the line limit: refused. */
+        kitsPastLimit?: ReadonlySet<string>;
     },
     productRows: readonly StorefrontCartProductRow[],
     variantRows: readonly StorefrontCartVariantRow[],
@@ -967,6 +967,16 @@ export function resolveStorefrontCartValidationFromRows(
                 productName: product.name,
                 variantLabel: requestedVariantLabel,
                 ...(gone ? { componentVariantId: gone.variantId } : {}),
+            });
+            return;
+        }
+        if (item.bundle?.kit && options.kitsPastLimit?.has(item.bundle.id)) {
+            addIssue(issues, item, index, {
+                code: "product_unavailable",
+                action: "remove",
+                message: `${item.bundle.title} is sold as its items, and they can't be added here: place it in an order of fewer items (${MAX_ORDER_LINES} at most).`,
+                productName: product.name,
+                variantLabel: requestedVariantLabel,
             });
             return;
         }
@@ -1640,13 +1650,19 @@ export async function resolveStorefrontCartLines(
     let lines = items;
     let from: number[] | null = null;
     const laidOut = (pass: Partial<Parameters<typeof resolveStorefrontCartValidationFromRows>[1]>) => {
-        for (let round = 0; ; round += 1) {
+        for (let round = 0; ;) {
             let splits: KitLineSplit[] = [];
             const result = resolve(lines, { ...pass, onKitSplits: (found) => { splits = found; } });
             if (splits.length === 0) return result;
             // Never priced by a fallback: a kit whose lines would not settle in two layouts is refused.
             if (round >= 2) throw new ValidationError("A kit in your cart couldn't be priced right now. Remove it and add it again.", { reason: KIT_SPLIT_UNSETTLED_REASON });
             const next = splitKitLines(lines, splits);
+            // An item laid out as two lines counts as two: the last kit that no longer fits is refused.
+            if (next.items.length > MAX_ORDER_LINES) {
+                pass = { ...pass, kitsPastLimit: new Set([...(pass.kitsPastLimit ?? []), splits.at(-1)!.bundleId]) };
+                continue;
+            }
+            round += 1;
             pass = relaidPass(pass, next.from, next.items);
             from = from === null ? next.from : next.from.map((position) => from![position]!);
             lines = next.items;
@@ -1819,8 +1835,6 @@ export function summarizeStorefrontCartFulfilment(
     };
 }
 
-const NO_DEFERRED_METHODS: ReadonlySet<string> = new Set();
-
 function presentStorefrontCartFulfilmentSummary(summary: StorefrontCartFulfilmentSummary) {
     return {
         requiresDeliveryMethod: summary.requiresDeliveryMethod,
@@ -1856,37 +1870,6 @@ export function paymentCountryIsStore(
     summary: Pick<StorefrontCartFulfilmentSummary, "requiresDeliveryMethod" | "deliveryMethodKind">,
 ): boolean {
     return summary.deliveryMethodKind === "pickup" || !summary.requiresDeliveryMethod;
-}
-
-/**
- * The payment methods a cart may use: the store's enabled methods, without
- * cash on delivery unless every line is handed over in person
- * (`allowsCashOnDelivery`), and without a method that doesn't serve the
- * order's payment country (`paymentCountryOf`: cash on delivery serves
- * Bangladesh; MARKETS-DESIGN step 3b). A deferred method (net terms, an
- * app's invoice) is offered only when `deferredOffered` names it: the
- * signed-in buyer's eligibility (payment-terms.ts); never to a guest.
- */
-export function resolveCartPaymentMethods(
-    enabledMethods: readonly string[],
-    summary: Pick<StorefrontCartFulfilmentSummary, "allowsCashOnDelivery">,
-    /** `paymentCountryOf()`; null: not known yet, no country filter. */
-    paymentCountryCode: string | null = null,
-    providers: Pick<PaymentProviders, "countryIssue" | "currencyIssue" | "isDeferred" | "paymentKind"> = BUILT_IN_PAYMENT_PROVIDERS,
-    /**
-     * The order's currency (its market's, MARKETS-DESIGN step 6): a gateway
-     * that cannot charge it is not offered (`chargeCurrencies`). Absent: no
-     * currency filter (the shop currency, which settings already checked).
-     */
-    currencyCode: string | null = null,
-    /** The deferred methods this buyer may be offered (eligible or app-gated); absent: none. */
-    deferredOffered: ReadonlySet<string> = NO_DEFERRED_METHODS,
-): string[] {
-    return enabledMethods.filter((method) =>
-        (!providers.isDeferred(method) || deferredOffered.has(method))
-        && paymentMethodFits(providers.paymentKind(method), summary.allowsCashOnDelivery)
-        && providers.countryIssue(method, paymentCountryCode) === null
-        && (currencyCode === null || providers.currencyIssue(method, currencyCode) === null));
 }
 
 /** A cart line as delivery pricing reads it (a validated item, or a narrower test or agent cart's line). */

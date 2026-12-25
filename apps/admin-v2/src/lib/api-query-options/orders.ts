@@ -4,6 +4,7 @@ import {
   getApiV1AdminOrdersById,
   getApiV1AdminOrdersByIdCod,
   getApiV1AdminOrdersByIdFormData,
+  getApiV1AdminOrdersByIdFulfillmentLocation,
   getApiV1AdminOrdersByIdItems,
   getApiV1AdminOrdersByIdNotifications,
   getApiV1AdminOrdersByIdPayments,
@@ -111,6 +112,14 @@ export const orderNotificationsQueryOptions = (orderId: string) =>
       (await apiData(getApiV1AdminOrdersByIdNotifications({ path: { id: orderId } }))) as {
         notifications: OrderNotificationOutboxDto[];
       },
+    staleTime: 0,
+  });
+
+/** Which locations hold what the order still has to send, the one with most first. */
+export const orderLocationCoverQueryOptions = (orderId: string) =>
+  queryOptions({
+    queryKey: queryKeys.orders.locationCover(orderId),
+    queryFn: () => apiData(getApiV1AdminOrdersByIdFulfillmentLocation({ path: { id: orderId } })),
     staleTime: 0,
   });
 

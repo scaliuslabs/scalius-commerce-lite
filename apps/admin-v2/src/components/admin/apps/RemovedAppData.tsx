@@ -24,7 +24,7 @@ import { removedAppDataMessages } from "~/i18n/removed-app-data";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 import { removedAppDataQueryOptions, type RemovedAppData } from "~/lib/api-query-options/apps";
 import { appFieldInTheme, deleteRemovedAppData, handOverRemovedAppData } from "~/lib/api-mutations/apps";
-import { pluginKeyFingerprint } from "@scalius/shared/plugins/registry";
+import { pluginKeyFingerprint } from "~/lib/plugin-key-fingerprint";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { customFieldKeys } from "~/lib/api-query-options/custom-fields";
 import { objectKeys } from "~/lib/api-query-options/objects";

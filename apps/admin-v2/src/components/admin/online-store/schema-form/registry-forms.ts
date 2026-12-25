@@ -1,11 +1,14 @@
 /**
- * The settings forms the theme registry defines: one per section type and
- * one per block variant that has settings, each with its label scope.
+ * The settings forms the theme registry defines: the store-wide look, the style
+ * every section takes, one per section type and one per block variant that has settings, each with its label
+ * scope.
  */
 import {
   STOREFRONT_BLOCK_SLOTS,
   STOREFRONT_SECTION_REGISTRY,
   STOREFRONT_SECTION_TYPES,
+  storefrontSectionStyleSchema,
+  storefrontThemeTokensSchema,
   storefrontBlockVariants,
   storefrontVariantSpec,
   type StorefrontBlockSlot,
@@ -35,6 +38,19 @@ export function blockSettingSpec(slot: StorefrontBlockSlot, variant: string): Ob
   return described(`block:${slot}:${variant}`, storefrontVariantSpec(slot, variant).settings) as ObjectSpec;
 }
 
+/** The store-wide look beyond colours and type: every token here gets its control in Theme settings, Style. */
+const STYLE_TOKENS = { headerTone: true, density: true, container: true, radius: true, buttonShape: true, surface: true, imageRatio: true, imageFit: true } as const;
+export const STYLE_LABEL_SCOPE: LabelScope = ["t"];
+export function styleTokensSpec(): SettingSpec {
+  return described("tokens:style", storefrontThemeTokensSchema.pick(STYLE_TOKENS));
+}
+
+/** The style every section takes, a platform's and an app's alike. */
+export const SECTION_STYLE_LABEL_SCOPE: LabelScope = ["y"];
+export function sectionStyleSpec(): SettingSpec {
+  return described("section-style", storefrontSectionStyleSchema);
+}
+
 /** True when a spec has something to edit. */
 export function hasSettings(spec: SettingSpec): boolean {
   return spec.kind !== "object" || spec.fields.length > 0;
@@ -49,6 +65,8 @@ export interface RegistryForm {
 /** Every settings form in the registry (for coverage tests). */
 export function registryForms(): RegistryForm[] {
   return [
+    { id: "tokens:style", scope: STYLE_LABEL_SCOPE, spec: styleTokensSpec() },
+    { id: "section-style", scope: SECTION_STYLE_LABEL_SCOPE, spec: sectionStyleSpec() },
     ...STOREFRONT_SECTION_TYPES.map((type) => ({ id: `section:${type}`, scope: sectionLabelScope(type), spec: sectionSettingSpec(type) })),
     ...STOREFRONT_BLOCK_SLOTS.flatMap((slot) => storefrontBlockVariants(slot)
       .map((variant) => ({ id: `block:${slot}:${variant}`, scope: blockLabelScope(slot, variant), spec: blockSettingSpec(slot, variant) }))

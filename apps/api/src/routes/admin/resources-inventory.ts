@@ -63,7 +63,7 @@ import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
-import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
+import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQueryWith, updatedOrder, updatedSeconds, type ResourceRowFields } from "../../utils/resource-page";
 import { requestActorId } from "./request-actor";
 import { minorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -189,7 +189,8 @@ app.openapi(createRoute({
       .orderBy(asc(inventoryLevels.updatedAt), asc(inventoryLevels.variantId), asc(inventoryLevels.locationId))
       .limit(limit).all(),
     load: (rows) => rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() })),
-    position: (level) => ({ values: [updatedSeconds(level.updatedAt), level.variantId], id: level.locationId }),
+    position: (row) => ({ values: [updatedSeconds(row.updatedAt), row.variantId], id: row.locationId }),
+    key: { row: (row) => `${row.variantId} ${row.locationId}`, item: (level) => `${level.variantId} ${level.locationId}` },
   });
   return ok(c, { levels: page.items, nextCursor: page.nextCursor });
 });
@@ -266,7 +267,8 @@ app.openapi(createRoute({
     where,
     rows: (condition, limit) => db.select().from(suppliers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (rows) => rows.map(supplierResource),
-    position: (supplier) => ({ values: [updatedSeconds(supplier.updatedAt)], id: supplier.id }),
+    position: (row) => ({ values: [updatedSeconds(row.updatedAt)], id: row.id }),
+    key: { row: (row) => row.id, item: (item) => item.id },
   });
   return ok(c, { suppliers: page.items, nextCursor: page.nextCursor });
 });
@@ -421,7 +423,7 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => db.select({ id: purchaseOrders.id }).from(purchaseOrders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => db.select(fields).from(purchaseOrders).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readPurchaseOrderRepresentations(db, ids),
   });
   return ok(c, { purchaseOrders: page.items, nextCursor: page.nextCursor });
@@ -548,7 +550,7 @@ app.openapi(createRoute({
   path: "/purchase-orders/{id}/receive",
   tags: [TAG],
   summary: "Receive stock on a purchase order",
-  description: "Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones. One Idempotency-Key receives once: a repeat returns the first result and moves nothing.",
+  description: "Books some or all of the open quantities at the destination in one atomic write: a ledger `received` movement per SKU with its stock version, the receipt's unit costs and the new status. `updateCost` moves each SKU's unit cost to the weighted average of its on-hand units and the received ones, which bring their share of the order's shipping and other costs (spread by line value; not its tax). One Idempotency-Key receives once: a repeat returns the first result and moves nothing.",
   request: {
     params: idParam,
     headers: stockCommandHeaders,
@@ -609,15 +611,14 @@ const locationId = (description: string) => z.string().trim().min(1).max(128).op
  * would sort the table), merged. A transfer has two different locations, so
  * no id is in both.
  */
-async function transfersAtLocation(db: Database, locationId: string, condition: SQL | undefined, limit: number): Promise<{ id: string }[]> {
+async function transfersAtLocation(db: Database, locationId: string, fields: ResourceRowFields, condition: SQL | undefined, limit: number): Promise<{ id: string; updatedAt: number }[]> {
   const order = updatedOrder(inventoryTransfers.updatedAt, inventoryTransfers.id);
-  const arm = (column: typeof inventoryTransfers.originLocationId | typeof inventoryTransfers.destinationLocationId) => db.select({ id: inventoryTransfers.id, updatedAt: inventoryTransfers.updatedAt })
+  const arm = (column: typeof inventoryTransfers.originLocationId | typeof inventoryTransfers.destinationLocationId) => db.select(fields)
     .from(inventoryTransfers).where(and(eq(column, locationId), condition)).orderBy(...keysetOrderBy(order)).limit(limit);
   const [from, to] = await db.batch([arm(inventoryTransfers.originLocationId), arm(inventoryTransfers.destinationLocationId)]);
   return [...from, ...to]
-    .sort((left, right) => left.updatedAt.getTime() - right.updatedAt.getTime() || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
-    .slice(0, limit)
-    .map((row) => ({ id: row.id }));
+    .sort((left, right) => left.updatedAt - right.updatedAt || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
+    .slice(0, limit);
 }
 
 app.openapi(createRoute({
@@ -649,9 +650,9 @@ app.openapi(createRoute({
     cursor: query.cursor,
     limit: query.limit,
     where,
-    ids: (condition, limit) => query.locationId
-      ? transfersAtLocation(db, query.locationId, condition, limit)
-      : db.select({ id: inventoryTransfers.id }).from(inventoryTransfers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
+    ids: (fields, condition, limit) => query.locationId
+      ? transfersAtLocation(db, query.locationId, fields, condition, limit)
+      : db.select(fields).from(inventoryTransfers).where(condition).orderBy(...keysetOrderBy(order)).limit(limit).all(),
     load: (ids) => readInventoryTransferRepresentations(db, ids),
   });
   return ok(c, { transfers: page.items, nextCursor: page.nextCursor });
