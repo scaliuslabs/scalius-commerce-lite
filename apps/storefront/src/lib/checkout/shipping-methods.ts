@@ -21,6 +21,7 @@
 
 import { formatCount } from "@/lib/store-time-zone";
 import { checkoutText } from "@/lib/checkout-text";
+import { redraw } from "@/lib/redraw";
 import type { ShippingMethod } from "@/lib/api";
 import type { CheckoutDeliveryMode } from "./delivery-mode";
 import type { QuotedShippingRate } from "./tax-quote-contract";
@@ -446,7 +447,7 @@ export function enhanceShippingMethods(
   const showSkeleton = () => {
     const count = Math.max(1, list.children.length);
     list.setAttribute("aria-busy", "true");
-    list.replaceChildren(...Array.from({ length: count }, () => {
+    redraw(list, Array.from({ length: count }, () => {
       const bone = document.createElement("div");
       bone.setAttribute("aria-hidden", "true");
       bone.className = `theme-skeleton ${OPTION_HEIGHT} rounded-lg`;
@@ -458,7 +459,7 @@ export function enhanceShippingMethods(
 
   const render = () => {
     list.removeAttribute("aria-busy");
-    list.replaceChildren(...shown().map((rate) => {
+    redraw(list, shown().map((rate) => {
       const option = document.createElement("label");
       option.dataset.rateId = rate.id;
       option.className = `${OPTION_HEIGHT} flex cursor-pointer gap-3 rounded-lg border border-border bg-background p-3 transition-colors hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring`;

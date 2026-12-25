@@ -26,6 +26,7 @@ import {
     noRefundLocksOrderForColumnCondition,
     orderPaymentPlanStatusSql,
     shipmentClaimShipmentStatusSql,
+    unitsLeftSql,
 } from "../../order-kernel";
 import { qualifiedColumn } from "../../../utils/qualified-column";
 import { noOpenOrderHoldCondition } from "../holds";
@@ -103,7 +104,7 @@ const q = qualifiedColumn;
 /** One kind of line's units, still to hand over (`left`) or handed over. */
 function units(type: string | null, which: "left" | "handedOver"): SQL<number> {
     const amount = which === "left"
-        ? sql`CASE WHEN ${orderItems.quantity} > ${orderItems.fulfilledQuantity} THEN ${orderItems.quantity} - ${orderItems.fulfilledQuantity} ELSE 0 END`
+        ? unitsLeftSql()
         : sql`${orderItems.fulfilledQuantity}`;
     return sql<number>`(SELECT coalesce(sum(${amount}), 0) FROM ${orderItems}
         WHERE ${orderItems.orderId} = ${OUTER}${type ? sql` AND ${orderItems.fulfillmentType} = ${type}` : sql``})`.mapWith(Number);

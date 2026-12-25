@@ -70,7 +70,7 @@ export function digitalDeliveryOf(order: Pick<Order, "items" | "status" | "payme
   const lines = order.items.flatMap((item) => {
     const downloads = list(item.extras?.downloads, download);
     const keys = list(item.extras?.licenceKeys, key);
-    const undelivered = owed && item.fulfillmentType === "digital" && item.fulfilledQuantity < item.quantity;
+    const undelivered = owed && item.fulfillmentType === "digital" && item.fulfillableQuantity > 0;
     return downloads.length > 0 || keys.length > 0 || undelivered ? [{ item, downloads, keys, undelivered }] : [];
   });
   return { lines, accessEnded };

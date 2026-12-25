@@ -32,6 +32,7 @@ import {
 import { listActiveCheckoutRegistrations } from "@scalius/core/modules/plugins";
 import { createManualOrderAppFunctions, validateCheckoutAttributes } from "@scalius/core/modules/checkout";
 import { readStoreCurrency } from "@scalius/core/modules/markets";
+import { unitsLeftSql } from "@scalius/core/modules/order-kernel";
 import { CHECKOUT_ATTRIBUTE_TYPES, checkoutAttributeFields } from "@scalius/shared/plugins/buyer-ui";
 import { offeredChoices } from "@scalius/shared/plugins/checkout-attribute-values";
 import { localizedAppName, pluginTextChain } from "@scalius/shared/plugins/manifest-text";
@@ -486,10 +487,10 @@ async function completePointOfSale(
     }
     const holds = (await listOrderHolds(db, [orderId])).get(orderId) ?? [];
     if (holds.some((hold) => hold.releasedAt === null)) return;
-    const lines = await db.select({ type: orderItems.fulfillmentType, quantity: orderItems.quantity, fulfilled: orderItems.fulfilledQuantity })
+    const lines = await db.select({ type: orderItems.fulfillmentType, left: unitsLeftSql() })
         .from(orderItems).where(eq(orderItems.orderId, orderId)).all();
     for (const kind of ["pickup", "service"] as const) {
-        if (!lines.some((line) => line.type === kind && line.fulfilled < line.quantity)) continue;
+        if (!lines.some((line) => line.type === kind && line.left > 0)) continue;
         await handOverOrderLines(c, orderId, { requestKey: `${requestKey}:pos:${kind}`, kind });
     }
     // Gift cards and downloads of a settled sale go out now.

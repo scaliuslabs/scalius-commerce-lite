@@ -1,3 +1,5 @@
+import { noteListingFocus } from "@/lib/listing-focus";
+
 const FOCUSABLE_SELECTOR = [
   "a[href]",
   "button:not([disabled])",
@@ -26,6 +28,7 @@ function clearFilterHistoryMarker(): void {
 
 export function navigateToCatalogFilterSearch(params: URLSearchParams): void {
   const search = params.toString();
+  noteListingFocus();
   if (historyState()[CATALOG_FILTER_HISTORY_KEY] === true) {
     clearFilterHistoryMarker();
     window.location.replace(

@@ -1,5 +1,5 @@
 import type { UpdateOrderStatusInput } from "~/lib/api-mutations/orders";
-import { fulfilledUnits } from "./fulfilment-groups";
+import { fulfilledUnits, unfulfilledUnits } from "./fulfilment-groups";
 import type { Order } from "./types";
 
 // What cancelling an order does to its units, apart from the status card, so
@@ -8,11 +8,11 @@ import type { Order } from "./types";
 type CancelReason = NonNullable<UpdateOrderStatusInput["reason"]>;
 export const CANCEL_REASONS: CancelReason[] = ["customer_changed_mind", "unreachable", "fake_order", "out_of_stock", "other"];
 
-/** Units that go back on sale when the order is cancelled: not handed over, stock-tracked items only. */
+/** Units that go back on sale when the order is cancelled: those left to hand over, stock-tracked items only. */
 export function restockedUnits(order: Pick<Order, "items">): number {
   return order.items
     .filter((item) => item.inventoryTracked !== false)
-    .reduce((sum, item) => sum + Math.max(0, item.quantity - fulfilledUnits(item)), 0);
+    .reduce((sum, item) => sum + unfulfilledUnits(item), 0);
 }
 
 /** Units handed over (with a courier, picked up, performed): the order can't be cancelled then. */

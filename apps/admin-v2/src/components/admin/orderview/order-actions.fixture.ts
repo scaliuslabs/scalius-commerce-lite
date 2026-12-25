@@ -43,7 +43,7 @@ export function pageOrderActions(order: Order, extra: ExtraFacts = {}): OrderAdm
   }, {
     units: summarizeHandOverUnits(order.items.map((item) => ({
       fulfillmentType: item.fulfillmentType,
-      left: item.quantity - item.fulfilledQuantity,
+      left: item.fulfillableQuantity,
       handedOver: item.fulfilledQuantity,
     }))),
     latestShipment: isOpen(order.shipments?.[0]),

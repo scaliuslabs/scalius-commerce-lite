@@ -36,6 +36,7 @@ import {
   orderPaymentPlanStatusSql,
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
+  unitsLeftSql,
 } from "../order-kernel";
 import { assertOrderStockCoverable, InventoryLocationShortfallError } from "../inventory";
 import { getDeliveryProviderReadinessSummary } from "./provider-readiness";
@@ -479,7 +480,7 @@ export async function readParcel(db: Database, orderId: string): Promise<{ itemC
       properties: orderItems.properties,
       unitPriceMinor: orderItems.unitPriceMinor,
       quantity: orderItems.quantity,
-      left: sql<number>`${orderItems.quantity} - ${orderItems.fulfilledQuantity}`.mapWith(Number),
+      left: unitsLeftSql(),
       productName: products.name,
       weight: productVariants.weight,
       defaultWeight: sql<number | null>`coalesce(${shippingProfiles.defaultWeightGrams}, (SELECT store.default_weight_grams FROM ${shippingProfiles} AS store WHERE store.id = ${DEFAULT_SHIPPING_PROFILE_ID}))`,
