@@ -27,6 +27,9 @@ export function storeMethods<T>(config: { gateways: T[]; storeGateways?: T[] }):
 
 const isCash = (gateway: PayableGateway) => gateway.paymentKind === "cash_on_delivery" || gateway.flow === "cod";
 
+/** Whether the store takes cash on delivery (the cart decides whether it pays for these items). */
+export const takesCash = (gateways: readonly PayableGateway[]): boolean => gateways.some(isCash);
+
 /**
  * The names of the lines cash can't pay for, once each: digital items and gift
  * cards (core's `cashPayable`), and every line at a store that takes no cash

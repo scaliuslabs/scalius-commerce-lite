@@ -1,6 +1,7 @@
 // International phone support for the checkout phone field. Loaded on demand:
 // only when a buyer opens the country picker or types a number the
 // Bangladesh-mobile fast path in ./phone-field cannot decide.
+import { builtInWords, countryChoices } from "@/lib/country-name";
 import {
   getCountries,
   getCountryCallingCode,
@@ -46,21 +47,12 @@ export function createCountrySelect(options: {
   policy: Required<PhoneCountryPolicy>;
   selected: string;
   label: string;
-  languageCode: string;
 }): HTMLSelectElement {
-  let names: Intl.DisplayNames | null = null;
-  try {
-    names = new Intl.DisplayNames([options.languageCode, "en"], { type: "region" });
-  } catch {
-    names = null;
-  }
   const listed = new Set(options.policy.countries);
-  const countries = getCountries()
+  const countries = countryChoices(getCountries()
     .filter((country) =>
       listed.size === 0 ||
-      (options.policy.mode === "exclude" ? !listed.has(country) : listed.has(country)))
-    .map((country) => ({ country, name: names?.of(country) || country }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+      (options.policy.mode === "exclude" ? !listed.has(country) : listed.has(country))), builtInWords());
 
   const select = document.createElement("select");
   select.setAttribute("aria-label", options.label);
@@ -68,7 +60,7 @@ export function createCountrySelect(options: {
   // Invisible over the calling-code button: the native picker opens on tap
   // while the button keeps showing the selected calling code.
   select.className = "absolute inset-0 h-full w-full cursor-pointer opacity-0";
-  for (const { country, name } of countries) {
+  for (const { code: country, name } of countries) {
     // The code keeps its own direction inside a right-to-left country name.
     const option = new Option(`${name} ${ltr(callingCode(country))}`, country);
     option.selected = country === options.selected;

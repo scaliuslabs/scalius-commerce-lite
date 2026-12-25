@@ -362,7 +362,7 @@ What every handler but a checkout function gets:
   - `notification_templates.list`, `.get` (`read_settings`) and `.update` (Sensitive `write_notification_templates`): each customer email's and SMS's wording per message and language.
 - `http.fetch(url, init)`: https only, to `allowedHosts`, never localhost or an IP address: answer an outside service in your tests with the harness's `fetch`, or use its public sandbox. Each redirect hop (at most 5) is checked again. Request and response are at most 1 MiB. `timeoutMs` is 1-30,000 (default 10,000). Its requests a minute are in [Limits](#limits). `Set-Cookie` is dropped.
 - `customFields` (`get`, `set`): values of the app's own declared fields on one resource. The approved grant must cover the owner type. One lane per owner: your fields go through `ctx.customFields`, the merchant's (`custom` namespace) through `ctx.api.call("custom_fields.get_<owner>_values")` and `set_<owner>_values`, which never show an app another app's fields.
-- `messaging`: `email`, `sms`, `pushCustomer` and `notifyStaff` ([Messaging](#messaging)).
+- `messaging`: `email`, `sms`, `push` and `notifyStaff` ([Messaging](#messaging)).
 - `timeline.add`, `orders`: a line on an order's timeline; its buyer's history, your risk advice and a hold ([Order timeline and risk](#order-timeline-and-risk)).
 - `customers.roles`: roles your app gives customers ([Customer roles](#customer-roles)).
 - `jobs`: `start(name, { input?, key?, at? })`, `get(id)`, `list({ name?, limit? })`, `cancel(id)` ([Background jobs](#background-jobs)).
@@ -602,15 +602,23 @@ A setting with `public: true` reaches your storefront components as `context.app
 
 ## Messaging
 
-`ctx.messaging` sends `email`, `sms` and `pushCustomer`, and `notifyStaff`. It is refused inside a provider operation.
+`ctx.messaging` sends `email`, `sms` and `push`, and `notifyStaff`. It is refused inside a provider operation. `to` names one person; the platform finds the address and never returns it:
 
-| Recipient | Needs |
-| --- | --- |
-| A customer by `customerId` | `read_customers`. The platform resolves the address and never returns it. |
-| A staff member's email in `to` | Nothing extra |
-| An address held in a declared `messaging.recipients` field, in `to` | The declaration; the consent screen lists it |
-| Any other `to` | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
-| A subscribed customer with `marketing: true` | `write_marketing`; email carries the unsubscribe footer |
+```ts fragment
+await ctx.messaging.sms({ to: { order: event.resource.id }, text: { en: "Your order is ready.", bn: "আপনার অর্ডার তৈরি।" }, idempotencyKey: `ready-${event.resource.id}` });
+```
+
+| `to` | Reaches | Needs |
+| --- | --- | --- |
+| `{ customer: id }` | Their own email or phone | `read_customers` |
+| `{ order: id }` | The contact given with the order, a guest's too, never the parcel's recipient | `read_customers` and `read_orders` |
+| `{ address }` | A staff member's email | Nothing extra |
+| `{ address }` | An address a declared `messaging.recipients` field holds | The declaration; the consent screen lists it |
+| `{ address }` | Anyone else | `send_messages_any`; otherwise `messaging_recipient_not_allowed` |
+
+With `marketing: true` (`write_marketing`) a message goes only to a subscribed customer, or an order's subscribed customer, at the address they subscribed; email carries the unsubscribe footer. `push` takes a customer, or an order for its signed-in buyer (`delivered: false` for a guest).
+
+Write each text (`subject`, `html`, `text`, `title`, `body`) as `{ en: "…", bn: "…" }`, or as one string for everyone. The reader's language goes out, else English: that of the order for `{ order }`, of their latest order for `{ customer }`, the store's for `{ address }` and where there is no order. Every language is held to the limits. `html` is finished markup: escape what a buyer typed before you put it in.
 
 A recipient field is a `single_line_text` field of your own object that leads an index or is unique alone, holding the address exactly as sent. Limits: subject 200 characters, HTML 100 KiB, text 50 KiB, SMS 1,000 characters.
 
@@ -624,8 +632,8 @@ A recipient field is a `single_line_text` field of your own object that leads an
 
 | `reason` | Means |
 | --- | --- |
-| `no_consent` | The customer is not subscribed on this channel now |
-| `no_contact` | The customer has no address on this channel |
+| `no_consent` | Marketing may not go to this person now. The answer never says why: not subscribed, opted out, without an address and unknown read the same |
+| `no_contact` | The customer or order has no address on this channel (never for marketing) |
 | `quiet_hours` | Marketing only: it is night where the customer is |
 | `limit` | The customer had the week's marketing messages, from every app together, or your app sent its messages of the minute (marketing only: any other message throws `rate_limited`) |
 | `provider_failed` | The provider certainly did not take it: `refused` when it never takes this message, `later` when it may, for one once the merchant corrects the store's own sender |
@@ -633,7 +641,6 @@ A recipient field is a `single_line_text` field of your own object that leads an
 
 - The store sets the quiet hours and the weekly limit (Settings, Customer accounts, Marketing) for all apps, so do not build your own. Quiet hours follow the clock of the customer's country, else the store's.
 - A marketing message needs an `idempotencyKey` made from what it is about (`cart_${id}:reminder_1`). It goes at most once under that key: a run that died while sending loses the message, and never doubles it.
-- `translations: { bn: { subject, html, text } }` (SMS: `{ text }`) gives a marketing message's words in other languages. The platform sends the one the customer shops in, the language of its unsubscribe footer.
 - In a test, `createPluginTestHarness(app, { refuseMessage })` answers these refusals.
 
 ## Order timeline and risk
@@ -718,7 +725,7 @@ An order is read as it stands now, never as it was bought. Build for these from 
 
 - A checkout carries its lines (product, variant, title, options, quantity, unit price and line total), subtotal, discount, shipping and total in minor units of its `currency`, the market `presence` and `language` the buyer shopped in, `customerId` (the store's customer for the typed phone, or for the typed email when only that one may be emailed, or null) with that customer's `marketingConsents`, and `recoveryUrl`: a signed link, valid for a week after the buyer's last change, that opens the store with the cart filled again. Name, email and phone need the [contact data](#contact-data) scopes. Prices are what the buyer last saw; the cart prices them again.
 - A checkout that became an order is gone: `get` answers 404. Read it again right before you send anything.
-- Remind with `ctx.messaging.email({ customerId, marketing: true, idempotencyKey })` (`read_customers`, `write_marketing`): it goes out only while that customer is subscribed, with the store's unsubscribe footer. The [`cart-recovery` example](../examples/cart-recovery) files a reminder on the event, sends it from a cron after a delay, and never twice; its test shows a buyer who is not subscribed (`createPluginTestHarness(app, { subscribed: { email: [] } })`).
+- Remind with `ctx.messaging.email({ to: { customer: customerId }, marketing: true, idempotencyKey })` (`read_customers`, `write_marketing`): it goes out only while that customer is subscribed, with the store's unsubscribe footer. The [`cart-recovery` example](../examples/cart-recovery) files a reminder on the event, sends it from a cron after a delay, and never twice; its test shows a buyer who is not subscribed (`createPluginTestHarness(app, { subscribed: { email: [] } })`).
 
 **Delivery to app handlers.**
 

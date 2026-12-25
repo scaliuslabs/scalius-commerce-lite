@@ -102,6 +102,8 @@ function displayPhone(e164: string, country: string): string {
   return country === "BD" && e164.startsWith("+880") ? `0${e164.slice(4)}` : e164;
 }
 
+const ANY_COUNTRY: Required<PhoneCountryPolicy> = { countries: [], mode: "include" };
+
 /** A part of the field that loads when it is needed. */
 function lazyPart<Part>(load: () => Promise<Part>) {
   const part = {
@@ -132,6 +134,17 @@ let activeSeveral: (() => Promise<unknown>) | undefined;
 /** The current validation result of the checkout phone field. */
 export function checkoutPhoneResult(): CheckoutPhoneResult {
   return activeResult?.() ?? { ok: false, value: "", message: "required" };
+}
+
+/**
+ * A second contact number (WhatsApp) as the API reads it: any country's, one
+ * without its country code as `country`'s. Pending until the international validator is
+ * here; a validator that can't load leaves the answer to the API.
+ */
+export function contactPhoneResult(raw: string, country: string): CheckoutPhoneResult {
+  return quickValidatePhone(raw, ANY_COUNTRY, country)
+    ?? intl.module?.validateInternationalPhone(raw, ANY_COUNTRY, country)
+    ?? { ok: intl.failed, value: "", pending: !intl.failed };
 }
 
 /** Loads the international validator so `checkoutPhoneResult` can decide. */
@@ -416,7 +429,6 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
         policy,
         selected: country,
         label: data.countryLabel ?? "",
-        languageCode: data.language || "en",
       });
       select.addEventListener(
         "change",

@@ -212,7 +212,7 @@ const dashboardActivityRoute = createRoute({
     operationId: "dashboard.home.activity",
     permission: PERMISSIONS.DASHBOARD_VIEW,
     agent: { limits: { request: 16_384, response: 32_768 } },
-    when: "Use when asked about today's or recent daily sales, revenue, order count or new customers.",
+    when: "Use when asked about today or the last days: sales, revenue, order count, new customers, day by day.",
     request: {
         query: z.object({
             days: z.coerce.number().int().min(1).max(90).optional().default(90)

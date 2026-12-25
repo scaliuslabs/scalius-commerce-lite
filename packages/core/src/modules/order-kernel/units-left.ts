@@ -65,15 +65,17 @@ export function refundedBeforeLeavingSql(orderItemId: string, quantity: number):
 /**
  * `orders.fulfillment_status`, the one definition every writer uses: a
  * projection of the committed ledger and refunds (nothing left to hand over →
- * complete, nothing handed over → pending, otherwise partial), never a
- * transition. A writer evaluates it after its own ledger or refund rows, in
+ * complete, or refunded when nothing ever left; nothing handed over →
+ * pending; otherwise partial), never a transition. A writer evaluates it after its own ledger or refund rows, in
  * the same batch, and one that reports it reads it back from its own update
  * (`returning`).
  */
 export function orderFulfilmentStatusSql(orderId: string): SQL<string> {
+  const handedOver = sql`coalesce(sum(${qualifiedColumn(orderItems.fulfilledQuantity)}), 0)`;
   return sql<string>`(SELECT CASE
-    WHEN coalesce(sum(${unitsLeftSql()}), 0) <= 0 THEN 'complete'
-    WHEN coalesce(sum(${qualifiedColumn(orderItems.fulfilledQuantity)}), 0) <= 0 THEN 'pending'
+    WHEN count(*) = 0 THEN 'pending'
+    WHEN coalesce(sum(${unitsLeftSql()}), 0) <= 0 THEN CASE WHEN ${handedOver} > 0 THEN 'complete' ELSE 'refunded' END
+    WHEN ${handedOver} <= 0 THEN 'pending'
     ELSE 'partial' END
     FROM ${orderItems} WHERE ${qualifiedColumn(orderItems.orderId)} = ${orderId})`;
 }

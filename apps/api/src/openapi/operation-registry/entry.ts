@@ -34,7 +34,9 @@ export type OperationRegistryEntry = {
   /**
    * Default: `["admin"]` for dashboard/system and for a storefront operation
    * only an agent grant reaches (its grant belongs to a 2FA administrator),
-   * `["visitor","customer"]` for the rest of the storefront.
+   * `["visitor","customer"]` for the rest of the storefront. `["app"]` when the
+   * route refuses everyone but an app (`app_principal_required`): apps keep it,
+   * and no agent is shown it or may call it.
    */
   principals?: readonly AgentOperationPrincipal[];
   /** Default: `"read"` for `GET`/`HEAD` routes, `"write"` otherwise. */

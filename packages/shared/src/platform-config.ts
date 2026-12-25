@@ -123,9 +123,6 @@ export function emptyPlatformConfig(): PlatformConfig {
 /** Host used by service-binding callers; never a real public origin. */
 export const INTERNAL_SERVICE_ORIGIN = "https://api.internal";
 
-/** Public API path that returns the platform origins. */
-export const PLATFORM_CONFIG_PUBLIC_PATH = "/api/v1/platform";
-
 /** Fixed local development ports used by `pnpm dev`. */
 export const LOCAL_DEVELOPMENT_PLATFORM_CONFIG: Readonly<PlatformConfig> = Object.freeze({
   storefrontUrl: "http://localhost:4322",

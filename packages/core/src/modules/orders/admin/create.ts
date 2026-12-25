@@ -159,15 +159,15 @@ type ManualOrderPricingOptions = { apps?: ManualOrderAppFunctions; appProviders?
  * (prices, app functions, discounts, tax), and a sale's tenders and counter
  * stock. The create commits from it and `quoteManualOrderPlacement` answers
  * it, so a quote and the order it previews are priced by one path. A quote
- * may leave a sale's tenders out (`tendersOptional`): the cashier asks the
- * total before taking money.
+ * (`quoteOnly`) may leave a sale's tenders out, as the cashier asks the total
+ * before taking money, and refuses more units than are free.
  */
 async function priceManualOrder(
     db: Database,
     data: CreateOrderInput | ManualOrderPlacementQuoteInput,
     paymentMethod: ReturnType<typeof manualOrderPaymentMethod>,
     options: ManualOrderPricingOptions,
-    { tendersOptional = false }: { tendersOptional?: boolean } = {},
+    { quoteOnly = false }: { quoteOnly?: boolean } = {},
 ) {
     // An active channel staff picked, else the online store (MARKETS-DESIGN D6).
     const salesChannelId = await resolveStaffOrderSalesChannel(db, data.salesChannelId);
@@ -187,12 +187,14 @@ async function priceManualOrder(
         salesChannelId,
         // A sale is handed over at the counter: its physical lines are picked up, nothing ships.
         ...(sale ? { fixedDeliveryMethodKind: "pickup" as const } : {}),
+        // A sale's counter is checked below.
+        refusesShortStock: quoteOnly && !sale,
     });
     // A sale is refused before anything is written when its tenders do
     // not pay the total or its counter lacks the units.
     let salePlan: PointOfSaleTenderPlan | null = null;
     if (sale && saleLocation) {
-        if (sale.tenders.length > 0 || !tendersOptional) salePlan = planPointOfSaleTenders(sale, prepared.taxQuote.totalMinor, { allowShort: tendersOptional });
+        if (sale.tenders.length > 0 || !quoteOnly) salePlan = planPointOfSaleTenders(sale, prepared.taxQuote.totalMinor, { allowShort: quoteOnly });
         await assertPointOfSaleStock(db, saleLocation, prepared.trackedItems);
     }
     return { salesChannelId, sale, saleLocation, salePlan, prepared };
@@ -229,7 +231,7 @@ export async function quoteManualOrderPlacement(
     options: ManualOrderPricingOptions = {},
 ): Promise<ManualOrderPlacementQuote> {
     const paymentMethod = manualOrderPaymentMethod(data);
-    const { sale, salePlan, prepared: { taxQuote, trackedItems, appDiscounts } } = await priceManualOrder(db, data, paymentMethod, options, { tendersOptional: true });
+    const { sale, salePlan, prepared: { taxQuote, trackedItems, appDiscounts } } = await priceManualOrder(db, data, paymentMethod, options, { quoteOnly: true });
     const tenderedMinor = salePlan?.facts.tenderedMinor ?? 0;
     return {
         currency: taxQuote.currencyCode,

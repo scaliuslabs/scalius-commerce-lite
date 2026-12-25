@@ -34,7 +34,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (!response.ok) return reply({ success: false }, 503);
     const result = await response.json() as {
       success?: unknown;
-      data?: { status?: unknown; orderId?: unknown };
+      data?: { status?: unknown; orderId?: unknown; orderNumber?: unknown };
     } | null;
     const status = result?.data?.status;
     const orderId = result?.data?.orderId;
@@ -42,6 +42,7 @@ export const POST: APIRoute = async ({ request }) => {
     return reply({ success: true, data: {
       status: status === "expired" || status === "completed" ? status : "unknown",
       ...(typeof orderId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(orderId) ? { orderId } : {}),
+      ...(Number.isSafeInteger(result.data?.orderNumber) ? { orderNumber: result.data?.orderNumber } : {}),
     } });
   } catch {
     return reply({ success: false }, 503);

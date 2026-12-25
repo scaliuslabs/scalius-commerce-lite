@@ -275,7 +275,7 @@ app.openapi(createRoute({
   path: "/{giftCardId}",
   tags: ["Admin - Gift cards"],
   summary: "Get a gift card and its transactions",
-  request: { params: z.object({ giftCardId: z.string().min(4).max(80) }) },
+  request: { params: z.object({ giftCardId: z.string().min(1).max(80) }) },
   responses: {
     200: jsonResponse("Gift card detail", successEnvelope(z.object({
       giftCard: giftCardDetailSchema,
@@ -450,7 +450,7 @@ app.openapi(createRoute({
   summary: "Update a gift card",
   description: "Disable or enable, change or remove the expiry, change the owning customer or the staff note. Requires the current `version`.",
   request: {
-    params: z.object({ giftCardId: z.string().min(4).max(80) }),
+    params: z.object({ giftCardId: z.string().min(1).max(80) }),
     body: jsonBody(z.object({
       version: z.number().int().min(1),
       status: z.enum(["active", "disabled"]).optional(),
@@ -478,7 +478,7 @@ app.openapi(createRoute({
   tags: ["Admin - Gift cards"],
   summary: "Send the gift card message again",
   description: "Queues the gift card email/SMS again to the card's recipient, else the order contact, else the owning customer.",
-  request: { params: z.object({ giftCardId: z.string().min(4).max(80) }) },
+  request: { params: z.object({ giftCardId: z.string().min(1).max(80) }) },
   responses: { 200: jsonResponse("Queued", successEnvelope(z.object({ queued: z.boolean() }))) },
 }), async (c) => {
   const db = c.get("db");

@@ -1,7 +1,8 @@
 // What merchants say, and the operations that move each request on: the
 // evidence scalius_search is measured on (search-reach.test.ts). Each set was
 // written before the ranking had seen it. Its rate at first sight is the honest
-// one: whole jobs 10 of 39 missed, the second set 11 of 30, the third 9 of 22.
+// one: whole jobs 10 of 39 missed, the second set 11 of 30, the third 9 of 22, the
+// blind one 14 of 60 (the ranking before it missed 24).
 // The "Use when" lines then learned from them, so today's rate flatters.
 // A new request goes in as it was said; never reword one to make it pass.
 import type { AgentResource } from "../types";
@@ -91,7 +92,7 @@ export const FROM_JOBS: readonly AskedRequest[] = [
   ["dashboard", "save the Pathao client id and secret", "dashboard.delivery_providers.create", "dashboard.delivery_providers.update"],
   ["dashboard", "Connect Stripe with test keys and check it works", "dashboard.payments.stripe_update"],
   ["dashboard", "I deleted the Everyday T-Shirt by mistake, bring it back", "dashboard.products.restore"],
-  ["dashboard", "We counted 40 white M shirts, fix the stock", "dashboard.inventory.set_stock", "dashboard.inventory.adjust_stock", "dashboard.resources.variants.bulk_set_stock"],
+  ["dashboard", "We counted 40 white M shirts, fix the stock", "dashboard.inventory.set_stock", "dashboard.inventory.adjust", "dashboard.resources.variants.bulk_set_stock"],
   ["dashboard", "set stock", "dashboard.inventory.set_stock"],
   ["dashboard", "export all orders of December as a spreadsheet", "dashboard.orders.export"],
   ["dashboard", "why can customers not check out?", "dashboard.checkout.readiness_get"],
@@ -105,6 +106,70 @@ export const FROM_JOBS: readonly AskedRequest[] = [
   ["storefront", "sign in the customer", "storefront.customer_auth.begin"],
   ["storefront", "compare two bluetooth speakers", "storefront.products.compare"],
   ["storefront", "what does delivery to Sylhet cost", "storefront.shipping_methods.list"],
+];
+
+/** Sixty sentences and their answers by a writer who had seen neither the ranking nor its earlier misses. */
+export const BLIND: readonly AskedRequest[] = [
+  ["dashboard", "We just got a new line of clay teapots from the potter, can you put one up for sale at 1,450 taka?", "dashboard.products.create", "dashboard.resources.products.create"],
+  ["dashboard", "Forty of the blue umbrellas got soaked in the storeroom last night, take them out of what we have.", "dashboard.inventory.adjust"],
+  ["dashboard", "How many of the walnut chopping boards do we still have in the Chittagong warehouse?", "dashboard.inventory.product_levels", "dashboard.inventory.levels"],
+  ["dashboard", "I need to get 200 more jute bags from Rahman Traders at 85 taka each, write that up for them.", "dashboard.purchase_orders.create", "dashboard.resources.purchase_orders.create"],
+  ["dashboard", "The truck from Rahman Traders arrived with only 150 of the 200 jute bags, put those on the shelves.", "dashboard.purchase_orders.receive", "dashboard.resources.purchase_orders.receive"],
+  ["dashboard", "We found a new wholesaler for candles, Mina Wax House, phone 01711 000222, keep their details.", "dashboard.inventory_suppliers.create", "dashboard.resources.suppliers.create"],
+  ["dashboard", "A lady just rang and wants two red saris sent to Sylhet, she will pay the rider. Put that through for her.", "dashboard.resources.orders.create", "dashboard.orders.create"],
+  ["dashboard", "Mr. Karim changed his mind about the ceiling fan before we packed it, call the whole thing off.", "dashboard.orders.update_status", "dashboard.orders.list"],
+  ["dashboard", "Hand order 1043 over to Pathao so they pick it up this afternoon.", "dashboard.orders.create_shipment", "dashboard.resources.shipments.create"],
+  ["dashboard", "Where is Nadia's parcel right now? She says it has been five days.", "dashboard.orders.shipments", "dashboard.orders.list", "dashboard.orders.shipment_refresh", "dashboard.resources.shipments.list"],
+  ["dashboard", "Rashed came back with the 2,300 taka from the lady in order 1177, note down that we have it.", "dashboard.orders.cod_update"],
+  ["dashboard", "Give Mrs. Hossain back 600 taka of what she paid by card, the vase had a chip in it.", "dashboard.orders.refund", "dashboard.resources.refunds.create", "dashboard.orders.list"],
+  ["dashboard", "Tania is posting back the shoes because they were too small, start that for her.", "dashboard.orders.return_create", "dashboard.resources.returns.create", "dashboard.orders.list"],
+  ["dashboard", "Send me a printable bill for order 2210, the customer's office wants one for their accounts.", "dashboard.orders.invoice_print", "dashboard.orders.invoice_issue"],
+  ["dashboard", "From July the government wants 7.5 percent on everything we sell in Bangladesh, make the shop charge that.", "dashboard.taxes.regions_create", "dashboard.taxes.rates_create", "dashboard.resources.tax_regions.create", "dashboard.resources.tax_rates.create"],
+  ["dashboard", "I want everybody to get 15 percent off all winter jackets from Friday until Sunday night.", "dashboard.discounts.create"],
+  ["dashboard", "Someone's grandmother wants to give 2,000 taka of shop credit as a birthday present, make her a code for it.", "dashboard.gift_cards.create", "dashboard.resources.gift_cards.create"],
+  ["dashboard", "My cousin Farhan starts on Monday, let him in to the back office but only for packing orders.", "dashboard.team.users.invite"],
+  ["dashboard", "Which people bought from us more than five times this year?", "dashboard.customers.segments_preview", "dashboard.customers.list", "dashboard.reports.get"],
+  ["dashboard", "What did we earn last month compared with the month before?", "dashboard.reports.overview", "dashboard.resources.analytics.get_summary", "dashboard.reports.get"],
+  ["dashboard", "Our front page still shows the Eid picture at the top, swap it for the winter one.", "dashboard.theme.page_draft_update", "dashboard.theme.page_draft_get", "dashboard.resources.theme.section_settings_set"],
+  ["dashboard", "Write a page telling people how we started in a garage in 2012.", "dashboard.content.create"],
+  ["dashboard", "I would like to start selling to people in Malaysia with their own prices.", "dashboard.markets.create", "dashboard.resources.markets.create"],
+  ["dashboard", "Raise the price of every candle by 10 percent in one go.", "dashboard.resources.variants.bulk_set_prices"],
+  ["dashboard", "Put a post on our news section about how to look after leather shoes.", "dashboard.content.create"],
+  ["storefront", "Do you have any waterproof hiking boots under 6,000 taka?", "storefront.products.list", "storefront.search.predict"],
+  ["storefront", "Put two of the large green mugs in my basket, please.", "storefront.cart.add"],
+  ["storefront", "I have a code from your newsletter, WINTER20, can you take it off my total?", "storefront.discount.apply"],
+  ["storefront", "How much would it cost to get this delivered to Rajshahi?", "storefront.shipping_methods.list"],
+  ["storefront", "I ordered a lamp last Tuesday, number 3381, has it left yet?", "storefront.orders.get", "storefront.orders.list"],
+  ["dashboard", "plz hide the old nokia charger from shop, we not sell it now", "dashboard.products.update_section", "dashboard.products.bulk_update", "dashboard.resources.products.bulk_set_status"],
+  ["dashboard", "shirt need sizes S M L and also black and white colour, how make", "dashboard.product_options.save_matrix", "dashboard.products.create"],
+  ["dashboard", "photo of brass lamp is wrong one, i want put new picture", "dashboard.products.update_section", "dashboard.media.upload_initiate"],
+  ["dashboard", "make new group for baby things, so mother find all together", "dashboard.categories.create", "dashboard.collections.create"],
+  ["dashboard", "move 30 pcs rice cooker from dhaka godown to khulna godown", "dashboard.inventory_transfers.create", "dashboard.resources.inventory_transfers.create"],
+  ["dashboard", "which thing almost finish? i must buy again soon", "dashboard.inventory_alerts.list", "dashboard.inventory.list"],
+  ["dashboard", "custmer give wrong adress on order 1187, new one is house 12 road 5 dhanmondi", "dashboard.orders.update_details", "dashboard.resources.orders.update"],
+  ["dashboard", "order 990 i pack already and rider take it, mark plz", "dashboard.orders.fulfillment_create", "dashboard.resources.fulfillments.create"],
+  ["dashboard", "bkash money 1500 come for order 1201 by hand, write it paid", "dashboard.resources.payments.create", "dashboard.orders.cod_update"],
+  ["dashboard", "new man 01822 334455 want 9000 taka watch, i scare he not take it from rider, is he good or bad buyer", "dashboard.fraud_lookup.run"],
+  ["dashboard", "inside dhaka delivery make 70 taka, outside 130", "dashboard.shipping_zones.rate_update", "dashboard.shipping_zones.apply_template", "dashboard.shipping_methods.list"],
+  ["dashboard", "i want customer can pay with card also, have stripe account", "dashboard.payments.stripe_update", "dashboard.payments.methods_update"],
+  ["dashboard", "sms when parcel go out is bad english, i want change the words", "dashboard.notifications.templates_update", "dashboard.notifications.templates_get", "dashboard.resources.notification_templates.update", "dashboard.resources.notification_templates.get"],
+  ["dashboard", "rider bring back 3 parcel nobody open door, put stock again", "dashboard.orders.fulfillment_void", "dashboard.orders.cod_update"],
+  ["dashboard", "who change price of the gold ring yesterday?? i not do it", "dashboard.events.list"],
+  ["dashboard", "sumon not work here anymore, close his login today", "dashboard.team.users.remove"],
+  ["dashboard", "shop must show also in arabic for my customers", "dashboard.languages.create"],
+  ["dashboard", "dollar price is old, today 1 usd is 122 taka fix it", "dashboard.resources.markets.update", "dashboard.markets.update"],
+  ["dashboard", "need excel file of all orders of november for my accountant", "dashboard.orders.export"],
+  ["dashboard", "one woman write bad review with dirty words under the perfume, remove", "dashboard.reviews.moderate", "dashboard.reviews.list", "dashboard.resources.reviews.set_status"],
+  ["dashboard", "menu on top of site i want add link to sale things", "dashboard.navigation.items_create"],
+  ["dashboard", "what app i have install in shop now", "dashboard.apps.list"],
+  ["dashboard", "old web link /shoes-old give 404, must go to /shoes", "dashboard.url_redirects.create", "dashboard.resources.url_redirects.create"],
+  ["dashboard", "phone number of shop is change, now 01999 887766 put it everywhere", "dashboard.settings.business_update"],
+  ["dashboard", "many people put things in basket and go away without buy, show me who", "dashboard.abandoned_checkouts.summaries_list", "dashboard.resources.abandoned_checkouts.list"],
+  ["storefront", "where my parcel?? order 4410 phone 01712 555666", "storefront.orders.get", "storefront.orders.list"],
+  ["storefront", "i want send back this jacket, too big for me", "storefront.orders.support_request.create"],
+  ["storefront", "is this blue kurta have in XL?", "storefront.products.get_section", "storefront.products.list"],
+  ["storefront", "remove the sandal from my cart i dont want", "storefront.cart.remove"],
+  ["storefront", "my address change, new flat 4B mirpur 10, save for next time", "storefront.customer_addresses.manage"],
 ];
 
 /** Search reads English: a request in Bangla is told so, and the assistant asks again in English. */

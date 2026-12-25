@@ -38717,7 +38717,8 @@
      "enum": [
       "pending",
       "partial",
-      "complete"
+      "complete",
+      "refunded"
      ]
     },
     "channel": {
@@ -38740,6 +38741,11 @@
      "nullable": true,
      "minLength": 1,
      "maxLength": 128
+    },
+    "language": {
+     "type": "string",
+     "minLength": 2,
+     "maxLength": 35
     },
     "currency": {
      "type": "string",
@@ -39493,6 +39499,13 @@
       "changeMinor"
      ]
     },
+    "placedAt": {
+     "type": "string",
+     "nullable": true,
+     "minLength": 1,
+     "maxLength": 40,
+     "format": "date-time"
+    },
     "createdAt": {
      "type": "string",
      "minLength": 1,
@@ -39522,6 +39535,7 @@
     "channel",
     "salesChannelId",
     "marketId",
+    "language",
     "currency",
     "subtotalMinor",
     "shippingMinor",
@@ -39545,6 +39559,7 @@
     "attributes",
     "discountApplications",
     "pointOfSale",
+    "placedAt",
     "createdAt",
     "updatedAt",
     "deletedAt"

@@ -3,7 +3,7 @@ import type {
   AgentOperationRevision,
 } from "../../openapi/agent-operation-manifest";
 
-export const AGENT_WORKFLOW_CATALOG_VERSION = "3.0.0" as const;
+export const AGENT_WORKFLOW_CATALOG_VERSION = "4.0.0" as const;
 
 export const AGENT_PRODUCT_CONSTRUCTION_RULES = {
   mediaAssociationIds: "caller-local-pmed",
@@ -21,7 +21,6 @@ type AgentProductConstructionRules =
 
 export type AgentWorkflowSurface = "dashboard" | "storefront";
 type AgentWorkflowIntentKind = "read" | "write" | "mixed";
-type AgentWorkflowDisposition = "execute" | "ask" | "unsupported" | "refuse";
 export type AgentWorkflowMutationSemantics =
   | "read"
   | "create"
@@ -227,33 +226,7 @@ export type AgentWorkflowIntentRoute = {
   examples: string[];
   tags: string[];
   workflowId?: string;
-  /** Fixed merchant-calendar window; explicit N-day mismatches must not execute this route. */
-  fixedCalendarDays?: number;
   operationIds: string[];
-  requiresFacts: boolean;
-  requiresConfirmation: boolean;
-  requiresVerification: boolean;
-  rules: string[];
-};
-
-/** Every group requires at least one listed phrase. */
-type AgentWorkflowControlTrigger = {
-  allOf: string[][];
-  ignoreWhenNegated: boolean;
-};
-
-export type AgentWorkflowControl = {
-  id: string;
-  surface: AgentWorkflowSurface | "any";
-  title: string;
-  summary: string;
-  examples: string[];
-  tags: string[];
-  disposition: Exclude<AgentWorkflowDisposition, "execute">;
-  reasonCode: string;
-  trigger: AgentWorkflowControlTrigger;
-  safeOperationIds: string[];
-  forbiddenOperationIds: string[];
   requiresFacts: boolean;
   requiresConfirmation: boolean;
   requiresVerification: boolean;
@@ -290,7 +263,6 @@ export type AgentWorkflowCatalog = {
   version: typeof AGENT_WORKFLOW_CATALOG_VERSION;
   cards: AgentWorkflowCard[];
   routes: AgentWorkflowIntentRoute[];
-  controls: AgentWorkflowControl[];
   coverage: {
     policy: "curated-first-operation-fallback";
     fallback: AgentWorkflowFallbackContract;

@@ -1,4 +1,4 @@
-import { isEmailAddress } from "@scalius/shared/text-scan";
+import { isAcceptedEmail } from "@scalius/shared/text-scan";
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
 import { marketingConsentFormValues } from "./marketing-consent";
 import { TERMS_ACCEPTED_FIELD, termsAcceptedOrderField } from "./terms-text";
@@ -287,10 +287,10 @@ export function quickCheckoutFieldErrors(
     errors.push("customerPhone");
   }
   if (emailNeed === "required" && !form.customerEmail) errors.push("customerEmailRequired");
-  else if (emailNeed !== "hidden" && form.customerEmail && !isEmailAddress(form.customerEmail)) errors.push("customerEmail");
+  else if (emailNeed !== "hidden" && form.customerEmail && !isAcceptedEmail(form.customerEmail)) errors.push("customerEmail");
   if (form.customerWhatsapp.trim() && !readPagePhone(form.customerWhatsapp, quickCheckoutPhoneCountry(form, mode))) errors.push("customerWhatsapp");
   if (mode === "delivery") {
-    // Another country's address is checked against its rules by the API.
+    // The rest of another country's address is checked by its rules (address-problems.ts).
     if (isQuickCheckoutAbroad(form)) {
       if (!form.shippingAddress) errors.push("shippingAddress");
       return errors;

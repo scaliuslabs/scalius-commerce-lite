@@ -111,15 +111,6 @@ export function savedAddressCountry(
   return delivered.includes(country) ? country : null;
 }
 
-/** A country's name in a language (`Intl.DisplayNames`), else its code. */
-export function shippingCountryName(code: string, language = "en"): string {
-  try {
-    return new Intl.DisplayNames([language, "en"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
 const text = (value: unknown, max = 500): string | null => {
   if (typeof value !== "string") return null;
   const trimmed = value.replace(/\s+/g, " ").trim().slice(0, max);

@@ -198,7 +198,7 @@ const PAGE_PERMISSION_MAP: Record<string, PagePermissionConfig> = {
   "/admin/settings/advanced": { permission: PERMISSIONS.SETTINGS_GENERAL_VIEW },
   // Imports and exports of products, customers, inventory and orders.
   "/admin/settings/import-export": {
-    anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.CUSTOMERS_VIEW, PERMISSIONS.ORDERS_VIEW],
+    anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.CUSTOMERS_CREATE, PERMISSIONS.CUSTOMERS_EDIT, PERMISSIONS.CUSTOMERS_EXPORT, PERMISSIONS.ORDERS_EXPORT],
   },
 };
 

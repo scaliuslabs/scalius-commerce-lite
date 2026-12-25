@@ -111,7 +111,7 @@ app.openapi(createRoute({
     operationId: "dashboard.notifications.templates_update",
     permission: { anyOf: [PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT] },
     agent: { impact: "security", revision: "required" },
-    when: "Use when changing the wording of customer emails or SMS for one order event.",
+    when: "Use when changing the words of the email or text message (SMS) customers get after an order event.",
     tags: ["Admin - Settings"],
     summary: "Save the customer message templates for one event",
     request: {

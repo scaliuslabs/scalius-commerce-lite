@@ -1,3 +1,4 @@
+import { countryName } from "@/lib/country-name";
 import { checkoutText } from "@/lib/checkout-text";
 import { buyerApiErrorText } from "../buyer-api-errors";
 // src/lib/cart/server.ts
@@ -17,7 +18,7 @@ import { CART_RULES_REASON } from "@/lib/checkout/tax-quote-error-contract";
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { CheckoutBuyerMessage, CheckoutCopyError, checkoutFailureText } from "@/lib/checkout/error-messages";
 import { checkoutOrderFailureText } from "@/lib/checkout/order-failure-text";
-import { isLocationCountry, readForeignAddressFields, shippingCountryName, shippingCountryOf } from "@/lib/checkout/shipping-country";
+import { isLocationCountry, readForeignAddressFields, shippingCountryOf } from "@/lib/checkout/shipping-country";
 import { readDiscountCodes } from "@/lib/checkout/tax-quote-client";
 import { BILLING_ADDRESS_FIELDS, checkoutBillingFields } from "@/lib/checkout/billing-address";
 import { marketingConsentOrderField } from "@/lib/checkout/marketing-consent";
@@ -388,7 +389,7 @@ export async function processOrder(
     if (!nothingToPay && Array.isArray(validated.allowedPaymentMethods) && !validated.allowedPaymentMethods.includes("cod")) {
       if (mode === "delivery" && foreignAddress) {
         throw new CheckoutBuyerMessage(checkoutText(copy.cashOnDeliveryCountryUnavailableText, {
-          country: shippingCountryName(shippingCountryCode, options.languageCode),
+          country: countryName(shippingCountryCode, options.languageCode || "en"),
         }));
       }
       // Lines cash can't pay for (a key, a download, a gift card): say what can (the cart's own words).

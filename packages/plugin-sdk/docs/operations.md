@@ -7490,10 +7490,11 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `orderNumber` | integer \| null | yes |  |
 | `status` | "pending" \| "processing" \| "confirmed" \| "shipped" \| "delivered" \| "completed" \| "cancelled" \| "returned" \| "refunded" \| "incomplete" | yes |  |
 | `paymentStatus` | "unpaid" \| "partial" \| "paid" \| "partially_refunded" \| "refunded" \| "failed" | yes |  |
-| `fulfillmentStatus` | "pending" \| "partial" \| "complete" | yes |  |
+| `fulfillmentStatus` | "pending" \| "partial" \| "complete" \| "refunded" | yes |  |
 | `channel` | "online_store" \| "admin" \| "pos" \| "agent" \| "app" | yes |  |
 | `salesChannelId` | string | yes | 1 to 128 characters |
 | `marketId` | string \| null | yes | 1 to 128 characters |
+| `language` | string | yes | 2 to 35 characters |
 | `currency` | string | yes | 3 to 3 characters |
 | `subtotalMinor` | integer | yes |  |
 | `shippingMinor` | integer | yes |  |
@@ -7517,6 +7518,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `attributes` | Record<string, string> | yes | its keys are `<app id>.<key>`; an app reads and writes only its own |
 | `discountApplications` | { source: "store" \| "app", discountId: string \| null, appId: string \| null, title: string, code: string \| null, method: "automatic" \| "code", amountMinor: integer, shippingAmountMinor: integer, lines: { orderItemId, amountMinor }[] }[] | yes |  |
 | `pointOfSale` | { locationId: string, staffMemberId: string \| null, tenders: { via, amountMinor, reference }[], tenderedMinor: integer, changeMinor: integer } \| null | yes |  |
+| `placedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |
 | `createdAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 | `updatedAt` | string | yes | 1 to 40 characters; ISO 8601 date-time |
 | `deletedAt` | string \| null | yes | 1 to 40 characters; ISO 8601 date-time |

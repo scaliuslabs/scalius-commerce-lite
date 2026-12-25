@@ -19,6 +19,7 @@ import {
   type MessageLanguage,
   type OrderNotificationDispatchResult,
   buyerMessageScope,
+  latestOrderPresenceSql,
   readStoreIdentity,
   pausedDelivery,
   recordSkippedDelivery,
@@ -33,20 +34,6 @@ import {
     signUnsubscribeToken,
     type MarketingLinkEnv,
 } from "./links";
-
-/**
- * The presence of the customer's latest storefront order (`bn`), for the
- * language of a marketing message's own words (`buyerMessageScope`): the
- * buyer subscribed while ordering there. Null without one.
- */
-function latestOrderPresenceSql(customerId: AnyColumn) {
-  // The outer customer column is qualified: bare, `id` would name the order's own id in here.
-  return sql<string | null>`(
-    SELECT latest_order.presence FROM ${orders} AS latest_order
-    WHERE latest_order.customer_id = ${qualifiedColumn(customerId)} AND latest_order.deleted_at IS NULL
-    ORDER BY latest_order.created_at DESC LIMIT 1
-  )`;
-}
 
 /**
  * The presence a marketing message speaks in: the customer's latest order's,

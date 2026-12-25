@@ -57,15 +57,15 @@ export async function listArea(area: string, surface: AgentResource, principal: 
   // `resources.products`: part of an area too long to list whole.
   const ids = areas.get(name) ?? (name.includes(".") ? [...areas.values()].flat().filter((id) => id.startsWith(`${surface}.${name}.`)) : []);
   if (ids.length === 0) return null;
-  const operations: Array<{ id: string; does?: string; confirm?: true }> = [];
+  const operations: Array<{ id: string; title?: string; confirm?: true }> = [];
   for (const id of ids) {
     const operation = await getAuthorizedOperation(id, surface, principal);
-    if (operation) operations.push({ id, does: operation.summary, ...(isConfirmGated(operation) ? { confirm: true as const } : {}) });
+    if (operation) operations.push({ id, title: operation.summary, ...(isConfirmGated(operation) ? { confirm: true as const } : {}) });
   }
   const notAllowed = ids.length - operations.length;
   const answer = (rows: typeof operations) => ({ area, operations: rows, ...(notAllowed > 0 ? { notAllowed } : {}) });
   // Names alone still say what there is; the summaries give way first.
-  if (jsonBytes(answer(operations)) > AREA_MAX_BYTES) for (const row of operations) delete row.does;
+  if (jsonBytes(answer(operations)) > AREA_MAX_BYTES) for (const row of operations) delete row.title;
   let shown = operations.length;
   while (shown > 1 && jsonBytes(answer(operations.slice(0, shown))) > AREA_MAX_BYTES) shown -= 1;
   return { ...answer(operations.slice(0, shown)), ...(shown < operations.length ? { more: operations.length - shown } : {}) };

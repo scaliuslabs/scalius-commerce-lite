@@ -1,4 +1,3 @@
-import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 // src/modules/customers/customers.service.ts
 // All DB queries and business logic for the customers domain.
 
@@ -24,6 +23,7 @@ import { buyerContacts } from "./buyer-contacts";
 import { eraseOptOutContacts } from "./marketing-opt-outs";
 import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
+import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 import { storedPhone } from "@scalius/shared/customer-auth-policy";
 import { currentMarketingContactSql, segmentWhereSql } from "./customer-segments";
 import {
@@ -911,7 +911,7 @@ export async function bulkDeleteCustomers(db: Database, ids: string[], permanent
             db.delete(customerSessions).where(inSet(customerSessions.customerId)),
             db.delete(customerHistory).where(inSet(customerHistory.customerId)),
             db.delete(customers).where(inSet(customers.id)),
-        ] as Parameters<Database["batch"]>[0]);
+        ] as unknown as Parameters<Database["batch"]>[0]);
     } else {
         // Already trashed, merged or erased records keep their own last word; logged before the write that hides who was live.
         const live = and(inSet(customers.id), isNull(customers.deletedAt), isNull(customers.erasedAt))!;

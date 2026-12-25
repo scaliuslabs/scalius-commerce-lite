@@ -174,7 +174,7 @@ app.openapi(createRoute({
   path: "/orders",
   tags: ["App API - Orders"],
   summary: "List orders, least recently updated first",
-  description: "Orders as webhooks carry them (OrderResource), in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor. Contact filters need the matching read_customer_* scope; `discountCode` lists the orders that redeemed a code.",
+  description: "Orders as webhooks carry them (OrderResource), in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor. A checkout that ended unpaid was never an order and is not listed; one that waits for its payment is (`status` `incomplete`, `placedAt` null). Contact filters need the matching read_customer_* scope; `discountCode` lists the orders that redeemed a code.",
   request: { query: ordersQuery },
   responses: { 200: jsonResponse("A page of orders", successEnvelope(z.object({ orders: z.array(OrderResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
@@ -481,7 +481,7 @@ app.openapi(createRoute({
   // An app releases its own hold (staff are refused: app_principal_required)
   // under the order's required revision; a repeat answers the released hold
   // (`replayed`).
-  agent: { revision: "required", batch: "forbidden" },
+  agent: { principals: ["app"], revision: "required", batch: "forbidden" },
   when: "Use when an app approves an order it held for review (a company manager said yes) and releases its own hold.",
   method: "post",
   path: "/orders/{id}/release-hold",

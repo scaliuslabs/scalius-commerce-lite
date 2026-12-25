@@ -11,6 +11,7 @@
 // another country's fields follow its rules. Saved payment methods (cards a
 // provider kept for a subscription's renewals) show while there are any, each
 // removable behind a confirm popover. Only an outcome flag enters a URL.
+import { builtInWords } from "@/lib/country-name";
 import { fieldPhone, pagePhone } from "@/lib/checkout-text";
 import { pagePhoneCountry } from "@/lib/phone-countries";
 import { readPagePhone } from "@/lib/phone-country-policy";
@@ -77,7 +78,6 @@ import {
 } from "@/lib/account-profile";
 import { accountOfflineMessage, formatAddressLines } from "@/lib/account-format";
 import { accountCopy } from "@/lib/account-copy";
-import { pageLanguage } from "@/lib/store-time-zone";
 import { defaultShippingCountry, isLocationCountry, storeShippingCountries } from "@/lib/checkout/shipping-country";
 import { accountPill, accountUi as ui } from "@/lib/account-ui";
 import { PRIVATE_NO_STORE_CACHE_CONTROL } from "@/lib/cache-policy";
@@ -381,7 +381,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                     <div class:list={["space-y-0.5 break-words text-sm text-foreground", (address.isDefault || address.isDefaultBilling) && "mt-3"]}>
                       <p class="font-medium">{address.name ?? customer.name}</p>
                       {address.company && <p>{address.company}</p>}
-                      {formatAddressLines(address, pageLanguage()).map((line) => <p>{line}</p>)}
+                      {formatAddressLines(address, builtInWords()).map((line) => <p>{line}</p>)}
                       {(address.phone ?? customer.phone) && <p class="tabular-nums text-muted-foreground">{pagePhone((address.phone ?? customer.phone)!)}</p>}
                     </div>
                     {failedAddressId !== address.id && (

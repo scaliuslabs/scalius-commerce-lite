@@ -12,18 +12,12 @@ import {
   normalizeMarketCountry,
 } from "@scalius/shared/markets";
 import { getLayoutData } from "@/lib/api/storefront";
+import { countryName } from "@/lib/country-name";
+import { storefrontLanguage } from "@/lib/storefront-language";
 
 export const prerender = false;
 
 const HEADERS = { "Content-Type": "application/json", "Cache-Control": "private, no-store" };
-
-function regionName(code: string, language: string): string {
-  try {
-    return new Intl.DisplayNames([language, "en"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 export const GET: APIRoute = async ({ request, url }) => {
   const geoCountry = normalizeMarketCountry(
@@ -42,13 +36,13 @@ export const GET: APIRoute = async ({ request, url }) => {
     navigation: false,
   });
   if (!resolution.suggestion || !resolution.market) return none;
-  const language = resolution.presence?.locale ?? "en";
   return new Response(JSON.stringify({
     country: geoCountry,
     suggestion: {
       market: { id: resolution.suggestion.market.id, name: resolution.suggestion.market.name },
       country: geoCountry,
-      countryName: regionName(geoCountry, language),
+      // Named in the language of the banner's sentence (`marketSelectorCopy`), which has none but these.
+      countryName: countryName(geoCountry, storefrontLanguage(resolution.presence?.locale)),
     },
   }), { headers: HEADERS });
 };

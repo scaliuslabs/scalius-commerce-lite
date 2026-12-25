@@ -9,7 +9,7 @@ import { contextCartFields, lazyCallCustomerId, type CheckoutHandlerContext, typ
 import { PaymentMethod, PaymentStatus, InventoryPool } from "@scalius/database/schema";
 import { discountCodesSchema } from "../../schemas/storefront-discounts";
 import { isPaymentMethodId, type PaymentProviders } from "@scalius/core/modules/payments";
-import { assertPhoneCountryAllowed, parseContactPhone } from "@scalius/shared/customer-utils";
+import { parseContactPhone } from "@scalius/shared/customer-utils";
 import { refineDeliveryLine } from "@scalius/core/modules/orders";
 import { readMasterSecret } from "@scalius/shared/runtime-secrets";
 import { workerCacheHint } from "@scalius/shared/worker-cache-hint";
@@ -35,6 +35,7 @@ import {
     createTrustedStorefrontCheckoutPolicySnapshot,
     resolveExistingCheckoutAttempt,
     runStorefrontOrderPostCommitSideEffects,
+    assertCheckoutPhoneCountry,
     assertStorefrontCheckoutPolicy,
     loadStorefrontCheckoutReads,
     offeredDeferredMethods,
@@ -198,18 +199,7 @@ function assertContactPolicy(
   customerPhone: string | null,
   authority: Pick<StorefrontCheckoutAuthoritySnapshot, "checkoutSettings" | "allowedCountries">,
 ): CheckoutSettingsSnapshot {
-  try {
-    if (customerPhone) {
-      assertPhoneCountryAllowed(customerPhone, {
-        countries: authority.allowedCountries.allowedCountries,
-        mode: authority.allowedCountries.allowedCountriesMode,
-      });
-    }
-  } catch (error) {
-    throw new ValidationError(
-      error instanceof Error ? error.message : "Phone number is not accepted for checkout.",
-    );
-  }
+  assertCheckoutPhoneCountry(customerPhone, authority.allowedCountries);
   return {
     checkoutMode: authority.checkoutSettings.checkoutMode,
     partialPaymentEnabled: authority.checkoutSettings.partialPaymentEnabled,

@@ -60,6 +60,9 @@ export function buildOrderEditReadiness(order: OrderEditSource): OrderEditReadin
             ? "shipped"
             : !OPEN_ORDER_STATUSES.has(order.status)
                 ? "closed"
+                // Every unit was refunded: nothing is left of the order to change.
+                : order.fulfillmentStatus === FulfillmentStatus.REFUNDED
+                ? "closed"
                 : order.fulfillmentStatus !== FulfillmentStatus.PENDING
                     || order.parcels === PARCEL_OUT
                     || Boolean(order.hasHandedOverItem)
