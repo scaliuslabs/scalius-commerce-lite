@@ -37,10 +37,9 @@ export function abandonedCheckoutInsert(db: Database, order: typeof orders.$infe
  * was taken; `returned`: some came late and goes back; `open`: a payment page
  * may still take it, and it goes back then.
  */
-export const ENDED_CHECKOUT_MONEY = ["none", "returned", "open"] as const;
 export interface EndedCheckout {
     orderNumber: number | null;
-    money: (typeof ENDED_CHECKOUT_MONEY)[number];
+    money: "none" | "returned" | "open";
 }
 
 /** The order, when it is a checkout that ended unpaid and was put away; else null. */

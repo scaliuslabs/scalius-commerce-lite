@@ -112,6 +112,10 @@ export type ProductCardFacts = {
      */
     keySpecRows: Array<{
         /**
+         * The attribute's handle: the same in every language, and kept when its name changes.
+         */
+        key: string;
+        /**
          * The attribute's name.
          */
         label: string;
@@ -209,6 +213,7 @@ export type StorefrontHomepageSections = {
                 average: number;
                 count: number;
             } | null;
+            productCondition: 'new' | 'refurbished' | 'used' | null;
             cardFacts?: ProductCardFacts;
             /**
              * Requested storefront-visible card fields, keyed by namespace.key.
@@ -303,6 +308,7 @@ export type StorefrontHomepageSections = {
                 average: number;
                 count: number;
             } | null;
+            productCondition: 'new' | 'refurbished' | 'used' | null;
             cardFacts?: ProductCardFacts;
             /**
              * Requested storefront-visible card fields, keyed by namespace.key.
@@ -338,6 +344,7 @@ export type StorefrontHomepageSections = {
                 average: number;
                 count: number;
             } | null;
+            productCondition: 'new' | 'refurbished' | 'used' | null;
             cardFacts?: ProductCardFacts;
             /**
              * Requested storefront-visible card fields, keyed by namespace.key.
@@ -583,7 +590,7 @@ export type StorefrontThemeDocument = {
             bindings?: StorefrontSettingBindings;
         };
         navigation: {
-            source: 'menu' | 'category-tree' | 'tree+menu';
+            source: 'menu+tree' | 'tree+menu' | 'menu' | 'category-tree';
             maxTopItems: number;
             linkBudget: number;
         };
@@ -966,7 +973,7 @@ export type StorefrontSectionList = Array<{
         look?: {
             placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
             words?: 'dark';
-            shade?: 'light' | 'strong';
+            shade?: 'none' | 'light' | 'strong';
             behind?: 'picture';
             height?: 'short' | 'tall';
         };
@@ -1170,7 +1177,7 @@ export type StorefrontSectionList = Array<{
         look?: {
             placement?: 'top-start' | 'top' | 'top-end' | 'start' | 'center' | 'end' | 'bottom-start' | 'bottom' | 'bottom-end';
             words?: 'dark';
-            shade?: 'light' | 'strong';
+            shade?: 'none' | 'light' | 'strong';
             behind?: 'picture';
             height?: 'short' | 'tall';
         };
@@ -1589,6 +1596,15 @@ export type AgentContext = {
         shippingMethodId: string | null;
     };
     customerAuthorized: boolean;
+    /**
+     * On a read of an empty cart: the order it became. Do not fill the cart again for it; read storefront.receipt.get.
+     */
+    placedOrder?: {
+        orderId: string;
+        orderNumber: number | null;
+        status: string;
+        paymentStatus: string;
+    };
     expiresAt: string;
     lastUsedAt: string;
     createdAt: string;
@@ -1880,6 +1896,19 @@ export type StorefrontCartCheckLine = {
      */
     kitItems: Array<KitItem> | null;
     /**
+     * The line's own product and its chosen options in the page's language: what a stored cart shows from now on. An expanded bundle's are its bundle SKU's, whatever title its app gave it (`productName`).
+     */
+    words: {
+        name: string;
+        /**
+         * The SKU's chosen option values (platform, format), in option order.
+         */
+        options: Array<{
+            name: string;
+            value: string;
+        }>;
+    } | null;
+    /**
      * A kit or an app's bundle sold as one line: its quantity is bundle units and its `adjustments` are each once per bundle unit.
      */
     bundle: boolean;
@@ -1909,7 +1938,7 @@ export type OrderLineProperty = {
         text: string;
     };
     /**
-     * A choice its app draws itself (an input with `surfaces: []`, a select or a checkbox). Where the row also holds an add-on of the same app, that add-on states it: a buyer surface prints the add-on, not this answer.
+     * A choice its app draws itself. Where the row also holds that app's add-on, a buyer surface prints the add-on, not this answer.
      */
     appDrawnChoice?: true;
     details?: Array<string>;
@@ -2402,7 +2431,7 @@ export type BuyerOrderView = {
     /**
      * The order's one status word key, by where it is and how it reaches the buyer.
      */
-    status: 'awaiting_payment' | 'checkout_expired' | 'placed' | 'confirmed' | 'shipped' | 'ready_for_pickup' | 'preparing' | 'delivered' | 'picked_up' | 'completed' | 'cancelled' | 'returned' | 'refunded';
+    status: 'awaiting_payment' | 'checkout_expired' | 'placed' | 'confirmed' | 'shipped' | 'coming_back' | 'ready_for_pickup' | 'preparing' | 'delivered' | 'picked_up' | 'completed' | 'cancelled' | 'returned' | 'refunded';
     /**
      * The shared payment word key (`orderPaymentWord`); null for a payment status the platform does not write. A lookup never sees a dispute.
      */
@@ -5075,6 +5104,10 @@ export type PaymentLinkOrder = {
     total: number;
     paid: number;
     balanceDue: number;
+    /**
+     * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+     */
+    returnedNotCharged: number;
     items: Array<{
         productName: string | null;
         variantLabel: string | null;
@@ -5092,6 +5125,7 @@ export type OrderResource = {
     channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
     salesChannelId: string;
     marketId: string | null;
+    language: string;
     currency: string;
     subtotalMinor: number;
     shippingMinor: number;
@@ -5157,6 +5191,10 @@ export type OrderResource = {
         variantId: string | null;
         title: string | null;
         variantLabel: string | null;
+        buyer?: {
+            title: string;
+            variantLabel: string | null;
+        };
         sku: string | null;
         quantity: number;
         fulfilledQuantity: number;
@@ -5230,6 +5268,7 @@ export type OrderResource = {
         tenderedMinor: number;
         changeMinor: number;
     } | null;
+    placedAt: string | null;
     createdAt: string;
     updatedAt: string;
     deletedAt: string | null;
@@ -5331,7 +5370,7 @@ export type ShipmentResource = {
     orderId: string;
     providerId: string | null;
     providerType: string;
-    status: 'pending' | 'pickup_assigned' | 'picked_up' | 'pickup_failed' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'partial_delivered' | 'delivery_failed' | 'on_hold' | 'failed' | 'cancelled' | 'returned' | 'unknown' | 'creating' | 'reconcile_required';
+    status: 'pending' | 'pickup_assigned' | 'picked_up' | 'pickup_failed' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'partial_delivered' | 'delivery_failed' | 'on_hold' | 'returning' | 'failed' | 'cancelled' | 'returned' | 'unknown' | 'creating' | 'reconcile_required';
     rawStatus: string | null;
     externalId: string | null;
     trackingId: string | null;
@@ -5673,6 +5712,7 @@ export type RefundResource = {
     currency: string;
     amountMinor: number;
     settlement: 'original' | 'store_credit';
+    priceReduction?: boolean;
     lines: Array<{
         orderItemId: string;
         variantId: string | null;
@@ -6611,6 +6651,15 @@ export type TaxClassificationResource = {
      */
     id: string;
     productId: string;
+    productName: string;
+    /**
+     * A SKU's options (`Red / M`); null for a product and for a product's only SKU.
+     */
+    variantLabel: string | null;
+    /**
+     * A SKU's code; null for a product.
+     */
+    sku: string | null;
     /**
      * Its class; null: a product uses the store's default class (tax_settings), a SKU its product's class.
      */
@@ -8021,6 +8070,9 @@ export type TranslatableResource = {
      * The resource's source title.
      */
     title: string;
+    /**
+     * What tells it from another of the same title: a page's type, a menu's handle, a delivery rate's zone.
+     */
     subtitle: string | null;
     /**
      * Source text by field.
@@ -8062,6 +8114,9 @@ export type TranslatableResource = {
      * The localized URL handle in this language, or null.
      */
     slug: string | null;
+    /**
+     * How it stands in this language; a product with its options and values, except in a walk of one type's resources, where each stands for itself.
+     */
     status: 'translated' | 'outdated' | 'partial' | 'untranslated';
 };
 
@@ -8760,6 +8815,10 @@ export type AdminOrderLine = {
     productName: string | null;
     productImage: string | null;
     variantLabel: string | null;
+    /**
+     * The line as its buyer read it ("Blaue Decke (Blau / L)"), when the order was placed in another language; null where that is the merchant's name.
+     */
+    buyerName: string | null;
     inventoryTracked: boolean;
     unitPriceMinor: number | null;
     lineSubtotalMinor: number | null;
@@ -8768,11 +8827,16 @@ export type AdminOrderLine = {
     taxAmountMinor: number;
     refundedQuantity?: number;
     /**
-     * Returned units no refund names yet.
+     * Returned units whose money is owed.
      */
     returnOwedQuantity?: number;
     /**
-     * Units left to hand over: ordered, less handed over, less those a refund gave the money back for.
+     * Price reductions of loweredQuantity of its units.
+     */
+    loweredMinor?: number;
+    loweredQuantity?: number;
+    /**
+     * Units left to hand over: never one a refund took off the order.
      */
     fulfillableQuantity: number;
     extras?: OrderLineExtras;
@@ -8797,11 +8861,11 @@ export type OrderRefundAttempt = {
     refundedAt: NullableTimestamp;
     failedAt: NullableTimestamp;
     /**
-     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
      */
     providerProcessing?: boolean;
     /**
-     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
      */
     locksOrder?: boolean;
     reason?: string;
@@ -9159,6 +9223,14 @@ export type AppSummary = {
         on: number;
         total: number;
     };
+    /**
+     * The features that load a country's delivery places (regions, cities, areas) into the store when they are turned on.
+     */
+    deliveryPlaces: Array<{
+        feature: string;
+        countries: Array<string>;
+        on: boolean;
+    }>;
     /**
      * The checkout function points the app implements (cart rules, prices, discounts, delivery options, payment methods).
      */
@@ -9551,6 +9623,10 @@ export type AppDetail = AppSummary & {
      * Events the app lists that the platform no longer sends: the rest of the app runs.
      */
     goneEvents: Array<string>;
+    /**
+     * People this app sent the most messages it may send one person in the last 24 hours (marketing has its own limit). It reads that it may go on later.
+     */
+    peopleAtMessageLimit: number;
     /**
      * The questions of `request.requiredQuestions` with the words buyers see.
      */
@@ -11342,6 +11418,7 @@ export type GetApiV1CollectionsByIdResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                productCondition: 'new' | 'refurbished' | 'used' | null;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -11383,6 +11460,7 @@ export type GetApiV1CollectionsByIdResponses = {
                 imageAlt: string | null;
                 secondaryImageUrl: string | null;
                 imageAspect: number | null;
+                productCondition: 'new' | 'refurbished' | 'used' | null;
                 cardFacts?: ProductCardFacts;
                 /**
                  * Requested storefront-visible card fields, keyed by namespace.key.
@@ -18882,6 +18960,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 totalAmount: number;
                 paidAmount: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 shippingCharge: number;
                 discountAmount: number | null;
                 currencyCode: string | null;
@@ -18976,6 +19058,10 @@ export type GetApiV1CustomerAuthOrdersByIdResponses = {
                 propertiesPrice: number;
                 propertiesPriceMinor: number;
                 baseUnitPriceMinor: number | null;
+                /**
+                 * Units left to hand over: never one a refund took off the order.
+                 */
+                fulfillableQuantity: number;
                 extras?: OrderLineExtras;
                 bundle?: {
                     id: string;
@@ -23811,11 +23897,15 @@ export type GetApiV1LocationsAreasResponse = GetApiV1LocationsAreasResponses[key
 export type GetApiV1LocationsAreasSummariesData = {
     body?: never;
     path?: never;
-    query: {
+    query?: {
         page?: number;
         limit?: number;
         search?: string;
-        zoneId: string;
+        zoneId?: string;
+        /**
+         * Search every zone of this city; each area's `parentId` is its zone. Send it instead of `zoneId`.
+         */
+        cityId?: string;
     };
     url: '/api/v1/locations/areas/summaries';
 };
@@ -24842,6 +24932,10 @@ export type GetApiV1ProductsRecommendationsData = {
          * Products to return
          */
         limit?: number;
+        /**
+         * `theme` adds the facts and custom fields the published theme's product card shows (`cardFacts`, `fields`), for a page that draws cards. Left out, the products carry neither.
+         */
+        card?: 'theme';
     };
     url: '/api/v1/products/recommendations';
 };
@@ -24873,24 +24967,38 @@ export type GetApiV1ProductsRecommendationsResponses = {
             products: Array<{
                 id: string;
                 name: string;
+                productCondition: 'new' | 'refurbished' | 'used' | null;
                 price: number;
                 slug: string;
                 discountType: string | null;
                 discountPercentage: number | null;
                 discountAmount: number | null;
-                discountedPrice: number;
+                freeDelivery: boolean;
+                categoryId: string | null;
                 hasVariants: boolean;
                 availableForSale: boolean;
                 quickAddEligible: boolean;
-                priceVaries: boolean;
-                freeDelivery: boolean;
-                categoryId: string | null;
                 imageUrl: string | null;
                 imageMediaId: string | null;
                 imageAlt: string | null;
+                /**
+                 * The next photo in gallery order, for a card's hover swap. Never a video.
+                 */
                 secondaryImageUrl: string | null;
+                /**
+                 * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
+                 */
                 imageAspect: number | null;
+                cardFacts?: ProductCardFacts;
+                /**
+                 * Requested storefront-visible card fields, keyed by namespace.key.
+                 */
+                fields?: {
+                    [key: string]: unknown;
+                };
                 createdAt: string | null;
+                discountedPrice: number;
+                priceVaries: boolean;
                 /**
                  * Published-review rating; null when the product has no published review.
                  */
@@ -24904,6 +25012,7 @@ export type GetApiV1ProductsRecommendationsResponses = {
                      */
                     count: number;
                 } | null;
+                [key: string]: unknown;
             }>;
         };
     };
@@ -25056,6 +25165,7 @@ export type GetApiV1ProductsBySlugsResponses = {
                  */
                 imageAspect: number | null;
                 cardFacts?: ProductCardFacts;
+                createdAt: string | null;
                 discountedPrice: number;
                 priceVaries: boolean;
                 /**
@@ -25294,24 +25404,38 @@ export type GetApiV1ProductsBySlugSectionsBySectionResponses = {
             items: Array<{
                 id: string;
                 name: string;
+                productCondition: 'new' | 'refurbished' | 'used' | null;
                 price: number;
                 slug: string;
                 discountType: string | null;
                 discountPercentage: number | null;
                 discountAmount: number | null;
-                discountedPrice: number;
+                freeDelivery: boolean;
+                categoryId: string | null;
                 hasVariants: boolean;
                 availableForSale: boolean;
                 quickAddEligible: boolean;
-                priceVaries: boolean;
-                freeDelivery: boolean;
-                categoryId: string | null;
                 imageUrl: string | null;
                 imageMediaId: string | null;
                 imageAlt: string | null;
+                /**
+                 * The next photo in gallery order, for a card's hover swap. Never a video.
+                 */
                 secondaryImageUrl: string | null;
+                /**
+                 * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
+                 */
                 imageAspect: number | null;
+                cardFacts?: ProductCardFacts;
+                /**
+                 * Requested storefront-visible card fields, keyed by namespace.key.
+                 */
+                fields?: {
+                    [key: string]: unknown;
+                };
                 createdAt: string | null;
+                discountedPrice: number;
+                priceVaries: boolean;
                 /**
                  * Published-review rating; null when the product has no published review.
                  */
@@ -25325,6 +25449,7 @@ export type GetApiV1ProductsBySlugSectionsBySectionResponses = {
                      */
                     count: number;
                 } | null;
+                [key: string]: unknown;
             }>;
             total: number;
             offset: number;
@@ -25655,24 +25780,38 @@ export type GetApiV1ProductsBySlugResponses = {
                 products: Array<{
                     id: string;
                     name: string;
+                    productCondition: 'new' | 'refurbished' | 'used' | null;
                     price: number;
                     slug: string;
                     discountType: string | null;
                     discountPercentage: number | null;
                     discountAmount: number | null;
-                    discountedPrice: number;
+                    freeDelivery: boolean;
+                    categoryId: string | null;
                     hasVariants: boolean;
                     availableForSale: boolean;
                     quickAddEligible: boolean;
-                    priceVaries: boolean;
-                    freeDelivery: boolean;
-                    categoryId: string | null;
                     imageUrl: string | null;
                     imageMediaId: string | null;
                     imageAlt: string | null;
+                    /**
+                     * The next photo in gallery order, for a card's hover swap. Never a video.
+                     */
                     secondaryImageUrl: string | null;
+                    /**
+                     * The card photo's width over its height; null when unknown (a video poster, a file without dimensions).
+                     */
                     imageAspect: number | null;
+                    cardFacts?: ProductCardFacts;
+                    /**
+                     * Requested storefront-visible card fields, keyed by namespace.key.
+                     */
+                    fields?: {
+                        [key: string]: unknown;
+                    };
                     createdAt: string | null;
+                    discountedPrice: number;
+                    priceVaries: boolean;
                     /**
                      * Published-review rating; null when the product has no published review.
                      */
@@ -25686,6 +25825,7 @@ export type GetApiV1ProductsBySlugResponses = {
                          */
                         count: number;
                     } | null;
+                    [key: string]: unknown;
                 }>;
             };
         };
@@ -26879,6 +27019,10 @@ export type PostApiV1OrdersLookupStatusResponses = {
                 total: number;
                 paid: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 items: Array<{
                     productName: string | null;
                     variantLabel: string | null;
@@ -28181,6 +28325,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                 paymentStatus: string;
                 paidAmount: number;
                 balanceDue: number;
+                /**
+                 * What the items that came back before they were paid for were worth: no part of what the buyer pays.
+                 */
+                returnedNotCharged: number;
                 paymentTerms: {
                     kind: 'net';
                     days: number;
@@ -28229,6 +28377,10 @@ export type GetApiV1OrdersReceiptByIdResponses = {
                     propertiesPrice: number;
                     propertiesPriceMinor: number;
                     baseUnitPriceMinor: number | null;
+                    /**
+                     * Units left to hand over: never one a refund took off the order.
+                     */
+                    fulfillableQuantity: number;
                     extras?: OrderLineExtras;
                     bundle: {
                         id: string;
@@ -35487,7 +35639,7 @@ export type PostApiV1AdminResourcesOrdersByIdRefundsData = {
          */
         amountMinor: number;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
@@ -39941,9 +40093,9 @@ export type PostApiV1AdminResourcesTaxRatesData = {
          */
         taxRegionId: string;
         /**
-         * An active tax class (tax_classes.list).
+         * An active tax class (tax_classes.list). Send it or `newTaxClassName`, one of the two.
          */
-        taxClassId: string;
+        taxClassId?: string;
         name: string;
         /**
          * Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%.
@@ -39959,6 +40111,10 @@ export type PostApiV1AdminResourcesTaxRatesData = {
          */
         combinable?: boolean;
         isActive?: boolean;
+        /**
+         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
+         */
+        newTaxClassName?: string;
     };
     headers?: {
         /**
@@ -40409,6 +40565,14 @@ export type GetApiV1AdminResourcesTaxClassificationsData = {
          * Only products or SKUs put in this class.
          */
         taxClassId?: string;
+        /**
+         * Only products whose name or slug holds it, or SKUs whose code, options or product name does.
+         */
+        search?: string;
+        /**
+         * `oldest`: least recently updated first, for a sync; `newest`: the latest change first.
+         */
+        order?: 'oldest' | 'newest';
     };
     url: '/api/v1/admin/resources/tax-classifications';
 };
@@ -47613,7 +47777,7 @@ export type GetApiV1AdminCustomersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -47627,7 +47791,7 @@ export type GetApiV1AdminCustomersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -50263,7 +50427,7 @@ export type GetApiV1AdminDiscountsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -56930,7 +57094,7 @@ export type GetApiV1AdminInventoryData = {
          */
         section?: 'variants' | 'movements' | 'alerts';
         /**
-         * Product or SKU search term
+         * Words of the product name or the SKU (each from its start), or an exact barcode
          */
         search?: string;
         /**
@@ -56978,7 +57142,7 @@ export type GetApiV1AdminInventoryData = {
          */
         movementHealthOnly?: 'true';
         /**
-         * Sort field
+         * Sort field of the variants section. `available` reads every SKU: use `status` to find what is low or sold out.
          */
         sort?: 'productName' | 'sku' | 'available';
         /**
@@ -57104,14 +57268,24 @@ export type GetApiV1AdminInventoryResponses = {
                 limit: number;
                 total: number;
                 totalPages: number;
+                /**
+                 * More rows match than were counted (up to 1,000, or to the page shown when that is further): show "1,000+".
+                 */
+                totalIsCapped: boolean;
             };
-            stats?: {
-                totalVariants: number;
-                totalOnHand: number;
-                totalReserved: number;
-                totalAvailable: number;
-                outOfStockCount: number;
-                lowStockCount: number;
+            totals?: {
+                /**
+                 * Products with at least one SKU in this status: what a merchant restocks.
+                 */
+                products: number;
+                /**
+                 * SKUs in this status (every alert, not only the listed ones), counted up to 1,000.
+                 */
+                skus: number;
+                /**
+                 * More SKUs are in this status than were counted: show both numbers as "1,000+".
+                 */
+                atLeast: boolean;
             };
             ledgerHealth?: {
                 v2Rows: number;
@@ -57243,9 +57417,13 @@ export type GetApiV1AdminInventoryAlertsResponses = {
                  */
                 products: number;
                 /**
-                 * SKUs in this status (every alert, not only the first 50).
+                 * SKUs in this status (every alert, not only the listed ones), counted up to 1,000.
                  */
                 skus: number;
+                /**
+                 * More SKUs are in this status than were counted: show both numbers as "1,000+".
+                 */
+                atLeast: boolean;
             };
         };
     };
@@ -63956,15 +64134,27 @@ export type GetApiV1AdminDashboardSetupGuideResponses = {
              */
             testOrderUrl: string | null;
             /**
-             * A live delivery rate serves Bangladesh but buyers there have no City and Thana to choose: load Bangladesh's places (the Bangladesh pack's places feature).
+             * A live delivery rate serves Bangladesh but buyers there have no City and Thana to choose: load Bangladesh's places.
              */
             shippingNeedsPlaces: boolean;
             /**
-             * The Bangladesh pack, for a Bangladesh store whose deployment includes it; null otherwise.
+             * The apps made for the store's country (`countries` in their manifest), whoever made them; empty when the store has no country.
              */
-            bangladeshPack: {
-                active: boolean;
-            } | null;
+            countryApps: Array<{
+                id: string;
+                name: string;
+                tagline: string | null;
+                translations: {
+                    [key: string]: {
+                        name?: string;
+                        tagline?: string;
+                    };
+                };
+                /**
+                 * off: installed, not turned on (or waiting for approval); available: a deploy adds it.
+                 */
+                status: 'active' | 'off' | 'available';
+            }>;
             /**
              * Whether buyers can pay for the products cash on delivery can't take.
              */
@@ -64073,11 +64263,23 @@ export type GetApiV1AdminDashboardSetupChecklistResponses = {
                 operationId: string;
             }>;
             /**
-             * The Bangladesh pack, for a Bangladesh store whose deployment includes it; null otherwise.
+             * The apps made for the store's country (`countries` in their manifest), whoever made them; empty when the store has no country.
              */
-            bangladeshPack: {
-                active: boolean;
-            } | null;
+            countryApps: Array<{
+                id: string;
+                name: string;
+                tagline: string | null;
+                translations: {
+                    [key: string]: {
+                        name?: string;
+                        tagline?: string;
+                    };
+                };
+                /**
+                 * off: installed, not turned on (or waiting for approval); available: a deploy adds it.
+                 */
+                status: 'active' | 'off' | 'available';
+            }>;
         };
     };
 };
@@ -64590,6 +64792,10 @@ export type GetApiV1AdminReportsByReportIdResponses = {
                 [key: string]: number | string | null;
             };
             notes: Array<string>;
+            /**
+             * Orders of the range placed in another shop currency: in no row and no total.
+             */
+            otherCurrencyOrders: number;
         };
     };
 };
@@ -69124,6 +69330,10 @@ export type PostApiV1AdminSettingsStripeResponses = {
         data: {
             message: string;
             revision: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -69913,6 +70123,10 @@ export type PostApiV1AdminSettingsEmailResponses = {
         data: {
             message: string;
             revision: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -72989,6 +73203,7 @@ export type GetApiV1AdminSettingsDeliveryProvidersResponses = {
                 courierName: string;
                 requiredLocations: Array<'city' | 'zone' | 'area'>;
                 canFindShipment: boolean;
+                canCancelShipment: boolean;
                 isActive: boolean;
                 countries: 'any' | Array<string>;
                 readiness?: {
@@ -73096,6 +73311,7 @@ export type PostApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73198,6 +73414,7 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73236,6 +73453,7 @@ export type PutApiV1AdminSettingsDeliveryProvidersResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73369,6 +73587,7 @@ export type GetApiV1AdminSettingsDeliveryProvidersByIdResponses = {
             courierName: string;
             requiredLocations: Array<'city' | 'zone' | 'area'>;
             canFindShipment: boolean;
+            canCancelShipment: boolean;
             isActive: boolean;
             countries: 'any' | Array<string>;
             readiness?: {
@@ -73592,6 +73811,10 @@ export type PostApiV1AdminSettingsMetaConversionsResponses = {
             testEventCode: string | null;
             isEnabled: boolean;
             logRetentionDays: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
             revision: number;
         };
     };
@@ -73606,6 +73829,10 @@ export type PostApiV1AdminSettingsMetaConversionsResponses = {
             testEventCode: string | null;
             isEnabled: boolean;
             logRetentionDays: number;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
             revision: number;
         };
     };
@@ -73994,6 +74221,10 @@ export type PostApiV1AdminSettingsTrackingResponses = {
                 testEventCode: string | null;
                 revision: number;
             };
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -74697,6 +74928,7 @@ export type GetApiV1AdminSettingsNotificationChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
@@ -74848,6 +75080,7 @@ export type PutApiV1AdminSettingsNotificationChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
@@ -74997,6 +75230,7 @@ export type PutApiV1AdminSettingsNotificationChannelsAdminChannelsResponses = {
                 }>;
             };
             pushProvider: string;
+            smsOffer: boolean;
             revision: number;
         };
     };
@@ -76811,6 +77045,68 @@ export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses = {
 
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdRefreshResponses];
 
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelData = {
+    body?: never;
+    path: {
+        id: string;
+        shipmentId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/orders/{id}/shipments/{shipmentId}/cancel';
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Conflict
+     */
+    409: ErrorResponse;
+    /**
+     * Service unavailable
+     */
+    503: ErrorResponse;
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelError = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelErrors];
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses = {
+    /**
+     * What the courier answered
+     */
+    200: {
+        success: true;
+        data: {
+            /**
+             * `cancelled`: done. `refused`: the courier goes on with the parcel and collects its cash. `requested`: it decides later. `no_answer`: nobody knows whether it heard. `moved`: it reported another state while it was asked (`shipmentStatus`).
+             */
+            outcome: 'cancelled' | 'refused' | 'requested' | 'no_answer' | 'moved';
+            courierName: string;
+            /**
+             * The courier's own words, when it gave any.
+             */
+            message: string | null;
+            shipmentStatus: string;
+        };
+    };
+};
+
+export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponse = PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses[keyof PostApiV1AdminOrdersByIdShipmentsByShipmentIdCancelResponses];
+
 export type PostApiV1AdminOrdersByIdShipmentsByShipmentIdReconcileData = {
     body: {
         courierReport?: 'apply' | 'keep';
@@ -77098,7 +77394,7 @@ export type PostApiV1AdminOrdersByIdRefundData = {
          */
         requestKey?: string;
         /**
-         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
+         * Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds took off the order. They set no amount. Units not sent yet stay in the store when the refund gives back what they cost the buyer; when it gives less it only lowers their price, and they are still sent. They say what the refund's documents show, not what the order owes: money for units that have not come back settles no returned goods, any other refund does unless it is marked `goodwill`.
          */
         lines?: Array<{
             orderItemId: string;
@@ -77185,6 +77481,10 @@ export type PostApiV1AdminOrdersByIdRefundResponses = {
              */
             processingAmountMinor?: number;
             isFullRefund: boolean;
+            /**
+             * What becomes of the named units not sent yet. kept_back: the refund gave back what they cost the buyer, so they stay in the store. still_sent: it gave less, so it only lowered their price.
+             */
+            unsentUnits?: 'still_sent' | 'kept_back';
             manualSettlementRecorded?: boolean;
             replayed?: boolean;
             settlement?: 'original' | 'store_credit';
@@ -77424,6 +77724,10 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                     price: number;
                     productName: string | null;
                     variantLabel: string | null;
+                    /**
+                     * The names the buyer read, when not these (JSON: `name`, `label`): the buyer's copy prints them.
+                     */
+                    buyerText?: string;
                     unitPriceMinor: number | null;
                     lineSubtotalMinor: number | null;
                     discountAmountMinor: number | null;
@@ -77467,9 +77771,20 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
             };
             issuedAt: number | null;
             contentHash: string | null;
-            renderVersion: 'invoice-v1';
+            /**
+             * How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does.
+             */
+            renderVersion: 'invoice-v1' | 'invoice-v2';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays
+             */
+            returnedNotCharged?: number;
+            /**
+             * What was paid for items that came back and is not given back yet
+             */
+            returnedToRefund?: number;
             /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
@@ -77492,6 +77807,13 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 itemId: string;
                 quantity: number;
             }>;
+            /**
+             * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
+             */
+            buyerReader: {
+                language: string;
+                region: string | null;
+            };
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -77695,6 +78017,10 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                     price: number;
                     productName: string | null;
                     variantLabel: string | null;
+                    /**
+                     * The names the buyer read, when not these (JSON: `name`, `label`): the buyer's copy prints them.
+                     */
+                    buyerText?: string;
                     unitPriceMinor: number | null;
                     lineSubtotalMinor: number | null;
                     discountAmountMinor: number | null;
@@ -77738,9 +78064,20 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
             };
             issuedAt: number | null;
             contentHash: string | null;
-            renderVersion: 'invoice-v1';
+            /**
+             * How it prints, as on the day it was issued: `invoice-v1` writes numbers and dates in the language of its words, `invoice-v2` as `buyerReader` does.
+             */
+            renderVersion: 'invoice-v1' | 'invoice-v2';
             orderVersion: number;
             refundedSinceIssue?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays
+             */
+            returnedNotCharged?: number;
+            /**
+             * What was paid for items that came back and is not given back yet
+             */
+            returnedToRefund?: number;
             /**
              * The order was cancelled or came back since; nothing unpaid on it is due
              */
@@ -77763,6 +78100,13 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 itemId: string;
                 quantity: number;
             }>;
+            /**
+             * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
+             */
+            buyerReader: {
+                language: string;
+                region: string | null;
+            };
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
@@ -78746,7 +79090,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -78760,7 +79104,7 @@ export type GetApiV1AdminOrdersCatalogProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -78933,7 +79277,11 @@ export type GetApiV1AdminOrdersResponses = {
                 paymentStatus: string | null;
                 paidAmount: number;
                 /**
-                 * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+                 * What the order still owes. Never the total less what was paid: items that came back and money let off are not owed.
+                 */
+                balanceDue: number;
+                /**
+                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -79010,11 +79358,11 @@ export type GetApiV1AdminOrdersResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
-                     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                      */
                     locksOrder?: boolean;
                 } | null;
@@ -79024,11 +79372,11 @@ export type GetApiV1AdminOrdersResponses = {
                 orderNumber: number | null;
                 archivedAt: NullableTimestamp;
                 /**
-                 * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+                 * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
                  */
                 channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
                 /**
-                 * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+                 * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
                  */
                 channelSource: string | null;
                 /**
@@ -79079,7 +79427,7 @@ export type GetApiV1AdminOrdersResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -79093,7 +79441,7 @@ export type GetApiV1AdminOrdersResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -79488,7 +79836,11 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 paymentStatus: string | null;
                 paidAmount: number;
                 /**
-                 * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+                 * What the order still owes. Never the total less what was paid: items that came back and money let off are not owed.
+                 */
+                balanceDue: number;
+                /**
+                 * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
                  */
                 paymentMethod: string | null;
                 fulfillmentStatus: string | null;
@@ -79565,11 +79917,11 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                     lastProbeAt: NullableTimestamp;
                     providerStatus: string | null;
                     /**
-                     * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                     * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                      */
                     providerProcessing?: boolean;
                     /**
-                     * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                     * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                      */
                     locksOrder?: boolean;
                 } | null;
@@ -79579,11 +79931,11 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 orderNumber: number | null;
                 archivedAt: NullableTimestamp;
                 /**
-                 * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+                 * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
                  */
                 channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
                 /**
-                 * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+                 * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
                  */
                 channelSource: string | null;
                 /**
@@ -79634,7 +79986,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -79648,7 +80000,7 @@ export type GetApiV1AdminOrdersPaymentRecoveryResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -80730,6 +81082,7 @@ export type GetApiV1AdminOrdersByIdTimelineResponses = {
                  */
                 body: string | null;
                 data: {
+                    reason?: unknown;
                     [key: string]: unknown;
                 } | null;
                 actorName: string | null;
@@ -80817,6 +81170,7 @@ export type PostApiV1AdminOrdersByIdTimelineResponses = {
              */
             body: string | null;
             data: {
+                reason?: unknown;
                 [key: string]: unknown;
             } | null;
             actorName: string | null;
@@ -81055,7 +81409,7 @@ export type GetApiV1AdminOrdersByIdResponses = {
             status: string;
             paymentStatus: string | null;
             /**
-             * How the buyer pays: `cod` is cash paid where the order is handed over ("Cash on delivery"; "Pay at pickup" when `shippingMethodKind` is `pickup`; "Pay on service" when nothing ships), `net_terms` an invoice paid later, `manual` paid to the store, `gift_card`, `stripe`, or an app's method `<plugin id>:<provider id>`.
+             * How the buyer pays: `cod`, cash where the order is handed over (at the door, at pickup, on service); `net_terms`, an invoice paid later; `manual`, paid to the store; `gift_card`; `stripe`; or an app's `<plugin id>:<provider id>`.
              */
             paymentMethod: string | null;
             fulfillmentStatus: string | null;
@@ -81173,11 +81527,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
-                 * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                 * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                  */
                 locksOrder?: boolean;
                 reason?: string | null;
@@ -81193,11 +81547,11 @@ export type GetApiV1AdminOrdersByIdResponses = {
             orderNumber: number | null;
             archivedAt: NullableTimestamp;
             /**
-             * Where the order came from, set once when it was created: online_store (storefront checkout), admin (staff in the dashboard), pos, agent (a buyer's AI agent) or app.
+             * Where the order came from: online_store, admin (staff), pos, agent (a buyer's AI agent) or app.
              */
             channel: 'online_store' | 'admin' | 'pos' | 'agent' | 'app';
             /**
-             * Where it came in within the channel, as a lowercase slug: facebook, instagram, whatsapp, phone, walk_in, the merchant's own label, or an app id.
+             * Where in the channel, a lowercase slug: facebook, whatsapp, phone, walk_in, the merchant's own label, or an app id.
              */
             channelSource: string | null;
             /**
@@ -81248,6 +81602,10 @@ export type GetApiV1AdminOrdersByIdResponses = {
              * To give back beside `refundDue`: held beyond the total.
              */
             overpaid?: number;
+            /**
+             * What the items that came back before they were paid for were worth: no part of what the buyer pays, so `balanceDue` is that much less.
+             */
+            returnedNotCharged?: number;
             editReadiness: {
                 items: {
                     allowed: boolean;
@@ -81675,6 +82033,10 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             productName: string | null;
             productImage: string | null;
             variantLabel: string | null;
+            /**
+             * The line as its buyer read it ("Blaue Decke (Blau / L)"), when the order was placed in another language; null where that is the merchant's name.
+             */
+            buyerName: string | null;
             inventoryTracked: boolean;
             unitPriceMinor: number | null;
             lineSubtotalMinor: number | null;
@@ -81683,11 +82045,16 @@ export type GetApiV1AdminOrdersByIdItemsResponses = {
             taxAmountMinor: number;
             refundedQuantity?: number;
             /**
-             * Returned units no refund names yet.
+             * Returned units whose money is owed.
              */
             returnOwedQuantity?: number;
             /**
-             * Units left to hand over: ordered, less handed over, less those a refund gave the money back for.
+             * Price reductions of loweredQuantity of its units.
+             */
+            loweredMinor?: number;
+            loweredQuantity?: number;
+            /**
+             * Units left to hand over: never one a refund took off the order.
              */
             fulfillableQuantity: number;
             /**
@@ -81775,11 +82142,11 @@ export type GetApiV1AdminOrdersByIdPaymentsResponses = {
                 lastProbeAt: NullableTimestamp;
                 providerStatus: string | null;
                 /**
-                 * The provider took the refund and is completing it: the money is on its way, and only another refund of it or a dispute's settling waits for it.
+                 * The provider took the refund and is completing it; only another refund or a dispute's settling waits for it.
                  */
                 providerProcessing?: boolean;
                 /**
-                 * A refund holds the order's status, fulfilment, courier booking and archive: its outcome is still open, or its money is being recorded.
+                 * Holds the order's status, fulfilment, booking and archive: its outcome is open or being recorded.
                  */
                 locksOrder?: boolean;
                 reason?: string | null;
@@ -85561,7 +85928,7 @@ export type GetApiV1AdminProductsResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -85575,7 +85942,7 @@ export type GetApiV1AdminProductsResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -85955,7 +86322,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 page: number;
                 limit: number;
                 /**
-                 * Matching rows: exact up to the store's count cap, otherwise the cap with totalIsCapped true.
+                 * Matching rows: exact, or a lower bound with totalIsCapped true.
                  */
                 total: number;
                 totalPages: number;
@@ -85969,7 +86336,7 @@ export type GetApiV1AdminProductsSummariesResponses = {
                 offset: number | null;
             };
             /**
-             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's count cap. `total` is exact up to that many rows and a lower bound above it (see totalIsCapped).
+             * Large lists are walked with opaque cursors: pass pageInfo.endCursor as `after` for the next page and pageInfo.startCursor as `before` for the previous one. `page` still works for the first rows, up to the store's limit. `total` is exact up to 1,000 rows and a lower bound above that, or for a search that matches thousands of rows (see totalIsCapped).
              */
             pageInfo: {
                 hasNextPage: boolean;
@@ -92301,1394 +92668,14 @@ export type GetApiV1AdminTaxesResponses = {
     200: {
         success: true;
         data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-            classes: Array<{
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            }>;
-            regions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            rates: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            jurisdictions: Array<{
-                id: string;
-                name: string;
-                type: 'city' | 'zone' | 'area';
-                parentId: string | null;
-            }>;
+            taxSettings: TaxSettingsResource;
+            taxClasses: Array<TaxClassResource>;
+            taxRegions: Array<TaxRegionResource>;
         };
     };
 };
 
 export type GetApiV1AdminTaxesResponse = GetApiV1AdminTaxesResponses[keyof GetApiV1AdminTaxesResponses];
-
-export type GetApiV1AdminTaxesSettingsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/settings';
-};
-
-export type GetApiV1AdminTaxesSettingsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesSettingsError = GetApiV1AdminTaxesSettingsErrors[keyof GetApiV1AdminTaxesSettingsErrors];
-
-export type GetApiV1AdminTaxesSettingsResponses = {
-    /**
-     * Tax settings
-     */
-    200: {
-        success: true;
-        data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesSettingsResponse = GetApiV1AdminTaxesSettingsResponses[keyof GetApiV1AdminTaxesSettingsResponses];
-
-export type PutApiV1AdminTaxesSettingsData = {
-    body: {
-        expectedVersion: number;
-        enabled: boolean;
-        taxShipping: boolean;
-        defaultTaxClassId: string | null;
-        shippingTaxClassId: string | null;
-        displayLabel: string;
-        /**
-         * The store-wide tax provider; omitted keeps the saved one.
-         */
-        providerId?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/settings';
-};
-
-export type PutApiV1AdminTaxesSettingsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesSettingsError = PutApiV1AdminTaxesSettingsErrors[keyof PutApiV1AdminTaxesSettingsErrors];
-
-export type PutApiV1AdminTaxesSettingsResponses = {
-    /**
-     * Tax settings updated
-     */
-    200: {
-        success: true;
-        data: {
-            settings: {
-                id: 'default';
-                enabled: boolean;
-                taxShipping: boolean;
-                defaultTaxClassId: string | null;
-                shippingTaxClassId: string | null;
-                displayLabel: string;
-                providerId: string;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesSettingsResponse = PutApiV1AdminTaxesSettingsResponses[keyof PutApiV1AdminTaxesSettingsResponses];
-
-export type GetApiV1AdminTaxesClassesData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-    };
-    url: '/api/v1/admin/taxes/classes';
-};
-
-export type GetApiV1AdminTaxesClassesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesClassesError = GetApiV1AdminTaxesClassesErrors[keyof GetApiV1AdminTaxesClassesErrors];
-
-export type GetApiV1AdminTaxesClassesResponses = {
-    /**
-     * Tax classes
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesClassesResponse = GetApiV1AdminTaxesClassesResponses[keyof GetApiV1AdminTaxesClassesResponses];
-
-export type PostApiV1AdminTaxesClassesData = {
-    body: {
-        name: string;
-        description?: string | null;
-        isExempt?: boolean;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/classes';
-};
-
-export type PostApiV1AdminTaxesClassesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesClassesError = PostApiV1AdminTaxesClassesErrors[keyof PostApiV1AdminTaxesClassesErrors];
-
-export type PostApiV1AdminTaxesClassesResponses = {
-    /**
-     * Tax class created
-     */
-    201: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesClassesResponse = PostApiV1AdminTaxesClassesResponses[keyof PostApiV1AdminTaxesClassesResponses];
-
-export type DeleteApiV1AdminTaxesClassesByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/classes/{id}';
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdError = DeleteApiV1AdminTaxesClassesByIdErrors[keyof DeleteApiV1AdminTaxesClassesByIdErrors];
-
-export type DeleteApiV1AdminTaxesClassesByIdResponses = {
-    /**
-     * Tax class deleted
-     */
-    200: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesClassesByIdResponse = DeleteApiV1AdminTaxesClassesByIdResponses[keyof DeleteApiV1AdminTaxesClassesByIdResponses];
-
-export type PutApiV1AdminTaxesClassesByIdData = {
-    body: {
-        expectedVersion: number;
-        name: string;
-        description?: string | null;
-        isExempt?: boolean;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/classes/{id}';
-};
-
-export type PutApiV1AdminTaxesClassesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassesByIdError = PutApiV1AdminTaxesClassesByIdErrors[keyof PutApiV1AdminTaxesClassesByIdErrors];
-
-export type PutApiV1AdminTaxesClassesByIdResponses = {
-    /**
-     * Tax class updated
-     */
-    200: {
-        success: true;
-        data: {
-            taxClass: {
-                id: string;
-                name: string;
-                description: string | null;
-                isExempt: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-                deletedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassesByIdResponse = PutApiV1AdminTaxesClassesByIdResponses[keyof PutApiV1AdminTaxesClassesByIdResponses];
-
-export type GetApiV1AdminTaxesRatesData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-        taxClassId?: string;
-        taxRegionId?: string;
-    };
-    url: '/api/v1/admin/taxes/rates';
-};
-
-export type GetApiV1AdminTaxesRatesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRatesError = GetApiV1AdminTaxesRatesErrors[keyof GetApiV1AdminTaxesRatesErrors];
-
-export type GetApiV1AdminTaxesRatesResponses = {
-    /**
-     * Tax rates
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRatesResponse = GetApiV1AdminTaxesRatesResponses[keyof GetApiV1AdminTaxesRatesResponses];
-
-export type PostApiV1AdminTaxesRatesData = {
-    body: {
-        /**
-         * The rate's tax class. Send it or `newTaxClassName`, one of the two.
-         */
-        taxClassId?: string;
-        /**
-         * Starts a tax class of this name with the rate, in one step; the store's default class when it has none.
-         */
-        newTaxClassName?: string;
-        taxRegionId: string;
-        name: string;
-        rateBps: number;
-        priority?: number;
-        isCompound?: boolean;
-        combinable?: boolean;
-        isActive?: boolean;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/rates';
-};
-
-export type PostApiV1AdminTaxesRatesErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRatesError = PostApiV1AdminTaxesRatesErrors[keyof PostApiV1AdminTaxesRatesErrors];
-
-export type PostApiV1AdminTaxesRatesResponses = {
-    /**
-     * Tax rate created
-     */
-    201: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRatesResponse = PostApiV1AdminTaxesRatesResponses[keyof PostApiV1AdminTaxesRatesResponses];
-
-export type DeleteApiV1AdminTaxesRatesByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/rates/{id}';
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdError = DeleteApiV1AdminTaxesRatesByIdErrors[keyof DeleteApiV1AdminTaxesRatesByIdErrors];
-
-export type DeleteApiV1AdminTaxesRatesByIdResponses = {
-    /**
-     * Tax rate deleted
-     */
-    200: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesRatesByIdResponse = DeleteApiV1AdminTaxesRatesByIdResponses[keyof DeleteApiV1AdminTaxesRatesByIdResponses];
-
-export type PutApiV1AdminTaxesRatesByIdData = {
-    body: {
-        expectedVersion: number;
-        taxClassId?: string;
-        name?: string;
-        rateBps?: number;
-        taxRegionId?: string;
-        priority?: number;
-        isCompound?: boolean;
-        combinable?: boolean;
-        isActive?: boolean;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/rates/{id}';
-};
-
-export type PutApiV1AdminTaxesRatesByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRatesByIdError = PutApiV1AdminTaxesRatesByIdErrors[keyof PutApiV1AdminTaxesRatesByIdErrors];
-
-export type PutApiV1AdminTaxesRatesByIdResponses = {
-    /**
-     * Tax rate updated
-     */
-    200: {
-        success: true;
-        data: {
-            taxRate: {
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRatesByIdResponse = PutApiV1AdminTaxesRatesByIdResponses[keyof PutApiV1AdminTaxesRatesByIdResponses];
-
-export type GetApiV1AdminTaxesRegionsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        countryCode?: string;
-    };
-    url: '/api/v1/admin/taxes/regions';
-};
-
-export type GetApiV1AdminTaxesRegionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRegionsError = GetApiV1AdminTaxesRegionsErrors[keyof GetApiV1AdminTaxesRegionsErrors];
-
-export type GetApiV1AdminTaxesRegionsResponses = {
-    /**
-     * Tax regions
-     */
-    200: {
-        success: true;
-        data: {
-            regions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRegionsResponse = GetApiV1AdminTaxesRegionsResponses[keyof GetApiV1AdminTaxesRegionsResponses];
-
-export type PostApiV1AdminTaxesRegionsData = {
-    body: {
-        countryCode: string;
-        adminArea?: string | null;
-        postalPrefix?: string | null;
-        /**
-         * A Bangladesh delivery location (dashboard.taxes.jurisdictions_list).
-         */
-        placeId?: string | null;
-        /**
-         * `system` (the store's rates by region) or an installed app's tax provider, `<plugin id>:<provider id>`.
-         */
-        providerId?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/taxes/regions';
-};
-
-export type PostApiV1AdminTaxesRegionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRegionsError = PostApiV1AdminTaxesRegionsErrors[keyof PostApiV1AdminTaxesRegionsErrors];
-
-export type PostApiV1AdminTaxesRegionsResponses = {
-    /**
-     * Tax region created
-     */
-    201: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PostApiV1AdminTaxesRegionsResponse = PostApiV1AdminTaxesRegionsResponses[keyof PostApiV1AdminTaxesRegionsResponses];
-
-export type DeleteApiV1AdminTaxesRegionsByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query: {
-        expectedVersion: number;
-    };
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdError = DeleteApiV1AdminTaxesRegionsByIdErrors[keyof DeleteApiV1AdminTaxesRegionsByIdErrors];
-
-export type DeleteApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region deleted
-     */
-    200: {
-        success: true;
-        data: {
-            id: string;
-            countryCode: string;
-        };
-    };
-};
-
-export type DeleteApiV1AdminTaxesRegionsByIdResponse = DeleteApiV1AdminTaxesRegionsByIdResponses[keyof DeleteApiV1AdminTaxesRegionsByIdResponses];
-
-export type GetApiV1AdminTaxesRegionsByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type GetApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesRegionsByIdError = GetApiV1AdminTaxesRegionsByIdErrors[keyof GetApiV1AdminTaxesRegionsByIdErrors];
-
-export type GetApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region
-     */
-    200: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-            subRegions: Array<{
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-            rates: Array<{
-                id: string;
-                taxClassId: string;
-                /**
-                 * The region the rate applies in.
-                 */
-                taxRegionId: string;
-                name: string;
-                rateBps: number;
-                priority: number;
-                isCompound: boolean;
-                /**
-                 * Applies with the broader regions' rates of its class instead of replacing them.
-                 */
-                combinable: boolean;
-                isActive: boolean;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            }>;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesRegionsByIdResponse = GetApiV1AdminTaxesRegionsByIdResponses[keyof GetApiV1AdminTaxesRegionsByIdResponses];
-
-export type PutApiV1AdminTaxesRegionsByIdData = {
-    body: {
-        expectedVersion: number;
-        /**
-         * Null uses the store-wide provider.
-         */
-        providerId: string | null;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/regions/{id}';
-};
-
-export type PutApiV1AdminTaxesRegionsByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRegionsByIdError = PutApiV1AdminTaxesRegionsByIdErrors[keyof PutApiV1AdminTaxesRegionsByIdErrors];
-
-export type PutApiV1AdminTaxesRegionsByIdResponses = {
-    /**
-     * Tax region updated
-     */
-    200: {
-        success: true;
-        data: {
-            region: {
-                id: string;
-                countryCode: string;
-                /**
-                 * `country` is where the store collects tax; the others are regions of it.
-                 */
-                kind: 'country' | 'admin_area' | 'postal_prefix' | 'place';
-                adminArea: string | null;
-                postalPrefix: string | null;
-                placeType: 'city' | 'zone' | 'area' | null;
-                placeId: string | null;
-                placeName: string | null;
-                /**
-                 * A country's tax provider; null uses the store-wide one.
-                 */
-                providerId: string | null;
-                rateCount: number;
-                version: number;
-                createdAt: string | number | null;
-                updatedAt: string | number | null;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesRegionsByIdResponse = PutApiV1AdminTaxesRegionsByIdResponses[keyof PutApiV1AdminTaxesRegionsByIdResponses];
-
-export type GetApiV1AdminTaxesJurisdictionsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        page?: number;
-        limit?: number;
-        search?: string;
-        type?: 'city' | 'zone' | 'area';
-        parentId?: string;
-    };
-    url: '/api/v1/admin/taxes/jurisdictions';
-};
-
-export type GetApiV1AdminTaxesJurisdictionsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesJurisdictionsError = GetApiV1AdminTaxesJurisdictionsErrors[keyof GetApiV1AdminTaxesJurisdictionsErrors];
-
-export type GetApiV1AdminTaxesJurisdictionsResponses = {
-    /**
-     * Tax jurisdictions
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                id: string;
-                name: string;
-                type: 'city' | 'zone' | 'area';
-                parentId: string | null;
-            }>;
-            total: number;
-            page: number;
-            limit: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesJurisdictionsResponse = GetApiV1AdminTaxesJurisdictionsResponses[keyof GetApiV1AdminTaxesJurisdictionsResponses];
-
-export type GetApiV1AdminTaxesClassificationsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        kind?: 'product' | 'variant';
-        page?: number;
-        limit?: number;
-        search?: string;
-    };
-    url: '/api/v1/admin/taxes/classifications';
-};
-
-export type GetApiV1AdminTaxesClassificationsErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Not found
-     */
-    404: ErrorResponse;
-    /**
-     * Rate limit exceeded
-     */
-    429: ErrorResponse;
-    /**
-     * Server error
-     */
-    500: ErrorResponse;
-};
-
-export type GetApiV1AdminTaxesClassificationsError = GetApiV1AdminTaxesClassificationsErrors[keyof GetApiV1AdminTaxesClassificationsErrors];
-
-export type GetApiV1AdminTaxesClassificationsResponses = {
-    /**
-     * Tax classifications
-     */
-    200: {
-        success: true;
-        data: {
-            items: Array<{
-                kind: 'product' | 'variant';
-                id: string;
-                productId: string;
-                productName: string;
-                label: string;
-                sku: string | null;
-                taxClassId: string | null;
-                taxClassName: string | null;
-                version: number;
-                aggregateRevision: number;
-            }>;
-            total: number;
-        };
-    };
-};
-
-export type GetApiV1AdminTaxesClassificationsResponse = GetApiV1AdminTaxesClassificationsResponses[keyof GetApiV1AdminTaxesClassificationsResponses];
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdData = {
-    body: {
-        taxClassId: string | null;
-        expectedVersion: number;
-        expectedAggregateRevision: number;
-    };
-    path: {
-        kind: 'product' | 'variant';
-        id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/taxes/classifications/{kind}/{id}';
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdErrors = {
-    /**
-     * Validation error
-     */
-    400: ErrorResponse;
-    /**
-     * Unauthorized
-     */
-    401: ErrorResponse;
-    /**
-     * Forbidden
-     */
-    403: ErrorResponse;
-    /**
-     * Conflict
-     */
-    409: ErrorResponse;
-    /**
-     * The request body is larger than this operation takes (`payload_too_large`, `details.maxBytes`)
-     */
-    413: {
-        success: false;
-        error: {
-            code: string;
-            message: string;
-            details?: unknown;
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdError = PutApiV1AdminTaxesClassificationsByKindByIdErrors[keyof PutApiV1AdminTaxesClassificationsByKindByIdErrors];
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdResponses = {
-    /**
-     * Tax classification updated
-     */
-    200: {
-        success: true;
-        data: {
-            classification: {
-                kind: 'product' | 'variant';
-                id: string;
-                taxClassId: string | null;
-                version: number;
-                aggregateRevision: number;
-            };
-        };
-    };
-};
-
-export type PutApiV1AdminTaxesClassificationsByKindByIdResponse = PutApiV1AdminTaxesClassificationsByKindByIdResponses[keyof PutApiV1AdminTaxesClassificationsByKindByIdResponses];
 
 export type PostApiV1AdminTaxesPreviewData = {
     body: {
@@ -95129,7 +94116,7 @@ export type GetApiV1AdminAgentAccessApprovalsResponses = {
                     before?: string;
                     values?: Array<string | number | boolean | null>;
                     type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
+                    code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back';
                     count?: number;
                     record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                     entries?: Array<number>;
@@ -95212,7 +94199,7 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
                 before?: string;
                 values?: Array<string | number | boolean | null>;
                 type?: 'enum' | 'text' | 'number' | 'boolean' | 'id' | 'empty' | 'masked';
-                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens';
+                code?: 'money_field' | 'step_reference' | 'body_not_shown' | 'refund_all' | 'refund_part' | 'whole_balance' | 'no_amount' | 'contact_opens' | 'units_still_sent' | 'units_kept_back';
                 count?: number;
                 record?: 'product' | 'variant' | 'order' | 'order_item' | 'customer' | 'saved_payment_method' | 'discount' | 'category' | 'collection' | 'brand' | 'page' | 'menu' | 'staff' | 'role' | 'payment' | 'dispute' | 'delivery_zone' | 'shipping_method' | 'shipping_profile' | 'place' | 'market' | 'location' | 'sales_channel' | 'price_list' | 'segment' | 'tax_class' | 'tax_region' | 'tax_rate' | 'webhook' | 'gift_card' | 'warranty_policy' | 'app' | 'agent_connection' | 'supplier' | 'purchase_order' | 'transfer' | 'media' | 'analytics_tag' | 'checkout_language' | 'custom_field' | 'digital_asset' | 'delivery_provider' | 'attribute' | 'attribute_group' | 'media_folder' | 'url_redirect' | 'order_return' | 'shopping_session' | 'abandoned_checkout' | 'digital_access' | 'fraud_provider' | 'payout' | 'app_provider' | 'removed_app' | 'product_option' | 'product_option_value' | 'payment_method' | 'custom_object' | 'part';
                 entries?: Array<number>;
@@ -95244,6 +94231,13 @@ export type GetApiV1AdminAgentAccessApprovalsByApprovalIdResponses = {
             }>;
             unreviewable: Array<string>;
             recordsDigest: string;
+            /**
+             * Exactly this change ran before, or may have, in the last day, by any connection: when (ISO 8601), and what approving does now. `nothing`: it carries that run's retry key, so the store answers with its result; `change`: it runs again; `money`: it moves money a second time.
+             */
+            ranBefore: {
+                at: string;
+                again: 'nothing' | 'change' | 'money';
+            } | null;
         };
     };
 };
@@ -96492,6 +95486,10 @@ export type PostApiV1AdminAppsStopAllResponses = {
                 id: string;
                 kind: 'payment' | 'courier' | 'sms';
                 name: string;
+                /**
+                 * false: its keys are missing, so it is not working today either.
+                 */
+                ready: boolean;
             }>;
             /**
              * The apps that draw parts of the published theme; the store's own design shows instead.
@@ -97517,6 +96515,10 @@ export type PutApiV1AdminAppsByIdSettingsResponses = {
         success: true;
         data: {
             app: AppDetail;
+            /**
+             * The service that did not answer when its new keys were tried: they are saved, and it stays off until it is turned on again.
+             */
+            notOn?: string;
         };
     };
 };
@@ -101560,7 +100562,7 @@ export type GetApiV1AdminGiftCardsResponses = {
             items: Array<AdminGiftCardSummary>;
             nextCursor: string | null;
             /**
-             * Cards the filter matches: exact up to the store's count cap, else the cap with totalIsCapped.
+             * Cards the filter matches: exact up to 1,000, else 1,000 with totalIsCapped.
              */
             total: number;
             totalIsCapped: boolean;
