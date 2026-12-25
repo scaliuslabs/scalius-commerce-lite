@@ -3,7 +3,7 @@
 // (project references, so shared, database, core, plugin-sdk and api-client
 // are checked once and their dependants read declarations). The storefront's
 // .astro files are in it: a content mapper (`contentMappers` in its tsconfig)
-// turns each into TypeScript. `astro check` runs weekly in CI beside it.
+// turns each into TypeScript, and typecheck.test.mjs plants errors to prove it.
 //
 //   node scripts/typecheck.mjs         # everything
 //   node scripts/typecheck.mjs --force # ignore the incremental build info
