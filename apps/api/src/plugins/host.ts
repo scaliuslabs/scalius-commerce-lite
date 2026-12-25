@@ -531,8 +531,16 @@ export class PluginHost {
     // functions and provider operations are paced by the platform.
     if (invocation.kind === "event" || invocation.kind === "cron" || invocation.kind === "route" || invocation.kind === "job") {
       if (!(await pluginWithinInvocationRate(this.env, installation.pluginId, caps.invocationsPerMinute))) {
+        // Refused, never a breach: anyone who can reach a public route could stop the app
+        // that way. Its log says so once an hour, not once a refused call.
         const error = `${installation.manifest.name} is over its ${caps.invocationsPerMinute} runs a minute; try again shortly.`;
-        await this.breach(installation, "invocations", `more than ${caps.invocationsPerMinute} runs a minute`);
+        writePluginNotices({
+          db: this.db,
+          pluginId: installation.pluginId,
+          lines: [{ level: "warn", source: "quota", message: `Runs past ${caps.invocationsPerMinute} a minute were refused. They do not count toward stopping the app.` }],
+          waitUntil: (work) => this.ctx.waitUntil(work),
+          write: (fresh) => this.writeLogs(installation, fresh, []),
+        });
         return { ok: false, value: null, error, failure: "limited" };
       }
     }

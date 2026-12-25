@@ -618,7 +618,8 @@ The capacity (`storeLimits().plugins`) sets each app's ceilings. The manifest's 
 | Stored data (records and key/value) | 50 MiB | 1 GiB |
 | Event, route and cron runs per minute | 600 | 6,000 |
 
-- A run over a limit fails, and the app's log records a breach. Five breaches within an hour (at most one counted each minute) stop the app; the staff get a notice. A Super Admin starts it again by approving it.
+- A run past the runs-per-minute limit is refused (a route answers 429) and never counts toward stopping the app.
+- A run over any other limit fails, and the app's log records a breach. Five breaches within an hour (at most one counted each minute) stop the app; the staff get a notice. A Super Admin starts it again by approving it.
 - Storage is measured once a day. Above the limit, writes that add data fail with `quota_storage`; deletes still work.
 - Checkout functions, provider operations and storefront output are paced by the platform, so the runs-per-minute limit does not count them.
 - The emergency switch on the Apps page (and the `dashboard.apps.stop` and `dashboard.apps.stop_third_party` operations) stops one app, or every app not published by Scalius, at once. It runs no app code.
