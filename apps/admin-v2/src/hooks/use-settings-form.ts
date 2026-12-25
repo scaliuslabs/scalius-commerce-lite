@@ -108,7 +108,7 @@ export interface SettingsDraft<T, R> {
   baseRevision: R | undefined;
 }
 
-function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
+export function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, R> {
   return { values, savedValues: values, savedRevision: revision, base: values, baseRevision: revision };
 }
 
@@ -120,7 +120,7 @@ function freshDraft<T, R>(values: T, revision: R | undefined): SettingsDraft<T, 
  * the version they were made against, so the save is refused and the merchant
  * chooses field by field, never a silent overwrite of the other save.
  */
-function rebaseSettingsDraft<T extends object, R>(
+export function rebaseSettingsDraft<T extends object, R>(
   draft: SettingsDraft<T, R>,
   incoming: T,
   revision: R | undefined,
@@ -128,6 +128,11 @@ function rebaseSettingsDraft<T extends object, R>(
 ): SettingsDraft<T, R> {
   if (sameFormValue(draft.values, draft.savedValues)) return freshDraft(incoming, revision);
   const values = mergeUneditedFields(draft.values, draft.savedValues, incoming);
+  // A group that changes together stays whole: an edit to part of it is never shown inside the other save's version.
+  for (const group of Object.values(coupled ?? {}) as (keyof T)[][]) {
+    if (group.every((key) => sameFormValue(draft.values[key], draft.savedValues[key]))) continue;
+    for (const key of group) values[key] = draft.values[key];
+  }
   const clean = threeWayMerge(draft.base, incoming, draft.values, { coupled }).clashes.length === 0;
   return clean
     ? { values, savedValues: incoming, savedRevision: revision, base: incoming, baseRevision: revision }

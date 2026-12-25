@@ -36,6 +36,7 @@ import { resourceMessages } from "~/i18n/resource";
 import { orderErrorMessage, useUpdateOrderDetails } from "~/lib/api-mutations/orders";
 import type { Order } from "./types";
 import { Field } from "~/components/ui/field";
+import { sameFormValue } from "~/lib/form-values";
 
 /**
  * Customer, delivery and billing details of an order that hasn't shipped
@@ -63,6 +64,10 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
   });
   const form = useForm<Values>({ resolver: zodResolver(schema), mode: "onBlur", defaultValues: values() });
   // The address is its own draft: its fields follow its country's rules.
+  // What this dialog edits, as opened. The order's version also moves for a note or a payment:
+  // those never refuse the edit; a change to these details since does.
+  const details = { ...values(), shipping: orderAddressDraft(order), billing: orderBillingDraft(order, order.shippingCountryCode ?? undefined) };
+  const [opened, setOpened] = useState({ version: order.version, details });
   const [address, setAddress] = useState<AddressDraft>(() => orderAddressDraft(order));
   const [localErrors, setLocalErrors] = useState<Partial<Record<AddressProblemField, string>>>({});
   const [problems, setProblems] = useState<AddressProblem[] | null>(null);
@@ -78,6 +83,7 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
 
   useEffect(() => {
     if (!open) return;
+    setOpened({ version: order.version, details });
     form.reset(values());
     setAddress(orderAddressDraft(order));
     setLocalErrors({});
@@ -113,7 +119,7 @@ export function OrderDetailsDialog({ order, open, onOpenChange }: {
     if (Object.keys(errors).length > 0) return;
     mutation.mutate({
       orderId: order.id,
-      expectedVersion: order.version,
+      expectedVersion: sameFormValue(details, opened.details) ? order.version : opened.version,
       customerName: data.customerName.trim(),
       customerPhone: data.customerPhone,
       customerEmail: data.customerEmail.trim() || null,

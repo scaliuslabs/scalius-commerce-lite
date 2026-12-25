@@ -5,8 +5,9 @@
 // region with rates of a product's group applies; a rate added to the larger
 // area's rates is charged with them.
 import { useEditBase } from "~/hooks/use-edit-base";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "~/lib/toast";
 import {
@@ -54,7 +55,6 @@ import {
 } from "./tax-form";
 import { NONE, CheckRow, useCanManageTaxes, useGroupName, useRefreshTaxes, useSaveFailure, useWriteFailure } from "./tax-shared";
 import { FieldRow } from "~/components/ui/field";
-import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 const BD = "BD";
@@ -131,6 +131,19 @@ interface RateDraft {
   isActive: boolean;
 }
 
+/** Each field's control. */
+const RATE_FIELDS: Record<string, string> = {
+  name: "tax-rate-name",
+  percent: "tax-rate-percent",
+  rateBps: "tax-rate-percent",
+  taxClassId: "tax-rate-group",
+  taxRegionId: "tax-rate-region",
+  priority: "tax-rate-order",
+  combinable: "tax-rate-combinable",
+  isCompound: "tax-rate-compound",
+  isActive: "tax-rate-active",
+};
+
 function RateForm({ rate, country, regions, config }: {
   rate: TaxRateRecord | null;
   country: TaxRegionRecord;
@@ -140,21 +153,42 @@ function RateForm({ rate, country, regions, config }: {
   const t = useMessages(taxesMessages);
   const common = useMessages(settingsMessages);
   const refresh = useRefreshTaxes();
+  const queryClient = useQueryClient();
   const failWrite = useWriteFailure();
-  const saveFailure = useSaveFailure();
   const groupName = useGroupName();
   const regionName = useRegionName();
-  const [saved] = useState<RateDraft>(() => ({
-    name: rate?.name ?? "",
-    percent: rate ? basisPointsToPercent(rate.rateBps) : "",
-    taxClassId: rate?.taxClassId ?? config.settings.defaultTaxClassId ?? config.classes[0]?.id ?? "",
-    taxRegionId: rate?.taxRegionId ?? country.id,
-    combinable: rate?.combinable ?? false,
-    priority: String(rate?.priority ?? 0),
-    isCompound: rate?.isCompound ?? false,
-    isActive: rate?.isActive ?? true,
-  }));
-  const [draft, setDraft] = useState(saved);
+  const { draft, setDraft, base, entry } = useRecordDraft(rate, {
+    toDraft: (from): RateDraft => ({
+      name: from?.name ?? "",
+      percent: from ? basisPointsToPercent(from.rateBps) : "",
+      taxClassId: from?.taxClassId ?? config.settings.defaultTaxClassId ?? config.classes[0]?.id ?? "",
+      taxRegionId: from?.taxRegionId ?? country.id,
+      combinable: from?.combinable ?? false,
+      priority: String(from?.priority ?? 0),
+      isCompound: from?.isCompound ?? false,
+      isActive: from?.isActive ?? true,
+    }),
+    revisionOf: (from) => from.version,
+    latest: async () => (await queryClient.fetchQuery({ ...taxConfigurationQueryOptions(), staleTime: 0 })).rates.find((other) => other.id === rate?.id),
+    send: async (next, from) => {
+      const body = {
+        taxClassId: next.taxClassId,
+        taxRegionId: next.taxRegionId,
+        name: next.name.trim(),
+        rateBps: percentToBasisPoints(next.percent)!,
+        priority: Number(next.priority),
+        isCompound: next.isCompound,
+        // The country has nothing larger to add to.
+        combinable: next.taxRegionId === country.id ? false : next.combinable,
+        isActive: next.isActive,
+      };
+      await (from
+        ? apiData(putApiV1AdminTaxesRatesById({ path: { id: from.id }, body: { ...body, expectedVersion: from.version } }))
+        : apiData(postApiV1AdminTaxesRates({ body })));
+      await refresh();
+    },
+    fields: (path) => RATE_FIELDS[path],
+  });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = <K extends keyof RateDraft>(key: K, value: RateDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
 
@@ -165,28 +199,9 @@ function RateForm({ rate, country, regions, config }: {
   const onlyRateNote = roles.length === 2 ? t("onlyRateBoth") : roles[0] === "delivery" ? t("onlyRateDelivery") : t("onlyRateProducts");
   const inCountry = draft.taxRegionId === country.id;
 
-  const save = useCommand({
-    mutationFn: () => {
-      const body = {
-        taxClassId: draft.taxClassId,
-        taxRegionId: draft.taxRegionId,
-        name: draft.name.trim(),
-        rateBps: rateBps!,
-        priority: priority!,
-        isCompound: draft.isCompound,
-        // The country has nothing larger to add to.
-        combinable: inCountry ? false : draft.combinable,
-        isActive: draft.isActive,
-      };
-      return rate
-        ? apiData(putApiV1AdminTaxesRatesById({ path: { id: rate.id }, body: { ...body, expectedVersion: rate.version } }))
-        : apiData(postApiV1AdminTaxesRates({ body }));
-    },
-    onSuccess: refresh,
-  });
   const remove = useCommand({
     mutationFn: () =>
-      apiData(deleteApiV1AdminTaxesRatesById({ path: { id: rate!.id }, query: { expectedVersion: rate!.version } })),
+      apiData(deleteApiV1AdminTaxesRatesById({ path: { id: base!.id }, query: { expectedVersion: base!.version } })),
     onSuccess: async () => {
       toast.success(t("rateDeleted"));
       await refresh();
@@ -195,12 +210,8 @@ function RateForm({ rate, country, regions, config }: {
     onSettled: () => setConfirmDelete(false),
   });
   useSaveBar({
-    fields: { name: "tax-rate-name" },
-    dirty: !sameFormValue(draft, saved),
-    saving: save.isPending,
+    ...entry,
     invalid: !draft.name.trim() || rateBps === null || priority === null || !draft.taxClassId || breaksCoverage,
-    save: () => save.mutateAsync().catch(saveFailure),
-    discard: () => setDraft(saved),
   });
 
   return (
@@ -250,7 +261,7 @@ function RateForm({ rate, country, regions, config }: {
         />
       </SettingsField>
       {inCountry ? null : (
-        <CheckRow label={t("combinable")} help={t("combinableHelp")} checked={draft.combinable} onCheckedChange={(on) => set("combinable", on)} />
+        <CheckRow id="tax-rate-combinable" label={t("combinable")} help={t("combinableHelp")} checked={draft.combinable} onCheckedChange={(on) => set("combinable", on)} />
       )}
       <SettingsField
         id="tax-rate-order"
@@ -267,8 +278,8 @@ function RateForm({ rate, country, regions, config }: {
           onChange={(event) => set("priority", event.target.value)}
         />
       </SettingsField>
-      <CheckRow label={t("compound")} checked={draft.isCompound} onCheckedChange={(on) => set("isCompound", on)} />
-      <CheckRow label={t("active")} checked={draft.isActive} onCheckedChange={(on) => set("isActive", on)} />
+      <CheckRow id="tax-rate-compound" label={t("compound")} checked={draft.isCompound} onCheckedChange={(on) => set("isCompound", on)} />
+      <CheckRow id="tax-rate-active" label={t("active")} checked={draft.isActive} onCheckedChange={(on) => set("isActive", on)} />
       {roles.length > 0 ? (
         <p
           role={breaksCoverage ? "alert" : undefined}

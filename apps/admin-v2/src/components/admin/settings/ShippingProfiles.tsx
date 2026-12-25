@@ -14,6 +14,7 @@ import { ChoiceField } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
+import { byKey, rowsOf, useRecordDraft } from "~/hooks/use-record-draft";
 import { useWholeUnitPrices } from "~/components/admin/shared/MoneyInput";
 import { WeightInput, useWeightUnit } from "~/components/admin/product-form/variants/WeightInput";
 import { formatWeight } from "~/components/admin/product-form/variants/weight-format";
@@ -39,7 +40,6 @@ import { useSaveBar } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
 import { settingsSheet } from "./SettingsSheet";
-import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 type Messages = ReturnType<typeof useMessages<keyof typeof shippingMessages.en>>;
@@ -139,13 +139,24 @@ const text = (value: number | null) => (value === null ? "" : String(value));
 let draftKey = 0;
 const newKey = () => `rate-${(draftKey += 1)}`;
 
+/** A charge by its option and band: a save writes every charge anew, so its id names nothing afterwards. */
+const bandKey = (rate: ShippingProfileRate) =>
+  [rate.methodId, rate.minWeightGrams, rate.maxWeightGrams, rate.minSubtotal, rate.maxSubtotal].map((part) => part ?? "").join(":").replaceAll(".", ",");
+
 function toDraft(profile: ShippingProfile | null): ProfileDraft {
+  const seen = new Map<string, number>();
+  const keyOf = (rate: ShippingProfileRate) => {
+    const key = bandKey(rate);
+    const same = (seen.get(key) ?? 0) + 1;
+    seen.set(key, same);
+    return same === 1 ? key : `${key}:${same}`;
+  };
   return {
     name: profile ? seededName(profile) : "",
     freeDelivery: profile?.freeDelivery ?? false,
     defaultWeightGrams: profile?.defaultWeightGrams ?? null,
     rates: (profile?.rates ?? []).map((rate) => ({
-      key: rate.id ?? newKey(),
+      key: keyOf(rate),
       methodId: rate.methodId,
       fee: String(rate.fee),
       minWeightGrams: rate.minWeightGrams,
@@ -216,24 +227,47 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
   const { symbol } = useCurrency();
   const zoneCharge = useZoneChargeWords();
   const wholeTaka = useWholeUnitPrices();
+  const queryClient = useQueryClient();
   const refresh = useRefreshProfiles();
-  const [saved] = useState(() => toDraft(profile));
-  const [draft, setDraft] = useState(saved);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const isDefault = profile?.isDefault === true;
-  const save = useCommand({
-    mutationFn: () => profile
-      // The seeded name shown in this language, untouched, stays stored as it was.
-      ? send("put", `${PROFILES_URL}/${encodeURIComponent(profile.id)}`, { ...profileBody(draft), name: savedSeededName(profile, draft.name), expectedRevision: profile.revision })
-      : send("post", PROFILES_URL, { ...profileBody(draft), freeDelivery: draft.freeDelivery }),
-    onSuccess: refresh,
-    onError: (error) => {
-      if (error instanceof AdminApiResponseError && error.status === 409) void refresh();
+  // Charges are kept by key, so two people's changes to different charges both stay.
+  const { draft: kept, setDraft: setKept, base, entry } = useRecordDraft(profile, {
+    toDraft: (from) => {
+      const draft = toDraft(from);
+      return { ...draft, rates: byKey(draft.rates) };
+    },
+    revisionOf: (from) => from.revision,
+    latest: async () => (await queryClient.fetchQuery({ ...shippingProfilesQuery, staleTime: 0 })).find((other) => other.id === profile?.id),
+    send: async (next, from) => {
+      const values = { ...next, rates: rowsOf(next.rates) };
+      await (from
+        // The seeded name shown in this language, untouched, stays stored as it was.
+        ? send("put", `${PROFILES_URL}/${encodeURIComponent(from.id)}`, { ...profileBody(values), name: savedSeededName(from, values.name), expectedRevision: from.revision })
+        : send("post", PROFILES_URL, { ...profileBody(values), freeDelivery: values.freeDelivery }));
+      await refresh();
+    },
+    fields: (path) => {
+      const [field, row, rateField] = path.split(".");
+      if (field === "name") return "profile-name";
+      if (field === "defaultWeightGrams") return "profile-weight";
+      if (field === "rates" && row !== undefined) return `profile-rate-${row in kept.rates ? row : draft.rates[Number(row)]?.key}-${rateField ?? "fee"}`;
+      return undefined;
+    },
+    describe: (path) => {
+      const [field, row = ""] = path.split(".");
+      return field === "rates" ? options.find((option) => option.id === kept.rates[row]?.methodId)?.label : undefined;
     },
   });
+  const draft: ProfileDraft = useMemo(() => ({ ...kept, rates: rowsOf(kept.rates) }), [kept]);
+  const setDraft = (next: ProfileDraft | ((current: ProfileDraft) => ProfileDraft)) => setKept((current) => {
+    const from = { ...current, rates: rowsOf(current.rates) };
+    const values = typeof next === "function" ? next(from) : next;
+    return { ...values, rates: byKey(values.rates) };
+  });
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const isDefault = profile?.isDefault === true;
   const remove = useCommand({
     // Deletes the revision on screen: a profile someone changed since is refused and reloaded.
-    mutationFn: () => send("delete", `${PROFILES_URL}/${encodeURIComponent(profile!.id)}?expectedRevision=${profile!.revision}`),
+    mutationFn: () => send("delete", `${PROFILES_URL}/${encodeURIComponent(base!.id)}?expectedRevision=${base!.revision}`),
     onSuccess: async () => {
       toast.success(t("profileDeleted"));
       await refresh();
@@ -252,17 +286,8 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
   const update = (key: string, patch: Partial<RateDraft>) =>
     setDraft((current) => ({ ...current, rates: current.rates.map((rate) => (rate.key === key ? { ...rate, ...patch } : rate)) }));
   useSaveBar({
-    fields: (path) => {
-      const [field, index, rateField] = path.split(".");
-      if (field === "name") return "profile-name";
-      if (field === "rates" && index !== undefined) return `profile-rate-${draft.rates[Number(index)]?.key}-${rateField ?? "fee"}`;
-      return undefined;
-    },
-    dirty: !sameFormValue(draft, saved),
-    saving: save.isPending,
+    ...entry,
     invalid: !draft.name.trim() || draft.rates.some((rate) => Object.keys(profileRateErrors(rate, wholeTaka)).length > 0),
-    save: () => save.mutateAsync(),
-    discard: () => setDraft(saved),
   });
   const amountField = (rate: RateDraft, field: "fee" | "minSubtotal" | "maxSubtotal" | "freeOver", label: string) => {
     const id = `profile-rate-${rate.key}-${field}`;

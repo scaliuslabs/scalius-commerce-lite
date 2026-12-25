@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { snippetProblems } from "@scalius/shared/store-scripts";
 import { providerLabel } from "~/i18n/provider-copy";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import { Code2, Loader2, ShieldCheck } from "lucide-react";
 import {
@@ -29,6 +29,7 @@ import { Input } from "~/components/ui/input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Textarea } from "~/components/ui/textarea";
 import { usePermissions } from "~/contexts/PermissionContext";
+import { useRecordDraft } from "~/hooks/use-record-draft";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
@@ -58,7 +59,6 @@ import { OfficialProviderMark, type ProviderMarkId } from "./provider-marks";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SecretField } from "./SecretField";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
-import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 function Mark({ provider, fallback }: { provider?: ProviderMarkId; fallback: ReactNode }) {
@@ -127,6 +127,15 @@ interface ScriptDraft {
   allowDuplicateProvider: boolean;
 }
 
+const scriptSourceQuery = (id: string) => queryOptions({
+  queryKey: queryKeys.analytics.detail(id),
+  queryFn: () => apiData(getApiV1AdminAnalyticsByIdSource({ path: { id } })),
+});
+
+/** Custom code keeps its saved choice; the API decides for every named service. */
+const runsInPartytown = (type: AnalyticsScriptType, saved: ScriptSource | null) =>
+  type === "custom" ? saved?.usePartytown ?? true : type !== "cloudflare_web_analytics";
+
 function ScriptForm({ script, scripts, types }: {
   script: ScriptSource | null;
   scripts: readonly ScriptSummary[];
@@ -139,39 +148,54 @@ function ScriptForm({ script, scripts, types }: {
   const { hasPermission } = usePermissions();
   const canSave = hasPermission(script ? ADMIN_PERMISSIONS.ANALYTICS_EDIT : ADMIN_PERMISSIONS.ANALYTICS_CREATE);
   const canToggle = hasPermission(ADMIN_PERMISSIONS.ANALYTICS_TOGGLE);
-  const [saved] = useState<ScriptDraft>(() => {
-    if (!script) {
-      const type = types[0] ?? "custom";
+  const { draft, setDraft, base, entry } = useRecordDraft(script, {
+    toDraft: (from): ScriptDraft => {
+      if (!from) {
+        const type = types[0] ?? "custom";
+        return {
+          name: t(type),
+          type,
+          config: "",
+          location: type === "cloudflare_web_analytics" ? "body_end" : "head",
+          isActive: false,
+          allowDuplicateProvider: false,
+        };
+      }
+      const type = scriptType(from.type);
       return {
-        name: t(type),
+        name: from.name,
         type,
-        config: "",
-        location: type === "cloudflare_web_analytics" ? "body_end" : "head",
-        isActive: false,
+        config: editableConfig(type, from.config),
+        location: PLACEMENTS.includes(from.location as Placement) ? (from.location as Placement) : "head",
+        isActive: from.isActive,
         allowDuplicateProvider: false,
       };
-    }
-    const type = scriptType(script.type);
-    return {
-      name: script.name,
-      type,
-      config: editableConfig(type, script.config),
-      location: PLACEMENTS.includes(script.location as Placement) ? (script.location as Placement) : "head",
-      isActive: script.isActive,
-      allowDuplicateProvider: false,
-    };
+    },
+    revisionOf: (from) => from.revision,
+    latest: () => queryClient.fetchQuery({ ...scriptSourceQuery(script!.id), staleTime: 0 }),
+    send: async (next, from) => {
+      const body = {
+        name: next.name.trim(),
+        type: next.type,
+        config: next.config.trim(),
+        location: next.location,
+        isActive: next.isActive,
+        usePartytown: runsInPartytown(next.type, from),
+        allowDuplicateProvider: duplicate && next.allowDuplicateProvider,
+      };
+      await (from
+        ? apiData(putApiV1AdminAnalyticsById({ path: { id: from.id }, body: { ...body, id: from.id, expectedRevision: from.revision } }))
+        : apiData(postApiV1AdminAnalytics({ body })));
+      await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
+    },
   });
-  const [draft, setDraft] = useState(saved);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const dirty = !sameFormValue(draft, saved);
   const set = <K extends keyof ScriptDraft>(key: K, value: ScriptDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
 
   const isCloudflare = draft.type === "cloudflare_web_analytics";
   const isCustom = draft.type === "custom";
-  // Custom code keeps its saved choice; the API decides for every named service.
-  const usePartytown = isCloudflare ? false : isCustom ? (script?.usePartytown ?? true) : true;
-  const parsed = analyticsFormSchema.safeParse({ ...draft, usePartytown });
+  const parsed = analyticsFormSchema.safeParse({ ...draft, usePartytown: runsInPartytown(draft.type, script) });
   // What the storefront's page policy could not run (the API refuses it too).
   const policyProblem = isCloudflare ? undefined : snippetProblems(draft.config)[0];
   const policyError = !policyProblem
@@ -189,32 +213,12 @@ function ScriptForm({ script, scripts, types }: {
     scripts.some((other) => other.type === draft.type && other.isActive);
   const service = t(draft.type);
 
-  const save = useCommand({
-    mutationFn: (): Promise<unknown> => {
-      const body = {
-        name: draft.name.trim(),
-        type: draft.type,
-        config: draft.config.trim(),
-        location: draft.location,
-        isActive: draft.isActive,
-        usePartytown,
-        allowDuplicateProvider: duplicate && draft.allowDuplicateProvider,
-      };
-      return script
-        ? apiData(putApiV1AdminAnalyticsById({
-            path: { id: script.id },
-            body: { ...body, id: script.id, expectedRevision: script.revision },
-          }))
-        : apiData(postApiV1AdminAnalytics({ body }));
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all }),
-  });
   const remove = useCommand({
     mutationFn: async () => {
       // Trash, then delete for good: nothing on this page restores from trash.
       const trashed = await apiData(deleteApiV1AdminAnalyticsById({
         path: { id: script!.id },
-        body: { expectedRevision: script!.revision },
+        body: { expectedRevision: base!.revision },
       }));
       await apiData(deleteApiV1AdminAnalyticsByIdPermanent({
         path: { id: script!.id },
@@ -232,11 +236,8 @@ function ScriptForm({ script, scripts, types }: {
     },
   });
   useSaveBar({
-    dirty,
-    saving: save.isPending,
+    ...entry,
     invalid: !canSave || !parsed.success || policyError !== null || (duplicate && !draft.allowDuplicateProvider),
-    save: () => save.mutateAsync(),
-    discard: () => setDraft(saved),
   });
 
   const changeType = (type: AnalyticsScriptType) =>
@@ -357,14 +358,10 @@ function ScriptForm({ script, scripts, types }: {
 /** Reading a script's code needs edit access, so it loads when the dialog opens. */
 function EditScript({ id, scripts }: { id: string; scripts: readonly ScriptSummary[] }) {
   const t = useMessages(appsMessages);
-  const { data, isError, refetch } = useQuery({
-    queryKey: queryKeys.analytics.detail(id),
-    queryFn: () => apiData(getApiV1AdminAnalyticsByIdSource({ path: { id } })),
-    staleTime: 0,
-  });
+  const { data, isError, refetch } = useQuery({ ...scriptSourceQuery(id), staleTime: 0 });
   if (isError) return <SettingsLoadFailure title={t("trackingTitle")} onRetry={refetch} />;
   if (!data) return <SettingsCardLoading />;
-  return <ScriptForm key={data.revision} script={data} scripts={scripts} types={[scriptType(data.type)]} />;
+  return <ScriptForm script={data} scripts={scripts} types={[scriptType(data.type)]} />;
 }
 
 /**
