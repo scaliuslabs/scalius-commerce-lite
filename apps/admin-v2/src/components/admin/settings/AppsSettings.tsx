@@ -266,12 +266,12 @@ function ScriptForm({ script, scripts, types }: {
         id="tracking-name"
         label={t("name")}
         help={t("nameHelp")}
-        error={dirty && issue("name") ? t("nameTooShort") : null}
+        error={entry.dirty && issue("name") ? t("nameTooShort") : null}
       >
         <Input
           id="tracking-name"
           value={draft.name}
-          aria-invalid={dirty && issue("name")}
+          aria-invalid={entry.dirty && issue("name")}
           aria-describedby="tracking-name-note"
           onChange={(event) => set("name", event.target.value)}
         />
@@ -280,7 +280,7 @@ function ScriptForm({ script, scripts, types }: {
         id="tracking-code"
         label={isCloudflare ? t("cloudflareToken") : t("trackingCode")}
         help={isCloudflare ? t("cloudflareHelp") : isCustom ? t("customHelp") : t("codeHelp", { service })}
-        error={dirty && issue("config") ? (draft.config.trim() ? t("codeSample") : t("codeRequired")) : dirty ? policyError : null}
+        error={entry.dirty && issue("config") ? (draft.config.trim() ? t("codeSample") : t("codeRequired")) : entry.dirty ? policyError : null}
       >
         {isCloudflare ? (
           <Input
@@ -288,7 +288,7 @@ function ScriptForm({ script, scripts, types }: {
             autoComplete="off"
             spellCheck={false}
             value={draft.config}
-            aria-invalid={dirty && issue("config")}
+            aria-invalid={entry.dirty && issue("config")}
             aria-describedby="tracking-code-note"
             onChange={(event) => set("config", event.target.value)}
           />
@@ -298,7 +298,7 @@ function ScriptForm({ script, scripts, types }: {
             rows={8}
             spellCheck={false}
             value={draft.config}
-            aria-invalid={dirty && issue("config")}
+            aria-invalid={entry.dirty && issue("config")}
             aria-describedby="tracking-code-note"
             onChange={(event) => set("config", event.target.value)}
           />

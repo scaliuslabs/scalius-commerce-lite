@@ -193,7 +193,7 @@ export function toRateInput(rate: RateDraft) {
 }
 
 /** API body paths (`rates.0.fee`) and draft paths (`rates.<key>.fee`) to the controls showing them. */
-const fieldId = (rates: Record<string, RateDraft>) => (path: string): string | undefined => {
+const fieldId = (path: string, { rates }: { rates: Record<string, RateDraft> }): string | undefined => {
   if (path === "name") return "zone-name";
   if (path === "locationIds" || path === "places") return "zone-places";
   if (path === "countries" || path === "regions" || path.startsWith("regions.")) return "zone-regions";
@@ -203,7 +203,7 @@ const fieldId = (rates: Record<string, RateDraft>) => (path: string): string | u
 };
 
 /** Which charge a draft path belongs to. */
-const chargeName = (rates: Record<string, RateDraft>) => (path: string) => {
+const chargeName = (path: string, { rates }: { rates: Record<string, RateDraft> }): string | undefined => {
   const [list, row] = path.split(".");
   return list === "rates" && row ? rates[row]?.name : undefined;
 };
@@ -789,8 +789,8 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
         : send("post", ZONES_URL, body));
       await refresh();
     },
-    fields: (path) => fieldId(draft.rates)(path),
-    describe: (path) => chargeName(draft.rates)(path),
+    fields: fieldId,
+    describe: chargeName,
   });
   const rates = rowsOf(draft.rates);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -917,8 +917,8 @@ function PickupForm({ pickup }: { pickup: DeliveryZones["pickup"] }) {
       await send("put", `${ZONES_URL}/pickup`, { rates: rowsOf(next.rates).map(toRateInput), expectedRevision: from!.revision });
       await refresh();
     },
-    fields: (path) => fieldId(draft.rates)(path),
-    describe: (path) => chargeName(draft.rates)(path),
+    fields: fieldId,
+    describe: chargeName,
   });
   const rates = rowsOf(draft.rates);
   useSaveBar({

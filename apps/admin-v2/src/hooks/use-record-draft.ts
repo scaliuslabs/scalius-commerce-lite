@@ -42,9 +42,9 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
   /** Fields that change together, as one choice (`MergeOptions.coupled`). */
   coupled?: MergeOptions["coupled"];
   /** A draft or API body path → control id. */
-  fields?: (path: string) => string | undefined;
+  fields?: (path: string, draft: T) => string | undefined;
   /** What a path belongs to, when its label alone does not say (which charge a price is of). */
-  describe?: (path: string) => string | undefined;
+  describe?: (path: string, draft: T) => string | undefined;
 }) {
   type State = SettingsDraft<T, Item | null>;
   const [stored, setState] = useState<State>(() => freshDraft<T, Item | null>(toDraft(record), record));
@@ -72,7 +72,11 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
         if (!found || revisionOf(found) <= revisionOf(baseRevision)) throw error;
         const theirs = toDraft(found);
         const { mergeSettingsDraft } = await import("~/lib/merge-document");
-        const merged = await mergeSettingsDraft(base, theirs, values, { coupled, fields, describe });
+        const merged = await mergeSettingsDraft(base, theirs, values, {
+          coupled,
+          fields: fields && ((path) => fields(path, values)),
+          describe: describe && ((path) => describe(path, values)),
+        });
         // Not chosen yet: the edits stay, against the version they were made on.
         if (!merged) throw new SaveConflict();
         setState({ values: merged, savedValues: theirs, savedRevision: found, base: theirs, baseRevision: found });
@@ -92,7 +96,7 @@ export function useRecordDraft<Item, T extends object>(record: Item | null, {
   const entry = {
     dirty: !sameFormValue(state.values, state.savedValues),
     saving: save.isPending,
-    fields,
+    fields: fields && ((path: string) => fields(path, state.values)),
     save: () => save.mutateAsync(),
     discard: () => setState((now) => freshDraft(now.savedValues, now.savedRevision)),
   } satisfies SaveBarEntry;

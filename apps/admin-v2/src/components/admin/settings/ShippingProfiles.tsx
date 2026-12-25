@@ -245,16 +245,16 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
         : send("post", PROFILES_URL, { ...profileBody(values), freeDelivery: values.freeDelivery }));
       await refresh();
     },
-    fields: (path) => {
+    fields: (path, { rates }) => {
       const [field, row, rateField] = path.split(".");
       if (field === "name") return "profile-name";
       if (field === "defaultWeightGrams") return "profile-weight";
-      if (field === "rates" && row !== undefined) return `profile-rate-${row in kept.rates ? row : draft.rates[Number(row)]?.key}-${rateField ?? "fee"}`;
+      if (field === "rates" && row !== undefined) return `profile-rate-${row in rates ? row : rowsOf(rates)[Number(row)]?.key}-${rateField ?? "fee"}`;
       return undefined;
     },
-    describe: (path) => {
+    describe: (path, { rates }) => {
       const [field, row = ""] = path.split(".");
-      return field === "rates" ? options.find((option) => option.id === kept.rates[row]?.methodId)?.label : undefined;
+      return field === "rates" ? options.find((option) => option.id === rates[row]?.methodId)?.label : undefined;
     },
   });
   const draft: ProfileDraft = useMemo(() => ({ ...kept, rates: rowsOf(kept.rates) }), [kept]);
