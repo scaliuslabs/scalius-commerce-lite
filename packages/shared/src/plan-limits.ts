@@ -296,6 +296,12 @@ export interface PlanLimits {
     /** Background jobs (`ctx.jobs.start`) one app may have running at once; a start beyond it is refused. */
     readonly runningJobs: number;
     /**
+     * Jobs one app may have waiting for their time (`at`); a start beyond it
+     * is refused. Each start counts them, so it is also the most rows a
+     * start reads.
+     */
+    readonly waitingJobs: number;
+    /**
      * Days an approved app that is not running (turned off, stopped, failed,
      * an update waiting for approval) keeps its events, delivered when it
      * runs again; older ones are dropped.
@@ -391,6 +397,7 @@ export const PLAN_LIMITS: Readonly<Record<WorkersPlan, PlanLimits>> = Object.fre
       breachesBeforeStop: 5,
       messagesPerMinute: 60,
       runningJobs: 3,
+      waitingJobs: 1_000,
       heldEventDays: 7,
       heldEvents: 2_000,
     }),
@@ -452,6 +459,7 @@ export const PLAN_LIMITS: Readonly<Record<WorkersPlan, PlanLimits>> = Object.fre
       breachesBeforeStop: 5,
       messagesPerMinute: 300,
       runningJobs: 10,
+      waitingJobs: 10_000,
       heldEventDays: 30,
       heldEvents: 50_000,
     }),

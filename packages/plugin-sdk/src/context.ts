@@ -329,29 +329,39 @@ export interface PluginCustomers {
  * calls and wall time. `start` keeps the job and returns at once; the
  * platform then runs the job's handler (`jobs[name]`) one step at a time,
  * right after the request and every minute after, each step a run of its
- * own with its own limits. A step gets `{ id, name, input, state, step }` and
- * answers `{ state?, progress?, message?, done? }`: `state` (64 KiB of JSON)
- * goes to the next step, `done: true` finishes. A step that throws, times
+ * own with its own limits. A step gets `{ id, name, input, state, step, dueAt }`
+ * and answers `{ state?, progress?, message?, done?, at? }`: `state` (64 KiB of
+ * JSON) goes to the next step, `done: true` finishes. A step that throws, times
  * out or answers something invalid is tried again a minute later, three
  * times in all, then the job fails (`job_step_failed`, `job_invalid_step`).
  * A step may repeat after a crash (never more than that step), so make each
  * one safe to run again: pass an idempotency key derived from the job id and
  * step to writes. Show progress with `ui.progress(..., { live: true })`.
+ *
+ * Timed work is the same job with a time: `start(name, { at })`, or a step
+ * that answers `{ at }` for the next one. It never runs before `at`, normally
+ * runs within a minute or two of it, and runs late after an outage, behind a
+ * backlog, or once an app that was off is back: read the record again, and
+ * compare `dueAt` with the clock, before you act.
  */
 export interface PluginJobs {
   /**
    * Starts a declared job with `input` (16 KiB of JSON). With `key` (8 to
    * 200 printable characters) a second start under it answers the first
-   * job instead of starting another. At most the plan's running jobs per app
-   * (3 on Workers Free): another start is refused with `jobs_limit`.
+   * job instead of starting another, and its time stands. With `at` (an ISO
+   * 8601 time with its offset, at most 60 days ahead) it waits until then; a
+   * past time runs at once. An app may have so many jobs running and so many
+   * waiting (docs/apps.md, Limits): one more is refused with `jobs_limit`.
    */
-  start(name: string, options?: { input?: unknown; key?: string }): Promise<{ id: string; status: PluginJob["status"] }>;
+  start(name: string, options?: { input?: unknown; key?: string; at?: string }): Promise<{ id: string; status: PluginJob["status"] }>;
   /** One of the app's jobs, or null. */
   get(id: string): Promise<PluginJob | null>;
   /** The app's jobs (of one job with `name`), newest first, at most 20. */
   list(options?: { name?: string; limit?: number }): Promise<PluginJob[]>;
-  /** Stops a running job: it fails with `cancelled` (a step in flight does not commit). */
+  /** Stops a waiting or running job: it fails with `cancelled` (a step in flight does not commit). */
   cancel(id: string): Promise<PluginJob>;
+  /** The same by the name and `key` it was started under; null when no job was. */
+  cancel(job: { name: string; key: string }): Promise<PluginJob | null>;
 }
 
 /**

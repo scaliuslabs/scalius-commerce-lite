@@ -14,6 +14,12 @@
 // all, then the job fails with `job_step_failed` or `job_invalid_step`. An
 // app that is off, failed or uninstalled fails its jobs with `app_inactive`.
 //
+// A timed job (`at` on the start or in a step's answer) is the same row with
+// its lease set to that time, which a drain takes only once it has passed;
+// `results.dueAt` keeps the time until the step commits. Until then the job
+// counts as waiting, not as running, and an app that is off keeps it
+// (`holdTimedAppJobsStatement`) instead of failing it.
+//
 // Jobs run right after the request that started them (`ctx.jobs.start`
 // schedules a drain after the response) and on the every-minute
 // `bulk_run_drain`, which needs no probe of its own: an app job is a due
@@ -21,10 +27,11 @@
 import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { APP_JOB_RUN_KIND, bulkRuns } from "@scalius/database/schema";
-import { and, desc, eq, sql } from "drizzle-orm";
-import { appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { planLimits } from "@scalius/shared/plan-limits";
 import {
+  checkPluginJobTime,
   PLUGIN_JOB_ID_PATTERN,
   PLUGIN_JOB_INPUT_MAX_BYTES,
   PLUGIN_JOB_KEY_PATTERN,
@@ -49,6 +56,7 @@ export interface AppJobRuntime {
 /** A step that failed waits this long before a drain takes the job again. */
 const RETRY_AFTER_SECONDS = 60;
 const JOB_START_LIMIT = "APP_JOB_START_LIMIT";
+const PLUGIN_JOB_NAME_PATTERN = /^[a-z][a-z0-9_]{0,47}$/u;
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
@@ -65,6 +73,8 @@ interface StoredJobResults {
   message: string | null;
   /** Failed attempts of the next step so far. */
   attempts: number;
+  /** The time the next step was set for (unix seconds); null for one that runs as soon as it can. */
+  dueAt: number | null;
 }
 
 function jobInputOf(row: AppJobRow): StoredJobInput {
@@ -80,24 +90,29 @@ function jobResultsOf(row: AppJobRow): StoredJobResults {
       failures: [],
       message: typeof parsed.message === "string" ? parsed.message : null,
       attempts: typeof parsed.attempts === "number" ? parsed.attempts : 0,
+      dueAt: typeof parsed.dueAt === "number" ? parsed.dueAt : null,
     };
   } catch {
-    return { sample: [], failures: [], message: null, attempts: 0 };
+    return { sample: [], failures: [], message: null, attempts: 0, dueAt: null };
   }
 }
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
+const dueIso = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1000).toISOString());
 
 /** A job as the app reads it. */
 function presentPluginJob(row: AppJobRow): PluginJob {
+  const { message, dueAt } = jobResultsOf(row);
+  const waits = row.status === "running" && dueAt !== null;
   return {
     id: row.id,
     name: jobInputOf(row).name,
-    status: row.status,
+    status: waits ? "waiting" : row.status,
     progress: { done: row.processed, total: row.total },
-    message: jobResultsOf(row).message,
+    message,
     error: row.errorCode,
     steps: row.chunks,
+    dueAt: waits ? dueIso(dueAt) : null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
     finishedAt: iso(row.finishedAt),
@@ -113,15 +128,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function jobKeyOf(value: unknown): string {
+  if (typeof value !== "string" || !PLUGIN_JOB_KEY_PATTERN.test(value)) throw new PluginError("jobs_invalid", "key is 8 to 200 printable characters.");
+  return value;
+}
+
+/** The row key of a job started under the app's own `key`. */
+const keyedOperation = (pluginId: string, name: string, key: string) => `${appJobKeyPrefix(pluginId, name)}k:${key}`;
+
 function jobIdOf(value: unknown): string | null {
   return typeof value === "string" && PLUGIN_JOB_ID_PATTERN.test(value) ? value : null;
 }
 
 /**
  * Starts one of the app's declared jobs, or answers the job an earlier start
- * under the same `key` started (a different input under it is refused).
- * Refuses an undeclared job, an input over 16 KiB and a start beyond the
- * plan's running jobs per app (counted and inserted in one guarded batch).
+ * under the same `key` started (a different input under it is refused; its
+ * time stands, so an event told twice moves nothing). Refuses an undeclared
+ * job, an input over 16 KiB, a time over 60 days ahead and a start beyond
+ * the jobs one app may have running, or waiting for their time (counted and
+ * inserted in one guarded batch).
  */
 export async function startPluginJob(
   db: Database,
@@ -134,22 +159,22 @@ export async function startPluginJob(
     throw new PluginError("jobs_undeclared", `Job ${String(nameInput).slice(0, 48)} is not declared in the manifest.`);
   }
   const name = nameInput;
-  if (optionsInput !== undefined && optionsInput !== null && !isRecord(optionsInput)) throw new PluginError("jobs_invalid", "options is { input?, key? }.");
-  const options = (optionsInput ?? {}) as { input?: unknown; key?: unknown };
-  const extra = Object.keys(options).find((field) => field !== "input" && field !== "key");
+  if (optionsInput !== undefined && optionsInput !== null && !isRecord(optionsInput)) throw new PluginError("jobs_invalid", "options is { input?, key?, at? }.");
+  const options = (optionsInput ?? {}) as { input?: unknown; key?: unknown; at?: unknown };
+  const extra = Object.keys(options).find((field) => field !== "input" && field !== "key" && field !== "at");
   if (extra) throw new PluginError("jobs_invalid", `Unknown option ${extra.slice(0, 32)}.`);
   const input = options.input === undefined ? null : options.input;
   const bytes = pluginJsonBytes(input);
   if (bytes === null) throw new PluginError("jobs_invalid", "input must be JSON.");
   if (bytes > PLUGIN_JOB_INPUT_MAX_BYTES) throw new PluginError("jobs_invalid", `input is at most ${PLUGIN_JOB_INPUT_MAX_BYTES / 1024} KiB of JSON.`);
-  const key = options.key;
-  if (key !== undefined && (typeof key !== "string" || !PLUGIN_JOB_KEY_PATTERN.test(key))) {
-    throw new PluginError("jobs_invalid", "key is 8 to 200 printable characters.");
-  }
+  const key = options.key === undefined ? undefined : jobKeyOf(options.key);
+  const time = options.at === undefined ? null : checkPluginJobTime(options.at, Date.now());
+  if (time && !time.ok) throw new PluginError("jobs_invalid", time.message);
+  const dueAt = time ? time.seconds : null;
   const stored: StoredJobInput = { pluginId, name, input: JSON.parse(JSON.stringify(input)) as unknown };
   const requestHash = await sha256(JSON.stringify(stored));
   const id = `job_${Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-  const operationKey = typeof key === "string" ? `${appJobKeyPrefix(pluginId, name)}k:${key}` : `${appJobKeyPrefix(pluginId, name)}id:${id}`;
+  const operationKey = key !== undefined ? keyedOperation(pluginId, name, key) : `${appJobKeyPrefix(pluginId, name)}id:${id}`;
 
   const existing = async (): Promise<{ job: PluginJob; created: boolean } | null> => {
     const row = await db.select().from(bulkRuns).where(eq(bulkRuns.operationKey, operationKey)).get();
@@ -159,14 +184,18 @@ export async function startPluginJob(
     }
     return { job: presentPluginJob(row), created: false };
   };
-  if (typeof key === "string") {
+  if (key !== undefined) {
     const earlier = await existing();
     if (earlier) return earlier;
   }
-  const limit = planLimits().plugins.runningJobs;
+  const limits = planLimits().plugins;
+  const limit = dueAt === null ? limits.runningJobs : limits.waitingJobs;
+  const alike = db.select({ id: bulkRuns.id }).from(bulkRuns)
+    .where(and(openAppJobsCondition(pluginId), dueAt === null ? sql`${appJobDueAt} IS NULL` : sql`${appJobDueAt} IS NOT NULL`))
+    .limit(limit);
   try {
     await safeBatch(db, [
-      buildBatchGuard(db, sql`(SELECT count(*) FROM ${bulkRuns} WHERE ${appJobRowsCondition(pluginId)} AND ${bulkRuns.status} = 'running') < ${limit}`, JOB_START_LIMIT),
+      buildBatchGuard(db, sql`(SELECT count(*) FROM (${alike}) AS alike) < ${limit}`, JOB_START_LIMIT),
       db.insert(bulkRuns).values({
         id,
         kind: APP_JOB_RUN_KIND,
@@ -174,16 +203,19 @@ export async function startPluginJob(
         requestHash,
         input: JSON.stringify(stored),
         total: 0,
-        results: JSON.stringify({ sample: [], failures: [], message: null, attempts: 0 }),
+        results: JSON.stringify({ sample: [], failures: [], message: null, attempts: 0, dueAt } satisfies StoredJobResults),
+        leaseUntil: dueAt,
         createdBy: `app:${pluginId}`,
       }).onConflictDoNothing(),
     ] as never);
   } catch (error) {
     if (!isBatchGuardError(error, JOB_START_LIMIT)) throw error;
     // A start under a key that already ran answers that job, even at the limit.
-    const earlier = typeof key === "string" ? await existing() : null;
+    const earlier = key !== undefined ? await existing() : null;
     if (earlier) return earlier;
-    throw new PluginError("jobs_limit", `An app runs at most ${limit} jobs at once; wait for one to finish.`);
+    throw new PluginError("jobs_limit", dueAt === null
+      ? `An app runs at most ${limit} jobs at once; wait for one to finish.`
+      : `An app may have at most ${limit} jobs waiting for their time (at); cancel one, or let one run first.`);
   }
   const row = await db.select().from(bulkRuns).where(eq(bulkRuns.operationKey, operationKey)).get();
   if (!row) throw new PluginError("internal_error", "The job could not be started.");
@@ -207,7 +239,7 @@ export async function readPluginJob(db: Database, pluginId: string, idInput: unk
 export async function listPluginJobs(db: Database, pluginId: string, optionsInput: unknown): Promise<PluginJob[]> {
   if (optionsInput !== undefined && optionsInput !== null && !isRecord(optionsInput)) throw new PluginError("jobs_invalid", "options is { name?, limit? }.");
   const options = (optionsInput ?? {}) as { name?: unknown; limit?: unknown };
-  if (options.name !== undefined && (typeof options.name !== "string" || !/^[a-z][a-z0-9_]{0,47}$/u.test(options.name))) {
+  if (options.name !== undefined && (typeof options.name !== "string" || !PLUGIN_JOB_NAME_PATTERN.test(options.name))) {
     throw new PluginError("jobs_invalid", "name is a job name.");
   }
   const limit = options.limit ?? PLUGIN_JOB_LIST_MAX;
@@ -221,11 +253,21 @@ export async function listPluginJobs(db: Database, pluginId: string, optionsInpu
   return rows.map(presentPluginJob);
 }
 
-/** Stops a running job (`cancelled`); a finished one is answered as it is. Refuses an id that is not the app's. */
-export async function cancelPluginJob(db: Database, pluginId: string, idInput: unknown): Promise<PluginJob> {
-  const id = jobIdOf(idInput);
-  const where = id ? and(eq(bulkRuns.id, id), appJobRowsCondition(pluginId)) : undefined;
-  if (!where) throw new PluginError("jobs_not_found", "The job was not found.");
+/**
+ * Stops a waiting or running job (`cancelled`); a finished one is answered
+ * as it is. By id, one that is not the app's is refused. By `{ name, key }`,
+ * a key no job was started under answers null: nothing had to stop.
+ */
+export async function cancelPluginJob(db: Database, pluginId: string, which: unknown): Promise<PluginJob | null> {
+  let where: SQL | undefined;
+  if (isRecord(which)) {
+    if (typeof which.name !== "string" || !PLUGIN_JOB_NAME_PATTERN.test(which.name)) throw new PluginError("jobs_invalid", "name is a job name.");
+    where = and(eq(bulkRuns.operationKey, keyedOperation(pluginId, which.name, jobKeyOf(which.key))), eq(bulkRuns.kind, APP_JOB_RUN_KIND));
+  } else {
+    const id = jobIdOf(which);
+    where = id ? and(eq(bulkRuns.id, id), appJobRowsCondition(pluginId)) : undefined;
+    if (!where) throw new PluginError("jobs_not_found", "The job was not found.");
+  }
   await db.update(bulkRuns).set({
     status: "failed",
     errorCode: "cancelled" satisfies PluginJobErrorCode,
@@ -234,6 +276,7 @@ export async function cancelPluginJob(db: Database, pluginId: string, idInput: u
     updatedAt: sql`unixepoch()`,
   }).where(and(where, eq(bulkRuns.status, "running")));
   const row = await db.select().from(bulkRuns).where(where).get();
+  if (!row && isRecord(which)) return null;
   if (!row) throw new PluginError("jobs_not_found", "The job was not found.");
   return presentPluginJob(row);
 }
@@ -257,6 +300,18 @@ async function failJob(db: Database, row: AppJobRow, code: PluginJobErrorCode): 
     leaseUntil: null,
     updatedAt: sql`unixepoch()`,
   }).where(and(eq(bulkRuns.id, row.id), eq(bulkRuns.status, "running")));
+}
+
+/**
+ * The app cannot run the job now. A timed one waits for it: held while the
+ * app is off, else looked at again in a minute. Any other fails.
+ */
+async function appCannotRun(db: Database, row: AppJobRow, pluginId: string): Promise<void> {
+  if (jobResultsOf(row).dueAt === null) return failJob(db, row, "app_inactive");
+  await safeBatch(db, [
+    db.update(bulkRuns).set(handBack(nowSeconds() + RETRY_AFTER_SECONDS)).where(atStep(row)),
+    holdTimedAppJobsStatement(db, pluginId),
+  ] as never);
 }
 
 /** A failed attempt of the next step: another one after a minute, or the job fails after the last. */
@@ -294,7 +349,9 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
     const stored = jobInputOf(row);
     const runner = jobRunner(await getPluginInstallation(db, stored.pluginId).catch(() => null), stored.name);
     if (typeof runner === "string") {
-      await failJob(db, row, runner);
+      if (runner === "app_inactive") await appCannotRun(db, row, stored.pluginId);
+      else await failJob(db, row, runner);
+      deferred = true;
       row = await readJob(db, id);
       break;
     }
@@ -308,7 +365,7 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
     } catch {
       state = null;
     }
-    const outcome = await host.invokeJob(runner, { id: row.id, name: stored.name, input: stored.input, state, step: row.chunks + 1 });
+    const outcome = await host.invokeJob(runner, { id: row.id, name: stored.name, input: stored.input, state, step: row.chunks + 1, dueAt: dueIso(jobResultsOf(row).dueAt) });
     if (!outcome.ok || !outcome.value) {
       switch (outcome.failure) {
         case "outdated":
@@ -322,7 +379,8 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
         case "load_failed":
         case "migration_failed":
         case "settings_unreadable":
-          await failJob(db, row, "app_inactive");
+          await appCannotRun(db, row, stored.pluginId);
+          deferred = true;
           break;
         case "invalid":
           await failedAttempt(db, row, "job_invalid_step");
@@ -345,11 +403,17 @@ export async function advanceAppJob(db: Database, id: string, maxSteps: number, 
       stalls: 0,
       ...(answer.state.keep ? {} : { cursor: answer.state.value === null ? null : JSON.stringify(answer.state.value) }),
       ...(answer.progress ? { processed: answer.progress.done, total: answer.progress.total } : {}),
-      results: JSON.stringify({ ...results, message: answer.message ?? results.message, attempts: 0 }),
+      results: JSON.stringify({ ...results, message: answer.message ?? results.message, attempts: 0, dueAt: answer.at } satisfies StoredJobResults),
+      ...(answer.at === null ? {} : { leaseUntil: answer.at }),
       ...(answer.done ? { status: "done" as const, finishedAt: sql`unixepoch()`, leaseUntil: null } : {}),
       updatedAt: sql`unixepoch()`,
     }).where(atStep(row));
     row = await readJob(db, id);
+    if (answer.at !== null) {
+      // Its lease is the next step's time: a drain takes it then.
+      deferred = true;
+      break;
+    }
   }
   if (row?.status === "running" && !deferred) {
     await db.update(bulkRuns).set(handBack(null)).where(and(eq(bulkRuns.id, row.id), eq(bulkRuns.status, "running")));

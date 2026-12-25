@@ -11,7 +11,7 @@ import { BUYER_UI_BLOCKS_MAX, BUYER_UI_LINES_MAX_BYTES, BUYER_UI_RESPONSE_MAX_BY
 import { PLUGIN_PAGE_PROPS_MAX_BYTES } from "./storefront";
 import { FUNCTION_READ_BYTES_MAX, FUNCTION_READ_KEYS_PER_READ_MAX, FUNCTION_READS_MAX } from "./function-reads";
 import { OBJECT_OPERATION_RESPONSE_MAX_BYTES, OBJECT_RECORD_MAX_BYTES } from "./objects";
-import { PLUGIN_JOB_INPUT_MAX_BYTES, PLUGIN_JOB_STATE_MAX_BYTES } from "./jobs";
+import { PLUGIN_JOB_AHEAD_MAX_DAYS, PLUGIN_JOB_INPUT_MAX_BYTES, PLUGIN_JOB_STATE_MAX_BYTES } from "./jobs";
 import { PLUGIN_MESSAGE_LIMITS } from "./messaging";
 import { PROVIDER_CHECKOUT_DEADLINE_MS } from "./provider-deadline";
 import { PLUGIN_UPLOAD_READ_MAX_BYTES } from "./uploads";
@@ -110,6 +110,7 @@ export function appSealedLimits(): Record<string, SealedLimit> {
     "objects.responseBytes": up(OBJECT_OPERATION_RESPONSE_MAX_BYTES),
     "jobs.inputBytes": up(PLUGIN_JOB_INPUT_MAX_BYTES),
     "jobs.stateBytes": up(PLUGIN_JOB_STATE_MAX_BYTES),
+    "jobs.aheadDays": up(PLUGIN_JOB_AHEAD_MAX_DAYS),
     ...Object.fromEntries(Object.entries(PLUGIN_MESSAGE_LIMITS).map(([name, value]) => [`messages.${name}`, up(value)])),
     "uploads.readBytes": up(PLUGIN_UPLOAD_READ_MAX_BYTES),
     "package.bytes": up(PLUGIN_PACKAGE_MAX_BYTES),

@@ -39,6 +39,7 @@ Code reads values from the profile and never branches on the plan name. Paid val
 | Orders per bulk request (`bulkOrders`: confirm, of those whose stock is reserved again, mark as sent, book a courier; the rest return as `remaining`) | 30, 1, 1, 1 | 90, 20, 30, 20 |
 | D1 calls a bulk editor save spends (`bulkEditQueries`: four for any number of rows, every row committed in one batch, plus two per 90 counted SKUs for their low-stock refresh; the rest return as `remaining`, and the editor sends them next) | 27 (all 50 products, up to about 1,000 counted SKUs) | 850 (all 50) |
 | App jobs running at once (`plugins.runningJobs`) | 3 | 10 |
+| App jobs waiting for their time (`plugins.waitingJobs`) | 1,000 | 10,000 |
 | Events an app that is not running keeps (`plugins.heldEventDays`, `heldEvents`) | 7 days, 2,000 | 30 days, 50,000 |
 | Products a narrowed listing counts its facets over (`facetLiveProducts`) | 300 | 5,000 |
 | Product rows one catalogue feed file holds, and one feed request reads (`feedProductsPerRequest`) | 1,000 | 5,000 |
