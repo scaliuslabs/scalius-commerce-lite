@@ -1,6 +1,7 @@
 // The actions an order is read with (detail, list row, the status command's
 // own check): the facts every read builds the same way, then the shared rule
 // (@scalius/shared/order-admin-actions). Browser-safe: no database.
+import { isAutoFulfillmentType, type FulfillmentType } from "@scalius/shared/fulfilment";
 import { orderAdminActions, type OrderAdminActions } from "@scalius/shared/order-admin-actions";
 
 /** Units of one kind of line: still to hand over, and handed over so far. */
@@ -15,14 +16,16 @@ export function summarizeHandOverUnits(rows: readonly HandOverUnitRow[]) {
     const left = { ship: 0, pickup: 0, service: 0 };
     let shipUnitsSent = 0;
     let unitsHandedOver = 0;
+    let cashFitsLines = true;
     for (const row of rows) {
         const type = row.fulfillmentType as keyof typeof left;
         if (type in left) left[type] += Math.max(0, Number(row.left) || 0);
+        if (isAutoFulfillmentType(row.fulfillmentType as FulfillmentType)) cashFitsLines = false;
         const out = Math.max(0, Number(row.handedOver) || 0);
         unitsHandedOver += out;
         if (type === "ship") shipUnitsSent += out;
     }
-    return { unitsLeft: left, shipUnitsSent, unitsHandedOver };
+    return { unitsLeft: left, shipUnitsSent, unitsHandedOver, cashFitsLines };
 }
 
 const CLOSED_SHIPMENT_STATUSES = new Set(["cancelled", "failed", "returned"]);

@@ -25,7 +25,9 @@ export const taxConfigurationQueryOptions = () =>
     queryFn: () => apiData(getApiV1AdminTaxes()),
   });
 
-export const fetchTaxSettings = async () => (await apiData(getApiV1AdminTaxesSettings())).settings;
+/** Tax settings with their version as the `revision` a settings card saves against. */
+export const withTaxRevision = (settings: TaxSettingsRecord) => ({ ...settings, revision: settings.version });
+export const fetchTaxSettings = async () => withTaxRevision((await apiData(getApiV1AdminTaxesSettings())).settings);
 
 /** The versioned settings document (nested under the configuration key). */
 export const taxSettingsQueryOptions = () =>

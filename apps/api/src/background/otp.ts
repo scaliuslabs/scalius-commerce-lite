@@ -9,7 +9,6 @@
 // `skipped`, or `failed` after the last inline attempt) are what the
 // dashboard's delivery log shows.
 
-import { replaceEmailAddresses } from "@scalius/shared/text-scan";
 import type { getDb } from "@scalius/database/client";
 import {
   customerAuthOtpChallenges,
@@ -25,9 +24,11 @@ import {
   markNotificationProviderBlocked,
   notificationProviderPause,
   resumeNotificationProvider,
+  sendChannelBlockedNotice,
 } from "@scalius/core/modules/notifications";
 import { sendEmail } from "@scalius/core/integrations/email";
-import { getActiveSmsProvider } from "@scalius/core/integrations/sms";
+import { SAVED_KEY_UNREADABLE } from "@scalius/core/integrations/provider-port";
+import { getActiveSmsProvider, getSmsProviderReadiness } from "@scalius/core/integrations/sms";
 import { resolveWhatsAppSender } from "@scalius/core/integrations/whatsapp-sender";
 import {
   deriveCustomerAuthOtpDeliveryCode,
@@ -45,7 +46,8 @@ import {
 } from "@scalius/core/modules/customers";
 import { readStoredCredentialStrict } from "@scalius/core/utils/credential-encryption";
 import { withScopedReads } from "@scalius/core/settings-store";
-import { detachedAppProviders } from "../plugins/providers/app-providers";
+import { retryIdempotentWrite, wait as waitFor } from "@scalius/core/utils/transient-d1";
+import { backgroundAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 
 /** Attempts one request makes: the first at once, then after each receipt's short backoff (2 s, 6 s). */
@@ -55,10 +57,11 @@ export async function deliverAuthOtpWithRetries(
   delivery: OtpDelivery,
   db: ReturnType<typeof getDb>,
   env: Env,
-  wait: (ms: number) => Promise<void> = sleep,
+  ctx: ExecutionContext,
+  wait: (ms: number) => Promise<void> = waitFor,
 ): Promise<void> {
   for (let attempt = 1; attempt <= OTP_INLINE_ATTEMPTS; attempt += 1) {
-    const outcome = await deliverAuthOtp(delivery, db, env);
+    const outcome = await deliverAuthOtp(delivery, db, env, ctx);
     if (outcome.status === "done" || outcome.status === "busy" || attempt === OTP_INLINE_ATTEMPTS) return;
     await wait(outcome.retryAfterSeconds * 1_000);
   }
@@ -68,44 +71,6 @@ type AuthOtpAttemptOutcome =
   | { status: "done" }
   | { status: "busy" }
   | { status: "retry"; retryAfterSeconds: number };
-
-async function markAuthOtpDeliveryReceiptAcceptedWithRetries(
-  db: ReturnType<typeof getDb>,
-  receipt: Parameters<typeof markAuthOtpDeliveryReceiptAccepted>[1],
-  result: AuthOtpDeliveryReceiptResult,
-): Promise<void> {
-  await retryAuthOtpReceiptWrite(() => markAuthOtpDeliveryReceiptAccepted(db, receipt, result));
-}
-
-async function markAuthOtpDeliveryReceiptSkippedWithRetries(
-  db: ReturnType<typeof getDb>,
-  receipt: Parameters<typeof markAuthOtpDeliveryReceiptSkipped>[1],
-  reason: string,
-  result: AuthOtpDeliveryReceiptResult,
-): Promise<void> {
-  await retryAuthOtpReceiptWrite(() => markAuthOtpDeliveryReceiptSkipped(db, receipt, reason, result));
-}
-
-async function retryAuthOtpReceiptWrite<T>(
-  operation: () => Promise<T>,
-): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      return await operation();
-    } catch (error) {
-      lastError = error;
-      if (attempt < 2) {
-        await sleep(50 * 2 ** attempt);
-      }
-    }
-  }
-  throw lastError;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 /** What one send needs, read from the challenge row (never from the delivery reference). */
 type ResolvedAuthOtp = {
@@ -258,6 +223,7 @@ export async function deliverAuthOtp(
   delivery: OtpDelivery,
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpAttemptOutcome> {
   const { resolved, resolutionError } = await resolveAuthOtp(delivery, db, env);
   const target = await createAuthOtpDeliveryTarget({
@@ -299,9 +265,9 @@ export async function deliverAuthOtp(
     });
     // One attempt reads each provider's block once.
     const scoped = withScopedReads(db);
-    const result = await sendAuthOtpByChannel(resolved, code, target, scoped, env);
+    const result = await sendAuthOtpByChannel(resolved, code, target, scoped, env, ctx);
     await resumeAuthOtpProvider(scoped, target.channel, result.provider ?? target.provider);
-    await markAuthOtpDeliveryReceiptAcceptedWithRetries(db, claim.receipt, result).catch((markError: unknown) => {
+    await retryIdempotentWrite(() => markAuthOtpDeliveryReceiptAccepted(db, claim.receipt, result)).catch((markError: unknown) => {
       // The provider took the code but the receipt could not say so: it stays
       // claimed until its lease ends, so no further attempt sends it again.
       console.error(`[otp] Delivery ${target.deliveryKey} sent, receipt not marked:`, markError instanceof Error ? markError.name : "error");
@@ -311,18 +277,13 @@ export async function deliverAuthOtp(
     const failureResult = getAuthOtpDeliveryFailureResult(error);
     if (isAuthOtpTerminalDeliveryFailure(error, failureResult)) {
       const reason = getAuthOtpTerminalDeliveryReason(error, failureResult);
-      await blockAuthOtpProviderForMerchantActionableFailure(db, target, error, failureResult);
-      await markAuthOtpDeliveryReceiptSkippedWithRetries(
-        db,
-        claim.receipt,
-        reason,
-        {
-          provider: failureResult.provider ?? target.provider,
-          providerMessageId: failureResult.providerMessageId,
-          providerStatus: failureResult.providerStatus ?? reason,
-          rawResponse: failureResult.rawResponse,
-        },
-      );
+      await blockAuthOtpProviderForMerchantActionableFailure(db, env, target, error, failureResult);
+      await retryIdempotentWrite(() => markAuthOtpDeliveryReceiptSkipped(db, claim.receipt, reason, {
+        provider: failureResult.provider ?? target.provider,
+        providerMessageId: failureResult.providerMessageId,
+        providerStatus: failureResult.providerStatus ?? reason,
+        rawResponse: failureResult.rawResponse,
+      }));
       console.warn(`[otp] Skipped delivery ${target.deliveryKey}: ${authOtpLogCode(reason)}`);
       return { status: "done" };
     }
@@ -340,9 +301,10 @@ async function sendAuthOtpByChannel(
   target: { deliveryKey: string; channel: AuthOtpDeliveryChannel; identifierHash: string },
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   if (payload.channel === "whatsapp") {
-    return sendAuthOtpWhatsApp(payload, code, target, db, env);
+    return sendAuthOtpWhatsApp(payload, code, target, db, env, ctx);
   }
 
   const store = await readOtpStoreIdentity(db);
@@ -355,8 +317,8 @@ async function sendAuthOtpByChannel(
     maskedPhone: payload.maskedPhone,
   });
   return payload.channel === "email"
-    ? sendAuthOtpEmail(payload, message, target, db, env)
-    : sendAuthOtpSms(payload, message, target, db, env);
+    ? sendAuthOtpEmail(payload, message, target, db, env, ctx)
+    : sendAuthOtpSms(payload, message, target, db, env, ctx);
 }
 
 /**
@@ -383,6 +345,7 @@ async function sendAuthOtpEmail(
   target: { deliveryKey: string; identifierHash: string },
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   const block = await notificationProviderPause(db, {
     channel: "email",
@@ -413,7 +376,7 @@ async function sendAuthOtpEmail(
     env: env as unknown as Record<string, unknown>,
     encryptionKey,
     // An app sender runs on a detached context: background work has no request.
-    appProviders: detachedAppProviders(env, db, encryptionKey),
+    appProviders: backgroundAppProviders(env, db, ctx, encryptionKey),
   });
 
   const receiptResult: AuthOtpDeliveryReceiptResult = {
@@ -428,7 +391,8 @@ async function sendAuthOtpEmail(
       receiptResult,
       {
         terminal: result.retryable === false || isAuthOtpNonRetryableStatus(result.rawStatus) || result.provider === "log",
-        blockProvider: {
+        // No sender is set up: none refused this code.
+        blockProvider: result.provider === "log" ? null : {
           channel: "email",
           provider: "email",
           reason: result.rawStatus ?? "email_provider_not_configured",
@@ -449,13 +413,14 @@ async function sendAuthOtpWhatsApp(
   target: { deliveryKey: string; channel: AuthOtpDeliveryChannel; identifierHash: string },
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   // The built-in Meta Cloud API, or the app messaging provider the merchant
-  // chose. An app runs on a detached context: background work has no request.
+  // chose.
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
   const sender = await resolveWhatsAppSender(db, {
     encryptionKey,
-    appProviders: detachedAppProviders(env, db, encryptionKey),
+    appProviders: backgroundAppProviders(env, db, ctx, encryptionKey),
   });
   const block = await notificationProviderPause(db, {
     channel: "whatsapp",
@@ -483,11 +448,7 @@ async function sendAuthOtpWhatsApp(
       },
       {
         terminal: true,
-        blockProvider: {
-          channel: "whatsapp",
-          provider: sender.provider,
-          reason: builtIn ? "missing_credentials" : `not configured: ${redactAuthOtpLogText(sender.reason)}`,
-        },
+        blockProvider: sender.unreadableKey ? { channel: "whatsapp", provider: sender.provider, reason: SAVED_KEY_UNREADABLE } : null,
       },
     );
   }
@@ -536,21 +497,19 @@ async function sendAuthOtpSms(
   target: { deliveryKey: string; channel: AuthOtpDeliveryChannel; identifierHash: string },
   db: ReturnType<typeof getDb>,
   env: Env,
+  ctx: ExecutionContext,
 ): Promise<AuthOtpDeliveryReceiptResult> {
   const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
-  // An app SMS provider runs on a detached context: background work has no request.
-  const smsProvider = await getActiveSmsProvider(db, encryptionKey, detachedAppProviders(env, db, encryptionKey));
+  const apps = backgroundAppProviders(env, db, ctx, encryptionKey);
+  const smsProvider = await getActiveSmsProvider(db, encryptionKey, apps);
   if (!smsProvider) {
+    const { activeProvider, unreadableKey } = await getSmsProviderReadiness(db, encryptionKey, apps);
     throw createAuthOtpDeliveryError(
       "SMS OTP requested but no SMS provider is configured. Configure an SMS provider in Auth & Access settings.",
       { provider: "sms", providerStatus: "not_configured" },
       {
         terminal: true,
-        blockProvider: {
-          channel: "sms",
-          provider: "sms",
-          reason: "not_configured",
-        },
+        blockProvider: unreadableKey ? { channel: "sms", provider: activeProvider ?? "sms", reason: SAVED_KEY_UNREADABLE } : null,
       },
     );
   }
@@ -610,11 +569,12 @@ async function sendAuthOtpSms(
 type AuthOtpDeliveryError = Error & {
   deliveryResult?: AuthOtpDeliveryReceiptResult;
   terminal?: boolean;
+  /** What the provider refused; null when none was asked, so nothing is blocked. */
   blockProvider?: {
     channel: AuthOtpDeliveryChannel;
     provider: string;
     reason: string;
-  };
+  } | null;
 };
 
 function createAuthOtpDeliveryError(
@@ -688,6 +648,7 @@ async function resumeAuthOtpProvider(db: ReturnType<typeof getDb>, channel: Auth
 
 async function blockAuthOtpProviderForMerchantActionableFailure(
   db: ReturnType<typeof getDb>,
+  env: Env,
   target: { channel: AuthOtpDeliveryChannel; provider: string },
   error: unknown,
   result: AuthOtpDeliveryReceiptResult,
@@ -695,6 +656,7 @@ async function blockAuthOtpProviderForMerchantActionableFailure(
   if (result.providerStatus === "provider_blocked_until_settings_save") return;
 
   const typedError = error instanceof Error ? error as AuthOtpDeliveryError : undefined;
+  if (typedError?.blockProvider === null) return;
   const candidate = typedError?.blockProvider ?? {
     channel: target.channel,
     provider: result.provider ?? target.provider,
@@ -703,7 +665,7 @@ async function blockAuthOtpProviderForMerchantActionableFailure(
 
   if (!isNotificationProviderBreakerFailure(candidate.reason)) return;
 
-  await markNotificationProviderBlocked(db, candidate).catch((blockError: unknown) => {
+  await markNotificationProviderBlocked(db, candidate).then(() => sendChannelBlockedNotice(db, env, candidate)).catch((blockError: unknown) => {
     console.error(
       `[otp] Failed to block OTP ${candidate.channel}/${candidate.provider} provider after setup failure:`,
       blockError instanceof Error ? blockError.name : "error",
@@ -713,12 +675,6 @@ async function blockAuthOtpProviderForMerchantActionableFailure(
 
 function buildAuthOtpProviderBlockedReason(reason: string): string {
   return `provider_blocked_until_settings_save: ${reason}`;
-}
-
-function redactAuthOtpLogText(value: string): string {
-  return replaceEmailAddresses(value)
-    .replace(/\+?\d[\d\s().-]{8,}\d/g, "[phone]")
-    .replace(/\b\d{6}\b/g, "[code]");
 }
 
 /**

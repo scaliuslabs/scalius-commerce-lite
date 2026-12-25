@@ -107,11 +107,14 @@ export function TransferEditor({ transfer, onReload }: { transfer: Transfer | nu
   // Levels list only the locations holding some: a loaded product without a row holds 0 there.
   const loadedProducts = new Set<string>();
   const onHand = new Map<string, number>();
+  const movable = new Map<string, number>();
   levelQueries.forEach((query, index) => {
     if (!query.data) return;
     loadedProducts.add(productIds[index]!);
     for (const level of query.data.levels) {
-      if (level.locationId === originId) onHand.set(level.variantId, level.onHand);
+      if (level.locationId !== originId) continue;
+      onHand.set(level.variantId, level.onHand);
+      movable.set(level.variantId, level.movable);
     }
   });
   const onHandAtOrigin = (line: TransferDraftLine): number | null =>
@@ -124,7 +127,7 @@ export function TransferEditor({ transfer, onReload }: { transfer: Transfer | nu
     const name = lineName(line, t("unknownProduct"));
     const invalid = lineInvalid(line);
     const available = onHandAtOrigin(line);
-    const short = available !== null && line.quantity !== null && Number.isSafeInteger(line.quantity) && line.quantity > available;
+    const short = available !== null && line.quantity !== null && Number.isSafeInteger(line.quantity) && line.quantity > (movable.get(line.variantId) ?? 0);
     const errorId = `transfer-line-${line.variantId}-error`;
     return {
       quantity: (
@@ -142,7 +145,11 @@ export function TransferEditor({ transfer, onReload }: { transfer: Transfer | nu
       note: invalid ? (
         <p id={errorId} className="text-body text-destructive">{t("quantityInvalid")}</p>
       ) : short && origin ? (
-        <p id={errorId} className="text-body text-warning">{t("shortAtOrigin", { count: available ?? 0, location: seededName(origin) })}</p>
+        <p id={errorId} className="text-body text-warning">{
+          (movable.get(line.variantId) ?? 0) < (available ?? 0)
+            ? t("heldAtOrigin", { count: movable.get(line.variantId) ?? 0, location: seededName(origin) })
+            : t("shortAtOrigin", { count: available ?? 0, location: seededName(origin) })
+        }</p>
       ) : null,
       remove: (
         <Button type="button" variant="ghost" size="icon-sm" aria-label={t("removeLine", { name })}
@@ -236,7 +243,7 @@ export function TransferEditor({ transfer, onReload }: { transfer: Transfer | nu
               {full ? <p className="text-body text-muted-foreground">{t("maxTransferLines", { count: PURCHASING_MAX_LINES })}</p> : null}
               {draft.lines.length === 0 ? (
                 <p className={showErrors ? "text-body text-destructive" : "text-body text-muted-foreground"}>
-                  {showErrors ? t("needLines") : t("noLinesYet")}
+                  {showErrors ? t("needLines") : t("noTransferLinesYet")}
                 </p>
               ) : null}
             </CardContent>
@@ -319,7 +326,7 @@ export function TransferEditor({ transfer, onReload }: { transfer: Transfer | nu
     <ConfirmDialog
       open={confirmShip}
       onOpenChange={(open) => { if (!open && editor.busy === null) setConfirmShip(false); }}
-      title={t("shipTitle", { number: transfer?.displayNumber ?? t("newTransfer") })}
+      title={transfer ? t("shipTitle", { number: transfer.displayNumber }) : t("shipNewTitle")}
       description={t("shipBody", { units: unitsText(totalUnits), origin: (origin ? seededName(origin) : ""), destination: (destination ? seededName(destination) : "") })}
       confirmLabel={t("ship")}
       variant="default"

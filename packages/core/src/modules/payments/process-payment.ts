@@ -52,7 +52,7 @@ import {
   paymentMove,
 } from "../order-kernel";
 import { chargeKind, PAYMENT_MACHINE } from "@scalius/shared/payment-record-state";
-import { buildMetaPurchaseOutboxClaimInsert } from "../../integrations/meta/purchase-outbox";
+import { buildMetaPurchaseOutboxClaimInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
 import {
   getUnpayableOrderReason,
   PAYMENT_BLOCKED_ORDER_STATUSES,
@@ -136,29 +136,6 @@ function failedAttemptCanBePromoted(
 
 /** The row states a confirmed payment may promote to `succeeded` (the payment machine's `confirmed` move). */
 const PROMOTABLE_PAYMENT_STATUSES = PAYMENT_MACHINE.moves.confirmed.from;
-
-function isMetaPurchaseEligibleAfterPayment(input: {
-  status: string;
-  paymentStatus: string;
-  paidAmountMinor: number;
-  deletedAt?: Date | string | number | null;
-}): boolean {
-  if (input.deletedAt) return false;
-  if (
-    input.status === OrderStatus.INCOMPLETE ||
-    input.status === OrderStatus.CANCELLED ||
-    input.status === OrderStatus.REFUNDED ||
-    input.status === OrderStatus.RETURNED
-  ) {
-    return false;
-  }
-
-  return (
-    input.paymentStatus === PaymentStatus.PAID ||
-    input.paymentStatus === PaymentStatus.PARTIAL ||
-    input.paidAmountMinor > 0
-  );
-}
 
 export interface PayableOrderMoney {
   id: string;
@@ -988,12 +965,7 @@ export async function processPaymentConfirmed(
           .where(and(eq(paymentPlans.orderId, params.orderId), eq(paymentPlans.status, PaymentPlanStatus.DEPOSIT_PAID))));
       }
 
-      if (isMetaPurchaseEligibleAfterPayment({
-        status: newStatus,
-        paymentStatus: newPaymentStatus,
-        paidAmountMinor: newPaidAmountMinor,
-        deletedAt: order.deletedAt,
-      })) {
+      if (isOrderEligibleForMetaPurchase({ status: newStatus, deletedAt: order.deletedAt })) {
         batchStatements.push(buildMetaPurchaseOutboxClaimInsert(db, {
           orderId: params.orderId,
           source: `payment-${params.provider}-confirmed`,

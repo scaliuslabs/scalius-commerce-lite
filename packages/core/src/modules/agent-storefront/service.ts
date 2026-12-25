@@ -48,6 +48,7 @@ import { inJsonArray } from "../../utils/in-json-array";
 import { sweepExpiredRows } from "../../utils/sweep-expired-rows";
 import { nanoid } from "nanoid";
 import { sha256Hex } from "@scalius/shared/hash";
+import { STOREFRONT_CONTEXT_UNAVAILABLE_CODE } from "@scalius/shared/storefront-context-checkout";
 import {
   addAgentStorefrontCartLine,
   agentContextBillingLocation,
@@ -118,6 +119,18 @@ export class AgentStorefrontContextRevisionConflictError extends AppError {
       { contextId, expectedRevision, currentRevision },
     );
     this.name = "AgentStorefrontContextRevisionConflictError";
+  }
+}
+
+/**
+ * The context itself can take no more requests: missing, someone else's,
+ * closed or expired. The one code that lets a browser start a new one with
+ * its cart; every other refusal is about the request and reaches the buyer.
+ */
+export class StorefrontContextUnavailableError extends AppError {
+  constructor(status: 403 | 404 | 409, message: string) {
+    super(status, STOREFRONT_CONTEXT_UNAVAILABLE_CODE, message);
+    this.name = "StorefrontContextUnavailableError";
   }
 }
 
@@ -255,7 +268,7 @@ function assertExpectedRevision(value: number): void {
   }
 }
 
-async function loadOwnedContext(
+export async function loadOwnedContext(
   db: Database,
   grantId: StorefrontContextOwner,
   contextId: string,
@@ -263,12 +276,12 @@ async function loadOwnedContext(
   const row = await db.select().from(agentStorefrontContexts)
     .where(eq(agentStorefrontContexts.id, contextId))
     .get();
-  if (!row) throw new NotFoundError("Storefront context not found.");
-  if (!ownsStorefrontContext(row, grantId)) throw new ForbiddenError("This connection does not own the storefront context.");
+  if (!row) throw new StorefrontContextUnavailableError(404, "Storefront context not found.");
+  if (!ownsStorefrontContext(row, grantId)) throw new StorefrontContextUnavailableError(403, "This connection does not own the storefront context.");
   return row;
 }
 
-async function loadActiveOwnedContext(
+export async function loadActiveOwnedContext(
   db: Database,
   grantId: StorefrontContextOwner,
   contextId: string,
@@ -276,7 +289,7 @@ async function loadActiveOwnedContext(
 ): Promise<ContextRow> {
   const row = await loadOwnedContext(db, grantId, contextId);
   if (row.status !== "active" || row.closedAt !== null) {
-    throw new ConflictError("This storefront context is closed.");
+    throw new StorefrontContextUnavailableError(409, "This storefront context is closed.");
   }
   if (row.expiresAt.getTime() <= now.getTime()) {
     await db.update(agentStorefrontContexts)
@@ -288,7 +301,7 @@ async function loadActiveOwnedContext(
         eq(agentStorefrontContexts.status, "active"),
       ))
       .run();
-    throw new ConflictError("This storefront context expired. Start a new context.");
+    throw new StorefrontContextUnavailableError(409, "This storefront context expired. Start a new context.");
   }
   return row;
 }
@@ -309,10 +322,10 @@ async function throwMutationConflict(
     );
   }
   if (current.status !== "active" || current.closedAt !== null) {
-    throw new ConflictError("This storefront context is closed.");
+    throw new StorefrontContextUnavailableError(409, "This storefront context is closed.");
   }
   if (current.expiresAt.getTime() <= now.getTime()) {
-    throw new ConflictError("This storefront context expired. Start a new context.");
+    throw new StorefrontContextUnavailableError(409, "This storefront context expired. Start a new context.");
   }
   throw new ConflictError("The storefront context could not be updated. Reload it and try again.");
 }

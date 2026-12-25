@@ -418,11 +418,12 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
 
             {addresses?.map((address) => (
               <AccountDialog id={`removeAddress-${address.id}`} title={words.removeTitle}>
-                <p class="text-sm text-muted-foreground">
-                  {address.isDefault && addresses.length > 1
-                    ? words.removeDefaultNote
-                    : words.removeNote}
-                </p>
+                {/* Only what follows from removing this one: a spare address changes nothing. */}
+                {(address.isDefault || addresses.length === 1) && (
+                  <p class="text-sm text-muted-foreground">
+                    {addresses.length > 1 ? words.removeDefaultNote : words.removeNote}
+                  </p>
+                )}
                 <form method="post" action="/account/profile" class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                   <input type="hidden" name="intent" value="remove-address" />
                   <input type="hidden" name="addressId" value={address.id} />
@@ -558,6 +559,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
   import { enhanceShippingCountry } from "@/lib/checkout/country-address";
   import { enhanceBuyerUiWhenNeeded } from "@/lib/buyer-ui/lazy";
   import { loadLazyScript } from "@/scripts/lazy-script";
+  import { checkAddressBeforeSending } from "@/lib/account-address-check";
   import { saveWhenChanged } from "@/lib/account-form-changes";
   import { renderPhoneChange } from "@/lib/account-phone-verification";
 
@@ -588,6 +590,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
       });
     }
     enhanceShippingCountry(form);
+    checkAddressBeforeSending(form);
   }
 
   // Load on unsupported browsers too so setup restrictions and read failures are visible.

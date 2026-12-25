@@ -15,6 +15,8 @@ export interface GatewayStatus {
   blockedReason?: string;
   providerEnabled?: boolean;
   environment?: "test" | "live" | "mixed" | "unknown" | "not_applicable";
+  /** The delivery countries it serves. */
+  countries?: "any" | string[];
 }
 
 /** The currencies a gateway charges: any, or only these ISO codes. */

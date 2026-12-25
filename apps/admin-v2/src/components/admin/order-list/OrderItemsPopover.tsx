@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
-import { useCurrency } from "@/hooks/use-currency";
+import { useOrderCurrency } from "@/hooks/use-order-currency";
 import { getOrderItems } from "@/lib/api-query-options/orders";
 import { queryKeys } from "@/lib/query-keys";
 import { useMessages } from "~/i18n";
@@ -13,7 +13,7 @@ import { orderListMoreMessages } from "~/i18n/order-list-more";
 export function OrderItemsPopover({ orderId, trigger }: { orderId: string; trigger: ReactNode }) {
   const t = useMessages(orderListMessages);
   const tm = useMessages(orderListMoreMessages);
-  const { fmt } = useCurrency();
+  const { fmtIn } = useOrderCurrency();
   const [open, setOpen] = useState(true);
   const { data: items, isLoading, isError } = useQuery({
     queryKey: queryKeys.orders.items(orderId),
@@ -43,9 +43,9 @@ export function OrderItemsPopover({ orderId, trigger }: { orderId: string; trigg
                 </div>
                 <div className="shrink-0 text-end">
                   <p className="text-body text-muted-foreground">
-                    {t("qtyTimesPrice", { qty: item.quantity, price: fmt(item.price) })}
+                    {t("qtyTimesPrice", { qty: item.quantity, price: fmtIn(item.price, item.currencyCode) })}
                   </p>
-                  <p className="font-medium">{fmt(item.quantity * item.price)}</p>
+                  <p className="font-medium">{fmtIn(item.quantity * item.price, item.currencyCode)}</p>
                 </div>
               </li>
             ))}

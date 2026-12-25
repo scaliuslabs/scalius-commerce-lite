@@ -13,9 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTheme, type ThemePreference } from "@/components/admin/layout/ThemeProvider";
 import { useShell } from "@/components/admin/layout/shell";
-import { broadcastAdminSignOut } from "@/components/auth/AdminSessionSync";
-import { clearAdminRouteContextCache } from "@/lib/admin-route-context";
-import { withDashboardBasePath } from "@/lib/dashboard-base-path";
+import { signOutOfDashboard } from "@/lib/end-session";
 import { LOCALES, useLocale, useMessages, type Locale } from "~/i18n";
 import { shellDialogMessages as shellMessages } from "~/i18n/shell-dialogs";
 import type { UserMenuUser } from "./UserMenu";
@@ -39,19 +37,7 @@ export default function UserMenuContent({ user, side, children, defaultOpen }: {
   const signOut = async () => {
     setSigningOut(true);
     try {
-      clearAdminRouteContextCache();
-      // A missing or stalled cleanup chunk must not prevent ordinary sign-out.
-      let loadTimer: number | undefined;
-      const push = await Promise.race([
-        import("@/lib/web-push").catch(() => undefined),
-        new Promise<undefined>((resolve) => { loadTimer = window.setTimeout(resolve, 2_500); }),
-      ]).finally(() => window.clearTimeout(loadTimer));
-      await push?.releaseThisDeviceForSignOut().catch(() => undefined);
-      const { authClient } = await import("@/lib/auth-client");
-      const result = await authClient.signOut();
-      if (result.error) throw new Error(result.error.message);
-      broadcastAdminSignOut();
-      window.location.replace(withDashboardBasePath("/auth/login"));
+      await signOutOfDashboard();
     } catch {
       toast.error(t("signOutFailed"));
       setSigningOut(false);

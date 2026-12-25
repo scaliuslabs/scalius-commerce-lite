@@ -12,6 +12,7 @@
 // return path and, on a receipt, the order id (the proof stays in its
 // httpOnly cookie).
 import { pageOrderNumber, checkoutText } from "@/lib/checkout-text";
+import { PRODUCT_IMAGE_FALLBACK } from "@/lib/product-media";
 import { checkoutRateLimitedText, readRetryAt, setRetryAt } from "@/lib/rate-limit-wait";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 
@@ -486,7 +487,7 @@ export function reviewFormMarkup(options: ReviewFormOptions): string {
   const stars = [5, 4, 3, 2, 1].map((stars) => {
     const inputId = id(`star-${stars}`);
     const label = checkoutText(copy.reviewStarOptionText, { stars });
-    return `<input type="radio" id="${inputId}" name="rating" value="${stars}" required${review?.rating === stars ? " checked" : ""} class="${CLASS.starInput}">`
+    return `<input type="radio" id="${inputId}" name="rating" value="${stars}" required data-invalid-text="${escapeHtml(copy.reviewRatingRequiredText)}"${review?.rating === stars ? " checked" : ""} class="${CLASS.starInput}">`
       + `<label for="${inputId}" class="${CLASS.starLabel}" title="${escapeHtml(label)}"><svg viewBox="-1 -1 26 26" class="h-8 w-8 fill-transparent stroke-current [stroke-width:1.75]" aria-hidden="true"><path d="${STAR_PATH}"/></svg><span class="sr-only">${escapeHtml(label)}</span></label>`;
   }).join("");
   const hidden = [
@@ -639,9 +640,7 @@ function productHeader(
     : `<span class="font-semibold text-foreground">${name}</span>`;
   const image = product.image === undefined
     ? ""
-    : product.image
-    ? `<img src="${escapeHtml(product.image)}" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-16 w-16 shrink-0 rounded-md border border-border bg-muted object-contain">`
-    : `<span class="h-16 w-16 shrink-0 rounded-md border border-border bg-muted" aria-hidden="true"></span>`;
+    : `<img src="${escapeHtml(product.image || PRODUCT_IMAGE_FALLBACK)}" alt="" width="64" height="64" loading="lazy" decoding="async" class="h-16 w-16 shrink-0 rounded-md border border-border bg-muted object-contain">`;
   return `<div class="flex items-start gap-3">${image}<div class="min-w-0 [overflow-wrap:anywhere]"><p>${title}</p>`
     + (product.variantLabel ? `<p class="text-sm text-muted-foreground">${escapeHtml(product.variantLabel)}</p>` : "")
     + `<p class="text-xs text-muted-foreground">${escapeHtml(meta)}</p></div></div>`;

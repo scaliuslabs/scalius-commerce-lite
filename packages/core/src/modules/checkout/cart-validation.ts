@@ -29,6 +29,7 @@ import {
     appLineInputApplies,
     parseAppLineInputFlags,
     type AppLineInputs,
+    type BundleParent,
     type CanonicalLineProperty,
     type ResolvedLineProperty,
 } from "@scalius/shared/line-properties";
@@ -42,6 +43,7 @@ import {
   kitComponentsSql,
   kitPrice,
   parseKitComponents,
+  digitalDeliverableSql,
   type KitItem,
   type ProductMediaProjection,
   resolveSkuImageRepresentation,
@@ -51,7 +53,6 @@ import {
 import { hasFulfiller } from "../fulfilment";
 import { BUILT_IN_PAYMENT_PROVIDERS, type PaymentProviders } from "../payments";
 import { giftCardLineRecipientIssue } from "../gift-cards";
-import { digitalDeliverableSql } from "../digital";
 import { licenceKeyStockSql } from "../inventory";
 import { appFlagsSql } from "../../utils/app-flags";
 import { shippingWeightGrams, type ShippingLine } from "../delivery/browser";
@@ -168,15 +169,15 @@ export interface CartLineBundle {
     canonicalProperties?: CanonicalLineProperty[];
     /** The app line inputs that apply to the bundle SKU (`lineInputs` of the buyer's line). */
     lineInputs?: string[];
+    /** The SKU and product the buyer chose, sold as its components; absent on merged lines. */
+    parent?: BundleParent;
     /**
-     * A kit's (products/kits.ts): the kit SKU, its product, its price for one
-     * kit in the cart's currency and how many components it has. Each of its
-     * lines is charged its exact share of that price (`kitPrice`); quantity
-     * tiers never count its lines.
+     * A kit's (products/kits.ts): its price for one kit in the cart's
+     * currency and how many components it has. Each of its lines is charged
+     * its exact share of that price (`kitPrice`); quantity tiers never count
+     * its lines.
      */
     kit?: {
-        variantId: string;
-        productId: string;
         unitPriceMinor: number;
         components: number;
         /** What priced the kit SKU, and its price in the store's currency: an app reads the kit as one line. */
@@ -201,7 +202,10 @@ export interface StorefrontCartItemIssue {
     productName: string | null;
     variantLabel: string | null;
     requestedQuantity: number;
+    /** On a stock issue: the units left for this line, after the lines before it. */
     availableQuantity?: number;
+    /** On a stock issue: other lines of this cart hold units of the SKU, so it is not simply sold out. */
+    heldInCart?: boolean;
     submittedPrice?: number;
     currentPrice?: number;
     /** The buyer input a PROPERTIES_* issue is about, when it is one field. */
@@ -523,6 +527,46 @@ function availableForVariant(variant: StorefrontCartVariantRow, pool: InventoryP
     return Math.max(0, onHand - variant.reservedStock);
 }
 
+interface LineStock {
+    /** Units left for the line once the lines before it have theirs. */
+    left: number;
+    /** Fewer than the line (its whole bundle) asks for. */
+    short: boolean;
+    /** Lines before it hold units of the same SKU. */
+    heldInCart: boolean;
+}
+
+/**
+ * Stock is per SKU, not per line: the same SKU with different buyer inputs, or
+ * inside a kit beside itself, is several lines drawing on one availability
+ * (P5). It is given out in cart order, a bundle's lines together, so only the
+ * line that goes over is refused and it takes nothing from the ones after it.
+ */
+function shareStock(items: readonly StorefrontCartValidationItem[], availableOf: (variantId: string) => number): LineStock[] {
+    const taken = new Map<string, number>();
+    const byBuyerLine = new Map<number, number[]>();
+    items.forEach((item, index) => {
+        const line = item.sourceIndex ?? index;
+        byBuyerLine.set(line, [...(byBuyerLine.get(line) ?? []), index]);
+    });
+    const shares: LineStock[] = [];
+    for (const positions of byBuyerLine.values()) {
+        const wanted = new Map<string, number>();
+        for (const position of positions) {
+            const { variantId, quantity } = items[position]!;
+            wanted.set(variantId, (wanted.get(variantId) ?? 0) + quantity);
+        }
+        for (const position of positions) {
+            const { variantId } = items[position]!;
+            const left = Math.max(0, availableOf(variantId) - (taken.get(variantId) ?? 0));
+            shares[position] = { left, short: left < wanted.get(variantId)!, heldInCart: taken.has(variantId) };
+        }
+        if (positions.some((position) => shares[position]!.short)) continue;
+        for (const [variantId, quantity] of wanted) taken.set(variantId, (taken.get(variantId) ?? 0) + quantity);
+    }
+    return shares;
+}
+
 function addIssue(
     issues: StorefrontCartItemIssue[],
     item: StorefrontCartValidationItem,
@@ -808,12 +852,16 @@ export function resolveStorefrontCartValidationFromRows(
         variantLabel: string | null;
     }> = [];
     let hasFreeDeliveryProduct = false;
-    // Stock is per SKU, not per line: the same SKU with different buyer
-    // inputs is several lines drawing on one availability (P5).
+    // A quantity price counts the SKU's units over the whole cart.
     const requestedByVariant = new Map<string, number>();
     for (const item of items) {
         requestedByVariant.set(item.variantId, (requestedByVariant.get(item.variantId) ?? 0) + item.quantity);
     }
+    const stock = shareStock(items, (variantId) => {
+        const variant = variantMap.get(variantId);
+        // A kit holds no stock of its own: its components' lines are checked.
+        return variant && !parseKitComponents(variant.kitComponents) ? availableForVariant(variant, pool) : Number.POSITIVE_INFINITY;
+    });
     // Gift-card units requested by the lines before this one (the per-order cap).
     let giftCardUnitsBefore = 0;
 
@@ -978,20 +1026,20 @@ export function resolveStorefrontCartValidationFromRows(
             }
         }
 
-        // A kit holds no stock of its own: its components' lines are checked.
         const availableQuantity = kit ? Number.POSITIVE_INFINITY : availableForVariant(variant, pool);
         const requestedForVariant = requestedByVariant.get(variant.id) ?? item.quantity;
-        if (availableQuantity < requestedForVariant) {
-            const inSeveralLines = requestedForVariant > item.quantity;
+        const { left, short, heldInCart } = stock[index]!;
+        if (short) {
             addIssue(issues, item, index, {
                 code: "quantity_unavailable",
-                action: availableQuantity > 0 ? "reduce_quantity" : "remove",
-                message: availableQuantity > 0
-                    ? `Only ${availableQuantity} left for ${displayName}${inSeveralLines ? " across your cart" : ""}.`
-                    : `${displayName} is out of stock.`,
+                action: left > 0 ? "reduce_quantity" : "remove",
+                message: left > 0
+                    ? `Only ${left} ${heldInCart ? "more " : ""}left for ${displayName}${heldInCart ? " beside the rest of your cart" : ""}.`
+                    : heldInCart ? `The rest of your cart already holds the last of ${displayName}.` : `${displayName} is out of stock.`,
                 productName: product.name,
                 variantLabel: requestedVariantLabel,
-                availableQuantity: Number.isFinite(availableQuantity) ? availableQuantity : undefined,
+                availableQuantity: left,
+                ...(heldInCart ? { heldInCart } : {}),
             });
             return;
         }

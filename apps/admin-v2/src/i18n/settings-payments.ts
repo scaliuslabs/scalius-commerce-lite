@@ -65,6 +65,8 @@ export const paymentsMessages = defineMessages({
     moveUp: "Move {method} up",
     moveDown: "Move {method} down",
     needOneMethod: "Turn on at least one payment method customers can use.",
+    closedToBuyers: "Most customers can't pay",
+    closedToBuyersHelp: "No method that is on is open to every customer in your country, so checkout refuses their orders. Turn on one that is: an invoice reaches only the customers you choose.",
     loadMethods: "Payment methods",
 
     liveWarning: "Live: real money will be charged.",
@@ -74,7 +76,6 @@ export const paymentsMessages = defineMessages({
     webhookHelp: "In Stripe, open Workbench → Webhooks and add a destination for this endpoint URL: {url}",
     webhookSetup: "Choose {payload} payloads and API version {version}, and send these events:",
     webhookSecretHelp: "Then copy the destination's signing secret (whsec_…) into the field above. Without these events, payments and refunds never reach the order.",
-    secretSaved: "Saved. Type a new value to replace it.",
     credentialsTitle: "{method} keys",
     loadCredentials: "Payment keys",
     removeKeys: "Remove keys",
@@ -170,6 +171,8 @@ export const paymentsMessages = defineMessages({
     moveUp: "{method} উপরে নিন",
     moveDown: "{method} নিচে নিন",
     needOneMethod: "কাস্টমার ব্যবহার করতে পারে এমন অন্তত একটি পদ্ধতি চালু করুন।",
+    closedToBuyers: "বেশির ভাগ কাস্টমার পেমেন্ট করতে পারছে না",
+    closedToBuyersHelp: "চালু কোনো পদ্ধতি আপনার দেশের সব কাস্টমারের জন্য খোলা নয়, তাই চেকআউট তাদের অর্ডার নেয় না। এমন একটি চালু করুন: ইনভয়েস শুধু আপনার বেছে নেওয়া কাস্টমাররা পায়।",
     loadMethods: "পেমেন্ট পদ্ধতি",
 
     liveWarning: "লাইভ: আসল টাকা কাটা হবে।",
@@ -179,7 +182,6 @@ export const paymentsMessages = defineMessages({
     webhookHelp: "Stripe-এ Workbench → Webhooks খুলে এই এন্ডপয়েন্ট ইউআরএলের জন্য একটি ডেস্টিনেশন যোগ করুন: {url}",
     webhookSetup: "{payload} পেলোড ও এপিআই সংস্করণ {version} বেছে নিন, আর এই ইভেন্টগুলো পাঠান:",
     webhookSecretHelp: "তারপর ডেস্টিনেশনের সাইনিং সিক্রেট (whsec_…) উপরের ঘরে বসান। এই ইভেন্টগুলো ছাড়া পেমেন্ট ও রিফান্ড অর্ডারে পৌঁছাবে না।",
-    secretSaved: "সেভ করা আছে। বদলাতে নতুন মান লিখুন।",
     credentialsTitle: "{method} কী",
     loadCredentials: "পেমেন্ট কী",
     removeKeys: "কী মুছে ফেলুন",

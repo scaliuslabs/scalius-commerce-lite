@@ -41,6 +41,7 @@ export function toStoredCustomizationSchema(
             required: field.required ?? false,
             help: field.help ?? null,
             ...(field.maxLength !== undefined ? { maxLength: field.maxLength } : {}),
+            ...(field.digits ? { digits: true } : {}),
             ...(field.type === "select"
                 ? {
                     options: (field.options ?? []).map((option) => ({
@@ -76,6 +77,8 @@ export interface CustomizationFieldView {
     help: string | null;
     /** text/textarea only; null otherwise. */
     maxLength: number | null;
+    /** text only: numbers and nothing else; absent otherwise. */
+    digits?: true;
     /** text/textarea/checkbox surcharge; 0 for selects (their options carry prices). */
     price: number;
     priceMinor: number;
@@ -98,6 +101,7 @@ function presentField(field: MerchantCustomizationField, decimalPlaces: number):
         required: field.required,
         help: field.help,
         maxLength: field.type === "text" || field.type === "textarea" ? field.maxLength : null,
+        ...(field.type === "text" && field.digits ? { digits: true as const } : {}),
         price: fromMinor(priceMinor, decimalPlaces),
         priceMinor,
         options: field.type === "select"
