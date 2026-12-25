@@ -7,11 +7,8 @@ import type { Context } from "hono";
 import { readBuyerProductReviewState, type ReviewBuyer } from "@scalius/core/modules/reviews";
 import { created, ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import {
@@ -29,7 +26,6 @@ const NOT_FOR_AGENTS = "A review is the buyer's own words about a delivered orde
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
-const writeResponses = { ...errorResponses, 409: conflictResponse, 503: serviceUnavailableResponse };
 const writeEnvelope = successEnvelope(reviewWriteResponseSchema);
 
 async function customerBuyer(c: Context<{ Bindings: Env }>): Promise<ReviewBuyer> {
@@ -44,7 +40,7 @@ app.openapi(createRoute({
   path: "/reviews",
   tags: ["Customer Auth"],
   summary: "The account's delivered items waiting for a review, and its reviews",
-  responses: { 200: jsonResponse("Reviews", successEnvelope(buyerReviewsResponseSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Reviews", successEnvelope(buyerReviewsResponseSchema)) },
 }), async (c) => {
   return ok(c, await readBuyerReviewsResponse(c, await customerBuyer(c)));
 });
@@ -56,7 +52,7 @@ app.openapi(createRoute({
   tags: ["Customer Auth"],
   summary: "Whether the account can review this product, and its review when it has one (product page call to action)",
   request: { params: z.object({ productId: z.string().trim().min(1).max(128) }) },
-  responses: { 200: jsonResponse("Review state", successEnvelope(buyerProductReviewStateSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Review state", successEnvelope(buyerProductReviewStateSchema)) },
 }), async (c) => {
   const buyer = await customerBuyer(c);
   return ok(c, await readBuyerProductReviewState(c.get("db"), buyer, c.req.valid("param").productId));
@@ -72,8 +68,8 @@ app.openapi(createRoute({
   responses: {
     200: jsonResponse("This line already had its review (idempotent retry)", writeEnvelope),
     201: jsonResponse("Review submitted", writeEnvelope),
-    ...writeResponses,
   },
+  errors: [409, 503],
 }), async (c) => {
   const result = await submitBuyerReview(c, await customerBuyer(c), c.req.valid("json"));
   return result.created ? created(c, result) : ok(c, result);
@@ -86,7 +82,8 @@ app.openapi(createRoute({
   tags: ["Customer Auth"],
   summary: "Edit or withdraw one of the account's reviews (guarded by its version)",
   request: { params: z.object({ id: z.string().trim().min(1).max(80) }), body: jsonBody(editReviewBodySchema) },
-  responses: { 200: jsonResponse("The review", writeEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The review", writeEnvelope) },
+  errors: [409, 503],
 }), async (c) => {
   return ok(c, await patchBuyerReview(c, await customerBuyer(c), c.req.valid("param").id, c.req.valid("json")));
 });

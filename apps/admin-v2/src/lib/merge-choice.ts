@@ -69,9 +69,7 @@ export function mergeDisplayValue(value: unknown, words: { empty: string; on: st
     return text.replace(/\s+/g, " ").trim() || words.empty;
   }
   if (Array.isArray(value)) return words.items(value.length);
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return words.empty;
-  }
+  // A row of a list (a charge one save removed and the other changed) by its name; never its fields or ids.
+  const { name } = value as { name?: unknown };
+  return typeof name === "string" && name ? name : words.items(Object.keys(value).length);
 }

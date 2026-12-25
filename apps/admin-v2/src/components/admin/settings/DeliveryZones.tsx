@@ -8,11 +8,13 @@ import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Textarea } from "~/components/ui/textarea";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useCurrency } from "~/hooks/use-currency";
+import { byKey, rowsOf, useRecordDraft } from "~/hooks/use-record-draft";
 import { useWholeUnitPrices } from "~/components/admin/shared/MoneyInput";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { useProviderPortAccess } from "~/lib/provider-port-access";
@@ -25,11 +27,11 @@ import {
   deliveryLocationsQueryOptions,
   type DeliveryLocation,
 } from "~/lib/api-query-options/delivery";
-import { parseAmountInput } from "~/lib/money-input";
+import { draftAmount } from "~/lib/money-input";
+import { appProvidersQuery } from "~/lib/api-query-options/app-providers";
 import {
   ZONES_URL,
   areaCountsQuery,
-  appProvidersQuery,
   deliveryZonesQuery,
   type DeliveryZones,
 } from "~/lib/api-query-options/settings-screens";
@@ -51,7 +53,6 @@ import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { InlineError } from "~/components/admin/states/InlineError";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
 import { settingsSheet } from "./SettingsSheet";
-import { sameFormValue } from "~/lib/form-values";
 import { useCommand } from "~/lib/use-command";
 
 type Zone = DeliveryZones["zones"][number];
@@ -74,14 +75,6 @@ function useRefreshZones() {
       queryClient.invalidateQueries({ queryKey: queryKeys.settings.shippingMethods() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.settings.checkoutReadiness() }),
     ]);
-}
-
-/** A save built on a stale revision reloads the list so reopening shows the latest. */
-function useConflictReload() {
-  const refresh = useRefreshZones();
-  return (error: unknown) => {
-    if (error instanceof AdminApiResponseError && error.status === 409) void refresh();
-  };
 }
 
 // ── Charges (rates) editor ─────────────────────────────────────────────
@@ -146,7 +139,7 @@ type RateErrorKey = "rateNameRequired" | "feeInvalid" | "feeTooHigh" | "freeOver
 /** A charge as typed; an empty pickup charge means free pickup. */
 function feeOf(rate: RateDraft): number | null {
   if (rate.kind === "delivery" && rate.rateSource !== "flat") return 0;
-  return rate.kind === "pickup" && !rate.fee.trim() ? 0 : parseAmountInput(rate.fee);
+  return rate.kind === "pickup" && !rate.fee.trim() ? 0 : draftAmount(rate.fee);
 }
 
 /**
@@ -159,9 +152,9 @@ export function rateErrors(
   wholeTaka = false,
 ): Partial<Record<"name" | "fee" | "freeOver" | "fallbackFee" | "pickupAddress", RateErrorKey>> {
   const fee = feeOf(rate);
-  const freeOver = rate.freeOver.trim() ? parseAmountInput(rate.freeOver) : null;
+  const freeOver = rate.freeOver.trim() ? draftAmount(rate.freeOver) : null;
   const hasFallback = rate.kind === "delivery" && rate.rateSource !== "flat" && Boolean(rate.fallbackFee.trim());
-  const fallbackFee = hasFallback ? parseAmountInput(rate.fallbackFee) : null;
+  const fallbackFee = hasFallback ? draftAmount(rate.fallbackFee) : null;
   const fractional = (amount: number) => wholeTaka && !Number.isInteger(amount);
   return {
     ...(rate.name.trim() ? {} : { name: "rateNameRequired" as const }),
@@ -189,10 +182,10 @@ export function toRateInput(rate: RateDraft) {
     kind: rate.kind,
     name: rate.name.trim(),
     fee: feeOf(rate) ?? 0,
-    freeOver: rate.freeOver.trim() ? parseAmountInput(rate.freeOver) : null,
+    freeOver: rate.freeOver.trim() ? draftAmount(rate.freeOver) : null,
     rateSource: calculated ? rate.rateSource : "flat",
     rateService: calculated ? rate.rateService.trim() || null : null,
-    fallbackFee: calculated && rate.fallbackFee.trim() ? parseAmountInput(rate.fallbackFee) : null,
+    fallbackFee: calculated && rate.fallbackFee.trim() ? draftAmount(rate.fallbackFee) : null,
     description: rate.description.trim() || null,
     pickupAddress: rate.kind === "pickup" ? rate.pickupAddress.trim() : null,
     pickupHours: rate.kind === "pickup" ? rate.pickupHours.trim() || null : null,
@@ -200,14 +193,21 @@ export function toRateInput(rate: RateDraft) {
   };
 }
 
-/** API body paths (`rates.0.fee`) to the controls showing them. */
-function fieldId(path: string): string | undefined {
+/** API body paths (`rates.0.fee`) and draft paths (`rates.<key>.fee`) to the controls showing them. */
+const fieldId = (path: string, { rates }: { rates: Record<string, RateDraft> }): string | undefined => {
   if (path === "name") return "zone-name";
-  if (path === "locationIds") return "zone-places";
-  if (path === "regions" || path.startsWith("regions.")) return "zone-regions";
-  const match = /^rates\.(\d+)\.(\w+)$/.exec(path);
-  return match ? `rate-${match[1]}-${match[2]}` : undefined;
-}
+  if (path === "locationIds" || path === "places") return "zone-places";
+  if (path === "countries" || path === "regions" || path.startsWith("regions.")) return "zone-regions";
+  const [list, row, field] = path.split(".");
+  if (list !== "rates" || !row || !field) return undefined;
+  return `rate-${rates[row] ? rowsOf(rates).indexOf(rates[row]) : row}-${field}`;
+};
+
+/** Which charge a draft path belongs to. */
+const chargeName = (path: string, { rates }: { rates: Record<string, RateDraft> }): string | undefined => {
+  const [list, row] = path.split(".");
+  return list === "rates" && row ? rates[row]?.name : undefined;
+};
 
 function RatesEditor({
   rates,
@@ -253,14 +253,13 @@ function RatesEditor({
                 help={rate.kind === "pickup" ? t("pickupFeeHelp") : undefined}
                 error={errors.fee ? t(errors.fee, { max: formatNumber(MAX_AMOUNT) }) : null}
               >
-                <Input
+                <NumberTextInput
                   id={id("fee")}
                   prefix={symbol}
                   inputMode={wholeTaka ? "numeric" : "decimal"}
-                  autoComplete="off"
                   value={rate.fee}
                   aria-describedby={rate.kind === "pickup" ? `${id("fee")}-note` : undefined}
-                  onChange={(event) => update(index, { fee: event.target.value })}
+                  onValueChange={(fee) => update(index, { fee })}
                 />
               </SettingsField> : null}
             </div>
@@ -287,13 +286,12 @@ function RatesEditor({
                   <Input id={id("rateService")} maxLength={128} value={rate.rateService} onChange={(event) => update(index, { rateService: event.target.value })} />
                 </SettingsField>
                 <SettingsField id={id("fallbackFee")} label={t("fallbackFee")} help={t("fallbackFeeHelp")} error={errors.fallbackFee ? t(errors.fallbackFee, { max: formatNumber(MAX_AMOUNT) }) : null}>
-                  <Input
+                  <NumberTextInput
                     id={id("fallbackFee")}
                     prefix={symbol}
                     inputMode={wholeTaka ? "numeric" : "decimal"}
-                    autoComplete="off"
                     value={rate.fallbackFee}
-                    onChange={(event) => update(index, { fallbackFee: event.target.value })}
+                    onValueChange={(fallbackFee) => update(index, { fallbackFee })}
                   />
                 </SettingsField>
               </>
@@ -304,15 +302,14 @@ function RatesEditor({
               help={t("freeOverHelp")}
               error={errors.freeOver ? t(errors.freeOver, { max: formatNumber(MAX_AMOUNT) }) : null}
             >
-              <Input
+              <NumberTextInput
                 id={id("freeOver")}
                 prefix={symbol}
                 inputMode={wholeTaka ? "numeric" : "decimal"}
-                autoComplete="off"
                 className="sm:max-w-48"
                 value={rate.freeOver}
                 aria-describedby={`${id("freeOver")}-note`}
-                onChange={(event) => update(index, { freeOver: event.target.value })}
+                onValueChange={(freeOver) => update(index, { freeOver })}
               />
             </SettingsField>
             {rate.kind === "pickup" ? (
@@ -765,17 +762,35 @@ function CountryScope({
 function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
   const t = useMessages(shippingMessages);
   const common = useMessages(settingsMessages);
+  const queryClient = useQueryClient();
   const refresh = useRefreshZones();
-  const onConflict = useConflictReload();
   const wholeTaka = useWholeUnitPrices();
   const countryList = useQuery(addressCountriesQueryOptions()).data;
-  const [saved] = useState(() => ({
-    name: zone ? seededName(zone) : "",
-    countries: countryDraftsOf(zone),
-    places: zone?.locations ?? [],
-    rates: zone ? zone.rates.map(toDraft) : [emptyDraft()],
-  }));
-  const [draft, setDraft] = useState(saved);
+  const { draft, setDraft, base, entry } = useRecordDraft(zone, {
+    toDraft: (from) => ({
+      name: from ? seededName(from) : "",
+      countries: countryDraftsOf(from),
+      places: from?.locations ?? [],
+      rates: byKey(from ? from.rates.map(toDraft) : [emptyDraft()]),
+    }),
+    revisionOf: (from) => from.revision,
+    latest: async () => (await queryClient.fetchQuery({ ...deliveryZonesQuery, staleTime: 0 })).zones.find((other) => other.id === zone?.id),
+    send: async (next, from) => {
+      const body = {
+        // The seeded name shown in this language, untouched, stays stored as it was.
+        name: from ? savedSeededName(from, next.name) : next.name.trim(),
+        ...zoneRegionsBody(next.countries, next.places),
+        rates: rowsOf(next.rates).map(toRateInput),
+      };
+      await (from
+        ? send("put", `${ZONES_URL}/${encodeURIComponent(from.id)}`, { ...body, expectedRevision: from.revision })
+        : send("post", ZONES_URL, body));
+      await refresh();
+    },
+    fields: fieldId,
+    describe: chargeName,
+  });
+  const rates = rowsOf(draft.rates);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const placesMissing = useBangladeshPlacesMissing();
   const others = zones.filter((other) => other.id !== zone?.id);
@@ -795,30 +810,16 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
     () => new Map([...taken.whole].map(([code, name]) => [code, t("inZone", { zone: name })])),
     [taken.whole, t],
   );
-  const body = () => ({
-    // The seeded name shown in this language, untouched, stays stored as it was.
-    name: zone ? savedSeededName(zone, draft.name) : draft.name.trim(),
-    ...zoneRegionsBody(draft.countries, draft.places),
-    rates: draft.rates.map(toRateInput),
-  });
-  const save = useCommand({
-    mutationFn: () =>
-      zone
-        ? send("put", `${ZONES_URL}/${encodeURIComponent(zone.id)}`, { ...body(), expectedRevision: zone.revision })
-        : send("post", ZONES_URL, body()),
-    onSuccess: refresh,
-    onError: onConflict,
-  });
   const remove = useCommand({
     // Deletes the revision on screen: a zone someone changed since is refused and reloaded.
-    mutationFn: () => send("delete", `${ZONES_URL}/${encodeURIComponent(zone!.id)}?expectedRevision=${zone!.revision}`),
+    mutationFn: () => send("delete", `${ZONES_URL}/${encodeURIComponent(base!.id)}?expectedRevision=${base!.revision}`),
     onSuccess: async () => {
       toast.success(t("zoneDeleted"));
       await refresh();
     },
     onError: (error) => {
       toast.error(common("saveFailed"));
-      onConflict(error);
+      if (error instanceof AdminApiResponseError && error.status === 409) void refresh();
     },
   });
   const setCountries = (codes: string[]) =>
@@ -830,15 +831,11 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
       places: codes.includes(BD) ? current.places : [],
     }));
   useSaveBar({
-    fields: fieldId,
-    dirty: !sameFormValue(draft, saved),
-    saving: save.isPending,
+    ...entry,
     invalid: !draft.name.trim()
       || draft.countries.length === 0
       || draft.countries.some((country) => countryIssue(country, draft.places) !== null)
-      || draft.rates.some((rate) => Object.keys(rateErrors(rate, wholeTaka)).length > 0),
-    save: () => save.mutateAsync(),
-    discard: () => setDraft(saved),
+      || rates.some((rate) => Object.keys(rateErrors(rate, wholeTaka)).length > 0),
   });
   return (
     <>
@@ -884,7 +881,7 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
           onPlaces={(places) => setDraft((current) => ({ ...current, places }))}
         />
       ))}
-      <RatesEditor rates={draft.rates} onChange={(rates) => setDraft({ ...draft, rates })} />
+      <RatesEditor rates={rates} onChange={(next) => setDraft({ ...draft, rates: byKey(next) })} />
       {zone ? (
         <>
           <Button type="button" variant="ghost" className="self-start" onClick={() => setConfirmDelete(true)}>
@@ -907,27 +904,27 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
 }
 
 function PickupForm({ pickup }: { pickup: DeliveryZones["pickup"] }) {
+  const queryClient = useQueryClient();
   const refresh = useRefreshZones();
   const wholeTaka = useWholeUnitPrices();
-  const onConflict = useConflictReload();
-  const [saved] = useState(() => pickup.rates.map(toDraft));
-  const [rates, setRates] = useState(saved);
-  const save = useCommand({
-    mutationFn: () =>
-      send("put", `${ZONES_URL}/pickup`, { rates: rates.map(toRateInput), expectedRevision: pickup.revision }),
-    onSuccess: refresh,
-    onError: onConflict,
-  });
-  useSaveBar({
+  const { draft, setDraft, entry } = useRecordDraft(pickup, {
+    toDraft: (from) => ({ rates: byKey((from?.rates ?? []).map(toDraft)) }),
+    revisionOf: (from) => from.revision,
+    latest: async () => (await queryClient.fetchQuery({ ...deliveryZonesQuery, staleTime: 0 })).pickup,
+    send: async (next, from) => {
+      await send("put", `${ZONES_URL}/pickup`, { rates: rowsOf(next.rates).map(toRateInput), expectedRevision: from!.revision });
+      await refresh();
+    },
     fields: fieldId,
-    dirty: !sameFormValue(rates, saved),
-    saving: save.isPending,
+    describe: chargeName,
+  });
+  const rates = rowsOf(draft.rates);
+  useSaveBar({
+    ...entry,
     invalid: rates.some((rate) => Object.keys(rateErrors(rate, wholeTaka)).length > 0),
-    save: () => save.mutateAsync(),
-    discard: () => setRates(saved),
   });
   // Every charge here is a pickup point.
-  return <RatesEditor rates={rates} pickupOnly onChange={setRates} />;
+  return <RatesEditor rates={rates} pickupOnly onChange={(next) => setDraft({ rates: byKey(next) })} />;
 }
 
 // ── The cards ──────────────────────────────────────────────────────────

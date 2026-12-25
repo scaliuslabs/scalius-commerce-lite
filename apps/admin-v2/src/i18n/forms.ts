@@ -4,6 +4,7 @@ import { defineMessages } from "./index";
 export const formMessages = defineMessages({
   en: {
     nameLength: "Use 3 to 100 characters.",
+    customerName: "Enter a name of up to 100 characters.",
     textTooLong: "This text is too long. Shorten it and try again.",
     contentRequired: "Add some content before saving.",
     addressLength: "Use 3 to 100 characters for the web address.",
@@ -36,6 +37,7 @@ export const formMessages = defineMessages({
   },
   bn: {
     nameLength: "৩ থেকে ১০০ অক্ষর লিখুন।",
+    customerName: "১০০ অক্ষরের মধ্যে নাম লিখুন।",
     textTooLong: "লেখাটি অনেক বড়। ছোট করে আবার চেষ্টা করুন।",
     contentRequired: "সেভ করার আগে কিছু লেখা যোগ করুন।",
     addressLength: "ওয়েব ঠিকানায় ৩ থেকে ১০০ অক্ষর দিন।",

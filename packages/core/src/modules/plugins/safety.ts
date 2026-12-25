@@ -24,14 +24,13 @@ export const PLUGIN_BREACH_WINDOW_SECONDS = 3_600;
 /** How often each app's storage is measured. */
 export const PLUGIN_STORAGE_MEASURE_INTERVAL_SECONDS = 20 * 3_600;
 
-export type PluginBreachKind = "cpu" | "wall_time" | "subrequests" | "storage" | "invocations";
+export type PluginBreachKind = "cpu" | "wall_time" | "subrequests" | "storage";
 
 const BREACH_LABEL: Record<PluginBreachKind, string> = {
   cpu: "CPU time",
   wall_time: "run time",
   subrequests: "calls per run",
   storage: "storage size",
-  invocations: "runs per minute",
 };
 
 /**

@@ -18,7 +18,7 @@ import {
     newsletterSubscribeSchema,
 } from "@scalius/shared/customer-marketing";
 import { authMiddleware } from "../middleware/auth";
-import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
 import { ok } from "../utils/api-response";
 import { getTrustedClientIp } from "../utils/client-ip";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
@@ -47,7 +47,6 @@ const subscribeRoute = createRoute({
     request: { body: jsonBody(newsletterSubscribeSchema) },
     responses: {
         200: jsonResponse("Signup recorded (or a confirmation e-mail is on its way)", successEnvelope(z.object({ result: z.enum(["subscribed", "pending"]) }))),
-        ...errorResponses,
     },
 });
 
@@ -77,10 +76,7 @@ const confirmRoute = createRoute({
     summary: "Confirm an e-mail subscription",
     description: "Uses the single-use confirmation token from the double opt-in e-mail. Unknown, used, replaced and expired tokens all read invalid.",
     request: { body: jsonBody(tokenBody) },
-    responses: {
-        200: jsonResponse("Confirmation outcome", successEnvelope(z.object({ status: z.enum(["confirmed", "invalid"]) }))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Confirmation outcome", successEnvelope(z.object({ status: z.enum(["confirmed", "invalid"]) }))) },
 });
 
 app.openapi(confirmRoute, async (c) => {
@@ -110,7 +106,6 @@ const unsubscribePreviewRoute = createRoute({
             status: z.enum(MARKETING_CONSENT_STATUSES).nullable(),
             contactMasked: z.string().nullable(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -141,7 +136,6 @@ const unsubscribeRoute = createRoute({
             status: z.enum(["unsubscribed", "invalid"]),
             channel: z.enum(MARKETING_CHANNELS).nullable(),
         }))),
-        ...errorResponses,
     },
 });
 

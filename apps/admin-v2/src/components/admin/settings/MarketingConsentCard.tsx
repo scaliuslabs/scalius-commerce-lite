@@ -2,9 +2,11 @@ import { putApiV1AdminSettingsMarketingConsent } from "@scalius/api-client/sdk";
 import {
   MARKETING_CONTACT_CHANNELS,
   MARKETING_CONSENT_LABEL_MAX,
+  MARKETING_WEEKLY_LIMIT_MAX,
   type MarketingConsentSettings,
 } from "@scalius/shared/customer-marketing";
 import { Input } from "~/components/ui/input";
+import { NumberInput } from "~/components/ui/number-input";
 import { useHasPermission } from "~/contexts/PermissionContext";
 import { useSettingsForm } from "~/hooks/use-settings-form";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
@@ -25,6 +27,14 @@ type Language = "en" | "bn";
 /** Field ids of the card's controls, by API body path. */
 const LABEL_ID: Record<Language, string> = { en: "marketing-label-en", bn: "marketing-label-bn" };
 
+/** What apps' marketing messages keep to: each number with its range (the schema's). */
+const SENDING = [
+  { key: "weeklyLimit", id: "marketing-weekly-limit", min: 1, max: MARKETING_WEEKLY_LIMIT_MAX },
+  { key: "quietFrom", id: "marketing-quiet-from", min: 0, max: 23 },
+  { key: "quietTo", id: "marketing-quiet-to", min: 0, max: 23 },
+] as const;
+const inRange = (value: number, { min, max }: { min: number; max: number }) => Number.isInteger(value) && value >= min && value <= max;
+
 /** The text problem of one checkbox label, or null. */
 function marketingLabelProblem(text: string): "required" | "too_long" | null {
   const value = text.trim();
@@ -42,7 +52,8 @@ function toggleChannel(channels: readonly MarketingChannel[], channel: Marketing
 /**
  * Settings → Customer accounts → Marketing: the checkout's marketing checkbox
  * (on or off, the channels it subscribes, its text in English and Bangla; it
- * is never ticked in advance and never required) and e-mail double opt-in.
+ * is never ticked in advance and never required), e-mail double opt-in, and the
+ * weekly limit and quiet hours of every app's marketing messages.
  * One settings document, saved at the revision it was loaded at.
  */
 export function MarketingConsentCard() {
@@ -64,14 +75,15 @@ export function MarketingConsentCard() {
       if (path.startsWith("settings.checkout.label.en")) return LABEL_ID.en;
       if (path.startsWith("settings.checkout.label.bn")) return LABEL_ID.bn;
       if (path.startsWith("settings.checkout.channels")) return "marketing-channels";
-      return undefined;
+      return SENDING.find(({ key }) => path.startsWith(`settings.sending.${key}`))?.id;
     },
     // The first render after the read can still hold the empty default.
     isValid: ({ settings }) =>
       Boolean(settings) &&
       settings.checkout.channels.length > 0 &&
       marketingLabelProblem(settings.checkout.label.en) === null &&
-      marketingLabelProblem(settings.checkout.label.bn) === null,
+      marketingLabelProblem(settings.checkout.label.bn) === null &&
+      SENDING.every((field) => inRange(settings.sending[field.key], field)),
   });
   if (isLoadError) return <SettingsLoadFailure title={t("loadMarketingSettings")} onRetry={refetch} />;
   if (!values.settings) return <SettingsCardLoading />;
@@ -152,6 +164,26 @@ export function MarketingConsentCard() {
           disabled={!canEdit}
           onCheckedChange={(emailDoubleOptIn) => set({ ...settings, emailDoubleOptIn })}
         />
+      </div>
+
+      <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-3">
+        {SENDING.map((field) => (
+          <SettingsField
+            key={field.key}
+            id={field.id}
+            label={t(field.key)}
+            help={t(`${field.key}Help`)}
+            error={inRange(settings.sending[field.key], field) ? undefined : t("sendingRange", { min: field.min, max: field.max })}
+          >
+            <NumberInput
+              id={field.id}
+              integer
+              value={settings.sending[field.key]}
+              disabled={!canEdit}
+              onValueChange={(value) => set({ ...settings, sending: { ...settings.sending, [field.key]: value ?? Number.NaN } })}
+            />
+          </SettingsField>
+        ))}
       </div>
     </SettingsCard>
   );

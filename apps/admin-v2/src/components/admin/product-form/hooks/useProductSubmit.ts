@@ -15,7 +15,7 @@ import { saveProductChannels, salesChannelKeys } from "~/lib/api-query-options/s
 import { getServerFnError } from "~/lib/api-helpers";
 import { issueLine, readApiFieldIssues } from "~/lib/api-field-errors";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
-import { readProductMediaSkuReferenceConflict, readProductRevisionConflict, type ProductMediaSkuReferenceConflict, type ProductRevisionConflict } from "~/lib/admin-api-conflicts";
+import { readProductMediaSkuReferenceConflict, readProductRevisionConflict, type ProductMediaSkuReferenceConflict, type RevisionConflict } from "~/lib/admin-api-conflicts";
 import { SaveNotCompleted, copyValues, rebaseForm } from "../../shared/use-form-save-bar";
 import { SaveConflict } from "../../shared/SaveBar";
 import type { ProductCreateComposition, ProductUpdateComposition } from "../variants/option-matrix-editor-model";
@@ -51,13 +51,13 @@ interface UseProductSubmitOptions {
   form: UseFormReturn<ProductFormValues>;
   aggregateRevision?: number;
   onAggregateRevisionChange?: (revision: number) => void;
-  onRevisionConflict?: (conflict: ProductRevisionConflict) => void;
+  onRevisionConflict?: (conflict: RevisionConflict) => void;
   /**
    * Merges the draft onto the other save (three-way, lib/three-way-merge.ts)
    * and returns the revision to save at, or null when it could not (a real
    * clash the merchant left open, a deleted product). The save then retries once.
    */
-  resolveRevisionConflict?: (conflict: ProductRevisionConflict) => Promise<number | null>;
+  resolveRevisionConflict?: (conflict: RevisionConflict) => Promise<number | null>;
   onProductSaved?: (values: ProductFormValues, aggregateRevision: number) => void;
   createComposition?: ProductCreateComposition | null;
   /** Marks a rejected variant/SKU field in the variant editor; returns its banner line. */

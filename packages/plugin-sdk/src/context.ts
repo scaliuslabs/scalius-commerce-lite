@@ -8,10 +8,14 @@ import type { EventFacts, EventTopic, EventsApiVersion } from "@scalius/shared/e
 import type { PluginSettingValue } from "@scalius/shared/plugins";
 import type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
+import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
+import type { StableOperations } from "./operations.gen";
 
+export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
+export type { PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 
 /** Store facts every handler may read. */
@@ -51,6 +55,13 @@ export interface PluginApiResult<T = unknown> {
   error: { code: string; message: string; details?: Record<string, unknown> } | null;
 }
 
+/** A stable operation's app name (`orders.get`). */
+export type StableOperationName = keyof StableOperations;
+/** What a stable operation takes: its path, query, body and `idempotencyKey`. */
+export type OperationInput<Name extends StableOperationName> = StableOperations[Name]["input"];
+/** What a stable operation answers in `data`. */
+export type OperationData<Name extends StableOperationName> = StableOperations[Name]["data"];
+
 export interface PluginApi {
   /**
    * Calls a stable app-API operation by its app name, the resource and the
@@ -61,8 +72,18 @@ export interface PluginApi {
    * scopes do not cover with `api_operation_forbidden`. Buyer contact
    * fields (`x-scalius-protected` in the contract) read null unless the app
    * holds the matching `read_customer_*` scope.
+   *
+   * A stable operation named literally is typed from the contract: its input
+   * is checked and `data` is what it answers (`OperationData<"orders.get">`).
+   * A list of values it answers is open, so handle one you do not know. Name
+   * the shape yourself (`call<Mine>(…)`) only for an operation chosen at run
+   * time.
    */
-  call<T = unknown>(operation: string, input?: PluginApiCallInput): Promise<PluginApiResult<T>>;
+  call<T = unknown, Name extends string = string>(operation: Name extends StableOperationName ? never : Name, input?: PluginApiCallInput): Promise<PluginApiResult<T>>;
+  call<Name extends StableOperationName>(
+    operation: Name,
+    ...input: Record<string, never> extends OperationInput<Name> ? [input?: OperationInput<Name>] : [input: OperationInput<Name>]
+  ): Promise<PluginApiResult<OperationData<Name>>>;
 }
 
 /**
@@ -194,8 +215,12 @@ export interface PluginMessaging {
    *   your own records, exactly as the record holds it; any other address needs the sensitive
    *   `send_messages_any` scope (`messaging_recipient_not_allowed` otherwise).
    * `marketing: true` (with `customerId`) sends only when the customer is subscribed on that
-   * channel now (`queued: false` otherwise); e-mail then carries the store's unsubscribe
+   * channel now (`refused` otherwise); e-mail then carries the store's unsubscribe
    * footer and RFC 8058 List-Unsubscribe headers. Transactional mail leaves it unset.
+   * Marketing also keeps the store's quiet hours on the customer's own clock and its weekly
+   * limit per customer, over every app: the answer is then `status: "later"` with the time to
+   * call again. It needs an `idempotencyKey`, under which it goes at most once: a send that may
+   * have gone is `unconfirmed`, never repeated.
    * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store.
    */
   email(input: {
@@ -212,7 +237,9 @@ export interface PluginMessaging {
      * Derive it from what the message is about (`seller-notice-${splitId}`).
      */
     idempotencyKey?: string;
-  }): Promise<{ queued: boolean; duplicate?: boolean }>;
+    /** The words in other languages, by language (`bn`): a marketing message goes in the customer's, else as above. */
+    translations?: Record<string, { subject: string; html: string; text?: string }>;
+  }): Promise<PluginMessageResult>;
   /**
    * A text message, by the same recipient rules as `email`.
    * `idempotencyKey` (8-200 printable characters) sends it at most once in 24
@@ -220,7 +247,7 @@ export interface PluginMessaging {
    * store's SMS gateway gets a key of its own for it. A failed send releases
    * the key. Derive it from what the message is about (`pickup-ready-${orderId}`).
    */
-  sms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string }): Promise<{ queued: boolean; duplicate?: boolean }>;
+  sms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult>;
   /** A dashboard notification for staff. */
   notifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
   /**

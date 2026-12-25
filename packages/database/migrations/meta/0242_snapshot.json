@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2a3509b7-8a97-4a2a-ad3f-a104ed1d521f",
-  "prevId": "4591a14a-ecd9-46f3-b868-3cb0a5f2d079",
+  "id": "b41ee43e-32f5-4673-b057-4f6e713df394",
+  "prevId": "3cf9e398-b123-41c0-889d-722374450562",
   "tables": {
     "account": {
       "name": "account",
@@ -14711,6 +14711,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "app_id": {
+          "name": "app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -17596,16 +17603,6 @@
           ],
           "isUnique": false,
           "where": "\"notification_delivery_receipts\".\"order_id\" IS NOT NULL"
-        },
-        "notification_delivery_receipts_provider_failure_idx": {
-          "name": "notification_delivery_receipts_provider_failure_idx",
-          "columns": [
-            "channel",
-            "provider",
-            "updated_at"
-          ],
-          "isUnique": false,
-          "where": "\"notification_delivery_receipts\".\"status\" IN ('skipped', 'failed')"
         }
       },
       "foreignKeys": {
@@ -34195,6 +34192,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "search_name": {
+          "name": "search_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "source_digest": {
           "name": "source_digest",
           "type": "text",
@@ -34236,6 +34240,14 @@
             "market_id"
           ],
           "isUnique": false
+        },
+        "translations_search_name_pending_idx": {
+          "name": "translations_search_name_pending_idx",
+          "columns": [
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"translations\".\"search_name\" IS NULL AND \"translations\".\"resource_type\" IN ('product', 'category', 'page')"
         }
       },
       "foreignKeys": {
@@ -35571,6 +35583,14 @@
         },
         "cod_collected": {
           "name": "cod_collected",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "given_sum": {
+          "name": "given_sum",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

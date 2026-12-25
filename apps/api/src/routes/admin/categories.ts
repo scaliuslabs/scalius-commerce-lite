@@ -42,8 +42,6 @@ import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { batchItemKeySchema, batchRequestSchema, batchResultSchema, runBatchCreate, type BatchCreateData } from "./resources-batch";
 import { CategoryResource, readCategoryResource, readCategoryResources, type CategoryResourceData } from "./resources-catalog-content";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   noContentResponse,
@@ -103,7 +101,6 @@ const formOptionsRoute = createRoute({
                 depth: z.number().int().min(0).max(3),
             })),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -155,7 +152,6 @@ const listChildrenRoute = createRoute({
         200: jsonResponse("Child categories", successEnvelope(z.object({
             categories: z.array(treeNodeSchema).max(CATEGORY_CHILDREN_LIMIT),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -188,7 +184,7 @@ const listRoute = createRoute({
             order: z.enum(["asc", "desc"]).optional().default("desc").openapi({ description: "Sort order" })
         })
     },
-    responses: { 200: jsonResponse("Category list with pagination", paginatedEnvelope("categories", categorySummarySchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Category list with pagination", paginatedEnvelope("categories", categorySummarySchema)) }
 });
 
 app.openapi(listRoute, async (c) => {
@@ -226,10 +222,7 @@ const listAgentSummariesRoute = createRoute({
             order: z.enum(["asc", "desc"]).optional().default("desc"),
         }),
     },
-    responses: {
-        200: jsonResponse("Bounded category summaries with pagination", paginatedEnvelope("categories", categoryAgentSummarySchema)),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Bounded category summaries with pagination", paginatedEnvelope("categories", categoryAgentSummarySchema)) },
 });
 
 app.openapi(listAgentSummariesRoute, async (c) => {
@@ -291,7 +284,6 @@ const getCategorySectionRoute = createRoute({
                 isNull: z.boolean(),
             }),
         ]))),
-        ...errorResponses,
     },
 });
 
@@ -311,7 +303,7 @@ const publishReadinessRoute = createRoute({
     tags: ["Admin - Categories"],
     summary: "Get category publication readiness",
     request: { params: z.object({ id: categoryIdSchema }) },
-    responses: { 200: jsonResponse("Category publication readiness", successEnvelope(categoryPublishReadinessSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Category publication readiness", successEnvelope(categoryPublishReadinessSchema)) },
 });
 
 app.openapi(publishReadinessRoute, async (c) => {
@@ -340,7 +332,6 @@ const ancestorsRoute = createRoute({
                 depth: z.number().int().min(0).max(3),
             })).min(1).max(4),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -368,9 +359,8 @@ const moveRoute = createRoute({
             parentId: z.string().nullable(),
             changed: z.boolean(),
         }))),
-        ...errorResponses,
-        409: conflictResponse,
     },
+    errors: [409],
 });
 
 app.openapi(moveRoute, async (c) => {
@@ -390,7 +380,7 @@ const getByIdRoute = createRoute({
     tags: ["Admin - Categories"],
     summary: "Get a single category by ID",
     request: { params: z.object({ id: categoryIdSchema }) },
-    responses: { 200: jsonResponse("Category details", successEnvelope(categoryDetailSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Category details", successEnvelope(categoryDetailSchema)) }
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -412,7 +402,8 @@ const createCategoryRoute = createRoute({
     tags: ["Admin - Categories"],
     summary: "Create a category",
     request: { body: jsonBody(createCategorySchema) },
-    responses: { 201: jsonResponse("The new category", categoryEnvelope), ...errorResponses, 409: conflictResponse }
+    responses: { 201: jsonResponse("The new category", categoryEnvelope) },
+    errors: [409],
 });
 
 app.openapi(createCategoryRoute, async (c) => {
@@ -444,13 +435,10 @@ const batchCreateRoute = createRoute({
     when: "Use when an importer or app adds many product categories at once, parents before children; each item has its own key, so a retry never duplicates.",
     tags: ["Admin - Categories"],
     summary: "Create many categories in one call",
-    description: "Creates up to the store's bound of categories (50 at standard capacity, fewer at small capacity), each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
+    description: "Creates up to the store's bound of categories, at most 50, each the body of `categories.create` plus a `key` of yours. Items run in order (put a parent before its children) and one refusal never stops the others: each result is `created`, `replayed` (that key already created its category earlier; nothing is created again) or `failed` with the refusal's code. Each result carries the category as `categories.get` reads it. Send an Idempotency-Key too: a repeat of the whole request returns the first response.",
     request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(batchCreateBody) },
-    responses: {
-        200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("category", CategoryResource))),
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("One result per item, in request order", successEnvelope(batchResultSchema("category", CategoryResource))) },
+    errors: [409],
 });
 
 app.openapi(batchCreateRoute, async (c) => {
@@ -477,6 +465,7 @@ const bulkDeleteRoute = createRoute({
     path: "/bulk-delete",
     operationId: "dashboard.categories.bulk_delete",
     permission: PERMISSIONS.CATEGORIES_DELETE,
+    optionPermissions: { permanent: PERMISSIONS.CATEGORIES_PERMANENT_DELETE },
     agent: { risk: "destructive", revision: "required" },
     when: "Use when moving several categories to trash at once.",
     tags: ["Admin - Categories"],
@@ -487,7 +476,8 @@ const bulkDeleteRoute = createRoute({
             permanent: z.boolean().default(false)
         }))
     },
-    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse }
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -510,7 +500,8 @@ const bulkRestoreRoute = createRoute({
     tags: ["Admin - Categories"],
     summary: "Bulk restore categories",
     request: { body: jsonBody(z.object({ categories: categoryIdsSchema })) },
-    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse }
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(bulkRestoreRoute, async (c) => {
@@ -533,7 +524,8 @@ const updateCategoryRoute = createRoute({
     tags: ["Admin - Categories"],
     summary: "Update a category",
     request: { params: z.object({ id: categoryIdSchema }), body: jsonBody(updateCategorySchema) },
-    responses: { 200: jsonResponse("The category as updated", categoryEnvelope), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("The category as updated", categoryEnvelope) },
+    errors: [409],
 });
 
 app.openapi(updateCategoryRoute, async (c) => {
@@ -553,7 +545,8 @@ const updateStatusRoute = createRoute({
     tags: ["Admin - Categories"],
     summary: "Change category publication status",
     request: { params: z.object({ id: categoryIdSchema }), body: jsonBody(updateCategoryStatusSchema) },
-    responses: { 200: jsonResponse("The category with its new status", categoryEnvelope), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("The category with its new status", categoryEnvelope) },
+    errors: [409],
 });
 
 app.openapi(updateStatusRoute, async (c) => {
@@ -579,7 +572,8 @@ const deleteCategoryRoute = createRoute({
         params: z.object({ id: categoryIdSchema }),
         query: z.object({ expectedRevision: z.coerce.number().int().min(1).openapi({ description: "The category's `revision` you read; a category changed since is refused with 409 and nothing changes." }) }),
     },
-    responses: { 200: jsonResponse("The trashed category", categoryEnvelope), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("The trashed category", categoryEnvelope) },
+    errors: [409],
 });
 
 app.openapi(deleteCategoryRoute, async (c) => {
@@ -606,7 +600,8 @@ const permanentDeleteRoute = createRoute({
             expectedRevision: z.number().int().min(1),
         })),
     },
-    responses: { 204: noContentResponse, ...errorResponses, 409: conflictResponse }
+    responses: { 204: noContentResponse },
+    errors: [409],
 });
 
 app.openapi(permanentDeleteRoute, async (c) => {
@@ -636,7 +631,8 @@ const restoreCategoryRoute = createRoute({
             expectedRevision: expectedRevisionField,
         })),
     },
-    responses: { 200: jsonResponse("The restored category", categoryEnvelope), ...errorResponses, 409: conflictResponse }
+    responses: { 200: jsonResponse("The restored category", categoryEnvelope) },
+    errors: [409],
 });
 
 app.openapi(restoreCategoryRoute, async (c) => {

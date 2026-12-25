@@ -12,7 +12,7 @@ import {
   type FunctionPointOrder,
 } from "@scalius/core/modules/plugins";
 import { PLUGIN_FUNCTION_POINTS, PLUGIN_ID_PATTERN } from "@scalius/shared/plugins";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { syncBundledPlugins } from "../../plugins/bundled-sync";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -71,11 +71,8 @@ export function registerFunctionOrderRoutes(app: OpenAPIHono<{ Bindings: Env }>)
     tags: ["Admin - Apps"],
     summary: "The order apps run in at each checkout function point",
     description: "Every checkout function point at least one installed app implements, its apps in the order checkout runs and merges them, and how their answers combine there.",
-    responses: {
-      200: jsonResponse("The checkout order", successEnvelope(z.object({ points: z.array(functionPointOrderSchema) }))),
-      401: errorResponses[401],
-      403: errorResponses[403],
-    },
+    responses: { 200: jsonResponse("The checkout order", successEnvelope(z.object({ points: z.array(functionPointOrderSchema) }))) },
+    onlyErrors: [401, 403],
   }), async (c) => {
     c.header("Cache-Control", "no-store");
     const db = c.get("db");
@@ -100,13 +97,8 @@ export function registerFunctionOrderRoutes(app: OpenAPIHono<{ Bindings: Env }>)
         expectedRevision: z.string().max(10_000).openapi({ description: "The point's revision as read (GET /function-order)." }),
       })),
     },
-    responses: {
-      200: jsonResponse("Saved", successEnvelope(z.object({ point: functionPointOrderSchema }))),
-      400: errorResponses[400],
-      401: errorResponses[401],
-      403: errorResponses[403],
-      409: conflictResponse,
-    },
+    responses: { 200: jsonResponse("Saved", successEnvelope(z.object({ point: functionPointOrderSchema }))) },
+    onlyErrors: [400, 401, 403, 409],
   }), async (c) => {
     c.header("Cache-Control", "no-store");
     const body = c.req.valid("json");

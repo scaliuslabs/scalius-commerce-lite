@@ -155,7 +155,7 @@ async function fetchReceiveDocument(kind: ReceiveKind, id: string): Promise<Rece
 
 /** A receive command; retried once with the same key unless the API refused it. */
 async function postReceive(
-  receiving: Pick<ReceiveDocument, "kind" | "id">,
+  receiving: Pick<ReceiveDocument, "kind" | "id" | "revision">,
   lines: Array<{ lineId: string; quantity: number }>,
   updateCost: boolean,
   operationKey: string,
@@ -163,11 +163,11 @@ async function postReceive(
   const send = () => receiving.kind === "purchaseOrder"
     ? apiData(postApiV1AdminInventoryPurchaseOrdersByPurchaseOrderIdReceive({
       path: { purchaseOrderId: receiving.id },
-      body: { operationKey, lines, updateCost },
+      body: { operationKey, lines, updateCost, expectedRevision: receiving.revision },
     }))
     : apiData(postApiV1AdminInventoryTransfersByTransferIdReceive({
       path: { transferId: receiving.id },
-      body: { operationKey, lines },
+      body: { operationKey, lines, expectedRevision: receiving.revision },
     }));
   try {
     return await send();
@@ -250,7 +250,12 @@ export function useReceiveSession({ locationId, feedback, onReceived }: {
   /** One scanned unit: counted on its line, or why not. */
   const scan = useCallback((code: string) => {
     const current = receivingRef.current;
-    if (!current || submittingRef.current) return;
+    if (!current || submittingRef.current) {
+      feedback.flash({ type: "error", barcode: code, title: tr(current ? "saving" : "receiveChoose") });
+      feedback.beep("error");
+      feedback.haptic("error");
+      return;
+    }
     const { tally: next, outcome } = tallyScan(current.lines, tallyRef.current, code);
     if (outcome.kind === "counted") {
       setTally(next);
@@ -428,7 +433,7 @@ export function ReceiveMode({ session, showDestination }: {
       </div>
 
       <div className="relative h-40 shrink-0">
-        <BarcodeScanner onScan={(code) => session.scan(code)} isActive showTorchButton />
+        <BarcodeScanner onScan={session.scan} isActive showTorchButton />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

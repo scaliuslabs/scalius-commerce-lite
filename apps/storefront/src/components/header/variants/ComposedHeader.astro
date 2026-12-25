@@ -519,23 +519,23 @@ const style = `--hdr-main: ${spec.mainHeight}rem; --hdr-menu: ${spec.menuHeight 
   /* Phones: a search row under the bar that folds away on scroll, so the
      sticky stack stays under 120px. */
   .hdr-phone-search {
-    padding: 0 var(--theme-gutter-phone, 1rem) 0.5rem;
+    padding: 0.5rem var(--theme-gutter-phone, 1rem);
   }
 
   /* The sticky row is exactly the height the scroll reserve holds; it
      folds with the reserve's transition (hidden once folded). */
   .hdr > .hdr-phone-search {
     box-sizing: border-box;
-    height: var(--hdr-phone-search-row, 3.25rem);
+    height: var(--hdr-phone-search-row, 3.75rem);
     transition:
       height var(--hdr-condense-duration, 300ms) var(--hdr-condense-easing, ease),
-      padding-bottom var(--hdr-condense-duration, 300ms) var(--hdr-condense-easing, ease),
+      padding-block var(--hdr-condense-duration, 300ms) var(--hdr-condense-easing, ease),
       visibility 0s linear;
   }
 
   .hdr.is-scrolled > .hdr-phone-search {
     height: 0;
-    padding-bottom: 0;
+    padding-block: 0;
     overflow: hidden;
     visibility: hidden;
     transition-delay: 0s, 0s, var(--hdr-condense-duration, 300ms);

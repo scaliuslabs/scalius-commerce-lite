@@ -3,7 +3,7 @@
 // no-script refusal, and only what is certain: a pay-later method (the
 // invoice, an app's) for a signed-in buyer it reaches, named as the store
 // names it; on a store that takes only cash, a gift card while the store holds
-// a live one (checkout configuration's `giftCardsLive`, read only there), else
+// a live one (checkout configuration's `giftCardsLive`), else
 // that it takes nothing else yet. A store with another way to pay that refuses
 // this order (its amount limits) gets the page's neutral words. Browser-safe.
 import { checkoutText } from "@/lib/checkout-text";
@@ -16,10 +16,20 @@ export interface PayableGateway {
   paymentKind?: string;
 }
 
-/** The names of the lines cash can't pay for (digital items and gift cards: core's `cashPayable`), once each. */
-export function cashUnpayableNames(items: ReadonlyArray<{ productName: string; fulfillmentType?: string | null }>): string[] {
+const isCash = (gateway: PayableGateway) => gateway.paymentKind === "cash_on_delivery" || gateway.flow === "cod";
+
+/**
+ * The names of the lines cash can't pay for, once each: digital items and gift
+ * cards (core's `cashPayable`), and every line at a store that takes no cash
+ * at all but lets approved buyers pay later (`whatCanPayText` says how).
+ */
+export function cashUnpayableNames(
+  items: ReadonlyArray<{ productName: string; fulfillmentType?: string | null }>,
+  gateways: readonly PayableGateway[] = [],
+): string[] {
+  const all = payLaterMethod(gateways) !== null && !gateways.some(isCash);
   return [...new Set(items
-    .filter((item) => item.fulfillmentType === "digital" || item.fulfillmentType === "gift_card")
+    .filter((item) => all || item.fulfillmentType === "digital" || item.fulfillmentType === "gift_card")
     .map((item) => item.productName.trim())
     .filter(Boolean))];
 }
@@ -32,8 +42,16 @@ function payLaterMethod(gateways: readonly PayableGateway[]): PayableGateway | n
 
 /** A listed way to pay that is neither cash nor a pay-later method (a card, a hosted gateway): it pays for anything it accepts. */
 function listsGatewayBesidesCash(gateways: readonly PayableGateway[]): boolean {
-  return gateways.some((gateway) => gateway.paymentKind !== "cash_on_delivery" && gateway.flow !== "cod"
-    && gateway.flow !== "deferred" && gateway.id !== "net_terms");
+  return gateways.some((gateway) => !isCash(gateway) && gateway.flow !== "deferred" && gateway.id !== "net_terms");
+}
+
+/**
+ * Whether the cart offers its way to the gift card field when this buyer has
+ * cash alone, or nothing, to pay with: a card is live, or the store lists a
+ * gateway and so does not say (`giftCardsLive` is read only without one).
+ */
+export function giftCardMayPay(gateways: readonly PayableGateway[], giftCardsLive: boolean): boolean {
+  return giftCardsLive || listsGatewayBesidesCash(gateways);
 }
 
 /**

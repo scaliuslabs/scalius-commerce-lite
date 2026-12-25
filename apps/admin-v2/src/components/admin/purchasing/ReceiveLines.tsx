@@ -7,6 +7,7 @@ import { Input } from "~/components/ui/input";
 import { Field } from "~/components/ui/field";
 import { parseLocaleNumber } from "~/components/ui/number-input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
+import { useScanInput } from "~/components/admin/shared/use-scan-input";
 import { useIsMobile } from "~/hooks/use-mobile";
 import { formatNumber, useMessages } from "~/i18n";
 import { purchasingMessages } from "~/i18n/purchasing";
@@ -64,8 +65,8 @@ export function receiveEverything(lines: readonly ReceivableLine[]): ReceiveQuan
 }
 
 /**
- * The lines of a receipt: a scan field for keyboard-wedge barcode scanners
- * (the code, then Enter: one unit per scan), and per line how many arrived,
+ * The lines of a receipt: a scan field for a typed code (a keyboard scanner
+ * counts wherever the focus is: one unit per scan), and per line how many arrived,
  * with an All shortcut. Quantities belong to the page, which sends them.
  */
 export function ReceiveLines({
@@ -137,12 +138,12 @@ export function ReceiveLines({
     setReveal({ lineId, focus });
   };
 
-  const scan = () => {
-    if (!code.trim()) return;
+  const { scan } = useScanInput((scanned) => {
+    if (disabled || !scanned.trim()) return;
     const result = applyScan(
       receivable.map((line) => ({ id: line.id, sku: line.sku, barcode: line.barcode, max: line.open })),
       quantities,
-      code,
+      scanned,
     );
     setOutcome(result.outcome);
     if (result.outcome.kind === "counted") {
@@ -150,13 +151,13 @@ export function ReceiveLines({
       onChange(result.quantities);
     }
     if (result.outcome.kind !== "unknown") revealLine(result.outcome.lineId);
-    setCode("");
-  };
+  });
 
   const onScanKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== "Enter") return;
     event.preventDefault();
-    scan();
+    scan(code);
+    setCode("");
   };
 
   const outcomeText = (() => {

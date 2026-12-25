@@ -17,9 +17,7 @@ import {
 } from "@scalius/core/modules/conversations";
 import { created, ok } from "../../utils/api-response";
 import {
-  errorResponses,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import {
@@ -62,11 +60,8 @@ app.openapi(createRoute({
   summary: "Upload one image (JPEG, PNG or WebP, 5 MB or less) for the order's conversation",
   description: "Multipart form with `file`. The image is re-encoded to WebP (metadata removed) and stays private; attach it by id on the next post within an hour.",
   request: { params: orderIdParam, headers: receiptHeaders, body: { required: true, ...attachmentUploadRequest } },
-  responses: {
-    201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)),
-    ...errorResponses,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 201: jsonResponse("Staged attachment", successEnvelope(attachmentUploadResponseSchema)) },
+  errors: [503],
 }), async (c) => {
   const db = c.get("db");
   const orderId = c.req.valid("param").id;
@@ -91,10 +86,7 @@ app.openapi(createRoute({
     params: orderIdParam.extend({ attachmentId: conversationAttachmentIdSchema }),
     headers: receiptHeaders,
   },
-  responses: {
-    200: jsonResponse("Released", successEnvelope(z.object({ released: z.literal(true) }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Released", successEnvelope(z.object({ released: z.literal(true) }))) },
 }), async (c) => {
   const { id: orderId, attachmentId } = c.req.valid("param");
   const actor = await receiptActor(c, orderId);
@@ -114,7 +106,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: { description: "The re-encoded image", content: { "image/webp": { schema: z.string().openapi({ format: "binary" }) } } },
-    ...errorResponses,
   },
 }), async (c) => {
   const { id: orderId, attachmentId } = c.req.valid("param");

@@ -39,7 +39,7 @@ export const cloudflareEmail: EmailAdapter = {
       const code = (error as { code?: unknown } | null)?.code;
       if (typeof code === "string" && code.startsWith("E_") && !UNCONFIRMED_SEND_CODES.has(code)) throw error;
       console.error(`[Email] Cloudflare send not confirmed (${typeof code === "string" ? code : "no code"})`);
-      return { success: false, rawStatus: "cloudflare_send_unconfirmed", retryable: false };
+      return { success: false, rawStatus: "cloudflare_send_unconfirmed", retryable: false, uncertain: true };
     }
 
     console.log(`[Email] Sent via Cloudflare to ${maskEmailForLog(to)} (${result.messageId})`);

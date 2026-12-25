@@ -1,3 +1,5 @@
+import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
+import { linePropertyInputOf } from "@scalius/shared/line-identity";
 import type { StoredOrderLine } from "./order-line";
 
 /** Written by the abandoned-checkout "Create order" action, read once here. */
@@ -80,13 +82,13 @@ export function takeOrderPrefill(): OrderPrefill | null {
     }
     const properties = (Array.isArray(item.properties) ? item.properties : []).flatMap((property) => {
       const entry = (property ?? {}) as Record<string, unknown>;
-      return typeof entry.key === "string" && typeof entry.value === "string" ? [{ key: entry.key, value: entry.value }] : [];
+      return typeof entry.key === "string" && typeof entry.value === "string" ? [linePropertyInputOf({ key: entry.key, value: entry.value, revision: entry.revision })] : [];
     });
     return [{
       productId: text(item.productId),
       // A line without its SKU still comes through, to be named as one that couldn't be added.
       variantId: text(item.variantId) || null,
-      quantity: Math.min(quantity, 99),
+      quantity: Math.min(quantity, MAX_LINE_QUANTITY),
       ...(text(item.name) ? { name: text(item.name) } : {}),
       ...(typeof item.price === "number" && Number.isFinite(item.price) && item.price >= 0 ? { price: item.price } : {}),
       ...(properties.length > 0 ? { properties } : {}),

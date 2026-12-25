@@ -19,7 +19,8 @@ import { formatUnitRange } from "@scalius/shared/locale-words";
 import { pageLanguage, storeRegion } from "./store-time-zone";
 import { isPaymentMethodIdShape } from "./payment-method-id";
 import { orderPaymentKind } from "@scalius/shared/order-payment-methods";
-import { orderDeliveryMode, type OrderFulfilmentView } from "./order-line-groups";
+import { orderDeliveryMode } from "@scalius/shared/order-summary-rows";
+import type { OrderFulfilmentView } from "./order-line-groups";
 import { giftCardCheckoutCopy } from "./checkout/gift-cards";
 
 
@@ -51,11 +52,6 @@ export function readReceiptGiftCardTenders(order: OrderGiftCardFacts): ReceiptGi
       ? [{ last4, amount }]
       : [];
   });
-}
-
-/** "Gift card •••• 7K2Q": one tender row's label. */
-export function receiptGiftCardTenderLabel(tender: ReceiptGiftCardTender, copy: CheckoutLanguageData): string {
-  return checkoutText(giftCardCheckoutCopy(copy).giftCardLineText, { card: `•••• ${tender.last4}` });
 }
 
 /**

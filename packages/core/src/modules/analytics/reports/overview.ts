@@ -25,7 +25,7 @@ import {
 } from "@scalius/shared/analytics-period";
 import type { ZoneOffsetSchedule } from "@scalius/shared/commerce-time";
 import type { WeekDay } from "@scalius/shared/week-start";
-import { analyticsFactMeasures } from "@scalius/database/analytics-rollup";
+import { analyticsFactMeasures, factDeliveryKeySql } from "@scalius/database/analytics-rollup";
 import { merchantDaySql, scopeOffsets, orderMeasuresSql } from "./sales-sql";
 import { overviewReadRanges, readSealedIntervals, type SealedIntervals } from "./overview-buckets";
 import { num, runAnalyticsQuery, text, type AnalyticsContext } from "./context";
@@ -81,7 +81,7 @@ export interface OverviewPeriod {
     codDelivered: number;
     /** returned-to-sender ÷ (delivered + returned-to-sender), %. */
     rtsRate: number | null;
-    /** Money refunded on these orders (confirmed refunds). */
+    /** Money refunded on the period's placed orders, cancelled ones too (confirmed refunds). */
     refunded: number;
   };
   cancellations: {
@@ -190,7 +190,9 @@ const ROLLUP_MEASURES = [
   "net_units", "cod", "rts", "cod_delivered", "refunded",
 ] as const;
 type RollupSums = Record<(typeof ROLLUP_MEASURES)[number], number>;
-const DIMENSIONS = sql.raw(`'["total","channel","payment","city","delivery","location"]'`);
+/** The projection's dimension kind behind each breakdown. */
+const BREAKDOWN_KINDS = { channel: "channel", paymentMethod: "payment", city: "city", deliveryZone: "delivery", location: "location" } as const;
+export type OrderBreakdown = keyof typeof BREAKDOWN_KINDS;
 const columns = (alias: string) => sql.raw(ROLLUP_MEASURES.map((name) => `${alias}.${name}`).join(", "));
 const sums = (alias: string) => sql.raw(ROLLUP_MEASURES.map((name) => `sum(${alias}.${name}) as ${name}`).join(", "));
 const factMeasures = (alias: string) => sql.raw(analyticsFactMeasures(alias));
@@ -234,15 +236,40 @@ function selectFrom<const F extends readonly string[]>(ctx: AnalyticsContext, fi
   return ctx.db.select(selection).from(sql`(${statement}) as q`);
 }
 
+/**
+ * The zone of a delivery group's address (`factDeliveryKeySql`), by checkout's
+ * rule (`resolveDestinationZoneId`): its area's, else its thana's, else its
+ * city's; else the longest postal prefix, the region, then the whole country.
+ */
+const ADDRESS_ZONE = (() => {
+  // The key's four parts, between bars.
+  // PostgreSQL's substr takes an int and refuses a length below zero: a part without its bar ends where the text does.
+  const bar = (text: string) => `cast(instr(${text} || '|', '|') as int)`;
+  const rest = (text: string) => `substr(${text}, ${bar(text)} + 1)`;
+  const head = (text: string) => `substr(${text}, 1, ${bar(text)} - 1)`;
+  const second = rest("px.key2");
+  const third = rest(second);
+  const zoneOf = (place: string) => `(select zl.zone_id from delivery_zone_locations zl where ${head("px.key2")} = 'BD' and zl.location_id = ${place})`;
+  return sql.raw(`coalesce(${[head(second), head(third), rest(third)].map(zoneOf).join(", ")},
+    (select zr.zone_id from delivery_zone_regions zr where zr.country_code = ${head("px.key2")}
+        and case when zr.postal_prefix = '' and zr.admin_area = '' then 1 = 1 when zr.country_code = 'BD' then 1 = 0
+          when zr.postal_prefix <> '' then substr(${head(second)}, 1, cast(length(zr.postal_prefix) as int)) = zr.postal_prefix
+          else upper(zr.admin_area) = upper(${head(third)}) end
+      order by length(zr.postal_prefix) desc, length(zr.admin_area) desc limit 1))`);
+})();
+
 const GROUP_FIELDS = ["pn", "kind", "currency", "k1", "k2", ...ROLLUP_MEASURES, "zone_key", "zone_label", "location_key", "location_label"] as const;
 
 /**
- * Every dimension group of each period, in every currency (other currencies
+ * The groups of each period by each of `kinds`, in every currency (other currencies
  * only for the total): sealed days read their day buckets, every other
- * instant its facts, each read once. Delivery groups carry their method's
- * current zone, location groups their location (the default one resolved now).
+ * instant its facts, each read once. Delivery groups carry their zone as it
+ * stands now: their method's, or with no rate (a manual order) the zone their
+ * address belongs to, `__unknown` when none. Location groups carry their
+ * location (the default one resolved now).
  */
-function groupsQuery(ctx: AnalyticsContext, plans: readonly PeriodPlan[]) {
+function groupsQuery(ctx: AnalyticsContext, plans: readonly PeriodPlan[], kinds: readonly string[]) {
+  const dimensions = JSON.stringify(kinds);
   const currency = ctx.currency.code;
   const defaultLocation = sql`coalesce((select dl.id from inventory_locations dl where dl.is_default = 1), '')`;
   const locationKey = sql`case when px.key1 = 'default' then ${defaultLocation} else px.key2 end`;
@@ -251,7 +278,7 @@ function groupsQuery(ctx: AnalyticsContext, plans: readonly PeriodPlan[]) {
     ${intervalCte("period_edges", plans.map((plan) => plan.ranges.periodEdges))},
     period_rows as (
       select fd.pn, b.dimension_kind, b.shop_currency, b.key1, b.key2, ${columns("b")}
-      from full_days fd cross join json_each(${DIMENSIONS}) d
+      from full_days fd cross join json_each(${dimensions}) d
       cross join analytics_sales_buckets b
       where b.grain_seconds = 86400 and b.dimension_kind = d.value
         and b.bucket_start >= fd.lo and b.bucket_start < fd.hi
@@ -271,11 +298,11 @@ function groupsQuery(ctx: AnalyticsContext, plans: readonly PeriodPlan[]) {
           else '' end,
         case d.value
           when 'channel' then coalesce(f.channel_source, '')
-          when 'delivery' then coalesce(f.shipping_method_id, '')
+          when 'delivery' then ${sql.raw(factDeliveryKeySql("f"))}
           when 'location' then coalesce(f.fulfillment_location_id, '')
           else '' end,
         ${factMeasures("f")}
-      from period_edges e cross join analytics_order_facts f cross join json_each(${DIMENSIONS}) d
+      from period_edges e cross join analytics_order_facts f cross join json_each(${dimensions}) d
       where f.created_at >= e.lo and f.created_at < e.hi
         and (f.shop_currency = ${currency} or d.value = 'total')
         and (f.order_count <> 0 or (d.value = 'total' and f.placed <> 0))
@@ -288,14 +315,14 @@ function groupsQuery(ctx: AnalyticsContext, plans: readonly PeriodPlan[]) {
       case px.key1
         when 'none' then '__no_delivery'
         when 'pickup' then '__pickup'
-        when 'unknown' then '__unknown'
+        when 'unknown' then coalesce(dz.id, '__unknown')
         else coalesce(dz.id, '__everywhere_else') end as zone_key,
       coalesce(dz.name, '') as zone_label,
       ${locationKey} as location_key,
       coalesce(il.name, '') as location_label
     from px
-    left join shipping_methods sm on px.dimension_kind = 'delivery' and sm.id = px.key2
-    left join delivery_zones dz on dz.id = sm.zone_id
+    left join shipping_methods sm on px.dimension_kind = 'delivery' and px.key1 = 'method' and sm.id = px.key2
+    left join delivery_zones dz on dz.id = case when px.dimension_kind = 'delivery' and px.key1 = 'unknown' then ${ADDRESS_ZONE} else sm.zone_id end
     left join inventory_locations il on px.dimension_kind = 'location' and il.id = ${locationKey}`);
 }
 
@@ -398,6 +425,25 @@ function groupBy(kind: string, rows: readonly Row[], key: (row: Row) => readonly
   return [...groups.values()].map((group) => measureRow(kind, group.k1, group.k2, group.sums));
 }
 
+/** What a group of each kind is shown as: its key and a name or sub-label. */
+const BREAKDOWN_KEYS: Record<(typeof BREAKDOWN_KINDS)[OrderBreakdown], (row: Row) => readonly [string, string]> = {
+  channel: (row) => [text(row.k1), text(row.k2)],
+  payment: (row) => [text(row.k1), ""],
+  city: (row) => [text(row.k1), ""],
+  delivery: (row) => [text(row.zone_key), text(row.zone_label)],
+  location: (row) => [text(row.location_key), text(row.location_label)],
+};
+
+/** Every row of one breakdown of a range: the overview's groups (sealed day buckets, else facts), for its report. */
+export async function readOrderBreakdown(ctx: AnalyticsContext, range: AnalyticsRange, breakdown: OrderBreakdown): Promise<OverviewBreakdownRow[]> {
+  const kind = BREAKDOWN_KINDS[breakdown];
+  const { start, endExclusive } = analyticsInstantRange(range, ctx.timeZone);
+  const plan = planPeriod(ctx, range, await readSealedIntervals(ctx.db, start, endExclusive));
+  const rows: Row[] = await groupsQuery(ctx, [plan], [kind]);
+  return groupBy(kind, rows.filter((row) => num(row.order_count) > 0), BREAKDOWN_KEYS[kind])
+    .map((row) => ({ key: text(row.k1), label: text(row.k2), ...measuresOf(row) }));
+}
+
 /** One period's rows from the three statements' results. */
 function periodRows(currency: string, pn: number, groups: readonly Row[], days: readonly Row[], customers: readonly Row[]): Row[] {
   const mine = groups.filter((row) => num(row.pn) === pn);
@@ -405,24 +451,21 @@ function periodRows(currency: string, pn: number, groups: readonly Row[], days: 
   const sales = mine.filter((row) => row.currency === currency && num(row.order_count) > 0);
   const of = (kind: string) => sales.filter((row) => row.kind === kind);
   const totals = of("total").reduce(addSums, zeroSums());
-  const placed = { placed: 0, cancelled: 0, other: 0 };
+  const placed = { placed: 0, cancelled: 0, other: 0, refunded: 0 };
   for (const row of mine.filter((group) => group.kind === "total")) {
     if (row.currency === currency) {
       placed.placed += num(row.placed);
       placed.cancelled += num(row.cancelled);
+      placed.refunded += num(row.refunded);
     } else if (row.currency !== null && row.currency !== undefined) {
       placed.other += num(row.placed);
     }
   }
   const customer = (name: (typeof CUSTOMER_MEASURES)[number]) => num(customers[0]?.[`${name}_${pn}`]);
   return [
-    measureRow("total", "", "", totals, [totals.cod, totals.rts, totals.cod_delivered, totals.refunded]),
+    measureRow("total", "", "", totals, [totals.cod, totals.rts, totals.cod_delivered, placed.refunded]),
     ...days.filter((row) => num(row.pn) === pn).map((row) => ({ ...row, kind: "day", k1: num(row.day), k2: "" })),
-    ...groupBy("channel", of("channel"), (row) => [text(row.k1), text(row.k2)]),
-    ...groupBy("payment", of("payment"), (row) => [text(row.k1), ""]),
-    ...groupBy("city", of("city"), (row) => [text(row.k1), ""]),
-    ...groupBy("zone", of("delivery"), (row) => [text(row.zone_key), text(row.zone_label)]),
-    ...groupBy("location", of("location"), (row) => [text(row.location_key), text(row.location_label)]),
+    ...Object.values(BREAKDOWN_KINDS).flatMap((kind) => groupBy(kind, of(kind), BREAKDOWN_KEYS[kind])),
     {
       kind: "customers", k1: "", k2: "", orders: customer("customers"),
       x1: customer("new_customers"), x2: customer("returning_customers"), x3: customer("repeat_customers"), x4: 0,
@@ -502,7 +545,7 @@ export function mapOverviewPeriod(
       case "city":
         period.breakdowns.city.push({ key, label: key, ...measuresOf(row) });
         break;
-      case "zone":
+      case "delivery":
         period.breakdowns.deliveryZone.push({ key, label, ...measuresOf(row) });
         break;
       case "location":
@@ -591,7 +634,7 @@ export async function getAnalyticsOverview(ctx: AnalyticsContext, input: Overvie
     const instants = ranges.map((range) => analyticsInstantRange(range, ctx.timeZone));
     const sealed = await readSealedIntervals(ctx.db, Math.min(...instants.map((i) => i.start)), Math.max(...instants.map((i) => i.endExclusive)));
     const plans = ranges.map((range) => planPeriod(ctx, range, sealed));
-    return ctx.db.batch([groupsQuery(ctx, plans), daysQuery(ctx, plans), customersQuery(ctx, plans)]);
+    return ctx.db.batch([groupsQuery(ctx, plans, ["total", ...Object.values(BREAKDOWN_KINDS)]), daysQuery(ctx, plans), customersQuery(ctx, plans)]);
   });
   const [currentRows, previousRows] = ranges.map((_, pn) => periodRows(ctx.currency.code, pn, groups, days, customers));
   const recordedKinds = await readRecordedPaymentKinds(ctx, [...currentRows!, ...(previousRows ?? [])]);

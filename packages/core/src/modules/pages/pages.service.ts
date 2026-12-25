@@ -19,8 +19,9 @@ import {
   getTableColumns,
   type SQL,
 } from "drizzle-orm";
-import { searchMatch } from "../../search";
+import { searchMatch, searchTextWithNames } from "../../search";
 import { insertWithDerivedHandle } from "../../utils/derived-handle";
+import { contentEntryPath } from "@scalius/shared/seo-canonical";
 import { nanoid } from "nanoid";
 import { buildBatchGuard, safeBatch, isBatchGuardError, isDatabaseError, type Database } from "@scalius/database/client";
 import {
@@ -40,7 +41,6 @@ import {
 import {
   createPageSchema,
   updatePageSchema,
-  contentEntryPath,
   isValidContentEntryPath,
   type ContentEntryType,
   type CreatePageInput,
@@ -613,7 +613,7 @@ export async function getPublicArticles(
       .select({ ...PAGE_READ_COLUMNS, ...translationColumns(translation, "page", pages.id) })
       .from(pages)
       .where(whereClause)
-      .orderBy(desc(pages.publishedAt), desc(pages.createdAt), desc(pages.id))
+      .orderBy(sql`${pages.publishedAt} DESC NULLS LAST`, desc(pages.createdAt), desc(pages.id))
       .limit(limit)
       .offset((page - 1) * limit),
     and(eq(pages.contentType, "article"), tagCondition),
@@ -889,7 +889,7 @@ export async function updatePage(
       .set(truthfulUpdatedAt(pages, {
         ...updateData,
         // The revision moves with the search text: the stale trigger keeps it (pages.content_search_rev).
-        ...(content ? { contentSearchText: content.searchText.content ?? "", contentSearchRev: sql`${pages.contentSearchRev} + 1` } : {}),
+        ...(content ? { contentSearchText: searchTextWithNames("page", content.searchText.content ?? ""), contentSearchRev: sql`${pages.contentSearchRev} + 1` } : {}),
         publishedAt: nextPublishedAt,
         revision: sql`${pages.revision} + 1`,
         updatedAt: sql`unixepoch()`,

@@ -31,7 +31,7 @@ import type { Database } from "@scalius/database/client";
 import { buildBatchGuard, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { APP_JOB_RUN_KIND, bulkRuns } from "@scalius/database/schema";
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, postponeTimedAppJobsStatement, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { appJobDueAt, appJobKeyPrefix, appJobRowsCondition, getPluginInstallation, holdTimedAppJobsStatement, openAppJobsCondition, postponeTimedAppJobsStatement, PLUGIN_STAFF_NOTICE_KEPT_MS, PluginError, type PluginInstallation } from "@scalius/core/modules/plugins";
 import { storeLimits } from "@scalius/shared/capacity";
 import {
   checkPluginJobTime,
@@ -203,9 +203,10 @@ export async function startPluginJob(
     if (earlier) return earlier;
   }
   const { runningJobs, waitingJobs } = storeLimits().plugins;
-  const fewerThan = (limit: number, scope?: SQL) => sql`(SELECT count(*) FROM (${
+  // A query brings its own brackets into `sql`; a second pair is a statement Turso refuses.
+  const fewerThan = (limit: number, scope?: SQL) => sql`(SELECT count(*) FROM ${
     db.select({ id: bulkRuns.id }).from(bulkRuns).where(and(openAppJobsCondition(pluginId), scope)).limit(limit)
-  }) AS open_jobs) < ${limit}`;
+  } AS open_jobs) < ${limit}`;
   try {
     await safeBatch(db, [
       ...(dueAt === null ? [buildBatchGuard(db, fewerThan(runningJobs, sql`${appJobDueAt} IS NULL`), JOBS_RUNNING_LIMIT)] : []),
@@ -418,7 +419,7 @@ export async function advanceAppJob(db: Database, job: string | AppJobRow, maxSt
             host.noticeStaff(runner, "jobs", {
               title: `${runner.manifest.name} is on but cannot run`,
               body: "Its reminders and other timed work wait. They go out by themselves once the store can run the app again. The app's page says why it cannot.",
-              repeatMs: 24 * 60 * 60 * 1000,
+              repeatMs: PLUGIN_STAFF_NOTICE_KEPT_MS,
             });
           }
           await appCannotRun(db, row, stored.pluginId);

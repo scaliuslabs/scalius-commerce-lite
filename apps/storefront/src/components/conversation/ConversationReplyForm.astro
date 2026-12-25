@@ -86,7 +86,7 @@ const accept = "image/jpeg,image/png,image/webp";
   <a href={returnTo} hidden data-conversation-reload class="min-h-11 items-center text-sm font-medium text-primary underline">{copy.reloadConversation}</a>
 </div>}
 
-{readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
+{dock && readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
 
 <form
   method="post"
@@ -110,6 +110,7 @@ const accept = "image/jpeg,image/png,image/webp";
       id={`${idPrefix}Body`}
       name="body"
       required
+      data-invalid-text={copy.messageRequired}
       rows={dock ? 1 : 2}
       maxlength={CONVERSATION_LIMITS.bodyLength}
       placeholder={placeholder}
@@ -152,6 +153,9 @@ const accept = "image/jpeg,image/png,image/webp";
     >{submitLabel}</button>
   </div>
 </form>
+
+{/* Under the message on an order question: sharing the cart is a side offer, not the first thing to do. */}
+{!dock && readAction && action.startsWith("/api/conversations/") && <ConversationCartShare compact={dock} endpoint={action.replace(/\/messages(?=\?|$)/, "/cart-share")} idPrefix={`${idPrefix}Cart`} />}
 
 <script>
   import { bindConversationForms } from "./conversation-form";

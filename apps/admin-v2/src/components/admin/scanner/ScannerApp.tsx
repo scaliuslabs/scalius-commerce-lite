@@ -10,6 +10,7 @@ import {
   User,
   Clock,
 } from "lucide-react";
+import { useScanInput } from "~/components/admin/shared/use-scan-input";
 import { BarcodeScanner } from "./BarcodeScanner";
 import { ManualSheet } from "./ManualSheet";
 import { ScanFlash, type FlashState } from "./ScanFlash";
@@ -147,6 +148,14 @@ function playBeep(type: "success" | "error" | "scan") {
   }
 }
 
+const resultProduct = (product: ScannedProduct): ScanResult["product"] => ({
+  name: product.productName,
+  variantId: product.variantId,
+  sku: product.sku,
+  image: product.productImage ?? undefined,
+  optionLabel: product.optionLabel ?? undefined,
+});
+
 let idCounter = 0;
 function nextId(): string {
   return `scan-${Date.now()}-${++idCounter}`;
@@ -282,7 +291,12 @@ export function ScannerApp({ token }: ScannerAppProps) {
   // Manual mode state
   const [manualProduct, setManualProduct] = useState<ScannedProduct | null>(null);
   const [manualBarcode, setManualBarcode] = useState("");
-  const [cameraPaused, setCameraPaused] = useState(false);
+  // Scans can arrive before the sheet is drawn.
+  const manualProductRef = useRef<ScannedProduct | null>(null);
+  const showSheet = useCallback((product: ScannedProduct | null) => {
+    manualProductRef.current = product;
+    setManualProduct(product);
+  }, []);
 
   // Locations: a store with several picks where this device counts (remembered per device).
   const [locations, setLocations] = useState<ScannerLocation[] | null>(null);
@@ -340,9 +354,12 @@ export function ScannerApp({ token }: ScannerAppProps) {
   );
 
   // ---- Flash management ----
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const showFlash = useCallback((state: FlashState) => {
+    // Each scan shows for its own half second, never cut short by the one before.
+    clearTimeout(flashTimer.current);
     setFlash(state);
-    setTimeout(() => setFlash(null), 500);
+    flashTimer.current = setTimeout(() => setFlash(null), 500);
   }, []);
 
   // ---- Receive mode (purchase orders and transfers) ----
@@ -395,36 +412,62 @@ export function ScannerApp({ token }: ScannerAppProps) {
     [],
   );
 
-  // ---- Quick mode stock adjust (fire-and-forget with optimistic feedback) ----
-  const quickAdjust = useCallback(
-    async (product: ScannedProduct, quantity: number) => {
-      const oldStock = product.locationStock ?? product.stock;
-      const newStock = oldStock + quantity;
-      const isAdd = quantity > 0;
+  // ---- Results ----
+  const record = useCallback((result: ScanResult) => {
+    setLastResult(result);
+    setHistory((prev) => [result, ...prev].slice(0, 50));
+  }, []);
+  /** A scan that changed nothing (or may not have), and why. */
+  const recordRefusal = useCallback((code: string, reason: string, product: ScannedProduct | null = null) => {
+    record({
+      id: nextId(),
+      timestamp: Date.now(),
+      barcode: code,
+      product: product ? resultProduct(product) : null,
+      action: "error",
+      quantity: 0,
+      oldStock: 0,
+      newStock: 0,
+      reason,
+    });
+    showFlash({ type: "error", barcode: code, ...(product ? { title: product.productName, detail: reason } : { title: reason }) });
+    beep("error");
+    haptic("error");
+  }, [record, showFlash, beep, haptic]);
 
-      // Optimistic feedback — instant
-      const result: ScanResult = {
+  // ---- Quick mode: one stock change per scan, shown as done once it is ----
+  const quickAdjust = useCallback(
+    async (code: string, product: ScannedProduct, quantity: number) => {
+      const isAdd = quantity > 0;
+      const reason = isAdd ? "Quick Receive" : "Quick Deduct";
+      let newStock: number;
+      try {
+        const data = await adjustStock({
+          operationKey: createInventoryOperationKey(),
+          variantId: product.variantId,
+          adjustment: quantity,
+          reason,
+        }, product.location);
+        newStock = resultStock(data, product.location) ?? (product.locationStock ?? product.stock) + quantity;
+      } catch (error) {
+        // A bundle holds no stock: say so. Without an answer the change may have been made: never invite a second scan.
+        recordRefusal(code, readKitLineRefusal(error)?.message
+          ?? (error instanceof AdminApiResponseError && error.status < 500 ? error.message : tr("scanUnanswered")), product);
+        return;
+      }
+      const oldStock = newStock - quantity;
+      record({
         id: nextId(),
         timestamp: Date.now(),
         barcode: product.barcode,
-        product: {
-          name: product.productName,
-          variantId: product.variantId,
-          sku: product.sku,
-          image: product.productImage ?? undefined,
-          optionLabel: product.optionLabel ?? undefined,
-        },
+        product: resultProduct(product),
         action: isAdd ? "add" : "deduct",
         quantity: Math.abs(quantity),
         oldStock,
         newStock,
-        reason: isAdd ? "Quick Receive" : "Quick Deduct",
+        reason,
         location: product.location,
-      };
-
-      setLastResult(result);
-      setHistory((prev) => [result, ...prev].slice(0, 50));
-
+      });
       showFlash({
         type: "success",
         action: tr(isAdd ? "added" : "removed", { count: Math.abs(quantity) }),
@@ -434,97 +477,46 @@ export function ScannerApp({ token }: ScannerAppProps) {
       });
       beep("success");
       haptic("success");
-
-      // Fire API call — correct on failure
-      try {
-        await adjustStock({
-          operationKey: createInventoryOperationKey(),
-          variantId: product.variantId,
-          adjustment: quantity,
-          reason: isAdd ? "Quick Receive" : "Quick Deduct",
-        }, product.location);
-      } catch (error) {
-        // A bundle holds no stock: say so, not just "not saved".
-        const why = readKitLineRefusal(error)?.message ?? tr("notSaved");
-        setHistory((prev) =>
-          prev.map((r) =>
-            r.id === result.id
-              ? { ...r, action: "error" as const, reason: why }
-              : r,
-          ),
-        );
-      }
     },
-    [showFlash, beep, haptic],
+    [record, recordRefusal, showFlash, beep, haptic],
   );
 
-  // ---- Handle scan from camera or keyboard wedge ----
+  // ---- Every scan: the camera, a keyboard scanner, a typed code ----
   const handleScan = useCallback(
-    async (code: string, _format: string) => {
-      beep("scan");
-
-      try {
-        // The location chosen when the code was read is where this scan counts.
-        const product = await lookupBarcode(code, location);
-
-        if (!product) {
-          // Not found
-          showFlash({ type: "error", barcode: code });
-          beep("error");
-          haptic("error");
-
-          const errorResult: ScanResult = {
-            id: nextId(),
-            timestamp: Date.now(),
-            barcode: code,
-            product: null,
-            action: "error",
-            quantity: 0,
-            oldStock: 0,
-            newStock: 0,
-            reason: tr("barcodeNotFound"),
-          };
-          setLastResult(errorResult);
-          setHistory((prev) => [errorResult, ...prev].slice(0, 50));
-          return;
-        }
-
-        if (mode === "quick-receive") {
-          await quickAdjust(product, defaultQuantity);
-        } else if (mode === "quick-deduct") {
-          await quickAdjust(product, -defaultQuantity);
-        } else {
-          // Manual mode — pause camera, show product sheet
-          setCameraPaused(true);
-          setManualProduct(product);
-          setManualBarcode(code);
-          haptic("selection");
-          beep("success");
-        }
-      } catch (err) {
-        showFlash({
-          type: "error",
-          barcode: code,
-        });
+    async (code: string) => {
+      // The sheet open is another item's count: this scan must not touch it.
+      const open = manualProductRef.current;
+      if (open) {
+        showFlash({ type: "error", barcode: code, title: tr("finishItemFirst"), detail: open.productName });
         beep("error");
         haptic("error");
-
-        const errorResult: ScanResult = {
-          id: nextId(),
-          timestamp: Date.now(),
-          barcode: code,
-          product: null,
-          action: "error",
-          quantity: 0,
-          oldStock: 0,
-          newStock: 0,
-          reason: err instanceof Error ? err.message : tr("lookupFailed"),
-        };
-        setLastResult(errorResult);
-        setHistory((prev) => [errorResult, ...prev].slice(0, 50));
+        return;
+      }
+      beep("scan");
+      let product: ScannedProduct | null;
+      try {
+        // The location chosen when the code was read is where this scan counts.
+        product = await lookupBarcode(code, location);
+      } catch (error) {
+        recordRefusal(code, error instanceof Error ? error.message : tr("lookupFailed"));
+        return;
+      }
+      if (!product) {
+        recordRefusal(code, tr("barcodeNotFound"));
+      } else if (mode === "manual") {
+        showSheet(product);
+        setManualBarcode(code);
+        haptic("selection");
+        beep("success");
+      } else {
+        await quickAdjust(code, product, mode === "quick-deduct" ? -defaultQuantity : defaultQuantity);
       }
     },
-    [mode, location, lookupBarcode, quickAdjust, defaultQuantity, showFlash, beep, haptic],
+    [mode, location, lookupBarcode, quickAdjust, defaultQuantity, recordRefusal, showSheet, showFlash, beep, haptic],
+  );
+  const { scan, waiting } = useScanInput(
+    mode === "receive" ? receive.scan : handleScan,
+    authState === "ready" && modes.length > 0,
   );
 
   // ---- Manual mode submit ----
@@ -539,29 +531,23 @@ export function ScannerApp({ token }: ScannerAppProps) {
     }) => {
       const { variantId, adjustment, reason, isAbsolute, operationKey, product } = opts;
       const at = product.location;
+      const oldStock = product.locationStock ?? product.stock;
 
       try {
         const data: { newStock?: unknown; locationNewStock?: unknown } = isAbsolute
           ? await withOneRetry(() => apiData(postApiV1AdminInventoryStockSet({
               // A count is the units at the location being counted.
-              body: { variantId, newStock: adjustment, reason, ...(at ? { locationId: at.id } : {}) },
+              body: { variantId, newStock: adjustment, expectedOnHand: oldStock, reason, ...(at ? { locationId: at.id } : {}) },
               headers: { "idempotency-key": operationKey },
             })))
           : await adjustStock({ operationKey, variantId, adjustment, reason }, at);
-        const oldStock = product.locationStock ?? product.stock;
         const newStock = resultStock(data, at) ?? (isAbsolute ? adjustment : oldStock + adjustment);
 
         const result: ScanResult = {
           id: nextId(),
           timestamp: Date.now(),
           barcode: manualBarcode,
-          product: {
-            name: product.productName,
-            variantId: product.variantId,
-            sku: product.sku,
-            image: product.productImage ?? undefined,
-            optionLabel: product.optionLabel ?? undefined,
-          },
+          product: resultProduct(product),
           action: isAbsolute ? "set" : adjustment > 0 ? "add" : "deduct",
           quantity: Math.abs(isAbsolute ? newStock - oldStock : adjustment),
           oldStock,
@@ -570,8 +556,7 @@ export function ScannerApp({ token }: ScannerAppProps) {
           location: at,
         };
 
-        setLastResult(result);
-        setHistory((prev) => [result, ...prev].slice(0, 50));
+        record(result);
 
         showFlash({
           type: "success",
@@ -586,23 +571,21 @@ export function ScannerApp({ token }: ScannerAppProps) {
         haptic("success");
 
         // Resume camera
-        setManualProduct(null);
-        setCameraPaused(false);
+        showSheet(null);
       } catch (err) {
         beep("error");
         haptic("error");
         throw err; // Let ManualSheet display the error
       }
     },
-    [manualBarcode, showFlash, beep, haptic],
+    [manualBarcode, record, showSheet, showFlash, beep, haptic],
   );
 
   // ---- Manual mode cancel ----
   const handleManualCancel = useCallback(() => {
-    setManualProduct(null);
-    setCameraPaused(false);
+    showSheet(null);
     haptic("light");
-  }, [haptic]);
+  }, [haptic, showSheet]);
 
   // ---- Undo ----
   const handleUndo = useCallback(
@@ -650,19 +633,15 @@ export function ScannerApp({ token }: ScannerAppProps) {
     [lastResult, haptic, beep],
   );
 
-  // ---- Camera active ----
-  const isCameraActive = !cameraPaused;
-
   // ---- Mode switch ----
   const handleModeSwitch = useCallback(
     (newMode: ScannerMode) => {
       setMode(newMode);
-      setManualProduct(null);
-      setCameraPaused(false);
+      showSheet(null);
       haptic("selection");
       setMenuOpen(false);
     },
-    [haptic],
+    [haptic, showSheet],
   );
 
   // ---- Auth gates ----
@@ -704,12 +683,15 @@ export function ScannerApp({ token }: ScannerAppProps) {
 
   if (historyOpen) {
     return (
-      <ScanHistory
-        items={history}
-        onUndo={(item) => void handleUndo(item)}
-        onClear={() => setHistory([])}
-        onClose={() => setHistoryOpen(false)}
-      />
+      <>
+        {flash ? <ScanFlash flash={flash} /> : null}
+        <ScanHistory
+          items={history}
+          onUndo={(item) => void handleUndo(item)}
+          onClear={() => setHistory([])}
+          onClose={() => setHistoryOpen(false)}
+        />
+      </>
     );
   }
 
@@ -787,15 +769,16 @@ export function ScannerApp({ token }: ScannerAppProps) {
       ) : (
         <>
           <div className="relative min-h-0 flex-1">
-            <BarcodeScanner onScan={(code, format) => void handleScan(code, format)} isActive={isCameraActive} showTorchButton />
+            <BarcodeScanner onScan={scan} isActive={!manualProduct} showTorchButton />
           </div>
 
-          <LastScanBar result={lastResult} mode={mode} />
+          <LastScanBar result={lastResult} mode={mode} waiting={waiting} />
         </>
       )}
 
       {manualProduct ? (
         <ManualSheet
+          key={manualProduct.variantId}
           product={manualProduct}
           onSubmit={handleManualSubmit}
           onCancel={handleManualCancel}

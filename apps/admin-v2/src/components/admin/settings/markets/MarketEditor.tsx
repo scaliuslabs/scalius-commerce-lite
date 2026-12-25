@@ -27,7 +27,7 @@ import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
-import { NumberInput, PercentInput } from "~/components/ui/number-input";
+import { NumberInput, NumberTextInput, PercentInput } from "~/components/ui/number-input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { usePermissions } from "~/contexts/PermissionContext";
@@ -299,18 +299,12 @@ function CurrencyCard({ values, savedCurrency, canEdit, rateError, lockError, se
           <FieldRow>
             {values.fxRateSource === MANUAL_FX_RATE_SOURCE_ID ? (
               <SettingsField id="market-rate" label={t("exchangeRate")} help={t("exchangeRateHelp", { currency: values.currencyCode, shop })} error={rateError}>
-                <Input
+                <NumberTextInput
                   id="market-rate"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  spellCheck={false}
                   value={values.fxRate ?? ""}
                   disabled={!canEdit}
                   className="max-w-48"
-                  onChange={(event) => {
-                    const fxRate = event.target.value.trim();
-                    setValues((draft) => ({ ...draft, fxRate: fxRate || null }));
-                  }}
+                  onValueChange={(fxRate) => setValues((draft) => ({ ...draft, fxRate: fxRate || null }))}
                 />
               </SettingsField>
             ) : null}

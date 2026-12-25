@@ -4,17 +4,17 @@
 // every channel. Spreadsheet-safe cells; bounded by rows and bytes.
 
 import type { Database } from "@scalius/database/client";
-import { customerAddresses, customerMarketingConsents, customerOrderStats, customers, orders } from "@scalius/database/schema";
+import { customerAddresses, customerMarketingConsents, customerOrderStats, customers } from "@scalius/database/schema";
 import { MARKETING_CHANNELS, type MarketingChannel } from "@scalius/shared/customer-marketing";
-import { fromMinor } from "@scalius/shared/money";
 import { and, asc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { spreadsheetSafeCsvCell } from "@scalius/shared/spreadsheet-csv";
 import { inJsonArray } from "../../utils/in-json-array";
+import { readStoreCurrency } from "../markets";
 import { customerKind } from "./customer-identity";
 import { currentMarketingContactSql } from "./customer-segments";
 import { listTagsForCustomers } from "./customer-tags";
-import { customerListFilterSql, type CustomerListFilters } from "./customers.service";
+import { customerListFilterSql, customerOrderFacts, paidSpendAmount, type CustomerListFilters } from "./customers.service";
 
 export const CUSTOMER_EXPORT_MAX_ROWS = 10_000;
 export const CUSTOMER_EXPORT_MAX_BYTES = 16 * 1024 * 1024;
@@ -39,6 +39,7 @@ export const CUSTOMER_CSV_HEADERS = [
     "Customer since",
     "Country",
     "Push marketing",
+    "Currency",
 ] as const;
 
 /** City, zone and country come from the default address (Bangladesh: city and thana; elsewhere: locality and region). */
@@ -74,6 +75,8 @@ export async function buildCustomerCsvExport(
     input: { filters?: CustomerListFilters; ids?: readonly string[]; maxRows?: number },
 ): Promise<CustomerCsvExport> {
     const maxRows = Math.min(Math.max(input.maxRows ?? CUSTOMER_EXPORT_MAX_ROWS, 1), CUSTOMER_EXPORT_MAX_ROWS);
+    // The currency of a customer who has spent nothing; spend names its own (`customerOrderFacts`).
+    const currency = await readStoreCurrency(db);
     const encoder = new TextEncoder();
     const chunks: string[] = [`\uFEFF${CUSTOMER_CSV_HEADERS.map(spreadsheetSafeCsvCell).join(",")}`];
     let byteLength = encoder.encode(chunks[0]!).byteLength;
@@ -100,11 +103,8 @@ export async function buildCustomerCsvExport(
             cityName: sql<string | null>`COALESCE(${defaultAddress.cityName}, ${defaultAddress.locality})`,
             zoneName: sql<string | null>`COALESCE(${defaultAddress.zoneName}, ${defaultAddress.adminArea})`,
             countryCode: defaultAddress.countryCode,
-            ordersCount: sql<number>`COALESCE(${customerOrderStats.ordersCount}, 0)`,
-            totalSpentMinor: sql<number>`COALESCE(${customerOrderStats.totalSpentMinor}, 0)`,
-            decimalPlaces: sql<number>`COALESCE((SELECT ${orders.currencyDecimalPlaces} FROM ${orders} WHERE ${orders.customerId} = ${customers.id} LIMIT 1), 2)`,
+            ...customerOrderFacts(),
             firstOrderAt: customerOrderStats.firstOrderAt,
-            lastOrderAt: customerOrderStats.lastOrderAt,
             createdAt: sql<number>`CAST(${customers.createdAt} AS INTEGER)`,
             email_status: consentStatusSql("email"),
             sms_status: consentStatusSql("sms"),
@@ -133,8 +133,8 @@ export async function buildCustomerCsvExport(
                 customerKind({ accountClaimedAt: row.accountClaimedAt, origin: row.origin }),
                 row.cityName ?? "",
                 row.zoneName ?? "",
-                Number(row.ordersCount),
-                fromMinor(Number(row.totalSpentMinor), Number(row.decimalPlaces)),
+                Number(row.totalOrders),
+                paidSpendAmount(row),
                 isoDate(row.firstOrderAt),
                 isoDate(row.lastOrderAt),
                 (tags.get(row.id) ?? []).join(", "),
@@ -144,6 +144,7 @@ export async function buildCustomerCsvExport(
                 isoDate(row.createdAt),
                 row.countryCode ?? "",
                 statuses.push,
+                row.spendCurrency ?? currency.code,
             ].map(spreadsheetSafeCsvCell).join(",")}`;
             const bytes = encoder.encode(line).byteLength;
             if (byteLength + bytes > CUSTOMER_EXPORT_MAX_BYTES) {

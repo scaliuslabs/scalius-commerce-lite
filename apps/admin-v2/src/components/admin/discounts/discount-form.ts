@@ -9,10 +9,9 @@ import { getDecimalPlaces } from "@scalius/shared/currency";
 import { defaultPriceIncrementMinor, isWholeUnitIncrement } from "@scalius/shared/currency-policy";
 
 import type { DiscountMessageKey } from "~/i18n/discounts";
-import type { DiscountInput, DiscountRecord } from "~/lib/api-query-options/discounts";
+import type { DiscountInput, DiscountRecord, DiscountUpdateInput } from "~/lib/api-query-options/discounts";
 import { getStoreTimeZone } from "~/lib/store-time-zone";
 import type { DiscountType } from "./discount-kinds";
-import { toLatinDigits } from "@scalius/shared/phone-input";
 
 export type DiscountClass = "product" | "order" | "shipping";
 export type ScopeKind = "products" | "collections";
@@ -134,11 +133,6 @@ export const MAX_AMOUNT_MAJOR = 1_000_000;
 /** The API's cap for item quantities (buy, get, per order, minimum items). */
 export const MAX_QUANTITY = 10_000;
 
-/** A number as merchants type it: Bangla and Arabic digits become Latin, and grouping commas ("1,000", "1,00,000") are dropped. */
-export function latinDigits(value: string): string {
-  return toLatinDigits(value).replace(/(?<=\d),(?=\d)/gu, "");
-}
-
 /**
  * Why an amount can't be saved, or null when it can. A store that prices in
  * whole units (Settings → Store details; a BDT store's default) takes no
@@ -150,7 +144,7 @@ function amountError(
   priceIncrementMinor = defaultPriceIncrementMinor(currencyCode),
 ): DiscountMessageKey | null {
   const precision = getDecimalPlaces(currencyCode);
-  const match = /^(\d+)(?:\.(\d+))?$/u.exec(latinDigits(value).trim());
+  const match = /^(\d+)(?:\.(\d+))?$/u.exec(value.trim());
   if (!match) return "errorAmount";
   if ((match[2]?.length ?? 0) > precision) return precision === 0 ? "errorWholeAmount" : "errorDecimals";
   if (isWholeUnitIncrement(currencyCode, priceIncrementMinor) && /[1-9]/u.test(match[2] ?? "")) {
@@ -165,7 +159,7 @@ function majorToMinor(value: string, currencyCode: string): number | null {
   // The format only: `validateDraft` already held the amount to the store's increment.
   if (amountError(value, currencyCode, 1)) return null;
   const precision = getDecimalPlaces(currencyCode);
-  const [whole, fraction = ""] = latinDigits(value).trim().split(".");
+  const [whole, fraction = ""] = value.trim().split(".");
   return Number(whole) * 10 ** precision + Number(fraction.padEnd(precision, "0") || "0");
 }
 
@@ -176,7 +170,7 @@ function minorToMajor(value: number, currencyCode: string): string {
 }
 
 function positiveInteger(value: string, max = Number.MAX_SAFE_INTEGER): number | null {
-  const digits = latinDigits(value).trim();
+  const digits = value.trim();
   if (!/^\d+$/u.test(digits)) return null;
   const parsed = Number(digits);
   return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= max ? parsed : null;
@@ -188,7 +182,7 @@ function quantityError(value: string, max = MAX_QUANTITY): DiscountMessageKey | 
 }
 
 function percentToBasisPoints(value: string): number | null {
-  const digits = latinDigits(value).trim();
+  const digits = value.trim();
   if (!/^\d+(?:\.\d{1,2})?$/u.test(digits)) return null;
   const basisPoints = Math.round(Number(digits) * 100);
   return basisPoints >= 1 && basisPoints <= 10_000 ? basisPoints : null;
@@ -307,8 +301,8 @@ export function draftFromDiscount(record: DiscountRecord, currencyCode: string):
     limitTotal: record.maxRedemptions !== null,
     totalUses: String(record.maxRedemptions ?? ""),
     oncePerCustomer: record.maxRedemptionsPerCustomer !== null,
-    eligibility: record.customerSegmentIds.length > 0 ? "segments" : "all",
-    customerSegmentIds: [...record.customerSegmentIds],
+    eligibility: record.customerSegmentIds === "all" ? "all" : "segments",
+    customerSegmentIds: record.customerSegmentIds === "all" ? [] : [...record.customerSegmentIds],
     combines: { ...record.combinesWith },
     startDate: start?.date ?? "",
     startTime: start?.time ?? "",
@@ -407,7 +401,7 @@ function scopeConfig(scope: Scope) {
 }
 
 /** API rule for a valid draft (call `validateDraft` first). */
-export function draftToInput(draft: DiscountDraft, currencyCode: string): DiscountInput {
+export function draftToInput(draft: DiscountDraft, currencyCode: string): Omit<DiscountUpdateInput, "expectedRevision"> {
   const currency = currencyCode.toUpperCase();
   const code = draft.code.trim().toUpperCase();
   const value = () => draft.valueKind === "percentage"
@@ -487,7 +481,7 @@ export function draftToInput(draft: DiscountDraft, currencyCode: string): Discou
     codes: isCode ? [{ code, isActive: true }] : [],
     conditions,
     effects,
-    customerSegmentIds: draft.eligibility === "segments" ? draft.customerSegmentIds : [],
+    customerSegmentIds: draft.eligibility === "segments" ? draft.customerSegmentIds : "all",
   };
 }
 
@@ -567,7 +561,7 @@ export interface SummaryFormat {
   profiles?: (ids: string[]) => string;
 }
 
-const one = (value: string) => latinDigits(value).trim() === "1";
+const one = (value: string) => value.trim() === "1";
 
 /** The value in a few words for the list: "10% off · 2 products", "Buy 2 get 1". */
 export function describeValue(draft: DiscountDraft, currencyCode: string, format: SummaryFormat): SummaryLine {
@@ -604,7 +598,7 @@ export function summarizeDraft(
   priceIncrementMinor = defaultPriceIncrementMinor(currencyCode),
 ): SummaryLine[] {
   const lines: SummaryLine[] = [];
-  const clean = (value: string) => latinDigits(value).trim();
+  const clean = (value: string) => value.trim();
   const amount = (value: string) => (amountError(value, currencyCode, priceIncrementMinor) ? null : format.money(clean(value)));
   const percent = (value: string) => (percentToBasisPoints(value) === null ? null : `${format.number(clean(value))}%`);
   const count = (value: string, max?: number) => (quantityError(value, max) ? null : format.number(clean(value)));

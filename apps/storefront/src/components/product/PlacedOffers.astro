@@ -38,7 +38,8 @@ const headingId = "placed-offers-title";
     <ul class="space-y-2">
       {rows.map(({ offer, action }) => {
         const facts = offer.options.map((option) => option.value).filter(Boolean).join(" / ");
-        const saving = offer.kit && offer.kit.saving.amountMinor > 0 ? offer.kit : null;
+        // The saving stands beside the price it is counted from: a kit on sale says it under its contents instead.
+        const saving = offer.kit && offer.kit.saving.amountMinor > 0 && offer.compareAt?.amountMinor === offer.kit.compareAt.amountMinor ? offer.kit : null;
         const off = !offer.available;
         const titleId = `placed-offer-${offer.variantId}`;
         return (
