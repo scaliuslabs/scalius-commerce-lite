@@ -916,7 +916,7 @@ const OptionMatrix = React.forwardRef<OptionMatrixEditorHandle, OptionMatrixEdit
       {simpleMode && slots?.shipping && simpleWeight ? createPortal(simpleWeight, slots.shipping) : null}
       {simpleMode && !slots?.inventory ? (
         <div className="space-y-3">
-          <h3 className="text-body font-medium">{t("inventory")}</h3>
+          <h2 className="text-body font-medium">{t("inventory")}</h2>
           {simpleInventory}
           {simpleWeight}
         </div>
@@ -1113,6 +1113,13 @@ function OptionRow({ readOnly, option, index, canMoveUp, canMoveDown, onMove, on
   const [duplicate, setDuplicate] = React.useState<string | null>(null);
   const optionLabel = option.name.trim() || t("optionNumber", { number: index + 1 });
   const composerId = React.useId();
+  // A moved chip changes place in the page, which drops the focus: it stays on the value, to move it again.
+  const values = React.useRef<HTMLDivElement>(null);
+  const moved = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (moved.current) values.current?.querySelector<HTMLButtonElement>(`[data-move-value="${moved.current}"]`)?.focus();
+    moved.current = null;
+  });
   const addValues = () => {
     const existing = new Set(option.values.map((value) => normalized(value.value)));
     const repeated: string[] = [];
@@ -1191,7 +1198,7 @@ function OptionRow({ readOnly, option, index, canMoveUp, canMoveDown, onMove, on
       <div className="space-y-2">
         <span className="block text-body text-muted-foreground">{t("optionValuesLabel")}</span>
         {option.values.length ? (
-          <div className="flex flex-wrap gap-1">
+          <div ref={values} className="flex flex-wrap gap-1">
             {option.values.map((value, valueIndex) => (
               <Badge key={value.id} variant="secondary">
                 {/* Swatches are for what buyers pick by look; a size never offers one, unless it already has one to remove. */}
@@ -1200,14 +1207,20 @@ function OptionRow({ readOnly, option, index, canMoveUp, canMoveDown, onMove, on
                   onChange={(swatch) => onChange({ ...option, values: option.values.map((each) => (each.id === value.id ? { ...each, swatch } : each)) })}
                 /> : null}
                 {value.value}
-                {/* Buyers see the values in this order, so a size added late can move to its place. */}
-                {valueIndex > 0 ? <Button
+                {/* Buyers see the values in this order, so a size added late can move to its place. The first keeps its button, off, so a value moved there keeps the focus. */}
+                {option.values.length > 1 ? <Button
                   type="button"
                   variant="ghost"
                   size="icon-sm"
                   aria-label={t("moveValueEarlier", { value: value.value })}
                   title={t("moveValueEarlier", { value: value.value })}
-                  onClick={() => onChange({ ...option, values: movedEarlier(option.values, valueIndex) })}
+                  data-move-value={value.id}
+                  aria-disabled={valueIndex === 0 || undefined}
+                  onClick={() => {
+                    if (valueIndex === 0) return;
+                    moved.current = value.id;
+                    onChange({ ...option, values: movedEarlier(option.values, valueIndex) });
+                  }}
                 >
                   <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
                 </Button> : null}
