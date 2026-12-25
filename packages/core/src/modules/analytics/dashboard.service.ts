@@ -10,7 +10,7 @@ import { analyticsEpochDay, type AnalyticsRange } from "@scalius/shared/analytic
 import { createAnalyticsContext, num, type AnalyticsContext } from "./reports/context";
 import { readCustomersByBucket } from "./reports/definitions";
 import { salesOverTimeSql } from "./reports/sales-over-time-sql";
-import { presentRecentOrders, recentOrdersQuery } from "../orders/admin/home";
+import { presentRecentOrders, recentOrdersQuery } from "../orders";
 import { retryTransientD1 } from "../../utils/transient-d1";
 
 const DASHBOARD_QUERY_RETRY_DELAYS_MS = [150, 350, 750] as const;

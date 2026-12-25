@@ -118,7 +118,7 @@ const dashboardHomeSummaryResponseSchema = successEnvelope(z.object({
     recentOrders: z.array(recentOrderSchema).max(DASHBOARD_RECENT_ORDER_LIMIT),
 }));
 
-/** An orders tab's total: exact up to the plan's count cap, "at least" past it. */
+/** An orders tab's total: exact up to the count cap, "at least" past it. */
 const orderWorkSchema = z.object({ count: z.number().int().min(0), atLeast: z.boolean() });
 
 const dashboardHomeOrdersResponseSchema = successEnvelope(z.object({
