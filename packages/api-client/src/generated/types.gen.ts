@@ -33013,10 +33013,21 @@ export type PutApiV1AdminResourcesPriceListsByIdPricesResponse = PutApiV1AdminRe
 export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
     body: {
         /**
-         * SKUs by id (send this or filter).
+         * SKUs by id or code (send this or filter).
          */
         variants?: Array<{
-            id: string;
+            /**
+             * The SKU's id (send this or sku).
+             */
+            id?: string;
+            /**
+             * The SKU code, as a price list names it (send this or id).
+             */
+            sku?: string;
+            /**
+             * This SKU's own new price, with change.mode each. Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
+             */
+            amountMinor?: number;
             /**
              * The price you read; a SKU whose price changed since is left alone (a failure). Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
              */
@@ -33055,6 +33066,8 @@ export type PostApiV1AdminResourcesVariantsBulkSetPricesData = {
              * Integer minor units (100 = 1.00 in a two-decimal currency) of the store currency.
              */
             amountMinor: number;
+        } | {
+            mode: 'each';
         };
         /**
          * true checks and previews everything (before/after for the first 50 items, totals) and writes nothing.
@@ -68445,6 +68458,61 @@ export type PostApiV1AdminSettingsStripeResponses = {
 };
 
 export type PostApiV1AdminSettingsStripeResponse = PostApiV1AdminSettingsStripeResponses[keyof PostApiV1AdminSettingsStripeResponses];
+
+export type PostApiV1AdminSettingsStripeTestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/stripe/test';
+};
+
+export type PostApiV1AdminSettingsStripeTestErrors = {
+    /**
+     * Validation error
+     */
+    400: ErrorResponse;
+    /**
+     * Unauthorized
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Not found
+     */
+    404: ErrorResponse;
+    /**
+     * Rate limit exceeded
+     */
+    429: ErrorResponse;
+    /**
+     * Server error
+     */
+    500: ErrorResponse;
+};
+
+export type PostApiV1AdminSettingsStripeTestError = PostApiV1AdminSettingsStripeTestErrors[keyof PostApiV1AdminSettingsStripeTestErrors];
+
+export type PostApiV1AdminSettingsStripeTestResponses = {
+    /**
+     * What Stripe answered
+     */
+    200: {
+        success: true;
+        data: {
+            success: boolean;
+            /**
+             * test: no real money moves. null while the keys are missing or do not belong together.
+             */
+            mode: 'test' | 'live' | null;
+            message: string;
+        };
+    };
+};
+
+export type PostApiV1AdminSettingsStripeTestResponse = PostApiV1AdminSettingsStripeTestResponses[keyof PostApiV1AdminSettingsStripeTestResponses];
 
 export type GetApiV1AdminSettingsCheckoutReadinessData = {
     body?: never;

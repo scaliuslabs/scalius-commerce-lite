@@ -21,7 +21,7 @@ ops: dashboard.import.products_batch -> dashboard.import.product_images_batch ->
 
 ### Change many prices at once (`dashboard.bulk-price-change`)
 ops: dashboard.resources.variants.bulk_set_prices -> dashboard.resources.bulk_runs.get
-- Send dryRun: true first and show the before/after sample and totals; apply only after the merchant confirms.
+- A price list is change {mode: each} with variants [{sku, amountMinor}]; no ids to look up.
 
 ### Set delivery charges (`dashboard.delivery-fees`)
 ops: dashboard.shipping_methods.list -> dashboard.shipping_zones.apply_template -> dashboard.shipping_zones.rate_update -> dashboard.shipping_zones.update -> dashboard.shipping_zones.create
