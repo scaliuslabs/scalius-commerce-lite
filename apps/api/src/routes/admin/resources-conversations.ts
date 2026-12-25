@@ -35,8 +35,6 @@ import { adminRouter } from "./admin-router";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { requestAppApproverId, requestAppId, requireStaffId } from "./request-actor";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
@@ -61,8 +59,6 @@ const ConversationResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.conv
 const ConversationMessageResource = namedSharedSchema(conversationMessageRepresentationSchema, "ConversationMessageResource");
 const conversationEnvelope = successEnvelope(z.object({ conversation: ConversationResource }));
 const idParam = z.object({ id: z.string().min(1).max(128) });
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-
 const LIST_CURSOR: ListCursorShape = { sort: "updatedAt", direction: "asc", kinds: ["number"] };
 const LIST_ORDER = updatedOrder(conversations.updatedAt, conversations.id);
 const MESSAGE_CURSOR: ListCursorShape = { sort: "seq", direction: "asc", kinds: ["number"] };
@@ -91,10 +87,7 @@ app.openapi(createRoute({
       ]).optional().openapi({ description: "Only this chat channel's threads: a built-in channel (whatsapp, messenger, instagram, telegram, viber) or an app's own `<app id>:<key>`." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of threads", successEnvelope(z.object({ conversations: z.array(ConversationResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of threads", successEnvelope(z.object({ conversations: z.array(ConversationResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -128,7 +121,7 @@ app.openapi(createRoute({
   summary: "Get one thread with its newest line",
   description: "A thread as `conversation.message_received` deliveries carry it: its status, channel and contact (protected customer data), assignee and newest line.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The thread", conversationEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The thread", conversationEnvelope) },
 }), async (c) => {
   const conversation = await readConversationRepresentation(c.get("db"), c.req.valid("param").id);
   if (!conversation) throw new NotFoundError("Conversation not found");
@@ -145,10 +138,7 @@ app.openapi(createRoute({
   summary: "List a thread's lines, oldest first",
   description: "Every line of the thread in seq order, staff notes (`visibility: internal`) included, with attachments as references and a chat channel's delivery status. Follow nextCursor; a sync keeps the last seq it read.",
   request: { params: idParam, query: z.object(resourcePageQueryWith(CONVERSATION_PAGE_MAX, 50)).omit({ updatedSince: true }) },
-  responses: {
-    200: jsonResponse("A page of lines", successEnvelope(z.object({ messages: z.array(ConversationMessageResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of lines", successEnvelope(z.object({ messages: z.array(ConversationMessageResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -203,9 +193,8 @@ app.openapi(createRoute({
   responses: {
     200: jsonResponse("The line this key already posted", successEnvelope(z.object({ conversation: ConversationResource, message: ConversationMessageResource }))),
     201: jsonResponse("The line and the thread after it", successEnvelope(z.object({ conversation: ConversationResource, message: ConversationMessageResource }))),
-    ...errorResponses,
-    409: conflictResponse,
   },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");

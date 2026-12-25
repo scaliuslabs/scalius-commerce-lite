@@ -38,11 +38,8 @@ import { ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { requestActorId } from "./request-actor";
@@ -129,12 +126,6 @@ const createAssetBodySchema = z.discriminatedUnion("kind", [
     }).strict(),
 ]);
 
-const assetErrorResponses = {
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-};
-
 // ─── Product assets ──────────────────────────────────────────────────────
 
 adminProductDigitalAssetRoutes.openapi(createRoute({
@@ -146,7 +137,7 @@ adminProductDigitalAssetRoutes.openapi(createRoute({
     tags: [TAG],
     summary: "List a product's downloadable files and licence-key pools",
     request: { params: idParam },
-    responses: { 200: jsonResponse("Digital items", successEnvelope(z.object({ assets: z.array(digitalAssetSchema) }))), ...errorResponses },
+    responses: { 200: jsonResponse("Digital items", successEnvelope(z.object({ assets: z.array(digitalAssetSchema) }))) },
 }), async (c) => ok(c, { assets: await listProductDigitalAssets(c.get("db"), c.req.valid("param").id) }));
 
 adminProductDigitalAssetRoutes.openapi(createRoute({
@@ -159,10 +150,8 @@ adminProductDigitalAssetRoutes.openapi(createRoute({
     summary: "Add a downloadable file (starts its upload) or a licence-key pool to a product",
     description: "A file starts as `draft` with an upload session: send each part with dashboard.digital_assets.upload_part, then dashboard.digital_assets.upload_complete. A key pool belongs to one digital variant whose quantity is tracked: imported keys become its stock.",
     request: { params: idParam, body: jsonBody(createAssetBodySchema) },
-    responses: {
-        201: jsonResponse("Digital item added", successEnvelope(z.object({ asset: digitalAssetSchema, upload: z.union([uploadSessionSchema, z.null()]) }))),
-        ...assetErrorResponses,
-    },
+    responses: { 201: jsonResponse("Digital item added", successEnvelope(z.object({ asset: digitalAssetSchema, upload: z.union([uploadSessionSchema, z.null()]) }))) },
+    errors: [409, 503],
 }), async (c) => {
     const result = await createDigitalAsset(c.get("db"), c.env.BUCKET, c.req.valid("param").id, c.req.valid("json"));
     return created(c, result);
@@ -190,7 +179,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
             status: z.enum(["ready", "archived"]).optional(),
         }).strict()),
     },
-    responses: { 200: jsonResponse("Digital item saved", successEnvelope(z.object({ asset: digitalAssetSchema }))), ...assetErrorResponses },
+    responses: { 200: jsonResponse("Digital item saved", successEnvelope(z.object({ asset: digitalAssetSchema }))) },
+    errors: [409, 503],
 }), async (c) => ok(c, { asset: await updateDigitalAsset(c.get("db"), c.req.valid("param").id, c.req.valid("json")) }));
 
 adminDigitalAssetRoutes.openapi(createRoute({
@@ -204,7 +194,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
     summary: "Delete a digital item nobody received",
     description: "Delivered files and pools holding keys are records: archive them instead.",
     request: { params: idParam },
-    responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ deleted: z.literal(true) }))), ...assetErrorResponses },
+    responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ deleted: z.literal(true) }))) },
+    errors: [409, 503],
 }), async (c) => ok(c, await deleteDigitalAsset(c.get("db"), c.env.BUCKET, c.req.valid("param").id)));
 
 // ─── Uploads ─────────────────────────────────────────────────────────────
@@ -219,7 +210,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
     summary: "Replace a digital file: start a new upload",
     description: "The current file keeps downloading until the new upload completes; then everyone who bought it gets the new file.",
     request: { params: idParam, body: jsonBody(fileInputSchema.strict()) },
-    responses: { 201: jsonResponse("Upload started", successEnvelope(z.object({ upload: uploadSessionSchema }))), ...assetErrorResponses },
+    responses: { 201: jsonResponse("Upload started", successEnvelope(z.object({ upload: uploadSessionSchema }))) },
+    errors: [409, 503],
 }), async (c) => created(c, {
     upload: await startDigitalAssetUpload(c.get("db"), c.env.BUCKET, c.req.valid("param").id, c.req.valid("json")),
 }));
@@ -233,10 +225,7 @@ adminDigitalAssetRoutes.openapi(createRoute({
     tags: [TAG],
     summary: "Read an upload session (to resume it)",
     request: { params: uploadParam },
-    responses: {
-        200: jsonResponse("Upload session", successEnvelope(z.object({ upload: uploadSessionSchema.extend({ status: z.string() }) }))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Upload session", successEnvelope(z.object({ upload: uploadSessionSchema.extend({ status: z.string() }) }))) },
 }), async (c) => {
     const { id, uploadId } = c.req.valid("param");
     return ok(c, { upload: await getDigitalAssetUpload(c.get("db"), id, uploadId) });
@@ -265,10 +254,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
             },
         },
     },
-    responses: {
-        200: jsonResponse("Part stored", successEnvelope(z.object({ partNumber: z.number().int(), size: z.number().int() }))),
-        ...assetErrorResponses,
-    },
+    responses: { 200: jsonResponse("Part stored", successEnvelope(z.object({ partNumber: z.number().int(), size: z.number().int() }))) },
+    errors: [409, 503],
 }), async (c) => {
     if (c.req.header("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/octet-stream") {
         throw new ValidationError("File parts require application/octet-stream.");
@@ -304,7 +291,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
     summary: "Finish a digital file upload",
     description: "Assembles the parts; the item becomes `ready` (delivered to new orders) and buyers who already own it get this file. Safe to repeat.",
     request: { params: uploadParam },
-    responses: { 200: jsonResponse("Upload complete", successEnvelope(z.object({ asset: digitalAssetSchema }))), ...assetErrorResponses },
+    responses: { 200: jsonResponse("Upload complete", successEnvelope(z.object({ asset: digitalAssetSchema }))) },
+    errors: [409, 503],
 }), async (c) => {
     const { id, uploadId } = c.req.valid("param");
     return ok(c, { asset: await completeDigitalAssetUpload(c.get("db"), c.env.BUCKET, { assetId: id, uploadId }) });
@@ -338,10 +326,7 @@ adminDigitalAssetRoutes.openapi(createRoute({
             limit: z.coerce.number().int().min(1).max(100).optional(),
         }),
     },
-    responses: {
-        200: jsonResponse("Licence keys", successEnvelope(z.object({ items: z.array(licenceKeyAdminSchema), nextCursor: z.string().nullable() }))),
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("Licence keys", successEnvelope(z.object({ items: z.array(licenceKeyAdminSchema), nextCursor: z.string().nullable() }))) },
 }), async (c) => {
     const query = c.req.valid("query");
     return ok(c, await listLicenceKeys(c.get("db"), { assetId: c.req.valid("param").id, ...query }));
@@ -376,8 +361,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
             replayed: z.boolean(),
             stock: z.number().int(),
         }))),
-        ...assetErrorResponses,
     },
+    errors: [409, 503],
 }), async (c) => {
     const body = c.req.valid("json");
     const result = await importLicenceKeys(c.get("db"), {
@@ -414,10 +399,8 @@ adminDigitalAssetRoutes.openapi(createRoute({
             keyIds: z.array(z.string().min(1).max(80)).min(1).max(90),
         }).strict()),
     },
-    responses: {
-        200: jsonResponse("Keys removed", successEnvelope(z.object({ revoked: z.number().int(), stock: z.number().int(), replayed: z.boolean() }))),
-        ...assetErrorResponses,
-    },
+    responses: { 200: jsonResponse("Keys removed", successEnvelope(z.object({ revoked: z.number().int(), stock: z.number().int(), replayed: z.boolean() }))) },
+    errors: [409, 503],
 }), async (c) => {
     const body = c.req.valid("json");
     const result = await revokeLicenceKeys(c.get("db"), {
@@ -434,7 +417,6 @@ adminDigitalAssetRoutes.openapi(createRoute({
 
 const entitlementActionResponse = {
     200: jsonResponse("Saved", successEnvelope(z.object({ entitlementId: z.string(), orderId: z.string() }))),
-    ...errorResponses,
 };
 
 adminDigitalEntitlementRoutes.openapi(createRoute({

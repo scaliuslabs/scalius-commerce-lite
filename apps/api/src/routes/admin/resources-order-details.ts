@@ -17,7 +17,7 @@ import { idempotencyKeyHeaderSchema } from "./idempotency";
 import { OrderResource, readOrderResource } from "./order-resource";
 import { requestActorId } from "./request-actor";
 import { orderBillingAddressInputSchema, orderBillingFieldsOf, orderShippingFieldsOf, postalAddressLinesInputSchema } from "../../schemas/postal-address";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { ok } from "../../utils/api-response";
 import { ValidationError } from "../../utils/api-error";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -140,7 +140,8 @@ app.openapi(createRoute({
   summary: "Correct an order's contact and addresses",
   description: "Changes the buyer's contact and the order's shipping and billing addresses under the order's revision, as staff do on the order page: only the fields sent change, and a request that changes nothing answers the order as it is. Allowed until anything is sent (no shipment, hand-over or courier booking; not archived, cancelled or completed); otherwise 409 `conflict` naming why. The delivery charge, tax, lines and market stay as placed (lines and money change through the order page's amendment). A refused address answers 400 `validation_error` with `reason` `address_invalid` (shipping) or `billing_address_invalid`, each issue naming the field within that address. Each contact field needs the read_customer_* scope that reads it, refused before the order is read with 403 `contact_scope_required` naming every field and scope missing. A new phone files a guest order under that phone's customer. The order's timeline records the edit (by the app) and `order.updated` follows. Answers the order.",
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: idempotencyKeyHeaderSchema, body: jsonBody(orderUpdateBody) },
-  responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))) },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   assertContactWriteAllowed(c, contactWrites(body));

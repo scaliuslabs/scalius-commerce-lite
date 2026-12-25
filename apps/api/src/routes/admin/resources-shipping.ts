@@ -71,7 +71,7 @@ import type { ListCursorShape } from "@scalius/shared/pagination";
 import { adminRouter } from "./admin-router";
 import { created, ok } from "../../utils/api-response";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { boundedPage, boundedPageQuery, nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, keysetRowsPage, resourcePageQueryWith, updatedOrder, updatedSeconds } from "../../utils/resource-page";
 import { isoTimestampSchema } from "../../schemas/timestamps";
@@ -81,8 +81,6 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
 const idParam = z.object({ id: z.string().min(1).max(128) });
 const deletedEnvelope = successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }));
 
@@ -262,7 +260,8 @@ app.openapi(createRoute({
       rates: ratesInput.optional(),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The zone", zoneEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The zone", zoneEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -298,7 +297,8 @@ app.openapi(createRoute({
       rates: ratesInput.optional(),
     }).strict().refine((body) => Object.keys(body).length > 1, "Send at least one field to change.")),
   },
-  responses: { 200: jsonResponse("The zone", zoneEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The zone", zoneEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -334,7 +334,8 @@ app.openapi(createRoute({
   summary: "Delete a delivery zone",
   description: "Its rates stop being offered (orders keep what they were charged; the profile rates behind them go too) and its addresses fall to the next matching zone, or get no delivery. Local pickup is never deleted (409 `conflict`): update it with `rates: []` to offer none. A zone changed since `expectedRevision` is refused with 409 `shipping_zone_revision_conflict`.",
   request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().positive().openapi({ description: "The zone's `revision` you read." }) }) },
-  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   if (id === PICKUP_ZONE_ID) throw new ConflictError("Local pickup can't be deleted: update it with no rates to offer none.");
@@ -458,10 +459,7 @@ app.openapi(createRoute({
   summary: "List shipping profiles, the default first",
   description: `Each profile (a store has at most ${MAX_SHIPPING_PROFILES}) with its product counts and its own rates behind delivery options, in minor units of the store currency. The default profile first, then by name.`,
   request: { query: z.object(boundedPageQuery(MAX_SHIPPING_PROFILES)) },
-  responses: {
-    200: jsonResponse("Shipping profiles", successEnvelope(z.object({ shippingProfiles: z.array(ShippingProfileResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Shipping profiles", successEnvelope(z.object({ shippingProfiles: z.array(ShippingProfileResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const page = boundedPage(await readShippingProfiles(c.get("db")), {
@@ -483,7 +481,7 @@ app.openapi(createRoute({
   tags: ["App API - Shipping"],
   summary: "Get one shipping profile",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The profile", profileEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The profile", profileEnvelope) },
 }), async (c) => ok(c, { shippingProfile: await readProfile(c.get("db"), c.req.valid("param").id) }));
 
 app.openapi(createRoute({
@@ -505,7 +503,8 @@ app.openapi(createRoute({
       rates: profileRatesInput.optional(),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The profile", profileEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The profile", profileEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
@@ -539,7 +538,8 @@ app.openapi(createRoute({
       rates: profileRatesInput.optional(),
     }).strict().refine((body) => Object.keys(body).length > 1, "Send at least one field to change.")),
   },
-  responses: { 200: jsonResponse("The profile", profileEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The profile", profileEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -564,7 +564,8 @@ app.openapi(createRoute({
   summary: "Delete a shipping profile",
   description: "Its products move to the default profile and pay each delivery option's own charge; its rates go with it. The default profile is never deleted (409 `conflict`). A profile changed since `expectedRevision` is refused with 409 `shipping_profile_revision_conflict`.",
   request: { params: idParam, query: z.object({ expectedRevision: z.coerce.number().int().positive().openapi({ description: "The profile's `revision` you read." }) }) },
-  responses: { 200: jsonResponse("Deleted", deletedEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", deletedEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await attempt(() => deleteShippingProfile(c.get("db"), id, c.req.valid("query").expectedRevision), PROFILE_INPUT_NAMES, PROFILE_CONFLICT);
@@ -619,7 +620,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: jsonResponse("A page of products' shipping profiles", successEnvelope(z.object({ productShippingProfiles: z.array(ProductShippingProfileResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
   },
 }), async (c) => {
   const db = c.get("db");
@@ -680,8 +680,8 @@ app.openapi(createRoute({
         error: z.object({ code: z.string().max(64), message: z.string().max(500) }).nullable(),
       })).max(MAX_PRODUCT_SHIPPING_PROFILE_TARGETS),
     }))),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const results = await setProductShippingProfiles(c.get("db"), c.req.valid("json").items);
   return ok(c, {
@@ -730,10 +730,7 @@ app.openapi(createRoute({
       search: z.string().trim().min(1).max(120).optional().openapi({ description: "Only places whose name contains this text (any case)." }),
     }),
   },
-  responses: {
-    200: jsonResponse("Places", successEnvelope(z.object({ deliveryLocations: z.array(DeliveryLocationResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Places", successEnvelope(z.object({ deliveryLocations: z.array(DeliveryLocationResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");

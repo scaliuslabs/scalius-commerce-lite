@@ -58,7 +58,7 @@ import {
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, resourcePageQueryWith, updatedOrder } from "../../utils/resource-page";
@@ -69,7 +69,6 @@ import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 const app = adminRouter();
 
 const TAG = "App API - Attributes";
-const writeResponses = { ...errorResponses, 409: conflictResponse };
 const iso = (value: Date | null): string | null => (value ? value.toISOString() : null);
 const revisionField = (noun: string) => z.number().int().min(1)
   .openapi({ description: `The ${noun}'s \`revision\` you read; a ${noun} changed since is refused with 409 and nothing changes.` });
@@ -156,10 +155,7 @@ app.openapi(createRoute({
       trashed: z.enum(["true", "false"]).optional().openapi({ description: "true lists trashed attributes instead." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of attributes", successEnvelope(z.object({ attributes: z.array(AttributeResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("A page of attributes", successEnvelope(z.object({ attributes: z.array(AttributeResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -188,7 +184,7 @@ app.openapi(createRoute({
   summary: "Get a product attribute",
   description: "The attribute, in the trash or not (`deletedAt`), with the revision to change it at.",
   request: { params: attributeParams },
-  responses: { 200: jsonResponse("The attribute", attributeEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The attribute", attributeEnvelope) },
 }), async (c) => ok(c, { attribute: await readAttributeResource(c.get("db"), c.req.valid("param").id) }));
 
 const attributeName = z.string().trim().min(2).max(100);
@@ -223,7 +219,8 @@ app.openapi(createRoute({
   summary: "Create a product attribute",
   description: "Creates a typed attribute, with a text or enum attribute's first values. A name or slug another attribute has (trashed ones included) is refused with 409 `conflict`; a unit on anything but a number, values on a number or yes/no attribute, or a filter display the type does not suit with 400.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(createAttributeBody) },
-  responses: { 201: jsonResponse("The attribute", attributeEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The attribute", attributeEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { values, ...body } = c.req.valid("json");
@@ -266,7 +263,8 @@ app.openapi(createRoute({
   summary: "Change a product attribute under the revision you read",
   description: "Patch semantics: fields left out keep their value. The type is fixed; values change with `attribute_values.*`. A trashed attribute is not_found here: restore it first.",
   request: { params: attributeParams, headers: idempotencyKeyHeaderSchema, body: jsonBody(updateAttributeBody) },
-  responses: { 200: jsonResponse("The attribute", attributeEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The attribute", attributeEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -286,7 +284,8 @@ app.openapi(createRoute({
   summary: "Move a product attribute to the trash",
   description: "Refused with 409 `conflict` while any product has a value of it (clear them with `products.update` first) or when it is already in the trash. Answers the trashed attribute; `attributes.restore` brings it back.",
   request: { params: attributeParams, headers: idempotencyKeyHeaderSchema, query: expectedRevisionQuery("attribute") },
-  responses: { 200: jsonResponse("The trashed attribute", attributeEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The trashed attribute", attributeEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -309,7 +308,8 @@ app.openapi(createRoute({
     headers: idempotencyKeyHeaderSchema,
     body: jsonBody(z.object({ expectedRevision: revisionField("attribute") }).strict()),
   },
-  responses: { 200: jsonResponse("The restored attribute", attributeEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The restored attribute", attributeEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -372,10 +372,7 @@ app.openapi(createRoute({
   summary: "List an attribute's values, least recently updated first",
   description: "The live values of a text or enum attribute (AttributeValueResource) in (updatedAt, id) order; `sortOrder` is their order for buyers. Start a sync with updatedSince and follow nextCursor. A deleted value is no longer listed. Number and yes/no attributes have none.",
   request: { params: attributeParams, query: z.object(resourcePageQueryWith(100, 50)) },
-  responses: {
-    200: jsonResponse("A page of values", successEnvelope(z.object({ attributeValues: z.array(AttributeValueResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("A page of values", successEnvelope(z.object({ attributeValues: z.array(AttributeValueResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -406,7 +403,7 @@ app.openapi(createRoute({
   summary: "Get one value of an attribute",
   description: "A live value of the attribute, with the revision to change it at; a deleted value is not_found.",
   request: { params: valueParams },
-  responses: { 200: jsonResponse("The value", valueEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The value", valueEnvelope) },
 }), async (c) => {
   const { id, valueId } = c.req.valid("param");
   return ok(c, { attributeValue: await readAttributeValueResource(c.get("db"), id, valueId) });
@@ -434,7 +431,8 @@ app.openapi(createRoute({
       sortOrder: sortOrder.optional().openapi({ description: "Omit to add it last." }),
     }).strict()),
   },
-  responses: { 201: jsonResponse("The value", valueEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The value", valueEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -462,7 +460,8 @@ app.openapi(createRoute({
       sortOrder: sortOrder.optional(),
     }).strict().refine(changesSomething, NOTHING_TO_CHANGE)),
   },
-  responses: { 200: jsonResponse("The value", valueEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The value", valueEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id, valueId } = c.req.valid("param");
@@ -488,7 +487,8 @@ app.openapi(createRoute({
       mergeIntoValueId: recordId.optional().openapi({ description: "An enum attribute's other live value to move this value's products to." }),
     }),
   },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id, valueId } = c.req.valid("param");
@@ -547,10 +547,7 @@ app.openapi(createRoute({
   summary: "List attribute groups, least recently updated first",
   description: "The spec table's groups (AttributeGroupResource, at most 500) in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor. A deleted group is no longer listed.",
   request: { query: z.object(resourcePageQuery) },
-  responses: {
-    200: jsonResponse("A page of groups", successEnvelope(z.object({ attributeGroups: z.array(AttributeGroupResource), nextCursor: nextCursorSchema }))),
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("A page of groups", successEnvelope(z.object({ attributeGroups: z.array(AttributeGroupResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");
@@ -580,7 +577,7 @@ app.openapi(createRoute({
   summary: "Get an attribute group",
   description: "A live group, with the revision to change it at; a deleted group is not_found.",
   request: { params: groupParams },
-  responses: { 200: jsonResponse("The group", groupEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The group", groupEnvelope) },
 }), async (c) => ok(c, { attributeGroup: await readAttributeGroupResource(c.get("db"), c.req.valid("param").id) }));
 
 app.openapi(createRoute({
@@ -597,7 +594,8 @@ app.openapi(createRoute({
     headers: idempotencyKeyHeaderSchema,
     body: jsonBody(z.object({ name: groupName, sortOrder: sortOrder.optional().openapi({ description: "Omit to add it last." }) }).strict()),
   },
-  responses: { 201: jsonResponse("The group", groupEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The group", groupEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const result = await createAttributeGroup(db, c.req.valid("json"));
@@ -623,7 +621,8 @@ app.openapi(createRoute({
       sortOrder: sortOrder.optional(),
     }).strict().refine(changesSomething, NOTHING_TO_CHANGE)),
   },
-  responses: { 200: jsonResponse("The group", groupEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The group", groupEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -643,7 +642,8 @@ app.openapi(createRoute({
   summary: "Delete an attribute group",
   description: "Deletes the group for good; its attributes become ungrouped (each a change of the attribute) in the same write.",
   request: { params: groupParams, headers: idempotencyKeyHeaderSchema, query: expectedRevisionQuery("group") },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await trashAttributeGroup(c.get("db"), id, { expectedRevision: c.req.valid("query").expectedRevision });
@@ -692,7 +692,7 @@ app.openapi(createRoute({
   summary: "Get a category's attribute set",
   description: "The attributes that describe the category's products, its own and inherited, with the revision of its own set. A trashed category still answers.",
   request: { params: setParams },
-  responses: { 200: jsonResponse("The attribute set", setEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The attribute set", setEnvelope) },
 }), async (c) => ok(c, { attributeSet: await readAttributeSetResource(c.get("db"), c.req.valid("param").categoryId) }));
 
 app.openapi(createRoute({
@@ -716,7 +716,8 @@ app.openapi(createRoute({
       }).strict()).max(MAX_ATTRIBUTE_REQUEST_IDS),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The attribute set", setEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The attribute set", setEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { categoryId } = c.req.valid("param");

@@ -30,15 +30,13 @@ import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { ok } from "../../utils/api-response";
 import { NotFoundError } from "../../utils/api-error";
-import { errorResponses, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
 
 const StaffMemberResource = z.object({
   id: z.string(),
@@ -131,10 +129,7 @@ app.openapi(createRoute({
       active: z.enum(["true", "false"]).optional().openapi({ description: "`true`: only staff who can work now; `false`: only suspended and removed ones. Omitted: everyone." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of staff members", successEnvelope(z.object({ staffMembers: z.array(StaffMemberResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of staff members", successEnvelope(z.object({ staffMembers: z.array(StaffMemberResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -166,7 +161,7 @@ app.openapi(createRoute({
   summary: "Get a staff member",
   description: "One staff member by id (an order timeline's or a stock movement's staff id), removed ones included: name, roles, whether they are the owner and active.",
   request: { params: z.object({ id: z.string().min(1).max(100) }) },
-  responses: { 200: jsonResponse("The staff member", successEnvelope(z.object({ staffMember: StaffMemberResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The staff member", successEnvelope(z.object({ staffMember: StaffMemberResource }))) },
 }), async (c) => {
   const [staffMember] = await readStaffMembers(c.get("db"), [c.req.valid("param").id]);
   if (!staffMember) throw new NotFoundError("Staff member not found");

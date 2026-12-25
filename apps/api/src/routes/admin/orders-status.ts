@@ -35,11 +35,8 @@ import { NotFoundError, ForbiddenError, ValidationError } from "../../utils/api-
 import { ok, created } from "../../utils/api-response";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { optionalOrderRevisionSchema, orderResourceSchema, readOrderResource } from "./order-resource";
@@ -134,26 +131,6 @@ const unknownShipmentResolutionResponseSchema = successEnvelope(z.discriminatedU
 
 const RECONCILE_NOTIFICATION_STATUSES = new Set(["shipped", "delivered", "returned", "cancelled"]);
 
-const adminMutationErrorResponses = {
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
-} as const;
-
-const adminProviderMutationErrorResponses = {
-    ...adminMutationErrorResponses,
-    503: serviceUnavailableResponse,
-} as const;
-
-const adminShipmentCreateErrorResponses = {
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-} as const;
-
 // ─── PUT /:id/status ─────────────────────────────────────────────────────────
 
 /**
@@ -226,12 +203,9 @@ const updateStatusRoute = createRoute({
             expectedRevision: optionalOrderRevisionSchema,
         })),
     },
-    responses: { 200: jsonResponse("The order after the change", successEnvelope(orderResourceSchema)), ...adminMutationErrorResponses }
+    responses: { 200: jsonResponse("The order after the change", successEnvelope(orderResourceSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
-
-function actorIdOf(c: Parameters<typeof requestStaffId>[0]): string | null {
-    return requestStaffId(c);
-}
 
 /** Hands the message rows a command committed with its change to the sender (the drain sends any it misses). */
 async function sendCommittedNotifications(c: Parameters<typeof notificationSender>[0], outboxIds: readonly string[] | undefined) {
@@ -245,7 +219,7 @@ app.openapi(updateStatusRoute, async (c) => {
     // The change, its timeline line and its customer message commit together.
     const result = await updateOrderStatus(db, orderId, data.status, { expectedVersion: data.expectedRevision }, {
         event: {
-            actorId: actorIdOf(c),
+            actorId: requestStaffId(c),
             ...(data.status === "cancelled" && data.reason ? { data: { reason: data.reason } } : {}),
         },
         ...(data.notifyCustomer !== false ? { notify: { source: "orders-status-update" } } : {}),
@@ -268,14 +242,12 @@ const keepOwedRefundRoute = createRoute({
     summary: "Keep the refund owed on an order (a restocking fee)",
     description: "A return refunded only in part: the rest of the received items' value is kept, recorded on the timeline (`refund_kept`), and the order stops showing a refund owed. Refused when nothing is owed.",
     request: { params: z.object({ id: z.string() }), body: jsonBody(z.object({}).strict()) },
-    responses: {
-        200: jsonResponse("What was kept", successEnvelope(z.object({ keptMinor: z.number().int().min(0), replayed: z.boolean() }))),
-        ...adminMutationErrorResponses,
-    },
+    responses: { 200: jsonResponse("What was kept", successEnvelope(z.object({ keptMinor: z.number().int().min(0), replayed: z.boolean() }))) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(keepOwedRefundRoute, async (c) => {
-    const result = await keepOwedRefund(c.get("db"), c.req.valid("param").id, actorIdOf(c));
+    const result = await keepOwedRefund(c.get("db"), c.req.valid("param").id, requestStaffId(c));
     return ok(c, result);
 });
 
@@ -297,14 +269,15 @@ const markDeliveredRoute = createRoute({
             expectedRevision: optionalOrderRevisionSchema,
         }).strict()),
     },
-    responses: { 200: jsonResponse("The delivered order", successEnvelope(orderResourceSchema)), ...adminMutationErrorResponses },
+    responses: { 200: jsonResponse("The delivered order", successEnvelope(orderResourceSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(markDeliveredRoute, async (c) => {
     const db = c.get("db");
     const orderId = c.req.valid("param").id;
     const result = await markOrderDelivered(db, orderId, { expectedVersion: c.req.valid("json").expectedRevision }, {
-        event: { actorId: actorIdOf(c) },
+        event: { actorId: requestStaffId(c) },
         notify: { source: "orders-mark-delivered" },
     });
     await sendCommittedNotifications(c, result.outboxIds);
@@ -323,7 +296,8 @@ const getCodRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Get COD tracking for an order",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("COD tracking info", successEnvelope(z.object({ tracking: codTrackingSchema }))) }
+    responses: { 200: jsonResponse("COD tracking info", successEnvelope(z.object({ tracking: codTrackingSchema }))) },
+    onlyErrors: [],
 });
 
 app.openapi(getCodRoute, async (c) => {
@@ -342,6 +316,9 @@ app.openapi(getCodRoute, async (c) => {
 // ─── POST /:id/cod ───────────────────────────────────────────────────────────
 
 const codActionSchema = z.discriminatedUnion("action", [
+    z.object({
+        action: z.literal("start"),
+    }),
     z.object({
         action: z.literal("collected"),
         collectedBy: z.string().trim().min(1, "Collector name is required"),
@@ -365,13 +342,14 @@ const postCodRoute = createRoute({
     // Collecting the cash also needs the right to record payments; the handler asks by action.
     permission: { anyOf: [PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT] },
     agent: { risk: "financial", openWorld: true, batch: "forbidden" },
-    when: "Use when the rider or courier brought back the cash for a cash on delivery order (collect cash, action collected), or the COD delivery failed or came back; refunds need the cash recorded first.",
+    when: "Use when an unpaid online order will be paid in cash instead (start), when the rider or courier brought the cash of a cash on delivery order (collected), or when its delivery failed or came back. A refund needs the cash recorded first.",
     method: "post",
     path: "/{id}/cod",
     tags: ["Admin - Orders"],
-    summary: "Collect cash on delivery, or record a failed or returned COD delivery",
+    summary: "Turn an unpaid online order into cash on delivery, collect its cash, or record a failed or returned delivery",
     request: { params: z.object({ id: z.string() }), body: jsonBody(codActionSchema) },
-    responses: { 200: jsonResponse("COD action processed", codActionResponseSchema), ...adminMutationErrorResponses }
+    responses: { 200: jsonResponse("COD action processed", codActionResponseSchema) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(postCodRoute, async (c) => {
@@ -383,13 +361,13 @@ app.openapi(postCodRoute, async (c) => {
     else if (!c.get("adminPermissions").has(PERMISSIONS.ORDERS_EDIT)) throw new ForbiddenError("You don't have permission to edit orders.");
     // Collected and returned write their timeline line and customer message
     // in the same batch as the cash or the status they announce.
-    const result = await processCodAction(db, orderId, data, { actorId: actorIdOf(c) });
+    const result = await processCodAction(db, orderId, data, { actorId: requestStaffId(c) });
     const { availabilityTransitionVariantIds: _availabilityTransitionVariantIds, outboxIds, ...responseData } = result;
 
     // Collected cash settles the order: hand over its automatic lines.
     if (data.action === "collected") await autoFulfilAfterResponse(c, db, orderId, "orders-cod-action");
     if (data.action === "failed") {
-        await recordOrderEvent(db, { orderId, kind: "cod_failed", actorId: actorIdOf(c), body: data.notes || null, data: { reason: data.reason } });
+        await recordOrderEvent(db, { orderId, kind: "cod_failed", actorId: requestStaffId(c), body: data.notes || null, data: { reason: data.reason } });
     }
     await sendCommittedNotifications(c, outboxIds);
 
@@ -407,7 +385,8 @@ const getShipmentsRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Get order shipments",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Order shipments", successEnvelope(z.array(enhancedShipmentSchema))) }
+    responses: { 200: jsonResponse("Order shipments", successEnvelope(z.array(enhancedShipmentSchema))) },
+    onlyErrors: [],
 });
 
 app.openapi(getShipmentsRoute, async (c) => {
@@ -441,7 +420,8 @@ const createShipmentRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Create a shipment for an order",
     request: { params: z.object({ id: z.string() }), body: jsonBody(createShipmentBodySchema) },
-    responses: { 201: jsonResponse("Shipment created", successEnvelope(enhancedShipmentSchema)), ...adminShipmentCreateErrorResponses }
+    responses: { 201: jsonResponse("Shipment created", successEnvelope(enhancedShipmentSchema)) },
+    onlyErrors: [400, 401, 403, 404],
 });
 
 app.openapi(createShipmentRoute, async (c) => {
@@ -496,7 +476,7 @@ export async function bookOrderShipment(
     await recordOrderEvent(db, {
         orderId,
         kind: "shipment_created",
-        actorId: actorIdOf(c),
+        actorId: requestStaffId(c),
         data: { courierName: provider?.name ?? null, trackingId: createdShipmentRecord.trackingId ?? null, final: true },
     });
 
@@ -528,7 +508,8 @@ const getShipmentRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Get a specific shipment",
     request: { params: z.object({ id: z.string(), shipmentId: z.string() }) },
-    responses: { 200: jsonResponse("Shipment details", successEnvelope(deliveryShipmentSchema)), 404: errorResponses[404] }
+    responses: { 200: jsonResponse("Shipment details", successEnvelope(deliveryShipmentSchema)) },
+    onlyErrors: [404],
 });
 
 app.openapi(getShipmentRoute, async (c) => {
@@ -554,7 +535,8 @@ const deleteShipmentRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Delete a shipment",
     request: { params: z.object({ id: z.string(), shipmentId: z.string() }) },
-    responses: { 200: jsonResponse("Shipment deleted", successEnvelope(z.object({}))), ...adminMutationErrorResponses }
+    responses: { 200: jsonResponse("Shipment deleted", successEnvelope(z.object({}))) },
+    onlyErrors: [400, 401, 403, 404, 409],
 });
 
 app.openapi(deleteShipmentRoute, async (c) => {
@@ -582,7 +564,8 @@ const refreshShipmentRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Refresh shipment status and update order",
     request: { params: z.object({ id: z.string(), shipmentId: z.string() }) },
-    responses: { 200: jsonResponse("Shipment refreshed", successEnvelope(refreshedShipmentSchema)), ...adminProviderMutationErrorResponses }
+    responses: { 200: jsonResponse("Shipment refreshed", successEnvelope(refreshedShipmentSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(refreshShipmentRoute, async (c) => {
@@ -632,7 +615,8 @@ const reconcileShipmentRoute = createRoute({
             },
         },
     },
-    responses: { 200: jsonResponse("Shipment reconciliation repaired", reconcileShipmentResponseSchema), ...adminProviderMutationErrorResponses },
+    responses: { 200: jsonResponse("Shipment reconciliation repaired", reconcileShipmentResponseSchema) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(reconcileShipmentRoute, async (c) => {
@@ -678,10 +662,8 @@ const unknownShipmentLookupRoute = createRoute({
             operationKey: z.string().uuid(),
         }).strict()),
     },
-    responses: {
-        200: jsonResponse("Unknown shipment resolved from provider confirmation", unknownShipmentResolutionResponseSchema),
-        ...adminProviderMutationErrorResponses,
-    },
+    responses: { 200: jsonResponse("Unknown shipment resolved from provider confirmation", unknownShipmentResolutionResponseSchema) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(unknownShipmentLookupRoute, async (c) => {
@@ -726,10 +708,8 @@ const resolveUnknownShipmentRoute = createRoute({
     tags: ["Admin - Orders"],
     summary: "Resolve an unknown shipment from accountable courier confirmation",
     request: { params: z.object({ id: z.string(), shipmentId: z.string() }), body: jsonBody(unknownShipmentResolutionSchema) },
-    responses: {
-        200: jsonResponse("Unknown shipment resolution recorded", unknownShipmentResolutionResponseSchema),
-        ...adminProviderMutationErrorResponses,
-    },
+    responses: { 200: jsonResponse("Unknown shipment resolution recorded", unknownShipmentResolutionResponseSchema) },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
 });
 
 app.openapi(resolveUnknownShipmentRoute, async (c) => {

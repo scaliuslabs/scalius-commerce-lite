@@ -17,7 +17,7 @@ import {
 } from "@scalius/core/modules/sales-channels";
 import { ok } from "../../../utils/api-response";
 import { rebuildCatalogProjectionsAfterWrite } from "../../../background/catalog";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { presentSalesChannel, salesChannelRecordSchema, updateSalesChannelSchema } from "../../../schemas/sales-channels";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -38,7 +38,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "Sales channels: where products are published",
   description: "The online store first, then Google, Meta, AI agents and each app's channels, with their status, the locations they sell from and how many products are published to each.",
-  responses: { 200: jsonResponse("Sales channels", successEnvelope(z.object({ items: z.array(salesChannelRecordSchema) }))), ...errorResponses },
+  responses: { 200: jsonResponse("Sales channels", successEnvelope(z.object({ items: z.array(salesChannelRecordSchema) }))) },
 }), async (c) => {
   return ok(c, { items: (await listSalesChannels(c.get("db"))).map(presentSalesChannel) });
 });
@@ -52,7 +52,7 @@ app.openapi(createRoute({
   tags: [TAG],
   summary: "One sales channel",
   request: { params: channelParam },
-  responses: { 200: jsonResponse("The channel", channelEnvelope), ...errorResponses },
+  responses: { 200: jsonResponse("The channel", channelEnvelope) },
 }), async (c) => {
   return ok(c, { channel: presentSalesChannel(await getSalesChannel(c.get("db"), c.req.valid("param").id)) });
 });
@@ -68,7 +68,8 @@ app.openapi(createRoute({
   summary: "Switch a channel on or off, or choose the locations it sells from",
   description: "A channel sells the on-hand of its linked locations, less every reservation. Every channel sells every location until you unlink one. The online store is always on; an app's channel follows the app.",
   request: { params: channelParam, body: jsonBody(updateSalesChannelSchema) },
-  responses: { 200: jsonResponse("The saved channel", channelEnvelope), ...errorResponses, 409: conflictResponse },
+  responses: { 200: jsonResponse("The saved channel", channelEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { channel, locationsChanged } = await updateSalesChannel(c.get("db"), c.req.valid("param").id, c.req.valid("json"));
   if (locationsChanged) {
@@ -96,7 +97,6 @@ app.openapi(createRoute({
   },
   responses: {
     200: jsonResponse("A page of product ids", successEnvelope(z.object({ productIds: z.array(z.string()), nextCursor: z.string().nullable().openapi({ description: "Pass it as `cursor` for the next page; null on the last page." }) }))),
-    ...errorResponses,
   },
 }), async (c) => {
   const { cursor, limit } = c.req.valid("query");

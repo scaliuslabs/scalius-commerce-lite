@@ -8,7 +8,7 @@ import {
     type BusinessInfo,
 } from "@scalius/core/modules/settings";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 
 import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -98,7 +98,7 @@ const getBusinessRoute = createRoute({
     permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.ORDERS_ISSUE_INVOICE] },
     agent: { limits: { request: 16_384, response: 16_384 } },
     when: "Use when reading the business name, legal name, address, contact and logo.",
-    responses: { 200: jsonResponse("Business settings", successEnvelope(businessDocumentSchema)), ...errorResponses },
+    responses: { 200: jsonResponse("Business settings", successEnvelope(businessDocumentSchema)) },
 });
 
 app.openapi(getBusinessRoute, async (c) => {
@@ -120,7 +120,8 @@ const saveBusinessRoute = createRoute({
     agent: { revision: "required", limits: { request: 16_384, response: 8192 } },
     when: "Use when changing the business name, legal name, address or contact details.",
     request: { body: jsonBody(saveBusinessSchema) },
-    responses: { 200: jsonResponse("Business settings saved", successEnvelope(businessDocumentSchema)), ...errorResponses, 409: conflictResponse },
+    responses: { 200: jsonResponse("Business settings saved", successEnvelope(businessDocumentSchema)) },
+    errors: [409],
 });
 
 app.openapi(saveBusinessRoute, async (c) => {

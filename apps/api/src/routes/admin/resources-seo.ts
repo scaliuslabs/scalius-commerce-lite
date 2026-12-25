@@ -43,7 +43,7 @@ import { updatePage, updatePageSchema } from "@scalius/core/modules/pages";
 import { keysetCondition, keysetOrderBy } from "@scalius/core/utils/keyset";
 import { AppError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQuery, resourceRowFields, updatedOrder } from "../../utils/resource-page";
@@ -57,9 +57,6 @@ const app = adminRouter();
 app.use("*", async (c, next) => {
   await next();
 });
-
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-const writeResponses = { ...errorResponses, 409: conflictResponse };
 
 // ── seo_settings.* ───────────────────────────────────────────────────────────
 
@@ -84,7 +81,7 @@ app.openapi(createRoute({
   tags: ["App API - SEO"],
   summary: "Get the store's SEO settings",
   description: "The homepage title and meta description, the social sharing image, the product feed options and the return policy markup search engines read, with the revision to change them at.",
-  responses: { 200: jsonResponse("The SEO settings", seoSettingsEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The SEO settings", seoSettingsEnvelope) },
 }), async (c) => ok(c, { seoSettings: await readSeoSettings(c.get("db")) }));
 
 app.openapi(createRoute({
@@ -99,7 +96,8 @@ app.openapi(createRoute({
   summary: "Change the store's SEO settings under the revision you read",
   description: "Patch semantics: fields left out (and feed or return policy fields left out) keep their value. The social image is a ready image from Files (`media.import_url`), or empty for none; the return policy's page is one of the store's. A settings change since your read is refused with 409.",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(saveSeoSchema.strict()) },
-  responses: { 200: jsonResponse("The SEO settings", seoSettingsEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The SEO settings", seoSettingsEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { expectedRevision, ...data } = c.req.valid("json");
@@ -141,10 +139,7 @@ app.openapi(createRoute({
       search: z.string().trim().min(1).max(URL_REDIRECT_PATH_MAX).optional(),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of redirects", successEnvelope(z.object({ urlRedirects: z.array(UrlRedirectResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of redirects", successEnvelope(z.object({ urlRedirects: z.array(UrlRedirectResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");
@@ -175,7 +170,7 @@ app.openapi(createRoute({
   tags: ["App API - SEO"],
   summary: "Get a URL redirect",
   request: { params: redirectParams },
-  responses: { 200: jsonResponse("The redirect", urlRedirectEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The redirect", urlRedirectEnvelope) },
 }), async (c) => ok(c, { urlRedirect: await getUrlRedirect(c.get("db"), c.req.valid("param").id) }));
 
 app.openapi(createRoute({
@@ -190,7 +185,8 @@ app.openapi(createRoute({
   summary: "Add a URL redirect",
   description: "Makes an old store address lead to another (a path, or the store's full URL whose path is taken). A target that itself redirects is followed (one hop), and redirects that led to the old address now lead to the new one. An old address that already redirects is refused with 409 (details.id names that redirect: change it with `url_redirects.update`).",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(z.object({ fromPath: redirectPathInput, toPath: redirectPathInput }).strict()) },
-  responses: { 201: jsonResponse("The redirect", urlRedirectEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The redirect", urlRedirectEnvelope) },
+  errors: [409],
 }), async (c) => created(c, { urlRedirect: await createUrlRedirect(c.get("db"), c.req.valid("json"), { replaceExisting: false }) }));
 
 app.openapi(createRoute({
@@ -212,7 +208,8 @@ app.openapi(createRoute({
       toPath: redirectPathInput.optional(),
     }).strict().refine((value) => value.fromPath !== undefined || value.toPath !== undefined, "Send fromPath, toPath or both.")),
   },
-  responses: { 200: jsonResponse("The redirect", urlRedirectEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The redirect", urlRedirectEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { expectedRevision, ...input } = c.req.valid("json");
   return ok(c, { urlRedirect: await updateUrlRedirect(c.get("db"), c.req.valid("param").id, input, { expectedRevision }) });
@@ -233,7 +230,8 @@ app.openapi(createRoute({
     headers: idempotencyKeyHeaderSchema,
     query: z.object({ expectedRevision: z.coerce.number().int().min(1).openapi({ description: "The redirect's `revision` you read." }) }),
   },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteUrlRedirect(c.get("db"), id, { expectedRevision: c.req.valid("query").expectedRevision });
@@ -266,8 +264,8 @@ app.openapi(createRoute({
         revision: z.number().int().min(1),
       })).max(URL_REDIRECT_IMPORT_MAX),
     }))),
-    ...writeResponses,
   },
+  errors: [409],
 }), async (c) => {
   const body = c.req.valid("json");
   return ok(c, { items: await importUrlRedirects(c.get("db"), body.redirects, { replaceExisting: body.replaceExisting }) });
@@ -368,10 +366,7 @@ app.openapi(createRoute({
       ...resourcePageQuery,
     }),
   },
-  responses: {
-    200: jsonResponse("A page of search engine fields", successEnvelope(z.object({ seoFields: z.array(SeoFieldsResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of search engine fields", successEnvelope(z.object({ seoFields: z.array(SeoFieldsResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");
@@ -470,7 +465,8 @@ app.openapi(createRoute({
     headers: idempotencyKeyHeaderSchema,
     body: jsonBody(seoFieldsBody),
   },
-  responses: { 200: jsonResponse("The search engine fields", successEnvelope(z.object({ seoFields: SeoFieldsResource }))), ...writeResponses },
+  responses: { 200: jsonResponse("The search engine fields", successEnvelope(z.object({ seoFields: SeoFieldsResource }))) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { resourceType, resourceId } = c.req.valid("param");

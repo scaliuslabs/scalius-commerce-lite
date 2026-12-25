@@ -13,7 +13,7 @@ import { promotions } from "@scalius/database/schema";
 import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
 import { ok } from "../../utils/api-response";
-import { errorResponses, jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, namedSharedSchema, successEnvelope } from "../../schemas/responses";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { readDiscountRepresentations } from "../../events/discount-representations";
@@ -24,8 +24,6 @@ const app = adminRouter();
 
 const DiscountSummary = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.discount, "DiscountSummary");
 const DISCOUNT_STATUSES = ["draft", "active", "paused", "archived"] as const;
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 429: errorResponses[429], 500: errorResponses[500] };
-
 app.openapi(createRoute({
   operationId: "dashboard.resources.discounts.list",
   permission: PERMISSIONS.DISCOUNTS_VIEW,
@@ -43,10 +41,8 @@ app.openapi(createRoute({
       status: z.enum(DISCOUNT_STATUSES).optional().openapi({ description: "Only discounts in this status; omitted, every status (archived too)." }),
     }),
   },
-  responses: {
-    200: jsonResponse("A page of discounts", successEnvelope(z.object({ discounts: z.array(DiscountSummary), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of discounts", successEnvelope(z.object({ discounts: z.array(DiscountSummary), nextCursor: nextCursorSchema }))) },
+  onlyErrors: [400, 401, 403, 429, 500],
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");

@@ -16,9 +16,9 @@ import {
   readStaffAlerts,
   undoStaffAlertsClear,
 } from "@scalius/core/modules/notifications";
-import { UnauthorizedError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
+import { requireStaffId } from "./request-actor";
 
 const app = adminRouter();
 const TAG = "Admin - Staff Alerts";
@@ -53,15 +53,9 @@ const page = summary.extend({
 }).openapi("StaffAlertPage");
 const mutationResponses = {
   200: jsonResponse("Updated caller-owned bell state", successEnvelope(mutation)),
-  ...errorResponses,
-  409: conflictResponse,
 };
 
-function staffId(c: Context<{ Bindings: Env }>): string {
-  const user = c.get("user") as { id?: string } | undefined;
-  if (!user?.id) throw new UnauthorizedError("Sign in again to view notifications.");
-  return user.id;
-}
+const staffId = (c: Context<{ Bindings: Env }>) => requireStaffId(c, "Sign in again to view notifications.");
 
 // Before validation: a request with no staff member is refused first.
 app.use("*", async (c, next) => {
@@ -87,7 +81,7 @@ app.openapi(createRoute({
     beforeSeq: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional(),
     limit: z.coerce.number().int().min(1).max(STAFF_ALERT_MAX_PAGE_SIZE).default(STAFF_ALERT_PAGE_SIZE),
   }).strict() },
-  responses: { 200: jsonResponse("Bounded caller-owned page", successEnvelope(page)), ...errorResponses },
+  responses: { 200: jsonResponse("Bounded caller-owned page", successEnvelope(page)) },
 }), async (c) => ok(c, await readStaffAlerts(c.get("db"), staffId(c), c.req.valid("query"))));
 
 app.openapi(createRoute({
@@ -101,7 +95,7 @@ app.openapi(createRoute({
   },
   method: "get", path: "/summary", tags: [TAG],
   summary: "Read the caller's notification frontier and capped unread count",
-  responses: { 200: jsonResponse("Caller-owned summary", successEnvelope(summary)), ...errorResponses },
+  responses: { 200: jsonResponse("Caller-owned summary", successEnvelope(summary)) },
 }), async (c) => ok(c, await readStaffAlertSummary(c.get("db"), staffId(c))));
 
 app.openapi(createRoute({
@@ -117,6 +111,7 @@ app.openapi(createRoute({
   summary: "Mark one accessible notification as read",
   request: { params: z.object({ seq: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER) }) },
   responses: mutationResponses,
+  errors: [409],
 }), async (c) => ok(c, await markStaffAlertRead(c.get("db"), staffId(c), c.req.valid("param").seq)));
 
 app.openapi(createRoute({
@@ -137,6 +132,7 @@ app.openapi(createRoute({
       .refine((items) => new Set(items).size === items.length, "Scopes must be unique"),
   }).strict()) },
   responses: mutationResponses,
+  errors: [409],
 }), async (c) => ok(c, await markAllStaffAlertsRead(c.get("db"), staffId(c), c.req.valid("json"))));
 
 app.openapi(createRoute({
@@ -157,6 +153,7 @@ app.openapi(createRoute({
     operationId, through: integer, scopes: scopeRevisions,
   }).strict()) },
   responses: mutationResponses,
+  errors: [409],
 }), async (c) => ok(c, await clearStaffAlerts(c.get("db"), staffId(c), c.req.valid("json"))));
 
 app.openapi(createRoute({
@@ -174,6 +171,7 @@ app.openapi(createRoute({
   description: "Restores only saved frontiers. Individual read receipts and later alerts survive. A changed revision, operation or permission returns 409 for the whole request without partial changes.",
   request: { body: jsonBody(undoBody) },
   responses: mutationResponses,
+  errors: [409],
 }), async (c) => ok(c, await undoStaffAlertsClear(c.get("db"), staffId(c), c.req.valid("json"))));
 
 export { app as adminStaffAlertRoutes };
