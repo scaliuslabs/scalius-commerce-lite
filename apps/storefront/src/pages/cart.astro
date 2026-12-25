@@ -10,6 +10,7 @@ import CheckoutShippingMethods from "@/components/checkout/CheckoutShippingMetho
 import CheckoutPhoneField from "@/components/CheckoutPhoneField.astro";
 import CheckoutLoadingOverlay from "@/components/CheckoutLoadingOverlay.astro";
 import CheckoutProgress from "@/components/CheckoutProgress.astro";
+import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
 import MarketingConsentField from "@/components/checkout/MarketingConsentField.astro";
 import ShippingCountryField from "@/components/checkout/ShippingCountryField.astro";
 import ForeignAddressFields from "@/components/checkout/ForeignAddressFields.astro";
@@ -536,6 +537,7 @@ const dialogLabels = Object.fromEntries(Object.entries(cartPlan.labels).filter((
           {copy.reviewExistingCheckoutText}
         </a>
       </div>
+      <StartCheckoutOver language={lang.code} checkoutConfig={checkoutConfig} class="mt-3" />
     </aside>
 
       </Fragment>

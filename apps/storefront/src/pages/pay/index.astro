@@ -9,6 +9,7 @@
 // `'self'`, so the post itself never leaves the store). Only a card needs the
 // script (lib/pay-card.ts). What the page says is decided in lib/pay-page.ts.
 import Layout from "@/layouts/Layout.astro";
+import StartCheckoutOver from "@/components/StartCheckoutOver.astro";
 import StoreContact from "@/components/StoreContact.astro";
 import WindowGlobals from "@/components/WindowGlobals.astro";
 import { getAccountOwnerReceiptProof, getActiveCheckoutLanguage, getLayoutData } from "@/lib/api";
@@ -217,6 +218,11 @@ const row = "flex justify-between gap-4";
           <button type="submit" id="payButton" data-part="pay" class={`mt-5 ${button}`}>{words.pay(amountText)}</button>
           <p id="payMessage" class="mt-2 text-sm text-muted-foreground" aria-live="polite"></p>
         </form>
+      )}
+
+      {/* An unpaid checkout, opened with this browser's receipt: a payment link's holder may be paying for someone else. */}
+      {order?.status === "incomplete" && !leaving && message !== "checking" && message !== "held" && message !== "paid" && readOrderReceiptCookie(cookies, order.id) && (
+        <StartCheckoutOver orderId={order.id} language={languageCode} checkoutConfig={checkoutConfig} class="mt-4" />
       )}
 
       {order && !leaving && message !== "checking" && (
