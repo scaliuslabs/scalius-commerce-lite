@@ -1305,12 +1305,14 @@ function validateCartSnapshot(
   options: {
     /** Re-render the lines even when the check changed nothing (a page shown again). */
     renderUnchanged?: boolean;
+    /** Ask for the total again even where a quote stands (a page shown again, an app that changed); as `renderUnchanged` by default. */
+    quoteAgain?: boolean;
     /** The codes to price (a code being applied); absent: the applied ones, when the estimate shows the totals. */
     discountCodes?: readonly string[];
   } = {},
 ): Promise<boolean> {
   const request = cartCheckRequest(options.discountCodes);
-  const check = { body: JSON.stringify(request.body), run: runCartCheck(options.renderUnchanged ?? true, request), done: false };
+  const check = { body: JSON.stringify(request.body), run: runCartCheck(options.renderUnchanged ?? true, options.quoteAgain ?? options.renderUnchanged ?? true, request), done: false };
   latestCartCheck = check;
   const done = () => { check.done = true; };
   check.run.then(done, done);
@@ -1320,14 +1322,14 @@ function validateCartSnapshot(
 /** The cart check for the cart as it is now: the one in flight for it (the totals may have asked already), else a new one. */
 function checkCartNow(): Promise<boolean> {
   const latest = latestCartCheck;
-  return latest && !latest.done && latest.body === JSON.stringify(cartCheckRequest().body) ? latest.run : validateCartSnapshot({ renderUnchanged: false });
+  return latest && !latest.done && latest.body === JSON.stringify(cartCheckRequest().body) ? latest.run : validateCartSnapshot({ quoteAgain: false });
 }
 
 /** What the lines cost: what a quote is asked with, and their prices. Pictures, stock limits and free delivery (the quote prices it) are not in it. */
 const pricedLines = () => JSON.stringify(Object.entries(cartStore.get().items).map(([key, line]) =>
   [key, line.id, line.variantId, line.quantity, line.price, line.properties, line.purchaseOptions, line.adjustments ?? [], line.fulfillmentKind ?? "physical"]));
 
-async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes, body }: ReturnType<typeof cartCheckRequest>): Promise<boolean> {
+async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { attributes, pricedCodes, body }: ReturnType<typeof cartCheckRequest>): Promise<boolean> {
   const attributesInput = document.getElementById("attributesInput") as HTMLInputElement | null;
   if (attributesInput) attributesInput.value = JSON.stringify(attributes);
   const payloadItems = body.items;
@@ -1461,7 +1463,7 @@ async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes,
       updateCartValidationMessage();
     }
     // A quote that stands is asked again only for lines that cost something else: the same request cannot change it.
-    if (renderUnchanged || shown() !== shownBefore) await renderCartItems(renderUnchanged || !quoteStands || pricedLines() !== pricedBefore);
+    if (renderUnchanged || shown() !== shownBefore) await renderCartItems(quoteAgain || !quoteStands || pricedLines() !== pricedBefore);
     else {
       // The check names the inputs each line takes, whether or not the lines changed.
       paintLineInputs();
