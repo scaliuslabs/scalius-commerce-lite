@@ -32,11 +32,11 @@ ops: storefront.orders.payment.begin[approval] -> storefront.payment.status
 - Require customer-bound order authority and use only the fixed reviewed browser continuation.
 
 ### Recover payment access (`storefront.payment-recovery`)
-ops: storefront.payment_recovery.begin -> storefront.payment_recovery.status
+ops: storefront.payment_recovery.begin[approval] -> storefront.payment_recovery.status
 - Use buyer-verified recovery and its safe status only.
 
 ### Authorize a customer (`storefront.customer-login`)
-ops: storefront.customer_auth.begin -> storefront.customer_auth.status
+ops: storefront.customer_auth.begin[approval] -> storefront.customer_auth.status
 - Use only the fixed reviewed browser continuation and safe status operation.
 
 ### Update a customer profile (`storefront.customer-profile`)

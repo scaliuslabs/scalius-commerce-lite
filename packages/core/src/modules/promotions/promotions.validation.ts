@@ -194,11 +194,13 @@ export const createPromotionDraftSchema = z.object(promotionRuleShape)
     .strict()
     .superRefine(refinePromotionRule);
 
+/** A whole rule as an edit leaves it: the stored one under what the request names (`updatePromotionDraft`). */
 export const updatePromotionDraftSchema = z.object({
     expectedRevision: z.number().int().positive(),
     ...promotionRuleShape,
 }).strict().superRefine(refinePromotionRule);
 
 export type CreatePromotionDraftInput = z.input<typeof createPromotionDraftSchema>;
-export type UpdatePromotionDraftInput = z.input<typeof updatePromotionDraftSchema>;
+/** What an edit names: a field left out (or undefined) stays as stored; null or an empty list clears it. */
+export type UpdatePromotionDraftInput = Partial<CreatePromotionDraftInput> & { expectedRevision: number };
 export type PromotionRule = z.output<typeof createPromotionDraftSchema>;

@@ -10,27 +10,16 @@
  */
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import type { SettingSpec } from "./introspect";
+import { labelKeyIn, type LabelScope } from "./label-keys";
 import { messageKeys } from "~/i18n";
 
 export type SettingMessageKey = keyof (typeof themeSettingMessages)["en"];
-
-/** Where a form's labels come from, most specific first; the shared `f` scope is always last. */
-export type LabelScope = readonly string[];
-
-export const sectionLabelScope = (type: string): LabelScope => [`s.${type}`];
-export const blockLabelScope = (slot: string, variant: string): LabelScope => [`b.${slot}.${variant}`, `b.${slot}`];
 
 const KEYS = new Set<string>(messageKeys(themeSettingMessages));
 
 /** The most specific message key for a setting path (`slides.alt`), plus an optional suffix (`help`, a choice value). */
 export function settingLabelKey(scope: LabelScope, path: string, suffix?: string): SettingMessageKey | null {
-  const tail = suffix === undefined ? "" : `.${suffix}`;
-  const segments = path.split(".");
-  // The shared scope matches the path, then ever shorter ends of it
-  // (`tabs.source.kind` reads `f.source.kind`, then `f.kind`).
-  const shared = segments.map((_, index) => `f.${segments.slice(index).join(".")}${tail}`);
-  const candidates = [...scope.map((prefix) => `${prefix}.${path}${tail}`), ...shared];
-  return (candidates.find((key) => KEYS.has(key)) ?? null) as SettingMessageKey | null;
+  return labelKeyIn(KEYS, scope, path, suffix) as SettingMessageKey | null;
 }
 
 /** The help under a label (`<label key>.help`), from the same scope as the label. */

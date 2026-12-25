@@ -29,7 +29,8 @@ import {
 } from "../theme-settings";
 import { appSettingFixes } from "../schema-form/app-settings";
 import { settingErrors } from "../schema-form/errors";
-import { appSectionInvalid, type AppSectionEntry } from "./editor-state";
+import type { AppSectionEntry } from "./section-names";
+import { appSectionInvalid } from "./editor-state";
 
 type Theme = StorefrontThemeDocument;
 type Path = ReadonlyArray<string | number>;
