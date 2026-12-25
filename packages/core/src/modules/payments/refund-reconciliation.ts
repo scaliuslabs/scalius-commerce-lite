@@ -978,7 +978,7 @@ export async function verifyObservedRefund(
  *   the provider asks for details again): in flight again
  *   (`reopenRefundTurnedBack`); while another refund of the same payment holds
  *   single flight, the event waits for it (`RefundChangeWaitsForRefundError`).
- * - in flight here: its reconciliation runs now.
+ * - in flight here: its reconciliation runs now; one it settles as refunded is then checked as above.
  * A check that does not get an answer throws: the event is tried again.
  */
 export async function applyProviderRefundChanges(
@@ -998,9 +998,21 @@ export async function applyProviderRefundChanges(
     if (refund.succeeded || refund.sourceRef !== observed.secondaryRef) continue;
     const attempt = await getExistingRefundAttemptByProviderRefundId(db, observed.provider, refund.id);
     if (!attempt) continue;
-    if (attempt.status === "refunded") {
-      const row = await readProbeRow(db, attempt.id);
-      if (!row) continue;
+    let row = await readProbeRow(db, attempt.id);
+    if (row && RECOVERABLE_REFUND_ATTEMPT_STATUSES.includes(row.status)) {
+      result.attemptIds.push(attempt.id);
+      // A check that throws gives its claim back: the scheduled reconciliation asks again.
+      const checked = await reconcileRefundAttemptForOrder(db, attempt.orderId, attempt.id, options);
+      result.orderIds.push(...checked.orderIds);
+      result.refundNotifications.push(...checked.refundNotifications);
+      row = await readProbeRow(db, attempt.id);
+      // One the provider accepted before settles from that word, now or in the run that holds it: this change
+      // is checked against the settled refund, so until then the event is tried again.
+      if (row?.status === "reconcile_required" || (row?.status !== "refunded" && (checked.reason === "leased" || checked.reason === "claim_unavailable"))) {
+        throw new Error(`Refund ${refund.id} is still being recorded: the provider's change to it is checked after that.`);
+      }
+    }
+    if (row?.status === "refunded") {
       const context = await assertRefundAttemptOrderCurrency(db, row);
       const answer = await probeProviderRefund(db, row, context, options.encryptionKey, providers);
       if (answer.outcome === "accepted") continue;
@@ -1014,14 +1026,7 @@ export async function applyProviderRefundChanges(
       } else if (await reopenRefundTurnedBack(db, attempt.id, answer.providerStatus ?? "processing")) {
         result.reopenedAttemptIds.push(attempt.id);
       }
-      continue;
     }
-    if (!RECOVERABLE_REFUND_ATTEMPT_STATUSES.includes(attempt.status)) continue;
-    result.attemptIds.push(attempt.id);
-    // A check that throws gives its claim back: the scheduled reconciliation asks again.
-    const checked = await reconcileRefundAttemptForOrder(db, attempt.orderId, attempt.id, options);
-    result.orderIds.push(...checked.orderIds);
-    result.refundNotifications.push(...checked.refundNotifications);
   }
   return result;
 }
