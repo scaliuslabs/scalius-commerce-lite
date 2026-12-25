@@ -75,7 +75,7 @@ export const themeEditorPrivatePageMessages = defineMessages({
     paymentChoices_list: "তালিকা",
     paymentChoices_listHelp: "প্রতিটি পদ্ধতি এক সারিতে; বেছে নেওয়াটি তার নিচে খোলে।",
     paymentChoices_tiles: "টাইল",
-    paymentChoices_tilesHelp: "পাশাপাশি টাইল, বেছে নেওয়া পদ্ধতির তথ্য তাদের নিচে। একটি পদ্ধতি পাওয়া ক্রেতা একটি সারি দেখেন।",
+    paymentChoices_tilesHelp: "পাশাপাশি টাইল, বেছে নেওয়া পদ্ধতির তথ্য তাদের নিচে। একটি পদ্ধতি পাওয়া কাস্টমার একটি সারি দেখেন।",
     receiptLayout: "লেআউট",
     receiptLayout_stacked: "এক কলাম",
     receiptLayout_stackedHelp: "কার্ডগুলো একটির নিচে আরেকটি।",

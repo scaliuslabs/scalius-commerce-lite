@@ -47,8 +47,8 @@ const WORDS: Record<StorefrontLanguage, SampleWords> = {
     note: "Please call before delivery.",
   },
   bn: {
-    notice: "নমুনা অর্ডার: ক্রেতা তাঁর নিজের অর্ডার দেখেন।",
-    buyer: "নমুনা ক্রেতা",
+    notice: "নমুনা অর্ডার: কাস্টমার তাঁর নিজের অর্ডার দেখেন।",
+    buyer: "নমুনা কাস্টমার",
     address: "বাড়ি ১, রোড ১",
     city: "ঢাকা",
     zone: "মিরপুর",

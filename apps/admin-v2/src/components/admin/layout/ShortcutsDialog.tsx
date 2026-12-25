@@ -137,6 +137,11 @@ export function ShortcutsDialog({
       <DialogContent
         data-shortcut-list=""
         aria-describedby={undefined}
+        // Its first button is below what shows: the sheet itself takes the keyboard, read from its top.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
         onEscapeKeyDown={(event) => {
           // Esc while recording keeps the shortcut; otherwise it closes the dialog.
           if (recording) event.preventDefault();

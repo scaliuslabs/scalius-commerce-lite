@@ -234,6 +234,7 @@ export default function OrderSuccessButtons({
         status: "error",
         message: copy.orderReceiptReasonRequiredText,
       });
+      document.getElementById("receiptSupportReason")?.focus();
       return;
     }
 
@@ -467,6 +468,8 @@ export default function OrderSuccessButtons({
                   <Textarea
                     id="receiptSupportReason"
                     aria-label={copy.orderReceiptReasonAriaText}
+                    aria-invalid={supportSubmitState.status === "error" && supportReason.trim().length < 3 ? true : undefined}
+                    aria-describedby="receiptSupportStatus"
                     maxLength={500}
                     value={supportReason}
                     onChange={(event) => setSupportReason(event.target.value)}
@@ -475,7 +478,7 @@ export default function OrderSuccessButtons({
                   />
                 </div>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite">
+                  <p id="receiptSupportStatus" className="min-h-5 text-sm text-muted-foreground" aria-live="polite">
                     {supportSubmitState.status === "error" ? (
                       <span className="inline-flex items-center gap-1 text-destructive">
                         <AlertCircle className="h-4 w-4" />
