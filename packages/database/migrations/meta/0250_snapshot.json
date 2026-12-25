@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4d863053-df30-46a2-b605-8a03e487b6a3",
-  "prevId": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
+  "id": "8cc041d0-f4e5-4fff-891e-8e56092eb42a",
+  "prevId": "4d863053-df30-46a2-b605-8a03e487b6a3",
   "tables": {
     "account": {
       "name": "account",
@@ -30150,6 +30150,14 @@
           ],
           "isUnique": false
         },
+        "gift_cards_created_idx": {
+          "name": "gift_cards_created_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false
+        },
         "gift_cards_live_idx": {
           "name": "gift_cards_live_idx",
           "columns": [
@@ -36080,6 +36088,15 @@
             "created_at"
           ],
           "isUnique": false
+        },
+        "bulk_runs_staff_created_idx": {
+          "name": "bulk_runs_staff_created_idx",
+          "columns": [
+            "created_at",
+            "id"
+          ],
+          "isUnique": false,
+          "where": "\"bulk_runs\".\"kind\" <> 'app.job'"
         }
       },
       "foreignKeys": {},
