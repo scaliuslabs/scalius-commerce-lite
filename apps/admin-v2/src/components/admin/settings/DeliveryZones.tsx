@@ -944,6 +944,8 @@ function useRateSummary() {
           rate.name,
           rate.rateSource && rate.rateSource !== "flat" ? t("calculatedCharge") : rate.fee === 0 ? t("free") : fmt(rate.fee),
           rate.freeOver === null ? null : t("freeOverSummary", { amount: fmt(rate.freeOver) }),
+          // What buyers are promised, so a merchant sees a promise they did not write.
+          rate.description ? `(${rate.description})` : null,
           rate.isActive ? null : t("off"),
         ].filter(Boolean).join(" ")).join(" · ");
 }

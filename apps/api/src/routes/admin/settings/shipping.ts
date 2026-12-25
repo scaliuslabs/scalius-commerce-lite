@@ -215,12 +215,17 @@ const templateRoute = createRoute({
     request: {
         body: jsonBody(z.object({
             template: z.enum(DELIVERY_ZONE_TEMPLATES as [DeliveryZoneTemplate, ...DeliveryZoneTemplate[]]),
-            language: z.enum(["en", "bn"]).optional().openapi({ description: "The language of the zone names and delivery promises; default the store's default language (English when it is neither)." }),
+            language: z.enum(["en", "bn"]).optional().openapi({ description: "The language of the zone names; default the store's default language (English when it is neither)." }),
             fees: z.object({
                 inside: amount("Enter a charge up to 1,00,000.").optional(),
                 near: amount("Enter a charge up to 1,00,000.").optional(),
                 outside: amount("Enter a charge up to 1,00,000.").optional(),
             }).optional().openapi({ description: "Charges in major units (taka) instead of the template's: inside Dhaka 70, near Dhaka 110, outside Dhaka 130." }),
+            deliveryTimes: z.object({
+                inside: z.string().trim().max(120).optional(),
+                near: z.string().trim().max(120).optional(),
+                outside: z.string().trim().max(120).optional(),
+            }).optional().openapi({ description: "How long delivery takes, in the merchant's words (\"1–2 days\"): buyers read it at checkout and in their messages. Left out, nothing is promised." }),
         })),
     },
     responses: { 204: noContentResponse },
@@ -229,7 +234,7 @@ const templateRoute = createRoute({
 
 app.openapi(templateRoute, async (c) => {
     const db = c.get("db");
-    const { template, language, fees } = c.req.valid("json");
+    const { template, language, fees, deliveryTimes } = c.req.valid("json");
     // Zone and rate names are buyer-facing: the storefront's default language unless asked otherwise.
     const storeLanguage = language ?? await readDefaultStoreLanguage(db);
     await applyDeliveryZoneTemplate(
@@ -238,6 +243,7 @@ app.openapi(templateRoute, async (c) => {
         await readStoreCurrency(db),
         isDeliveryZoneTemplateLanguage(storeLanguage) ? storeLanguage : "en",
         fees,
+        deliveryTimes,
     );
 
     return noContent(c);
