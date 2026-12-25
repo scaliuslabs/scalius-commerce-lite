@@ -111,6 +111,8 @@ export interface CheckoutRejectedCode {
 }
 
 export interface CheckoutDiscountFacts {
+  /** The currency of every amount here; absent when an older API did not name it. */
+  currencyCode?: string;
   discounts: CheckoutDiscountLine[];
   /** Automatic Buy X get Y the buyer earned: the items to get are not in the cart yet. */
   offers: CheckoutDiscountOffer[];

@@ -31,7 +31,7 @@
     "enabled": true
   },
   // The realtime hub: one SQLite-backed Durable Object per store (Workers
-  // Free and Paid) that fans change notices, presence and save notices out to
+  // small and standard capacity) that fans change notices, presence and save notices out to
   // staff dashboards over hibernatable WebSockets. It stores nothing; the
   // relational database stays the authority (docs/platform/REALTIME.md).
   "durable_objects": {

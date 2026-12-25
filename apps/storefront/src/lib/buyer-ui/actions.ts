@@ -3,9 +3,8 @@ import type { PluginUiAction } from "@scalius/shared/plugins/ui";
 import { isCartSlot } from "./state";
 import { appScopedKey, PLUGIN_ID_PATTERN, purchaseOptionAppId } from "@scalius/shared/plugins/ids";
 import type { ProductPageData } from "@/lib/api/products";
-import { browserApiUrl } from "@/lib/api/browser-url";
+import { marketApiUrl } from "@/lib/api/browser-url";
 import { unwrapEnvelope } from "@/lib/api/unwrap";
-import { currentPresence } from "@/lib/presence-url";
 import { isVariantAvailable, resolveBuyerVariants } from "@/lib/product-sellable-variants";
 import { calculateVariantPrice } from "@/components/product/lib/pricing-engine";
 import { resolveVariantCartMedia } from "@/components/product/lib/cart-media";
@@ -23,9 +22,7 @@ const FAILED = "This action could not be completed. Please try again.";
 const UNAVAILABLE = "This item cannot be added here. Open its product page to choose it.";
 
 async function publicRead<T>(path: string, query = new URLSearchParams()): Promise<T> {
-  const presence = currentPresence();
-  if (presence) query.set("presence", presence);
-  const response = await fetch(browserApiUrl(`${path}${query.size ? `?${query}` : ""}`), {
+  const response = await fetch(marketApiUrl(`${path}${query.size ? `?${query}` : ""}`), {
     headers: { Accept: "application/json" }, signal: AbortSignal.timeout(15_000),
   }).catch(() => { throw new Error(UNAVAILABLE); });
   const data = unwrapEnvelope<T>(await response.json().catch(() => null));

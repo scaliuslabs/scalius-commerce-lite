@@ -63,7 +63,7 @@ export const APP_ERROR_CODES = {
   not_found: { status: 404, meaning: "The resource does not exist (or is not visible to the caller)." },
   conflict: { status: 409, meaning: "The resource is in a state that refuses the write; read it again." },
   payload_too_large: { status: 413, meaning: "The request body is over the operation's limit." },
-  rate_limited: { status: 429, meaning: "Too many calls; retry later. An app's limits are per minute; an HTTP answer's Retry-After header says when." },
+  rate_limited: { status: 429, meaning: "Too many calls. Wait details.retryAfterSeconds, then retry with the same Idempotency-Key; an HTTP answer's Retry-After header says the same. An app's own limits are per minute, so one a ctx method throws (ctx.http.fetch, ctx.messaging) has passed after 60 seconds.", details: fields({ retryAfterSeconds: { type: "integer" } }) },
   internal_error: { status: 500, meaning: "The platform failed; nothing was promised. Retry with the same Idempotency-Key." },
   service_unavailable: { status: 503, meaning: "A dependency is unavailable right now; retry later." },
 
@@ -238,7 +238,7 @@ export const APP_ERROR_CODES = {
   customer_roles_limit: { status: 409, meaning: "The customer holds the most app roles they may." },
   jobs_undeclared: { status: 404, meaning: "The manifest declares no such job." },
   jobs_invalid: { status: 422, meaning: "The job input is malformed." },
-  jobs_limit: { status: 429, meaning: "The app runs the most jobs it may." },
+  jobs_limit: { status: 429, meaning: "The app has as many jobs running, or waiting for their time, as it may." },
   jobs_not_found: { status: 404, meaning: "The job does not exist." },
   jobs_key_reused: { status: 422, meaning: "The job key was used for a different input." },
   jobs_unavailable: { status: 501, meaning: "This platform version does not run app background jobs." },

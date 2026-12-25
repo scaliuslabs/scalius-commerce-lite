@@ -1,8 +1,10 @@
-// The SQL every sales figure is built from. One place defines which orders
-// count, how a line's gross, discount, return and tax are measured, and how
-// an order's shipping and tax residuals are derived, so the overview and
-// every report add up to the same numbers. README.md "Metric definitions"
-// states these rules in words; keep the two in step.
+// The SQL the reports are built from. An order's own figures have one source:
+// its row in the analytics projection (`analytics_order_facts`), whose
+// measures are `analyticsFactMeasureSql` for every reader (the overview, Home
+// and each report), so no two of them can define a word differently. Reports by
+// product read the order lines beside it, measured by the line rules the
+// projection's sums are made of. README.md "Metric definitions" states the
+// rules in words; keep the two in step.
 //
 // Portability: plain SQL that D1, TursoDB and the PostgreSQL SQLite-profile
 // compiler all run identically. Integer arithmetic only on money (integer
@@ -10,14 +12,8 @@
 // two-argument min/max, `= 1` on boolean columns (bigint on PostgreSQL),
 // lowercase snake_case aliases (PostgreSQL folds unquoted identifiers).
 import { sql, type SQL } from "drizzle-orm";
-import {
-  fxMultiplierText,
-  salesLinesCtesText,
-  orderMetricsCtesText,
-  NON_SALES_STATUSES,
-  REVERSED_STATUSES,
-  type SalesLineOptions,
-} from "@scalius/database/analytics-sales-sql";
+import { analyticsFactMeasureSql, factFxMultiplierSql, factItemReturnsSql } from "@scalius/database/analytics-rollup";
+import { fxMultiplierText, NON_SALES_STATUSES, salesLinesCtesText, type SalesLineOptions } from "@scalius/database/analytics-sales-sql";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { zoneOffsetSchedule, type ZoneOffsetSchedule } from "@scalius/shared/commerce-time";
 import {
@@ -30,7 +26,7 @@ import {
 } from "@scalius/shared/analytics-period";
 import type { WeekDay } from "@scalius/shared/week-start";
 
-export { shopMinorSql, NON_SALES_STATUSES } from "@scalius/database/analytics-sales-sql";
+export { NON_SALES_STATUSES, shopMinorSql } from "@scalius/database/analytics-sales-sql";
 export type { SalesLineOptions } from "@scalius/database/analytics-sales-sql";
 
 /**
@@ -44,10 +40,6 @@ export interface SalesScope extends AnalyticsInstantRange {
   currency: string;
 }
 
-function fxMultiplierSql(shopDecimalPlaces: number): SQL {
-  return sql.raw(fxMultiplierText(shopDecimalPlaces));
-}
-
 /**
  * `expr` (minor units of the currency of the order row `alias`) in minor
  * units of the shop currency, for reads that join `orders` directly (payment
@@ -56,10 +48,6 @@ function fxMultiplierSql(shopDecimalPlaces: number): SQL {
 export function orderShopMinorSql(expr: string, shopCurrency: string, alias = "o"): SQL {
   return sql.raw(`(case when ${alias}.currency_code = ${alias}.shop_currency then (${expr}) else cast(round((${expr}) * ${fxMultiplierText(getDecimalPlaces(shopCurrency), alias)}, 0) as bigint) end)`);
 }
-
-const quoted = (values: readonly string[]) => values.map((value) => `'${value}'`).join(", ");
-const NON_SALES = sql.raw(quoted(NON_SALES_STATUSES));
-const REVERSED = sql.raw(quoted(REVERSED_STATUSES));
 
 /**
  * The store zone's offsets over a scope's instants: what `merchantDaySql`
@@ -106,60 +94,37 @@ export function bucketStartSql(dayExpression: SQL, granularity: AnalyticsGranula
   return sql.join(parts, sql.raw(""));
 }
 
-/** Customer identity: the customer record, else the order itself (never a phone number). */
-export function orderIdentitySql(alias = "so"): SQL {
-  return sql.raw(
-    `(case when ${alias}.customer_id is not null then 'c:' || ${alias}.customer_id else 'o:' || ${alias}.id end)`,
-  );
-}
+/** The measures of a sales order's fact `f` a report may read, by name. */
+const ORDER_MEASURES = ["gross", "disc", "returns", "shipping", "taxes", "net_units"] as const;
 
 /**
- * `so`: the sales orders of the scope, one row each, with the order columns
- * reports group by and the money columns the residuals need.
+ * `so`: the sales orders of the scope, one row each, from the projection's
+ * covering range index: who and when, the measures, and what a line needs to
+ * be measured (rate, tax mode, reversal). `beside` is the money given back
+ * beside the returned goods (a goodwill refund, a lost dispute; below zero, a
+ * restocking fee kept): it belongs to the order, not to one of its lines.
  */
-export function salesOrdersCte(scope: SalesScope, mode: "report" | "overview" = "report"): SQL {
-  const fx = sql.raw("case when o.currency_code = o.shop_currency then 0 else 1 end");
-  const fxm = fxMultiplierSql(getDecimalPlaces(scope.currency));
-  // Order amounts in the shop currency (see `shopMinorSql`).
-  const money = (column: string) => sql.raw(`case when o.currency_code = o.shop_currency then o.${column} else cast(round(o.${column} * `);
-  const shop = (column: string) => sql`${money(column)}${fxm}, 0) as bigint) end as ${sql.raw(column)}`;
-  // The overview reads a covering index without materializing report-only fields.
-  // city, zone, area: the address's place ids, which name its delivery zone when the order has no rate.
-  const reportFields = mode === "report"
-    ? sql`o.zone_name, o.city, o.zone, o.area, o.fulfillment_status, o.customer_name, ${shop("total_amount_minor")}, ${shop("paid_amount_minor")}, ${shop("balance_due_minor")},`
-    : sql.raw("");
+export function salesOrdersCte(scope: SalesScope): SQL {
+  const measure = analyticsFactMeasureSql("f");
   return sql`so as materialized (
-    select o.id, o.created_at, o.status, o.payment_method, o.channel, o.channel_source,
-      o.city_name, o.fulfillment_location_id,
-      o.shipping_method_id, o.shipping_method_kind, o.requires_shipping,
-      o.customer_id, o.customer_phone,
-      o.prices_include_tax as incl,
-      ${shop("shipping_amount_minor")}, ${shop("discount_amount_minor")}, ${shop("tax_amount_minor")},
-      ${reportFields}
-      ${fx} as fx,
-      case when o.currency_code = o.shop_currency then 1.0 else ${fxm} end as fxm,
-      case when o.status in (${REVERSED}) then 1 else 0 end as reversed
-    from orders o
-    where o.deleted_at is null
-      and o.created_at >= ${scope.start} and o.created_at < ${scope.endExclusive}
-      and o.status not in (${NON_SALES})
-      and o.shop_currency = ${scope.currency}
-    -- Visit the selected orders in key order so line/payment index pages are reused.
-    ${mode === "overview" ? sql`order by o.id` : sql.raw("")}
+    select f.order_id as id, f.created_at, f.identity, f.reversed, f.incl,
+      case when f.fx_shift is null then 0 else 1 end as fx, ${sql.raw(factFxMultiplierSql("f"))} as fxm,
+      f.order_discount, case when f.reversed = 1 then 0 else f.order_tax - f.line_tax_all end as shipping_tax,
+      ${sql.raw(ORDER_MEASURES.map((name) => `${measure[name]} as ${name}`).join(", "))},
+      ${sql.raw(measure.returns)} - ${sql.raw(factItemReturnsSql("f"))} as beside
+    from analytics_order_facts f
+    where f.shop_currency = ${scope.currency} and f.order_count = 1
+      and f.created_at >= ${scope.start} and f.created_at < ${scope.endExclusive}
   )`;
 }
 
-/** Shared integer-money expressions used by both live reports and order-fact triggers. */
+/** `rq` → `lv`: the lines of `so` with their measures (`salesLinesCtesText`). */
 export function salesLinesCtes(options: SalesLineOptions = {}): SQL {
   return sql.raw(salesLinesCtesText(options));
 }
 
-export function orderMetricsCtes(): SQL {
-  return sql.raw(orderMetricsCtesText());
-}
-
 /** Measures over per-order rows, or dimension groups carrying `order_count`. */
-export function orderMeasuresSql(alias = "om", grouped = false): SQL {
+export function orderMeasuresSql(alias = "so", grouped = false): SQL {
   return sql.raw(`${grouped ? `coalesce(sum(${alias}.order_count), 0)` : "count(*)"} as orders,
       coalesce(sum(${alias}.gross), 0) as gross_sales,
       coalesce(sum(${alias}.disc), 0) as discounts,
@@ -171,25 +136,12 @@ export function orderMeasuresSql(alias = "om", grouped = false): SQL {
       coalesce(sum(${alias}.net_units), 0) as net_items_sold`);
 }
 
-/** Line-level measures over merchandise lines of `lv`. */
+/** Line-level measures over merchandise lines of `lv`, in the order the reports' columns have. */
 export function lineMeasuresSql(alias = "lv"): SQL {
   return sql.raw(`count(distinct ${alias}.order_id) as orders,
       coalesce(sum(${alias}.quantity - ${alias}.returned_qty), 0) as net_items_sold,
       coalesce(sum(${alias}.gross), 0) as gross_sales,
       coalesce(sum(${alias}.disc), 0) as discounts,
       coalesce(sum(${alias}.returns), 0) as returns,
-      coalesce(sum(${alias}.gross - ${alias}.disc - ${alias}.returns), 0) as net_sales,
-      coalesce(sum(${alias}.kept_tax), 0) as taxes,
-      coalesce(sum(${alias}.gross - ${alias}.disc - ${alias}.returns + ${alias}.kept_tax), 0) as total_sales`);
-}
-
-/** Whether an order is its customer's first sales order ever (ties broken by id). */
-export function isFirstSalesOrderSql(alias = "so"): SQL {
-  const order = sql.raw(alias);
-  return sql`(case when ${order}.customer_id is not null and exists (
-      select 1 from orders p
-      where p.customer_id = ${order}.customer_id and p.deleted_at is null
-        and p.status not in (${NON_SALES})
-        and (p.created_at < ${order}.created_at or (p.created_at = ${order}.created_at and p.id < ${order}.id))
-    ) then 0 else 1 end)`;
+      coalesce(sum(${alias}.gross - ${alias}.disc - ${alias}.returns), 0) as net_sales`);
 }

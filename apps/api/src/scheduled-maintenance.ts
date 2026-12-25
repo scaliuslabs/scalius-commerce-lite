@@ -35,14 +35,14 @@ import {
   pruneExpiredIdentityHandoffEvents,
 } from "@scalius/core/auth";
 import { dueIdleSessionProbes, dueSessionCancelProbes, reconcileDueRefundAttempts, reconcileExternalRefundWebhooks } from "@scalius/core/modules/payments";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits, tickCallRoom } from "@scalius/shared/capacity";
 import { cleanupExpiredAppSignIns } from "@scalius/core/auth/app-sign-ins";
 import { sweepExpiredStaffAttempts } from "@scalius/core/auth/staff-attempts";
 import { sweepExpiredStorefrontContexts } from "@scalius/core/modules/agent-storefront";
 import { getCredentialEncryptionKey } from "./utils/encryption-key";
 import { appPaymentProvidersLoader } from "./plugins/providers/payment";
 import { sendOrderNotificationsForStatus, sendOrderRefundNotification } from "./utils/order-notifications";
-import { DRAIN_TICK_MS, dueSweepIndexes, firstSweepRunOfHour } from "./scheduled/slices";
+import { DRAIN_TICK_MS, dueSweepIndexes, firstSweepRunOfHour, sweepPeriodMinutes } from "./scheduled/slices";
 import {
   isNightlyCatalogTick,
   requestPostDeployProjectionRebuild,
@@ -68,7 +68,7 @@ export const META_PURCHASE_OUTBOX_SWEEP_LIMIT = 25;
 const TRACKING_DELIVERY_SWEEP_LIMIT = 10;
 const TRACKING_PURGE_SWEEP_LIMIT = 200;
 export const CUSTOMER_AUTH_OTP_SWEEP_LIMIT = 200;
-/** The backlog of receipts an older release kept drains at this many a run (Paid: every 15 minutes). */
+/** The backlog of receipts an older release kept drains at this many a run (standard capacity: every 15 minutes). */
 export const AUTH_OTP_DELIVERY_RECEIPT_SWEEP_LIMIT = 500;
 export const ORDER_PAYMENT_RECOVERY_OTP_SWEEP_LIMIT = 200;
 export const CUSTOMER_AUTH_OTP_RATE_LIMIT_SWEEP_LIMIT = 200;
@@ -110,9 +110,9 @@ function isFirstTickOfHour(runContext: ScheduledRunContext): boolean {
   return runContext.scheduledAt === undefined || runContext.scheduledAt % 3_600_000 < 60_000;
 }
 
-/** A sweep's row limit under the plan: the full limit on Paid, a fraction on Free. */
+/** A sweep's row limit at this capacity: the full limit at standard capacity, a fraction at small capacity. */
 function scaled(limit: number): number {
-  return Math.max(1, Math.floor(limit * planLimits().maintenance.limitScale));
+  return Math.max(1, Math.floor(limit * storeLimits().maintenance.limitScale));
 }
 
 function createScheduledRunContext(metadata: ScheduledMaintenanceMetadata): ScheduledRunContext {
@@ -236,8 +236,8 @@ export interface MaintenanceSweep {
 }
 
 /**
- * The sweep rotation (scheduled/slices.ts): Paid runs every job every 15
- * minutes; Free runs one job a minute beside the drains, so each job and the
+ * The sweep rotation (scheduled/slices.ts): Standard capacity runs every job every 15
+ * minutes; small capacity runs one job a minute beside the drains, so each job and the
  * drains together fit 50 D1 queries (apps/api/src/maintenance-budget.test.ts).
  * Each job is isolated: one that keeps failing (logged by `timed`) must not
  * starve the jobs after it. The run still fails with the first error once
@@ -250,7 +250,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     async run({ db, timed }) {
       const result = await timed("inventory_expiry_sweep", () =>
         releaseExpiredReservations(db, 30, {
-          limit: planLimits().maintenance.inventoryExpiryPerRun,
+          limit: storeLimits().maintenance.inventoryExpiryPerRun,
         }),
       );
       if (result.found > 0 || result.hasMore || result.errors.length > 0) {
@@ -263,14 +263,14 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     },
   },
   {
-    // Each order is a bounded repair (inventory, gift cards), a few per run on Free.
+    // Each order is a bounded repair (inventory, gift cards), a few per run at small capacity.
     name: "stale_incomplete_order_cleanup",
     async run({ db, timed }) {
       const staleIncompleteCutoff = Math.floor(Date.now() / 1000) - STALE_INCOMPLETE_ORDER_MAX_AGE_MINUTES * 60;
       const cursor = await readMaintenanceCursor(db, "stale-orders");
       const staleIncompleteOrders = await timed("stale_incomplete_order_cleanup", () =>
         archiveStaleIncompleteOrders(db, staleIncompleteCutoff, {
-          limit: planLimits().maintenance.staleOrdersPerRun,
+          limit: storeLimits().maintenance.staleOrdersPerRun,
           afterOrderId: cursor?.value.orders,
           afterGiftCardOrderId: cursor?.value.giftCards,
         }),
@@ -342,7 +342,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
       const cursor = await readMaintenanceCursor(db, "auto-fulfil");
       const autoFulfil = await timed("auto_fulfil_sweep", () => sweepAutoFulfilment(db, undefined, {
         credentialEncryptionKey: getCredentialEncryptionKey(env as unknown as Record<string, unknown>),
-      }, { limit: planLimits().background.autoFulfilPerRun, afterOrderId: cursor.value.orders }));
+      }, { limit: storeLimits().background.autoFulfilPerRun, afterOrderId: cursor.value.orders }));
       await cursor.save({ orders: autoFulfil.lastOrderId });
       if (autoFulfil.scanned > 0 || autoFulfil.failed > 0) {
         console.log(
@@ -358,7 +358,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     async run({ db, env, timed }) {
       const cursor = await readMaintenanceCursor(db, "orphan-attachments");
       const orphanAttachments = await timed("conversation_attachment_sweep", () =>
-        sweepOrphanConversationAttachments(db, env.BUCKET, { limit: planLimits().maintenance.orphanAttachmentsPerRun, afterId: cursor.value.rows }),
+        sweepOrphanConversationAttachments(db, env.BUCKET, { limit: storeLimits().maintenance.orphanAttachmentsPerRun, afterId: cursor.value.rows }),
       );
       await cursor.save({ rows: orphanAttachments.lastId });
       if (orphanAttachments.scanned > 0) {
@@ -375,7 +375,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     name: "upload_sweep",
     async run({ db, env, timed }) {
       const cursor = await readMaintenanceCursor(db, "digital-uploads");
-      const limit = planLimits().maintenance.digitalUploadsPerState;
+      const limit = storeLimits().maintenance.digitalUploadsPerState;
       const digitalUploads = await timed("digital_upload_sweep", () =>
         sweepDigitalUploads(db, env.BUCKET, {
           limit,
@@ -384,7 +384,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         }),
       );
       await cursor.save({ uploading: digitalUploads.lastUploadingId, replaced: digitalUploads.lastReplacedId });
-      const mediaRows = planLimits().maintenance.mediaRowsPerRun;
+      const mediaRows = storeLimits().maintenance.mediaRowsPerRun;
       const mediaUploads = await timed("media_upload_expiry", () => reconcileExpiredMediaUploads(db, env.BUCKET, mediaRows));
       const mediaDeletes = await timed("media_delete_finish", () => finishStalledMediaDeletes(db, env.BUCKET, mediaRows));
       if (digitalUploads.aborted > 0 || mediaUploads.scanned > 0 || mediaDeletes.scanned > 0) {
@@ -400,7 +400,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     // Server tracking (audit spec S4): Meta Purchase CAPI rows, then GA4 and
     // TikTok deliveries due a retry, then the tracking snapshots past their
     // 8 days and finished deliveries past 90. One job, so the rotation keeps
-    // its length; the GA4/TikTok share stays small on Free (2 rows a run).
+    // its length; the GA4/TikTok share stays small at small capacity (2 rows a run).
     name: "tracking_outbox_flush",
     async run({ db, env, timed, runContext }) {
       const encryptionKey = getCredentialEncryptionKey(env as unknown as Record<string, unknown>);
@@ -455,7 +455,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
     async run({ db, env, timed }) {
       // Money first. A refund this pass finalized (which can cancel its order
       // and release its stock) or failed costs what finishing a booking does,
-      // so it takes one of the run's bookings: on Free (one a run) such a run
+      // so it takes one of the run's bookings: at small capacity (one a run) such a run
       // leaves the dead booking first in line for the next. A refund the
       // provider still reports processing is a cheap re-check and takes none,
       // so a long-pending refund never starves the bookings. A refund pass
@@ -502,8 +502,8 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         sweepExpiredShipmentClaims(db, {
           limit: scaled(EXPIRED_SHIPMENT_CLAIM_LIMIT),
           afterOrderId: claimCursor.value.orders,
-          // Finishing a booking ships its order: Free affords one a run, less the refunds worked on.
-          maxFinalized: Math.max(0, planLimits().maintenance.bookedClaimsPerRun - refundsWorked),
+          // Finishing a booking ships its order: Small capacity affords one a run, less the refunds worked on.
+          maxFinalized: Math.max(0, storeLimits().maintenance.bookedClaimsPerRun - refundsWorked),
         }),
       );
       await claimCursor.save({ orders: claims.lastOrderId });
@@ -765,12 +765,12 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
         async () => {
           // Per-order history past every window that reads it (checkout replays,
           // receipts, notification dedupe, review requests): one round trip.
-          // Free caps the rows it deletes a day (planLimits), so a store with a
+          // small capacity caps the rows it deletes a day (storeLimits), so a store with a
           // long history catches up without spending its daily writes.
           const cursor = await readMaintenanceCursor(db, "order-history");
           const allowance = orderHistoryDailyAllowance({
             nowSeconds,
-            rowsPerDay: planLimits().maintenance.retentionRowsPerDay,
+            rowsPerDay: storeLimits().maintenance.retentionRowsPerDay,
             limit: scaled(ORDER_HISTORY_RETENTION_LIMIT),
             saved: cursor.value,
           });
@@ -885,7 +885,7 @@ export const MAINTENANCE_SWEEPS: readonly MaintenanceSweep[] = [
 ];
 
 /**
- * Every tick (every minute): the background drains. Each takes its plan's
+ * Every tick (every minute): the background drains. Each takes its
  * bounded share of due rows (notifications, events and their deliveries,
  * payment-event retries, a requested projection rebuild) and leaves the rest
  * for the next tick. The first attempt of each happened right after the
@@ -993,7 +993,7 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     due: (db) => dueBulkRunProbes(db),
     async run({ db, env, executionCtx }) {
       const { drainBulkRuns } = await import("./bulk-runs/engine");
-      return drainBulkRuns(db, planLimits().background.bulkRunChunksPerDrain, { env, ctx: executionCtx });
+      return drainBulkRuns(db, storeLimits().background.bulkRunChunksPerDrain, { env, ctx: executionCtx });
     },
   },
   {
@@ -1003,15 +1003,15 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
   },
   {
     // Search text of rows written before 0219 or by SQL outside the write path: a bounded
-    // slice (rows and characters read), after everything else, every few minutes on Free.
+    // slice (rows and characters read), after everything else, every few minutes at small capacity.
     name: "search_text_backfill",
-    last: { everyMinutes: () => planLimits().background.searchTextBackfill.everyMinutes },
+    last: { everyMinutes: () => storeLimits().background.searchTextBackfill.everyMinutes },
     due: async (db) => (await import("@scalius/core/search")).searchTextBackfillDueProbes(db),
     async run({ db, runContext }) {
       const { backfillSearchText, readIndexWriteBudget, SEARCH_TEXT_FILLED_ROW_WRITES } = await import("@scalius/core/search");
       // Within the day's ceiling on index writes, shared with the FTS5 fill.
-      const budget = await readIndexWriteBudget(db, runContext.scheduledAt ?? runContext.startedAt, planLimits().background.indexWritesPerDay);
-      const limits = planLimits().background.searchTextBackfill;
+      const budget = await readIndexWriteBudget(db, runContext.scheduledAt ?? runContext.startedAt, storeLimits().background.indexWritesPerDay);
+      const limits = storeLimits().background.searchTextBackfill;
       const rows = Math.min(limits.rows, Math.floor(budget.remaining / SEARCH_TEXT_FILLED_ROW_WRITES));
       if (rows <= 0) return { filled: 0, unchanged: 0, failed: 0, more: true };
       const result = await backfillSearchText(db, { ...limits, rows });
@@ -1025,14 +1025,14 @@ export const BACKGROUND_DRAINS: ReadonlyArray<BackgroundDrain> = [
     // indexes itself): a bounded slice, newest rows first, recreated tables first, until every
     // table is current; the log line is the progress (the dashboard's search shows it too).
     name: "fts5_reindex",
-    last: { everyMinutes: () => planLimits().background.fts5Reindex.everyMinutes },
+    last: { everyMinutes: () => storeLimits().background.fts5Reindex.everyMinutes },
     due: async (db) => (await import("@scalius/core/search")).fts5ReindexDueProbes(db),
     async run({ db, runContext }) {
       const { readIndexWriteBudget, reindexFts5Slice } = await import("@scalius/core/search");
       // Within the day's ceiling on index writes, shared with the search-text backfill; rows whose
       // form does not change cost a read and pass even when none is left.
-      const budget = await readIndexWriteBudget(db, runContext.scheduledAt ?? runContext.startedAt, planLimits().background.indexWritesPerDay);
-      const limits = planLimits().background.fts5Reindex;
+      const budget = await readIndexWriteBudget(db, runContext.scheduledAt ?? runContext.startedAt, storeLimits().background.indexWritesPerDay);
+      const limits = storeLimits().background.fts5Reindex;
       const result = await reindexFts5Slice(db, { reads: limits.reads, writes: Math.min(limits.writes, budget.remaining) });
       await budget.charge(result.written);
       console.log(`[scheduled] FTS5 fill: read=${result.read}, finished=${result.finished}, ${Object.entries(result.progress).map(([table, at]) => `${table}=${at}`).join(", ")}`);
@@ -1056,9 +1056,17 @@ async function runScheduledMaintenanceInner(
   const timed = <T>(operation: string, fn: () => Promise<T>, options?: { logSuccess?: boolean }) =>
     timedScheduledOperation(runContext, operation, fn, options);
   const failures: unknown[] = [];
-  const writes = createEventWriteObserver();
+  let calls = 0;
+  let waiting = 0;
+  const room = tickCallRoom();
+  const writes = Object.assign(createEventWriteObserver(), { observeCall() { calls += 1; } });
   const publishChanges = () => publishRealtime(env, tableChanges(writes.realtimeTopics));
   const isolated = async (sweep: () => Promise<unknown>) => {
+    // The run's database calls are spent: what is due stays due for the next tick.
+    if (calls > room) {
+      waiting += 1;
+      return;
+    }
     try {
       await runWithReadObserver(writes, sweep);
     } catch (error) {
@@ -1079,24 +1087,34 @@ async function runScheduledMaintenanceInner(
 
   // Every tick: the background drains with due work, each isolated.
   const drains = scheduledDrains(runContext.scheduledAt);
-  const due = await timed("due_work_probe", () => readDueDrains(db, drains));
+  const due = await runWithReadObserver(writes, () => timed("due_work_probe", () => readDueDrains(db, drains)));
   const runDrain = async (drain: BackgroundDrain) => {
     if (drain.due && due && !due.has(drain.name)) return;
     // A probed drain runs because it had due rows: its completion is work done.
     // An unprobed one runs every tick and logs only what it found.
     await isolated(() => timed(drain.name, () => drain.run(context), { logSuccess: Boolean(drain.due) }));
   };
-  for (const drain of drains) if (!drain.last) await runDrain(drain);
-
-  // A sweep tick: the rotation's next jobs (every job on Paid or a manual run).
-  for (const index of dueSweepIndexes(runContext.scheduledAt, MAINTENANCE_SWEEPS.length)) {
-    const sweep = MAINTENANCE_SWEEPS[index]!;
-    await isolated(() => sweep.run(context));
-  }
+  // A sweep tick: the rotation's next jobs (every job at standard capacity or a manual run).
+  const runSweeps = async () => {
+    for (const index of dueSweepIndexes(runContext.scheduledAt, MAINTENANCE_SWEEPS.length)) {
+      const sweep = MAINTENANCE_SWEEPS[index]!;
+      await isolated(() => sweep.run(context));
+    }
+  };
+  // The drains go first. Every fourth rotation the sweeps do, and another drain leads each
+  // minute, so when ticks stay full it is not always the same work that waits.
+  const minute = Math.floor((runContext.scheduledAt ?? 0) / DRAIN_TICK_MS);
+  const turned = Math.floor(minute / sweepPeriodMinutes(MAINTENANCE_SWEEPS.length)) % 4 === 3;
+  const early = drains.filter((drain) => !drain.last);
+  const lead = turned ? minute % early.length : 0;
+  if (turned) await runSweeps();
+  for (const drain of [...early.slice(lead), ...early.slice(0, lead)]) await runDrain(drain);
+  if (!turned) await runSweeps();
 
   // The tick's last work: drains that can wait (the search-text backfill).
   for (const drain of drains) if (drain.last) await runDrain(drain);
 
+  if (waiting > 0) console.warn(`[scheduled] the run is full: ${waiting} jobs wait for the next tick (${calls} database calls)`);
   await publishChanges();
   if (failures.length > 0) throw failures[0];
 }
@@ -1118,7 +1136,7 @@ async function runNightlyPass({ db, runContext, timed }: SweepContext): Promise<
   const history = await timed("inventory_expiry_history_pass", () =>
     sweepExpiredReservationHistory(db, {
       after: historyCursor.value.after ? { at: Number(historyCursor.value.after), key: historyCursor.value.afterKey ?? null } : null,
-      limit: planLimits().maintenance.inventoryExpiryPerRun,
+      limit: storeLimits().maintenance.inventoryExpiryPerRun,
     }),
   );
   await historyCursor.save(history.next === null ? {} : { after: String(history.next.at), afterKey: history.next.key });

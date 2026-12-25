@@ -351,7 +351,9 @@ export interface ProductCustomizationField {
   help: string | null;
   /** text/textarea only. */
   maxLength: number | null;
-  /** `file` only: the types, largest file and most files it takes (bounded by the plan). */
+  /** text only: numbers and nothing else. */
+  digits?: true;
+  /** `file` only: the types, largest file and most files it takes (bounded by the store). */
   accept?: BuyerUploadType[];
   maxBytes?: number;
   maxFiles?: number;
@@ -713,7 +715,7 @@ export interface OrderLineFulfilmentFacts {
   propertiesPrice?: number;
   propertiesPriceMinor?: number;
   baseUnitPriceMinor?: number | null;
-  /** The bundle the line was bought in: a store kit names its own SKU and product (`kit`); null for a plain line. */
+  /** The bundle the line was bought in: `parent` is the kit's or bundle's own SKU and product; null for a plain line. */
   bundle?: OrderLineBundleFacts | null;
 }
 
@@ -722,7 +724,7 @@ interface OrderLineBundleFacts {
   /** The bundle's title as the order froze it: a kit's own name. */
   title?: string;
   kind: "expand" | "merge" | "kit";
-  kit: { variantId: string; productId: string } | null;
+  parent: { variantId: string; productId: string } | null;
   anchor: boolean;
   /** Bundles bought; null when the line's quantity no longer reads as whole bundles. */
   units: number | null;
@@ -854,7 +856,7 @@ export interface OrderReceipt extends OrderFulfilmentFacts {
   shippingCharge: number;
   discountAmount: number | null;
   currencyCode?: string | null;
-  currencyDecimalPlaces?: number | null;
+  currencyDecimalPlaces: number;
   subtotalAmountMinor?: number | null;
   shippingAmountMinor?: number | null;
   shippingMethodId?: string | null;
@@ -935,6 +937,8 @@ export interface ShippingMethod {
   id: string;
   name: string;
   fee: number;
+  /** The currency of every amount here. Absent from older APIs: the page's. */
+  currencyCode?: string;
   /** Calculated courier fees become known only after a checkout quote. */
   rateSource?: string;
   /** Delivery is free once the items subtotal (before discounts) reaches this. */

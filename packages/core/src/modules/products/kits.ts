@@ -20,7 +20,8 @@ import { sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { allocateProportionalMinor } from "@scalius/shared/money-allocation";
 import { ONLINE_STORE_CHANNEL_ID } from "@scalius/shared/sales-channels";
 import { productVariants } from "@scalius/database/schema";
-import { channelOnHandSql, productPublishedToChannelSql, salesChannelLiteral } from "./channel-publications";
+import { digitalDeliverableSql } from "../digital/deliverable";
+import { channelAvailableStockSql, channelOnHandSql, productPublishedToChannelSql, salesChannelLiteral } from "./channel-publications";
 import { KIT_COMPONENTS_MAX, KIT_COMPONENT_QUANTITY_MAX, PRODUCT_PAGE_OFFERS_MAX } from "@scalius/database/schema";
 import { isDatabaseError } from "@scalius/database/client";
 
@@ -327,9 +328,27 @@ export function isKitSql(variantId: SQL): SQL<number> {
     return sql<number>`EXISTS (SELECT 1 FROM variant_components AS is_kit_row WHERE is_kit_row.kit_variant_id = ${variantId})`;
 }
 
+/** A digital SKU with no file and no licence keys to deliver: checkout refuses it, so no surface sells it. */
+function undeliverableSql(variant: { id: SQL; fulfillmentKind: SQL }): SQL {
+    return sql`(${variant.fulfillmentKind} = 'digital' AND ${digitalDeliverableSql(variant.id)} = 0)`;
+}
+
+/** The columns of a SKU row that decide whether it can be sold now. */
+export interface SkuStockColumns { id: SQL; onHand: SQL; reserved: SQL; track: SQL; fulfillmentKind: SQL }
+
+/** A SKU's own stock facts (never a kit's); one that has nothing to deliver reads as tracked with none left. */
+export function ownStockFactsSql(variant: SkuStockColumns): { stock: SQL<number>; reservedStock: SQL<number>; trackInventory: SQL<number> } {
+    const none = undeliverableSql(variant);
+    return {
+        stock: sql<number>`CASE WHEN ${none} THEN 0 ELSE ${variant.onHand} END`,
+        reservedStock: sql<number>`CASE WHEN ${none} THEN 0 ELSE ${variant.reserved} END`,
+        trackInventory: sql<number>`CASE WHEN ${none} THEN 1 ELSE ${variant.track} END`,
+    };
+}
+
 /**
  * A SKU's stock facts as buyers' reads and the buyer-state projection read
- * them: a SKU's own (`onHand`, `reserved`, `track`), and a kit's from its
+ * them: a SKU's own (`ownStockFactsSql`), and a kit's from its
  * items through `sellableUnitsSql`, the one builder of a kit's units: as many
  * kits as the scarcest tracked item allows, nothing reserved, tracked while
  * any item is, and none at all while an item can't be sold. So
@@ -338,15 +357,16 @@ export function isKitSql(variantId: SQL): SQL<number> {
  * `isKitSql` alone.
  */
 export function buyerStockFactsSql(
-    variant: { id: SQL; onHand: SQL; reserved: SQL; track: SQL },
+    variant: SkuStockColumns,
     channelId: string = ONLINE_STORE_CHANNEL_ID,
 ): { stock: SQL<number>; reservedStock: SQL<number>; trackInventory: SQL<number> } {
     const kit = isKitSql(variant.id);
-    const units = sellableUnitsSql(variant.id, sql`NULL`, channelId);
+    const units = kitUnitsSql(variant.id, channelId);
+    const own = ownStockFactsSql(variant);
     return {
-        stock: sql<number>`CASE WHEN ${kit} THEN MAX(${units}, 0) ELSE ${variant.onHand} END`,
-        reservedStock: sql<number>`CASE WHEN ${kit} THEN 0 ELSE ${variant.reserved} END`,
-        trackInventory: sql<number>`CASE WHEN ${kit} THEN (CASE WHEN ${units} = -1 THEN 0 ELSE 1 END) ELSE ${variant.track} END`,
+        stock: sql<number>`CASE WHEN ${kit} THEN MAX(${units}, 0) ELSE ${own.stock} END`,
+        reservedStock: sql<number>`CASE WHEN ${kit} THEN 0 ELSE ${own.reservedStock} END`,
+        trackInventory: sql<number>`CASE WHEN ${kit} THEN (CASE WHEN ${units} = -1 THEN 0 ELSE 1 END) ELSE ${own.trackInventory} END`,
     };
 }
 
@@ -361,6 +381,7 @@ export function buyerStockColumns(channelId: string = ONLINE_STORE_CHANNEL_ID) {
         onHand: channelOnHandSql({ id: sql`${productVariants.id}`, stock: sql`${productVariants.stock}` }, channelId),
         reserved: sql`${productVariants.reservedStock}`,
         track: sql`${productVariants.trackInventory}`,
+        fulfillmentKind: sql`${productVariants.fulfillmentKind}`,
     }, channelId);
     return {
         stock: facts.stock.mapWith(Number),
@@ -370,19 +391,34 @@ export function buyerStockColumns(channelId: string = ONLINE_STORE_CHANNEL_ID) {
 }
 
 /**
- * A SKU's sellable units in one value, for the buyer-state projection: a
- * kit's from its items (as `buyerStockFactsSql`: 0 while an item can't be
- * sold, the scarcest tracked item's kits, -1 when no item tracks stock),
- * any other SKU's own (`ownUnits`: -1 untracked, else its available units,
- * at least 0). The one builder of a kit's units (`buyerStockFactsSql` reads
- * it too). One scalar subquery that finds no row for a SKU in no kit, so
- * the projection reads it once per SKU and a band or availability is a
- * plain comparison of it.
+ * A SKU's sellable units in one value, for the buyer-state projection and
+ * every "can it be bought now" test in SQL: a kit's from its items
+ * (`kitUnitsSql`), any other SKU's own: 0 while it has nothing to deliver,
+ * -1 untracked, else its available units (at least 0). So a band or an
+ * availability is a plain comparison of one value.
  */
-export function sellableUnitsSql(variantId: SQL, ownUnits: SQL, channelId: string = ONLINE_STORE_CHANNEL_ID): SQL<number> {
+export function sellableUnitsSql(
+    variant: { id: SQL; stock: SQL; reservedStock: SQL; track: SQL; fulfillmentKind: SQL },
+    channelId: string = ONLINE_STORE_CHANNEL_ID,
+): SQL<number> {
+    return sql<number>`COALESCE(${kitUnitsSql(variant.id, channelId)}, CASE
+        WHEN ${undeliverableSql(variant)} THEN 0
+        WHEN ${variant.track} = 0 THEN -1
+        ELSE MAX(${channelAvailableStockSql(variant, channelId)}, 0)
+    END)`;
+}
+
+/**
+ * A kit's sellable units: 0 while an item can't be sold, the scarcest
+ * tracked item's kits, -1 when no item tracks stock; NULL for a SKU that is
+ * no kit. The one builder of a kit's units. One scalar subquery that finds
+ * no row for a SKU in no kit, so the projection reads it once per SKU.
+ */
+export function kitUnitsSql(variantId: SQL, channelId: string = ONLINE_STORE_CHANNEL_ID): SQL<number | null> {
     const channel = salesChannelLiteral(channelId);
     const stops = sql`(kit_unit_sku.id IS NULL OR kit_unit_product.is_active <> 1 OR kit_unit_product.deleted_at IS NOT NULL
-        OR kit_unit_product.is_gift_card = 1 OR NOT ${productPublishedToChannelSql(sql`kit_unit_product.id`, channelId)})`;
+        OR kit_unit_product.is_gift_card = 1 OR ${undeliverableSql({ id: sql`kit_unit_sku.id`, fulfillmentKind: sql`kit_unit_sku.fulfillment_kind` })}
+        OR NOT ${productPublishedToChannelSql(sql`kit_unit_product.id`, channelId)})`;
     const unlinked = sql`(SELECT COALESCE(sum(kit_unit_level.on_hand), 0) FROM inventory_levels AS kit_unit_level
         LEFT JOIN sales_channel_locations AS kit_unit_held ON kit_unit_held.channel_id = ${channel} AND kit_unit_held.location_id = kit_unit_level.location_id
         WHERE kit_unit_level.variant_id = kit_unit_sku.id AND kit_unit_held.location_id IS NULL)`;
@@ -391,12 +427,12 @@ export function sellableUnitsSql(variantId: SQL, ownUnits: SQL, channelId: strin
     // 9 units over 10 a kit would read 0.9 kits, in stock, while checkout sells none.
     const tracked = sql`COALESCE(MIN(CASE WHEN kit_unit_sku.track_inventory = 1
         THEN CAST(MAX(kit_unit_sku.stock - ${unlinked} - kit_unit_sku.reserved_stock, 0) AS INTEGER) / kit_unit.quantity END), -1)`;
-    return sql<number>`COALESCE((SELECT CASE
+    return sql<number | null>`(SELECT CASE
             WHEN count(kit_unit.component_variant_id) = 0 THEN NULL
             WHEN MAX(CASE WHEN ${stops} THEN 1 ELSE 0 END) = 1 THEN 0
             ELSE ${tracked} END
         FROM variant_components AS kit_unit
         LEFT JOIN product_variants AS kit_unit_sku ON kit_unit_sku.id = kit_unit.component_variant_id AND kit_unit_sku.deleted_at IS NULL
         LEFT JOIN products AS kit_unit_product ON kit_unit_product.id = kit_unit_sku.product_id
-        WHERE kit_unit.kit_variant_id = ${variantId}), ${ownUnits})`;
+        WHERE kit_unit.kit_variant_id = ${variantId})`;
 }

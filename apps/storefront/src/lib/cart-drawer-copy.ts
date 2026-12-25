@@ -40,6 +40,8 @@ export interface CartDrawerCopy {
   /** The discounts are being priced again for the cart's new lines: no stale amount is shown. */
   updating: string;
   subtotal: string;
+  /** The total's label while something in the cart is delivered: its fee comes at checkout. */
+  beforeDelivery: (label: string) => string;
   viewCart: string;
   checkout: string;
   continueShopping: string;
@@ -71,9 +73,10 @@ const EN: CartDrawerCopy = {
   add: "Add",
   view: "View",
   fixToCheckout: "Fix the highlighted items to check out.",
-  estimatedTotal: "Estimated total (excl. shipping)",
+  estimatedTotal: "Estimated total",
   updating: "Updating…",
-  subtotal: "Subtotal (excl. shipping)",
+  subtotal: "Subtotal",
+  beforeDelivery: (label) => `${label} (before delivery)`,
   viewCart: "View cart",
   checkout: "Check out",
   continueShopping: "Continue shopping",
@@ -105,9 +108,10 @@ const BN: CartDrawerCopy = {
   add: "যোগ করুন",
   view: "দেখুন",
   fixToCheckout: "চেকআউট করতে চিহ্নিত পণ্যগুলো ঠিক করুন।",
-  estimatedTotal: "আনুমানিক মোট (ডেলিভারি চার্জ ছাড়া)",
+  estimatedTotal: "আনুমানিক মোট",
   updating: "হালনাগাদ হচ্ছে…",
-  subtotal: "সাবটোটাল (ডেলিভারি চার্জ ছাড়া)",
+  subtotal: "সাবটোটাল",
+  beforeDelivery: (label) => `${label} (ডেলিভারি চার্জ ছাড়া)`,
   viewCart: "কার্ট দেখুন",
   checkout: "চেকআউট",
   continueShopping: "কেনাকাটা চালিয়ে যান",

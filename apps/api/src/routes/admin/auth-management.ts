@@ -92,7 +92,7 @@ import {
     createAccountSessionCommandIdFactory,
     presentAccountSession,
 } from "./account-session-presentation";
-import { delegatingUser } from "./delegation";
+import { assertMayChangeStaff, assertPermissionSubset, delegatingUser } from "./delegation";
 import { STORE_NAME_MAX_LENGTH, applyStoreSetup } from "@scalius/core/modules/onboarding";
 import { TIME_ZONE_MAX_LENGTH, isValidTimeZone } from "@scalius/shared/commerce-time";
 import { UNIT_SYSTEMS, WEIGHT_UNITS } from "@scalius/shared/store-defaults";
@@ -489,14 +489,12 @@ app.openapi(createUserRoute, async (c) => {
                 eq(rolePermissions.permissionId, permissions.id),
             )
             .where(eq(rolePermissions.roleId, roleId));
-        const exceedsCallerAuthority = selectedRolePermissions.some(
-            ({ name: permissionName }) => !callerPermissions.has(permissionName),
+        assertPermissionSubset(
+            delegator,
+            callerPermissions,
+            selectedRolePermissions.map(({ name: permissionName }) => permissionName),
+            "You cannot assign a role with permissions you do not have",
         );
-        if (exceedsCallerAuthority) {
-            throw new ForbiddenError(
-                "You cannot assign a role with permissions you do not have",
-            );
-        }
     }
 
     const existingUser = await db
@@ -685,6 +683,7 @@ app.openapi(deleteUserRoute, async (c) => {
         if (!userToDelete.invitationId || userToDelete.invitationStatus !== "pending") {
             throw new ConflictError("There is no pending invite to cancel.");
         }
+        await assertMayChangeStaff(c, userId);
 
         const targetAdminPrincipal = await db
             .selectDistinct({ id: user.id })
@@ -827,6 +826,7 @@ app.openapi(setAdminSuspensionRoute, async (c) => {
     if (targetAdminPrincipal.length === 0) {
         throw new ValidationError("Can only change access for administrator accounts");
     }
+    await assertMayChangeStaff(c, userId);
 
     if (target.banned === suspended) {
         return ok(c, {
@@ -949,6 +949,7 @@ const removeStaffRoute = createRoute({
 
 app.openapi(removeStaffRoute, async (c) => {
     const { id: userId } = c.req.valid("param");
+    await assertMayChangeStaff(c, userId);
     const { removeStaffMember } = await import("@scalius/core/auth/rbac/staff-removal");
     await removeStaffMember(c.get("db"), { actorId: c.get("user").id, userId });
     return ok(c, { message: "Staff member removed" });

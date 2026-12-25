@@ -28,7 +28,14 @@ export interface SummaryCurrencies {
   store?: string;
   /** Keyed by operation id: the order's or market's currency the change is in. */
   byOperation?: Readonly<Record<string, string>>;
+  /** Keyed by operation id: what the order it changes still has paid, less what was refunded, in minor units. */
+  paidMinor?: Readonly<Record<string, number>>;
+  /** Keyed by operation id: what that order still owes, in minor units. */
+  balanceMinor?: Readonly<Record<string, number>>;
 }
+
+/** The writes that give an order's money back: the page says whether it is all of it. */
+const ORDER_REFUNDS: ReadonlySet<string> = new Set(["dashboard.orders.refund", "dashboard.resources.refunds.create"]);
 
 const LIST_SHOWN = 6;
 const CURRENCY_KEY = /^(?:currency|currencyCode|[a-z]+Currency|[a-z]+CurrencyCode)$/;
@@ -147,6 +154,10 @@ function noteText(code: SummaryNoteCode, field: string | null, count?: number): 
   switch (code) {
     case "money_field": return `Changes money fields: ${field}`;
     case "step_reference": return "Some values come from earlier steps and are not known yet";
+    case "refund_all": return "This is everything the customer has paid on the order and not been refunded";
+    case "refund_part": return "This is part of what the customer has paid on the order";
+    case "no_amount": return "The request names no amount of money, so this page cannot say how much it comes to";
+    case "whole_balance": return "This takes the whole balance the order owes when it runs";
     case "body_not_shown": return `The request carries a ${count}-byte body this page cannot show`;
   }
 }
@@ -168,6 +179,8 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
   const order = new Map(schemaFields.map((field, index) => [field.path, index]));
   const fieldOf = (path: string) => fields.get(path) ?? fields.get(`${path}.*`);
   const disposition = (path: string) => fieldOf(path)?.disposition ?? approvalFieldDisposition(path);
+  /** A word the field lists beside an amount or ids ("balance", "all"): neither an amount nor a record's id. */
+  const isListed = (path: string, value: unknown) => typeof value === "string" && (fieldOf(path)?.enumValues?.includes(value) ?? false);
   const all: Leaf[] = [];
   if (input.body !== undefined) leaves(input.body, "body", null, all);
   if (input.query) leaves(input.query, "query", null, all);
@@ -185,7 +198,16 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     // A field union variants share is one field.
     if (!marker || seen.has(field.path)) continue;
     seen.add(field.path);
-    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null);
+    // "balance" in an amount's place: said in words, with what the order owes now.
+    const balance = all.find((leaf) => leaf.path === field.path && leaf.value === "balance" && isListed(leaf.path, leaf.value));
+    if (balance) {
+      shown.add(balance);
+      const due = currencies.balanceMinor?.[operationId];
+      const code = currencies.byOperation?.[operationId] ?? null;
+      rows.push({ ...noteRow(operationId, "whole_balance"), ...(due !== undefined && code ? { amount: majorText(due, "minor", code), currency: code } : {}) });
+      continue;
+    }
+    const found = all.filter((leaf) => leaf.path === field.path && leaf.value !== undefined && leaf.value !== null && !isListed(field.path, leaf.value));
     if (found.length === 0) continue;
     found.forEach((leaf) => shown.add(leaf));
     const label = fieldLabel(field.path);
@@ -212,6 +234,17 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
     const total = numbers.reduce((sum, value) => sum + value, 0);
     const text = `${numbers.length} amounts, lowest ${majorText(Math.min(...numbers), marker.unit, code)}, highest ${majorText(Math.max(...numbers), marker.unit, code)}`;
     rows.push(row("money", label, text, { amount: majorText(total, marker.unit, code), currency: code, count: numbers.length }));
+  }
+
+  // A money change is never silent about money: its amounts above, or that it names none.
+  if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money" || item.code === "whole_balance")) rows.push(noteRow(operationId, "no_amount"));
+
+  // Whether a refund is part of what was paid or all of it: the amount alone does not say.
+  const paid = ORDER_REFUNDS.has(operationId) ? currencies.paidMinor?.[operationId] : undefined;
+  const refund = all.find((leaf) => leaf.path === "body.amountMinor")?.value;
+  if (paid !== undefined && typeof refund === "number") {
+    const code = currencies.byOperation?.[operationId] ?? null;
+    rows.push({ ...noteRow(operationId, refund >= paid ? "refund_all" : "refund_part"), amount: majorText(paid, "minor", code), currency: code });
   }
 
   // The records the change names: every id, the path's first, each with the kind of record it names.
@@ -244,7 +277,7 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       continue;
     }
     const entries = entriesOf(found);
-    const role = isApprovalIdField(label) ? approvalIdRole(operation, label) : null;
+    const role = isApprovalIdField(label) && !values.every((value) => isListed(path, value)) ? approvalIdRole(operation, label) : null;
     // An empty list of ids (`segmentIds: []`) names no record: it is a setting worded "none", never an empty target.
     if (role && role.role !== "value" && values.length > 0 && values.every((value) => typeof value === "string" || typeof value === "number")) {
       const ids = values.map((value) => cleanSummaryText(String(value), 64));

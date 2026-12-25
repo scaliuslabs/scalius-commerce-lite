@@ -8,6 +8,7 @@ import { checkoutText, pageOrderNumber } from "@/lib/checkout-text";
 import type { DeliveryMethodKind, FulfillmentType } from "@scalius/shared/fulfilment";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { presentLineEntry } from "@scalius/shared/line-entry-words";
+import { orderDeliveryMode } from "@scalius/shared/order-summary-rows";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
 
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "./api/customer-auth";
@@ -198,9 +199,6 @@ export function orderLinePropertyRows(
   });
 }
 
-/** How the order reaches the buyer: to an address, picked up, or nothing to deliver. */
-export type OrderDeliveryMode = "ship" | "pickup" | "none";
-
 /**
  * A support action's description in the store's language, naming the real
  * deadline for a cancellation: before it ships, before it's collected, or
@@ -218,11 +216,6 @@ export function supportActionDescription(
     : mode === "none"
       ? copy.orderReceiptCancelRequestServiceDescriptionText
       : copy.orderReceiptCancelRequestDescriptionText;
-}
-
-export function orderDeliveryMode(order: Omit<OrderFulfilmentView, "status">): OrderDeliveryMode {
-  if (order.shippingMethodKind === "pickup") return "pickup";
-  return order.requiresShipping === false ? "none" : "ship";
 }
 
 export type OrderDeliveryBlock =

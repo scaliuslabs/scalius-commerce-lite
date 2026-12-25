@@ -13,7 +13,7 @@ import {
 } from "@/lib/api";
 import { loadPageWithLayout } from "@/lib/page-data";
 import { buildDeliveryFacts } from "@/lib/delivery-facts";
-import { formatMoney } from "@/lib/currency";
+import { pageMoney } from "@/lib/currency";
 import { resolveStoreDisplayName } from "@/lib/store-identity";
 import { heroLeadCandidates } from "@/lib/homepage-hero";
 import { homepageLandingPath } from "@/lib/homepage-landing";
@@ -115,7 +115,7 @@ const deliveryFacts = showsDeliveryFacts
       shippingMethods,
       checkoutConfig,
       returnPolicy: layoutData.seo?.returnPolicy,
-      formatMoney: (amount) => formatMoney(amount, { code: currencyCode, symbol: currencySymbol }),
+      formatMoney: pageMoney({ code: currencyCode, symbol: currencySymbol }),
       // Only delivery to the page's market's countries is stated.
       countries: presenceMarketCountries(layoutData.markets, getRuntimePresence()),
     })

@@ -85,7 +85,7 @@ import { products } from "@scalius/database/schema";
 import { appListQuerySchema, appListValuesSchema, planAppList } from "../../plugins/list-columns";
 import { matchingResultSchema, matchingSchema, requireOneSelection, type MatchingResult } from "../../schemas/bulk-matching";
 import { BULK_MATCHING_SLICE, readMatchingCursor } from "@scalius/core/utils/bulk-matching";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import type { Database } from "@scalius/database/client";
 import { relatedObjectsProjection, withRelatedObjects } from "./related-objects";
 import { relatedObjectRecordSchema } from "../../schemas/related-objects";
@@ -509,7 +509,7 @@ const listRoute = createRoute({
     summary: "List all products",
     request: {
         query: z.object({
-            page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number; reaches the first 1,000 rows only, 10,000 on a Paid deployment (page_too_deep beyond), use after/before to go deeper" }),
+            page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number; reaches the first 1,000 rows only, 10,000 at standard capacity (page_too_deep beyond), use after/before to go deeper" }),
             limit: z.coerce.number().int().min(1).max(100).default(10).openapi({ description: "Items per page" }),
             ...keysetQuerySchema,
             search: z.string().trim().max(120).optional().openapi({ description: "Search term" }),
@@ -759,7 +759,7 @@ const bulkEditSaveRoute = createRoute({
                 z.object({ id: z.string(), status: z.literal("saved"), aggregateRevision: z.number().int().min(1) }),
                 z.object({ id: z.string(), status: z.literal("failed"), code: z.string(), message: z.string(), field: z.string().optional() }),
             ])),
-            remaining: z.array(z.string()).openapi({ description: "Products not saved by this request (the plan's per-request share): send them again." }),
+            remaining: z.array(z.string()).openapi({ description: "Products not saved by this request (the store's per-request share): send them again." }),
         }))),
         ...errorResponses,
     },
@@ -781,7 +781,7 @@ app.openapi(bulkEditSaveRoute, async (c) => {
     const result = await saveProductBulkEdits(db, rows, {
         operationKey: await scopedRequestKey(c, "dashboard.products.bulk_edit_save", key),
         actorId: requestActorId(c) ?? null,
-        queryBudget: planLimits().lists.bulkEditQueries,
+        queryBudget: storeLimits().lists.bulkEditQueries,
     });
     const saved = result.results.filter((row) => row.status === "saved").map((row) => row.id);
     // The rows are committed: nothing after them may turn their answer into an error.
@@ -863,9 +863,9 @@ const WORKER_LIMIT_MESSAGE = "The product was not created: this request reached 
  * one shared deadline; one the source refuses fails the create (400), one
  * the source was too slow or down for answers 503, so the retry downloads
  * only what is still missing. Checked before anything is read: the Upload
- * media permission, and at most `planLimits().productImageImports.perCreate`
+ * media permission, and at most `storeLimits().productImageImports.perCreate`
  * addresses; each file is at most its `maxBytes` (refused, 400, before it is
- * stored), so the create's D1 queries stay within the plan's.
+ * stored), so the create's D1 queries stay within the host's.
  */
 function importedMedia(c: Context, db: Database, request: CreateProductRequest): {
     data: CreateProductInput;
@@ -878,10 +878,10 @@ function importedMedia(c: Context, db: Database, request: CreateProductRequest):
     if (!(c.get("adminPermissions") as ReadonlySet<string> | undefined)?.has(PERMISSIONS.MEDIA_UPLOAD)) {
         throw new ForbiddenError("Importing an image by sourceUrl needs the Upload media permission. Name a media library file by mediaId instead.");
     }
-    const { perCreate: bound, maxBytes } = planLimits().productImageImports;
+    const { perCreate: bound, maxBytes } = storeLimits().productImageImports;
     if (urls.length > bound) {
         throw new ValidationError(
-            `One product create imports at most ${bound} images by sourceUrl on this plan; this one names ${urls.length}. Import the rest with dashboard.media.import_url first and name them by mediaId.`,
+            `One product create imports at most ${bound} images by sourceUrl on this store; this one names ${urls.length}. Import the rest with dashboard.media.import_url first and name them by mediaId.`,
             { field: "media", limit: bound },
         );
     }
@@ -971,6 +971,7 @@ const bulkDeleteRoute = createRoute({
     path: "/bulk-delete",
     operationId: "dashboard.products.bulk_delete",
     permission: PERMISSIONS.PRODUCTS_BULK_OPERATIONS,
+    optionPermissions: { permanent: PERMISSIONS.PRODUCTS_PERMANENT_DELETE },
     agent: { risk: "destructive", revision: "required" },
     when: "Use when moving several products to trash at once.",
     tags: ["Admin - Products"],
@@ -994,9 +995,9 @@ app.openapi(bulkDeleteRoute, async (c) => {
     const db = c.get("db");
     const data = c.req.valid("json");
     requireOneSelection(data.products, data.matching);
-    // Permanent deletes write per product: a smaller slice on the Free plan.
+    // Permanent deletes write per product: a smaller slice on small capacity.
     const slice = data.matching
-        ? await readProductSlice(db, data.matching, data.permanent, data.permanent ? planLimits().lists.bulkPerRowSlice : BULK_MATCHING_SLICE)
+        ? await readProductSlice(db, data.matching, data.permanent, data.permanent ? storeLimits().lists.bulkPerRowSlice : BULK_MATCHING_SLICE)
         : null;
     const claims = slice ? slice.claims : data.products!;
     const result = claims.length > 0 ? await bulkDeleteProducts(db, claims, data.permanent) : { revisions: [], outcomes: [] };
@@ -1049,7 +1050,7 @@ app.openapi(createRoute({
     const db = c.get("db");
     const data = c.req.valid("json");
     requireOneSelection(data.products, data.matching);
-    const slice = data.matching ? await readProductSlice(db, data.matching, true, planLimits().lists.bulkPerRowSlice) : null;
+    const slice = data.matching ? await readProductSlice(db, data.matching, true, storeLimits().lists.bulkPerRowSlice) : null;
     const claims = slice ? slice.claims : data.products!;
     const { outcomes } = claims.length > 0 ? await bulkRestoreProducts(db, claims) : { outcomes: [] };
     const restored = outcomes.filter((outcome) => outcome.status === "restored").map((outcome) => outcome.id);

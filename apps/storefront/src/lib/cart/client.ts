@@ -29,6 +29,7 @@ import {
   cartLineCheckPrice,
   type CartItem,
   type VariantCartItem,
+  repriceCartForCurrency,
 } from "@/store/cart";
 import { readCheckoutDeliveryMode } from "../checkout/delivery-mode";
 import { writeCartLineEdit } from "./line-edit";
@@ -49,14 +50,14 @@ import {
   saveAbandonedCheckoutFromBrowser as saveAbandonedCheckout,
   type DiscountPreview,
 } from "./browser-api";
-import { formatMoney, getCurrencyCode, getDecimalPlaces } from "@/lib/currency";
+import { cartCurrencyCode, chosenCartDelivery, formatMoney, getDecimalPlaces } from "./money";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 import { addOnRowsOver, readAddOnRows, type AddOnTotalRow, type AddOnTotals } from "@scalius/shared/add-on-totals";
 import type { AddOnRowsShown } from "@/lib/add-on-row";
 
 import { numberLocale } from "@scalius/shared/locale-format";
 import { formatList } from "@scalius/shared/locale-words";
-import { cartPaymentCopy } from "@/lib/cart-payment-copy";
+import { cartPaymentCopy, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
 import { cartLineCopy } from "@/lib/cart-line-copy";
 import { cartLineStockText } from "@/lib/cart-line-stock-copy";
 import { longAnswerWords } from "@/lib/long-answer";
@@ -70,7 +71,7 @@ import {
   readAndClearCartRepairState,
   readAndClearInlineCartRepairState,
 } from "./repair-state";
-import { reconcileValidatedCartSnapshot, repriceCartForCurrency } from "./validation-reconciliation";
+import { reconcileValidatedCartSnapshot } from "./validation-reconciliation";
 import {
   renderBulkCartRepairActions,
   selectCartKeysForBulkRepair,
@@ -193,6 +194,8 @@ let cartValidationTimer: ReturnType<typeof setTimeout> | null = null;
 let cartValidationSequence = 0;
 let isApplyingCartSnapshot = false;
 let cartTaxQuoteSequence = 0;
+/** The latest quote answered or is on its way: a cart check that changes nothing it priced leaves it alone. */
+let quoteStands = false;
 let cartTotalsInFlight: Promise<void> = Promise.resolve();
 /**
  * The cart lines a refused quote already sent back to the availability check.
@@ -321,6 +324,7 @@ let cartStoreUnsubscribe: (() => void) | null = null;
 function resetCartRuntimeListeners(): AbortSignal {
   const hadPendingDiscountValidation = pendingDiscountValidation !== null;
   cartTaxQuoteSequence += 1;
+  quoteStands = false;
   discountValidationSequence += 1;
   pendingDiscountValidation = null;
   latestDiscountFacts = null;
@@ -418,7 +422,7 @@ function getCheckoutFormData(): CheckoutFormData {
     discountCodes,
   };
 
-  const selectedShipping = window.lastShippingEventDetail;
+  const selectedShipping = chosenCartDelivery();
   data.shipping = selectedShipping
     ? {
         ...selectedShipping,
@@ -432,9 +436,9 @@ function getCheckoutFormData(): CheckoutFormData {
     data.areaName = latestCheckoutLocation.areaName;
   }
 
-  // The page's currency (the cart's prices are in it), market and language:
+  // The cart's currency, the page's market and language:
   // an abandoned checkout's recovery message and link follow them.
-  data.currency = getCurrencyCode();
+  data.currency = cartCurrencyCode();
   const presence = currentPresence();
   if (presence) data.presence = presence;
   data.language = pageLanguage().slice(0, 2).toLowerCase();
@@ -726,6 +730,7 @@ function addOfferProduct(offer: CheckoutDiscountOffer, productIndex: number): vo
     slug: product.slug,
     name: product.name,
     price: product.price,
+    currency: cartCurrencyCode(),
     variantId: product.variantId,
     quantity: Math.max(1, offer.quantity),
   });
@@ -750,9 +755,10 @@ type TotalsElements = {
 function renderShippingLine(
   element: HTMLElement,
   shipping: { baseFee: number; charged: number; discounts: CheckoutDiscountFacts["discounts"] } | null,
-  decimalPlaces = getDecimalPlaces(getCurrencyCode()),
+  currency = cartCurrencyCode(),
 ): void {
   const copy = activeCheckoutCopy();
+  const decimalPlaces = getDecimalPlaces(currency);
   if (!shipping) {
     element.textContent = "—";
     return;
@@ -764,10 +770,10 @@ function renderShippingLine(
   if (net < shipping.baseFee) {
     const struck = document.createElement("s");
     struck.className = "me-1.5 font-normal text-muted-foreground";
-    struck.textContent = formatMoney(shipping.baseFee);
+    struck.textContent = formatMoney(shipping.baseFee, { code: currency });
     parts.push(struck);
   }
-  parts.push(net === 0 ? copy.freeText : formatMoney(net));
+  parts.push(net === 0 ? copy.freeText : formatMoney(net, { code: currency }));
   if (delivery.length > 0) {
     const codes = document.createElement("span");
     codes.className = "ms-1 font-normal text-muted-foreground";
@@ -781,11 +787,11 @@ function renderShippingLine(
 function renderFreeDeliveryProgress(
   chargedFee: number,
   subtotal = cartShippedSubtotal(cartStore.get().items),
-  decimalPlaces = getDecimalPlaces(getCurrencyCode()),
 ): void {
   const progress = document.getElementById("shippingProgress");
   if (!progress) return;
-  const method = window.lastShippingEventDetail;
+  const method = chosenCartDelivery();
+  const decimalPlaces = getDecimalPlaces(cartCurrencyCode());
   const shortfall = method && method.freeOver !== null && chargedFee > 0
     ? fromMinor(toMinor(method.freeOver, decimalPlaces) - toMinor(subtotal, decimalPlaces), decimalPlaces)
     : 0;
@@ -804,15 +810,15 @@ function renderFreeDeliveryProgress(
  * row markup (lib/add-on-row.ts) loads once a row shows; the subtotal waits
  * with it, so the rows always add up.
  */
-function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, decimalPlaces: number, checked: boolean): void {
+function renderAddOnRows(subtotal: HTMLElement, addOns: AddOnTotals, currency: string, checked: boolean): void {
   const draw = ++addOnRowsDraw;
   const container = document.getElementById("addOnRows");
   const show = (rows?: typeof import("@/lib/add-on-row")) => {
     if (draw !== addOnRowsDraw) return;
-    subtotal.textContent = formatMoney(fromMinor(addOns.itemsSubtotalMinor, decimalPlaces));
+    subtotal.textContent = formatMoney(fromMinor(addOns.itemsSubtotalMinor, getDecimalPlaces(currency)), { code: currency });
     if (!container) return;
     if (rows) {
-      rows.drawAddOnRows(container, addOns.rows, decimalPlaces, "cart", addOnRowsShown, checked);
+      rows.drawAddOnRows(container, addOns.rows, currency, "cart", addOnRowsShown, checked);
     } else if (checked) addOnRowsShown.keys = new Set();
     container.hidden = addOns.rows.length === 0;
   };
@@ -825,7 +831,7 @@ function renderAuthoritativeCartQuote(
   elements: TotalsElements,
 ): void {
   elements.taxRow?.classList.toggle("hidden", quote.taxMinor === 0);
-  renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.decimalPlaces, true);
+  renderAddOnRows(elements.subtotal, addOnRowsOver(quote.subtotalMinor, quote.addOns), quote.currencyCode, true);
   latestAllowedPaymentMethods = quote.allowedPaymentMethods;
   latestQuotedTotal = { amountMinor: quote.totalMinor, currency: quote.currencyCode };
   // The cart page drops the payment step when these leave cash alone (lib/checkout/payment-step.ts).
@@ -850,13 +856,13 @@ function renderAuthoritativeCartQuote(
       baseFee: quotedFee,
       charged: quote.shippingAmount,
       discounts: quote.discounts,
-    }, quote.decimalPlaces);
+    }, quote.currencyCode);
   } else {
     // Nothing physical: no delivery line to price (the row is hidden).
-    renderShippingLine(elements.shipping, { baseFee: 0, charged: 0, discounts: [] });
+    renderShippingLine(elements.shipping, { baseFee: 0, charged: 0, discounts: [] }, quote.currencyCode);
   }
-  renderFreeDeliveryProgress(quote.shippingAmount, cartShippedSubtotal(cartStore.get().items), quote.decimalPlaces);
-  elements.total.textContent = formatMoney(quote.totalAmount);
+  renderFreeDeliveryProgress(quote.shippingAmount);
+  showTotal(elements, quote.totalAmount, quote.currencyCode);
   if (elements.totalLabel) {
     elements.totalLabel.textContent =
       elements.totalLabel.dataset.finalLabel || activeCheckoutCopy().totalText;
@@ -867,7 +873,7 @@ function renderAuthoritativeCartQuote(
       : quote.displayLabel;
   }
   if (elements.taxAmount) {
-    elements.taxAmount.textContent = formatMoney(quote.taxAmount);
+    elements.taxAmount.textContent = formatMoney(quote.taxAmount, { code: quote.currencyCode });
   }
   setTaxStatus(elements, "");
   renderDiscountFacts(quote);
@@ -876,6 +882,11 @@ function renderAuthoritativeCartQuote(
   window.dispatchEvent(new CustomEvent("delivery-rates-quoted", {
     detail: { shippingRates: quote.shippingRates ?? null },
   }));
+}
+
+function showTotal({ total }: TotalsElements, amount: number, currency = cartCurrencyCode()): void {
+  total.textContent = formatMoney(amount, { code: currency });
+  total.removeAttribute("aria-busy");
 }
 
 function setTaxStatus(elements: TotalsElements, message: string): void {
@@ -1090,27 +1101,28 @@ function pageGiftCardsLive(): boolean {
   return document.getElementById("checkout-meta")?.dataset.giftCardsLive === "true";
 }
 
-/**
- * A page that places cash itself (a cash-only store, until the buyer takes
- * the gift card action under Place order) can't take a cart the cart check
- * allows no cash for (a key, a download, a gift card; a delivery country cash
- * on delivery doesn't serve): the cart stops and says why. With a live gift
- * card, that action ("Have a gift card? Pay with it") takes the buyer to the
- * payment step instead (cart.astro, `codPaymentStep`).
- */
-function cashRefusedForCart(): boolean {
+/** No method this buyer has can pay for this cart, or none this page can place (it places cash, and cash can't). */
+function noMethodForCart(): boolean {
   if (typeof document === "undefined" || latestAllowedPaymentMethods === null) return false;
-  return document.getElementById("checkout-meta")?.dataset.codOnly === "true" && !latestAllowedPaymentMethods.includes("cod");
+  return latestAllowedPaymentMethods.length === 0
+    || (document.getElementById("checkout-meta")?.dataset.codOnly === "true" && !latestAllowedPaymentMethods.includes("cod"));
 }
 
 /**
- * Not a stop: on a store with a way to pay besides cash (or once the buyer
- * chose to pay with a gift card), no method this buyer has can take this
- * cart, so the cart says what can pay and the payment step decides.
+ * The cart stops, beside its button, and says what can pay (sign in, another
+ * address): the payment step would only refuse it. A buyer with a gift card
+ * takes the action under the form ("Have a gift card?"), and the cart then
+ * only says it: the payment step takes the card (cart.astro, `codPaymentStep`).
  */
-function paymentNoticeForCart(): boolean {
-  if (typeof document === "undefined" || latestAllowedPaymentMethods === null) return false;
-  return latestAllowedPaymentMethods.length === 0 && !cashRefusedForCart();
+function paymentRefusedForCart(): boolean {
+  return noMethodForCart() && document.getElementById("checkout-meta")?.dataset.giftCardChosen !== "true";
+}
+
+/** The gift card action shows where the buyer has cash alone, or nothing, to pay with, until they take it. */
+function paintGiftCardStep(): void {
+  const action = document.getElementById("giftCardCheckoutStep");
+  const meta = document.getElementById("checkout-meta")?.dataset;
+  if (action) action.hidden = meta?.giftCardChosen === "true" || !(meta?.codOnly === "true" || noMethodForCart());
 }
 
 /**
@@ -1123,6 +1135,8 @@ function paymentMessage(): string {
   const copy = activeCheckoutCopy();
   const names = latestCashUnpayableNames;
   const language = pageCheckoutLanguage().code;
+  const closed = pageGiftCardsLive() ? null : storeCantTakePaymentText(pageGateways(), pageBuyerSignedIn(), language);
+  if (closed) return closed;
   if (names.length === 0) {
     // The buyer is on the cart: say what to change here (the delivery country cash on delivery doesn't serve).
     const words = cartPaymentCopy(language);
@@ -1146,7 +1160,7 @@ function hasCartRuleErrors(): boolean {
 }
 
 function hasBlockingCartIssues(): boolean {
-  return Boolean(cartValidationGlobalError) || cartIssueCount() > 0 || hasCartRuleErrors() || cashRefusedForCart();
+  return Boolean(cartValidationGlobalError) || cartIssueCount() > 0 || hasCartRuleErrors() || paymentRefusedForCart();
 }
 
 /** The banner above the checkout action, repainted only when what it says changes. */
@@ -1165,7 +1179,7 @@ function renderCartRuleBanner(): boolean {
 function cartBlockedMessage(): string {
   if (cartValidationGlobalError) return cartValidationGlobalError;
   if (cartIssueCount() === 0 && hasCartRuleErrors()) return activeCheckoutCopy().cartRulesBlockedText;
-  if (cartIssueCount() === 0 && cashRefusedForCart()) return paymentMessage();
+  if (cartIssueCount() === 0 && paymentRefusedForCart()) return paymentMessage();
   const count = Object.keys(cartValidationIssues).length;
   if (count <= 0) return "";
   if (cartValidationSummaryMessage) return cartValidationSummaryMessage;
@@ -1188,7 +1202,7 @@ let revealedRepairs = "";
  */
 function revealCartRepairs(): void {
   if (Object.keys(cartStore.get().items).length === 0 || !hasBlockingCartIssues()) return;
-  const needs = JSON.stringify([Object.keys(cartValidationIssues).sort(), cartValidationGlobalError, cartRuleErrors().length, cashRefusedForCart()]);
+  const needs = JSON.stringify([Object.keys(cartValidationIssues).sort(), cartValidationGlobalError, cartRuleErrors().length, paymentRefusedForCart()]);
   const root = document.getElementById("cartPageRoot");
   if (!root || needs === revealedRepairs) return;
   revealedRepairs = needs;
@@ -1212,11 +1226,12 @@ function updateCartValidationMessage() {
 function paintCartValidationMessage() {
   const ruleBannerShown = renderCartRuleBanner();
   revealCartRepairs();
+  paintGiftCardStep();
   const message = document.getElementById("cartValidationMessage");
   if (!message) return;
 
   // Rules alone are said once, by the banner above the checkout action.
-  const rulesOnly = ruleBannerShown && !cartValidationGlobalError && cartIssueCount() === 0 && !cashRefusedForCart();
+  const rulesOnly = ruleBannerShown && !cartValidationGlobalError && cartIssueCount() === 0 && !paymentRefusedForCart();
   if (hasBlockingCartIssues() && !rulesOnly) {
     message.textContent = cartBlockedMessage();
     if (cartValidationGlobalError && cartValidationRetryable) {
@@ -1239,8 +1254,8 @@ function paintCartValidationMessage() {
       );
     }
     message.classList.remove("hidden");
-  } else if (!rulesOnly && paymentNoticeForCart()) {
-    // Not a stop: what can pay for this cart; the buyer goes on to the payment step.
+  } else if (!rulesOnly && noMethodForCart()) {
+    // Not a stop: what can pay for this cart; the buyer goes on with their gift card.
     message.textContent = paymentMessage();
     message.classList.remove("hidden");
   } else {
@@ -1295,12 +1310,14 @@ function validateCartSnapshot(
   options: {
     /** Re-render the lines even when the check changed nothing (a page shown again). */
     renderUnchanged?: boolean;
+    /** Ask for the total again even where a quote stands (a page shown again, an app that changed); as `renderUnchanged` by default. */
+    quoteAgain?: boolean;
     /** The codes to price (a code being applied); absent: the applied ones, when the estimate shows the totals. */
     discountCodes?: readonly string[];
   } = {},
 ): Promise<boolean> {
   const request = cartCheckRequest(options.discountCodes);
-  const check = { body: JSON.stringify(request.body), run: runCartCheck(options.renderUnchanged ?? true, request), done: false };
+  const check = { body: JSON.stringify(request.body), run: runCartCheck(options.renderUnchanged ?? true, options.quoteAgain ?? options.renderUnchanged ?? true, request), done: false };
   latestCartCheck = check;
   const done = () => { check.done = true; };
   check.run.then(done, done);
@@ -1310,10 +1327,14 @@ function validateCartSnapshot(
 /** The cart check for the cart as it is now: the one in flight for it (the totals may have asked already), else a new one. */
 function checkCartNow(): Promise<boolean> {
   const latest = latestCartCheck;
-  return latest && !latest.done && latest.body === JSON.stringify(cartCheckRequest().body) ? latest.run : validateCartSnapshot();
+  return latest && !latest.done && latest.body === JSON.stringify(cartCheckRequest().body) ? latest.run : validateCartSnapshot({ quoteAgain: false });
 }
 
-async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes, body }: ReturnType<typeof cartCheckRequest>): Promise<boolean> {
+/** What the lines cost: what a quote is asked with, and their prices. Pictures, stock limits and free delivery (the quote prices it) are not in it. */
+const pricedLines = () => JSON.stringify(Object.entries(cartStore.get().items).map(([key, line]) =>
+  [key, line.id, line.variantId, line.quantity, line.price, line.properties, line.purchaseOptions, line.adjustments ?? [], line.fulfillmentKind ?? "physical"]));
+
+async function runCartCheck(renderUnchanged: boolean, quoteAgain: boolean, { attributes, pricedCodes, body }: ReturnType<typeof cartCheckRequest>): Promise<boolean> {
   const attributesInput = document.getElementById("attributesInput") as HTMLInputElement | null;
   if (attributesInput) attributesInput.value = JSON.stringify(attributes);
   const payloadItems = body.items;
@@ -1379,6 +1400,7 @@ async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes,
     // re-prices) nothing, so choosing a delivery option quotes once; new add-on rows draw at once.
     const shown = () => JSON.stringify([cartStore.get().items, cartValidationIssues, cartRuleErrors(), cartValidationGlobalError, cartQuantityLimits, latestAllowedPaymentMethods, latestAddOnRows]);
     const shownBefore = shown();
+    const pricedBefore = pricedLines();
     const rawIssues = json?.data?.issues ?? json?.details?.itemIssues ?? [];
     let issues = Array.isArray(rawIssues) ? rawIssues : [];
     // A cart moved to a market in another currency takes its new prices at once,
@@ -1388,6 +1410,8 @@ async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes,
       isApplyingCartSnapshot = true;
       try {
         ({ issues, revalidate } = repriceCartForCurrency(json.data, issues));
+        // Discounts priced in the old currency say nothing about these lines.
+        if (revalidate) latestDiscountFacts = null;
       } finally {
         isApplyingCartSnapshot = false;
       }
@@ -1411,7 +1435,7 @@ async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes,
       if (Array.isArray(json.data.allowedPaymentMethods)) {
         latestAllowedPaymentMethods = json.data.allowedPaymentMethods;
       }
-      latestCashUnpayableNames = cashUnpayableNames(json.data.items);
+      latestCashUnpayableNames = cashUnpayableNames(json.data.items, pageGateways());
       latestLineInputs = cartLineInputFacts(json.data, issues);
       updateCartQuantityLimits(json.data, issues, cartStore.get().items);
       latestCartBuyerUi = Array.isArray(json.data.buyerUi) ? json.data.buyerUi : [];
@@ -1445,7 +1469,8 @@ async function runCartCheck(renderUnchanged: boolean, { attributes, pricedCodes,
       if (issues.length === 0) clearCartValidationSummary();
       updateCartValidationMessage();
     }
-    if (renderUnchanged || shown() !== shownBefore) await renderCartItems();
+    // A quote that stands is asked again only for lines that cost something else: the same request cannot change it.
+    if (renderUnchanged || shown() !== shownBefore) await renderCartItems(quoteAgain || !quoteStands || pricedLines() !== pricedBefore);
     else {
       // The check names the inputs each line takes, whether or not the lines changed.
       paintLineInputs();
@@ -1560,13 +1585,14 @@ async function cartTotalsSettled(): Promise<void> {
 
 async function refreshTotals() {
   const quoteSequence = ++cartTaxQuoteSequence;
+  quoteStands = false;
   const { items: cartItems, discountCodes } = cartStore.get();
   // The estimate counts only what can be bought now (the quote refuses the rest):
   // the drawer's subtotal is the same `cartEstimate`.
   const estimable = cartEstimate(cartItems, cartValidationIssues, 0);
   const items = estimable.items;
   const totalAmount = estimable.subtotal;
-  const selectedMethod = window.lastShippingEventDetail;
+  const selectedMethod = chosenCartDelivery();
   const pendingShipping = selectedMethod ? hasPendingShippingRate(selectedMethod) : false;
   const shippingFee = selectedMethod
     ? getEffectiveCartShippingFee(items, selectedMethod.fee, selectedMethod.freeOver, selectedMethod.quoted)
@@ -1594,8 +1620,8 @@ async function refreshTotals() {
     taxRow: document.getElementById("taxRow"),
   };
 
-  const places = getDecimalPlaces(getCurrencyCode());
-  renderAddOnRows(subtotalEl, addOnRowsOver(toMinor(totalAmount, places), latestAddOnRows), places, latestAddOnRows !== undefined);
+  const currency = cartCurrencyCode();
+  renderAddOnRows(subtotalEl, addOnRowsOver(toMinor(totalAmount, getDecimalPlaces(currency)), latestAddOnRows), currency, latestAddOnRows !== undefined);
   renderEstimateNote(estimable.leftOut);
   // Before a delivery option applies to the address, shipping isn't known yet.
   const estimateShipping = (discounts: CheckoutDiscountFacts["discounts"]) =>
@@ -1604,10 +1630,10 @@ async function refreshTotals() {
       : null);
   estimateShipping(latestDiscountFacts?.discounts ?? []);
   renderFreeDeliveryProgress(selectedMethod ? shippingFee : 0, totalAmount);
-  elements.taxRow?.classList.add("hidden");
   if (Object.keys(items).length === 0) {
     // Nothing left to buy: the total says so instead of keeping a stale amount.
-    if (Object.keys(cartItems).length > 0) totalEl.textContent = formatMoney(0);
+    elements.taxRow?.classList.add("hidden");
+    if (Object.keys(cartItems).length > 0) showTotal(elements, 0);
     return;
   }
 
@@ -1628,7 +1654,8 @@ async function refreshTotals() {
       estimateShipping(preview.discounts);
       setLineDiscounts(cartLineDiscountsOf(previewLines, previewLines.map(([key]) => sharesByKey.get(key) ?? 0)));
     }
-    totalEl.textContent = formatMoney(Math.max(0, totalAmount + shippingFee - discount));
+    elements.taxRow?.classList.add("hidden");
+    showTotal(elements, Math.max(0, totalAmount + shippingFee - discount));
     // No quote, so no buyer's methods: the cart page keeps its payment step.
     window.dispatchEvent(new CustomEvent("cart-quote-payment-methods", { detail: null }));
     if (elements.totalLabel) elements.totalLabel.textContent = activeCheckoutCopy().estimatedTotalText;
@@ -1642,7 +1669,10 @@ async function refreshTotals() {
     return;
   }
 
-  totalEl.textContent = activeCheckoutCopy().calculatingText;
+  // The last total and its tax stay until the new ones are here; only a first total says it is being worked out.
+  quoteStands = true;
+  totalEl.setAttribute("aria-busy", "true");
+  if (!/\p{Nd}/u.test(totalEl.textContent ?? "")) totalEl.textContent = activeCheckoutCopy().calculatingText;
   try {
     const { fetchAuthoritativeTaxQuote } = await loadTaxQuoteClient();
     const quote = await fetchAuthoritativeTaxQuote(quoteInput, fetch, QUOTE_RETRY_DELAYS_MS);
@@ -1658,6 +1688,7 @@ async function refreshTotals() {
     void renderBuyerUiWhenNeeded(quote.buyerUi, { onChange: refreshBuyerUi, targets: QUOTE_SLOTS, lineInputs: () => latestLineInputs });
   } catch (error) {
     if (quoteSequence !== cartTaxQuoteSequence) return;
+    quoteStands = false;
     // An item that changed is shown on its line and a refused delivery rate
     // re-reads the address's rates; only a real outage asks for a retry.
     const quoteClient = await loadTaxQuoteClient().catch(() => null);
@@ -1693,12 +1724,12 @@ function setQuoteRuleErrors(next: CartRuleError[]): void {
 }
 
 /** Each line's share of the discounts on the latest quote, by cart key, for the quantity it was quoted at. */
-let quotedLineDiscounts = new Map<string, { discountMinor: number; quantity: number; decimalPlaces: number }>();
+let quotedLineDiscounts = new Map<string, { discountMinor: number; quantity: number; currency: string }>();
 
 /** Keeps the latest quote's line shares; the lines repaint when one changes (a gift turning free). */
 function setQuotedLineDiscounts(quote: CheckoutTaxQuote): void {
   setLineDiscounts(new Map(quote.items.flatMap((line) => (typeof line.discountMinor === "number"
-    ? [[line.cartKey, { discountMinor: line.discountMinor, quantity: line.quantity, decimalPlaces: quote.decimalPlaces }] as const]
+    ? [[line.cartKey, { discountMinor: line.discountMinor, quantity: line.quantity, currency: quote.currencyCode }] as const]
     : []))));
 }
 
@@ -1708,7 +1739,7 @@ function setQuotedLineDiscounts(quote: CheckoutTaxQuote): void {
  */
 
 
-function setLineDiscounts(next: Map<string, { discountMinor: number; quantity: number; decimalPlaces: number }>): void {
+function setLineDiscounts(next: Map<string, { discountMinor: number; quantity: number; currency: string }>): void {
   const changed = JSON.stringify([...next]) !== JSON.stringify([...quotedLineDiscounts]);
   quotedLineDiscounts = next;
   if (changed) paintCartLines();
@@ -1855,7 +1886,7 @@ function lineInputBar(): void {
   items.before(bar, status);
 }
 
-export async function renderCartItems() {
+export async function renderCartItems(reprice = true) {
   const lang = pageCheckoutLanguage();
   const cartItemsContainer = document.getElementById("cartItems");
   const cartItemsInput = document.getElementById(
@@ -1889,7 +1920,8 @@ export async function renderCartItems() {
   const pending = cartLinePending();
   if (pending) await pending;
   paintCartLines();
-  await updateTotals();
+  // Without a new quote the cart still settles with the one on its way.
+  await (reprice ? updateTotals() : cartTotalsInFlight);
   syncCartPagePresentation(true);
 }
 
@@ -1987,7 +2019,7 @@ export function emitCheckoutFormSubmitted(fields: Readonly<Record<string, string
     const fee = getEffectiveCartShippingFee(cartStore.get().items, chosen.fee, chosen.freeOver, chosen.quoted);
     emitBuyerEvent("checkout_shipping_submitted", {
       checkout,
-      shipping: { kind: chosen.kind, methodId: chosen.id || null, title: eventText(chosen.name), cost: buyerMoney(fee) },
+      shipping: { kind: chosen.kind, methodId: chosen.id || null, title: eventText(chosen.name), cost: buyerMoney(fee, chosen.currencyCode ?? cartCurrencyCode()) },
     });
   }
 }
@@ -1997,7 +2029,7 @@ function emitCartViewed(): void {
   if (cartViewed) return;
   cartViewed = true;
   const { items, totalAmount } = cartStore.get();
-  emitBuyerEvent("cart_viewed", { lines: cartLines(items), total: buyerMoney(totalAmount) });
+  emitBuyerEvent("cart_viewed", { lines: cartLines(items), total: buyerMoney(totalAmount, cartCurrencyCode()) });
 }
 
 /** `checkout_started` (buyer-events.ts), once per page: the cart's lines and total. */
@@ -2006,7 +2038,7 @@ function emitCheckoutStarted(): void {
   const { items, totalAmount } = cartStore.get();
   if (Object.keys(items).length === 0) return;
   hasTrackedInitiateCheckout = true;
-  emitBuyerEvent("checkout_started", { checkout: buyerCheckout(null, cartLines(items), buyerMoney(totalAmount)) });
+  emitBuyerEvent("checkout_started", { checkout: buyerCheckout(null, cartLines(items), buyerMoney(totalAmount, cartCurrencyCode())) });
 }
 
 /** The checkout begins once the cart has lines and the buyer gave a phone number. */
@@ -2070,7 +2102,7 @@ async function handleApplyDiscount() {
     const rejection = preview.rejectedCodes.find((candidate) => candidate.code === code);
     // A code the bundle saving beats is kept: it wins again if the cart changes.
     if (rejection && !isPendingCodeReason(rejection.reason) && !rejection.bundleSavesMore) {
-      showDiscountMessage(describeRejectedCode(rejection, copy), "error");
+      showDiscountMessage(describeRejectedCode(rejection, copy, cartCurrencyCode()), "error");
       return;
     }
     codeInput.value = "";

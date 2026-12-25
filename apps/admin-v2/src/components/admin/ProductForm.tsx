@@ -81,7 +81,7 @@ import { useMessages } from "~/i18n";
 import { productMessages } from "~/i18n/products";
 import { resourceMessages } from "~/i18n/resource";
 import { saveBarMessages } from "~/i18n/save-bar";
-import type { ProductRevisionConflict } from "@/lib/admin-api-conflicts";
+import type { RevisionConflict } from "@/lib/admin-api-conflicts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { shippingProfilesQuery } from "~/lib/api-query-options/shipping-profiles";
 import { useHasPermission } from "~/contexts/PermissionContext";
@@ -119,11 +119,11 @@ interface ProductFormProps {
   defaultValues?: Partial<ProductFormValues>;
   isEdit?: boolean;
   aggregateRevision?: number;
-  revisionConflict?: ProductRevisionConflict | null;
+  revisionConflict?: RevisionConflict | null;
   onAggregateRevisionChange?: (revision: number) => void;
-  onRevisionConflict?: (conflict: ProductRevisionConflict) => void;
+  onRevisionConflict?: (conflict: RevisionConflict) => void;
   /** Merges a stale save onto the other one and returns the revision to retry at (useProductSubmit). */
-  resolveRevisionConflict?: (conflict: ProductRevisionConflict) => Promise<number | null>;
+  resolveRevisionConflict?: (conflict: RevisionConflict) => Promise<number | null>;
   onOpenRevisionConflict?: () => void;
   onProductSaved?: (values: ProductFormValues, aggregateRevision: number) => void;
   optionManager: (context: {

@@ -6,6 +6,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { catalogLabel, formatNumber, useMessages } from "@/i18n";
 import { orderFormMessages } from "@/i18n/order-form";
+import { useOrderActionPermissions } from "@/hooks/use-order-action-permissions";
 import { Field, FieldRow } from "~/components/ui/field";
 import { useOrderForm } from "./OrderFormContext";
 
@@ -20,11 +21,13 @@ const STORE_TERMS = "store";
  * later (net terms): the order is placed unpaid, due in the chosen days, and
  * payments are recorded on the order as they arrive; or already paid (cash at
  * the counter, a transfer, a wallet): the order is placed paid, so its
- * downloads and gift cards go out at once.
+ * downloads and gift cards go out at once. Only someone who may record
+ * payments is offered it.
  */
 export function PaymentSection() {
   const { form } = useOrderForm();
   const t = useMessages(orderFormMessages);
+  const { canRecordPayments } = useOrderActionPermissions();
   const [method, days, via, reference] = useWatch({ control: form.control, name: ["paymentMethod", "paymentTermsDays", "paidVia", "paidReference"] });
   const edit = { shouldDirty: true, shouldValidate: form.formState.isSubmitted };
   return (
@@ -47,10 +50,12 @@ export function PaymentSection() {
             <RadioGroupItem value="net_terms" />
             {t("paymentInvoice")}
           </label>
-          <label className="flex min-h-11 items-center gap-3 text-body">
-            <RadioGroupItem value="paid" />
-            {t("paymentPaid")}
-          </label>
+          {canRecordPayments ? (
+            <label className="flex min-h-11 items-center gap-3 text-body">
+              <RadioGroupItem value="paid" />
+              {t("paymentPaid")}
+            </label>
+          ) : null}
         </RadioGroup>
         {method === "paid" ? (
           <FieldRow>

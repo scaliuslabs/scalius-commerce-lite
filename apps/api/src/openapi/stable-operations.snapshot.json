@@ -119,7 +119,7 @@
           },
           "minItems": 1,
           "maxItems": 50,
-          "description": "The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created."
+          "description": "The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created."
          }
         },
         "required": [
@@ -991,7 +991,7 @@
           },
           "minItems": 1,
           "maxItems": 50,
-          "description": "The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created."
+          "description": "The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created."
          }
         },
         "required": [
@@ -21122,7 +21122,7 @@
           },
           "minItems": 1,
           "maxItems": 20,
-          "description": "The items to create, each the single create's body plus `key`. At most the plan's bound per call (Free fewer than Paid): over it is refused with 400 and nothing is created."
+          "description": "The items to create, each the single create's body plus `key`. At most the store's own bound per call: over it is refused with 400 and nothing is created."
          }
         },
         "required": [
@@ -23115,7 +23115,7 @@
           },
           "minItems": 1,
           "maxItems": 99,
-          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. Omit for an amount-only refund."
+          "description": "Which order lines (and how many units of each) the refund is for; each at most its quantity less what earlier refunds named. They set no amount. Omit for an amount-only refund."
          },
          "reason": {
           "type": "string",
@@ -38162,12 +38162,6 @@
       "placeIds"
      ]
     },
-    "fulfillmentLocationId": {
-     "type": "string",
-     "nullable": true,
-     "minLength": 1,
-     "maxLength": 128
-    },
     "revision": {
      "type": "integer"
     },
@@ -38379,7 +38373,7 @@
            "kit"
           ]
          },
-         "kit": {
+         "parent": {
           "type": "object",
           "nullable": true,
           "properties": {
@@ -38419,7 +38413,7 @@
          "id",
          "title",
          "kind",
-         "kit",
+         "parent",
          "anchor",
          "units",
          "perUnit"
@@ -38641,7 +38635,6 @@
     "shippingMethodId",
     "shippingAddress",
     "billingAddress",
-    "fulfillmentLocationId",
     "revision",
     "lines",
     "attributes",
@@ -41022,6 +41015,13 @@
      },
      "description": "Market web addresses in this language (`en-in`; `''` is the store's own URL)."
     },
+    "livePaths": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished."
+    },
     "translatedResources": {
      "type": "integer",
      "minimum": 0,
@@ -41033,6 +41033,7 @@
     "published",
     "isDefault",
     "presences",
+    "livePaths",
     "translatedResources"
    ]
   },

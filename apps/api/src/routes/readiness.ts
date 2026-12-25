@@ -1,3 +1,4 @@
+import { deployedCapacity, refusedLimits } from "@scalius/shared/capacity";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { retryTransientD1 } from "@scalius/core/utils/transient-d1";
 import {
@@ -35,7 +36,7 @@ type ReadinessCheck = {
   latencyMs?: number;
   detail?: string;
   /**
-   * D1 only: the database's size against the plan's cap, as a state only
+   * D1 only: the database's size against the store's cap, as a state only
    * (the probe is public, and the byte count would publish the store's
    * growth). A warning never makes the probe degraded (the store still takes
    * orders); ops:check reports it, and Home shows staff the size.
@@ -376,6 +377,8 @@ app.get("/readyz", async (c) => {
     timestamp: new Date().toISOString(),
     durationMs,
     checks: flattenChecks(checks),
+    // Not a check: a refused limit runs on its normal value, so the store is as ready as without it.
+    limits: { capacity: deployedCapacity(), refused: refusedLimits() },
   }, ready ? 200 : 503);
 });
 

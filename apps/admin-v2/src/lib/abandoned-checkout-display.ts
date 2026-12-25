@@ -1,4 +1,5 @@
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { fromMinor } from "@scalius/shared/money";
 
 export interface AbandonedCheckoutDisplayRecord {
   id: string;
@@ -47,6 +48,8 @@ export interface ParsedAbandonedCheckoutDisplay {
   items: AbandonedCheckoutCartItem[];
   customerInfo: AbandonedCheckoutCustomerInfo;
   total: number;
+  /** What `total` and the items are in; null when an older snapshot did not say (the store's). */
+  currencyCode: string | null;
   orderId: string | null;
   paymentMethod: string | null;
   paymentStatus: string | null;
@@ -169,6 +172,7 @@ function parseCartShape(data: Record<string, unknown>): ParsedAbandonedCheckoutD
     items,
     customerInfo,
     total,
+    currencyCode: asString(data.currency),
     orderId: null,
     paymentMethod: null,
     paymentStatus: null,
@@ -194,6 +198,12 @@ function parseArchivedHostedOrder(data: Record<string, unknown>): ParsedAbandone
     return null;
   }
 
+  // The archived order row: its amounts are minor units of its own currency.
+  const places = asNumber(data.currencyDecimalPlaces);
+  const orderAmount = (key: string) => {
+    const minor = asNumber(data[key]);
+    return minor === null || places === null ? null : fromMinor(minor, places);
+  };
   const customerInfo: AbandonedCheckoutCustomerInfo = {
     name: asString(data.customerName),
     phone: asValidPhone(data.customerPhone),
@@ -209,12 +219,13 @@ function parseArchivedHostedOrder(data: Record<string, unknown>): ParsedAbandone
     variant: "outline",
     items: [],
     customerInfo,
-    total: asNumber(data.totalAmount) ?? 0,
+    total: orderAmount("totalAmountMinor") ?? 0,
+    currencyCode: asString(data.currencyCode),
     orderId,
     paymentMethod,
     paymentStatus,
-    paidAmount: asNumber(data.paidAmount),
-    balanceDue: asNumber(data.balanceDue),
+    paidAmount: orderAmount("paidAmountMinor"),
+    balanceDue: orderAmount("balanceDueMinor"),
   };
 }
 
@@ -264,6 +275,7 @@ export function parseAbandonedCheckoutDisplay(
         phone: asValidPhone(checkout.customerPhone),
       },
       total: 0,
+      currencyCode: null,
       orderId: null,
       paymentMethod: null,
       paymentStatus: null,

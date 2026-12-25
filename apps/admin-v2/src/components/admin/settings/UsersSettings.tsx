@@ -236,6 +236,8 @@ function AddStaffForm() {
   });
   const list = roles.data ?? [];
   const limited = list.some((role) => !canGrantRole(role, viewer));
+  // What the chosen built-in role may do; a store's own role is named by whoever made it.
+  const chosenRole = builtInRoleKey(list.find((role) => role.id === draft.roleId)?.name ?? "");
   return (
     <>
       <FieldRow>
@@ -268,7 +270,10 @@ function AddStaffForm() {
           id="staff-role"
           label={t("role")}
           error={errors.roleId}
-          help={roles.data && !list.length ? t("noRoles") : limited ? t("onlyYourAccess") : undefined}
+          help={[
+            roles.data && !list.length ? t("noRoles") : chosenRole ? t(`roleHelp_${chosenRole}`) : null,
+            limited ? t("onlyYourAccess") : null,
+          ].filter(Boolean).join(" ") || undefined}
         >
           <SearchableSelect
             id="staff-role"

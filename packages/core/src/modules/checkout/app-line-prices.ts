@@ -60,7 +60,7 @@ import { validateCheckoutAttributes } from "./attributes";
 
 import type { Database } from "@scalius/database/client";
 import { LINE_ADJUSTMENT_MAX_MINOR, LINE_ADJUSTMENTS_PER_LINE_MAX, type FunctionCart, type PluginFunctionOutput } from "@scalius/shared/plugins";
-import { LINE_ADD_ONS_SERIALIZED_MAX, lineAdjustmentProperty } from "@scalius/shared/line-properties";
+import { LINE_ADD_ONS_SERIALIZED_MAX, lineAdjustmentProperty, type BundleParent } from "@scalius/shared/line-properties";
 import { storeAmountMinor, type AppLinePrice, type ResolvedPriceSource, type StoreAmountConversion } from "@scalius/shared/market-pricing";
 import { addOnShareMinor, roundToIncrementMinor } from "@scalius/shared/money";
 import { purchaseOptionAppId } from "@scalius/shared/plugins/ids";
@@ -77,6 +77,7 @@ import {
     type CheckoutAppFunctionResult,
     type CheckoutAppFunctions,
 } from "./app-functions";
+import { appCartFactIds } from "./app-reads";
 import type {
     StorefrontCartValidatedItem,
     StorefrontCartValidationResult,
@@ -154,8 +155,7 @@ export function createAppLinePricer(
         // A kit's line is the buyer's kit line (its bundle id).
         const lineIds = items.map((item) => (item.index < 0 ? kits[-1 - item.index]!.bundleId : buildStorefrontTaxAllocationLineId(item.index, item.variantId)));
         const facts = await loadAppFunctionCartFacts(db, {
-            productIds: items.map((item) => item.productId),
-            variantIds: items.map((item) => item.variantId),
+            ...appCartFactIds(items),
             customerId,
             marketCountry: appCartMarketCountry(context.destination ?? null),
             market: preliminary.marketContext,
@@ -216,7 +216,7 @@ export interface KitAppLine {
     bundleId: string;
     index: number;
     /** How the function cart names it: a kit's one line. */
-    bundle: { id: string; title: string; kind: "kit"; units: number; kit: { variantId: string; productId: string }; merged: true };
+    bundle: { id: string; title: string; kind: "kit"; units: number; parent: BundleParent; merged: true };
 }
 
 /**
@@ -233,7 +233,7 @@ export function kitAppLines(lines: readonly StorefrontCartValidatedItem[]): { it
     const anchors = bundleAnchors(lines);
     for (const line of lines) {
         const bundle = line.bundle;
-        if (!bundle?.kit) {
+        if (!bundle?.kit || !bundle.parent) {
             items.push(line);
             continue;
         }
@@ -242,12 +242,11 @@ export function kitAppLines(lines: readonly StorefrontCartValidatedItem[]): { it
         const anchor = lines.find((candidate) => candidate.index === anchors.get(bundle.id)?.index) ?? line;
         const index = -1 - kits.length;
         const units = Math.max(1, bundle.units ?? 1);
-        kits.push({ bundleId: bundle.id, index, bundle: { id: bundle.id, title: bundle.title, kind: "kit", units, kit: { variantId: bundle.kit.variantId, productId: bundle.kit.productId }, merged: true } });
+        kits.push({ bundleId: bundle.id, index, bundle: { id: bundle.id, title: bundle.title, kind: "kit", units, parent: bundle.parent, merged: true } });
         items.push({
             ...anchor,
             index,
-            productId: bundle.kit.productId,
-            variantId: bundle.kit.variantId,
+            ...bundle.parent,
             productName: bundle.title,
             variantLabel: null,
             quantity: units,

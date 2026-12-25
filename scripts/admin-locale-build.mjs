@@ -17,6 +17,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { chunkGraphOf, writeChunkGraph } from "./admin-chunk-graph.mjs";
+import { planSharedChunks } from "./admin-chunk-plan.mjs";
 
 export const DASHBOARD_LOCALES = ["en", "bn"];
 export const HALF_QUERY = "scalius-messages";
@@ -139,10 +140,12 @@ export function composeLocaleShell(htmlByLocale, locales = DASHBOARD_LOCALES) {
 
 /**
  * The plugin of one language's build. `configFor(locale, overrides)` returns the
- * inline config of another language's build; the first language's build runs
- * them after its own and then writes index.html and the chunk graph for all.
+ * inline config of another build. The first language's build first runs itself
+ * without writing, only to plan which shared modules go into one file
+ * (`shared.fileOf`, scripts/admin-chunk-plan.mjs); it runs the other languages'
+ * after its own and then writes index.html and the chunk graph for all.
  */
-export function adminLocaleBuild({ locale, locales = DASHBOARD_LOCALES, parse, build, configFor, shared = { html: {}, graphs: {} } }) {
+export function adminLocaleBuild({ locale, locales = DASHBOARD_LOCALES, parse, build, configFor, planning = false, shared = { html: {}, graphs: {}, fileOf: null } }) {
   const [first] = locales;
   const other = locales.find((entry) => entry !== locale);
   let root = process.cwd();
@@ -152,7 +155,11 @@ export function adminLocaleBuild({ locale, locales = DASHBOARD_LOCALES, parse, b
     name: "scalius-admin-locale-build",
     apply: "build",
     enforce: "pre",
-    config() {
+    async config(config) {
+      if (locale === first && !planning) {
+        await build(configFor(first, { root: config.root, logLevel: config.logLevel, planning: true, shared }));
+        if (!shared.fileOf) throw new Error("The planning build of the dashboard made no plan.");
+      }
       return { define: { __SCALIUS_DASHBOARD_LOCALE__: JSON.stringify(locale) } };
     },
     configResolved(config) {
@@ -174,6 +181,15 @@ export function adminLocaleBuild({ locale, locales = DASHBOARD_LOCALES, parse, b
     },
     // After Vite's own HTML plugin has written index.html into the bundle.
     generateBundle: { order: "post", handler(_options, bundle) {
+      if (planning) {
+        const chunks = Object.values(bundle).filter((item) => item.type === "chunk");
+        shared.fileOf = planSharedChunks({
+          chunks: chunks.map((chunk) => ({ fileName: chunk.fileName, isEntry: chunk.isEntry, isDynamicEntry: chunk.isDynamicEntry, imports: chunk.imports, moduleIds: chunk.moduleIds, bytes: Buffer.byteLength(chunk.code) })),
+          routesDir: join(root, "src/routes"),
+          routeTree: readFileSync(join(root, "src/routeTree.gen.ts"), "utf8"),
+        });
+        return;
+      }
       const index = bundle["index.html"];
       if (!index) this.error("The dashboard build wrote no index.html.");
       shared.html[locale] = String(index.source);
@@ -189,7 +205,7 @@ export function adminLocaleBuild({ locale, locales = DASHBOARD_LOCALES, parse, b
       }
     } },
     async closeBundle() {
-      if (locale !== first || !shared.graphs[first]) return;
+      if (planning || locale !== first || !shared.graphs[first]) return;
       for (const next of locales.slice(1)) {
         await build(configFor(next, { root, logLevel, outDir, shared }));
         if (!shared.graphs[next]) throw new Error(`The ${next} dashboard build wrote nothing.`);

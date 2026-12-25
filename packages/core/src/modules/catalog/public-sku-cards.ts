@@ -8,7 +8,7 @@ import { discountedPriceMinor } from "@scalius/shared/money";
 import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
 import { presencePath } from "@scalius/shared/markets";
 import { filterNull } from "../../utils/in-json-array";
-import { channelOnHandSql, operationalSkuRowPredicate, publicProductBaseConditions, resolveProductMediaProjectionRows, resolveSkuImageRepresentation, selectCheckoutProductMediaProjectionRows } from "../products";
+import { buyerStockColumns, operationalSkuRowPredicate, publicProductBaseConditions, resolveProductMediaProjectionRows, resolveSkuImageRepresentation, selectCheckoutProductMediaProjectionRows } from "../products";
 import { storeCurrencyFromSql, storePriceIncrementSql } from "../markets";
 import { storeCurrencyCodeSql } from "../settings";
 import { isNeutralMarketPricing, marketListPricesSql, marketPriceContextOf, priceProductSkus, type MarketPricing } from "../price-lists";
@@ -49,9 +49,7 @@ export async function getPublicSkuCards(
     discountType: productVariants.discountType,
     discountBps: productVariants.discountBps,
     discountAmountMinor: productVariants.discountAmountMinor,
-    stock: channelOnHandSql({ id: sql`${productVariants.id}`, stock: sql`${productVariants.stock}` }).mapWith(Number),
-    reservedStock: productVariants.reservedStock,
-    trackInventory: productVariants.trackInventory,
+    ...buyerStockColumns(),
     isDefault: productVariants.isDefault,
     optionCombinationKey: productVariants.optionCombinationKey,
     imageId: productVariants.imageId,
