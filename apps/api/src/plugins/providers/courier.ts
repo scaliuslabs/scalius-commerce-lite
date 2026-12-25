@@ -34,6 +34,7 @@ import {
 } from "@scalius/core/modules/delivery";
 import { courierStatusKey } from "@scalius/shared/shipment-state";
 import { appTextIn } from "@scalius/shared/plugins/reader-text";
+import { SHIPMENT_PAPER_FAULT_WORDS } from "@scalius/shared/shipment-documents";
 import { providerErrorOf } from "@scalius/shared/plugins/providers/kinds";
 import { failedConnectionTest, providerConnections, recordProviderConnectionTest } from "../provider-connection";
 import { listActiveProviderPlugins, type PluginInstallation } from "@scalius/core/modules/plugins";
@@ -202,6 +203,10 @@ function appCourier(
     label: declaration.name,
     countries: declaration.kind === "courier" ? declaration.countries : "any",
     files: runtime.env.BUCKET,
+    // Once an hour a fault, however many parcels have it (`writePluginNotices`).
+    async reportPaper(fault) {
+      (await runtime.host()).notice(installation, `provider:${declaration.id}`, [SHIPMENT_PAPER_FAULT_WORDS[fault]]);
+    },
     ...(declaration.locations ? { requiredLocations: declaration.locations.required } : {}),
     ...(declaration.bookingOptions ? { bookingOptions: declaration.bookingOptions } : {}),
     ...(declaration.statusWords ? {

@@ -30,7 +30,7 @@ const LABEL = { position: 0, kind: "label", name: "Label" } as const;
  */
 export async function keepLabel(
   db: Database,
-  courier: Pick<Courier, "id" | "files">,
+  courier: Pick<Courier, "id" | "files" | "reportPaper">,
   label: CourierShipment["label"] | undefined,
   shipment: () => string | Promise<string | null>,
 ): Promise<string | undefined> {
@@ -40,6 +40,7 @@ export async function keepLabel(
   try {
     const shipmentId = await shipment();
     if (shipmentId) await keepPaper(db, courier.files, shipmentId, paper);
+    if ("missing" in paper) await courier.reportPaper?.(paper.missing);
   } catch (error) {
     console.error("[delivery] a parcel's label could not be recorded", { courier: courier.id, error: error instanceof Error ? error.name : typeof error });
   }

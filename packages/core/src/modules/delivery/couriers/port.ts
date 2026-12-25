@@ -17,6 +17,7 @@
 import type { Database } from "@scalius/database/client";
 import type { DeliveryProviderRecord } from "@scalius/database/schema";
 import type { CourierBookingOption, CourierShipmentInput, ProviderCountries, ProviderPort } from "@scalius/shared/plugins/providers";
+import type { SHIPMENT_PAPER_FAULT_WORDS } from "@scalius/shared/shipment-documents";
 import type { DeliveryProviderReadinessSummary } from "../provider-readiness";
 
 /** The saved delivery provider row a courier reads its setup from. */
@@ -87,4 +88,6 @@ export interface Courier<S = unknown> extends ProviderPort<"courier", CourierCal
   trackingUrl?(trackingId: string): string;
   /** The store's private files, where a PDF it sends is kept (`shipment-documents.ts`); absent: none can be. */
   readonly files?: R2Bucket;
+  /** Tells the app's author of a paper the store could not use, in the app's log. */
+  reportPaper?(fault: keyof typeof SHIPMENT_PAPER_FAULT_WORDS): Promise<void>;
 }

@@ -12,9 +12,16 @@ import { base64UrlToBytes } from "./base64url";
 export const SHIPMENT_DOCUMENT_KINDS = ["label", "commercial_invoice", "customs_declaration", "other"] as const;
 export type ShipmentDocumentKind = (typeof SHIPMENT_DOCUMENT_KINDS)[number];
 
-/** Why a paper is missing. The first three are the app's to mend. */
+/** Why a paper is missing: the app's to mend, or the store's own (`not_stored`). */
 export const SHIPMENT_DOCUMENT_FAULTS = ["too_large", "not_pdf", "bad_link", "not_stored"] as const;
 export type ShipmentDocumentFault = (typeof SHIPMENT_DOCUMENT_FAULTS)[number];
+
+/** The app's faults, as its author reads them in the app's log. The parcel is booked in each. */
+export const SHIPMENT_PAPER_FAULT_WORDS: Readonly<Record<Exclude<ShipmentDocumentFault, "not_stored">, string>> = {
+  too_large: "The label is a PDF larger than 1 MiB, so the store did not keep it. Send a smaller one, or `{ url }`.",
+  not_pdf: "The label's `pdfBase64` is no base64 of a PDF (it begins with `%PDF-`), so the store did not keep it.",
+  bad_link: "The label's `url` is no https address of at most 2048 characters, so the store did not keep it.",
+};
 
 /** The largest PDF the store keeps: 1 MiB, before base64. */
 export const SHIPMENT_DOCUMENT_MAX_BYTES = 1024 * 1024;
@@ -22,7 +29,7 @@ export const SHIPMENT_DOCUMENT_MAX_BYTES = 1024 * 1024;
 export const SHIPMENT_DOCUMENT_R2_PREFIX = "private/shipment-documents/";
 
 export type ShipmentPaper = { url: string } | { pdfBase64: string };
-export type ReadShipmentPaper = { url: string } | { pdf: Uint8Array<ArrayBuffer> } | { missing: ShipmentDocumentFault };
+export type ReadShipmentPaper = { url: string } | { pdf: Uint8Array<ArrayBuffer> } | { missing: keyof typeof SHIPMENT_PAPER_FAULT_WORDS };
 
 /** What a courier sent, judged by itself: an https link, a PDF within the limit, or why it is neither. Never throws. */
 export function readShipmentPaper(paper: ShipmentPaper): ReadShipmentPaper {
