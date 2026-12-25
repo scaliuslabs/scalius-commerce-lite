@@ -8833,6 +8833,7 @@
             "app_event",
             "stock_held",
             "late_payment",
+            "payment_link",
             "payment_dispute",
             "delivery_message",
             "terms_accepted",
@@ -16505,6 +16506,7 @@
         "gift_card_issued",
         "gift_card_sent",
         "review_request",
+        "payment_request",
         "conversation_reply"
        ],
        "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
@@ -16683,6 +16685,7 @@
         "gift_card_issued",
         "gift_card_sent",
         "review_request",
+        "payment_request",
         "conversation_reply"
        ],
        "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
@@ -37886,6 +37889,7 @@
       "gift_card_issued",
       "gift_card_sent",
       "review_request",
+      "payment_request",
       "conversation_reply"
      ],
      "description": "The message: an order event (`order_shipped`, `order_delivered`...), digital delivery, a gift card, a review request or a reply in the inbox. The list may grow."
