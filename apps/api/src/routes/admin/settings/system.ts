@@ -370,7 +370,7 @@ const saveCheckoutFlowRoute = createRoute({
     operationId: "dashboard.checkout.flow_update",
     permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
     agent: { impact: "money", revision: "required" },
-    when: "Use when changing how checkout works: guest checkout, required fields, phone/email rules, order notes.",
+    when: "Use when changing how checkout works: whether customers must sign in before ordering, required fields, phone/email rules, order notes.",
     tags: ["Admin - Settings"],
     summary: "Save versioned checkout flow settings",
     request: { body: jsonBody(saveCheckoutFlowSchema) },

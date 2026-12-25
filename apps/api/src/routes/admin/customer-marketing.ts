@@ -22,6 +22,7 @@ import {
     scanSegmentMembers,
     SEGMENT_MEMBER_SCAN_ROWS,
     listStoreCustomerTags,
+    editedSegmentDefinition,
     parseSegmentDefinition,
     removeTagsFromCustomers,
     setCustomerTags,
@@ -47,6 +48,7 @@ import {
     MARKETING_CONSENT_SOURCES,
     MARKETING_CONSENT_STATES,
     MARKETING_CONSENT_STATUSES,
+    customerSegmentDefinitionEditSchema,
     customerSegmentDefinitionInputSchema,
     mapSegmentMoney,
     normalizeCustomerTag,
@@ -128,6 +130,7 @@ function segmentView(record: CustomerSegmentRecord, decimals: number) {
 
 /** A segment's rules (one contract component: lists, reads, writes and previews share it). */
 const segmentDefinitionSchema = namedSharedSchema(customerSegmentDefinitionInputSchema, "CustomerSegmentDefinition");
+const segmentDefinitionEditSchema = namedSharedSchema(customerSegmentDefinitionEditSchema, "CustomerSegmentDefinitionEdit");
 
 const segmentSchema = z.object({
     id: z.string(),
@@ -411,7 +414,11 @@ const updateSegmentRoute = createRoute({
     path: "/segments/{segmentId}",
     tags: ["Admin - Customers"],
     summary: "Change a customer segment",
-    request: { params: segmentIdParam, body: jsonBody(segmentBody.partial().extend({ expectedRevision: z.number().int().min(1) }).strict()) },
+    description: "Changes the fields sent. `definition` replaces the whole rules: an end of a range they have (`min`, `max`) is sent too, or null to take it off.",
+    request: { params: segmentIdParam, body: jsonBody(segmentBody.partial().extend({
+        definition: segmentDefinitionEditSchema.optional(),
+        expectedRevision: z.number().int().min(1),
+    }).strict()) },
     responses: { 200: jsonResponse("Segment saved", successEnvelope(segmentSchema)) },
     errors: [409],
 });
@@ -419,11 +426,13 @@ const updateSegmentRoute = createRoute({
 app.openapi(updateSegmentRoute, async (c) => {
     const db = c.get("db");
     const body = c.req.valid("json");
-    const record = await updateCustomerSegment(db, c.req.valid("param").segmentId, {
+    const { segmentId } = c.req.valid("param");
+    const definition = body.definition && editedSegmentDefinition<CustomerSegmentDefinitionInput>((await getCustomerSegment(db, segmentId)).definition, body.definition);
+    const record = await updateCustomerSegment(db, segmentId, {
         expectedRevision: body.expectedRevision,
         name: body.name,
         description: body.description,
-        definition: body.definition ? await definitionFromInput(db, body.definition) : undefined,
+        definition: definition && await definitionFromInput(db, definition),
     });
     return ok(c, segmentView(record, await storeDecimals(db)));
 });

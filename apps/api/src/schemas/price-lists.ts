@@ -91,7 +91,7 @@ export function scheduleInstant(value: string | null | undefined): Date | null |
 const tierSchema = z.object({
   amount: majorMoney(z.number().positive(), "market").openapi({ description: "The price of one unit (major units, at the price increment)." }),
   compareAt: z.number().positive().nullable().optional().openapi({ description: "The struck-through price, above the amount; null for none." }),
-  minQuantity: z.number().int().min(1).max(PRICE_LIST_MIN_QUANTITY_MAX).default(1).openapi({ description: "1 is the list's price; a larger value is a quantity break from that many units." }),
+  minQuantity: z.number().int().min(1).max(PRICE_LIST_MIN_QUANTITY_MAX).optional().openapi({ description: "1 (the default) is the list's price; a larger value is a quantity break from that many units. A SKU that has quantity breaks needs it said." }),
 });
 
 export const setPriceListPricesSchema = z.object({

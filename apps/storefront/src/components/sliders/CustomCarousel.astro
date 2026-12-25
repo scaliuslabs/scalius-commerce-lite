@@ -215,6 +215,8 @@ if (images.length === 0) return;
 </div>
 
 <script>
+  import { createSwipe } from "@/lib/swipe";
+
   // Encapsulate script in an IIFE to avoid polluting the global scope
   (() => {
     class CarouselController {
@@ -235,8 +237,7 @@ if (images.length === 0) return;
       hasFocus: boolean = false;
       isPaused: boolean = false;
       pauseButton: HTMLButtonElement | null = null;
-      touchStartX: number = 0;
-      touchEndX: number = 0;
+      swipe = createSwipe();
       isSwiping: boolean = false;
       isTransitioning: boolean = false; // Flag to prevent rapid transitions
       transitionDuration: number = 500; // Match this with CSS transition duration
@@ -340,7 +341,7 @@ if (images.length === 0) return;
           (e) => {
             if (this.isTransitioning) return;
 
-            this.touchStartX = e.changedTouches[0].screenX;
+            this.swipe.start(e.changedTouches[0].screenX);
             this.isSwiping = true;
 
             // Pause auto-rotation during swipe
@@ -353,7 +354,7 @@ if (images.length === 0) return;
           "touchmove",
           (e) => {
             if (!this.isSwiping) return;
-            this.touchEndX = e.changedTouches[0].screenX;
+            this.swipe.move(e.changedTouches[0].screenX);
           },
           { passive: true },
         );
@@ -363,16 +364,10 @@ if (images.length === 0) return;
           () => {
             if (!this.isSwiping || this.isTransitioning) return;
 
-            const swipeDistance = this.touchEndX - this.touchStartX;
-            const threshold = 50; // Minimum swipe distance
-
-            if (Math.abs(swipeDistance) > threshold) this.stopForGood();
-            if (swipeDistance > threshold) {
-              // Swipe right - go to previous slide
-              void this.goToPrevSlide();
-            } else if (swipeDistance < -threshold) {
-              // Swipe left - go to next slide
-              void this.goToNextSlide();
+            const turn = this.swipe.turn();
+            if (turn !== 0) {
+              this.stopForGood();
+              void (turn < 0 ? this.goToPrevSlide() : this.goToNextSlide());
             }
 
             this.isSwiping = false;
