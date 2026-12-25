@@ -6,6 +6,7 @@ import type {
 } from "./api/types";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
+import { NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
 import { appGatewayName, SSLCOMMERZ_GATEWAY_ID } from "./checkout/gateway-presentation";
 
 /**
@@ -62,6 +63,8 @@ export function formatOrderSuccessPaymentMethod(
       return copy.orderReceiptPaymentMethodCardText;
     case "net_terms":
       return copy.invoicePaymentText;
+    case NO_PAYMENT_METHOD:
+      return copy.nothingToPayText;
     // Paid as it was placed (staff marked it paid, or it was bought in person): never "pay later".
     case RECORDED_PAYMENT_METHOD:
       return copy.orderReceiptPaymentMethodPaidToStoreText;

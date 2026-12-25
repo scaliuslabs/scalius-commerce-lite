@@ -20,7 +20,7 @@ import { createOrderNotificationOutboxInsertValues } from "../notifications";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
 import { heldUntilOf, latePaymentOf, lateReturnDueSql, leftToStaff, withLateMark, type LatePaymentMark } from "./late-mark";
 import { DISPUTE_FUNDS_WITHDRAWN } from "./payment-state";
-import { latePaymentEventStatement } from "./process-payment";
+import { dueHoldReleases, latePaymentEventStatement } from "./held-payment";
 import { processRefund, refundNotificationOutboxId, refundRequestAttemptKeyPrefix, type RefundResult } from "./refund-service";
 import { voidAuthorizedPayment, type AuthorizationCommandInput } from "./saved-method-charges";
 
@@ -268,7 +268,31 @@ export async function releaseLateHold(
   deps: Omit<AuthorizationCommandInput, "paymentId" | "actor"> & { lastAttempt?: boolean },
 ): Promise<LateHoldOutcome> {
   const payment = await readLatePayment(db, input);
-  const manual = async (reason: string, permanent = false): Promise<LateHoldOutcome> => {
+  const manual = (reason: string, permanent = false) => leaveHoldToStaff(db, input, payment, reason, permanent);
+  try {
+    const { lastAttempt: _lastAttempt, ...command } = deps;
+    const outcome = await voidAuthorizedPayment(db, { ...command, actor: { kind: "staff" }, paymentId: input.paymentId });
+    if (outcome.outcome === "voided") return { status: "released" };
+    if (outcome.outcome === "pending") return { status: "pending" };
+    return await manual(outcome.declineReason ?? "The provider did not release the hold");
+  } catch (error: unknown) {
+    // Released, or captured (its confirmed event records that money), while this asked.
+    const row = await db.select({ status: orderPayments.status }).from(orderPayments).where(eq(orderPayments.id, input.paymentId)).get();
+    if (row?.status !== PaymentRecordStatus.AUTHORIZED) return { status: "released" };
+    if (error instanceof ValidationError || error instanceof NotFoundError) return manual(error.message, true);
+    if (deps.lastAttempt) return manual(error instanceof Error ? error.message : "The hold could not be released");
+    throw error;
+  }
+}
+
+/** The store asks the provider no more: staff release the hold there, or wait for it to end. */
+async function leaveHoldToStaff(
+  db: Database,
+  input: { orderId: string; paymentId: string },
+  payment: Awaited<ReturnType<typeof readLatePayment>>,
+  reason: string,
+  permanent = false,
+): Promise<LateHoldOutcome> {
     const heldUntil = heldUntilOf(payment.metadata);
     await db.batch(await askStaffStatements(db, {
       ...input,
@@ -284,19 +308,30 @@ export async function releaseLateHold(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Drizzle D1 batch typing limitation
     }) as any);
     return { status: "manual", reason, amountMinor: payment.amountMinor, currency: payment.currency, heldUntil };
-  };
-  try {
-    const { lastAttempt: _lastAttempt, ...command } = deps;
-    const outcome = await voidAuthorizedPayment(db, { ...command, actor: { kind: "staff" }, paymentId: input.paymentId });
-    if (outcome.outcome === "voided") return { status: "released" };
-    if (outcome.outcome === "pending") return { status: "pending" };
-    return await manual(outcome.declineReason ?? "The provider did not release the hold");
-  } catch (error: unknown) {
-    // Released, or captured (its confirmed event records that money), while this asked.
-    const row = await db.select({ status: orderPayments.status }).from(orderPayments).where(eq(orderPayments.id, input.paymentId)).get();
-    if (row?.status !== PaymentRecordStatus.AUTHORIZED) return { status: "released" };
-    if (error instanceof ValidationError || error instanceof NotFoundError) return manual(error.message, true);
-    if (deps.lastAttempt) return manual(error instanceof Error ? error.message : "The hold could not be released");
-    throw error;
+}
+
+/** How long the drain asks a provider to release a hold before staff are asked instead. */
+const RELEASE_GIVES_UP_SECONDS = 3 * 60 * 60;
+
+/** The tick's part: each marked hold nobody has released yet is let go at its provider. */
+export async function releaseDueHolds(
+  db: Database,
+  deps: Omit<AuthorizationCommandInput, "paymentId" | "actor">,
+  limit: number,
+): Promise<{ scanned: number; released: number }> {
+  const due = await dueHoldReleases(db, Math.max(1, Math.min(limit, 100))).all();
+  let released = 0;
+  for (const hold of due) {
+    try {
+      const payment = { orderId: hold.orderId, paymentId: hold.id };
+      const over = hold.tried === 1 && Math.floor(Date.now() / 1000) - hold.markedAt > RELEASE_GIVES_UP_SECONDS;
+      const outcome = over
+        ? await leaveHoldToStaff(db, payment, await readLatePayment(db, payment), "The provider never confirmed the release")
+        : await releaseLateHold(db, payment, deps);
+      if (outcome.status === "released") released += 1;
+    } catch (error: unknown) {
+      console.warn("[payments] A held payment could not be released; a later tick retries:", error instanceof Error ? error.name : "error");
+    }
   }
+  return { scanned: due.length, released };
 }

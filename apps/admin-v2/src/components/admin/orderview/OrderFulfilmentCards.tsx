@@ -20,6 +20,7 @@ import {
 import { Badge, type BadgeVariant } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "~/components/ui/card";
+import { standaloneLinkTarget } from "~/components/ui/link";
 import { LazyMenu } from "~/components/ui/lazy-menu";
 import { useOrderMoney as useOrderFmt } from "~/hooks/use-order-currency";
 import { useHydrated } from "~/hooks/use-hydrated";
@@ -41,6 +42,7 @@ import {
 } from "@scalius/shared/order-money-presentation";
 import { formatSavedMajorAmount, formatSavedMinorAmount } from "~/lib/order-money-format";
 import { useCancelRequestGuard } from "./CancelRequestGuard";
+import { useMarkDelivered } from "./MarkDelivered";
 import { LineProperties } from "./LineProperties";
 import { returnedQuantities } from "./OrderItemsCard";
 import { BookCourier, CashInstead } from "./ShipmentCard";
@@ -184,7 +186,7 @@ function LineRow({ line, money, order, returned }: {
         )}
       </div>
       <div className="min-w-0 flex-1 break-words">
-        <Link to="/admin/products/$productId/edit" params={{ productId: item.productId }} className="font-medium hover:underline">
+        <Link to="/admin/products/$productId/edit" params={{ productId: item.productId }} className={`${standaloneLinkTarget} font-medium wrap-anywhere hover:underline`}>
           {item.productName || t("items.unnamed")}
         </Link>
         {item.variantLabel ? <p className="text-muted-foreground">{item.variantLabel}</p> : null}
@@ -213,7 +215,7 @@ function GroupHeader({ badge, badgeVariant, title, description, actions }: {
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {badge ? <Badge variant={badgeVariant}>{badge}</Badge> : null}
-          <CardTitle>{title}</CardTitle>
+          <CardTitle as="h2">{title}</CardTitle>
         </div>
         {actions}
       </div>
@@ -388,7 +390,9 @@ function FulfilledCard({ order, group, number, money, returned }: {
     fulfillment?.cashCollected != null ? t("fulfilled.cash", { amount: money.major(fulfillment.cashCollected) }) : null,
   ].filter(Boolean).join(" · ");
   const voidLabel = t(group.type === "ship" ? "shipments.cameBack" : "void.menu");
-  const actions = canVoid || blockedReason || canDeliver ? (
+  const cameBack = canVoid && group.type === "ship";
+  const delivered = useMarkDelivered(order);
+  const actions = (canVoid && !cameBack) || blockedReason || canDeliver ? (
     <LazyMenu
       menu={FulfilledActionsMenu}
       trigger={(
@@ -397,9 +401,10 @@ function FulfilledCard({ order, group, number, money, returned }: {
         </Button>
       )}
       props={{
-        orderId: order.id,
+        onDeliver: delivered.ask,
         canDeliver,
-        voidLabel: canVoid || blockedReason ? voidLabel : null,
+        // A parcel that can come back has its own button below; the menu keeps the reason when it can't.
+        voidLabel: (canVoid && !cameBack) || blockedReason ? voidLabel : null,
         blockedReason,
         onVoid: () => setVoiding(true),
       }}
@@ -422,7 +427,11 @@ function FulfilledCard({ order, group, number, money, returned }: {
           ))}
         </ul>
         {fulfillment?.tracking ? <TrackingLine tracking={fulfillment.tracking} /> : null}
+        {cameBack ? (
+          <Button type="button" variant="outline" size="sm" data-came-back="" onClick={() => setVoiding(true)}>{voidLabel}</Button>
+        ) : null}
       </CardContent>
+      {delivered.dialog}
       {fulfillment ? (
         <VoidFulfillmentDialog order={order} fulfillment={fulfillment} units={group.units} open={voiding} onOpenChange={setVoiding} />
       ) : null}

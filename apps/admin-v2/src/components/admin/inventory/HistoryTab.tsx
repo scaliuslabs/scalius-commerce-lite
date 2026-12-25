@@ -39,7 +39,7 @@ import {
 } from "./inventory-search";
 
 type CounterChange = {
-  label: "counterStock" | "onHand" | "committed" | "counterPreorder" | "onHandAtLocation" | "onHandAllLocations" | "committedAllLocations";
+  label: "counterStock" | "onHand" | "committed" | "counterPreorder" | "onHandAtLocation" | "onHandAllLocations" | "committedAllLocations" | "available" | "availableAllLocations";
   location?: string;
   /** Before and after; unknown for a location the movement didn't record. */
   previous: number | null;
@@ -80,6 +80,15 @@ function counterChanges(movement: InventoryMovement, severalLocations = false): 
     }
   }
   if (movement.reservedStockDelta && movement.previousReservedStock != null && movement.newReservedStock != null) {
+    // An order that takes 2 leaves 2 fewer to sell: that is the change staff look for, committed units come after it.
+    if (changes.length === 0) {
+      changes.push({
+        label: severalLocations ? "availableAllLocations" : "available",
+        previous: movement.previousStock - movement.previousReservedStock,
+        next: movement.newStock - movement.newReservedStock,
+        delta: -movement.reservedStockDelta,
+      });
+    }
     changes.push({
       label: severalLocations ? "committedAllLocations" : "committed",
       previous: movement.previousReservedStock,
@@ -107,7 +116,8 @@ function MovementDetails({ movement }: { movement: InventoryMovement }) {
   const actor = typedActor(movement);
   const actorText = useActorText(actor);
   const parts = [
-    t("byName", { name: actorText(actor) }),
+    // The order below says why the store itself moved it.
+    ...(actor.kind === "system" && movement.orderId ? [] : [t("byName", { name: actorText(actor) })]),
     ...labels.map((label) => t(label)),
     ...(document ? [t(document.label, { number: document.number })] : []),
     ...(keys ? [t(keys.label, { count: keys.count })] : []),
@@ -242,11 +252,11 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
           change.delta !== null ? `${change.delta > 0 ? "+" : ""}${formatNumber(change.delta)}` : null,
           change.previous !== null && change.next !== null ? `${formatNumber(change.previous)} → ${formatNumber(change.next)}` : null,
         ].filter(Boolean).join(" ");
-        // Units set aside for an order leave the shelf count alone: named, so "+2" never reads as stock arriving.
-        const setAside = main.label === "committed" || main.label === "committedAllLocations" || main.label === "counterPreorder";
+        // Any count but the shelf's is named, so "+2" set aside for an order never reads as stock arriving.
+        const named = !["counterStock", "onHand", "onHandAtLocation", "onHandAllLocations"].includes(main.label);
         return (
           <span className="block" title={changes.map(describe).join("\n")}>
-            {setAside ? <span className="block text-muted-foreground">{t(main.label)}</span> : null}
+            {named ? <span className="block text-muted-foreground">{t(main.label, { location: main.location ?? "" })}</span> : null}
             {main.delta !== null ? (
               <span className={cn("block font-medium", main.delta < 0 && "text-destructive")}>
                 {main.delta > 0 ? "+" : ""}{formatNumber(main.delta)}

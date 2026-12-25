@@ -37,7 +37,7 @@ import { formatNumber, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { shippingMessages } from "~/i18n/settings-shipping";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
 import { settingsSheet } from "./SettingsSheet";
@@ -303,29 +303,31 @@ function ProfileForm({ profile, options, storeWeightGrams }: {
     setDraft((current) => ({ ...current, rates: current.rates.map((rate) => (rate.key === key ? { ...rate, ...patch } : rate)) }));
   useSaveBar({
     ...entry,
-    invalid: !draft.name.trim() || draft.rates.some((rate) => Object.keys(profileRateErrors(rate, wholeTaka)).length > 0),
+    problems: problemsAt({
+      "profile-name": !draft.name.trim() && t("profileNameRequired"),
+      ...Object.fromEntries(draft.rates.flatMap((rate) => Object.entries(profileRateErrors(rate, wholeTaka))
+        .map(([field, error]) => [`profile-rate-${rate.key}-${field}`, t(error, { max: formatNumber(MAX_AMOUNT) })]))),
+    }),
   });
   const amountField = (rate: RateDraft, field: "fee" | "minSubtotal" | "maxSubtotal" | "freeOver", label: string) => {
     const id = `profile-rate-${rate.key}-${field}`;
-    const error = profileRateErrors(rate, wholeTaka)[field];
     return (
-      <SettingsField id={id} label={label} optional={field !== "fee"} error={error ? t(error, { max: formatNumber(MAX_AMOUNT) }) : null}>
+      <SettingsField id={id} label={label} optional={field !== "fee"}>
         <NumberTextInput id={id} prefix={symbol} inputMode={wholeTaka ? "numeric" : "decimal"} value={rate[field]} onValueChange={(amount) => update(rate.key, { [field]: amount })} />
       </SettingsField>
     );
   };
   const weightField = (rate: RateDraft, field: "minWeightGrams" | "maxWeightGrams", label: string) => {
     const id = `profile-rate-${rate.key}-${field}`;
-    const error = field === "maxWeightGrams" ? profileRateErrors(rate, wholeTaka).maxWeightGrams : undefined;
     return (
-      <SettingsField id={id} label={label} optional error={error ? t(error) : null}>
+      <SettingsField id={id} label={label} optional>
         <WeightInput id={id} grams={rate[field]} onGramsChange={(grams) => update(rate.key, { [field]: grams })} />
       </SettingsField>
     );
   };
   return (
     <>
-      <SettingsField id="profile-name" label={t("profileName")} error={draft.name.trim() ? null : t("profileNameRequired")}>
+      <SettingsField id="profile-name" label={t("profileName")}>
         <Input id="profile-name" value={draft.name} maxLength={80} placeholder={t("profileNamePlaceholder")} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
       </SettingsField>
       {profile ? (

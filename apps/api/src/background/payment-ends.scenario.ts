@@ -165,6 +165,7 @@ export async function seedEndsOrder(db: Database, order: EndsOrder) {
     subtotalAmountMinor: order.total, totalAmountMinor: order.total, balanceDueMinor: order.total, paidAmountMinor: 0,
     paymentMethod: order.method ?? FAKE_GATEWAY_ID, paymentStatus: "unpaid", status: (order.status ?? "pending") as "pending",
     currencyCode: "BDT", currencyDecimalPlaces: 2, requiresShipping: false,
+    shopCurrency: "BDT", subtotalShopMinor: order.total, shippingShopMinor: 0, discountShopMinor: 0, taxShopMinor: 0, totalShopMinor: order.total,
   });
   if (order.deposit) {
     await db.insert(paymentPlans).values({

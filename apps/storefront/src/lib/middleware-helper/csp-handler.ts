@@ -21,7 +21,7 @@ import type { StoreScriptSources } from "@/lib/analytics-csp";
  * buyer, and every hash is known before the body renders, so a streamed or
  * cached page carries the policy that matches it.
  *
- * A payment page (checkout, payment recovery, a page that takes a card) gets
+ * A payment page (checkout, `/pay`) gets
  * the tight variant: the storefront's own scripts and the payment provider's
  * documented script, frame and connect hosts; no store script, no app
  * script, no merchant-added source.

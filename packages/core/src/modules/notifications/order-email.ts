@@ -2,8 +2,8 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/address";
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orders, orderItems } from "@scalius/database/schema";
-import { foldBuyerOrderLines } from "../order-kernel";
+import { deliveryShipments, orderPayments, orderReturnLines, orders, orderItems, paymentPlans } from "@scalius/database/schema";
+import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql } from "../order-kernel";
 import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
 import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
@@ -19,7 +19,7 @@ import { buyerOrderAddOnTotals } from "@scalius/shared/add-on-folding";
 import { currentStoreTimeZone } from "../../utils/store-time-zone";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { formatBdMobile } from "@scalius/shared/phone-input";
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { MESSAGE_COPY, requestCopy, type MessageLanguage } from "./message-copy";
 import type { OrderNotificationType } from "./notification-types";
 import {
@@ -38,11 +38,18 @@ import { messageLineCopyColumns, messageLineWords } from "./line-words";
 import { checkoutAttributeAppsFromJson, orderAttributeAppsColumn } from "../order-kernel";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
 import { checkoutAttributeLines, presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
-import { emailDocument } from "../settings";
+import { isOnlinePaymentMethod } from "@scalius/shared/order-payment-methods";
+import { emailDocument, paymentMethodsDocument } from "../settings";
 import { rememberSettingsDocuments, selectSettingsDocuments, type SettingsDocumentRow } from "../../settings-store";
 
 /** The notification, template and email documents an order message's channels read. */
-const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument];
+const MESSAGE_DOCUMENTS = [notificationsDocument, notificationTemplatesDocument, emailDocument, paymentMethodsDocument];
+
+/**
+ * The emails that offer paying online what is still due. Not once a parcel is
+ * on its way: its courier was already told what to collect.
+ */
+const PAY_NOW_EVENTS: ReadonlySet<OrderNotificationType> = new Set(["order_created", "order_confirmed", "order_processing", "order_updated", "order_ready_for_pickup"]);
 
 export interface OrderMessageInput {
   orderId: string;
@@ -70,6 +77,8 @@ export interface OrderMessageContext {
   facts: OrderEmailFacts;
   /** The same variables and facts in the store's language (money, dates, words), for staff. */
   staff: { variables: NotificationVariableValues; facts: OrderEmailFacts };
+  /** What the buyer may pay online now, when the store takes online payments; the email then carries a payment link. */
+  payable: { amount: string } | null;
 }
 
 /**
@@ -143,8 +152,14 @@ function orderFactStatements(db: Database, orderId: string) {
     paymentMethod: orders.paymentMethod,
     paymentStatus: orders.paymentStatus,
     balanceDueMinor: orders.balanceDueMinor,
+    paidAmountMinor: orders.paidAmountMinor,
     paymentTermsDays: orders.paymentTermsDays,
     paymentDueAt: orders.paymentDueAt,
+    // A deposit not paid yet is what the order asks for now, and a payment held for it asks for no other.
+    depositDueMinor: sql<number | null>`(SELECT ${paymentPlans.depositAmountMinor} FROM ${paymentPlans}
+      WHERE ${paymentPlans.orderId} = ${orderId} AND ${paymentPlans.status} = 'pending')`.mapWith((value) => value === null ? null : Number(value)),
+    paymentHeld: sql<number>`(SELECT count(*) FROM ${orderPayments} WHERE ${orderPayments.orderId} = ${orderId}
+      AND ${orderPayments.status} = 'authorized' AND coalesce(json_extract(${orderPayments.metadata}, '$.latePayment.counts'), '') <> 'no')`.mapWith(Number),
     currencyCode: orders.currencyCode,
     currencyDecimalPlaces: orders.currencyDecimalPlaces,
     subtotalAmountMinor: orders.subtotalAmountMinor,
@@ -252,31 +267,72 @@ function refundAmount(amount: unknown, currency: string | null, language: Messag
 
 const CLOSED_STATUSES = new Set(["cancelled", "returned", "refunded", "partially_refunded"]);
 
-/** The order's facts and variable values in the store's language, for every channel. */
-/** The parcel a shipped message is about: the one with the queued tracking ID, else the newest. */
+/** The order's parcels, newest first (`resolveShipment` picks the message's). */
 function shipmentStatement(db: Database, orderId: string) {
   return db.select({
-    providerType: deliveryShipments.providerType,
+    id: deliveryShipments.id,
     trackingId: deliveryShipments.trackingId,
     trackingUrl: deliveryShipments.trackingUrl,
     courierName: deliveryShipments.courierName,
+    itemsJson: parcelItemsSql(),
   }).from(deliveryShipments)
     .where(eq(deliveryShipments.orderId, orderId))
     .orderBy(desc(deliveryShipments.createdAt), desc(deliveryShipments.id))
     .limit(10);
 }
 
-function resolveShipment(shipments: Awaited<ReturnType<typeof shipmentStatement>>, trackingId: string) {
-  const shipment = shipments.find((row) => trackingId && row.trackingId === trackingId) ?? shipments[0];
+/** The parcel a shipped message is about: the queued one, else the one with the queued tracking ID, else the newest. */
+function resolveShipment(shipments: Awaited<ReturnType<typeof shipmentStatement>>, shipmentId: string, trackingId: string) {
+  const shipment = shipments.find((row) => row.id === shipmentId)
+    ?? shipments.find((row) => trackingId && row.trackingId === trackingId) ?? shipments[0];
   if (!shipment) return null;
   const tracking = trackingId || shipment.trackingId?.trim() || "";
   const url = shipment.trackingUrl?.trim() || "";
   return {
+    items: readParcelItems(shipment.itemsJson),
     trackingId: tracking,
     courierName: shipment.courierName?.trim() || "",
     // Only a public http(s) page may become a link in the message.
     trackingUrl: /^https?:\/\/[^\s]+$/.test(url) ? url : "",
   };
+}
+
+/** The items of the return a message names. */
+function returnItemsStatement(db: Database, type: OrderNotificationType, orderId: string, returnId: string) {
+  if ((type !== "return_approved" && type !== "return_received") || !returnId) return null;
+  return db.select({
+    name: orderItems.productName,
+    variantLabel: orderItems.variantLabel,
+    quantity: type === "return_approved" ? orderReturnLines.approvedQuantity : orderReturnLines.receivedQuantity,
+  }).from(orderReturnLines).innerJoin(orderItems, eq(orderItems.id, orderReturnLines.orderItemId)).where(and(eq(orderReturnLines.orderId, orderId), eq(orderReturnLines.returnId, returnId)));
+}
+
+/** A message that goods came back may promise their refund. */
+const tellsOfReturn = (type: OrderNotificationType) => type === "return_received" || type === "order_returned";
+
+/** What the buyer still gets back: what the returned goods are owed, or for a parcel that came back unopened all the store holds. */
+function refundOwedStatement(db: Database, orderId: string) {
+  return db.select({
+    owedMinor: sql<number>`CASE WHEN ${cameBackSql()} THEN ${returnOwedMinorSql()} WHEN ${orders.status} = 'returned' THEN ${orders.paidAmountMinor} - ${orders.disputedMinor} ELSE 0 END`.mapWith(Number),
+    refundedMinor: refundedMinorSql(),
+  }).from(orders).where(eq(orders.id, orderId));
+}
+
+/** Items a message names before it counts the rest. */
+const NAMED_ITEMS = 4;
+
+/** "2 × Panjabi (L), 1 × Mug": what part of the order a message is about. */
+function partItemsText(items: readonly ParcelItem[], language: MessageLanguage): string {
+  const names = new Map<string, number>();
+  for (const { name: productName, variantLabel, quantity } of items) {
+    if (quantity <= 0) continue;
+    const variant = variantLabel?.trim();
+    const name = `${productName?.trim() || MESSAGE_COPY[language].itemUnavailable}${variant ? ` (${variant})` : ""}`;
+    names.set(name, (names.get(name) ?? 0) + quantity);
+  }
+  const count = (value: number) => formatNumber(value, numberLocale(language));
+  const named = [...names].slice(0, NAMED_ITEMS).map(([name, quantity]) => `${count(quantity)} × ${name}`);
+  return [...named, ...(names.size > NAMED_ITEMS ? [`+${count(names.size - NAMED_ITEMS)}`] : [])].join(", ");
 }
 
 /**
@@ -306,6 +362,7 @@ export async function readOrderMessageContext(input: OrderMessageInput, db: Data
  */
 export async function findOrderMessageContext(input: OrderMessageInput, db: Database): Promise<OrderMessageContext | null> {
   const queuedTrackingId = String(input.data?.trackingId ?? "").trim();
+  const returnItems = returnItemsStatement(db, input.type, input.orderId, String(input.data?.returnId ?? "").trim());
   const factStatements = orderFactStatements(db, input.orderId);
   const identityStatements = storeIdentityStatements(db);
   const results = await safeBatch(db, [
@@ -313,16 +370,22 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     ...identityStatements,
     // The documents every channel of the message reads next: one statement here, none later on a scoped handle.
     selectSettingsDocuments(db, MESSAGE_DOCUMENTS),
+    ...(returnItems ? [returnItems] : []),
     ...(input.type === "order_shipped" ? [shipmentStatement(db, input.orderId)] : []),
+    ...(tellsOfReturn(input.type) ? [refundOwedStatement(db, input.orderId)] : []),
   ]);
   const facts = resolveOrderFacts(results.slice(0, factStatements.length) as unknown as OrderFactRows);
   if (!facts) return null;
   const documentsAt = factStatements.length + identityStatements.length;
   const store = await resolveStoreIdentity(results.slice(factStatements.length, documentsAt), db);
   rememberSettingsDocuments(db, MESSAGE_DOCUMENTS, results[documentsAt] as SettingsDocumentRow[]);
-  const shipmentRows = results[documentsAt + 1] as Awaited<ReturnType<typeof shipmentStatement>> | undefined;
-  const shipment = shipmentRows ? resolveShipment(shipmentRows, queuedTrackingId) : null;
+  const shipmentRows = input.type === "order_shipped" ? results[documentsAt + 1] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
+  const shipment = shipmentRows ? resolveShipment(shipmentRows, String(input.data?.shipmentId ?? ""), queuedTrackingId) : null;
   const { order, items, lines, discounts, giftCards } = facts;
+  const returned = tellsOfReturn(input.type) ? (results.at(-1) as unknown as Awaited<ReturnType<typeof refundOwedStatement>>)[0] : undefined;
+  const refundOwed = returned && returned.owedMinor > 0 ? returned : null;
+  // What the message is about when that is not the whole order: one parcel of several, or a return's items.
+  const partItems = returnItems ? results[documentsAt + 1] as unknown as ParcelItem[] : shipment?.items ?? [];
   // The apps' answers, worded from the installations read with the order (no statement more).
   const appAnswerValues = readCheckoutAttributes(order.attributes);
   const attributeApps = checkoutAttributeAppsFromJson(order.attributeApps);
@@ -365,7 +428,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     else if (CLOSED_STATUSES.has(order.status)) payment = { state: "nothing_due" };
     else if (order.paymentStatus === "paid") payment = { state: "paid" };
     else if (order.paymentMethod === "cod") {
-      payment = { state: "cod", due: money ? money(Math.max(0, order.balanceDueMinor)) : null, partiallyPaid: order.paymentStatus === "partial", at: cashCollectionPoint(order) };
+      payment = { state: "cod", due: money ? money(Math.max(0, order.balanceDueMinor)) : null, partiallyPaid: order.paymentStatus === "partial", at: cashCollectionPoint(order), about: input.type === "order_delivered" ? "delivered" : shipmentRows && partItems.length > 0 ? "parcel" : undefined };
     } else if (order.paymentTermsDays !== null && order.paymentDueAt) {
       // An invoice: what is left and the day it is due, in the message's language and the store's time zone.
       payment = {
@@ -406,11 +469,16 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         courier_name: shipment?.courierName ?? "",
         tracking_url: shipment?.trackingUrl ?? "",
         refund_amount: refundAmount(input.data?.amount, currency, lang, input.data),
+        payment_amount: input.type === "payment_balance_paid" ? refundAmount(input.data?.amount, currency, lang) : "",
+        balance_due: money && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : "",
         support_request: request,
         support_status: status,
         pickup_address: order.pickupAddress?.trim() ?? "",
         pickup_hours: order.pickupHours?.trim() ?? "",
         pending_downloads: pendingDownloadNames(items),
+        items: partItemsText(partItems, lang),
+        // What the buyer paid, said only with a refund still to come.
+        paid_amount: money && refundOwed ? money(order.paidAmountMinor + refundOwed.refundedMinor) : "",
       },
       facts: {
         store: { name: store.name, logoUrl: store.logoUrl, accent: store.accent },
@@ -456,6 +524,9 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     };
   };
   const buyer = presentIn(language);
+  const owes = PAY_NOW_EVENTS.has(input.type) && !CLOSED_STATUSES.has(order.status) && order.paymentStatus !== "refunded"
+    && order.balanceDueMinor > 0 && order.paymentHeld === 0 && currency !== null;
+  const takesOnlinePayment = owes && ((await paymentMethodsDocument.read(db)).enabledMethods ?? []).some(isOnlinePaymentMethod);
   return {
     event: input.type,
     language,
@@ -463,18 +534,34 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
     path: scope.path,
     locale: scope.locale,
     contact: { email: order.customerEmail, phone: order.customerPhone, customerId: order.customerId },
+    payable: takesOnlinePayment
+      ? { amount: formatMoney(fromMinor(order.depositDueMinor ?? order.balanceDueMinor, order.currencyDecimalPlaces), { code: currency!, language }) }
+      : null,
     ...buyer,
     // Staff read the store's language: the same facts in it, when the buyer's differs.
     staff: language === store.language ? buyer : presentIn(store.language),
   };
 }
 
+/** What a message asks the buyer to pay: the amount, or a deposit now and the rest where the order's cash is paid. */
+export function amountToPayText(
+  order: { currencyCode: string; currencyDecimalPlaces: number; shippingMethodKind?: string | null; requiresShipping?: boolean | null },
+  owed: { nowMinor: number; laterMinor: number },
+  language: MessageLanguage,
+): string {
+  const money = (minor: number) => formatMoney(fromMinor(minor, order.currencyDecimalPlaces), { code: order.currencyCode, language });
+  return owed.laterMinor > 0
+    ? MESSAGE_COPY[language].nowAndLater(money(owed.nowMinor), money(owed.laterMinor), cashCollectionPoint(order))
+    : money(owed.nowMinor);
+}
+
 /** Called only after the email target is eligible (and its receipt is claimed). */
-export function composeOrderEmail(context: OrderMessageContext, template: EmailTemplate) {
+export function composeOrderEmail(context: OrderMessageContext, template: EmailTemplate, payHref: string | null = null) {
   const email = renderOrderEmail({
     language: context.language,
     facts: context.facts,
     ...renderEmailTemplate(context.event, context.language, template, context.variables),
+    payLink: context.payable && payHref ? { href: payHref, amount: context.payable.amount } : null,
   });
   return { ...email, fromName: context.facts.store.name ?? undefined };
 }

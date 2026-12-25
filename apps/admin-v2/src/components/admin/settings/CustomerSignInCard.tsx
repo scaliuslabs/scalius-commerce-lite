@@ -22,15 +22,20 @@ import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { apiData } from "~/lib/api";
 import { authQuery, customerRulesQuery, signInPolicyQuery } from "~/lib/api-query-options/settings-screens";
 import { useMessages } from "~/i18n";
+import { fieldErrorMessages } from "~/i18n/save-bar";
 import { settingsMessages } from "~/i18n/settings";
 import { notificationsMessages } from "~/i18n/settings-notifications";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { SettingsCard, SettingsCardLoading } from "./SettingsPage";
 import { SENDING_DIALOG } from "./sending-dialogs";
+import { problemsAt } from "~/components/admin/shared/SaveBar";
 
 const CHANNEL_LABEL = { email: "codeEmail", sms: "codeSms", whatsapp: "codeWhatsapp" } as const;
 const EMAIL_LABEL = { required: "emailRequired", optional: "emailOptional", hidden: "emailNone" } as const;
 const WHATSAPP_LABEL = { off: "whatsappOff", same_as_phone: "whatsappSame", separate: "whatsappSeparate" } as const;
+
+/** A buyer without a phone is reached by email: it must be asked, with email codes on. */
+const reachableWithoutPhone = (identity: CustomerIdentitySettings) => identity.email !== "hidden" && identity.channels.includes("email");
 
 function toggleChannel(identity: CustomerIdentitySettings, channel: CustomerAuthOtpChannel): CustomerIdentitySettings {
   const on = new Set(identity.channels);
@@ -48,9 +53,15 @@ function toggleChannel(identity: CustomerIdentitySettings, channel: CustomerAuth
 export function CustomerSignInCard() {
   const t = useMessages(notificationsMessages);
   const common = useMessages(settingsMessages);
+  const fieldErrors = useMessages(fieldErrorMessages);
   const canEdit = useHasPermission(ADMIN_PERMISSIONS.SETTINGS_GENERAL_EDIT);
   const readiness = useQuery(customerRulesQuery);
   const channelReady = (channel: CustomerAuthOtpChannel) => isReady(readiness.data?.[channel]);
+  /** Why codes can't go out this way, or null. */
+  const channelHint = (identity: CustomerIdentitySettings, channel: CustomerAuthOtpChannel) =>
+    !isChannelCollected(identity, channel)
+      ? t(channel === "email" ? "needEmailField" : "needWhatsappField")
+      : channelReady(channel) ? null : t(channel === "whatsapp" ? "whatsappNotConnected" : "channelNotReady", { channel: t(channel) });
   const { values, setValue, isLoadError, refetch } = useSettingsForm<
     { identity: CustomerIdentitySettings },
     unknown,
@@ -76,11 +87,11 @@ export function CustomerSignInCard() {
     errorMessage: common("saveFailed"),
     canEdit,
     // The first render after the read can still hold the empty default.
-    isValid: ({ identity }) =>
-      Boolean(identity) &&
-      identity.channels.length > 0 &&
-      identity.channels.every((channel) => channelReady(channel) && isChannelCollected(identity, channel)) &&
-      customerIdentityProblem(identity) === null,
+    problems: ({ identity }) => !identity ? [] : problemsAt({
+      "customer-sign-in-channels": identity.channels.length === 0 && fieldErrors("pickOne"),
+      ...Object.fromEntries(identity.channels.map((channel) => [`customer-code-${channel}`, channelHint(identity, channel)])),
+      "customer-phone-optional": identity.phoneOptionalForDigital && !reachableWithoutPhone(identity) && t("phoneOptionalNeedsEmail"),
+    }),
   });
   if (isLoadError) return <SettingsLoadFailure title={t("loadSignIn")} onRetry={refetch} />;
   if (!values.identity) return <SettingsCardLoading />;
@@ -89,8 +100,7 @@ export function CustomerSignInCard() {
   const emailCodes = identity.channels.includes("email");
   const whatsappCodes = identity.channels.includes("whatsapp");
   const phoneless = identity.phoneOptionalForDigital;
-  // A buyer without a phone is reached by email: it must be asked, with email codes on.
-  const phonelessAllowed = identity.email !== "hidden" && emailCodes;
+  const phonelessAllowed = reachableWithoutPhone(identity);
 
   return (
     <>
@@ -103,6 +113,7 @@ export function CustomerSignInCard() {
           <label className="flex min-h-11 items-start gap-2 py-3 text-body">
             <span className="flex h-lh items-center">
             <Checkbox
+              id="customer-phone-optional"
               checked={phoneless}
               disabled={!canEdit || (!phoneless && !phonelessAllowed)}
               onCheckedChange={(checked) => set({ ...identity, phoneOptionalForDigital: checked === true })}
@@ -159,7 +170,7 @@ export function CustomerSignInCard() {
       </SettingsCard>
 
       <SettingsCard id="customerSignIn" title={t("signInTitle")} description={t("signInDescription")}>
-        <fieldset className="space-y-1">
+        <fieldset id="customer-sign-in-channels" className="space-y-1">
           <legend className="text-body font-medium">{t("codeChannels")}</legend>
           {CUSTOMER_AUTH_OTP_CHANNELS.map((channel) => {
             const on = identity.channels.includes(channel);
@@ -170,16 +181,13 @@ export function CustomerSignInCard() {
             const disabled = !canEdit || (on
               ? identity.channels.length === 1 || (channel === "email" && phoneless)
               : !collected || !ready);
-            const hint = !collected
-              ? t(channel === "email" ? "needEmailField" : "needWhatsappField")
-              : !ready
-                ? t(channel === "whatsapp" ? "whatsappNotConnected" : "channelNotReady", { channel: t(channel) })
-                : null;
+            const hint = channelHint(identity, channel);
             return (
               <div key={channel}>
                 <label className="flex min-h-11 items-start gap-2 py-3 text-body">
                   <span className="flex h-lh items-center">
                   <Checkbox
+                    id={`customer-code-${channel}`}
                     checked={on}
                     disabled={disabled}
                     onCheckedChange={() => set(toggleChannel(identity, channel))}

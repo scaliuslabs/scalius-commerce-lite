@@ -19,9 +19,7 @@ export * from "./admin/edit";
 export * from "./admin/readiness";
 export * from "./admin/fulfillment-location";
 export * from "./admin/archive";
-export * from "./admin/recovery-link";
 export * from "./status/lifecycle";
-export * from "./receipts";
 export * from "./account-orders";
 export * from "./account-claims";
 export * from "./payment-recovery";
@@ -42,4 +40,23 @@ export * from "./fulfilment-reads";
 export * from "./holds";
 export * from "./line-types";
 // The buyer's rows of an order (a kit's split item is one), for buyer reads outside this domain.
-export { buyerLineUnitPrice, foldBuyerOrderLines } from "../order-kernel";
+export {
+  buyerLineUnitPrice,
+  foldBuyerOrderLines,
+  ORDER_RECEIPT_TOKEN_TTL_SECONDS,
+  type OrderReceiptValidationResult,
+  isOrderReceiptToken,
+  createOrderReceiptToken,
+  hashOrderReceiptToken,
+  recordOrderReceipt,
+  validateOrderReceiptProof,
+  PAY_LINK_SOURCE,
+  PAY_LINK_TTL_SECONDS,
+  type PayLinkState,
+  isPayLinkToken,
+  issuePayLink,
+  readPayLink,
+  payLinksOf,
+  allowPayLinks,
+  turnOffPayLinks,
+} from "../order-kernel";

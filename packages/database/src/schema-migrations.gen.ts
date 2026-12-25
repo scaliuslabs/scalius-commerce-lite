@@ -200,4 +200,6 @@ export const SCHEMA_MIGRATIONS = [
   { version: 247, name: "0247_gift_card_refund_sales", sourceSha256: "7965b61052aabb7dad53bfb68e7db6f45bc7c1015e39c324c4b2f4924d6f27d5" },
   { version: 248, name: "0248_promotion_usage", sourceSha256: "9bc1b96e88dfee0824da8a355946a060cf1c160920782f21362f05d0d343e7f6" },
   { version: 249, name: "0249_tax_reverses_the_sale", sourceSha256: "7ca12d446dbbb94ed10a60c71a11bdc4f3b85487bed4a458b61c7ff7b16c6b05" },
+  { version: 250, name: "0250_idle_payment_pages", sourceSha256: "9eaf329c23771f5a4a7b0bd0219caa43f7516a0bffaabad8cfd018d18ef52ff7" },
+  { version: 251, name: "0251_returns_owe_refund", sourceSha256: "6ba45ad09076bf149b22b2857e98cc4801b0510228ebdad8e4f9042a9fa80204" },
 ] as const;

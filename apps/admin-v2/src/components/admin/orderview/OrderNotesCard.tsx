@@ -7,7 +7,7 @@ export function OrderNotesCard({ notes }: { notes: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("notes.title")}</CardTitle>
+        <CardTitle as="h2">{t("notes.title")}</CardTitle>
       </CardHeader>
       <CardContent>
         <p className="whitespace-pre-wrap text-body text-muted-foreground">{notes}</p>

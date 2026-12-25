@@ -66,7 +66,7 @@ export function SupplierPicker({
           placeholder={t("chooseSupplier")}
           searchPlaceholder={t("searchSuppliersShort")}
           emptyMessage={t("noSuppliersFound")}
-          emptyAction={canAdd ? { label: (name) => t("addSupplierNamed", { name }), onSelect: startAdding } : undefined}
+          emptyAction={canAdd ? { label: (name) => name ? t("addSupplierNamed", { name }) : t("addSupplier"), onSelect: startAdding } : undefined}
           clearable
           disabled={disabled}
           load={loadActiveSuppliers}

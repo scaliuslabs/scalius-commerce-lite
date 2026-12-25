@@ -375,12 +375,13 @@ export function quickCheckoutOrderForm(
   form: QuickCheckoutForm,
   mode: QuickCheckoutMode,
   rateId: string,
-  quote: Pick<CheckoutTaxQuote, "discounts" | "items" | "shippingRateToken">,
+  quote: Pick<CheckoutTaxQuote, "discounts" | "items" | "shippingRateToken"> & Partial<Pick<CheckoutTaxQuote, "allowedPaymentMethods">>,
 ): FormData {
   const data = new FormData();
   const codes = quote.discounts.flatMap(({ code }) => (code ? [code] : []));
   const values: Record<string, string> = {
     formIntent: "checkout",
+    ...(quote.allowedPaymentMethods?.[0] === "none" ? { nothingToPay: "1" } : {}),
     cartItems: repriceQuickCheckoutLines(form.cartItems, quote),
     checkoutId: form.checkoutId,
     expectedQuoteFingerprint: form.expectedQuoteFingerprint,

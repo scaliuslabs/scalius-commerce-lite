@@ -11,12 +11,6 @@ import { clearBuyerAttributes } from "../buyer-ui/state";
 // so Set-Cookie headers are processed by the browser. Cross-origin
 // Cross-origin Set-Cookie is silently dropped
 // by modern browsers.
-import {
-  PaymentSessionProcessingTimeoutError,
-  fetchPaymentSessionWithProcessingRetry,
-  unwrapPaymentSessionPayload,
-  type PaymentSessionRetryOptions,
-} from "../checkout/payment-session-retry";
 import type {
   BuyerOrderFulfilment,
   OrderFulfilmentFacts,
@@ -56,41 +50,6 @@ interface VerifyOtpData {
 interface SessionData {
   authenticated: boolean;
   customer?: CustomerInfo;
-}
-
-interface CustomerOrderPaymentSessionData {
-  gateway: string;
-  paymentType: "full" | "deposit" | "balance";
-  amount: number;
-  currency: string;
-  stripe?: {
-    clientSecret?: string;
-    paymentIntentId?: string;
-    publishableKey: string;
-    amount: number;
-    currency: string;
-  };
-  hosted?: {
-    gatewayUrl?: string;
-    sessionKey?: string;
-    checkoutId?: string;
-  };
-}
-
-interface CustomerOrderPaymentSessionProcessingData {
-  status: "processing";
-  retryable?: boolean;
-  retryAfterSeconds?: number;
-  message?: string;
-}
-
-function isCustomerOrderPaymentSession(value: unknown): value is CustomerOrderPaymentSessionData {
-  if (!value || typeof value !== "object") return false;
-  const session = value as Partial<CustomerOrderPaymentSessionData>;
-  return (
-    typeof session.gateway === "string" && session.gateway.length > 0 &&
-    (session.paymentType === "full" || session.paymentType === "deposit" || session.paymentType === "balance")
-  );
 }
 
 type CustomerOtpChannel = "email" | "sms" | "whatsapp";
@@ -448,6 +407,8 @@ export interface CustomerOrderShipment {
   courierName: string | null;
   /** Buyer words for the courier state ("On its way"); never provider states. */
   statusLabel: string;
+  /** What it carries when the order went out in parts. */
+  items?: Array<{ name: string | null; variantLabel: string | null; quantity: number }>;
   lastChecked: string | null;
   updatedAt: string | null;
   createdAt: string | null;
@@ -641,8 +602,6 @@ interface CustomerOrderSupportRequestData {
   supportRequestActions: CustomerOrderSupportRequestAction[];
   supportRequestIntro: string;
 }
-
-export type CustomerOrderPaymentSession = CustomerOrderPaymentSessionData;
 
 export interface CustomerOrderProgress {
   steps: Array<{ key: "placed" | "confirmed" | "shipped" | "delivered"; label: string; done: boolean; happenedAt: string | null }>;
@@ -945,54 +904,3 @@ export async function createCustomerOrderSupportRequest(
   }
 }
 
-/**
- * Create a payment session for an order owned by the signed-in customer.
- * This endpoint never accepts or returns receipt tokens.
- */
-type CreateCustomerOrderPaymentSessionOptions = Pick<PaymentSessionRetryOptions, "onProcessing"> & {
-  gateway?: string;
-  replaceExistingAttempt?: boolean;
-};
-
-export async function createCustomerOrderPaymentSession(orderId: string, options: CreateCustomerOrderPaymentSessionOptions = {}): Promise<{
-  success: boolean;
-  session?: CustomerOrderPaymentSession;
-  error?: string;
-  status?: number;
-}> {
-  if (!orderId) {
-    return { success: false, error: buyerApiErrorText(null, { status: 400 }), status: 400 };
-  }
-
-  try {
-    const { data: rawResponse, response: res } = await fetchPaymentSessionWithProcessingRetry(() => customerAuthFetch(authUrl(`orders/${encodeURIComponent(orderId)}/payment-session`), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      cache: "no-store",
-      body: JSON.stringify({
-        ...(options.gateway ? { gateway: options.gateway } : {}),
-        ...(options.replaceExistingAttempt !== undefined
-          ? { replaceExistingAttempt: options.replaceExistingAttempt }
-          : {}),
-      }),
-    }, CUSTOMER_AUTH_WRITE_TIMEOUT_MS), {
-      onProcessing: options?.onProcessing,
-    });
-    const raw = rawResponse as unknown as AuthApiEnvelope<CustomerOrderPaymentSessionData | CustomerOrderPaymentSessionProcessingData>;
-    const session = unwrapPaymentSessionPayload(rawResponse) as unknown as CustomerOrderPaymentSessionData | CustomerOrderPaymentSessionProcessingData;
-    if (!res.ok || isFailedEnvelope(raw) || !isCustomerOrderPaymentSession(session)) {
-      return {
-        success: false,
-        error: failureMessage(res, raw),
-        status: res.status,
-      };
-    }
-    return { success: true, session: session as CustomerOrderPaymentSessionData };
-  } catch (error: unknown) {
-    if (error instanceof PaymentSessionProcessingTimeoutError) {
-      return { success: false, error: buyerApiErrorText({ code: "payment_session_processing" }), status: error.status };
-    }
-    return { success: false, error: networkErrorMessage(error), status: 0 };
-  }
-}
