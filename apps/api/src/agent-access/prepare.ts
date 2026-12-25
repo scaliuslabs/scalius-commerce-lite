@@ -38,6 +38,22 @@ function declared<Input>(load: () => Promise<{
   };
 }
 
+/** A price list is one thing to the dashboard and to an app: one check for each of its two writes. */
+const prepareNewPriceList: Prepare = async (_c, db, { json }) => {
+  const [{ prepareCreatePriceList }, { newPriceListInput }] = await Promise.all([
+    import("@scalius/core/modules/price-lists"),
+    import("../schemas/price-lists"),
+  ]);
+  await prepareCreatePriceList(db, newPriceListInput(json));
+};
+const preparePriceListEdit: Prepare = async (_c, db, { param, json }) => {
+  const [{ prepareUpdatePriceList }, { priceListEditInput }] = await Promise.all([
+    import("@scalius/core/modules/price-lists"),
+    import("../schemas/price-lists"),
+  ]);
+  await prepareUpdatePriceList(db, param.id, priceListEditInput(json));
+};
+
 const credentialKey = (c: Context) => getCredentialEncryptionKey(c.env as Record<string, unknown>);
 
 /**
@@ -70,6 +86,25 @@ export const OPERATION_PREPARES: Readonly<Record<string, Prepare>> = {
       import("../routes/admin/resources"),
     ]);
     await prepareOrderFulfilment(db, param.id, fulfilmentInputOf(c, await resourceHandOver(c, json, header["idempotency-key"])));
+  },
+  "dashboard.orders.bulk_fulfill": async (_c, db, { json }) => {
+    const { prepareBulkFulfillOrders } = await import("@scalius/core/modules/fulfilment");
+    await prepareBulkFulfillOrders(db, json.orderIds);
+  },
+  "dashboard.price_lists.create": prepareNewPriceList,
+  "dashboard.resources.price_lists.create": prepareNewPriceList,
+  "dashboard.price_lists.update": preparePriceListEdit,
+  "dashboard.resources.price_lists.update": preparePriceListEdit,
+  "dashboard.customers.reset_sign_in": async (_c, db, { param, json }) => {
+    const [{ prepareCustomerSignInReset }, { signInResetContact }] = await Promise.all([
+      import("@scalius/core/modules/customers"),
+      import("../routes/admin/customers"),
+    ]);
+    await prepareCustomerSignInReset(db, param.id, signInResetContact(json));
+  },
+  "dashboard.resources.theme.apply_template": async (c, db, { json }) => {
+    const { prepareApplyTemplate } = await import("../routes/admin/resources-theme");
+    await prepareApplyTemplate(c, db, json);
   },
   "dashboard.discounts.activate": async (_c, db, { param }) => {
     const { prepareActivatePromotion } = await import("@scalius/core/modules/promotions");

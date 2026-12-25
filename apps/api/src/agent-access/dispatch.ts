@@ -5,7 +5,7 @@ import { resolveComponentSchemaRef } from "@scalius/shared/openapi-schema-refs";
 import { loadAgentAccessBackend } from "./backend";
 import {
   AGENT_MAX_REQUEST_BODY_BYTES,
-  checkAgentRateLimit,
+  checkAgentGrantRateLimit,
   clampAgentResultBytes,
   utf8ByteLength,
 } from "./limits";
@@ -42,6 +42,8 @@ export interface AgentOperationResult {
   retryAfterMs?: number;
   /** The route answered from its idempotency record (`Idempotent-Replayed`). */
   replayed?: true;
+  /** A write that ran, whose answer was too long to carry (`data` is null). */
+  answerOmitted?: true;
 }
 
 /**
@@ -707,7 +709,7 @@ function agentDispatchAuthority(backend: Awaited<ReturnType<typeof loadAgentAcce
       env,
     ),
     surface: (principal) => principal.resource,
-    withinRateLimit: (principal, env) => checkAgentRateLimit(env, `grant:${principal.grantId}`),
+    withinRateLimit: (principal, env) => checkAgentGrantRateLimit(env, principal.grantId),
     inactive: { code: AGENT_GRANT_INACTIVE, message: AGENT_GRANT_INACTIVE_MESSAGE },
     auditActor: (principal) => ({
       grantId: principal.grantId,
@@ -862,10 +864,28 @@ export async function dispatchOperationAs<P extends OperationPrincipal>(
       };
     }
 
-    const { text, contentType } = await tracePhase("dispatch.read_response", () => readBoundedResponse(
-      response,
-      clampAgentResultBytes(operation.maxResponseBytes, operation.operationId),
-    ), traceLabel);
+    let answer: { text: string; contentType: string | null };
+    try {
+      answer = await tracePhase("dispatch.read_response", () => readBoundedResponse(
+        response,
+        clampAgentResultBytes(operation.maxResponseBytes, operation.operationId),
+      ), traceLabel);
+    } catch (error) {
+      // The write already committed: an answer too long to carry is left out, never a
+      // failure the agent would repeat. A one-time secret is still a failure (it is lost).
+      const committed = response.ok && operation.risk !== "read" && !operation.oneTimeSecretOutput && !operation.sensitiveOutput;
+      if (!(committed && error instanceof AgentDispatchError && error.code === "response_too_large")) throw error;
+      return {
+        operationId: operation.operationId,
+        status: response.status,
+        ok: true,
+        requestId,
+        contentType: response.headers.get("Content-Type"),
+        data: null,
+        answerOmitted: true,
+      };
+    }
+    const { text, contentType } = answer;
     if (auditEventId && response.ok) answerText = text;
     const wait = response.ok ? undefined : retryAfterMs(response);
     const output = operation.exposure === "continuation" && operation.sensitiveOutput

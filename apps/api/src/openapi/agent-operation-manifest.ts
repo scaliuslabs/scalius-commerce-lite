@@ -6,7 +6,7 @@ import {
 } from "@scalius/shared/openapi-schema-refs";
 import { isRecord } from "@scalius/shared/record";
 import {
-  objectOperationResponseLimit,
+  operationResponseLimit,
   operationSurface,
 } from "./operation-registry";
 
@@ -618,10 +618,10 @@ export function parseAgentOperationMetadata(
     typeof maximumResponseBytes !== "number" ||
     !Number.isSafeInteger(maximumResponseBytes) ||
     maximumResponseBytes < 1 ||
-    maximumResponseBytes > objectOperationResponseLimit(operationLabel)
+    maximumResponseBytes > operationResponseLimit(operationLabel)
   ) {
     throw new Error(
-      `${operationLabel} requires x-scalius-agent.maximumResponseBytes from 1 through ${objectOperationResponseLimit(operationLabel)}.`,
+      `${operationLabel} requires x-scalius-agent.maximumResponseBytes from 1 through ${operationResponseLimit(operationLabel)}.`,
     );
   }
 

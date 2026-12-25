@@ -282,6 +282,10 @@ function recoveryOf(input: RecoveryInput): Recovery {
   if (code === "operation_forbidden") {
     return { retry: "no", hint: "Tell the owner what is missing: a Super Admin can widen this connection in Settings > Agent access." };
   }
+  // The route's own refusal: the grant was already allowed to run it, so widening the grant changes nothing.
+  if (code === "forbidden") {
+    return { retry: "no", hint: "The store refused this request for the reason in message. This connection may run the operation; change the input or ask the merchant." };
+  }
   if (status === 403) {
     const permission = permissionOf(operation);
     return {

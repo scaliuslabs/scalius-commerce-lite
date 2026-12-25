@@ -902,6 +902,8 @@ const approvalSchema = z.object({
     entries: z.array(z.number().int().min(0)).optional(),
     /** A price row: of each id in `values`, its price before (null: none), after, and from how many units, in `currency`. */
     prices: z.array(z.tuple([z.string().nullable(), z.string(), z.number().int().min(1)])).optional(),
+    /** Several changes in one approval: which change the row belongs to, from 0. */
+    step: z.number().int().min(0).optional(),
   })),
   operationIds: z.array(z.string()),
   expiresAt: z.string(),

@@ -49,6 +49,8 @@ export interface SummaryRow {
   prices?: Array<[before: string | null, after: string, fromQuantity: number]>;
   /** Rows of a list's entries (`items.*.quantity`): each value's entry, so the page shows one row per entry. */
   entries?: number[];
+  /** Several changes in one approval: which change the row belongs to, from 0. Absent when there is one. */
+  step?: number;
 }
 
 /** Notes that mean a person cannot see the whole change. */

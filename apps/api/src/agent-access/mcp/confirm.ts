@@ -191,6 +191,8 @@ export interface ConfirmStep {
   outside?: OutsideReach | null;
   /** The stored values those fields replace (input pointer → value in the input's unit), when read. */
   storedMoney?: Readonly<Record<string, unknown>>;
+  /** A buyer checkout: what its order comes to, priced now at the quote it names (minor units). */
+  orderTotal?: Readonly<{ amountMinor: number; currency: string }>;
 }
 
 function canonical(value: unknown): unknown {

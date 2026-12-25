@@ -140,6 +140,7 @@ function storedRows(value: unknown): SummaryRow[] {
       ...((row.kind === "target" || row.kind === "price") && (row.record === "part" || RECORD_KINDS.has(String(row.record))) ? { record: row.record } : {}),
       ...(row.kind === "price" && Array.isArray(row.prices) && row.prices.every(isPrice) ? { prices: row.prices } : {}),
       ...(Array.isArray(row.entries) && row.entries.every((entry) => Number.isSafeInteger(entry) && entry >= 0) ? { entries: row.entries } : {}),
+      ...(Number.isSafeInteger(row.step) && row.step! >= 0 ? { step: row.step } : {}),
     });
   }
   return rows;

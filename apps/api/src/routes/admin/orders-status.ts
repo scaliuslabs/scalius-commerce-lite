@@ -532,7 +532,7 @@ app.openapi(getShipmentRoute, async (c) => {
 
     const shipment = await getShipment(db, shipmentId);
     if (!shipment) throw new NotFoundError("Shipment not found");
-    if (shipment.orderId !== orderId) throw new ForbiddenError("Shipment does not belong to this order");
+    if (shipment.orderId !== orderId) throw new NotFoundError("Shipment not found on this order");
 
     return ok(c, shipment);
 });
@@ -559,7 +559,7 @@ app.openapi(deleteShipmentRoute, async (c) => {
 
     const shipment = await getShipment(db, shipmentId);
     if (!shipment) throw new NotFoundError("Shipment not found");
-    if (shipment.orderId !== orderId) throw new ForbiddenError("Shipment does not belong to this order");
+    if (shipment.orderId !== orderId) throw new NotFoundError("Shipment not found on this order");
 
     await assertShipmentDeletable(db, shipmentId);
     await deleteShipmentRecord(db, shipmentId);

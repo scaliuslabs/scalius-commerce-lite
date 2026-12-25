@@ -282,6 +282,11 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
 
   // The records its late names meant, and each price beside the price now.
   for (const late of step.lateRows ?? []) rows.push({ ...late, operationId });
+  // A buyer checkout names its quote, not its amount: the total that quote comes to.
+  if (step.orderTotal) {
+    const { amountMinor, currency } = step.orderTotal;
+    rows.push(row("money", "expectedTotalMinor", "", { amount: majorText(amountMinor, "minor", currency), currency }));
+  }
 
   // A money change is never silent about money: its amounts above, or that it names none.
   if ((operation.risk === "financial" || operation.impact === "money") && !rows.some((item) => item.kind === "money" || item.kind === "price" || item.code === "whole_balance")) rows.push(noteRow(operationId, "no_amount"));
@@ -304,7 +309,8 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
       settings.push(row("setting", `path.${key}`, text, { values: [text], type: "text" }));
       continue;
     }
-    rows.push(row("target", `path.${key}`, text, { values: [text], type: "id", ...recordOf(role) }));
+    const id = role.role === "record" && role.kind === "object" ? cleanSummaryText(`${String(input.path?.type)}/${String(value)}`) : text;
+    rows.push(row("target", `path.${key}`, id, { values: [id], type: "id", ...recordOf(role) }));
   }
   const byPath = new Map<string, Leaf[]>();
   for (const leaf of all) {
@@ -360,15 +366,19 @@ function stepRows(step: ConfirmStep, currencies: SummaryCurrencies): SummaryRow[
  * The approval summary of the gated steps as rows: per step its operation,
  * money, the records it names, its settings and the agent's words, every
  * value of every field. What the stored approval cannot hold is counted in a
- * note (approvals.ts), and then the change cannot be approved.
+ * note (approvals.ts), and then the change cannot be approved. Several
+ * changes in one approval number their rows (`step`), so the page shows each
+ * change's facts under it and never mixes two changes' lists.
  */
 export function confirmSummaryRows(steps: readonly ConfirmStep[], currencies: SummaryCurrencies = {}): SummaryRow[] {
-  return steps
-    .filter(isStepGated)
+  const gated = steps.filter(isStepGated);
+  return gated.flatMap((step, index) => {
     // One that asks only for an address outside the shop shows that address: the rest of it needs no approval.
-    .flatMap((step) => approvalClassOf(step.operation, step.changedMoneyFields) === null && step.outside?.recipients.length === 0
+    const rows = approvalClassOf(step.operation, step.changedMoneyFields) === null && step.outside?.recipients.length === 0
       ? [changeRow(step), ...outsideRows(step)]
-      : stepRows(step, currencies));
+      : stepRows(step, currencies);
+    return gated.length > 1 ? rows.map((row) => ({ ...row, step: index })) : rows;
+  });
 }
 
 /** The summary text of the gated steps (rows rendered as lines). */

@@ -26,7 +26,8 @@ import {
   presentPriceListVariant,
   priceListSchema,
   priceListVariantSchema,
-  scheduleInstant,
+  newPriceListInput,
+  priceListEditInput,
   setPriceListPricesSchema,
   updatePriceListSchema,
 } from "../../schemas/price-lists";
@@ -71,12 +72,7 @@ app.openapi(createRoute({
   responses: { 201: jsonResponse("The new price list", listEnvelope) },
   errors: [409],
 }), async (c) => {
-  const { startsAt, endsAt, ...input } = c.req.valid("json");
-  const priceList = await createPriceList(c.get("db"), {
-    ...input,
-    startsAt: scheduleInstant(startsAt) ?? null,
-    endsAt: scheduleInstant(endsAt) ?? null,
-  });
+  const priceList = await createPriceList(c.get("db"), newPriceListInput(c.req.valid("json")));
   return created(c, { priceList: presentPriceList(priceList) });
 });
 
@@ -129,12 +125,7 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("The saved price list", listEnvelope) },
   errors: [409],
 }), async (c) => {
-  const { startsAt, endsAt, ...update } = c.req.valid("json");
-  const priceList = await updatePriceList(c.get("db"), c.req.valid("param").id, {
-    ...update,
-    startsAt: scheduleInstant(startsAt),
-    endsAt: scheduleInstant(endsAt),
-  });
+  const priceList = await updatePriceList(c.get("db"), c.req.valid("param").id, priceListEditInput(c.req.valid("json")));
   return ok(c, { priceList: presentPriceList(priceList) });
 });
 

@@ -68,7 +68,7 @@ import {
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { MAX_PRICE_LIST_QUANTITY_BREAKS, MAX_PRICE_LISTS, PRICE_LIST_KINDS, PRICE_LIST_MIN_QUANTITY_MAX } from "@scalius/shared/market-pricing";
-import { createPriceListSchema, scheduleInstant, updatePriceListSchema } from "../../schemas/price-lists";
+import { createPriceListSchema, newPriceListInput, priceListEditInput, updatePriceListSchema } from "../../schemas/price-lists";
 import { assertContactFilterAllowed } from "./contact-access";
 import { handOverOrderLines, type HandOverInput } from "./orders/fulfilments";
 import { bookOrderShipment, createShipmentBodySchema } from "./orders-status";
@@ -1133,12 +1133,7 @@ app.openapi(createRoute({
   responses: { 201: jsonResponse("The new price list", priceListEnvelope) },
   errors: [409],
 }), async (c) => {
-  const { startsAt, endsAt, ...input } = c.req.valid("json");
-  const priceList = await createPriceList(c.get("db"), {
-    ...input,
-    startsAt: scheduleInstant(startsAt) ?? null,
-    endsAt: scheduleInstant(endsAt) ?? null,
-  });
+  const priceList = await createPriceList(c.get("db"), newPriceListInput(c.req.valid("json")));
   return created(c, { priceList: priceListResource(priceList) });
 });
 
@@ -1156,12 +1151,7 @@ app.openapi(createRoute({
   responses: { 200: jsonResponse("The saved price list", priceListEnvelope) },
   errors: [409],
 }), async (c) => {
-  const { startsAt, endsAt, ...update } = c.req.valid("json");
-  const priceList = await updatePriceList(c.get("db"), c.req.valid("param").id, {
-    ...update,
-    startsAt: scheduleInstant(startsAt),
-    endsAt: scheduleInstant(endsAt),
-  });
+  const priceList = await updatePriceList(c.get("db"), c.req.valid("param").id, priceListEditInput(c.req.valid("json")));
   return ok(c, { priceList: priceListResource(priceList) });
 });
 

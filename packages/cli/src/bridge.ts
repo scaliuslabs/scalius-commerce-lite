@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline";
 import { ConfigStore } from "./config.js";
 import { fetchWithNetworkErrors } from "./http.js";
-import { mcpNameFor, mcpUrl, parseMcpBody, type Audience } from "./mcp-client.js";
+import { mcpNameFor, mcpUrl, parseMcpBody, retryAfterMs, type Audience } from "./mcp-client.js";
 import type { ResolvedProfile, Runtime } from "./types.js";
 
 // `scalius mcp`: a local stdio MCP server that forwards every message to the
@@ -22,6 +22,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function rpcError(id: unknown, code: number, message: string, data?: Record<string, unknown>) {
   return { jsonrpc: "2.0", id: id ?? null, error: { code, message, ...(data ? { data } : {}) } };
+}
+
+/** A refusal that came as plain text, before MCP read the call: how long to wait, never "invalid response". */
+function rateLimited(id: unknown, wait: number) {
+  return rpcError(id, -32000, `The store is limiting requests from this address. Wait ${Math.ceil(wait / 1000)} s, then retry the same call.`, { status: 429, retryAfterMs: wait });
 }
 
 function envelopeVersion(message: Record<string, unknown>): string | undefined {
@@ -155,7 +160,9 @@ export async function serveMcpBridge(runtime: Runtime, options: BridgeOptions): 
         if (expectsReply) {
           send(response.ok
             ? rpcError(id, -32603, "The store sent an invalid MCP response.")
-            : rpcError(id, -32000, `The store answered HTTP ${response.status}${response.status === 502 || response.status === 503 || response.status === 504 ? " (it is briefly unavailable; retry the same call)" : ""}.`, { status: response.status }));
+            : response.status === 429
+              ? rateLimited(id, retryAfterMs(response) ?? 60_000)
+              : rpcError(id, -32000, `The store answered HTTP ${response.status}${response.status === 502 || response.status === 503 || response.status === 504 ? " (it is briefly unavailable; retry the same call)" : ""}.`, { status: response.status }));
         }
         return;
       }

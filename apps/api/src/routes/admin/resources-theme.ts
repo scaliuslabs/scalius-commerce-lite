@@ -29,6 +29,7 @@ import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import type { Context } from "hono";
+import type { Database } from "@scalius/database/client";
 import {
   STOREFRONT_THEME_DOCUMENT_VERSION,
   resolveStorefrontHandles,
@@ -209,6 +210,21 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const body = c.req.valid("json");
+  const { key, read, installations } = await prepareApplyTemplate(c, db, body);
+  await switchThemeTemplate(db, { kind: "app", key, theme: read.theme }, body.expectedRevision, body.basePublishedRevision, actorOf(c), {
+    reason: "app",
+    fromHome: (template) => offeredAppTemplateHome(db, template, installations),
+    declaration: read.declaration,
+  });
+  return ok(c, {
+    theme: themeView(await getThemeWorkspace(db), undefined),
+    template: key,
+    unresolved: read.unresolved.slice(0, 200),
+  });
+});
+
+/** Every check applying a template makes, and the template it would apply; writes nothing. */
+export async function prepareApplyTemplate(c: Context, db: Database, body: z.infer<typeof applyBody>) {
   const caller = callingApp(c);
   const key = body.template.includes("/") ? body.template : caller ? pluginSurfaceKey(caller, body.template) : null;
   if (!key) throw new ValidationError("Name the template as <app id>/<template id>.", { field: "template" });
@@ -221,17 +237,8 @@ app.openapi(createRoute({
   if (!read.ok && read.reason === "missing") throw new NotFoundError("No active app offers that template.");
   if (!read.ok) throw new AppError(422, "template_unavailable", `This template does not fit the store's theme: ${read.problem}`);
   pagePreconditions(await getThemeWorkspace(db), body);
-  await switchThemeTemplate(db, { kind: "app", key, theme: read.theme }, body.expectedRevision, body.basePublishedRevision, actorOf(c), {
-    reason: "app",
-    fromHome: (template) => offeredAppTemplateHome(db, template, installations),
-    declaration: read.declaration,
-  });
-  return ok(c, {
-    theme: themeView(await getThemeWorkspace(db), undefined),
-    template: key,
-    unresolved: read.unresolved.slice(0, 200),
-  });
-});
+  return { key, read, installations };
+}
 
 // ── theme.set_section_settings ──
 

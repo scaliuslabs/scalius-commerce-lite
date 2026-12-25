@@ -4123,6 +4123,8 @@ export const deleteApiV1AdminCustomersByIdAddressesByAddressId = <ThrowOnError e
 
 /**
  * Replace an address in a customer's address book
+ *
+ * The address sent becomes the stored one: a field left out is cleared, and the country's required fields (a city and thana in Bangladesh) are required again.
  */
 export const putApiV1AdminCustomersByIdAddressesByAddressId = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminCustomersByIdAddressesByAddressIdData, ThrowOnError>): RequestResult<PutApiV1AdminCustomersByIdAddressesByAddressIdResponses, PutApiV1AdminCustomersByIdAddressesByAddressIdErrors, ThrowOnError> => (options.client ?? client).put<PutApiV1AdminCustomersByIdAddressesByAddressIdResponses, PutApiV1AdminCustomersByIdAddressesByAddressIdErrors, ThrowOnError>({
     url: '/api/v1/admin/customers/{id}/addresses/{addressId}',

@@ -28,10 +28,14 @@ import {
     getNotificationProviderBlock,
 } from "@scalius/core/modules/notifications";
 import {
+    adminChannelsForType,
+    customerChannelsForType,
+    isNotificationType,
     ORDER_NOTIFICATION_TYPES,
     RESOLVED_NOTIFICATION_TYPES,
     STAFF_ALERT_NOTIFICATION_TYPES,
     STAFF_NOTICE_NOTIFICATION_TYPES,
+    type NotificationType,
     type OrderNotificationType,
 } from "@scalius/core/modules/notifications/browser";
 import type { Database } from "@scalius/database/client";
@@ -128,12 +132,21 @@ const settingsResponse = {
 };
 const savedSettingsResponse = { ...settingsResponse, };
 
+/**
+ * The events one audience can be messaged about: what its update accepts, so
+ * the rules read here can be sent back as they are. The stored rules also list
+ * the other audience's events, always with no channel.
+ */
+function rulesForAudience(rules: Readonly<Record<string, string[]>>, channelsFor: (type: NotificationType) => readonly string[]): Record<string, string[]> {
+    return Object.fromEntries(Object.entries(rules).filter(([event]) => isNotificationType(event) && channelsFor(event).length > 0));
+}
+
 async function readNotificationSettings(db: Database, env: Env, appProviders: AppProviders) {
     const encryptionKey = getCredentialEncryptionKey(env as Record<string, unknown>);
     const settings = await getNotificationSettings(db);
     return {
-        channels: settings.orderChannels,
-        adminChannels: settings.adminChannels,
+        channels: rulesForAudience(settings.orderChannels, customerChannelsForType),
+        adminChannels: rulesForAudience(settings.adminChannels, adminChannelsForType),
         staffEmailRecipients: settings.staffEmailRecipients,
         whatsappTemplate: {
             templateName: settings.whatsappOrderTemplateName,

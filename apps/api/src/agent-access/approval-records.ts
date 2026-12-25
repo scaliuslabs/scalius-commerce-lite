@@ -151,6 +151,25 @@ const READERS: Readonly<Record<ApprovalRecordKind, Reader>> = {
   order_return: async (db, ids) => (await db.select({ id: orderReturns.id, orderId: orders.id, orderNumber: orders.orderNumber })
     .from(orderReturns).innerJoin(orders, eq(orders.id, orderReturns.orderId)).where(inArray(orderReturns.id, ids)))
     .map((row) => ({ id: row.id, name: formatOrderNumber(row.orderNumber, row.orderId) })),
+  // A custom object's entry (`type/id`) by its title, with its type's name: two types may share an entry id.
+  object: async (db, ids) => {
+    const { getObjectEntry, getObjectType, ObjectError } = await import("@scalius/core/modules/objects");
+    const found: Found[] = [];
+    for (const id of ids) {
+      const slash = id.indexOf("/");
+      if (slash < 1) continue;
+      const type = await getObjectType(db, id.slice(0, slash));
+      if (!type) continue;
+      try {
+        const entry = await getObjectEntry(db, type.id, id.slice(slash + 1));
+        if (entry) found.push({ id, name: `${entry.displayName} (${type.name})` });
+      } catch (error) {
+        // A type hidden from staff has no name here, so its entry cannot be approved.
+        if (!(error instanceof ObjectError)) throw error;
+      }
+    }
+    return found;
+  },
 };
 
 function manifestName(json: string): string | null {
