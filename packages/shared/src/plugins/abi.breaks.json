@@ -4947,5 +4947,33 @@
   "change": "sdk.packages/plugin-sdk/src/manifest-types.d.ts#TypeAliasDeclaration:ObjectFieldValue: an existing signature changed or gained a required member.",
   "reason": "Pre-release (a decimal is text, Dec 25, 2026): a record's `decimal` field is typed as the text the store and the test harness always answered (\"27.5\", never rounded), not as a number. Where you reckon with one, write `Number(record.length)`; where you write one, pass text. Nothing changes at run time.",
   "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "b0713da278c34e4b",
+  "change": "manifest storefront.sections[].reads[].where{*}[variant 4].resource: the field is no longer accepted.",
+  "reason": "Pre-release (one list of keys, Dec 25, 2026): a read on a public page names the page with `{ key: \"product\" }` instead of `{ resource: \"product\" }`, the word every other read uses, and may name `product.brandId` and `product.categoryId`. Write `key` for `resource` in the `where` of your sections' and components' reads; the values are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "b0713da278c34e4b",
+  "change": "manifest storefront.sections[].reads[].where{*}[variant 4].key: a new required field.",
+  "reason": "Pre-release (one list of keys, Dec 25, 2026): a read on a public page names the page with `{ key: \"product\" }` instead of `{ resource: \"product\" }`, the word every other read uses, and may name `product.brandId` and `product.categoryId`. Write `key` for `resource` in the `where` of your sections' and components' reads; the values are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "b0713da278c34e4b",
+  "change": "manifest storefront.components[].reads[].where{*}[variant 4].resource: the field is no longer accepted.",
+  "reason": "Pre-release (one list of keys, Dec 25, 2026): a read on a public page names the page with `{ key: \"product\" }` instead of `{ resource: \"product\" }`, the word every other read uses, and may name `product.brandId` and `product.categoryId`. Write `key` for `resource` in the `where` of your sections' and components' reads; the values are the same.",
+  "type": "break"
+ },
+ {
+  "snapshot": "./abi.manifest.snapshot.json",
+  "from": "b0713da278c34e4b",
+  "change": "manifest storefront.components[].reads[].where{*}[variant 4].key: a new required field.",
+  "reason": "Pre-release (one list of keys, Dec 25, 2026): a read on a public page names the page with `{ key: \"product\" }` instead of `{ resource: \"product\" }`, the word every other read uses, and may name `product.brandId` and `product.categoryId`. Write `key` for `resource` in the `where` of your sections' and components' reads; the values are the same.",
+  "type": "break"
  }
 ]

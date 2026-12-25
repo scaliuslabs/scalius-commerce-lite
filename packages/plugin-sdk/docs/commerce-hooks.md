@@ -129,6 +129,8 @@ A key names a record; your app never passes the name itself. The store fills it 
 | `{ join: ["attribute.day", "attribute.window"] }` | 2 to 4 of your attributes' answers, joined with `:`; nothing while one is empty | yes | as `attribute.<key>` |
 | `{ from: "<as>.<field>" }` | the id in a `single_line_text` or `object_reference` field of an earlier read of one record (one hop) | no | where that read names a record |
 
+A public page has keys of its own, for sections and product components: `product`, `product.brandId`, `product.categoryId`, `collection`, `category`, `brand` and `page` ([Bindings and Objects](storefront.md#bindings-and-objects)).
+
 **An answer names a record; it does not prove who typed it.** A slot that reads by a typed phone or number (`attribute.<key>`) shows that record to anybody who types it. Show points, names and orders by `customer` or `order`, which the store has checked.
 
 `plugin validate` refuses a key where it can never name a record, such as `order` on `account.overview`.
