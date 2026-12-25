@@ -2,6 +2,16 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "~/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "~/components/ui/alert-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import ShipmentStatusIndicator from "~/components/admin/ShipmentStatusIndicator";
@@ -20,6 +30,7 @@ import { useHydrated } from "~/hooks/use-hydrated";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatNumber, useMessages } from "~/i18n";
 import { orderDetailLabel, orderDetailMessages, shipmentRecoveryCopy } from "~/i18n/order-detail";
+import { resourceMessages } from "~/i18n/resource";
 import {
   orderErrorMessage,
   useCreateOrderShipment,
@@ -267,10 +278,16 @@ export function BookCourier({ order, focusRequest, guard }: {
   guard: (run: () => void) => void;
 }) {
   const t = useMessages(orderDetailMessages);
+  const r = useMessages(resourceMessages);
   const queryClient = useQueryClient();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [providerId, setProviderId] = useState("");
+  const [askUnpaid, setAskUnpaid] = useState(false);
   const mutation = useCreateOrderShipment();
+  // Money the courier will not collect: the store could not record that cash (the server lists why).
+  const due = Number(order.balanceDue ?? 0);
+  const noCash = listedActions(order).cod.collect.reason;
+  const unpaid = due > 0 && !order.paymentTerms && (noCash === "not_cash_on_delivery" || noCash === "deposit_not_paid");
   // Couriers that don't deliver to the order's country are left out, with the reason.
   const { served: providers, elsewhere } = couriersForCountry(order.deliveryProviders ?? [], order.shippingCountryCode);
   const selected = providers.find((provider) => provider.id === providerId);
@@ -343,13 +360,29 @@ export function BookCourier({ order, focusRequest, guard }: {
           variant="outline"
           className="shrink-0"
           loading={mutation.isPending}
-          onClick={() => guard(() => mutation.mutate({ orderId: order.id, providerId, options: {} }))}
+          onClick={() => guard(() => unpaid ? setAskUnpaid(true) : mutation.mutate({ orderId: order.id, providerId, options: {} }))}
           disabled={!providerId || readiness?.canCreateShipment === false || read.status !== "ready" || locked || missingArea}
         >
           {t("shipments.book")}
           </Button>
         </div>
       </Field>
+      <AlertDialog open={askUnpaid} onOpenChange={setAskUnpaid}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("shipments.unpaidTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("shipments.unpaid", { amount: formatCurrencyAmount(due, order.currencyCode ?? "BDT") })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{r("cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => mutation.mutate({ orderId: order.id, providerId, options: { sendUnpaid: true } })}>
+              {t("shipments.sendUnpaid")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {blocker ? <p className="text-muted-foreground">{blocker}</p> : null}
       {leftOut}
       {missingArea ? <p className="text-muted-foreground">{t("shipments.needsArea")}</p> : null}

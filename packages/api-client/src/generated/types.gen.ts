@@ -31417,6 +31417,10 @@ export type PostApiV1AdminResourcesOrdersByIdShipmentsData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     headers?: {
@@ -75644,6 +75648,10 @@ export type PostApiV1AdminOrdersByIdShipmentsData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     path: {
@@ -79465,6 +79473,10 @@ export type PostApiV1AdminOrdersBulkShipData = {
             };
             itemWeight?: number;
             note?: string;
+            /**
+             * Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.
+             */
+            sendUnpaid?: boolean;
         };
     };
     path?: never;
