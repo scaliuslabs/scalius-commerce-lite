@@ -106,6 +106,13 @@ const ORDER_MEASURES = ["gross", "disc", "returns", "shipping", "taxes", "net_un
  * does `beside_tax`, what it took off the taxes once goods and delivery were gone.
  */
 export function salesOrdersCte(scope: SalesScope): SQL {
+  return salesOrdersOfCte(sql`analytics_order_facts f
+    where f.shop_currency = ${scope.currency} and f.order_count = 1
+      and f.created_at >= ${scope.start} and f.created_at < ${scope.endExclusive}`);
+}
+
+/** `so` of any sales facts: `facts` is its FROM and WHERE, the facts named `f`, counted ones only (`f.order_count = 1`). */
+export function salesOrdersOfCte(facts: SQL): SQL {
   const measure = analyticsFactMeasureSql("f");
   return sql`so as materialized (
     select f.order_id as id, f.created_at, f.identity, f.reversed, f.incl,
@@ -114,9 +121,7 @@ export function salesOrdersCte(scope: SalesScope): SQL {
       ${sql.raw(ORDER_MEASURES.map((name) => `${measure[name]} as ${name}`).join(", "))},
       ${sql.raw(measure.returns)} - ${sql.raw(factItemReturnsSql("f"))} as beside,
       ${sql.raw(measure.taxes)} - (case when f.reversed = 1 then f.line_rev_kept_tax else f.line_kept_tax + f.order_tax - f.line_tax_all end) as beside_tax
-    from analytics_order_facts f
-    where f.shop_currency = ${scope.currency} and f.order_count = 1
-      and f.created_at >= ${scope.start} and f.created_at < ${scope.endExclusive}
+    from ${facts}
   )`;
 }
 

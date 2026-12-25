@@ -12,8 +12,8 @@
 // owed money (./return-owed), never another unit. Together the units left and
 // the units owed are exactly those the buyer paid for and has not got.
 import type { Database } from "@scalius/database/client";
-import { orderFulfillmentLines, orderItems, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { orderFulfillmentLines, orderItems, orderRefundLines, orderRefunds, orderReturnLines, orderReturns, orders, orderWithheldUnits } from "@scalius/database/schema";
+import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import { receivedUnitsSql, refundedForBackSql, refundedUnitsSql } from "./return-owed";
@@ -104,14 +104,22 @@ export function statusWithNothingLeftSql(orderId: string, allMoneyBack = false):
 }
 
 /**
- * The fulfilment status of an order whose refund ended without its money going
- * back: the units it named are left to send again. Writes nothing when the
- * status already says so.
+ * The order's row once a refund (or a part of one) ended without its money
+ * going back: the units it named are left to send again. Writes nothing when
+ * the status already says so, unless the refund ended `partial` and names a
+ * gift card: what went back of it for the card is no sale's from now on
+ * (`salesMoneyBackSql`), so what the order earned changed with no money moving.
  */
 export function fulfilmentStatusAgain(db: Database, orderId: string) {
   return db.update(orders).set({
     fulfillmentStatus: orderFulfilmentStatusSql(orderId),
     version: sql`${orders.version} + 1`,
     updatedAt: sql`unixepoch()`,
-  }).where(and(eq(orders.id, orderId), sql`${orders.fulfillmentStatus} <> ${orderFulfilmentStatusSql(orderId)}`));
+  }).where(and(eq(orders.id, orderId), or(
+    sql`${orders.fulfillmentStatus} <> ${orderFulfilmentStatusSql(orderId)}`,
+    sql`EXISTS (SELECT 1 FROM ${orderRefunds} AS ended
+      JOIN ${orderRefundLines} AS named ON named.order_id = ended.order_id AND named.refund_id = ended.id
+      JOIN ${orderItems} AS card ON card.id = named.order_item_id
+      WHERE ended.order_id = ${orderId} AND ended.status = 'partial' AND card.fulfillment_type = 'gift_card')`,
+  )));
 }
