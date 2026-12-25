@@ -6,7 +6,7 @@
 // listed in `undescribed`, and the page does not offer Approve for it
 // (approval-census.test.ts holds every operation that can ask to the
 // vocabulary, in English and Bangla).
-import { approvalFieldKey, approvalFieldParentKey, approvalPercentOf } from "@scalius/shared/agent-approval";
+import { approvalChannelsEvent, approvalFieldKey, approvalFieldParentKey, approvalPercentOf, approvalValueKey } from "@scalius/shared/agent-approval";
 import { BUILT_IN_ROLE_NAMES } from "@scalius/shared/built-in-roles";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { dateLocale, formatDateTime as formatDateTimeIn, formatNumber as formatNumberIn, numberLocale } from "@scalius/shared/locale-format";
@@ -26,6 +26,16 @@ import { orderNumberText } from "~/lib/order-number";
 import { orderMessages, paymentMethodLabel } from "~/i18n/orders";
 import type { ChangeTarget } from "./ChangeApprovalDetails";
 
+/** Every digit of a value: what a person approves is what is stored (ten decimals hide only a computer's own noise). */
+const UNROUNDED: Intl.NumberFormatOptions = { maximumFractionDigits: 10 };
+
+/** An amount in its currency; one with more decimals than the currency has is shown as it was sent, never rounded. */
+function exactAmount(amount: number, currencyCode: string, number: (value: number, options?: Intl.NumberFormatOptions) => string): string {
+  const decimalPlaces = safeDecimals(currencyCode);
+  const minor = amount * 10 ** decimalPlaces;
+  return Math.abs(minor - Math.round(minor)) > 1e-6 ? `${number(amount)} ${currencyCode}` : formatSavedMajorAmount(amount, { currencyCode, decimalPlaces }, number);
+}
+
 /** One row of what the change does, as the platform wrote it from the operation's schema. */
 export interface ChangeRow {
   kind: "change" | "money" | "target" | "setting" | "words" | "note";
@@ -34,12 +44,12 @@ export interface ChangeRow {
   text: string;
   amount?: string;
   currency?: string | null;
-  /** A money row's stored amount it replaces (same units as `amount`), when the store read it. */
+  /** The stored value it replaces, when the store read it: a money row's (same units as `amount`), a setting row's text ("" for none). */
   before?: string;
   /** Every value the field carries: strings, numbers, booleans or null (the API's contract types them loosely). */
   values?: unknown[];
   type?: "enum" | "text" | "number" | "boolean" | "id" | "empty" | "masked";
-  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "whole_balance" | "no_amount";
+  code?: "money_field" | "step_reference" | "body_not_shown" | "refund_all" | "refund_part" | "whole_balance" | "no_amount" | "contact_opens";
   count?: number;
   /** A target row: the kind of record its ids name (named in `targets`), or `part` for a part of the record the change edits. */
   record?: string;
@@ -84,6 +94,8 @@ function displayName(locale: Locale, type: "currency" | "region" | "language", c
 /** The label of a field path, or null when the vocabulary has none. */
 export function approvalFieldLabel(field: string, locale: Locale): string | null {
   const labels = APPROVAL_FIELDS[locale];
+  const event = approvalChannelsEvent(field);
+  if (event) return hasMessage(notificationEventMessages, event) ? translate(notificationEventMessages, event as keyof typeof notificationEventMessages.en, undefined, locale) : null;
   const parent = approvalFieldParentKey(field);
   if (parent && hasOwn(labels, parent)) return labels[parent]!;
   const key = approvalFieldKey(field);
@@ -92,7 +104,7 @@ export function approvalFieldLabel(field: string, locale: Locale): string | null
 
 /** A listed value in words, or null when the vocabulary has none. */
 export function approvalValueLabel(field: string, value: string, locale: Locale): string | null {
-  const key = approvalFieldKey(field);
+  const key = approvalValueKey(field);
   switch (key) {
     case "event":
       return hasMessage(notificationEventMessages, value) ? translate(notificationEventMessages, value as keyof typeof notificationEventMessages.en, undefined, locale) : null;
@@ -139,9 +151,9 @@ function recordText(name: string | null, id: string): string {
  */
 export function targetRecordName(kind: ChangeTarget["kind"], record: ChangeTarget["records"][number], locale: Locale): string | null {
   const t = (key: keyof typeof aiAccessMessages.en, vars?: Record<string, string | number>) => translate(aiAccessMessages, key, vars, locale);
-  const number = (value: number, options?: Intl.NumberFormatOptions) => formatNumberIn(value, numberLocale(locale, getStoreRegion()), options);
+  const number = (value: number, options: Intl.NumberFormatOptions = UNROUNDED) => formatNumberIn(value, numberLocale(locale, getStoreRegion()), options);
   const amount = record.amount && record.currency && Number.isFinite(Number(record.amount))
-    ? formatSavedMajorAmount(Number(record.amount), { currencyCode: record.currency, decimalPlaces: safeDecimals(record.currency) }, number)
+    ? exactAmount(Number(record.amount), record.currency, number)
     : null;
   if (kind === "payment" && amount) {
     const method = record.name ? paymentMethodLabel((key, vars) => translate(orderMessages, key, vars, locale), record.name, null) : "";
@@ -164,7 +176,7 @@ export function targetRecordName(kind: ChangeTarget["kind"], record: ChangeTarge
  */
 export function describeApproval(rows: readonly ChangeRow[], locale: Locale, targets: readonly ChangeTarget[]): ApprovalDescription {
   const t = (key: keyof typeof aiAccessMessages.en, vars?: Record<string, string | number>) => translate(aiAccessMessages, key, vars, locale);
-  const number = (value: number, options?: Intl.NumberFormatOptions) => formatNumberIn(value, numberLocale(locale, getStoreRegion()), options);
+  const number = (value: number, options: Intl.NumberFormatOptions = UNROUNDED) => formatNumberIn(value, numberLocale(locale, getStoreRegion()), options);
   const list = (items: readonly string[]) => formatList(items, locale);
   const actions: string[] = [];
   const lines: ApprovalLine[] = [];
@@ -217,9 +229,9 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           lines.push({ kind: "money", label: label(row.field), value: row.amount && Number.isFinite(amount) ? `${number(amount)} ${t("changeCurrencyUnknown")}` : t("changeFieldUnknown") });
           break;
         }
-        const money = formatSavedMajorAmount(amount, { currencyCode: code, decimalPlaces: safeDecimals(code) }, number);
+        const money = exactAmount(amount, code, number);
         const before = row.before !== undefined && !row.count && Number.isFinite(Number(row.before))
-          ? formatSavedMajorAmount(Number(row.before), { currencyCode: code, decimalPlaces: safeDecimals(code) }, number)
+          ? exactAmount(Number(row.before), code, number)
           : null;
         lines.push({
           kind: "money",
@@ -252,7 +264,11 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         lines.push({ kind: "words", label: label(row.field), value: typeof values[0] === "string" ? values[0] : row.text });
         break;
       case "setting":
-        lines.push({ kind: "setting", label: label(row.field), value: settingValue(row, values) });
+        lines.push({
+          kind: "setting",
+          label: label(row.field),
+          value: row.before !== undefined ? `${oneValue(row.field ?? "", row.before, row.type)} → ${settingValue(row, values)}` : settingValue(row, values),
+        });
         break;
       case "note":
         lines.push({ kind: "note", label: t("changeRowNote"), value: noteValue(row) });
@@ -279,7 +295,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
         if (row.kind === "money") {
           const amount = Number(row.amount);
           const code = row.currency ?? null;
-          return [`${fieldLabel}: ${code && Number.isFinite(amount) ? formatSavedMajorAmount(amount, { currencyCode: code, decimalPlaces: safeDecimals(code) }, number) : t("changeFieldUnknown")}`];
+          return [`${fieldLabel}: ${code && Number.isFinite(amount) ? exactAmount(amount, code, number) : t("changeFieldUnknown")}`];
         }
         const values = at.map((index) => (row.values ?? [])[index]);
         const shown = row.kind === "target"
@@ -303,7 +319,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
     if (typeof value === "boolean") return t(value ? "changeYes" : "changeNo");
     if (typeof value === "number") {
       const percent = approvalPercentOf(field, value);
-      if (percent !== null) return number(percent / 100, { style: "percent", maximumFractionDigits: 2 });
+      if (percent !== null) return number(percent / 100, { style: "percent", ...UNROUNDED });
       return number(value);
     }
     if (typeof value !== "string") {
@@ -334,7 +350,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
   }
 
   function savedMoney(amount: string, currencyCode: string): string {
-    return formatSavedMajorAmount(Number(amount), { currencyCode, decimalPlaces: safeDecimals(currencyCode) }, number);
+    return exactAmount(Number(amount), currencyCode, number);
   }
 
   function noteValue(row: ChangeRow): string {
@@ -350,6 +366,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           paid: savedMoney(row.amount, row.currency),
         });
       case "no_amount": return t("changeNoteNoAmount");
+      case "contact_opens": return t("changeNoteContactOpens");
       case "whole_balance":
         return row.amount && row.currency
           ? t("changeNoteWholeBalanceNow", { balance: savedMoney(row.amount, row.currency) })

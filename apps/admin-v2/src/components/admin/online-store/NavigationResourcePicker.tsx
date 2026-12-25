@@ -28,7 +28,10 @@ import { onlineStoreCommonMessages } from "~/i18n/online-store-common";
 const RESOURCE_PAGE_SIZE = 20;
 const RESOURCE_SEARCH_DEBOUNCE_MS = 250;
 
-/** The theme's landing pages (they live in its document, not among the store's pages): the theme editor's links offer them with the pages. */
+/** How an option that is a landing page of the theme starts its id. */
+export const LANDING_PAGE_OPTION = "landing:";
+
+/** The theme's landing pages (they live in its document, not among the store's pages): the theme editor's links and the menus offer them with the pages. */
 export const LandingPageLinks = createContext<ReadonlyArray<{ slug: string; title: string }>>([]);
 
 interface NavigationResourcePickerProps {
@@ -79,7 +82,7 @@ export function NavigationResourcePicker({
     const words = debouncedSearch.toLowerCase();
     const landing = type === "page" ? landingPages.filter((page) => page.title.toLowerCase().includes(words) || page.slug.includes(words)) : [];
     return [
-      ...landing.map((page): NavigationResourceOption => ({ id: `landing:${page.slug}`, name: page.title, type: "page", url: `/pages/${page.slug}`, available: true })),
+      ...landing.map((page): NavigationResourceOption => ({ id: `${LANDING_PAGE_OPTION}${page.slug}`, name: page.title, type: "page", url: `/pages/${page.slug}`, available: true })),
       ...uniqueOptions(resourceQuery.data?.pages ?? []),
     ];
   }, [resourceQuery.data?.pages, landingPages, type, debouncedSearch]);
@@ -204,22 +207,13 @@ export function NavigationResourcePicker({
                   variant="outline"
                   size="sm"
                   className="w-full"
-                  disabled={resourceQuery.isFetchingNextPage}
+                  loading={resourceQuery.isFetchingNextPage}
                   onClick={(event) => {
                     event.preventDefault();
                     void resourceQuery.fetchNextPage();
                   }}
                 >
-                  {resourceQuery.isFetchingNextPage ? (
-                    <>
-                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                      {t("loading")}
-                    </>
-                  ) : resourceQuery.isFetchNextPageError ? (
-                    t("retry")
-                  ) : (
-                    t("loadMore")
-                  )}
+                  {t(resourceQuery.isFetchNextPageError ? "retry" : "loadMore")}
                 </Button>
               </div>
             ) : null}

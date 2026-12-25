@@ -10,13 +10,14 @@ import {
   postApiV1AdminAppsByIdStop,
   postApiV1AdminAppsByIdUpdate,
   postApiV1AdminAppsRegistryInstall,
-  postApiV1AdminAppsStopThirdParty,
+  postApiV1AdminAppsStopAll,
   postApiV1AdminAppsUpload,
   putApiV1AdminAppsRegistrySettings,
 } from "@scalius/api-client/sdk";
 import type { AppRegistrySettings, RegistryApp } from "@scalius/api-client/types";
 import { AdminApiResponseError } from "../admin-api-error";
 import { apiData } from "../api";
+import { queryKeys } from "../query-keys";
 import type { AppDetail } from "./apps";
 import { trimCharacter } from "@scalius/shared/text-scan";
 
@@ -65,10 +66,19 @@ export function stopApp(id: string) {
   return apiData(postApiV1AdminAppsByIdStop({ path: { id } }));
 }
 
-/** Every running app not published by Scalius. */
-export function stopThirdPartyApps() {
-  return apiData(postApiV1AdminAppsStopThirdParty());
+/** Every running app, whoever made it. */
+export function stopAllApps() {
+  return apiData(postApiV1AdminAppsStopAll({ body: { dryRun: false } }));
 }
+
+/** What stopping every app would turn off; stops nothing. Read again each time the question opens. */
+export const stopAllPreviewQueryOptions = () => queryOptions({
+  queryKey: queryKeys.apps.stopAllPreview(),
+  queryFn: () => apiData(postApiV1AdminAppsStopAll({ body: { dryRun: true } })),
+  staleTime: 0,
+  gcTime: 0,
+  retry: false,
+});
 
 export function saveRegistrySettings(
   expectedRevision: number,

@@ -21,6 +21,7 @@ import { getCustomerSession, type CustomerInfo } from "@/lib/api/customer-auth";
 import { AlertCircle, CheckCircle2, HelpCircle, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pagePath } from "@/lib/presence-url";
+import { pageDigits, typedQuantity } from "@/lib/checkout-text";
 
 type OrderSuccessButtonsProps = {
   orderId?: string;
@@ -442,16 +443,13 @@ export default function OrderSuccessButtons({
                             <label htmlFor={`receiptReturn-${line.orderItemId}`} className="min-w-0 flex-1">{name}</label>
                             {line.quantity > 1 && chosen !== undefined ? (
                               <input
-                                type="number"
                                 inputMode="numeric"
-                                min={1}
-                                max={line.quantity}
-                                value={chosen}
+                                autoComplete="off"
+                                value={pageDigits(String(chosen))}
                                 aria-label={name}
                                 className="h-11 w-20 rounded-lg border border-input bg-background px-2 text-end tabular-nums"
                                 onChange={(event) => {
-                                  const typed = Math.floor(Number(event.target.value));
-                                  const quantity = Math.min(Math.max(1, Number.isFinite(typed) ? typed : 1), line.quantity);
+                                  const quantity = typedQuantity(event.target.value, line.quantity);
                                   setReturnSelection((current) => ({ ...current, [line.orderItemId]: quantity }));
                                 }}
                               />

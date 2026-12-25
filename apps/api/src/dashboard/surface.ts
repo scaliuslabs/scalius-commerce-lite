@@ -83,7 +83,7 @@ async function serveStatic(
   if (STATIC_FILE_PATTERN.test(path)) {
     url.pathname = path;
     const asset = await env.ASSETS.fetch(new Request(url, { method, headers: request.headers }));
-    // A route can end like a file name (an app's page, /admin/apps/scalius.noor): a page
+    // A route can end like a file name (an app's page, /admin/apps/acme.loyalty): a page
     // load of a file that does not exist gets the shell. A missing chunk stays a 404.
     if (asset.status !== 404 || !isPageLoad(request)) return asset;
   }

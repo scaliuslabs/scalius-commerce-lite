@@ -14,16 +14,15 @@ whose approval runs its request mapping first also declares `input` and
 `x-scalius-agent.stability` puts every operation in one tier:
 
 - **stable**: the frozen app API (v2.0), exactly the operations the sealed
-  app-name table `STABLE_APP_OPERATIONS` lists. A third-party app calls only
+  app-name table `STABLE_APP_OPERATIONS` lists. An app, whoever made it, calls only
   these through `ctx.api.call`. `stable-operations.snapshot.json` records their
   request and response schemas and `stable-operations.test.ts` accepts only
   additive changes. A breaking change is a new operation.
-- **beta**: may change in any release. Bundled first-party apps may call it;
-  agents can call it, labelled Beta. The dashboard's own projections and
+- **beta**: may change in any release. No app calls it; agents can, labelled Beta. The dashboard's own projections and
   editor flows live here, and so does every `storefront.*` operation: v2.0
   locks the app API only, and the headless storefront contract stabilises in
   a later 2.x.
-- **internal**: no app ever calls it (staff, team, agent access, security,
+- **internal**: private (staff, team, agent access, security,
   the store's webhook endpoints and app management).
 
 ## What the stable tier is

@@ -36,7 +36,7 @@ import { onlineStoreMessages } from "~/i18n/online-store";
 import { themeSettingMessages } from "~/i18n/theme-settings";
 import { HeroFocalPointEditor } from "./HeroFocalPointEditor";
 import { settingErrors } from "./schema-form/errors";
-import { sectionLabelScope } from "./schema-form/labels";
+import { sectionLabelScope } from "./schema-form/label-keys";
 import { sectionSettingSpec } from "./schema-form/registry-forms";
 import {
   LinkField,

@@ -4,7 +4,8 @@ import { and, eq, isNull, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { fromMinor } from "@scalius/shared/money";
 import { effectivePriceMinorSql } from "./money";
-import { skuStockRefs } from "./channel-publications";
+import { deps } from "../../cache-deps";
+import { channelAvailableStockSql, skuStockRefs } from "./channel-publications";
 import { sellableUnitsSql } from "./kits";
 
 type DiscountColumns = { discountType: SQL; discountBps: SQL; discountAmountMinor: SQL };
@@ -365,9 +366,14 @@ export function marketListSkuInPriceRangeSql(
  * common min/max shortcut where a product with only 50 and 150 SKUs
  * incorrectly matches an 80–120 filter. In a market with live lists
  * (`market`), a SKU with a list price is tested by it, in the market's
- * currency; the others by the base bounds. As on the card, only what can be
- * bought counts (a bundle by its items, a digital SKU by its files), unless
- * the card itself says nothing of the product can (its stored flag).
+ * currency; the others by the base bounds.
+ *
+ * Only what can be bought counts, unless the card says nothing of the product
+ * can: a SKU in stock whose price lies in the card's stored range, which is
+ * the range of what can be bought. So a cheap download with no file, or a
+ * bundle whose item ran out, never brings its product in below the card's
+ * price. One that lies between two prices on sale still counts: to tell, the
+ * filter would read its items' stock and files, which no cache key tracks.
  */
 export function buyerCatalogHasSkuInPriceRange(
     minPriceMinor?: number | SQL<number>,
@@ -391,17 +397,17 @@ export function buyerCatalogHasSkuInPriceRange(
         ? sql`AND ${marketListSkuInPriceRangeSql(sql.raw("buyer_filter_sku.id"), market, baseAtLeast, baseAtMost)}`
         : sql`AND ${baseAtLeast} AND ${baseAtMost}`;
 
-    // A SKU's price and its units (its items, its files) are the deep expressions here. As columns of the pool
-    // neither sits inside the other or the filter: SQLite adds up the depth of nested expressions (D1 refuses past 100).
+    // What this reads and no key of the caller's covers; its product discounts are `lo:price`, which every listing declares.
+    deps.table("product_variants");
+    deps.table("product_buyer_state");
+    if (market) deps.table("price_list_prices");
+    // The price is a column of the pool, not a part of the filter: SQLite adds up the depth of nested expressions
+    // (D1 refuses past 100).
     return sql`EXISTS (
         SELECT 1
         FROM (
             SELECT buyer_filter_pool.id, ${effectivePrice} AS price,
-                ${sellableUnitsSql({
-                    ...skuStockRefs("buyer_filter_pool"),
-                    track: sql.raw("buyer_filter_pool.track_inventory"),
-                    fulfillmentKind: sql.raw("buyer_filter_pool.fulfillment_kind"),
-                })} AS units
+                CASE WHEN buyer_filter_pool.track_inventory = 0 OR ${channelAvailableStockSql(skuStockRefs("buyer_filter_pool"))} > 0 THEN 1 ELSE 0 END AS in_stock
             FROM product_variants AS buyer_filter_pool
             WHERE buyer_filter_pool.product_id = ${products.id}
               AND buyer_filter_pool.deleted_at IS NULL
@@ -419,13 +425,10 @@ export function buyerCatalogHasSkuInPriceRange(
                   )
               )
         ) AS buyer_filter_sku
+        INNER JOIN product_buyer_state AS buyer_filter_card ON buyer_filter_card.product_id = ${products.id}
         WHERE (
-              buyer_filter_sku.units <> 0
-              OR EXISTS (
-                  SELECT 1
-                  FROM product_buyer_state AS buyer_filter_card
-                  WHERE buyer_filter_card.product_id = ${products.id} AND buyer_filter_card.available_for_sale = 0
-              )
+              buyer_filter_card.available_for_sale = 0
+              OR (buyer_filter_sku.in_stock = 1 AND buyer_filter_sku.price BETWEEN buyer_filter_card.from_minor AND buyer_filter_card.to_minor)
           )
           ${inRange}
     )`;

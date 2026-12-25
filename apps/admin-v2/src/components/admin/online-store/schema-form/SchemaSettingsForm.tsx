@@ -33,8 +33,9 @@ import {
   type SettingSpec,
   type VariantsSpec,
 } from "./introspect";
-import { settingHelpKey, settingLabelKey, type LabelScope } from "./labels";
-import { useStarterLanguage } from "../theme-editor/use-section-samples";
+import { type LabelScope } from "./label-keys";
+import { settingHelpKey, settingLabelKey } from "./labels";
+import { useStarterLanguage } from "../theme-editor/starter-language";
 import { ObjectTypeWidget } from "./ObjectTypeWidget";
 import { PlacementField } from "./PlacementField";
 import {

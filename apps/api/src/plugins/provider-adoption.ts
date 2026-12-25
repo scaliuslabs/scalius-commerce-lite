@@ -14,13 +14,18 @@
 //
 // `providerUse` is the other half: how the app page says whether a running
 // provider is actually used, so "Ready" never shows for one checkout skips.
+// `servicesOf` says what a store loses when apps stop.
 
 import type { Database } from "@scalius/database/client";
+import { deliveryProviders } from "@scalius/database/schema";
+import { ServiceUnavailableError } from "@scalius/core/errors";
 import type { PluginInstallation } from "@scalius/core/modules/plugins";
-import { getCurrencySettings, paymentMethodsDocument, smsDocument } from "@scalius/core/modules/settings";
+import { getCurrencySettings, getThemeSettings, paymentMethodsDocument, smsDocument } from "@scalius/core/modules/settings";
 import { SettingsRevisionConflictError } from "@scalius/core/settings-store";
 import { pluginFeatureRequest } from "@scalius/shared/plugins";
 import { qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { storefrontThemeAppReferences } from "@scalius/shared/storefront-theme/app-references";
+import { and, eq, inArray } from "drizzle-orm";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { createAppProviderRuntime, readAppProviderSettings, type AppProviderRuntime } from "./providers/runtime";
 
@@ -133,6 +138,9 @@ export async function putServicesToUse(
   }
 }
 
+const runningProviders = (installations: readonly PluginInstallation[]) => installations.flatMap((installation) =>
+  installation.manifest.providers.map((provider) => ({ id: qualifiedProviderId(installation.pluginId, provider.id), provider })));
+
 /**
  * Whether a running provider is used by the store, for its status on the app
  * page: a payment method checkout lists or the merchant hid (or that cannot
@@ -141,10 +149,10 @@ export async function putServicesToUse(
  */
 export type ProviderUse = "offered" | "hidden" | "currency" | "chosen" | "not_chosen" | null;
 
-export async function providerUse(db: Database, installation: PluginInstallation): Promise<Map<string, ProviderUse>> {
-  const running = installation.manifest.providers;
-  const hasPayment = running.some((provider) => provider.kind === "payment");
-  const hasSms = running.some((provider) => provider.kind === "sms");
+export async function providerUse(db: Database, installations: readonly PluginInstallation[]): Promise<Map<string, ProviderUse>> {
+  const running = runningProviders(installations);
+  const hasPayment = running.some(({ provider }) => provider.kind === "payment");
+  const hasSms = running.some(({ provider }) => provider.kind === "sms");
   const [payments, currency, sms] = await Promise.all([
     hasPayment ? paymentMethodsDocument.readDetailed(db) : null,
     hasPayment ? getCurrencySettings(db) : null,
@@ -152,8 +160,7 @@ export async function providerUse(db: Database, installation: PluginInstallation
   ]);
   const enabled = payments && !payments.invalid ? payments.value.enabledMethods ?? ["cod"] : [];
   const chosenSms = sms && !sms.invalid ? sms.value.activeProvider.trim() : "";
-  return new Map(running.map((provider): [string, ProviderUse] => {
-    const id = qualifiedProviderId(installation.pluginId, provider.id);
+  return new Map(running.map(({ id, provider }): [string, ProviderUse] => {
     if (provider.kind === "payment") {
       const charges = "chargeCurrencies" in provider ? provider.chargeCurrencies : "any";
       if (Array.isArray(charges) && currency && !charges.includes(currency.currencyCode)) return [id, "currency"];
@@ -162,4 +169,39 @@ export async function providerUse(db: Database, installation: PluginInstallation
     if (provider.kind === "sms") return [id, chosenSms === id ? "chosen" : "not_chosen"];
     return [id, null];
   }));
+}
+
+/** The app parts the published theme shows. An unreadable one renders the store's default, which names no app. */
+export async function publishedThemeAppReferences(db: Database) {
+  const theme = await getThemeSettings(db).then((published) => published.theme, (error: unknown) => {
+    if (error instanceof ServiceUnavailableError) return null;
+    throw error;
+  });
+  return theme ? storefrontThemeAppReferences(theme).filter((reference) => !reference.hidden) : [];
+}
+
+export type AppService = { id: string; kind: "payment" | "courier" | "sms"; name: string };
+
+/**
+ * What the store loses when these running apps stop: the payment methods
+ * checkout offers, the couriers it books with, its SMS service, and the apps
+ * that draw its published theme.
+ */
+export async function servicesOf(db: Database, installations: readonly PluginInstallation[]): Promise<{ services: AppService[]; themeApps: string[] }> {
+  const running = runningProviders(installations);
+  const courierIds = running.flatMap(({ id, provider }) => provider.kind === "courier" ? [id] : []);
+  const [use, couriers, references] = await Promise.all([
+    providerUse(db, installations),
+    courierIds.length === 0 ? [] : db.selectDistinct({ type: deliveryProviders.type }).from(deliveryProviders)
+      .where(and(eq(deliveryProviders.isActive, true), inArray(deliveryProviders.type, courierIds))).all(),
+    publishedThemeAppReferences(db),
+  ]);
+  const booked = new Set(couriers.map((row) => row.type));
+  return {
+    services: running.flatMap(({ id, provider: { kind, name } }): AppService[] =>
+      (kind === "payment" && use.get(id) === "offered") || (kind === "sms" && use.get(id) === "chosen") || (kind === "courier" && booked.has(id))
+        ? [{ id, kind, name }] : []),
+    themeApps: installations.map((installation) => installation.pluginId)
+      .filter((pluginId) => references.some((reference) => reference.pluginId === pluginId)),
+  };
 }

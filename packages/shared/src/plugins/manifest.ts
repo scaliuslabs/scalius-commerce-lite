@@ -6,6 +6,7 @@
 // changes only additively.
 
 import { z } from "zod";
+import { LANGUAGE_TAG } from "./reader-text-schema";
 import { CUSTOM_FIELD_TYPES, isCustomFieldKey, isCustomFieldObjectTarget } from "../custom-fields";
 import { isEventTopicFilter, topicMatchesAnyFilter, type EventTopic, type EventTopicFilter } from "../events";
 import { SCALIUS_PLATFORM_VERSION, SUPPORTED_PLUGIN_API_VERSIONS } from "./api-version";
@@ -517,7 +518,7 @@ const platformVersion = z.string().regex(SEMVER, "Use a semantic version.");
  * A translation key: a BCP 47 tag as the store and dashboard write it
  * (`bn`, `fr`, `pt-BR`, `zh-Hant-TW`). English is the manifest itself.
  */
-export const PLUGIN_TRANSLATION_LOCALE_PATTERN = /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?$/;
+export const PLUGIN_TRANSLATION_LOCALE_PATTERN = LANGUAGE_TAG;
 /** Languages one app may translate into. */
 export const PLUGIN_TRANSLATIONS_MAX = 20;
 

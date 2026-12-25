@@ -2,7 +2,7 @@
 // Assembles the public checkout configuration from DB + gateway registry.
 
 import type { Database } from "@scalius/database/client";
-import { giftCards, markets } from "@scalius/database/schema";
+import { giftCards } from "@scalius/database/schema";
 import { sql, type SQL } from "drizzle-orm";
 import { deps } from "../../cache-deps";
 import {
@@ -12,7 +12,7 @@ import {
 import type { CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 import { currencySymbol } from "@scalius/shared/money-format";
 import { isReady } from "@scalius/shared/readiness";
-import { checkoutFlowInCurrency } from "./order-payment";
+import { orderPaymentFlow } from "./order-payment";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import type { AppProviders } from "../../integrations/provider-port";
 import {
@@ -107,17 +107,21 @@ export interface CheckoutConfig {
  * expired, in a currency of the store): null when none does, 0 when one never
  * expires, else the latest expiry among the live cards, the instant the answer
  * turns false with no write. Both probes walk only the live cards' partial
- * index (`gift_cards_live_idx`, 0228). The `gc` key follows a card's issue,
- * removal, status, expiry and balance reaching or leaving zero, `mk:*` a
- * market's currency. A card pays in any market's page (`giftCardUsability`);
+ * index (`gift_cards_live_idx`, 0228), one currency at a time. The currencies
+ * come from the markets the settings statement already read, so a store
+ * without a live card reads no row here. The `gc` key follows a card's issue,
+ * removal, status, expiry and balance reaching or leaving zero, and a currency
+ * a market starts or stops selling in. A card pays in any market's page (`giftCardUsability`);
  * its rate's freshness is left to the step that accepts the code.
  */
-function giftCardsLiveUntilSql(nowSeconds: number, shopCurrencyCode: string): SQL<number | null> {
-    // From the store's few currencies to each one's live cards: the other way round SQLite reads every active card.
-    const live = sql`(SELECT ${shopCurrencyCode} AS code UNION SELECT card_market.currency_code FROM ${markets} AS card_market WHERE card_market.currency_code IS NOT NULL) AS store_currency
-        CROSS JOIN ${giftCards} WHERE ${giftCards.currencyCode} = store_currency.code AND ${giftCards.status} = 'active' AND ${giftCards.balanceMinor} > 0`;
-    return sql<number | null>`CASE WHEN EXISTS (SELECT 1 FROM ${live} AND ${giftCards.expiresAt} IS NULL) THEN 0
-        ELSE (SELECT MAX(${giftCards.expiresAt}) FROM ${live} AND ${giftCards.expiresAt} > ${nowSeconds}) END`;
+function giftCardsLiveUntilSql(nowSeconds: number, currencyCodes: readonly string[]): SQL<number | null> {
+    // CROSS JOIN keeps the currencies first: the other way round SQLite reads every active card.
+    const live = sql`${currencyCodes.length === 1
+        ? sql`${giftCards} AS card WHERE card.currency_code = ${currencyCodes[0]}`
+        : sql`json_each(${JSON.stringify(currencyCodes)}) AS store_currency CROSS JOIN ${giftCards} AS card WHERE card.currency_code = CAST(store_currency.value AS TEXT)`
+    } AND card.status = 'active' AND card.balance_minor > 0`;
+    return sql<number | null>`CASE WHEN EXISTS (SELECT 1 FROM ${live} AND card.expires_at IS NULL) THEN 0
+        ELSE (SELECT MAX(card.expires_at) FROM ${live} AND card.expires_at > ${nowSeconds}) END`;
 }
 
 function liveUntilOf(value: unknown): number | null {
@@ -172,15 +176,17 @@ export async function getCheckoutConfig(
     ];
     let rows: SettingsDocumentRow[];
     let sellingCountries: string[];
+    let marketCurrencies: string[];
     let market: PresenceMarket | undefined;
     if (presence === undefined) {
-        ({ rows, sellingCountries } = await selectDocumentsWithSellingCountries(db, documents));
+        ({ rows, sellingCountries, marketCurrencies } = await selectDocumentsWithSellingCountries(db, documents));
     } else {
         const read = await readPresenceMarketWithDocuments(db, presence, documents);
         // No active market holds the presence: a 404, and nothing else is read.
         if (!read.market) throw new NotFoundError("Market not found");
         rows = read.documentRows;
         sellingCountries = read.sellingCountries;
+        marketCurrencies = read.marketCurrencies;
         market = read.market;
     }
     const [checkout, currency, customerAuth, merchantCountries, marketing] = await Promise.all([
@@ -209,7 +215,7 @@ export async function getCheckoutConfig(
     const localCurrencySymbol = foreignCurrency ? currencySymbol(foreignCurrency) : currency.currencySymbol;
     const currencyDecimalPlaces = getDecimalPlaces(localCurrencyCode);
     const { checkoutMode, partialPaymentAmount } = checkout;
-    const { partialPaymentEnabled } = checkoutFlowInCurrency(checkout, localCurrencyCode, currency.currencyCode);
+    const { partialPaymentEnabled } = orderPaymentFlow(checkout, { currencyCode: localCurrencyCode, shopCurrencyCode: currency.currencyCode, paymentCountryCode: null });
     // Gift card liveness, only on a store whose every method is cash or the
     // invoice (the one case a page uses it): read beside readiness, in the wave
     // it already waits for, and declared (`gc`) only there. A store with a gateway
@@ -222,13 +228,10 @@ export async function getCheckoutConfig(
         // option and destination in delivery preflight, for both quote and order.
         // The live gift cards ride its shipping statement: no D1 call of their own.
         getCheckoutReadinessAlongside(db, { encryptionKey, runtimeEnv, appProviders, requireDeliverySetup: false },
-            noGateway ? giftCardsLiveUntilSql(nowSeconds, currency.currencyCode) : undefined),
+            noGateway ? giftCardsLiveUntilSql(nowSeconds, [...new Set([currency.currencyCode, ...marketCurrencies])]) : undefined),
     ]);
     const liveUntil = noGateway ? liveUntilOf(liveRead) : null;
-    if (noGateway) {
-        deps.giftCardsLive();
-        deps.anyMarket();
-    }
+    if (noGateway) deps.giftCardsLive();
     const giftCardsLive = liveUntil !== null;
     // The last live card's expiry passes with no write: the answer is never served at or after it.
     if (liveUntil !== null && liveUntil > 0) deps.validUntil(liveUntil * 1000);
@@ -272,7 +275,7 @@ export async function getCheckoutConfig(
     const gateways: Array<Record<string, unknown>> = [];
     const storeGateways: Array<Record<string, unknown>> = [];
     const paysIn = (methodId: string, currencyCode: string) => providers.currencyIssue(methodId, currencyCode) === null
-        && isCheckoutGatewayUsableForFlow({ ...checkoutFlowInCurrency(checkout, currencyCode, currency.currencyCode), gatewayId: methodId });
+        && isCheckoutGatewayUsableForFlow({ ...orderPaymentFlow(checkout, { currencyCode, shopCurrencyCode: currency.currencyCode, paymentCountryCode: null }), gatewayId: methodId });
     for (const methodId of activePaymentMethods.enabledMethods) {
         // The checkout mode holds in every currency; the advance only in the shop's.
         if (!isCheckoutGatewayUsableForFlow({ checkoutMode, partialPaymentAmount, partialPaymentEnabled: false, gatewayId: methodId })) continue;

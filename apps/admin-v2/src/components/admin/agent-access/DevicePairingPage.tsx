@@ -1,6 +1,5 @@
 import { useState } from "react";
 
-import { Loader2 } from "lucide-react";
 import { toast } from "~/lib/toast";
 import { AdminApiResponseError } from "~/lib/admin-api-error";
 
@@ -106,8 +105,7 @@ export function DevicePairingPage() {
           <Button type="button" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>
             {t("dontConnect")}
           </Button>
-          <Button type="button" disabled={decide.isPending} onClick={() => decide.mutate(true)}>
-            {decide.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+          <Button type="button" loading={decide.isPending} onClick={() => decide.mutate(true)}>
             {t("connect")}
           </Button>
         </div>
@@ -138,8 +136,7 @@ export function DevicePairingPage() {
               autoFocus
             />
           </SettingsField>
-          <Button type="submit" className="w-full" disabled={userCode.length !== 8 || lookup.isPending}>
-            {lookup.isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+          <Button type="submit" className="w-full" loading={lookup.isPending} disabled={userCode.length !== 8}>
             {t("continue")}
           </Button>
         </form>

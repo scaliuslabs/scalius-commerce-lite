@@ -6,9 +6,23 @@ export * from "./gateways/correlation";
 export * from "./payable-order";
 export * from "./payment-state";
 export * from "./session-lifecycle";
+export {
+  heldUntilOf,
+  isSetAside,
+  lateMoneyToReturnSql,
+  lateMoneyOnItsWay,
+  lateReturnDueSql,
+  latePaymentOf,
+  listLateMoney,
+  setAsideHeldSql,
+  setAsideRowSql,
+  type LateMoney,
+} from "./late-mark";
 export * from "./late-payment";
 export * from "./webhook-events";
 export {
+  disputesAwaitingResponse,
+  disputesAwaitingResponseQueries,
   applyProviderDispute,
   DISPUTE_FUNDS,
   DISPUTE_STATUSES,
@@ -69,6 +83,8 @@ export {
 } from "./gateways/registry";
 export type { PaymentProviders, PaymentProvidersSource } from "./gateways/registry";
 
+export { checkStripeKeys } from "./gateways/stripe";
+
 // --- Gateway settings ---
 export {
   getStripeSettings,
@@ -114,6 +130,7 @@ export {
 export {
   captureAuthorizedPayment,
   prepareAuthorizationCommand,
+  prepareSavedMethodCharge,
   chargeSavedPaymentMethod,
   duePaymentCommandProbes,
   listDuePaymentCommands,
@@ -152,6 +169,7 @@ export {
   reconcileExternalRefundWebhooks,
   verifyObservedRefund,
   LOCAL_REFUND_IN_PROGRESS_REASON,
+  readRefundAttemptForOrder,
   reconcileRefundAttemptForOrder,
   reconcileRefundAttemptById,
 } from "./refund-reconciliation";

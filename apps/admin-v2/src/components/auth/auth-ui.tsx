@@ -8,6 +8,7 @@ import { cn } from "@scalius/shared/utils";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Input, fieldClassName } from "~/components/ui/input";
 import { clearPendingTwoFactorMethods } from "~/lib/two-factor-pending";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { useMessages } from "~/i18n";
 import { authMessages, type AuthMessageKey } from "~/i18n/auth";
 import type { AuthMessage } from "./auth-error";
@@ -130,8 +131,9 @@ export function useResendCooldown() {
 const CODE_LENGTH = 6;
 
 /** Latin digits only; Bangla digits (০–৯) typed on a Bangla keyboard count too. */
-function digitsOf(text: string): string {
-  return text.replace(/[০-৯]/g, (digit) => String(digit.charCodeAt(0) - 0x09e6)).replace(/\D/g, "");
+/** The digits of a typed or pasted code, in any script. */
+export function digitsOf(text: string): string {
+  return toLatinDigits(text).replace(/\D/g, "");
 }
 
 /**

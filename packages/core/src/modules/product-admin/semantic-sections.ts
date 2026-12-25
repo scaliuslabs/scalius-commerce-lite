@@ -29,6 +29,7 @@ import { ATTRIBUTE_VALUE_MAX_LENGTH } from "@scalius/shared/catalog-attributes";
 import { MAX_MAJOR_AMOUNT } from "@scalius/shared/money";
 import { searchTextWithNames } from "../../search";
 import { sanitizeRichText } from "../../utils/rich-text";
+import { replaceTextRange, textChunk, textChunkColumns } from "../../utils/text-chunk";
 import { templateAssignmentSchema } from "@scalius/shared/catalog-tree";
 import {
   buildProductBundleReplaceStatements,
@@ -275,12 +276,6 @@ type ProductBasePatch = Extract<ProductSemanticSectionPatch, { section: "base" }
 type ProductTextField = "description" | "metaTitle" | "metaDescription";
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
-function chunkResult(value: string | null, totalCharacters: number, offset: number) {
-    const text = value ?? "";
-    const nextOffset = offset + text.length < totalCharacters ? offset + text.length : null;
-    return { value: text, totalCharacters, offset, nextOffset, isNull: value === null };
-}
-
 function pageResult<T>(items: T[], total: number, offset: number, limit: number) {
     const nextOffset = offset + items.length < total ? offset + items.length : null;
     return { items, total, offset, limit, nextOffset };
@@ -309,9 +304,7 @@ async function readProductTextChunk(
     const column = textColumn(field);
     return db.select({
         aggregateRevision: products.aggregateRevision,
-        value: sql<string>`substr(coalesce(${column}, ''), ${offset + 1}, ${PRODUCT_SEMANTIC_TEXT_CHUNK_MAX})`,
-        totalCharacters: sql<number>`length(coalesce(${column}, ''))`,
-        isNull: sql<number>`CASE WHEN ${column} IS NULL THEN 1 ELSE 0 END`,
+        ...textChunkColumns(column, offset, PRODUCT_SEMANTIC_TEXT_CHUNK_MAX),
     }).from(products).where(eq(products.id, productId)).get();
 }
 
@@ -469,7 +462,7 @@ export async function getProductSemanticSection(
             section,
             field,
             aggregateRevision: row.aggregateRevision,
-            ...chunkResult(row.isNull ? null : row.value, row.totalCharacters, query.offset),
+            ...textChunk(row, query.offset),
         });
     }
 
@@ -540,8 +533,7 @@ export async function getProductSemanticSection(
             aggregateRevision: products.aggregateRevision,
             itemId: productRichContent.id,
             sortOrder: productRichContent.sortOrder,
-            value: sql<string>`substr(${column}, ${query.offset + 1}, ${PRODUCT_SEMANTIC_TEXT_CHUNK_MAX})`,
-            totalCharacters: sql<number>`length(${column})`,
+            ...textChunkColumns(column, query.offset, PRODUCT_SEMANTIC_TEXT_CHUNK_MAX),
         }).from(products).innerJoin(productRichContent, eq(productRichContent.productId, products.id))
             .where(and(eq(products.id, productId), eq(productRichContent.id, query.itemId))).get();
         if (!row) {
@@ -555,7 +547,7 @@ export async function getProductSemanticSection(
             field: query.field,
             sortOrder: row.sortOrder,
             aggregateRevision: row.aggregateRevision,
-            ...chunkResult(row.value, row.totalCharacters, query.offset),
+            ...textChunk(row, query.offset),
         });
     }
 
@@ -669,11 +661,10 @@ function applyTextRange(
     fieldName: string,
 ) {
     if (value === null) return null;
-    const text = current ?? "";
-    if (offset > text.length || deleteCount > text.length - offset) {
+    const next = replaceTextRange(current ?? "", offset, deleteCount, value);
+    if (next === null) {
         throw new ValidationError(`${fieldName} text range is outside the current value.`);
     }
-    const next = text.slice(0, offset) + value + text.slice(offset + deleteCount);
     if (next.length > 100_000) {
         throw new ValidationError(`${fieldName} must contain at most 100000 characters.`);
     }

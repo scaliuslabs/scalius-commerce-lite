@@ -201,15 +201,6 @@ export async function importSamplePhotos(
     return { results, stoppedEarly: imported.stoppedEarly };
 }
 
-/** How many live, unedited sample products the store has, up to `cap`. */
-export async function countSampleProducts(db: Database, cap = 1000): Promise<number> {
-    const row = await db
-        .select({ count: sampleProductCountSql(cap) })
-        .from(sql`(SELECT 1 AS one) AS sample_count`)
-        .get();
-    return Number(row?.count ?? 0);
-}
-
 export interface SampleTrashResult {
     /** Sample products moved to the trash by this call. */
     trashed: number;

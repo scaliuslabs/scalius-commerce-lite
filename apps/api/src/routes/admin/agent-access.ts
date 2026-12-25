@@ -33,6 +33,7 @@ import { encodeEncryptedCredential, encryptCredentials } from "@scalius/core/uti
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { AppError } from "@scalius/core/errors";
 import { created, ok } from "../../utils/api-response";
+import { afterResponse } from "../../background/after-response";
 import { logOpsEvent } from "../../utils/ops-log";
 import { isTwoStepSession } from "../../utils/two-step-session";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
@@ -847,7 +848,7 @@ const approvalSchema = z.object({
     text: z.string(),
     amount: z.string().optional(),
     currency: z.string().nullable().optional(),
-    /** A money row's stored amount it replaces, in the same units as `amount`, when read. */
+    /** The stored value it replaces, when read: a money row's in the units of `amount`, a setting row's text ("" for none). */
     before: z.string().optional(),
     /** Every value the field carries; a target row's ids; a secret's last characters only. */
     values: z.array(z.union([z.string(), z.number(), z.boolean()]).nullable()).optional(),
@@ -989,6 +990,8 @@ app.openapi(decideApprovalRoute, async (c) => {
   }
   if (!applied) throw new NotFoundError("This approval request is unavailable, already answered, or expired");
   logOpsEvent("info", "agent_access.approval_decided", { decision, approval: approvalId.slice(0, 10) });
+  // What came in while this one waited rings now.
+  await afterResponse(c, "agent approval notice", async () => (await import("../../agent-access/approval-notices")).ringOwner(c.get("db"), c.env, ownerUserId));
   return ok(c, { decision });
 });
 

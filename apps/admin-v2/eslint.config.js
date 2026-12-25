@@ -61,6 +61,15 @@ const designRules = [
     selector: "JSXElement[openingElement.name.name='Card'] JSXElement[openingElement.name.name='Card']",
     message: "Never stack a Card inside a Card; use sections, dividers or a Table inside one card.",
   },
+  // A typed date or time is the store's (DESIGN.md Type), never the laptop's.
+  {
+    selector: "Literal[value='datetime-local'], JSXAttribute[name.name='type'] Literal[value='date']",
+    message: "Use DateInput, DateTimeInput or StoreInstantInput: a browser's own date field follows the laptop's clock.",
+  },
+  {
+    selector: "MemberExpression[property.name=/^(getTimezoneOffset|getHours|getMinutes|setHours)$/], NewExpression[callee.name='Date'] > TemplateLiteral > TemplateElement[tail=true][value.raw=/T\\d\\d:\\d\\d(:\\d\\d)?$/]",
+    message: "This reads the laptop's clock: use storeWallTime, storeInstant or storeDayEnd (lib/store-wall-time.ts).",
+  },
   {
     selector: "JSXOpeningElement[name.name='select']",
     message: "Use SearchableSelect for fixed choices and options from data (DESIGN.md).",
@@ -86,6 +95,10 @@ const fieldRules = [
 
 // Icon-only buttons are named (C7): an icon size needs aria-label (or asChild with a named child).
 const buttonRules = [
+  {
+    selector: "JSXElement[openingElement.name.name='Button'] > JSXExpressionContainer > ConditionalExpression JSXOpeningElement[name.name=/^(Loader2|LoaderCircle)$/]",
+    message: "A spinner of its own: use <Button loading>, which keeps the width and the focus.",
+  },
   {
     selector: "JSXOpeningElement[name.name='Button']:has(JSXAttribute[name.name='size'] > Literal[value=/^icon/]):not(:has(JSXAttribute[name.name=/^(aria-label|aria-labelledby|asChild)$/]))",
     message: "An icon-only Button needs an aria-label naming its action (DESIGN.md C7).",

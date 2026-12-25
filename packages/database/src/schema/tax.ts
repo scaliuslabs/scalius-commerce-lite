@@ -124,8 +124,10 @@ export const taxRates = sqliteTable("tax_rates", {
         .notNull()
         .references(() => taxRegions.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    /** Percentage in basis points: 1500 = 15.00%. */
+    /** Percentage in whole basis points: 1500 = 15%. The rate is this and `rateBpsHundredths` (`taxRateOfColumns`). */
     rateBps: integer("rate_bps").notNull(),
+    /** Hundredths of a basis point beside it, 0 to 99: 9.975% is 997 and 50. */
+    rateBpsHundredths: integer("rate_bps_hundredths").notNull().default(0),
     priority: integer("priority").notNull().default(0),
     isCompound: integer("is_compound", { mode: "boolean" }).notNull().default(false),
     /**

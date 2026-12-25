@@ -12,6 +12,7 @@ import { pendingAdminAuthStep } from "@scalius/shared/admin-auth-step";
 import { ADMIN_API_READ_TIMEOUT_MS, AdminApiReadTimeoutError } from "./admin-api-timeout";
 import { AdminApiResponseError } from "./admin-api-error";
 import { withDashboardBasePath } from "./dashboard-base-path";
+import { setStoreFormatting } from "./store-time-zone";
 import { afterSignIn, currentSignInReturn, signInReturnPath } from "./sign-in-return";
 
 export interface DashboardSessionState {
@@ -32,6 +33,8 @@ export interface DashboardSessionState {
     twoFactorVerified: boolean;
     permissions: string[] | null;
   };
+  /** The store's time zone and country, with a session: every date and number of the page follows them. */
+  store?: { timeZone: string; countryCode: string | null };
   /** Why this browser's signed cookie no longer opens a session: it ended or ran out, or its person is suspended. */
   signedOut?: DashboardSignedOut;
 }
@@ -70,7 +73,9 @@ async function parseDashboardSession(pending: Promise<Response>): Promise<Dashbo
     return await Promise.race([
       pending.then(async (response) => {
         if (!response.ok) throw new AdminApiResponseError("Dashboard session is unavailable", response.status);
-        return response.json() as Promise<DashboardSessionState>;
+        const state = await response.json() as DashboardSessionState;
+        setStoreFormatting(state.store);
+        return state;
       }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new AdminApiReadTimeoutError()), ADMIN_API_READ_TIMEOUT_MS);

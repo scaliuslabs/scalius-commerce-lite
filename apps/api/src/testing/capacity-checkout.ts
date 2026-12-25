@@ -51,10 +51,10 @@ export async function cartCheck(store: CapacityStore, request: Record<string, un
   return { status, body: body as { data: Record<string, unknown> } };
 }
 
-export async function taxQuote(store: CapacityStore, lines: CartLines, headers: Record<string, string> = {}): Promise<{ quoteFingerprint: string }> {
+export async function taxQuote(store: CapacityStore, lines: CartLines, headers: Record<string, string> = {}, discountCodes: string[] = []): Promise<{ quoteFingerprint: string }> {
   const { status, body, session } = await browserStep(store, "quote", {
     items: linesOf(lines).map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity })),
-    city: "city_1", zone: "zone_1", shippingMethodId: "m_std", discountCodes: [],
+    city: "city_1", zone: "zone_1", shippingMethodId: "m_std", discountCodes,
   }, headers);
   expect(status, JSON.stringify(body)).toBe(200);
   const quote = body.data as { quoteFingerprint: string; contextRevision: number };

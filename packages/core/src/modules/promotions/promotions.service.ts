@@ -2,12 +2,11 @@ import { qualifiedColumn } from "../../utils/qualified-column";
 import { chunkForD1, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
 import {
     orderDiscountAllocations,
-    orders,
     promotionCodes,
     promotionConditions,
     promotionCustomerSegments,
     promotionEffects,
-    promotionRedemptions,
+    promotionUsage,
     promotions,
 } from "@scalius/database/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
@@ -17,11 +16,15 @@ import { containsText } from "../../utils/text-match";
 import { COUNT_PROBE_COLUMN, cappedCountQuery, cappedPagination, tooDeepPage } from "../../utils/keyset";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
+import { z } from "zod";
 
+import { leftOutLimit, leftOutLimitMessage } from "../../utils/list-limits";
 import { matchCustomerSegments, readSegmentDefinitions } from "../customers";
 import { priceIncrementForCurrency } from "../settings";
 import { readStoreCurrency } from "../markets";
 import {
+    PROMOTION_BUY_LIMIT_FIELDS,
+    PROMOTION_LIMIT_FIELDS,
     evaluatePromotionCandidates,
     promotionCandidateSchema,
     type PromotionCandidate,
@@ -56,56 +59,71 @@ export interface PromotionAggregate extends Omit<PromotionCandidate, "customerIn
     deletedAtEpochSeconds: number | null;
 }
 
-/**
- * A redemption counts for its customer, and for the customer its order is
- * filed under now: a guest who signs up brings their orders along
- * (`buildVerifiedContactOrderLink`), and so what they already used of a code.
- * `customerIds` is a parenthesised list or subquery.
- */
-export function redeemedBySql(customerIds: SQL): SQL {
-    return sql`(${promotionRedemptions.customerId} IN ${customerIds}
-        OR ${promotionRedemptions.orderId} IN (SELECT ${orders.id} FROM ${orders} WHERE ${orders.customerId} IN ${customerIds}))`;
+/** Uses and what they gave per currency of the promotions `promotionIds` (a parenthesised list or subquery) names. */
+export function promotionUsageQuery(db: Database, promotionIds: SQL) {
+    return db.select({
+        promotionId: promotionUsage.promotionId,
+        currencyCode: promotionUsage.currencyCode,
+        uses: promotionUsage.uses,
+        discountMinor: promotionUsage.discountMinor,
+    }).from(promotionUsage).where(sql`${promotionUsage.promotionId} IN ${promotionIds}`);
 }
 
 /**
- * What a discount's redemptions spent of its budget: those in the budget's
- * currency. Orders placed in another currency before the budget was set never
- * count (as `promotion_redemptions_spend_limit_guard`). Reads `promotions` joined.
+ * A promotion's uses in every currency, and what it gave of its budget: only
+ * the budget's currency counts. Orders placed in another one before the
+ * budget was set never do (as `promotion_redemptions_spend_limit_guard`).
  */
-export const budgetSpendSql = () =>
-    sql<number>`coalesce(sum(CASE WHEN ${promotionRedemptions.currencyCode} = ${promotions.budgetCurrencyCode} THEN ${promotionRedemptions.discountAmountMinor} ELSE 0 END), 0)`;
+export function promotionUsageOf(
+    promotion: { id: string; budgetCurrencyCode: string | null },
+    rows: ReadonlyArray<{ promotionId: string; currencyCode: string; uses: number; discountMinor: number }>,
+): Pick<PromotionAggregate, "redemptionCount" | "discountSpendMinor"> {
+    const own = rows.filter((row) => row.promotionId === promotion.id);
+    return {
+        redemptionCount: own.reduce((total, row) => total + Number(row.uses), 0),
+        discountSpendMinor: Number(own.find((row) => row.currencyCode === promotion.budgetCurrencyCode)?.discountMinor ?? 0),
+    };
+}
 
+/**
+ * How often a customer used each of these promotions that limits uses per
+ * customer (the others are left out). A redemption counts for its customer,
+ * and for the customer its order is filed under now: a guest who signs up
+ * brings their orders along (`buildVerifiedContactOrderLink`), and so what
+ * they already used of a code. Read from the customer's own redemptions and
+ * orders, never the code's (CROSS JOIN keeps that order on SQLite). Both
+ * arguments are parenthesised lists or subqueries.
+ */
+export function customerRedemptionsQuery(db: Database, promotionIds: SQL, customerIds: SQL) {
+    const limited = sql`limited.id IN ${promotionIds} AND limited.max_redemptions_per_customer IS NOT NULL`;
+    return db.select({
+        promotionId: sql<string>`customer_uses.promotion_id`,
+        uses: sql<number>`count(*)`,
+    }).from(sql`(
+        SELECT own.id, own.promotion_id FROM promotions AS limited
+        CROSS JOIN promotion_redemptions AS own
+        WHERE ${limited} AND own.promotion_id = limited.id AND own.customer_id IN ${customerIds}
+        UNION
+        SELECT filed.id, filed.promotion_id FROM promotions AS limited
+        CROSS JOIN orders AS customer_order
+        CROSS JOIN promotion_redemptions AS filed
+        WHERE ${limited} AND customer_order.customer_id IN ${customerIds}
+          AND filed.order_id = customer_order.id AND filed.promotion_id = limited.id
+    ) AS customer_uses`).groupBy(sql`customer_uses.promotion_id`);
+}
+
+/** `customerRedemptionCount` counts only for a promotion limited per customer. */
 export async function getPromotionUsageStats(
     db: Database,
-    promotionId: string,
+    promotion: { id: string; budgetCurrencyCode: string | null },
     customerId: string | null,
 ): Promise<Pick<PromotionAggregate, "redemptionCount" | "customerRedemptionCount" | "discountSpendMinor">> {
-    const totalRead = db.select({
-        redemptionCount: count(),
-        discountSpendMinor: budgetSpendSql(),
-    }).from(promotionRedemptions).innerJoin(promotions, eq(promotions.id, promotionRedemptions.promotionId)).where(eq(promotionRedemptions.promotionId, promotionId));
-    const customerRead = customerId
-        ? db.select({ customerRedemptionCount: count() })
-            .from(promotionRedemptions)
-            .where(and(
-                eq(promotionRedemptions.promotionId, promotionId),
-                redeemedBySql(sql`(${customerId})`),
-            ))
-        : null;
-    if (!customerRead) {
-        const total = (await totalRead)[0];
-        return {
-            redemptionCount: Number(total?.redemptionCount ?? 0),
-            customerRedemptionCount: 0,
-            discountSpendMinor: Number(total?.discountSpendMinor ?? 0),
-        };
-    }
-    const [totalRows, customerRows] = await db.batch([totalRead, customerRead]);
-    return {
-        redemptionCount: Number(totalRows[0]?.redemptionCount ?? 0),
-        customerRedemptionCount: Number(customerRows[0]?.customerRedemptionCount ?? 0),
-        discountSpendMinor: Number(totalRows[0]?.discountSpendMinor ?? 0),
-    };
+    const id = sql`(${promotion.id})`;
+    const [usage, customerUses] = await Promise.all([
+        promotionUsageQuery(db, id),
+        customerId ? customerRedemptionsQuery(db, id, sql`(${customerId})`) : [],
+    ]);
+    return { ...promotionUsageOf(promotion, usage), customerRedemptionCount: Number(customerUses[0]?.uses ?? 0) };
 }
 
 function toEpochSeconds(value: Date | number | null): number | null {
@@ -327,14 +345,20 @@ async function assertPromotionAmountsOnIncrement(db: Database, rule: PromotionRu
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, { issues });
 }
 
-export async function createPromotionDraft(
-    db: Database,
-    rawInput: CreatePromotionDraftInput,
-): Promise<{ id: string; revision: number; status: "draft" }> {
+/** Every read and refusal of a new discount, writing nothing: its rule as it would be stored. */
+export async function prepareCreatePromotion(db: Database, rawInput: CreatePromotionDraftInput) {
     const input = createPromotionDraftSchema.parse(rawInput);
     await assertPromotionAmountsOnIncrement(db, input);
     await assertCodeIdentitiesAvailable(db, input.codes.map(({ code }) => code));
     await assertCustomerSegmentsUsable(db, input.customerSegmentIds);
+    return input;
+}
+
+export async function createPromotionDraft(
+    db: Database,
+    rawInput: CreatePromotionDraftInput,
+): Promise<{ id: string; revision: number; status: "draft" }> {
+    const input = await prepareCreatePromotion(db, rawInput);
 
     const id = `promo_${nanoid()}`;
     const parentInsert = db.insert(promotions).values({
@@ -571,24 +595,109 @@ export async function getPromotionOrderUsage(
     };
 }
 
-export async function updatePromotionDraft(
-    db: Database,
-    promotionId: string,
-    rawInput: UpdatePromotionDraftInput,
-): Promise<{ id: string; revision: number; status: PromotionStatus }> {
-    const input = updatePromotionDraftSchema.parse(rawInput);
-    await assertPromotionAmountsOnIncrement(db, input);
+/** A stored rule as an edit's input takes it, so an edit names only what it changes. */
+function storedRule(promotion: PromotionAggregate): CreatePromotionDraftInput {
+    const isoOf = (seconds: number | null) => (seconds === null ? null : new Date(seconds * 1_000).toISOString());
+    return {
+        name: promotion.name,
+        title: promotion.title,
+        method: promotion.method,
+        priority: promotion.priority,
+        conflictPolicy: promotion.conflictPolicy,
+        combinesWith: promotion.combinesWith,
+        startsAt: isoOf(promotion.startsAtEpochSeconds),
+        endsAt: isoOf(promotion.endsAtEpochSeconds),
+        timezone: promotion.timezone,
+        maxRedemptions: promotion.maxRedemptions,
+        maxRedemptionsPerCustomer: promotion.maxRedemptionsPerCustomer,
+        maxDiscountSpendMinor: promotion.maxDiscountSpendMinor,
+        budgetCurrencyCode: promotion.budgetCurrencyCode,
+        // A bulk-generated discount holds more codes than one request names: the first stands for them in the rule's check.
+        codes: promotion.codes.slice(0, 1).map(({ code, isActive }) => ({ code, isActive })),
+        conditions: promotion.conditions.map(({ kind, config }) => ({ kind, config })),
+        effects: promotion.effects.map(({ kind, target, allocation, config }) => ({ kind, target, allocation, config })),
+        customerSegmentIds: promotion.customerSegmentIds,
+    } as CreatePromotionDraftInput;
+}
+
+interface RulePart {
+    kind: keyof typeof PROMOTION_LIMIT_FIELDS;
+    target?: string;
+    config: Readonly<Record<string, unknown>>;
+}
+
+/** Refuses a sent list of conditions or effects that leaves out a limit the stored one has. */
+function assertLimitsNamed(list: "conditions" | "effects", stored: readonly RulePart[], sent: readonly RulePart[] | undefined): void {
+    if (!sent) return;
+    const buyFields = PROMOTION_BUY_LIMIT_FIELDS.map((field) => `buy.${field}`);
+    const flat = (parts: readonly RulePart[]) => parts.map(({ kind, target, config }) => ({
+        ...config,
+        ...(config.buy ? Object.fromEntries(PROMOTION_BUY_LIMIT_FIELDS.map((field) => [`buy.${field}`, (config.buy as Record<string, unknown>)[field]])) : {}),
+        kind,
+        target,
+    }));
+    const left = leftOutLimit(flat(stored), flat(sent),
+        (part) => String(part.target ?? part.kind),
+        (part) => [...PROMOTION_LIMIT_FIELDS[part.kind as RulePart["kind"]], ...(part.buy ? buyFields : [])]);
+    if (!left) return;
+    throw new z.ZodError([{ code: "custom", path: [list, left.index, "config", ...left.field.split(".")], message: leftOutLimitMessage(left.field) }]);
+}
+
+/** Conditions or effects as they are stored: a limit sent as null is no limit. */
+export function withoutNullLimits<Part extends { config: object }>(parts: readonly Part[]): Part[] {
+    const named = (config: object): object => Object.fromEntries(Object.entries(config)
+        .filter(([, value]) => value !== null)
+        .map(([key, value]) => [key, key === "buy" && value ? named(value as object) : value]));
+    return parts.map((part) => ({ ...part, config: named(part.config) }) as Part);
+}
+
+/** Every read and refusal of a discount edit, writing nothing: the whole rule the edit leaves is checked. */
+export async function prepareUpdatePromotion(db: Database, promotionId: string, rawInput: UpdatePromotionDraftInput) {
     const current = await getPromotionAggregate(db, promotionId);
     if (!current) throw new NotFoundError("Promotion not found");
     if (current.status === "archived") {
         throw new ConflictError("Archived promotions cannot be edited.");
     }
-    await assertCodeIdentitiesAvailable(
-        db,
-        input.codes.map(({ code }) => code),
-        promotionId,
-    );
+    if (current.revision !== rawInput.expectedRevision) {
+        throw new PromotionRevisionConflictError(promotionId, rawInput.expectedRevision, current.revision);
+    }
+    assertLimitsNamed("conditions", current.conditions as unknown as RulePart[], rawInput.conditions as unknown as RulePart[] | undefined);
+    assertLimitsNamed("effects", current.effects as unknown as RulePart[], rawInput.effects as unknown as RulePart[] | undefined);
+    const named = Object.fromEntries(Object.entries(rawInput).filter(([, value]) => value !== undefined));
+    const input = updatePromotionDraftSchema.parse({
+        ...storedRule(current),
+        ...named,
+        ...(rawInput.conditions ? { conditions: withoutNullLimits(rawInput.conditions) } : {}),
+        ...(rawInput.effects ? { effects: withoutNullLimits(rawInput.effects) } : {}),
+        // A code sent without its switch keeps the one it has: a code turned off is never turned on in silence.
+        ...(rawInput.codes ? { codes: rawInput.codes.map((entry) => ({
+            ...entry,
+            isActive: entry.isActive ?? current.codes.find(({ code }) => code === entry.code.trim().toUpperCase())?.isActive,
+        })) } : {}),
+    });
+    await assertPromotionAmountsOnIncrement(db, input);
+    const codesNamed = rawInput.codes !== undefined;
+    if (codesNamed) {
+        await assertCodeIdentitiesAvailable(
+            db,
+            input.codes.map(({ code }) => code),
+            promotionId,
+        );
+    }
     await assertCustomerSegmentsUsable(db, input.customerSegmentIds);
+    return { input, codesNamed, status: current.status };
+}
+
+/**
+ * Edits a discount under the revision read. A field left out stays as it is
+ * (its codes and conditions are not even rewritten); null or an empty list clears it.
+ */
+export async function updatePromotionDraft(
+    db: Database,
+    promotionId: string,
+    rawInput: UpdatePromotionDraftInput,
+): Promise<{ id: string; revision: number; status: PromotionStatus }> {
+    const { input, codesNamed, status } = await prepareUpdatePromotion(db, promotionId, rawInput);
 
     const allEffectRows = await db.select({
         id: promotionEffects.id,
@@ -597,8 +706,8 @@ export async function updatePromotionDraft(
     const existingEffectByTarget = new Map(allEffectRows.map((row) => [row.target, row]));
 
     const statements: BatchItem<"sqlite">[] = [
-        db.delete(promotionCodes).where(eq(promotionCodes.promotionId, promotionId)),
-        db.delete(promotionConditions).where(eq(promotionConditions.promotionId, promotionId)),
+        ...(codesNamed ? [db.delete(promotionCodes).where(eq(promotionCodes.promotionId, promotionId))] : []),
+        ...(rawInput.conditions !== undefined ? [db.delete(promotionConditions).where(eq(promotionConditions.promotionId, promotionId))] : []),
         db.delete(promotionCustomerSegments).where(eq(promotionCustomerSegments.promotionId, promotionId)),
         db.update(promotionEffects)
             .set({ deletedAt: sql`unixepoch()` })
@@ -624,10 +733,10 @@ export async function updatePromotionDraft(
         }).where(eq(promotions.id, promotionId)),
     ];
 
-    for (const rows of chunkForD1(buildCodeRows(promotionId, input), CHILD_INSERT_CHUNK_SIZE)) {
+    for (const rows of chunkForD1(codesNamed ? buildCodeRows(promotionId, input) : [], CHILD_INSERT_CHUNK_SIZE)) {
         if (rows.length > 0) statements.push(db.insert(promotionCodes).values(rows));
     }
-    for (const rows of chunkForD1(buildConditionRows(promotionId, input), CHILD_INSERT_CHUNK_SIZE)) {
+    for (const rows of chunkForD1(rawInput.conditions !== undefined ? buildConditionRows(promotionId, input) : [], CHILD_INSERT_CHUNK_SIZE)) {
         if (rows.length > 0) statements.push(db.insert(promotionConditions).values(rows));
     }
     statements.push(...buildSegmentLinkInserts(db, promotionId, input));
@@ -655,7 +764,7 @@ export async function updatePromotionDraft(
             input.expectedRevision,
             statements,
         );
-        return { id: promotionId, revision: result.revision, status: current.status };
+        return { id: promotionId, revision: result.revision, status };
     } catch (error) {
         if (isCodeIdentityConflict(error)) {
             throw new ConflictError("This discount code is already in use.");
@@ -704,7 +813,7 @@ export async function previewPersistedPromotion(
     }
 
     const [usage, segmentsMatched] = await Promise.all([
-        getPromotionUsageStats(db, promotion.id, input.customerId ?? null),
+        getPromotionUsageStats(db, promotion, input.customerId ?? null),
         // The previewed customer counts as signed in; without one, a promotion
         // limited to segments previews as it would for a guest.
         matchCustomerSegments(db, input.customerId, promotion.customerSegmentIds),

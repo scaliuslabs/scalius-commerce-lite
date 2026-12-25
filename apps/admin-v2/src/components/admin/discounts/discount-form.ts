@@ -4,14 +4,15 @@
  * the discounts catalog) and the live summary. Pure, so it is unit tested.
  */
 import { sameFormValue } from "~/lib/form-values";
-import { timeZoneOffsetSeconds } from "@scalius/shared/commerce-time";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { defaultPriceIncrementMinor, isWholeUnitIncrement } from "@scalius/shared/currency-policy";
 
 import type { DiscountMessageKey } from "~/i18n/discounts";
 import type { DiscountInput, DiscountRecord, DiscountUpdateInput } from "~/lib/api-query-options/discounts";
 import { getStoreTimeZone } from "~/lib/store-time-zone";
+import { storeInstant, storeWallTime } from "~/lib/store-wall-time";
 import type { DiscountType } from "./discount-kinds";
+import { PROMOTION_BUY_LIMIT_FIELDS, PROMOTION_LIMIT_FIELDS } from "@scalius/core/modules/promotions/browser";
 
 export type DiscountClass = "product" | "order" | "shipping";
 export type ScopeKind = "products" | "collections";
@@ -85,33 +86,14 @@ const DISCOUNT_CLASS: Record<DiscountType, DiscountClass> = {
   shipping: "shipping",
 };
 
-const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
-const LOCAL_TIME = /^(\d{2}):(\d{2})$/u;
 const CODE_PATTERN = /^[A-Z0-9_-]{3,50}$/u;
 /** Customer segments one discount can be limited to (the API's limit). */
 export const MAX_CUSTOMER_SEGMENTS = 5;
 
-/** An instant's wall date and time in the store's zone. */
-function partsIn(epochMs: number) {
-  const wall = new Date(epochMs + timeZoneOffsetSeconds(getStoreTimeZone(), epochMs / 1_000) * 1_000).toISOString();
-  return { date: wall.slice(0, 10), time: wall.slice(11, 16) };
-}
-
-/** Store wall time (the store's zone) → epoch seconds; null when not a real time (a daylight saving gap). */
+/** Store wall time → epoch seconds; null when not a real date and time. */
 export function storeTimeToEpoch(date: string, time: string): number | null {
-  const d = LOCAL_DATE.exec(date);
-  const t = LOCAL_TIME.exec(time || "00:00");
-  if (!d || !t) return null;
-  const wall = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(t[1]), Number(t[2]));
-  let guess = wall;
-  for (let pass = 0; pass < 3; pass += 1) {
-    const actual = partsIn(guess);
-    const [year, month, day] = actual.date.split("-").map(Number);
-    const [hour, minute] = actual.time.split(":").map(Number);
-    guess += wall - Date.UTC(year!, month! - 1, day!, hour!, minute!);
-  }
-  const check = partsIn(guess);
-  return check.date === date && check.time === (time || "00:00") ? Math.floor(guess / 1_000) : null;
+  const instant = storeInstant(`${date}T${time || "00:00"}`);
+  return instant && Math.floor(instant.getTime() / 1_000);
 }
 
 /** An ISO 8601 instant (the API's) as epoch seconds. */
@@ -125,7 +107,8 @@ function epochIso(epochSeconds: number | null): string | null {
 }
 
 export function epochToStoreTime(epochSeconds: number): { date: string; time: string } {
-  return partsIn(epochSeconds * 1_000);
+  const [date = "", time = ""] = storeWallTime(new Date(epochSeconds * 1_000)).split("T");
+  return { date, time: time.slice(0, 5) };
 }
 
 /** Money inputs above this (major units) are typos, not discounts (৳10,00,000). */
@@ -401,7 +384,7 @@ function scopeConfig(scope: Scope) {
 }
 
 /** API rule for a valid draft (call `validateDraft` first). */
-export function draftToInput(draft: DiscountDraft, currencyCode: string): Omit<DiscountUpdateInput, "expectedRevision"> {
+export function draftToInput(draft: DiscountDraft, currencyCode: string): DiscountInput {
   const currency = currencyCode.toUpperCase();
   const code = draft.code.trim().toUpperCase();
   const value = () => draft.valueKind === "percentage"
@@ -482,6 +465,29 @@ export function draftToInput(draft: DiscountDraft, currencyCode: string): Omit<D
     conditions,
     effects,
     customerSegmentIds: draft.eligibility === "segments" ? draft.customerSegmentIds : "all",
+  };
+}
+
+/** A condition or effect with every limit it could have: null for each the form does not set, so a switched-off one is taken off. */
+function withEveryLimit<Part extends { kind: keyof typeof PROMOTION_LIMIT_FIELDS; config: object }>(part: Part): Part {
+  const none = (fields: readonly string[]) => Object.fromEntries(fields.map((field) => [field, null]));
+  const config = { ...none(PROMOTION_LIMIT_FIELDS[part.kind]), ...part.config };
+  const { buy } = part.config as { buy?: object | null };
+  return { ...part, config: { ...config, ...(buy ? { buy: { ...none(PROMOTION_BUY_LIMIT_FIELDS), ...buy } } : {}) } };
+}
+
+/**
+ * What an edit sends. Its lists replace the stored ones, so each condition
+ * and effect says every limit. The codes go only when the code or the method
+ * changed: the form shows the first code of a discount that can hold thousands.
+ */
+export function editInput(input: DiscountInput, draft: DiscountDraft, saved: DiscountDraft): Omit<DiscountUpdateInput, "expectedRevision"> {
+  const { codes, conditions, effects, ...rest } = input;
+  return {
+    ...rest,
+    conditions: conditions?.map(withEveryLimit),
+    effects: effects.map(withEveryLimit),
+    ...(draft.method !== saved.method || draft.code !== saved.code ? { codes } : {}),
   };
 }
 

@@ -1,18 +1,16 @@
 import { queryOptions } from "@tanstack/react-query";
 import {
   getApiV1AdminDashboardActivity,
+  getApiV1AdminDashboardHomeOrders,
   getApiV1AdminDashboardHomeSummary,
   getApiV1AdminDashboardSetupGuide,
   getApiV1AdminInventoryAlerts,
-  getApiV1AdminOrders,
-  getApiV1AdminOrdersDisputesSummary,
   getApiV1AdminSettingsSms,
 } from "@scalius/api-client/sdk";
 import { apiData } from "../api";
 import { queryKeys } from "../query-keys";
 
 const DASHBOARD_STALE_TIME_MS = 1000 * 60 * 2;
-
 
 export const dashboardSummaryQueryOptions = () =>
   queryOptions({
@@ -31,48 +29,21 @@ export const dashboardActivityQueryOptions = () =>
 /**
  * Home's setup guide: which first steps are done (each read from the store's
  * data) and whether this staff member dismissed it. Read again on each visit
- * to Home, so a step done elsewhere is checked when they come back.
+ * to Home, so a step done elsewhere is checked when they come back; the few
+ * seconds only join the loader's read and the page's own into one.
  */
 export const setupGuideQueryOptions = () =>
   queryOptions({
     queryKey: queryKeys.dashboard.setupGuide(),
     queryFn: () => apiData(getApiV1AdminDashboardSetupGuide()),
-    staleTime: 0,
+    staleTime: 3_000,
   });
 
-/** Home's "orders to fulfil" count: one row, the total is what matters. */
-export const homeOpenOrdersQueryOptions = () =>
+/** Home's newest orders and the order work that waits: each count is its orders tab's total. */
+export const homeOrdersQueryOptions = () =>
   queryOptions({
-    queryKey: [...queryKeys.dashboard.all, "home", "open-orders"] as const,
-    queryFn: () => apiData(getApiV1AdminOrders({ query: { view: "unfulfilled", limit: 1 } })),
-  });
-
-/** Invoices (net terms) past their due date with money still due: Home's to-do. */
-export const homeOverdueInvoicesQueryOptions = () =>
-  queryOptions({
-    queryKey: [...queryKeys.dashboard.all, "home", "overdue-invoices"] as const,
-    queryFn: () => apiData(getApiV1AdminOrders({ query: { view: "overdue", limit: 1 } })),
-  });
-
-/** Payments that came after their order closed and must be returned by hand: Home's to-do. */
-export const homeMoneyToReturnQueryOptions = () =>
-  queryOptions({
-    queryKey: [...queryKeys.dashboard.all, "home", "money-to-return"] as const,
-    queryFn: () => apiData(getApiV1AdminOrders({ query: { view: "money_to_return", limit: 1 } })),
-  });
-
-/** Refunds in flight that wait on staff (accepted but not recorded, or unanswered past their window): Home's to-do. */
-export const homeRefundsToResolveQueryOptions = () =>
-  queryOptions({
-    queryKey: [...queryKeys.dashboard.all, "home", "refunds-to-resolve"] as const,
-    queryFn: () => apiData(getApiV1AdminOrders({ query: { view: "refunds_to_resolve", limit: 1 } })),
-  });
-
-/** Disputes waiting for the store's answer, and the nearest deadline: Home's to-do. */
-export const homeDisputesQueryOptions = () =>
-  queryOptions({
-    queryKey: [...queryKeys.dashboard.all, "home", "disputes"] as const,
-    queryFn: () => apiData(getApiV1AdminOrdersDisputesSummary()),
+    queryKey: [...queryKeys.dashboard.all, "home", "orders"] as const,
+    queryFn: () => apiData(getApiV1AdminDashboardHomeOrders()),
   });
 
 export const homeLowStockQueryOptions = () =>

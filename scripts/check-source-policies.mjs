@@ -1259,8 +1259,7 @@ export const CUSTOMER_UPDATE_ALLOW = {
   "packages/core/src/modules/customers/customer-auth.service.ts": "the buyer's own name and WhatsApp number on their profile",
   "packages/core/src/modules/customers/customer-identity.ts": "retires the guest records a proven contact merges into an account",
   "packages/core/src/modules/customers/customers.service.ts": "restores a trashed customer and deletes one with no orders for good",
-  "packages/core/src/modules/orders/admin/shared.ts": "a customer's order count and last order time",
-  "packages/core/src/modules/orders/commit-order.ts": "a customer's order count and last order time",
+  "packages/core/src/modules/orders/commit-order.ts": "the time a customer last changed, when an order is placed",
 };
 /** Test-only seeders that write customers straight into a test database, each with why. */
 export const SIGN_IN_TEST_SEEDERS = {
@@ -1608,6 +1607,59 @@ function collectBuyerEnglishViolations() {
     .flatMap((file) => buyerEnglishViolations([{ name: relative(root, file), text: readFileSync(file, "utf8") }]));
 }
 
+/**
+ * The files outside `plugins/` that still name an app of ours, with how many
+ * times and why. The list only shrinks: a count that no longer matches fails,
+ * so a removed place leaves the list with it, and a new one needs an answer to
+ * "why can an outside app not have this?" first.
+ */
+const OUR_APP_ALLOW = {
+  "packages/core/src/modules/payments/gateways/testing.ts": [1, "a payment fixture of the tests"],
+  "apps/api/src/agent-access/eval/seed.ts": [1, "the agents' test store installs a real app"],
+  "apps/storefront/src/gallery/entries.ts": [7, "the developer's gallery draws every surface of a real theme"],
+  "apps/storefront/src/gallery/noor.ts": [8, "the developer's gallery draws every surface of a real theme"],
+  "apps/admin-v2/src/lib/bangladesh-pack.ts": [1, "setup, delivery areas and the payment card know the pack by id; they should ask which installed apps serve the country"],
+  "apps/admin-v2/src/components/admin/apps/AppDetailPage.tsx": [1, "the dashboard holds the words of its jobs; its manifest should"],
+  "apps/api/src/routes/admin/dashboard.ts": [1, "Home knows the pack by id; it should ask which installed apps serve the country"],
+  "apps/api/src/agent-access/workflows/routes-dashboard.ts": [2, "the agents' setup route names one payment app; it should read the store's payment providers"],
+  "apps/storefront/src/lib/theme-preview-samples.ts": [1, "the theme preview's sample payment method"],
+  "apps/storefront/src/lib/checkout/gateway-presentation.ts": [3, "a table of payment marks; the checkout should draw the app's own icon"],
+};
+
+/** The ids of our apps: `scalius.<folder>` for every folder of `plugins/`. */
+function ourAppIds() {
+  const folder = resolve(root, "plugins");
+  if (!existsSync(folder)) return [];
+  return readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => `scalius.${entry.name}`);
+}
+
+/** Core, the API, the dashboard and the storefront that treat an app of ours by its id: no other app can get that treatment. */
+export function ourAppIdViolations(files, ids, allow = OUR_APP_ALLOW) {
+  if (ids.length === 0) return [];
+  const pattern = new RegExp(`\\b(?:${ids.map(escapeRegExp).join("|")})(?![\\w-])`, "g");
+  const violations = [];
+  const seen = new Set();
+  for (const { name, text } of files) {
+    const count = [...text.matchAll(pattern)].length;
+    const [allowed, why] = allow[name] ?? [0];
+    seen.add(name);
+    if (count > allowed) violations.push(`${name}: names an app of ours ${count} times${why ? `, ${allowed} are listed` : ""}`);
+    else if (count < allowed) violations.push(`${name}: names an app of ours ${count} times, ${allowed} are listed: ${count === 0 ? "take it off the list" : "lower the number"} (OUR_APP_ALLOW)`);
+  }
+  for (const name of Object.keys(allow)) if (!seen.has(name)) violations.push(`${name}: is listed and does not exist: take it off the list (OUR_APP_ALLOW)`);
+  return violations;
+}
+
+function collectOurAppIdViolations() {
+  const files = ["packages", "apps"]
+    .flatMap((parent) => readdirSync(resolve(root, parent)).map((name) => `${parent}/${name}/src`))
+    .filter((path) => existsSync(resolve(root, path)))
+    .flatMap((path) => codeFiles(path))
+    .filter((file) => !/\.gen\.[a-z]+$/.test(file))
+    .map((file) => ({ name: relative(root, file), text: readFileSync(file, "utf8") }));
+  return ourAppIdViolations(files, ourAppIds());
+}
+
 export function collectSourcePolicyViolations() {
   testSourcesRead = undefined;
   const violations = policies.flatMap((policy) => policyViolations(
@@ -1630,6 +1682,7 @@ export function collectSourcePolicyViolations() {
     ...collectWholeModuleMockViolations().map((v) => `a test mock of an internal module spreads the real module (async (importOriginal) => ({ ...(await importOriginal()), ... })) or says why it replaces it (// whole-module mock: <reason>)\n    ${v}`),
     ...collectCoreBoundaryViolations().map((v) => `core domain boundaries (scripts/core-boundaries.mjs)\n    ${v}`),
     ...collectStorefrontClientViolations().map((v) => `a buyer page's scripts never load the storefront Worker's own code; move what both need to its own module (scripts/storefront-client-boundaries.mjs)\n    ${v}`),
+    ...collectOurAppIdViolations().map((v) => `no code outside plugins/ names an app of ours: whatever ours can do, any app can do through the manifest and the SDK\n    ${v}`),
     ...collectSignInWriteViolations().map((v) => `how a customer signs in is written only by ${SIGN_IN_WRITER}, which names the version each write read\n    ${v}`),
   ];
 }
@@ -1641,6 +1694,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const violation of violations) console.error(`- ${violation}`);
     process.exitCode = 1;
   } else {
-    console.log(`Source policy check: OK (${policies.length + 9} policies)`);
+    console.log(`Source policy check: OK (${policies.length + 10} policies)`);
   }
 }

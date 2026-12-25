@@ -69,7 +69,7 @@ export const APP_ERROR_CODES = {
 
   // ── ctx.api.call ──
   api_unknown_operation: { status: 404, meaning: "No operation has that app name (the message names the app name for an operation id)." },
-  api_operation_not_stable: { status: 403, meaning: "The operation is beta or internal; a third-party app calls stable operations only." },
+  api_operation_not_stable: { status: 403, meaning: "The operation is beta or internal; apps call stable operations only." },
   api_operation_forbidden: { status: 403, meaning: "No approved scope of the app covers the operation." },
   api_invalid_input: { status: 400, meaning: "The call's path, query, body or idempotencyKey is malformed (not a schema refusal)." },
   unknown_body_property: { status: 400, meaning: "The body names a field the operation does not declare." },

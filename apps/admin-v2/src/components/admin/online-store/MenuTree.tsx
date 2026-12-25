@@ -298,7 +298,7 @@ function MenuLevel({
           type="button"
           variant="ghost"
           size="sm"
-          disabled={query.isFetchingNextPage}
+          loading={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
         >
           {t("loadMore")}

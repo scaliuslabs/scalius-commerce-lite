@@ -455,7 +455,7 @@ export const useRecordOrderPayment = () => useOrderCommand({
 
 function useReloadHomeDisputes() {
   const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: [...queryKeys.dashboard.all, "home", "disputes"] });
+  return () => void queryClient.invalidateQueries({ queryKey: [...queryKeys.dashboard.all, "home", "orders"] });
 }
 
 /**

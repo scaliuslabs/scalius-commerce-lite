@@ -12,7 +12,7 @@ import { getPromotionAggregate, getPromotionUsageStats } from "./promotions.serv
 
 async function loadWithUsage(db: Database, promotionId: string) {
     const aggregate = await getPromotionAggregate(db, promotionId);
-    return aggregate ? { ...aggregate, ...await getPromotionUsageStats(db, promotionId, null) } : null;
+    return aggregate ? { ...aggregate, ...await getPromotionUsageStats(db, aggregate, null) } : null;
 }
 
 /**

@@ -46,6 +46,7 @@ import { createNotificationOutboxInsertValues } from "../notifications";
 import { inJsonArray } from "../../utils/in-json-array";
 import { gatewayHasCapability, type PaymentEvent } from "./gateways/port";
 import { paymentProvidersFor, type PaymentProvidersSource } from "./gateways/registry";
+import { setAsideRowSql } from "./late-mark";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, type PaymentLedgerTotals } from "./payment-state";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -397,8 +398,11 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
             orderRead(db, input.payment.orderId),
             db.select().from(paymentDisputes).where(eq(paymentDisputes.id, id)),
             db.select({ held: paymentHeldSql(input.payment.id, id) }).from(orders).where(eq(orders.id, input.payment.orderId)),
-            db.select({ open: sql<number>`CASE WHEN ${openDisputeOnPaymentSql(input.payment.id)} THEN 1 ELSE 0 END`.mapWith(Number) })
-                .from(orders).where(eq(orders.id, input.payment.orderId)),
+            db.select({
+                open: sql<number>`CASE WHEN ${openDisputeOnPaymentSql(input.payment.id)} THEN 1 ELSE 0 END`.mapWith(Number),
+                // Money set aside for the order: what the bank takes of it is not the order's.
+                aside: sql<number>`CASE WHEN EXISTS (SELECT 1 FROM ${orderPayments} WHERE ${orderPayments.id} = ${input.payment.id} AND ${setAsideRowSql()}) THEN 1 ELSE 0 END`.mapWith(Number),
+            }).from(orders).where(eq(orders.id, input.payment.orderId)),
         ]);
         const order = orderRows[0];
         if (!order) throw new DisputeMismatchError("The dispute's order no longer exists.");
@@ -458,7 +462,8 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
             throw error;
         }
 
-        const withdrawn = (funds: DisputeFunds | null) => funds === "withdrawn" ? countedMinor : 0;
+        const aside = openRows[0]?.aside === 1;
+        const withdrawn = (funds: DisputeFunds | null) => funds === "withdrawn" && !aside ? countedMinor : 0;
         const totals: PaymentLedgerTotals = { receivedMinor: order.receivedMinor, returnedMinor: order.returnedMinor, withdrawnMinor: order.withdrawnMinor };
         const nextTotals: PaymentLedgerTotals = { ...totals, withdrawnMinor: totals.withdrawnMinor - withdrawn(before?.funds ?? null) + withdrawn(state.funds) };
         const money = deriveOrderPaymentState({
@@ -502,7 +507,7 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
         for (const event of applied) statements.push(disputeTransition(db, event, id));
         if (touchOrder) {
             // The order's disputed money from its ledger, and its version: a refund claimed on the old read loses.
-            // standard capacity, due and status stay: a bank's withdrawal is the store's loss, not a balance the buyer owes.
+            // Paid, due and status stay: a bank's withdrawal is the store's loss, not a balance the buyer owes.
             statements.push(db.update(orders).set({
                 disputedMinor: money.disputedMinor,
                 version: nextVersion,
@@ -532,8 +537,8 @@ async function applyDispute(db: Database, input: ApplyDisputeInput): Promise<App
                 ...(details.evidenceDueAt ? { evidenceDueAt: Math.floor(details.evidenceDueAt.getTime() / 1000) } : {}),
                 ...(details.reason ? { reason: details.reason } : {}),
                 ...(byHand ? { byHand: true } : {}),
-                // Money back on a cancelled order is the buyer's: it is listed in Money to return.
-                ...(applied.includes("funds_reinstated") && order.status === "cancelled" ? { returnOwed: true } : {}),
+                // Money back on a cancelled order, or of a payment set aside, is the buyer's: it is listed in Money to return.
+                ...(applied.includes("funds_reinstated") && (order.status === "cancelled" || aside) ? { returnOwed: true } : {}),
             }),
             actorId: input.recordedBy,
             actorAppId: null,
@@ -811,18 +816,26 @@ export async function listOrderDisputes(db: Database, orderId: string): Promise<
 
 /**
  * Disputes waiting for the merchant's answer, and the nearest deadline among
- * them (Home's to-do): read from the partial index of those disputes.
+ * them (Home's to-do): read from the partial index of those disputes. The two
+ * statements for a caller's batch, and what their rows say.
  */
-export async function readDisputesAwaitingResponse(db: Database): Promise<{ count: number; nextEvidenceDueAt: Date | null }> {
-    const [counted, nearest] = await db.batch([
+export function disputesAwaitingResponseQueries(db: Database) {
+    return [
         db.select({ count: sql<number>`count(*)`.mapWith(Number) }).from(paymentDisputes)
             .where(eq(paymentDisputes.status, "needs_response")),
         db.select({ evidenceDueAt: paymentDisputes.evidenceDueAt }).from(paymentDisputes)
             .where(and(eq(paymentDisputes.status, "needs_response"), sql`${paymentDisputes.evidenceDueAt} IS NOT NULL`))
             .orderBy(asc(paymentDisputes.evidenceDueAt))
             .limit(1),
-    ]);
+    ] as const;
+}
+
+export function disputesAwaitingResponse(counted: Array<{ count: number }>, nearest: Array<{ evidenceDueAt: Date | null }>): { count: number; nextEvidenceDueAt: Date | null } {
     return { count: counted[0]?.count ?? 0, nextEvidenceDueAt: nearest[0]?.evidenceDueAt ?? null };
+}
+
+export async function readDisputesAwaitingResponse(db: Database): Promise<{ count: number; nextEvidenceDueAt: Date | null }> {
+    return disputesAwaitingResponse(...await db.batch(disputesAwaitingResponseQueries(db)));
 }
 
 /** The order ids with a dispute (the orders list's Disputes view): the dispute table's order index. */

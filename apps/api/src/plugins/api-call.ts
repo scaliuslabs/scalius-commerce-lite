@@ -5,7 +5,7 @@
 // carry `details` only for a code that declares them (APP_ERROR_CODES).
 // An app names an operation by its app name (`orders.get`, app-operations.ts),
 // never by the dashboard's operation id (`dashboard.resources.orders.get`).
-// A third-party app reaches the stable app API only (`x-scalius-agent.stability`);
+// Every app reaches the stable app API only (`x-scalius-agent.stability`);
 // anything else refuses with `api_operation_not_stable`. The answer carries
 // only what the operation's output schema declares, and buyer contact fields
 // the grant does not reveal read null (protected-response.ts, H5). The input's
@@ -24,7 +24,7 @@ import {
 } from "../agent-access/dispatch";
 import { writeAgentAuditEvent } from "../agent-access/audit";
 import type { PluginPrincipal } from "../agent-access/types";
-import { authorizePluginOperation, pluginTierAllows, pluginWithinRate, resolvePluginPrincipal } from "./authority";
+import { authorizePluginOperation, pluginWithinRate, resolvePluginPrincipal } from "./authority";
 import { projectOperationResponse } from "./protected-response";
 import { MAX_PROJECTION_DEPTH, SchemaProjectionDepthError } from "@scalius/shared/schema-projection";
 import { IDEMPOTENCY_KEY_PATTERN } from "../routes/admin/idempotency";
@@ -239,7 +239,7 @@ export async function callPluginOperation(options: {
     return unwrap(result.status, result.ok, body);
   } catch (error) {
     if (error instanceof AgentDispatchError) {
-      if (error.code === "operation_forbidden" && !pluginTierAllows(principal.firstParty, operation.stability)) {
+      if (error.code === "operation_forbidden" && operation.stability !== "stable") {
         return refusal(403, "api_operation_not_stable", `${name} is not part of the stable app API.`);
       }
       const code = dispatchRefusalCode(error.code);
