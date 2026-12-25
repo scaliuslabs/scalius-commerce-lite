@@ -408,7 +408,8 @@
  * colour, so it answers a row for a store without a logo too. This estimate counts returned rows: a run that sends one
  * message reads 1 more (small capacity bulk-confirm 48 -> 49 and bulk-confirm-repair 62 -> 63, order-refund-gift-card
  * 39 -> 40 at both); the theme row itself was read before. A run's later messages share the first one's store
- * (`withRunStoreIdentity`), so standard capacity bulk-confirm fell, and an app is told the store without that statement.
+ * (`withRunStoreIdentity`), so standard capacity bulk-confirm fell (475 -> 418 statements,
+ * 302 -> 265 rows) with bulk-confirm-repair (315 -> 258, 196 -> 159), and an app is told the store without that statement.
  */
 import type { Capacity } from "@scalius/shared/capacity";
 
@@ -577,8 +578,8 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "admin-bulk-edit-20": { d1Calls: 16, d1Statements: 156, externalFetches: 0, rowsWritten: 2606, rowsRead: 810, fullScans: 12 },
     "admin-product-save": { d1Calls: 15, d1Statements: 68, externalFetches: 0, rowsWritten: 30, rowsRead: 294, fullScans: 4 },
     "order-status-change": { d1Calls: 16, d1Statements: 32, externalFetches: 0, rowsWritten: 8, rowsRead: 30, fullScans: 1 },
-    "bulk-confirm": { d1Calls: 87, d1Statements: 475, externalFetches: 0, rowsWritten: 420, rowsRead: 302, fullScans: 0 },
-    "bulk-confirm-repair": { d1Calls: 94, d1Statements: 315, externalFetches: 0, rowsWritten: 183, rowsRead: 196, fullScans: 3 },
+    "bulk-confirm": { d1Calls: 87, d1Statements: 418, externalFetches: 0, rowsWritten: 420, rowsRead: 265, fullScans: 0 },
+    "bulk-confirm-repair": { d1Calls: 94, d1Statements: 258, externalFetches: 0, rowsWritten: 183, rowsRead: 159, fullScans: 3 },
     "order-refund": { d1Calls: 24, d1Statements: 44, externalFetches: 0, rowsWritten: 20, rowsRead: 25, fullScans: 3 },
     "order-refund-gift-card": { d1Calls: 23, d1Statements: 57, externalFetches: 0, rowsWritten: 21, rowsRead: 40, fullScans: 2 },
     "sku-stock-change": { d1Calls: 9, d1Statements: 17, externalFetches: 0, rowsWritten: 6, rowsRead: 14, fullScans: 2 },
