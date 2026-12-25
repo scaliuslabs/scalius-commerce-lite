@@ -15,10 +15,13 @@
 // waits for that file, as it does on a page. Revoking stops the pixels this page started
 // (`fbq('consent','revoke')`, `ttq.revokeConsent()`); a page that never
 // started them calls nothing, and the next page never loads what was refused.
+// The cookies a refused category left (`_fbp`, `_ga`) are deleted at once, and
+// on any later page that still finds them.
 //
 // Both are cached per market: the HTML never depends on the cookie.
 import {
   CLICK_ID_COOKIE_MAX_AGE_SECONDS,
+  CONSENT_CATEGORY_COOKIES,
   CONSENT_COOKIE,
   CONSENT_COOKIE_MAX_AGE_SECONDS,
   type ConsentRegime,
@@ -77,6 +80,11 @@ export const CONSENT_RUNTIME_SCRIPT =
   'add(function(done){w.dispatchEvent(new CustomEvent("ptupdate"));done()});' +
   // Click ids kept from the landing URL become first-party cookies only with marketing.
   `if(ks.indexOf("marketing")<0)return;var ids=w.__scaliusClickIds||{};for(var name in ids){d.cookie=name+"="+encodeURIComponent(ids[name])+"; path=/; max-age=${CLICK_ID_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax"+secure}w.__scaliusClickIds={}};` +
+  // A cookie is deleted only under the domain it was set for, which nobody can read: Meta sets the
+  // site's own (`.shop.com` from www.shop.com), so the host and every parent are tried.
+  `var clean=function(){var c=C(),R={marketing:${CONSENT_CATEGORY_COOKIES.marketing},analytics:${CONSENT_CATEGORY_COOKIES.analytics}},h=location.hostname.split(".");` +
+  'd.cookie.split("; ").forEach(function(x){var n=x.split("=")[0],end=n+"=; path=/; max-age=0";for(var k in R)if(!c[k]&&R[k].test(n)){' +
+  'd.cookie=end;h.forEach(function(_,i){d.cookie=end+"; domain="+h.slice(i).join(".")})}})};' +
   "var apply=function(c,store){" +
   'c.source="banner";c.regime=C().regime;c.stored=true;' +
   'if(w.navigator&&w.navigator.globalPrivacyControl===true&&(c.marketing||c.saleOfData)){c.marketing=false;c.saleOfData=false;c.source="gpc"}' +
@@ -89,7 +97,7 @@ export const CONSENT_RUNTIME_SCRIPT =
   // Revoke only tags this page started: under Partytown `fbq` is a forwarding stub even while the
   // pixel never ran, and a call it forwards reaches a worker with no `fbq` (a TypeError there).
   'else if(started.marketing){try{typeof w.fbq==="function"&&w.fbq("consent","revoke");w.ttq&&w.ttq.revokeConsent&&w.ttq.revokeConsent()}catch(e){}}' +
-  'd.documentElement.removeAttribute("data-consent-banner");' +
+  'clean();d.documentElement.removeAttribute("data-consent-banner");' +
   'w.dispatchEvent(new CustomEvent("scalius:consent",{detail:c}))};' +
   "var sync=function(){var c=C();if(!P)return;" +
   '["analytics","marketing","saleOfData"].forEach(function(n){var i=P.querySelector("input[name="+n+"]");if(i)i.checked=!!c[n]})};' +
@@ -103,5 +111,5 @@ export const CONSENT_RUNTIME_SCRIPT =
   'else if(a==="open"){d.documentElement.setAttribute("data-consent-banner","");sync();if(P){P.hidden=false;M&&M.setAttribute("aria-expanded","true")}var f=B.querySelector("button");f&&f.focus()}});' +
   'd.addEventListener("keydown",function(e){if(e.key==="Escape"&&d.documentElement.hasAttribute("data-consent-banner")&&C().stored)d.documentElement.removeAttribute("data-consent-banner")});' +
   'd.querySelectorAll("[data-consent-action=open]").forEach(function(b){b.hidden=false});' +
-  'start(["analytics","marketing"])' +
+  'clean();start(["analytics","marketing"])' +
   "}(window,document);";

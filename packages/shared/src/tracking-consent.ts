@@ -186,6 +186,16 @@ export const CLICK_ID_COOKIES = { fbc: "_fbc", ttclid: "scalius_ttclid", gclid: 
 /** 90 days, Meta's `_fbc` lifetime. */
 export const CLICK_ID_COOKIE_MAX_AGE_SECONDS = 90 * 24 * 60 * 60;
 
+/**
+ * The first-party cookies each category leaves in the browser: Meta's, TikTok's
+ * and Google Ads' and the click ids above, and Google Analytics'. The consent
+ * runtime deletes them while the category is denied (its scripts only stop).
+ */
+export const CONSENT_CATEGORY_COOKIES: Readonly<Record<ConsentCategory, RegExp>> = {
+  marketing: /^(?:_fbp|_fbc|_ttp|_tt_enable_cookie|ttcsid\w*|_gcl_\w+|scalius_(?:ttclid|gclid))$/,
+  analytics: /^_(?:ga|gid|ga_\w+)$/,
+};
+
 const FBP = /^fb\.\d\.\d{10,16}\.\d{1,20}$/;
 const FBC = /^fb\.\d\.\d{10,16}\.[A-Za-z0-9_-]{8,500}$/;
 const CLICK_ID = /^[A-Za-z0-9_.-]{8,500}$/;
