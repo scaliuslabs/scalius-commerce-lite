@@ -14,6 +14,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { Input } from "~/components/ui/input";
+import { NumberTextInput } from "~/components/ui/number-input";
 import { SAVED_SECRET, SecretField } from "~/components/admin/settings/SecretField";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { ChoiceField } from "~/components/ui/field";
@@ -435,6 +436,19 @@ export function AppSettingControl({ app, field, form, canManage, idPrefix }: {
           {field.translatable ? <SettingTranslations field={field} form={form} disabled={disabled} idPrefix={idPrefix} /> : null}
         </div>
       );
+    case "number":
+      return (
+        <SettingsField id={id} label={label} help={helpText} error={error} showNow={showNow}>
+          <NumberTextInput
+            id={id}
+            integer={field.integer}
+            value={textValue}
+            disabled={disabled}
+            {...described(helpText)}
+            onValueChange={(value) => setValue(field.key, value)}
+          />
+        </SettingsField>
+      );
     default:
       return (
         <div className="space-y-3">
@@ -443,10 +457,7 @@ export function AppSettingControl({ app, field, form, canManage, idPrefix }: {
               id={id}
               // A page of this store is a path, which a browser's address box would not take as an address.
               type={storePage ? "text" : field.type}
-              inputMode={field.type === "number" ? (field.integer ? "numeric" : "decimal") : storePage ? "url" : undefined}
-              min={field.min ?? undefined}
-              max={field.max ?? undefined}
-              step={field.type === "number" ? (field.integer ? 1 : "any") : undefined}
+              inputMode={storePage ? "url" : undefined}
               maxLength={field.maxLength ?? undefined}
               placeholder={storePage ? STORE_PAGE_EXAMPLE : field.type === "url" ? "https://" : undefined}
               autoComplete="off"

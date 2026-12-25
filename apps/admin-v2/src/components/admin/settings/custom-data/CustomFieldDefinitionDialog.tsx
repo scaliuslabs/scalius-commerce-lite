@@ -25,6 +25,7 @@ import {
   type CustomFieldValidationSetting,
   type CustomFieldWireValidations,
 } from "@scalius/shared/custom-fields";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { sameFormValue } from "~/lib/form-values";
 import { DEFAULT_CURRENCY, getDecimalPlaces } from "@scalius/shared/currency";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
@@ -293,7 +294,8 @@ export function CustomFieldDefinitionDialog({ ownerType, definition, open, onOpe
           value={draft[side]}
           aria-invalid={errors[side] || errors.range ? true : undefined}
           aria-describedby={errors.range ? RANGE_ERROR_ID : undefined}
-          onChange={(event) => set(side, event.target.value)}
+          // Digits of any script; the text stays exact, since a decimal may hold more digits than a number.
+          onChange={(event) => set(side, toLatinDigits(event.target.value))}
         />
       </Field>
     );

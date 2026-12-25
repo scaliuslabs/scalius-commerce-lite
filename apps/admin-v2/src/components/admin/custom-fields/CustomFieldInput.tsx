@@ -14,6 +14,7 @@ import {
   type CustomFieldType,
   type CustomFieldWireValidations,
 } from "@scalius/shared/custom-fields";
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import { MediaManager } from "~/components/admin/media-manager";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { Button } from "~/components/ui/button";
@@ -146,6 +147,10 @@ function ItemInput(props: ItemProps) {
   const text = (extra: Record<string, unknown> = {}) => (
     <Input {...common} {...extra} value={props.value} onChange={(event) => props.onChange(event.target.value)} />
   );
+  // Digits of any script; the text stays exact, since a decimal may hold more digits than a number.
+  const number = (inputMode: "numeric" | "decimal") => (
+    <Input {...common} inputMode={inputMode} autoComplete="off" value={props.value} onChange={(event) => props.onChange(toLatinDigits(event.target.value))} />
+  );
   const item = customFieldItemType(props.type);
   if (customFieldSupportsChoices(props.type) && props.validations.choices?.length) {
     return (
@@ -177,9 +182,9 @@ function ItemInput(props: ItemProps) {
         />
       );
     case "integer":
-      return text({ inputMode: "numeric", autoComplete: "off" });
+      return number("numeric");
     case "decimal":
-      return text({ inputMode: "decimal", autoComplete: "off" });
+      return number("decimal");
     case "money":
       return (
         <MoneyInput
