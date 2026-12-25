@@ -179,28 +179,25 @@ export function OrderView({ order }: { order: Order }) {
                     {t("unarchive")}
                   </Button>
                 ) : null}
-                {actions.canPrintInvoices || canArchive || cancelChoice || appActions.entries.length > 0 ? (
-                  // Polaris: secondary actions past the first fold into a named "More actions" menu (C4).
-                  <LazyMenu
-                    menu={OrderMoreActionsMenu}
-                    trigger={(
-                      <Button variant="outline" loading={appActions.pending !== null}>
-                        {t("moreActions")}
-                        <ChevronDown className="size-4" aria-hidden />
-                      </Button>
-                    )}
-                    props={{
-                      order,
-                      canPrintInvoices: actions.canPrintInvoices,
-                      canArchive,
-                      canRestoreOrders: actions.canRestoreOrders,
-                      appEntries: appActions.entries,
-                      onAppAction: (entry) => appActions.start(entry, [order.id]),
-                      cancelChoice,
-                      onCancel: () => setRequest({ action: "cancel", id: Date.now() }),
-                    }}
-                  />
-                ) : null}
+                {/* Polaris: secondary actions past the first fold into a named "More actions" menu (C4). */}
+                <LazyMenu
+                  menu={OrderMoreActionsMenu}
+                  trigger={(
+                    <Button variant="outline" loading={appActions.pending !== null}>
+                      {t("moreActions")}
+                      <ChevronDown className="size-4" aria-hidden />
+                    </Button>
+                  )}
+                  props={{
+                    order,
+                    canArchive,
+                    canRestoreOrders: actions.canRestoreOrders,
+                    appEntries: appActions.entries,
+                    onAppAction: (entry) => appActions.start(entry, [order.id]),
+                    cancelChoice,
+                    onCancel: () => setRequest({ action: "cancel", id: Date.now() }),
+                  }}
+                />
                 {appActions.dialogs}
                 {primaryButton ?<span className="hidden lg:inline-flex">{primaryButton}</span> : null}
                 <div className="hidden lg:flex">

@@ -20,6 +20,7 @@ export type IssuedInvoiceDocument = ApiResult<typeof postApiV1AdminOrdersByIdInv
 export function InvoiceActions({
   orderId,
   issued,
+  canIssue,
   businessNameMissing,
   expectedOrderVersion,
   onIssued,
@@ -28,6 +29,8 @@ export function InvoiceActions({
 }: {
   orderId: string;
   issued: boolean;
+  /** Giving an invoice its number is a right of its own; printing is not. */
+  canIssue: boolean;
   businessNameMissing: boolean;
   expectedOrderVersion: number;
   onIssued: (document: IssuedInvoiceDocument) => void;
@@ -44,6 +47,7 @@ export function InvoiceActions({
       apiData(postApiV1AdminOrdersByIdInvoice({ path: { id: input.orderId }, body: { operationKey, expectedOrderVersion: input.expectedOrderVersion } })),
   });
   const issuing = command.isPending;
+  const offersIssue = canIssue && !issued && !packingSlip;
   const error = command.error ? orderErrorMessage(command.error) : null;
   const issue = () => command.mutate({ orderId, expectedOrderVersion }, { onSuccess: (document) => onIssued(document) });
 
@@ -54,13 +58,13 @@ export function InvoiceActions({
           <Link to="/admin/orders/$orderId" params={{ orderId }}>{t("invoice.back")}</Link>
         </Button>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {issued || packingSlip ? null : (
+          {offersIssue ? (
             <Button variant="outline" onClick={() => void issue()} loading={issuing}>{t("invoice.issue")}</Button>
-          )}
+          ) : null}
           {languageToggle}
           <Button onClick={() => window.print()}>{t("invoice.print")}</Button>
         </div>
-        {issued || packingSlip ? null : <p className="w-full text-body text-muted-foreground">{t("invoice.issueHelp")}</p>}
+        {offersIssue ? <p className="w-full text-body text-muted-foreground">{t("invoice.issueHelp")}</p> : null}
         <CommandKeyNotice notice={command.notice({ orderId })} target="order" />
         {error ? <p role="alert" className="w-full text-body text-destructive">{error}</p> : null}
         {businessNameMissing ? (

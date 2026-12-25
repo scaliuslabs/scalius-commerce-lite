@@ -99,6 +99,7 @@ function CustomersPage() {
   const { hasPermission } = usePermissions();
   const canDelete = hasPermission(PERMISSIONS.CUSTOMERS_DELETE);
   const canEdit = hasPermission(PERMISSIONS.CUSTOMERS_EDIT);
+  const canExport = hasPermission(PERMISSIONS.CUSTOMERS_EXPORT);
   const r = useMessages(resourceMessages);
   const [importing, setImporting] = useState(false);
   const openTo = (row: Customer) => `/admin/customers/${row.id}/edit`;
@@ -125,7 +126,7 @@ function CustomersPage() {
             {hasPermission(PERMISSIONS.CUSTOMERS_CREATE) || canEdit ? (
               <Button variant="outline" onClick={() => setImporting(true)}>{r("import")}</Button>
             ) : null}
-            <Button variant="outline" onClick={() => setExporting({ open: true, ids: [] })}>{t("export")}</Button>
+            {canExport ? <Button variant="outline" onClick={() => setExporting({ open: true, ids: [] })}>{t("export")}</Button> : null}
             {hasPermission(PERMISSIONS.CUSTOMERS_CREATE) ? <Button asChild><Link to="/admin/customers/new">{t("addCustomer")}</Link></Button> : null}
           </>
         }
@@ -171,7 +172,7 @@ function CustomersPage() {
               done={done}
               canEdit={canEdit}
               // All matching: the export takes the list's filters, not ids.
-              onExport={() => setExporting({ open: true, ids: target.kind === "rows" ? target.rows.map((row) => row.id) : [] })}
+              onExport={canExport ? () => setExporting({ open: true, ids: target.kind === "rows" ? target.rows.map((row) => row.id) : [] }) : undefined}
             />
           </Suspense>
         )}
