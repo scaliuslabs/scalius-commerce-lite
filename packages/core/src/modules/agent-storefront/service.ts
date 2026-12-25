@@ -600,8 +600,6 @@ export interface StorefrontContextCheckoutState {
   shippingAdminArea: string | null;
   shippingPostalCode: string | null;
   shippingMethodId: string | null;
-  /** The buyer's phone a buyer agent gave discount.apply (E.164), for a once-per-customer code; null when none. */
-  customerPhone: string | null;
 }
 
 export async function readStorefrontContextCheckoutState(
@@ -643,7 +641,6 @@ export async function storefrontContextCheckoutState(db: Database, row: ContextR
     shippingAdminArea: row.adminArea,
     shippingPostalCode: row.postalCode,
     shippingMethodId: row.shippingMethodId,
-    customerPhone: row.customerPhone,
   };
 }
 
@@ -713,7 +710,7 @@ export async function setAgentStorefrontDiscount(
   contextId: string,
   expectedRevision: number,
   code: string | null,
-  options: { now?: Date; customerPhone?: string | null; apps?: CheckoutAppFunctions } = {},
+  options: { now?: Date; apps?: CheckoutAppFunctions } = {},
 ): Promise<AgentStorefrontCartProjection> {
   assertExpectedRevision(expectedRevision);
   const now = options.now ?? new Date();
@@ -722,14 +719,11 @@ export async function setAgentStorefrontDiscount(
   if (current.revision !== expectedRevision) {
     throw new AgentStorefrontContextRevisionConflictError(contextId, expectedRevision, current.revision);
   }
-  // The phone sent, else the one an earlier apply kept: the quote checks the code with it too.
-  const customerPhone = options.customerPhone?.trim() || current.customerPhone || null;
   if (normalizedCode) {
     await assertAgentStorefrontDiscountValid(
       db,
       current,
       normalizedCode,
-      customerPhone ?? undefined,
       undefined,
       options.apps,
     );
@@ -742,8 +736,7 @@ export async function setAgentStorefrontDiscount(
     current,
     buildUpdate: () => ({
       discountCodesJson: JSON.stringify(normalizedCode ? [normalizedCode] : []),
-      // The phone the code was checked with, kept for the quote; removing the code clears it.
-      customerPhone: normalizedCode ? customerPhone : null,
+      customerPhone: null,
     }),
   });
   return rehydrateAgentStorefrontCart(db, row);
@@ -957,22 +950,6 @@ async function getLiveContextCustomerId(db: Database, row: ContextRow): Promise<
   return session?.customerId ?? null;
 }
 
-async function getLiveContextCustomerPhone(db: Database, row: ContextRow): Promise<string | null> {
-  if (!row.customerSessionTokenHash) return null;
-  const now = new Date();
-  const session = await db.select({ phone: customers.phone })
-    .from(customerSessions)
-    .innerJoin(customers, eq(customerSessions.customerId, customers.id))
-    .where(and(
-      eq(customerSessions.tokenHash, row.customerSessionTokenHash),
-      isNull(customerSessions.revokedAt),
-      gt(customerSessions.expiresAt, toEpochSeconds(now)),
-      isNull(customers.deletedAt),
-    ))
-    .get();
-  return session?.phone ?? null;
-}
-
 /**
  * The one storefront discount path; throws the buyer-facing reason when the
  * code fails. A code only an app answers to (checkout functions, channel
@@ -984,7 +961,6 @@ async function quoteAgentStorefrontDiscount(
   row: ContextRow,
   projection: AgentStorefrontCartState,
   code: string | null,
-  customerPhone?: string | null,
   apps: CheckoutAppFunctions = NO_CHECKOUT_APP_FUNCTIONS,
 ) {
   // The lines as checkout's promotions read them (a kit's lines as the kit).
@@ -996,7 +972,6 @@ async function quoteAgentStorefrontDiscount(
     codes: code ? [code] : [],
     customerId: signedInCustomerId,
     segmentCustomerId: signedInCustomerId,
-    customerPhone: customerPhone?.trim() || await getLiveContextCustomerPhone(db, row),
     // The cart's currency (its market's); a promotion's shop amounts convert at its rate.
     cart: {
       currencyCode: projection.money.currencyCode,
@@ -1059,7 +1034,6 @@ async function assertAgentStorefrontDiscountValid(
   db: Database,
   row: ContextRow,
   normalizedCode: string,
-  customerPhone?: string,
   currentCart?: AgentStorefrontCartState,
   apps?: CheckoutAppFunctions,
 ): Promise<void> {
@@ -1069,7 +1043,7 @@ async function assertAgentStorefrontDiscountValid(
       itemIssues: presentAgentStorefrontCartIssues(projection.issues),
     });
   }
-  await quoteAgentStorefrontDiscount(db, row, projection, normalizedCode, customerPhone, apps);
+  await quoteAgentStorefrontDiscount(db, row, projection, normalizedCode, apps);
 }
 
 export async function getAgentStorefrontCart(

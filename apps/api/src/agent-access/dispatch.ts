@@ -257,6 +257,10 @@ function declaredJsonBodyProperties(operation: AgentOperationManifestEntry): Set
   return declared.size > 0 ? declared : undefined;
 }
 
+/** Arguments of the tool call an agent may write among an operation's own fields. */
+const CALL_ARGUMENTS: ReadonlySet<string> = new Set(["dryRun", "requestApproval", "approvalId", "verify"]);
+const callArgumentPlace = (key: string) => CALL_ARGUMENTS.has(key) ? ` ${key} is an argument of the call: put it beside operationId.` : "";
+
 /** The agent lanes' body rule: a JSON body names only properties the operation declares. */
 export function validateAgentJsonBodyProperties(
   operation: AgentOperationManifestEntry,
@@ -269,7 +273,7 @@ export function validateAgentJsonBodyProperties(
   if (unknown.length === 0) return;
   throw new AgentDispatchError(
     "unknown_body_property",
-    `Unknown body property '${unknown[0]}'. Allowed properties: ${[...declared].sort().join(", ")}.`,
+    `Unknown body property '${unknown[0]}'. Allowed properties: ${[...declared].sort().join(", ")}.${callArgumentPlace(unknown[0]!)}`,
   );
 }
 
@@ -299,8 +303,8 @@ export function assertDeclaredQuery(operation: Pick<AgentOperationManifestEntry,
   throw new AgentDispatchError(
     "unknown_query_parameter",
     declared.length > 0
-      ? `Unknown query parameter '${unknown}': nothing was read or changed. Allowed: ${declared.join(", ")}.`
-      : `Unknown query parameter '${unknown}': nothing was read or changed. This operation takes none.`,
+      ? `Unknown query parameter '${unknown}': nothing was read or changed. Allowed: ${declared.join(", ")}.${callArgumentPlace(unknown)}`
+      : `Unknown query parameter '${unknown}': nothing was read or changed. This operation takes none.${callArgumentPlace(unknown)}`,
   );
 }
 

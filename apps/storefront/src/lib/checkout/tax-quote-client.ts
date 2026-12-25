@@ -196,7 +196,6 @@ export function buildTaxQuoteRequest(
       // Nothing physical: taxed at the billing country, region and postal code.
       ...billingQuoteFields(mode, data),
       discountCodes: readDiscountCodes(data),
-      customerPhone: data.customerPhone,
       // Apply handles only (never a code); no cards sends the old request.
       ...giftCardRequestFields(data.giftCards),
     });

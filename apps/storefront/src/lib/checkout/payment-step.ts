@@ -8,7 +8,7 @@
  *   gift card action (a live card only) is the way to the payment step.
  * - A store that takes cash among other methods places it here once this
  *   buyer's quote (`allowedPaymentMethods`, which never gives a guest the
- *   invoice) leaves cash alone. Before a quote the page cannot know, and
+ *   invoice) leaves cash alone, or nothing to pay at all. Before a quote the page cannot know, and
  *   keeps the step.
  * - A buyer who brings a gift card goes to the payment step, where its field is.
  */
@@ -23,5 +23,5 @@ export function codPaymentStep(input: {
   if (input.giftCardChosen) return false;
   if (input.storeCodOnly) return true;
   if (!input.codPlaceable || !input.quotedMethods) return false;
-  return input.quotedMethods.length === 1 && input.quotedMethods[0] === "cod";
+  return input.quotedMethods.length === 1 && (input.quotedMethods[0] === "cod" || input.quotedMethods[0] === "none");
 }

@@ -51,7 +51,7 @@ import { formatNumber, getLocale, useLocale, useMessages } from "~/i18n";
 import { settingsMessages } from "~/i18n/settings";
 import { shippingMessages } from "~/i18n/settings-shipping";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { SettingsCard, SettingsDialog, SettingsField } from "./SettingsPage";
 import { SettingsCheckbox } from "./SettingsCheckbox";
 import { sameFormValue } from "~/lib/form-values";
@@ -153,17 +153,20 @@ function LocationForm({ country, level, location }: { country: string; level: nu
     fields: { name: "location-name", parentId: "location-parent" },
     dirty: !sameFormValue(draft, saved),
     saving: save.isPending,
-    invalid: !draft.name.trim() || (!top && !draft.parentId),
+    problems: problemsAt({
+      "location-name": !draft.name.trim() && t("nameRequired"),
+      "location-parent": !top && !draft.parentId && t("parentRequired"),
+    }),
     save: () => save.mutateAsync(),
     discard: () => setDraft(saved),
   });
   return (
     <>
-      <SettingsField id="location-name" label={names.one(level)} error={draft.name ? null : t("nameRequired")}>
+      <SettingsField id="location-name" label={names.one(level)}>
         <Input id="location-name" value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
       </SettingsField>
       {!top ? (
-        <SettingsField id="location-parent" label={t("parent")} error={draft.parentId ? null : t("parentRequired")}>
+        <SettingsField id="location-parent" label={t("parent")}>
           <SearchableSelect
             id="location-parent"
             value={draft.parentId}
@@ -213,7 +216,6 @@ function AddCountryForm({ taken, onAdd }: { taken: ReadonlySet<string>; onAdd: (
     fields: { country: "place-country" },
     dirty: country !== "",
     saving: false,
-    invalid: !country,
     save: async () => onAdd(country),
     discard: () => setCountry(""),
   });

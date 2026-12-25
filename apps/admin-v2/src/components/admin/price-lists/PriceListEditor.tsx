@@ -93,7 +93,8 @@ function PriceListEditorPage({ initial }: { initial: PriceList }) {
   useSaveBar({
     label: t("detailsTitle"),
     dirty,
-    invalid: !canEdit || Object.keys(problems).length > 0,
+    locked: !canEdit,
+    problems: Object.values(problems).map((problem) => ({ message: t(problem) })),
     save: async () => {
       const sent = draft;
       try {

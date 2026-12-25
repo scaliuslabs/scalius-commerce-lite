@@ -48,7 +48,7 @@ import { cn } from "@scalius/shared/utils";
 import { PLACE_ADDRESS_COUNTRY, deliveryHierarchyField } from "@scalius/shared/places";
 import { DELIVERY_ZONE_TEMPLATE_FEES } from "@scalius/shared/delivery-zone-templates";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
-import { useSaveBar } from "../shared/SaveBar";
+import { useSaveBar, problemsAt } from "../shared/SaveBar";
 import { SettingsLoadFailure } from "./SettingsLoadFailure";
 import { InlineError } from "~/components/admin/states/InlineError";
 import { SettingsCard, SettingsCardLoading, SettingsDialog, SettingsField, SettingsRow } from "./SettingsPage";
@@ -175,6 +175,12 @@ export function rateErrors(
   };
 }
 
+/** What to fix in a list of charges, each at its own control. */
+function rateProblems(rates: readonly RateDraft[], wholeTaka: boolean, t: ReturnType<typeof useMessages<keyof typeof shippingMessages.en>>): Record<string, string> {
+  return Object.fromEntries(rates.flatMap((rate, index) => Object.entries(rateErrors(rate, wholeTaka))
+    .map(([field, error]) => [`rate-${index}-${field}`, t(error, { max: formatNumber(MAX_AMOUNT) })])));
+}
+
 export function toRateInput(rate: RateDraft) {
   const calculated = rate.kind === "delivery" && rate.rateSource !== "flat";
   return {
@@ -236,14 +242,13 @@ function RatesEditor({
       <h3 className="text-heading-sm">{t(words.title)}</h3>
       {providers.isError && !pickupOnly ? <InlineError title={t("loadRateProviders")} error={providers.error} onRetry={() => void providers.refetch()} /> : null}
       {rates.map((rate, index) => {
-        const errors = rateErrors(rate, wholeTaka);
         const id = (field: string) => `rate-${index}-${field}`;
         const calculated = rate.kind === "delivery" && rate.rateSource !== "flat";
         return (
           <fieldset key={rate.key} className="space-y-4 border-t border-border pt-4 first-of-type:border-t-0 first-of-type:pt-0">
             <div className="grid gap-4 sm:grid-cols-3">
               <div className={calculated ? "sm:col-span-3" : "sm:col-span-2"}>
-                <SettingsField id={id("name")} label={t("rateName")} error={errors.name ? t(errors.name) : null}>
+                <SettingsField id={id("name")} label={t("rateName")}>
                   <Input id={id("name")} value={rate.name} placeholder={t(words.name)} onChange={(event) => update(index, { name: event.target.value })} />
                 </SettingsField>
               </div>
@@ -251,7 +256,6 @@ function RatesEditor({
                 id={id("fee")}
                 label={t("fee")}
                 help={rate.kind === "pickup" ? t("pickupFeeHelp") : undefined}
-                error={errors.fee ? t(errors.fee, { max: formatNumber(MAX_AMOUNT) }) : null}
               >
                 <NumberTextInput
                   id={id("fee")}
@@ -285,7 +289,7 @@ function RatesEditor({
                 <SettingsField id={id("rateService")} label={t("rateService")} help={t("rateServiceHelp")}>
                   <Input id={id("rateService")} maxLength={128} value={rate.rateService} onChange={(event) => update(index, { rateService: event.target.value })} />
                 </SettingsField>
-                <SettingsField id={id("fallbackFee")} label={t("fallbackFee")} help={t("fallbackFeeHelp")} error={errors.fallbackFee ? t(errors.fallbackFee, { max: formatNumber(MAX_AMOUNT) }) : null}>
+                <SettingsField id={id("fallbackFee")} label={t("fallbackFee")} help={t("fallbackFeeHelp")}>
                   <NumberTextInput
                     id={id("fallbackFee")}
                     prefix={symbol}
@@ -300,7 +304,6 @@ function RatesEditor({
               id={id("freeOver")}
               label={t("freeOver")}
               help={t("freeOverHelp")}
-              error={errors.freeOver ? t(errors.freeOver, { max: formatNumber(MAX_AMOUNT) }) : null}
             >
               <NumberTextInput
                 id={id("freeOver")}
@@ -314,7 +317,7 @@ function RatesEditor({
             </SettingsField>
             {rate.kind === "pickup" ? (
               <>
-                <SettingsField id={id("pickupAddress")} label={t("pickupAddress")} error={errors.pickupAddress ? t(errors.pickupAddress) : null}>
+                <SettingsField id={id("pickupAddress")} label={t("pickupAddress")}>
                   <Textarea id={id("pickupAddress")} rows={2} maxLength={500} value={rate.pickupAddress} onChange={(event) => update(index, { pickupAddress: event.target.value })} />
                 </SettingsField>
                 <SettingsField id={id("pickupHours")} label={t("pickupHours")}>
@@ -444,13 +447,11 @@ function PlacePicker({
   selected,
   onChange,
   taken,
-  error,
 }: {
   selected: Place[];
   onChange: (places: Place[]) => void;
   /** Places already in another zone → that zone's name. */
   taken: Map<string, string>;
-  error: string | null;
 }) {
   const t = useMessages(shippingMessages);
   const place = useMessages(locationMessages);
@@ -490,7 +491,7 @@ function PlacePicker({
   const [found] = useState(() => new Map<string, DeliveryLocation>());
 
   return (
-    <SettingsField id="zone-places" label={t("zonePlaces")} help={t("zonePlacesHelp")} error={error}>
+    <SettingsField id="zone-places" label={t("zonePlaces")} help={t("zonePlacesHelp")}>
       <div className="space-y-2">
         {selected.length ? (
           <ul className="flex flex-wrap gap-2" aria-label={t("placeCount", { count: selected.length })}>
@@ -702,7 +703,6 @@ function CountryScope({
   const t = useMessages(shippingMessages);
   const name = countryName(country.code);
   const id = `zone-scope-${country.code}`;
-  const issue = countryIssue(country, places);
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-3 border-t border-border pt-4">
       <h4 id={`${id}-title`} className="text-body font-medium">{name}</h4>
@@ -725,7 +725,6 @@ function CountryScope({
         <PlacePicker
           selected={places}
           taken={takenPlaces}
-          error={issue ? t("placesRequiredFor", { country: name }) : null}
           onChange={onPlaces}
         />
       ) : (
@@ -740,7 +739,6 @@ function CountryScope({
             id={`${id}-postal`}
             label={t("postalPrefixes")}
             help={t("postalPrefixesHelp")}
-            error={issue ? t("partRequired", { country: name }) : null}
           >
             <Input
               id={`${id}-postal`}
@@ -832,21 +830,25 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
     }));
   useSaveBar({
     ...entry,
-    invalid: !draft.name.trim()
-      || draft.countries.length === 0
-      || draft.countries.some((country) => countryIssue(country, draft.places) !== null)
-      || rates.some((rate) => Object.keys(rateErrors(rate, wholeTaka)).length > 0),
+    problems: problemsAt({
+      "zone-name": !draft.name.trim() && t("zoneNameRequired"),
+      "zone-regions": draft.countries.length === 0 && t("zoneRegionsRequired"),
+      ...Object.fromEntries(draft.countries.map((country) => {
+        const issue = countryIssue(country, draft.places);
+        return [country.code === BD ? "zone-places" : `zone-scope-${country.code}-postal`, issue && t(issue, { country: countryName(country.code) })];
+      })),
+      ...rateProblems(rates, wholeTaka, t),
+    }),
   });
   return (
     <>
-      <SettingsField id="zone-name" label={t("zoneName")} error={draft.name.trim() ? null : t("zoneNameRequired")}>
+      <SettingsField id="zone-name" label={t("zoneName")}>
         <Input id="zone-name" value={draft.name} maxLength={100} placeholder={t("zoneNamePlaceholder")} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
       </SettingsField>
       <SettingsField
         id="zone-regions"
         label={t("zoneRegions")}
         help={t("zoneRegionsHelp")}
-        error={draft.countries.length ? null : t("zoneRegionsRequired")}
       >
         <CountryChecklist
           id="zone-regions"
@@ -904,6 +906,7 @@ function ZoneForm({ zone, zones }: { zone: Zone | null; zones: Zone[] }) {
 }
 
 function PickupForm({ pickup }: { pickup: DeliveryZones["pickup"] }) {
+  const t = useMessages(shippingMessages);
   const queryClient = useQueryClient();
   const refresh = useRefreshZones();
   const wholeTaka = useWholeUnitPrices();
@@ -921,7 +924,7 @@ function PickupForm({ pickup }: { pickup: DeliveryZones["pickup"] }) {
   const rates = rowsOf(draft.rates);
   useSaveBar({
     ...entry,
-    invalid: rates.some((rate) => Object.keys(rateErrors(rate, wholeTaka)).length > 0),
+    problems: problemsAt(rateProblems(rates, wholeTaka, t)),
   });
   // Every charge here is a pickup point.
   return <RatesEditor rates={rates} pickupOnly onChange={(next) => setDraft({ rates: byKey(next) })} />;

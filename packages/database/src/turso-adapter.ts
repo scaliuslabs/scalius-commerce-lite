@@ -7,7 +7,7 @@ import type { AsyncBatchRemoteCallback, AsyncRemoteCallback } from "drizzle-orm/
 import { countDatabaseCall, observeStatement } from "./read-observer";
 import { remoteDatabase, type RemoteDatabaseCallbacks } from "./remote-raw-rows";
 import type { Database } from "./types";
-import { databaseError, type DatabaseError, expressionIndexKey, indexNamed, sqliteDatabaseError, withConstraint } from "./errors";
+import { databaseError, type DatabaseError, expressionIndexKey, indexNamed, refuseNulValues, sqliteDatabaseError, withConstraint } from "./errors";
 
 const DEFAULT_CONFLICT_ATTEMPTS = 8;
 const CONFLICT_RETRY_BASE_DELAY_MS = 2;
@@ -246,6 +246,7 @@ export function tursoCallbacks(
 
   const executeOne = async (...[sql, params, method]: Parameters<AsyncRemoteCallback>) => {
     observeStatement(sql, params);
+    refuseNulValues(params, "turso");
     const result = requireSingleResult(
       await retryTursoConflicts(
         () => executeRemoteBatch(
@@ -274,6 +275,7 @@ export function tursoCallbacks(
   const executeBatch: AsyncBatchRemoteCallback = async (statements) => {
     const batchStatements = statements.map(({ sql, params }) => {
       observeStatement(sql, params);
+      refuseNulValues(params, "turso");
       return { sql, args: params };
     });
     const batchMode = statements.every(({ sql }) => isReadOnlyBatchStatement(sql))

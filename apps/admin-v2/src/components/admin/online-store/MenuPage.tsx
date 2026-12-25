@@ -18,7 +18,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
-import { SaveBarProvider, useSaveBar } from "~/components/admin/shared/SaveBar";
+import { SaveBarProvider, useSaveBar, problemsAt } from "~/components/admin/shared/SaveBar";
 import { apiData } from "~/lib/api";
 import {
   navigationMenuQueryOptions,
@@ -81,8 +81,9 @@ function MenuEditor({ menuId }: { menuId: string }) {
     fields: { name: "menu-name" },
     dirty: nameChanged || unpublished,
     saving: saving || discarding,
-    invalid: !name.trim() || renamed.moved,
-    problems: renamed.moved ? [{ message: t("menuRenamedElsewhere", { name: menu.name }), target: "menu-name" }] : undefined,
+    problems: problemsAt({
+      "menu-name": !name.trim() ? t("menuNameRequired") : renamed.moved && t("menuRenamedElsewhere", { name: menu.name }),
+    }),
     save: async () => {
       setSaving(true);
       setDiscardError(undefined);

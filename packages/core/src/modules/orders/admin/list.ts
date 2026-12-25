@@ -10,6 +10,7 @@ import {
     paymentSessionAttempts,
     orderPayments,
     orderRefunds,
+    orderReturns,
     codTracking,
     CodStatus,
     promotionCodes,
@@ -56,7 +57,7 @@ import {
   lateMoneyToReturnSql,
   setAsideHeldSql,
 } from "../../payments";
-import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds } from "../../order-kernel";
+import { activePaymentSessionAttemptExistsCondition, noActiveRefundAttemptForOrderColumnCondition, noActiveShipmentClaimCondition, refundsNeedingStaffOrderIds, returnOwedMinorSql } from "../../order-kernel";
 import {
     onlinePaymentMethod,
     paymentRecoveryLifecycleCondition,
@@ -269,7 +270,8 @@ function openCustomerRequestExists(db: Database): SQL {
  *   some, and staff have not kept it since (`failedRefundOwedSql`);
  * - a payment that came late has not gone back in full, or a hold the order
  *   could not take is still held (`lateMoneyToReturnSql`), whatever the order
- *   is and whether or not that money counts as paid on it.
+ *   is and whether or not that money counts as paid on it;
+ * - it owes for returned goods (`returnOwedMinorSql`).
  */
 function moneyToReturnCondition(db: Database): SQL {
     const orderId = qualifiedColumn(orders.id);
@@ -277,14 +279,16 @@ function moneyToReturnCondition(db: Database): SQL {
         AND ${noActiveRefundAttemptForOrderColumnCondition()}
         AND ((${orders.status} = ${OrderStatus.CANCELLED} AND ${orders.paidAmountMinor} > ${orders.disputedMinor})
             OR (${failedRefundOwedSql(orderId)} > 0 AND ${orders.paidAmountMinor} - ${orders.disputedMinor} + ${setAsideHeldSql(orderId)} > 0)
-            OR ${lateMoneyToReturnSql(orderId)})`;
+            OR ${lateMoneyToReturnSql(orderId)}
+            OR ${returnOwedMinorSql()} > 0)`;
 }
 
 /**
  * The orders Money to return may list, each part from its own partial index:
  * cancelled orders the store holds money on (`orders_money_to_return_idx`),
  * late payments and holds not gone back (`order_payments_late_refund_idx`, both
- * 0220) and refunds that ended failed or partial (`order_refunds_unsettled_idx`, 0222). The read is proportional to these,
+ * 0220), refunds that ended failed or partial (`order_refunds_unsettled_idx`, 0222) and
+ * returns that may owe money (`order_returns_owes_refund_idx`). The read is proportional to these,
  * never to the order history; the literals match the indexes' predicates.
  */
 function moneyToReturnCandidateIds(): SQL {
@@ -295,7 +299,10 @@ function moneyToReturnCandidateIds(): SQL {
         WHERE json_extract(${orderPayments.metadata}, '$.latePayment.refund') IN ('manual', 'retry')
         UNION
         SELECT ${orderRefunds.orderId} AS order_id FROM ${orderRefunds}
-        WHERE ${orderRefunds.status} IN ('failed', 'partial')`;
+        WHERE ${orderRefunds.status} IN ('failed', 'partial')
+        UNION
+        SELECT ${orderReturns.orderId} AS order_id FROM ${orderReturns}
+        WHERE ${orderReturns.owesRefund} = 1`;
 }
 
 /**
@@ -946,9 +953,8 @@ export async function listOrders(db: Database, options: {
             keysetValue: _keysetValue,
             codStatus: _codStatus,
             codDeliveryAttempts: _codDeliveryAttempts,
-            returnedValueMinor: _returnedValueMinor,
+            returnOwedMinor: _returnOwedMinor,
             refundedMinor: _refundedMinor,
-            keptMinor: _keptMinor,
             ...publicOrder
         } = withoutActionFacts(order, ownColumns);
         const shipmentRecovery = buildShipmentRecoverySummary(order, latestShipment, nowSeconds);

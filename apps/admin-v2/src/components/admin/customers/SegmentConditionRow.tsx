@@ -30,6 +30,12 @@ import { Field, FieldRow } from "~/components/ui/field";
 
 const FULL = "w-full";
 
+/** The line under a filter that says what is missing: every control in it points there. */
+export const conditionNoteId = (key: string) => `${key}-problem`;
+
+export const conditionProblemText = (t: (key: `problem.${ConditionProblem}`, vars?: { max: number }) => string, problem: ConditionProblem) =>
+  t(`problem.${problem}`, problem === "days_invalid" ? { max: CUSTOMER_SEGMENT_DAYS_MAX } : undefined);
+
 /**
  * One segment filter: its name, the controls for its rule and value(s), a
  * remove button and, once Save was pressed, what is missing.
@@ -59,7 +65,7 @@ export function SegmentConditionRow({
   const key = condition.key;
   const name = t(`field.${condition.field}` as CustomerSegmentMessageKey);
   const shown = showProblem && problem ? problem : null;
-  const noteId = `${key}-problem`;
+  const noteId = conditionNoteId(key);
   const invalid = shown !== null;
   const aria = invalid ? { "aria-invalid": true as const, "aria-describedby": noteId } : {};
 
@@ -295,7 +301,7 @@ export function SegmentConditionRow({
       {body}
       {shown ? (
         <p id={noteId} className="text-body text-destructive">
-          {t(`problem.${shown}`, shown === "days_invalid" ? { max: CUSTOMER_SEGMENT_DAYS_MAX } : undefined)}
+          {conditionProblemText(t, shown)}
         </p>
       ) : null}
     </li>
