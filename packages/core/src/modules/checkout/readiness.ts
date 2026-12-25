@@ -14,8 +14,10 @@ import {
     CHECKOUT_READINESS_SHIPPING_ISSUE,
     type CheckoutDeliveryReadiness,
     type CheckoutReadiness,
+    type UndeliveredCountry,
 } from "@scalius/shared/checkout-readiness";
 import { deps } from "../../cache-deps";
+import { namedRows } from "../../utils/named-rows";
 import { type CheckoutReadinessOptions, getCustomerSignInReadiness } from "../customers";
 
 export async function getCheckoutDeliveryReadiness(
@@ -106,6 +108,31 @@ export async function getCheckoutReadiness(
     } = {},
 ): Promise<CheckoutReadiness> {
     return (await getCheckoutReadinessAlongside(db, options)).readiness;
+}
+
+/**
+ * The countries the store's markets sell to that no delivery rate reaches
+ * (the storefront's `physicalDeliveryOffered`), each with its market and
+ * whether buyers are there already. Nothing in a store that delivers nowhere:
+ * it sells what needs no delivery, or its missing rate is an issue of its own.
+ * The store's own countries are left out where buyers may collect.
+ */
+export async function listUndeliveredCountries(db: Database): Promise<UndeliveredCountry[]> {
+    const rows = await namedRows<{ countryCode: string; marketId: string; market: string; status: string }>(db.all(sql`
+        SELECT country.country_code AS "countryCode", market.id AS "marketId", market.name AS "market", market.status AS "status"
+        FROM market_countries AS country
+        JOIN markets AS market ON market.id = country.market_id
+        WHERE EXISTS (SELECT 1 FROM ${shippingMethods} AS any_rate WHERE any_rate.is_active = 1 AND any_rate.deleted_at IS NULL)
+          AND NOT (market.is_backup = 1 AND EXISTS (SELECT 1 FROM ${shippingMethods} AS pickup
+            WHERE pickup.is_active = 1 AND pickup.deleted_at IS NULL AND pickup.kind = 'pickup'))
+          AND NOT EXISTS (
+            SELECT 1 FROM ${shippingMethods} AS rate
+            WHERE rate.is_active = 1 AND rate.deleted_at IS NULL AND rate.kind = 'delivery' AND rate.zone_id IS NOT NULL
+              AND (EXISTS (SELECT 1 FROM ${deliveryZoneRegions} AS region WHERE region.zone_id = rate.zone_id AND region.country_code = country.country_code)
+                OR (country.country_code = ${PLACE_ADDRESS_COUNTRY}
+                  AND EXISTS (SELECT 1 FROM ${deliveryZoneLocations} AS place WHERE place.zone_id = rate.zone_id))))
+        ORDER BY market.name, country.country_code`), ["countryCode", "marketId", "market", "status"]);
+    return rows.map(({ status, ...row }) => ({ ...row, live: status === "active" }));
 }
 
 /** `getCheckoutReadiness` with one more scalar read in its shipping statement (`alongside`). */

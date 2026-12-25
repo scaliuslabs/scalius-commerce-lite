@@ -10,6 +10,9 @@ import type { StorefrontReturnPolicySettings } from "./commerce-structured-data"
 import { catalogCopy, type CatalogCopy } from "./catalog-copy";
 import { formatCount, pageLanguage } from "./store-time-zone";
 import { LOCATION_COUNTRY } from "./checkout/shipping-country";
+import { checkoutText } from "./checkout-text";
+import { countryName } from "./country-name";
+import { storefrontLanguage } from "./storefront-language";
 
 type DeliveryCopy = CatalogCopy["delivery"];
 
@@ -173,6 +176,22 @@ export function physicalDeliveryOffered(
   return rates.delivery.some((method) =>
     (method.countries ?? []).some((entry) =>
       (!countries || countries.includes(entry.code)) && (entry.code !== LOCATION_COUNTRY || bangladeshAddresses)));
+}
+
+/**
+ * Why nothing can be delivered to the buyers of a page (`physicalDeliveryOffered`
+ * is false there): the store delivers, only not to their country, which is then
+ * named; else it delivers nowhere yet (`nowhere`).
+ */
+export function noDeliveryText(
+  shippingMethods: ShippingMethod[] | null | undefined,
+  country: string,
+  bangladeshAddresses: boolean,
+  copy: { toCountry: string; nowhere: string; language: string },
+): string {
+  return physicalDeliveryOffered(shippingMethods, undefined, bangladeshAddresses)
+    ? checkoutText(copy.toCountry, { country: countryName(country, storefrontLanguage(copy.language)) })
+    : copy.nowhere;
 }
 
 /** Bangladesh addresses can be entered: the public config says an active thana sits under an active city. */

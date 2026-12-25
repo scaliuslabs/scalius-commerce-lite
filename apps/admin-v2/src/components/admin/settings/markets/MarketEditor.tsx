@@ -47,6 +47,7 @@ import { SettingsCard, SettingsCardLoading, SettingsField, SettingsPage } from "
 import { SettingsCheckbox } from "../SettingsCheckbox";
 import { SettingsAdvanced } from "../SettingsAdvanced";
 import { SettingsLoadFailure } from "../SettingsLoadFailure";
+import { UndeliveredCountries } from "../UndeliveredCountries";
 import { ExchangeRateSource } from "./ExchangeRateSource";
 import { MarketCountryPicker, countryName } from "./MarketCountryPicker";
 import { MarketPriceLists } from "./MarketPriceLists";
@@ -178,6 +179,7 @@ export function MarketEditor({ marketId }: { marketId: string }) {
           onChange={(countries) => setValue("countries", countries)}
         />
         {problems.countries ? <p id="market-countries-note" role="alert" className="text-body text-destructive">{t(problems.countries)}</p> : null}
+        <UndeliveredCountries marketId={marketId} />
       </SettingsCard>
 
       <CurrencyCard values={values} savedCurrency={saved.data.currencyCode} canEdit={canEdit} rateValid={!problems.rate} setValues={setValues} />

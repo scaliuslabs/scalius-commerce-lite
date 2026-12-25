@@ -13568,6 +13568,7 @@ export type GetApiV1StorefrontLayoutResponses = {
                 onlinePaymentRequiredText: string;
                 giftCardPaysText: string;
                 deliveryUnavailableText: string;
+                deliveryCountryUnavailableText: string;
                 customizationNeededText: string;
                 customizationInvalidText: string;
                 updateCartItemText: string;
@@ -68806,6 +68807,18 @@ export type GetApiV1AdminSettingsCheckoutReadinessResponses = {
             hasActiveDeliveryHierarchy: boolean;
             customerSignInRequired: boolean;
             hasUsableCustomerSignIn: boolean;
+            /**
+             * Countries the markets sell to that no delivery charge serves; a draft market's too, to set before it goes live.
+             */
+            undeliveredCountries: Array<{
+                countryCode: string;
+                marketId: string;
+                market: string;
+                /**
+                 * The market is active: buyers there cannot order what is delivered.
+                 */
+                live: boolean;
+            }>;
         };
     };
 };
