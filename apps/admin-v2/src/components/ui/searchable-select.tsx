@@ -181,6 +181,8 @@ function AsyncSearchableSelect({ load, queryKey, ...common }: AsyncProps) {
       selectedOption={options.find((option) => option.value === common.value)}
       state={pages.isError && !pages.data ? "error" : pages.isPending ? "loading" : "ready"}
       searching={pages.isFetching && !pages.isFetchingNextPage}
+      // The rows are the last search's until this one's own pages are in.
+      outdated={search !== query.trim() || pages.isPending || pages.isPlaceholderData}
       hasMore={pages.hasNextPage}
       loadingMore={pages.isFetchingNextPage}
       pageFailed={pages.isFetchNextPageError}
@@ -188,6 +190,20 @@ function AsyncSearchableSelect({ load, queryKey, ...common }: AsyncProps) {
       onRetry={() => void pages.refetch()}
     />
   );
+}
+
+/**
+ * The row the typed text means: the one it names exactly (a scanned barcode, a
+ * SKU, a full name), else the first. -1 when that one cannot be picked: Enter
+ * must not take its neighbour.
+ */
+function meantIndex(options: readonly SearchableSelectOption[], query: string): number {
+  const typed = query.trim().toLocaleLowerCase();
+  const exact = typed
+    ? options.flatMap((option, index) => ([option.label, ...(option.keywords ?? [])].some((term) => term.trim().toLocaleLowerCase() === typed) ? [index] : []))
+    : [];
+  if (exact.length > 0) return exact.find((index) => !options[index]!.disabled) ?? -1;
+  return options.findIndex((option) => !option.disabled);
 }
 
 interface ViewProps extends CommonProps {
@@ -199,6 +215,8 @@ interface ViewProps extends CommonProps {
   selectedOption: SearchableSelectOption | undefined;
   state: "loading" | "error" | "ready";
   searching?: boolean;
+  /** The rows do not answer what is typed yet: Enter waits for the ones that do. */
+  outdated?: boolean;
   hasMore?: boolean;
   loadingMore?: boolean;
   pageFailed?: boolean;
@@ -238,6 +256,7 @@ function ComboboxView({
   selectedOption,
   state,
   searching = false,
+  outdated = false,
   hasMore = false,
   loadingMore = false,
   pageFailed = false,
@@ -247,7 +266,10 @@ function ComboboxView({
   showSearch = true,
 }: ViewProps) {
   const t = useMessages(comboboxMessages);
-  const [activeIndex, setActiveIndex] = React.useState(0);
+  // The row the arrows or the mouse chose; null: the one the typed text means.
+  const [activeIndex, setActiveIndex] = React.useState<number | null>(null);
+  // Enter pressed before the results of the typed text arrived (a scanner always is).
+  const [enterHeld, setEnterHeld] = React.useState(false);
   // The last pick, so the field shows it before the caller re-renders with a label.
   const [picked, setPicked] = React.useState<SearchableSelectOption | null>(null);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -259,13 +281,16 @@ function ComboboxView({
     ?? (picked && picked.value === value ? picked.label : undefined)
     ?? (value ? selectedLabel : undefined);
   const selectable = options.flatMap((option, index) => (option.disabled ? [] : [index]));
-  const safeActive = selectable.includes(activeIndex) ? activeIndex : (selectable[0] ?? -1);
+  const meant = meantIndex(options, query);
+  const safeActive = activeIndex !== null && selectable.includes(activeIndex) ? activeIndex : meant;
   const activeOption = safeActive >= 0 ? options[safeActive] : undefined;
   const canClear = clearable && Boolean(value) && !disabled;
 
   const changeOpen = (next: boolean) => {
     setOpen(next);
     onOpenChange?.(next);
+    setActiveIndex(null);
+    setEnterHeld(false);
     if (!next) setQuery("");
   };
 
@@ -275,6 +300,15 @@ function ComboboxView({
     if (option.value !== value) onValueChange(option.value, option);
     changeOpen(false);
   }
+
+  const answerHeldEnter = React.useEffectEvent(() => {
+    setEnterHeld(false);
+    const option = options[meant];
+    if (option) select(option);
+  });
+  React.useEffect(() => {
+    if (enterHeld && !outdated) answerHeldEnter();
+  }, [enterHeld, outdated]);
 
   function moveTo(index: number) {
     setActiveIndex(index);
@@ -324,7 +358,7 @@ function ComboboxView({
           disabled={option.disabled}
           data-active={index === safeActive || undefined}
           onMouseMove={() => {
-            if (!option.disabled && index !== safeActive) setActiveIndex(index);
+            if (!enterHeld && !option.disabled && index !== safeActive) setActiveIndex(index);
           }}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => select(option)}
@@ -405,7 +439,8 @@ function ComboboxView({
         sideOffset={4}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+          // At once, not a frame later: the first letters typed must land here.
+          inputRef.current?.focus({ preventScroll: true });
         }}
         className="flex w-(--radix-popover-trigger-width) min-w-60 max-w-(--radix-popover-content-available-width) flex-col overflow-hidden p-0"
       >
@@ -417,7 +452,8 @@ function ComboboxView({
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
-              setActiveIndex(0);
+              setActiveIndex(null);
+              setEnterHeld(false);
               listRef.current?.scrollTo?.({ top: 0 });
             }}
             onKeyDown={(event) => {
@@ -435,7 +471,10 @@ function ComboboxView({
                 moveTo(selectable.at(-1) ?? 0);
               } else if (event.key === "Enter") {
                 event.preventDefault();
-                if (activeOption) select(activeOption);
+                if (outdated) {
+                  setActiveIndex(null);
+                  setEnterHeld(query.trim() !== "");
+                } else if (activeOption) select(activeOption);
               } else if (event.key === "Escape") {
                 changeOpen(false);
               }
