@@ -73,6 +73,7 @@ export async function loadCatalogue() {
         "export const topics = [...EVENT_TOPICS];",
         "export const resources = EVENT_TOPIC_RESOURCE;",
         "export const when = EVENT_WHEN;",
+        'export { GONE_EVENTS as gone } from "@scalius/shared/gone";',
         'export const facts = Object.fromEntries(Object.entries(EVENT_FACT_SCHEMAS).map(([topic, schema]) => [topic, z.toJSONSchema(schema, { io: "output" })]));',
         'const input = (schema) => z.toJSONSchema(schema, { io: "input", unrepresentable: "any" });',
         "export const theme = { version: STOREFRONT_THEME_DOCUMENT_VERSION, tokens: input(storefrontThemeTokensSchema), blocks: input(storefrontThemeBlocksSchema), defaults: DEFAULT_STOREFRONT_THEME };",

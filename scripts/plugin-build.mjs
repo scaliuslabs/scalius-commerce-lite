@@ -691,7 +691,8 @@ export async function packPlugin(source) {
   if (!parsed.ok) {
     throw new Error(`${source}: invalid manifest: ${parsed.issues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
   }
-  const patternIssues = contract.pluginManifestPolicyIssues(parsed.manifest);
+  // An app added from its package is built already: what left the platform since does not stop the store's build.
+  const patternIssues = [...contract.pluginManifestPolicyIssues(parsed.manifest), ...(origin ? [] : contract.pluginManifestGoneIssues(parsed.manifest))];
   if (patternIssues.length > 0) throw new Error(`${source}: invalid manifest: ${patternIssues.map((issue) => `${issue.path} ${issue.message}`).join("; ")}`);
   const issues = contract.checkPluginHandlers(contract.pluginHandlerInventory(parsed.manifest), loaded);
   if (issues.length > 0) throw new Error(`${source}: ${issues.join(" ")}`);
