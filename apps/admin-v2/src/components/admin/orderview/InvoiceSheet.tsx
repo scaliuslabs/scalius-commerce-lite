@@ -2,7 +2,7 @@
    print) that must not follow the dashboard theme, so it carries its own stylesheet and classes. */
 import type { getApiV1AdminOrdersByIdInvoice } from "@scalius/api-client/sdk";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
-import { localeDigits, numberLocale } from "@scalius/shared/locale-format";
+import { localeDigits } from "@scalius/shared/locale-format";
 import { storedCountryNameIn } from "@scalius/shared/address";
 import { formatPhoneIn } from "@scalius/shared/phone-input";
 import { invoiceNothingDue, invoiceRefundSummary } from "@scalius/shared/invoice-refunds";
@@ -39,8 +39,8 @@ export function invoiceBusinessName(document: Pick<InvoiceDocument, "businessInf
 }
 
 /** The store country's national format ("01712-345678") in the invoice's digits (`formatPhoneIn`). */
-function localPhone(phone: string, locale: string): string {
-  return formatPhoneIn(phone, getStoreRegion(), numberLocale(locale, getStoreRegion()));
+function localPhone(phone: string, digits: string): string {
+  return formatPhoneIn(phone, getStoreRegion(), digits);
 }
 
 /** One printable invoice sheet (A4). Several stack with page breaks for bulk printing. */
@@ -49,19 +49,19 @@ function localPhone(phone: string, locale: string): string {
  * in the parcel (items, quantities and where it goes; no prices).
  */
 export function InvoiceSheet({ document, packingSlip = false }: { document: InvoiceDocument; packingSlip?: boolean }) {
-  // Written in its `LocaleScope`'s language: the buyer's on a buyer's invoice, the dashboard's on a staff copy.
+  // Written for its `LocaleScope`'s reader: the buyer on a buyer's invoice, the staff member on a staff copy.
   const t = useMessages(orderDetailMessages);
   const o = useMessages(orderMessages);
   const format = useLocaleFormat();
-  const { locale, formatNumber, formatDateTime } = format;
+  const { locale, reader, numberLocale, formatNumber, formatDateTime } = format;
   const countryName = (code: string) => countryNameIn(code, locale);
   const lineWords = lineEntryWords(locale);
   const { order, businessInfo } = document;
   const saved = resolveSavedOrderMoneySummary(order);
   const refunds = invoiceRefundSummary(document);
   const decimals = refunds.decimalPlaces;
-  const money = (major: number) => (saved ? formatSavedMajorAmount(major, saved, formatNumber) : formatNumber(major, { maximumFractionDigits: decimals }));
-  const minor = (amount: number) => formatSavedMinorAmount(amount, saved!, formatNumber);
+  const money = (major: number) => (saved ? formatSavedMajorAmount(major, saved, numberLocale) : formatNumber(major, { maximumFractionDigits: decimals }));
+  const minor = (amount: number) => formatSavedMinorAmount(amount, saved!, numberLocale);
   // Where it is handed over (and cash paid), read as the printed invoice reads it (the snapshot froze no delivery kind).
   const cashPlace = documentCashCollectionPoint({ hasAddress: Boolean(formatShippingAddress(order, countryName)), shippingMethodName: order.shippingMethodName });
   const delivery = resolveDeliveryMethodPresentation(order, saved, format, cashPlace);
@@ -83,7 +83,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
     // The country as saved ("Bangladesh"), in the invoice's language.
     storedCountryNameIn(businessInfo.country, locale),
     // The store's phone as typed, in the invoice's digits.
-    businessInfo.phone ? localeDigits(businessInfo.phone, numberLocale(locale, getStoreRegion())) : null,
+    businessInfo.phone ? localeDigits(businessInfo.phone, numberLocale) : null,
     businessInfo.email,
     businessInfo.taxId ? `${t("invoice.taxId")}: ${businessInfo.taxId}` : null,
   ].filter(Boolean);
@@ -145,7 +145,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
     locale,
     defaultLocale: locale,
     words: lineWords,
-    region: getStoreRegion(),
+    numbers: reader,
   }).flatMap((group) => group.entries.map((entry) => ({ id: `${group.appId}.${entry.key}`, label: entry.label, value: entry.value })));
 
   return (
@@ -165,7 +165,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
           <h2>{t(packingSlip ? "invoice.packingSlip" : "invoice.title")}</h2>
           {!packingSlip && document.status === "issued" && document.invoiceNumber ? <p className="strong">{document.invoiceNumber}</p> : null}
           {issuedAt ? <p>{formatDateTime(issuedAt, { dateStyle: "medium" })}</p> : null}
-          <p>{o("order", { number: formatOrderNumberIn(order.orderNumber, order.id, numberLocale(locale, getStoreRegion())) })}</p>
+          <p>{o("order", { number: formatOrderNumberIn(order.orderNumber, order.id, numberLocale) })}</p>
           {document.orderClosedAs ? <p className="strong">{t(`invoice.closed.${document.orderClosedAs}`)}</p> : null}
           <p>
             {paymentMethodLabel(o, order.paymentMethod ?? "cod", cashPlace)}
@@ -186,7 +186,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
           <h2>{t(order.shippingAddress ? "invoice.shipTo" : "invoice.customer")}</h2>
           <p className="strong">{order.shippingName || order.customerName}</p>
           {order.shippingCompany ? <p>{order.shippingCompany}</p> : null}
-          {order.shippingPhone || order.customerPhone ? <p>{localPhone(order.shippingPhone || order.customerPhone!, locale)}</p> : null}
+          {order.shippingPhone || order.customerPhone ? <p>{localPhone(order.shippingPhone || order.customerPhone!, numberLocale)}</p> : null}
           {order.shippingAddress ? <p>{formatShippingAddress(order, countryName)}</p> : null}
           {document.deliveryNote ? <p>{t("invoice.note")}: {document.deliveryNote}</p> : null}
         </div> : <div>
@@ -194,7 +194,7 @@ export function InvoiceSheet({ document, packingSlip = false }: { document: Invo
           <p className="strong">{billingLines ? order.billingName || order.customerName : order.customerName}</p>
           {billingLines && order.billingCompany ? <p>{order.billingCompany}</p> : null}
           {/* Local format, as the customer writes it: 01712345678. */}
-          {order.customerPhone ? <p>{localPhone(order.customerPhone, locale)}</p> : null}
+          {order.customerPhone ? <p>{localPhone(order.customerPhone, numberLocale)}</p> : null}
           {order.customerEmail ? <p>{order.customerEmail}</p> : null}
           {/* The order's own billing address; else the delivery address bills (or, before 0119, stood here). */}
           <p>{billingLines ? billingLines.join(", ") : formatShippingAddress(order, countryName)}</p>

@@ -195,6 +195,9 @@ const invoiceDataSchema = z.object({
     .openapi({ description: "Units refunded that never came back, by line: the packing slip leaves them out" }),
   sentUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units already handed over while others are left, by line: the packing slip leaves them out" }),
+  buyerReader: z.object({ language: z.string(), region: z.string().nullable() }).openapi({
+    description: "Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.",
+  }),
   buyerLanguage: z.enum(["en", "bn"]).openapi({
     description: "The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.",
   }),
@@ -279,16 +282,17 @@ const printInvoiceRoute = createRoute({
   errors: [409, 503],
 });
 
-/** The order's buyer language (`readOrderMessageScope`): the language its buyer's invoice prints in. */
-async function buyerLanguageOf(db: Parameters<typeof readOrderMessageScope>[0], orderId: string) {
-  return (await readOrderMessageScope(db, orderId)).language;
+/** What the buyer's invoice speaks (`readOrderMessageScope`): its words' language, and whose numbers it writes. */
+async function buyerOf(db: Parameters<typeof readOrderMessageScope>[0], orderId: string) {
+  const { language, reader } = await readOrderMessageScope(db, orderId);
+  return { buyerLanguage: language, buyerReader: reader };
 }
 
 app.openapi(getInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
-  const [document, buyerLanguage] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerLanguageOf(c.get("db"), id)]);
+  const [document, buyer] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
-  return ok(c, { ...document, buyerLanguage });
+  return ok(c, { ...document, ...buyer });
 });
 
 app.openapi(issueInvoiceRoute, async (c) => {
@@ -313,18 +317,18 @@ app.openapi(issueInvoiceRoute, async (c) => {
     actorId: actingStaffId,
     data: { number: document.invoiceNumber },
   });
-  return ok(c, { ...document, buyerLanguage: await buyerLanguageOf(c.get("db"), c.req.valid("param").id) });
+  return ok(c, { ...document, ...await buyerOf(c.get("db"), c.req.valid("param").id) });
 });
 
 app.openapi(printInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
   const requested = c.req.valid("query").language;
-  const [document, language] = await Promise.all([getInvoiceDocument(c.get("db"), id), requested ?? buyerLanguageOf(c.get("db"), id)]);
+  const [document, buyer] = await Promise.all([getInvoiceDocument(c.get("db"), id), requested ? null : buyerOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
   const basename = (document.invoiceNumber ?? `draft-${document.order.id}`)
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .slice(0, 100);
-  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), language);
+  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), requested ?? buyer?.buyerLanguage, buyer?.buyerReader);
   const artifactBytes = new TextEncoder().encode(artifact).byteLength;
   return c.html(artifact, 200, {
     "Cache-Control": "private, no-store",

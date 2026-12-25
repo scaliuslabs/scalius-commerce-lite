@@ -9,8 +9,8 @@ import { ServiceUnavailableError } from "../../../errors";
 import { paymentMethodLabel } from "../../payments";
 import { documentCashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { invoiceNothingDue } from "@scalius/shared/invoice-refunds";
-import { formatAmount, moneyLocale } from "@scalius/shared/money-format";
-import { formatDateTime, formatNumber, localeDigits } from "@scalius/shared/locale-format";
+import { fromMinor } from "@scalius/shared/money";
+import { readerFormat, type ReaderLocale } from "@scalius/shared/reader-format";
 import { formatPhoneIn } from "@scalius/shared/phone-input";
 import { lineEntryWords, presentLineEntry } from "@scalius/shared/line-entry-words";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
@@ -27,19 +27,6 @@ function html(value: unknown): string {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-}
-
-function formatMoney(
-  amount: number,
-  currencyCode: string | null,
-  decimalPlaces: number | null,
-  minor = false,
-  language: InvoiceLanguage = "en",
-): string {
-  const code = currencyCode?.trim().toUpperCase() || "BDT";
-  const decimals = decimalPlaces == null ? 2 : Math.min(3, Math.max(0, decimalPlaces));
-  const major = minor ? amount / (10 ** decimals) : amount;
-  return `${html(code)} ${formatAmount(major, moneyLocale(code, language), decimals)}`;
 }
 
 function itemTotal(item: InvoiceOrderItemSnapshot, decimalPlaces: number): number {
@@ -67,22 +54,21 @@ function printedPropertyValue(value: string): string {
 /** "Engraving: Anika (+BDT 200.00)" under the line, escaped; the platform's words ("Yes", "Add-on") in the invoice's language. */
 function itemProperties(
   item: InvoiceOrderItemSnapshot,
-  currencyCode: string | null,
-  decimalPlaces: number,
+  money: (minor: number) => string,
+  count: (value: number) => string,
   language: InvoiceLanguage,
 ): string {
   const words = lineEntryWords(language);
-  const count = (value: number) => formatNumber(value, language === "bn" ? "bn-BD" : "en-US");
   return (item.properties ?? []).map((frozen) => {
     const property = presentLineEntry({ ...frozen, key: frozen.key ?? "" }, words, count);
     const surcharge = property.priceMinor > 0
-      ? ` (+${formatMoney(property.priceMinor, currencyCode, decimalPlaces, true, language)})`
+      ? ` (+${money(property.priceMinor)})`
       : "";
     return `<small>${html(property.label)}: ${html(printedPropertyValue(property.displayValue))}${surcharge}</small>`;
   }).join("") + buyerLineAddOnRows(item.addOns, {
     // What the apps charged on the line: its one place (an older snapshot keeps them among its properties).
     label: words.lineAddOnText,
-    money: (minor) => formatMoney(minor, currencyCode, decimalPlaces, true, language),
+    money,
     language,
   }).map((row) => `<small>${html(row.label)}: ${html(printedPropertyValue(row.value))}</small>`).join("");
 }
@@ -92,19 +78,21 @@ export function renderPrintableInvoice(
   /** The store's zone: the issue date is the store's calendar day. */
   timeZone: string,
   /**
-   * The language it prints in: the order's for the buyer's copy (`readOrderMessageScope`),
-   * the staff member's for a staff copy. Words, dates, numbers and money all follow it.
+   * The language of its words: the order's for the buyer's copy (`readOrderMessageScope`),
+   * the staff member's for a staff copy.
    */
   language: InvoiceLanguage = "en",
+  /** Whose numbers, money and dates it writes (`readerFormat`): the order's page's, also where its words fall back. */
+  reader: ReaderLocale = { language, region: null },
 ): string {
   const { order, businessInfo } = document;
   const decimals = order.currencyDecimalPlaces;
   const copy = INVOICE_COPY[language];
-  const money = (amount: number, minor = true) => formatMoney(amount, order.currencyCode, decimals, minor, language);
-  const digitsLocale = language === "bn" ? "bn-BD" : "en-US";
-  const number = (value: number) => formatNumber(value, digitsLocale);
-  // The store's calendar day, written in the invoice's language.
-  const day = (value: Date) => formatDateTime(value, language === "bn" ? "bn-BD" : "en-GB", { timeZone, dateStyle: "medium" });
+  const format = readerFormat(reader);
+  const money = (minor: number) => html(format.codedMoney(fromMinor(minor, decimals), order.currencyCode?.trim().toUpperCase() || "BDT", decimals));
+  const number = format.count;
+  // The store's calendar day.
+  const day = (value: Date) => format.date(value, { timeZone, dateStyle: "medium" });
   // A Bangladesh address reads as it always has (line, area, thana, city);
   // another country's adds its region, postal code and country name.
   const address = html(formatOrderShippingAddress(order, { countryName: (code) => countryDisplayName(code, language) }));
@@ -120,7 +108,7 @@ export function renderPrintableInvoice(
     order.billingSameAsShipping || !order.billingCompany ? "" : `<p>${html(order.billingCompany)}</p>`,
     billingAddress ? `<p>${html(billingAddress)}</p>` : "",
     // A phone is read aloud: the invoice's digits (formatPhoneIn); the email is typed, so as is.
-    `<p>${html(order.customerPhone ? formatPhoneIn(order.customerPhone, null, digitsLocale) : null)}</p><p>${html(order.customerEmail)}</p>`,
+    `<p>${html(order.customerPhone ? formatPhoneIn(order.customerPhone, null, format.locale) : null)}</p><p>${html(order.customerEmail)}</p>`,
     // A tax-exempt buyer (0178): no tax was charged; the number they gave, when any.
     order.taxExemption
       ? `<p><strong>${copy.taxExempt}</strong>${order.taxExemption.exemptionId ? ` · ${html(order.taxExemption.exemptionId)}` : ""}</p>`
@@ -140,13 +128,14 @@ export function renderPrintableInvoice(
     locale: language,
     defaultLocale: language,
     words: lineEntryWords(language),
+    numbers: reader,
   }).flatMap((group) => group.entries.map((entry) => `<p>${html(entry.label)}: ${html(entry.value)}</p>`)).join("");
   const free = (amount: string) => `<s>${amount}</s> ${money(0)}`;
   const subtotalMinor = order.subtotalAmountMinor ?? Math.round((order.totalAmount - order.shippingCharge + (order.discountAmount ?? 0)) * (10 ** decimals));
   // The apps' add-ons as their own rows after Subtotal: the receipt's rows and words (`addOnDocumentRows`).
   // Subtotal is then the items alone, and so is each line's amount (`rowItemsOnly`).
   const addOns = addOnDocumentRows(subtotalMinor, order.addOnRows, {
-    money: (minor) => money(minor),
+    money,
     language,
     lines: order.items.map((item) => ({ grossSubtotalMinor: itemTotal(item, decimals), addOns: item.addOns })),
   });
@@ -161,7 +150,7 @@ export function renderPrintableInvoice(
     const unit = own.unitPriceMinor === null ? null : money(own.unitPriceMinor);
     const total = money(own.grossSubtotalMinor);
     return `
-    <tr><td>${html(item.productName || item.productId)}${item.variantLabel ? `<small>${html(item.variantLabel)}</small>` : ""}${itemProperties(item, order.currencyCode, decimals, language)}</td>
+    <tr><td>${html(item.productName || item.productId)}${item.variantLabel ? `<small>${html(item.variantLabel)}</small>` : ""}${itemProperties(item, money, number, language)}</td>
     <td>${number(item.quantity)}${item.returnedQuantity ? `<small>${copy.returned(number(item.returnedQuantity))}</small>` : ""}</td><td>${unit === null ? "—" : isFreeLine(item) ? free(unit) : unit}</td>
     <td>${isFreeLine(item) ? free(total) : total}</td></tr>`;
   }).join("");
@@ -181,12 +170,12 @@ export function renderPrintableInvoice(
   const payment = order.paymentMethod === "cod" ? copy.cash[cashPoint] : order.paymentMethod ? paymentMethodLabel(order.paymentMethod) : null;
   const paymentStatus = nothingDue ? copy.nothingDue : order.paymentStatus ? copy.paymentStatus[order.paymentStatus] ?? order.paymentStatus : null;
   // The order number in the invoice's digits (formatOrderNumberIn), as the storefront and messages write it.
-  const orderNumber = formatOrderNumberIn(order.orderNumber, order.id, digitsLocale);
+  const orderNumber = formatOrderNumberIn(order.orderNumber, order.id, format.locale);
   const output = `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${html(document.status === "issued" ? copy.invoice(document.invoiceNumber ?? "") : copy.draftInvoice(orderNumber))}</title><style>
 @page{size:A4;margin:14mm}*{box-sizing:border-box}body{margin:0;color:#1f2937;font:14px system-ui,sans-serif}main{max-width:182mm;margin:auto}header{display:flex;justify-content:space-between;border-bottom:2px solid #111827;padding-bottom:18px;margin-bottom:24px}h1{margin:0;color:#111827;font-size:24px}p{margin:4px 0}.muted,small{color:#6b7280}small{display:block}.meta{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:24px}table{width:100%;border-collapse:collapse}th,td{padding:9px;border-bottom:1px solid #e5e7eb;text-align:left}th{font-size:11px;text-transform:uppercase}td:nth-child(n+2),th:nth-child(n+2){text-align:right}.totals{margin:24px 0 32px auto;width:280px}.totals div{display:flex;justify-content:space-between;padding:5px}.total{border-top:2px solid #111827;margin-top:6px;padding-top:10px!important;font-weight:700}footer{text-align:center;border-top:1px solid #e5e7eb;padding-top:14px;color:#6b7280}.draft{background:#fffbeb;border:1px solid #fde68a;padding:10px;margin-bottom:18px}@media print{.draft{break-inside:avoid}}
 </style></head><body><main>${document.status === "draft" ? `<div class="draft"><strong>${copy.draftBanner}</strong> — ${copy.draftBannerDetail}</div>` : ""}
-<header><div><h1>${html(businessInfo.companyName || businessInfo.legalName)}</h1><p>${html(businessInfo.addressLine1)}</p><p>${html(businessInfo.phone ? localeDigits(businessInfo.phone, digitsLocale) : null)} ${html(businessInfo.email)}</p></div>
+<header><div><h1>${html(businessInfo.companyName || businessInfo.legalName)}</h1><p>${html(businessInfo.addressLine1)}</p><p>${html(businessInfo.phone ? format.digits(businessInfo.phone) : null)} ${html(businessInfo.email)}</p></div>
 <div><strong>${html(document.invoiceNumber ?? copy.draft)}</strong><p>${date}</p><p>${html(copy.order(orderNumber))}</p>${document.orderClosedAs ? `<p><strong>${copy.closed[document.orderClosedAs]}</strong></p>` : ""}</div></header>
 <section class="meta"><div><strong>${copy.billTo}</strong>${billTo}</div><div><strong>${shipToHeading}</strong><p>${shipToText}</p><p>${copy.payment}: ${html(payment)}${paymentStatus ? ` (${html(paymentStatus)})` : ""}</p>${terms}${appAnswers}</div></section>
 <table><thead><tr><th>${copy.item}</th><th>${copy.qty}</th><th>${copy.unitPrice}</th><th>${copy.amount}</th></tr></thead><tbody>${rows}</tbody></table>

@@ -77422,6 +77422,13 @@ export type GetApiV1AdminOrdersByIdInvoiceResponses = {
                 quantity: number;
             }>;
             /**
+             * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
+             */
+            buyerReader: {
+                language: string;
+                region: string | null;
+            };
+            /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */
             buyerLanguage: 'en' | 'bn';
@@ -77688,6 +77695,13 @@ export type PostApiV1AdminOrdersByIdInvoiceResponses = {
                 itemId: string;
                 quantity: number;
             }>;
+            /**
+             * Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.
+             */
+            buyerReader: {
+                language: string;
+                region: string | null;
+            };
             /**
              * The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.
              */

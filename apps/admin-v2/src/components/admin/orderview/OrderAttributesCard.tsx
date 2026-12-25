@@ -16,7 +16,7 @@ import { BuyerFiles } from "./BuyerFiles";
 export function OrderAttributesCard({ attributes, apps = [] }: { attributes?: Record<string, string>; apps?: readonly CheckoutAttributeApp[] }) {
   const t = useMessages(orderDetailMessages);
   const locale = useLocale();
-  const groups = presentCheckoutAttributes(attributes ?? {}, apps, { locale, defaultLocale: locale, words: lineEntryWords(locale), region: getStoreRegion() });
+  const groups = presentCheckoutAttributes(attributes ?? {}, apps, { locale, defaultLocale: locale, words: lineEntryWords(locale), numbers: { language: locale, region: getStoreRegion() } });
   if (groups.length === 0) return null;
 
   return (

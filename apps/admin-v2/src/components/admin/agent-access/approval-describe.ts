@@ -32,10 +32,11 @@ import type { ChangeTarget } from "./ChangeApprovalDetails";
 const UNROUNDED: Intl.NumberFormatOptions = { maximumFractionDigits: 10 };
 
 /** An amount in its currency; one with more decimals than the currency has is shown as it was sent, never rounded. */
-function exactAmount(amount: number, currencyCode: string, number: (value: number, options?: Intl.NumberFormatOptions) => string): string {
+function exactAmount(amount: number, currencyCode: string, locale: string): string {
+  const numbers = numberLocale(locale, getStoreRegion());
   const decimalPlaces = safeDecimals(currencyCode);
   const minor = amount * 10 ** decimalPlaces;
-  return Math.abs(minor - Math.round(minor)) > 1e-6 ? `${number(amount)} ${currencyCode}` : formatSavedMajorAmount(amount, { currencyCode, decimalPlaces }, number);
+  return Math.abs(minor - Math.round(minor)) > 1e-6 ? `${formatNumberIn(amount, numbers, UNROUNDED)} ${currencyCode}` : formatSavedMajorAmount(amount, { currencyCode, decimalPlaces }, numbers);
 }
 
 /** One row of what the change does, as the platform wrote it from the operation's schema. */
@@ -182,7 +183,7 @@ export function targetRecordName(kind: ChangeTarget["kind"], record: ChangeTarge
   const t = (key: keyof typeof aiAccessMessages.en, vars?: Record<string, string | number>) => translate(aiAccessMessages, key, vars, locale);
   const number = (value: number, options: Intl.NumberFormatOptions = UNROUNDED) => formatNumberIn(value, numberLocale(locale, getStoreRegion()), options);
   const amount = record.amount && record.currency && Number.isFinite(Number(record.amount))
-    ? exactAmount(Number(record.amount), record.currency, number)
+    ? exactAmount(Number(record.amount), record.currency, locale)
     : null;
   if (kind === "payment" && amount) {
     const method = record.name ? paymentMethodLabel((key, vars) => translate(orderMessages, key, vars, locale), record.name, null) : "";
@@ -295,9 +296,9 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           lines.push({ kind: "money", label: label(row.field), value: row.amount && Number.isFinite(amount) ? `${number(amount)} ${t("changeCurrencyUnknown")}` : t("changeFieldUnknown") });
           break;
         }
-        const money = exactAmount(amount, code, number);
+        const money = exactAmount(amount, code, locale);
         const before = row.before !== undefined && !row.count && Number.isFinite(Number(row.before))
-          ? exactAmount(Number(row.before), code, number)
+          ? exactAmount(Number(row.before), code, locale)
           : null;
         lines.push({
           kind: "money",
@@ -387,7 +388,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
           const amount = Number(row.values ? row.values[at[0]!] : row.amount);
           const code = row.currency ?? null;
           if (row.values && code) return [`${fieldLabel}: ${list(at.map((index) => savedMoney(String(row.values![index]), code)))}`];
-          return [`${fieldLabel}: ${code && Number.isFinite(amount) ? exactAmount(amount, code, number) : t("changeFieldUnknown")}`];
+          return [`${fieldLabel}: ${code && Number.isFinite(amount) ? exactAmount(amount, code, locale) : t("changeFieldUnknown")}`];
         }
         const values = at.map((index) => (row.values ?? [])[index]);
         const shown = row.kind === "target"
@@ -436,7 +437,7 @@ export function describeApproval(rows: readonly ChangeRow[], locale: Locale, tar
   }
 
   function savedMoney(amount: string, currencyCode: string): string {
-    return exactAmount(Number(amount), currencyCode, number);
+    return exactAmount(Number(amount), currencyCode, locale);
   }
 
   function noteValue(row: ChangeRow): string {

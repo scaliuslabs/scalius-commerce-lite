@@ -68,7 +68,7 @@ function InvoicePage() {
         packingSlip={packingSlip}
         languageToggle={<InvoiceCopyToggle staffCopy={staffCopy} buyerLanguages={[document.buyerLanguage]} dashboard={dashboard} search={packingSlip ? { slip: "1" } : {}} />}
       />
-      <LocaleScope locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)}>
+      <LocaleScope locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={staffCopy ? undefined : document.buyerReader}>
         <InvoiceSheet document={document} packingSlip={packingSlip} />
       </LocaleScope>
     </div>

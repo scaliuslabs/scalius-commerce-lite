@@ -281,6 +281,17 @@ export const policies = [
     sample: 'import { formatNumber } from "@scalius/shared/locale-format";\n',
   },
   {
+    rule: "messages and invoices write numbers, money and dates through readerFormat, never in the language of their words",
+    why: "a German buyer's email said \"€1,258 due by October 31, 2026\" about an order whose pages read \"1.258 €\" and \"31. Oktober 2026\"",
+    paths: ["packages/core/src/modules/notifications/", "apps/api/src/notification-content/", "packages/core/src/modules/orders/invoices/"],
+    allow: {
+      "packages/core/src/modules/notifications/message-copy.ts": "staff notices in one written language",
+      "packages/core/src/modules/notifications/notification-templates.service.ts": "a refusal's English sentence",
+    },
+    forbid: [/import \{[^}]*\b(?:formatNumber|formatDateTime|localeDigits|numberLocale|dateLocale|formatMoney|formatPrice|formatAmount|moneyLocale)\b[^}]*\} from "@scalius\/shared\//],
+    sample: 'import { formatMoney } from "@scalius/shared/currency";\n',
+  },
+  {
     rule: "the storefront names countries and currencies through country-name.ts, in the language of the words around them",
     why: "a German page whose words are English asked \"Shopping from Bangladesch?\" and offered \"Deutschland (EUR)\" under \"Country/region\"",
     paths: [storefront],
