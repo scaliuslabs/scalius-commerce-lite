@@ -334,7 +334,7 @@ const invalid = (field: "reference" | "contact" | "code", errorId: string) => fi
             </div>
             <p aria-live="polite" class={`min-h-5 text-sm ${failed ? "text-destructive" : "text-muted-foreground"}`}>{message}</p>
             <StoreContact layoutData={layoutData} hidden={!needsStoreContact} label={copy.storeContactLabelText} />
-            {offerCode && <button type="submit" name="intent" value="send" class={primaryButton}>{copy.paymentRecoverySendCodeText}</button>}
+            {offerCode && <button type="submit" name="intent" value="send" class={primaryButton}>{copy.trackOrderSendCodeText}</button>}
             <button type="submit" class={offerCode ? secondaryButton : primaryButton}>{copy.trackOrderFindText}</button>
           </form>
         </>

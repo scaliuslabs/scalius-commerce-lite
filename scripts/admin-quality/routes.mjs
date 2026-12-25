@@ -34,6 +34,7 @@ export const SKIPPED_ROUTES = [
   { match: "/auth/setup", reason: "first-run setup answers only before an admin exists" },
   { match: "/admin/settings/agent-access/*", reason: "needs a live agent-access request, handoff or approval id" },
   { match: "/admin/apps/$pluginId/pages/$pageId", reason: "needs an app that declares a page" },
+  { match: "/app-screen/$appId/$screenId", reason: "needs an app that declares a full screen" },
   { match: "/scanner", reason: "standalone phone scanner app with its own QR sign-in" },
   { match: "/connect", reason: "needs an OAuth consent request" },
 ];
