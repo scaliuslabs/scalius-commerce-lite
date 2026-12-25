@@ -52,9 +52,11 @@ export function getUnpayableOrderReason(order: PayableOrderState): string | null
 }
 
 /**
- * The order is open and not paid in full: what it owes stays owed, whatever
- * else a provider takes for it (such money is set aside, `late-mark.ts`).
+ * Money that comes late counts as received only on an order that is closed or
+ * paid (a second payment of it). On any other, one already refunded included,
+ * it is set aside (`late-mark.ts`): what the order was paid, owes and gave
+ * back, and the units it holds, stay as they are.
  */
-export function orderStillOwes(order: Pick<PayableOrderState, "status" | "paymentStatus">): boolean {
-  return order.paymentStatus !== PaymentStatus.PAID && closedOrderPaymentReason(order) === null;
+export function countsLateMoney(order: Pick<PayableOrderState, "status" | "paymentStatus">): boolean {
+  return order.paymentStatus === PaymentStatus.PAID || order.status in BLOCKED_ORDER_STATUS_MESSAGES;
 }
