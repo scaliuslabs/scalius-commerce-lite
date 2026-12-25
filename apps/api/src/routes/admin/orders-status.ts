@@ -368,7 +368,7 @@ const postCodRoute = createRoute({
     // Collecting the cash also needs the right to record payments; the handler asks by action.
     permission: { anyOf: [PERMISSIONS.ORDERS_EDIT, PERMISSIONS.ORDERS_RECORD_PAYMENT] },
     agent: { risk: "financial", openWorld: true, batch: "forbidden" },
-    when: "Use when the buyer of an unpaid online order will pay in cash instead (action start), the rider or courier brought back the cash for a cash on delivery order (collect cash, action collected), or the COD delivery failed or came back; refunds need the cash recorded first.",
+    when: "Use when an unpaid online order will be paid in cash instead (start), when the rider or courier brought the cash of a cash on delivery order (collected), or when its delivery failed or came back. A refund needs the cash recorded first.",
     method: "post",
     path: "/{id}/cod",
     tags: ["Admin - Orders"],
