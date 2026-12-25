@@ -19,7 +19,7 @@ import {
   PLUGIN_FUNCTION_SCHEMAS,
   PLUGIN_MESSAGE_ANY_SCOPE,
   PLUGIN_MESSAGE_LIMITS,
-  PLUGIN_MESSAGE_RECIPIENT_RULE,
+  PLUGIN_MESSAGE_KEY_RULE, PLUGIN_MESSAGE_RECIPIENT_RULE,
   pluginMessageTextFits,
   parsePluginManifest,
   pluginHandlerInventory,
@@ -78,7 +78,7 @@ import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
 import type { AppErrorCode } from "@scalius/shared/plugins/app-errors";
 import { pluginUiFormInputs, pluginUiFormSubmission, type PluginUiFormSubmission, type PluginUiInputDraft } from "@scalius/shared/plugins/ui-form";
-import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginRouteRequest, PluginStoreInfo } from "./context";
+import type { PluginApiCallInput, PluginApiResult, PluginEvent, PluginMessageResult, PluginRouteRequest, PluginStoreInfo } from "./context";
 import {
   invokePluginDefinition,
   type PluginContextSeed,
@@ -149,7 +149,7 @@ export interface PluginTestHarnessOptions {
    * (every `ctx.*` call, `ctx.api.call` and `ctx.http.fetch` included; 50 at
    * `small`, 1,000 at `standard`), refused past the limit with `quota_subrequests`
    * and counted as a breach, and `ctx.api.call` and `ctx.http.fetch` at most
-   * 60 a minute each (`rate_limited`). Default `small`, the default
+   * `callsPerMinute` a minute each (`rate_limited`). Default `small`, the default
    * deploy: an app that passes its tests here runs on every store.
    */
   capacity?: Capacity;
@@ -192,11 +192,17 @@ export interface PluginTestHarnessOptions {
   customers?: string[];
   /**
    * The customers subscribed to marketing, by channel. A `marketing: true`
-   * email or SMS to anyone else answers `{ queued: false }` and sends
+   * email or SMS to anyone else answers `refused` and sends
    * nothing, as on the platform (consent is per customer and channel). By
    * default every customer is subscribed on both channels.
    */
   subscribed?: { email?: string[]; sms?: string[] };
+  /**
+   * Answers an email or SMS the platform would refuse (quiet hours, the
+   * week's limit, a provider that is down): `{ status: "later", reason, at }`.
+   * Return nothing to let it go. A refused message is not in `harness.sent`.
+   */
+  refuseMessage?: (channel: "email" | "sms", input: { customerId?: string; to?: string; marketing?: boolean; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
 }
 
 /** One `harness.runJob` / `harness.jobStep` step: the run and the job after it. */
@@ -282,7 +288,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const revisionKey = (name: string, id: string) => `${name}\u0000${id}`;
   const customFields = new Map<string, Record<string, unknown>>();
   const logs: PluginLogRecord[] = [];
-  /** Email idempotency keys and whether their first send was queued (the platform keeps them 24 hours). */
+  /** Email idempotency keys and whether their first send went (the platform keeps them 24 hours). */
   const emailKeys = new Map<string, boolean>();
   /** SMS idempotency keys, the same way. */
   const smsKeys = new Map<string, boolean>();
@@ -367,13 +373,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
   const clock = options.clock ?? Date.now;
   /** Limit breaches the app caused (the platform stops an app after `breachesBeforeStop` in an hour). */
   const breaches: Array<{ kind: "subrequests"; at: number }> = [];
-  /** `ctx.api.call` and `ctx.http.fetch` share the platform's standard limiter: 60 a minute each, per app. */
-  const RATE_PER_MINUTE = 60;
+  /** `ctx.api.call` and `ctx.http.fetch`: `callsPerMinute` each. */
   const recent: Record<"api" | "http", number[]> = { api: [], http: [] };
   const withinRate = (purpose: "api" | "http") => {
     const now = clock();
     recent[purpose] = recent[purpose].filter((at) => now - at < 60_000);
-    if (recent[purpose].length >= RATE_PER_MINUTE) return false;
+    if (recent[purpose].length >= caps.callsPerMinute) return false;
     recent[purpose].push(now);
     return true;
   };
@@ -390,9 +395,9 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
           refuse("quota_subrequests", `More than ${caps.subrequests} platform calls in one run.`);
         }
         if (name === "apiCall" && !withinRate("api")) {
-          return { ok: false, status: 429, data: null, error: { code: "rate_limited", message: "Operation rate limit exceeded" } } satisfies PluginApiResult;
+          return { ok: false, status: 429, data: null, error: { code: "rate_limited", message: `Over ${caps.callsPerMinute} calls a minute; try again in a minute.`, details: { retryAfterSeconds: 60 } } } satisfies PluginApiResult;
         }
-        if (name === "httpFetch" && !withinRate("http")) refuse("rate_limited", "Too many outbound requests; try again in a minute.");
+        if (name === "httpFetch" && !withinRate("http")) refuse("rate_limited", `Over ${caps.callsPerMinute} outbound requests a minute; try again in a minute.`);
         return (method as (...callArgs: unknown[]) => unknown)(...args);
       };
     }
@@ -422,6 +427,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     if (message.marketing === true) {
       if (!permissions.has("marketing.send")) refuse("messaging_not_allowed", "Marketing messages need the write_marketing scope.");
       if (message.customerId === undefined) refuse("messaging_invalid", "Marketing messages go to a customerId (consent is per customer).");
+      if ((input as { idempotencyKey?: unknown }).idempotencyKey === undefined) refuse("messaging_invalid", PLUGIN_MESSAGE_KEY_RULE);
     } else {
       if ((message.customerId === undefined) === (message.to === undefined)) refuse("messaging_invalid", "Pass exactly one of customerId or to.");
       if (message.customerId !== undefined && !permissions.has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");
@@ -433,6 +439,23 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if (typeof message.to !== "string" || !message.to.trim()) refuse("messaging_invalid", channel === "email" ? "to is an e-mail address." : "to is a phone number (+8801XXXXXXXXX).");
       if (!recipientAllowed(channel, message.to.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
     }
+  };
+
+  /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
+  const sendMessage = (input: unknown, channel: "email" | "sms", keys: Map<string, boolean>, outbox: unknown[]): PluginMessageResult => {
+    checkMessage(input, channel);
+    const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
+    if (key !== undefined) {
+      if (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key)) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
+      // A repeat answers the first outcome and sends nothing.
+      if (keys.has(key)) return { status: "sent", duplicate: true };
+    }
+    if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
+    const refused = options.refuseMessage?.(channel, copy(input) as { customerId?: string });
+    if (refused) return refused;
+    if (typeof key === "string") keys.set(key, true);
+    outbox.push(copy(input));
+    return { status: "sent" };
   };
 
   /** A marketing message goes out only to a customer subscribed on its channel (apps/api/src/plugins/messaging.ts). */
@@ -621,32 +644,8 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     // field's value or send_messages_any; a marketing one write_marketing and
     // a customerId (consent is per customer); otherwise exactly one recipient.
     // An idempotency key sends once (the platform keeps it 24 hours).
-    messagingEmail: async (input) => {
-      checkMessage(input, "email");
-      const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
-      if (key !== undefined) {
-        if (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key)) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
-        // A repeat answers the first outcome and sends nothing.
-        if (emailKeys.has(key)) return { queued: emailKeys.get(key)!, duplicate: true };
-      }
-      const queued = consented(input, "email");
-      if (typeof key === "string") emailKeys.set(key, queued);
-      if (queued) sent.emails.push(copy(input));
-      return { queued };
-    },
-    messagingSms: async (input) => {
-      checkMessage(input, "sms");
-      const key = (input as { idempotencyKey?: unknown }).idempotencyKey;
-      if (key !== undefined) {
-        if (typeof key !== "string" || !/^[\x20-\x7E]{8,200}$/u.test(key)) refuse("messaging_invalid", "idempotencyKey is 8 to 200 printable characters.");
-        // A repeat answers the first outcome and sends nothing.
-        if (smsKeys.has(key)) return { queued: smsKeys.get(key)!, duplicate: true };
-      }
-      const queued = consented(input, "sms");
-      if (typeof key === "string") smsKeys.set(key, queued);
-      if (queued) sent.sms.push(copy(input));
-      return { queued };
-    },
+    messagingEmail: async (input) => sendMessage(input, "email", emailKeys, sent.emails),
+    messagingSms: async (input) => sendMessage(input, "sms", smsKeys, sent.sms),
     messagingNotifyStaff: async (input) => void sent.notices.push(copy(input)),
     messagingPush: async (input) => {
       if (!pluginScopePermissions(manifest.scopes).has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");
@@ -851,9 +850,12 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
    * reads the test passed itself; the targets then take their revisions.
    */
   const resolveReads = (declarations: readonly FunctionReadDeclaration[], input: unknown, given: FunctionReads | undefined) => {
-    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Array<{ variantId: string; productId: string }>; attributes?: Record<string, string> } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
+    type Sku = { variantId: string; productId: string };
+    type Line = Sku & { bundle?: { parent?: Sku | null } | null };
+    const value = input as { cart?: { customer?: { id?: string } | null; lines?: Line[]; attributes?: Record<string, string> } | null; order?: { lines?: Line[] } | null; customer?: { id?: string } | null; attributes?: Record<string, string> };
     const customerId = value.cart?.customer?.id ?? value.customer?.id ?? null;
-    const lines = value.cart?.lines ?? [];
+    // A bundle's own SKU and product (`bundle.parent`) are read beside its lines', as the host reads them.
+    const lines = (value.cart?.lines ?? value.order?.lines ?? []).flatMap((line) => [line, ...(line.bundle?.parent ? [line.bundle.parent] : [])]);
     // A checkout attribute's answer: `cart.attributes` by `<app id>.<key>`, a Buyer UI input's own `attributes` by bare key.
     const attribute = (key: string) => value.cart?.attributes?.[`${manifest.id}.${key}`] ?? value.attributes?.[key];
     const now = (input as { now?: string }).now ?? functionClock(clock());

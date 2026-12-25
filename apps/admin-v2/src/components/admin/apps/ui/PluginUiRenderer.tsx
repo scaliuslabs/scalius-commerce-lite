@@ -26,6 +26,7 @@ import {
   type PluginUiTarget,
   type PluginUiTone,
 } from "@scalius/shared/plugins/ui";
+import { isPluginHostAllowed } from "@scalius/shared/plugins/manifest-patterns";
 import {
   initialInputDraft,
   pluginUiConditionHolds,
@@ -1083,12 +1084,20 @@ function ChartNode({ node }: { node: Extract<PluginUiNode, { type: "chart" }> })
   return inCard ? chart : <Card className="p-4">{chart}</Card>;
 }
 
+/**
+ * Only from the app's approved hosts or the store's media: an address the app
+ * writes may carry what the page knows, and opening the page would send it to
+ * any other host. One from elsewhere shows its description.
+ */
 function ImageNode({ node }: { node: Extract<PluginUiNode, { type: "image" }> }) {
+  const { imageHosts } = useHost().app;
   // The admin surface allows https URLs only (`{ media }`/`{ app }` are the buyer surface's).
   if (typeof node.src !== "string") return null;
+  const url = new URL(node.src);
+  if (!isPluginHostAllowed(url.hostname, imageHosts, url.port)) return <p className="text-body text-muted-foreground">{node.alt}</p>;
   return (
     <img
-      src={node.src}
+      src={url.href}
       alt={node.alt}
       width={node.width}
       height={node.height}

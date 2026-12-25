@@ -8,13 +8,17 @@ import { replaceEmailAddresses } from "@scalius/shared/text-scan";
 import type { Database } from "@scalius/database/client";
 import { chunkRowsForD1, safeBatch } from "@scalius/database/client";
 import { pluginLogEntries, type PluginLogLevel } from "@scalius/database/schema";
-import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, lt, not, sql } from "drizzle-orm";
+import { startsWithText } from "../../utils/text-match";
 
 export const PLUGIN_LOG_RING_SIZE = 500;
 export const PLUGIN_LOG_MESSAGE_MAX = 500;
 export const PLUGIN_LOG_FIELDS_MAX_BYTES = 4096;
 /** Lines one invocation may write; the rest collapse into one "N more lines" line. */
 export const PLUGIN_LOG_LINES_PER_WRITE = 50;
+/** How the host's line of a staff notice begins. It keeps the notice from repeating, so it stays this long however much the app logs. */
+export const PLUGIN_STAFF_NOTICE_PREFIX = "Staff told: ";
+export const PLUGIN_STAFF_NOTICE_KEPT_MS = 24 * 60 * 60 * 1000;
 const SOURCE_MAX = 80;
 const LEVELS: readonly PluginLogLevel[] = ["debug", "info", "warn", "error"];
 
@@ -133,6 +137,11 @@ export function pluginLogStatements(
       db.delete(pluginLogEntries).where(and(
         eq(pluginLogEntries.pluginId, pluginId),
         lt(pluginLogEntries.id, ringFloor),
+        not(and(
+          eq(pluginLogEntries.source, "host"),
+          startsWithText(pluginLogEntries.message, PLUGIN_STAFF_NOTICE_PREFIX),
+          gte(pluginLogEntries.id, logIdFloor(now - PLUGIN_STAFF_NOTICE_KEPT_MS)),
+        )!),
       )),
     ],
     written: rows.length,

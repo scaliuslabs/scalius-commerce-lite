@@ -72,7 +72,9 @@ export function pluginGrantApproving(granted: PluginGrantRequest, before: Plugin
  * - no `storefrontSurfaces`: no sections, components, skins or head tags;
  * - no `storefrontCode`: no storefront module, islands or stylesheet;
  * - no `storefrontPixel`: no pixel; no `storefrontBuyerPages`: no skin on the buyer's pages;
- * - no `buyerFiles`: no checkout attribute or line input of type `file`.
+ * - no `buyerFiles`: no checkout attribute or line input of type `file`;
+ * - a buyer question the grant does not approve as required is asked as an
+ *   optional one: it never stops a checkout.
  *
  * Settings, objects, jobs, cron, admin surfaces and theme templates are not
  * grant dimensions: what they reach goes through the scopes above.
@@ -98,6 +100,7 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
     }
   };
   const notFile = <T extends { type?: string }>(field: T) => grant.buyerFiles || field.type !== "file";
+  const questions = new Set(grant.requiredQuestions);
   const { pixel, ...storefrontRest } = storefront;
   return {
     ...manifest,
@@ -112,7 +115,16 @@ export function pluginManifestWithinGrant(manifest: PluginManifest, grant: Plugi
     routes: grant.publicRoutes ? manifest.routes : { ...manifest.routes, public: [], webhooks: [] },
     messaging: { ...manifest.messaging, recipients: manifest.messaging.recipients.filter((recipient) => recipients.has(pluginMessageRecipientKey(recipient))) },
     ...(manifest.checkout
-      ? { checkout: { ...manifest.checkout, attributes: manifest.checkout.attributes.filter(notFile), lineInputs: manifest.checkout.lineInputs.filter(notFile) } }
+      ? { checkout: {
+        ...manifest.checkout,
+        attributes: manifest.checkout.attributes.filter(notFile)
+          .map((field) => (field.required && !questions.has(`attribute.${field.key}`) ? { ...field, required: false } : field)),
+        lineInputs: manifest.checkout.lineInputs.filter(notFile).map((input) => {
+          if (!input.decision || questions.has(`line.${input.key}`)) return input;
+          const { decision: _ungranted, ...optional } = input;
+          return optional;
+        }),
+      } }
       : {}),
     features: manifest.features.map((feature) => ({
       ...feature,

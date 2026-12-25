@@ -46,6 +46,8 @@ export interface SendEmailResult {
   rawStatus?: string;
   /** False when the provider said the same message can never pass (bad credentials, refused recipient). */
   retryable?: boolean;
+  /** The message may have gone although the send failed: never send it again. */
+  uncertain?: boolean;
 }
 
 export interface CloudflareEmailBinding {

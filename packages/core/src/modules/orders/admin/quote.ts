@@ -848,7 +848,7 @@ async function expandAdminOrderKits<T extends QuoteManualOrderInput["items"][num
                 quantity: units * line.perUnit,
                 catalogUnitPriceMinor: line.unitPriceMinor,
                 bundle: {
-                    id, title, kind: "kit", kit: { variantId: item.variantId, productId: item.productId },
+                    id, title, kind: "kit", parent: { variantId: item.variantId, productId: item.productId },
                     anchor: position === anchor, units, perUnit: line.perUnit,
                 },
             });
