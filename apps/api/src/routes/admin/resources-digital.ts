@@ -15,9 +15,9 @@
 // An entitlement has no revision: its download count moves on every buyer
 // download, so a revision would refuse a revoke racing a download. A revoke
 // sets the target state and answers it.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
-import type { MiddlewareHandler } from "hono";
 import { eq, gte, isNull, sql, type SQL } from "drizzle-orm";
 import { digitalAssets, digitalEntitlements, orders } from "@scalius/database/schema";
 import { keysetOrderBy } from "@scalius/core/utils/keyset";
@@ -33,20 +33,15 @@ import { DIGITAL_ACCESS_STATUSES, DIGITAL_ASSET_KINDS, digitalAccessStatus } fro
 import { ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { getCredentialEncryptionKey } from "../../utils/encryption-key";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, resourcePage, resourcePageQuery, updatedOrder } from "../../utils/resource-page";
 import { afterResponse } from "../../background/after-response";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
-
-const noStore: MiddlewareHandler = async (c, next) => {
-  await next();
-  c.header("Cache-Control", "private, no-store");
-};
-app.use("*", noStore);
 
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 const isoOrNull = (seconds: number | null) => (seconds === null ? null : iso(seconds));
@@ -154,6 +149,14 @@ const assetEnvelope = successEnvelope(z.object({ digitalAsset: DigitalAssetResou
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.digital_assets.list",
+  // Digital files and key pools read with the catalog; a buyer's access is
+  // given and taken away with the order edit the dashboard's reset and revoke need.
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  // Digital goods (routes/admin/resources-digital.ts): files and key pools
+  // without a storage key or key value, and a buyer's access. A grant hands an
+  // owed line over through automatic fulfilment (one entitlement per line and
+  // item, so a repeat grants nothing twice); a revoke takes access away.
+  when: "Use when an app lists the downloadable files and licence-key pools products deliver, with download limits and key counts.",
   method: "get",
   path: "/digital-assets",
   tags: ["App API - Digital goods"],
@@ -166,10 +169,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "A page of digital items",
-      content: { "application/json": { schema: successEnvelope(z.object({ digitalAssets: z.array(DigitalAssetResource), nextCursor: nextCursorSchema })) } },
-    },
+    200: jsonResponse("A page of digital items", successEnvelope(z.object({ digitalAssets: z.array(DigitalAssetResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -192,15 +192,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.digital_assets.get",
+  permission: PERMISSIONS.PRODUCTS_VIEW,
+  when: "Use when an app reads one downloadable file or licence-key pool: its limits, size and how many keys are left.",
   method: "get",
   path: "/digital-assets/{id}",
   tags: ["App API - Digital goods"],
   summary: "Get a digital file or licence-key pool",
   request: { params: idParam },
-  responses: {
-    200: { description: "The digital item", content: { "application/json": { schema: assetEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The digital item", assetEnvelope), ...readResponses },
 }), async (c) => {
   const [asset] = await readDigitalAssetViews(c.get("db"), [c.req.valid("param").id]);
   if (!asset) throw new NotFoundError("Digital item not found");
@@ -211,6 +210,9 @@ const accessEnvelope = (receipt: z.ZodRawShape) => successEnvelope(z.object({ en
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.digital_access.list",
+  // Giving and taking away a buyer's access: what the dashboard's reset and revoke need.
+  permission: PERMISSIONS.ORDERS_VIEW,
+  when: "Use when an app checks what downloads and licence keys an order or a customer has, with downloads used and whether access is active.",
   method: "get",
   path: "/digital-access",
   tags: ["App API - Digital goods"],
@@ -224,10 +226,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: {
-      description: "A page of access records",
-      content: { "application/json": { schema: successEnvelope(z.object({ entitlements: z.array(DigitalAccessResource), nextCursor: nextCursorSchema })) } },
-    },
+    200: jsonResponse("A page of access records", successEnvelope(z.object({ entitlements: z.array(DigitalAccessResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -255,6 +254,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.digital_access.grant",
+  permission: PERMISSIONS.ORDERS_MANAGE_DIGITAL_ACCESS,
+  agent: { impact: "money", idempotency: "required", batch: "forbidden" },
+  when: "Use when an app gives a paying buyer their download or licence keys for an order line, or gives back access that was revoked.",
   method: "post",
   path: "/digital-access",
   tags: ["App API - Digital goods"],
@@ -266,22 +268,16 @@ app.openapi(createRoute({
         description: "Required: a repeat answers the first grant.",
       }),
     }),
-    body: {
-      required: true,
-      content: { "application/json": { schema: z.object({
-        orderId: z.string().min(1).max(80),
-        orderItemId: z.string().min(1).max(80).openapi({ description: "The order line that bought the item." }),
-        assetId: z.string().min(1).max(80).openapi({ description: "The digital item (digital_assets.list) the line's product delivers." }),
-      }).strict() } },
-    },
+    body: jsonBody(z.object({
+      orderId: z.string().min(1).max(80),
+      orderItemId: z.string().min(1).max(80).openapi({ description: "The order line that bought the item." }),
+      assetId: z.string().min(1).max(80).openapi({ description: "The digital item (digital_assets.list) the line's product delivers." }),
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "The buyer's access",
-      content: { "application/json": { schema: accessEnvelope({
-        outcome: z.enum(["issued", "reinstated", "unchanged"]).openapi({ description: "`issued`: new access. `reinstated`: revoked access given back. `unchanged`: the buyer already had it." }),
-      }) } },
-    },
+    200: jsonResponse("The buyer's access", accessEnvelope({
+      outcome: z.enum(["issued", "reinstated", "unchanged"]).openapi({ description: "`issued`: new access. `reinstated`: revoked access given back. `unchanged`: the buyer already had it." }),
+    })),
     ...writeResponses,
   },
 }), async (c) => {
@@ -301,6 +297,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.digital_access.revoke",
+  permission: PERMISSIONS.ORDERS_MANAGE_DIGITAL_ACCESS,
+  agent: { risk: "destructive", batch: "forbidden" },
+  when: "Use when an app takes away a buyer's access to a download or licence keys (a chargeback, abuse, a mistaken delivery).",
   method: "post",
   path: "/digital-access/{id}/revoke",
   tags: ["App API - Digital goods"],
@@ -308,12 +307,9 @@ app.openapi(createRoute({
   description: "Downloads and licence-key reveals stop at once; assigned keys stay assigned (a key is never handed out again). Revoking revoked access changes nothing (`outcome: unchanged`); digital_access.grant gives it back. Send an Idempotency-Key.",
   request: { params: idParam },
   responses: {
-    200: {
-      description: "The buyer's access",
-      content: { "application/json": { schema: accessEnvelope({
-        outcome: z.enum(["revoked", "unchanged"]).openapi({ description: "`unchanged`: it was already revoked." }),
-      }) } },
-    },
+    200: jsonResponse("The buyer's access", accessEnvelope({
+      outcome: z.enum(["revoked", "unchanged"]).openapi({ description: "`unchanged`: it was already revoked." }),
+    })),
     ...writeResponses,
   },
 }), async (c) => {

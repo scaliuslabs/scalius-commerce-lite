@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { adminRouter } from "./admin-router";
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
 import { toMinor } from "@scalius/shared/money";
@@ -28,12 +29,9 @@ import { resolveActiveDeliveryLocationNames } from "@scalius/core/modules/delive
 import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { assertProviderChoiceInstalled, requestAppProviders } from "../../plugins/providers/app-providers";
 import { created, ok } from "../../utils/api-response";
-import {
-  conflictResponse,
-  errorResponses,
-  successEnvelope,
-} from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { majorMoney, minorMoney } from "@scalius/shared/money-field";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -171,12 +169,14 @@ const getConfigurationRoute = createRoute({
   method: "get",
   path: "/",
   operationId: "dashboard.taxes.configuration_get",
+  permission: PERMISSIONS.TAXES_VIEW,
+  agent: {
+    exposure: "excluded",
+    reason: "Legacy aggregate can exceed the 65,536-byte structured-result ceiling because it returns every active jurisdiction; use dashboard.taxes.settings_get, dashboard.taxes.classes_list, dashboard.taxes.rates_list, and dashboard.taxes.jurisdictions_list.",
+  },
   tags: ["Admin - Taxes"],
   summary: "Get the legacy aggregate tax configuration",
-  responses: {
-    200: { description: "Tax configuration", content: { "application/json": { schema: successEnvelope(taxConfigurationSchema) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Tax configuration", successEnvelope(taxConfigurationSchema)), ...errorResponses },
 });
 
 app.openapi(getConfigurationRoute, async (c) => {
@@ -200,12 +200,11 @@ const getSettingsRoute = createRoute({
   method: "get",
   path: "/settings",
   operationId: "dashboard.taxes.settings_get",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when reading tax settings (prices include tax, shipping taxed...).",
   tags: ["Admin - Taxes"],
   summary: "Get versioned tax settings",
-  responses: {
-    200: { description: "Tax settings", content: { "application/json": { schema: successEnvelope(z.object({ settings: taxSettingsSchema })) } } },
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Tax settings", successEnvelope(z.object({ settings: taxSettingsSchema }))), ...errorResponses },
 });
 
 app.openapi(getSettingsRoute, async (c) => {
@@ -227,11 +226,14 @@ const updateSettingsRoute = createRoute({
   method: "put",
   path: "/settings",
   operationId: "dashboard.taxes.settings_update",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { impact: "money", revision: "required" },
+  when: "Use when changing tax settings.",
   tags: ["Admin - Taxes"],
   summary: "Update versioned tax settings",
-  request: { body: { required: true, content: { "application/json": { schema: updateSettingsBodySchema } } } },
+  request: { body: jsonBody(updateSettingsBodySchema) },
   responses: {
-    200: { description: "Tax settings updated", content: { "application/json": { schema: successEnvelope(z.object({ settings: taxSettingsSchema })) } } },
+    200: jsonResponse("Tax settings updated", successEnvelope(z.object({ settings: taxSettingsSchema }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
@@ -257,16 +259,18 @@ const listClassesRoute = createRoute({
   method: "get",
   path: "/classes",
   operationId: "dashboard.taxes.classes_list",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when listing tax classes.",
   tags: ["Admin - Taxes"],
   summary: "List active tax classes with bounded pagination",
   request: { query: boundedTaxListQuerySchema },
   responses: {
-    200: { description: "Tax classes", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax classes", successEnvelope(z.object({
       items: z.array(taxClassSchema).max(50),
       total: z.number().int().nonnegative(),
       page: z.number().int().positive(),
       limit: z.number().int().min(1).max(50),
-    })) } } },
+    }))),
     ...errorResponses,
   },
 });
@@ -292,11 +296,14 @@ const createClassRoute = createRoute({
   method: "post",
   path: "/classes",
   operationId: "dashboard.taxes.classes_create",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { impact: "money" },
+  when: "Use when adding a tax class (for products taxed differently).",
   tags: ["Admin - Taxes"],
   summary: "Create a tax class",
-  request: { body: { required: true, content: { "application/json": { schema: createClassBodySchema } } } },
+  request: { body: jsonBody(createClassBodySchema) },
   responses: {
-    201: { description: "Tax class created", content: { "application/json": { schema: successEnvelope(z.object({ taxClass: taxClassSchema })) } } },
+    201: jsonResponse("Tax class created", successEnvelope(z.object({ taxClass: taxClassSchema }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
@@ -313,14 +320,14 @@ const updateClassRoute = createRoute({
   method: "put",
   path: "/classes/{id}",
   operationId: "dashboard.taxes.classes_update",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { impact: "money", revision: "required" },
+  when: "Use when editing a tax class.",
   tags: ["Admin - Taxes"],
   summary: "Update a versioned tax class",
-  request: {
-    params: z.object({ id: z.string().min(1).max(180) }),
-    body: { required: true, content: { "application/json": { schema: updateClassBodySchema } } },
-  },
+  request: { params: z.object({ id: z.string().min(1).max(180) }), body: jsonBody(updateClassBodySchema) },
   responses: {
-    200: { description: "Tax class updated", content: { "application/json": { schema: successEnvelope(z.object({ taxClass: taxClassSchema })) } } },
+    200: jsonResponse("Tax class updated", successEnvelope(z.object({ taxClass: taxClassSchema }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
@@ -339,14 +346,14 @@ const deleteClassRoute = createRoute({
   method: "delete",
   path: "/classes/{id}",
   operationId: "dashboard.taxes.classes_delete",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when deleting an unused tax class.",
   tags: ["Admin - Taxes"],
   summary: "Soft-delete an unused tax class",
-  request: {
-    params: z.object({ id: z.string().min(1).max(180) }),
-    query: versionQuerySchema,
-  },
+  request: { params: z.object({ id: z.string().min(1).max(180) }), query: versionQuerySchema },
   responses: {
-    200: { description: "Tax class deleted", content: { "application/json": { schema: successEnvelope(z.object({ taxClass: taxClassSchema })) } } },
+    200: jsonResponse("Tax class deleted", successEnvelope(z.object({ taxClass: taxClassSchema }))),
     401: errorResponses[401],
     403: errorResponses[403],
     404: errorResponses[404],
@@ -374,6 +381,8 @@ const listRatesRoute = createRoute({
   method: "get",
   path: "/rates",
   operationId: "dashboard.taxes.rates_list",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when listing tax rates.",
   tags: ["Admin - Taxes"],
   summary: "List active tax rates with bounded pagination",
   request: { query: boundedTaxListQuerySchema.extend({
@@ -381,12 +390,12 @@ const listRatesRoute = createRoute({
     taxRegionId: z.string().trim().min(1).max(180).optional(),
   }) },
   responses: {
-    200: { description: "Tax rates", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax rates", successEnvelope(z.object({
       items: z.array(taxRateSchema).max(50),
       total: z.number().int().nonnegative(),
       page: z.number().int().positive(),
       limit: z.number().int().min(1).max(50),
-    })) } } },
+    }))),
     ...errorResponses,
   },
 });
@@ -417,11 +426,14 @@ const createRateRoute = createRoute({
   method: "post",
   path: "/rates",
   operationId: "dashboard.taxes.rates_create",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { impact: "money" },
+  when: "Use when adding a tax rate (VAT, GST or sales tax percentage) in a tax region.",
   tags: ["Admin - Taxes"],
   summary: "Create a merchant-configured tax rate",
-  request: { body: { required: true, content: { "application/json": { schema: rateBodySchema } } } },
+  request: { body: jsonBody(rateBodySchema) },
   responses: {
-    201: { description: "Tax rate created", content: { "application/json": { schema: successEnvelope(z.object({ taxRate: taxRateSchema })) } } },
+    201: jsonResponse("Tax rate created", successEnvelope(z.object({ taxRate: taxRateSchema }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
@@ -438,14 +450,14 @@ const updateRateRoute = createRoute({
   method: "put",
   path: "/rates/{id}",
   operationId: "dashboard.taxes.rates_update",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { impact: "money", revision: "required" },
+  when: "Use when changing a tax rate's percentage or name.",
   tags: ["Admin - Taxes"],
   summary: "Update a versioned tax rate",
-  request: {
-    params: z.object({ id: z.string().min(1).max(180) }),
-    body: { required: true, content: { "application/json": { schema: updateRateBodySchema } } },
-  },
+  request: { params: z.object({ id: z.string().min(1).max(180) }), body: jsonBody(updateRateBodySchema) },
   responses: {
-    200: { description: "Tax rate updated", content: { "application/json": { schema: successEnvelope(z.object({ taxRate: taxRateSchema })) } } },
+    200: jsonResponse("Tax rate updated", successEnvelope(z.object({ taxRate: taxRateSchema }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
@@ -463,11 +475,14 @@ const deleteRateRoute = createRoute({
   method: "delete",
   path: "/rates/{id}",
   operationId: "dashboard.taxes.rates_delete",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when deleting a tax rate.",
   tags: ["Admin - Taxes"],
   summary: "Delete a tax rate (orders keep their own copy)",
   request: { params: z.object({ id: z.string().min(1).max(180) }), query: versionQuerySchema },
   responses: {
-    200: { description: "Tax rate deleted", content: { "application/json": { schema: successEnvelope(z.object({ taxRate: taxRateSchema })) } } },
+    200: jsonResponse("Tax rate deleted", successEnvelope(z.object({ taxRate: taxRateSchema }))),
     401: errorResponses[401],
     403: errorResponses[403],
     404: errorResponses[404],
@@ -486,13 +501,15 @@ const listRegionsRoute = createRoute({
   method: "get",
   path: "/regions",
   operationId: "dashboard.taxes.regions_list",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when asked where the store collects tax.",
   tags: ["Admin - Taxes"],
   summary: "List where the store collects tax: countries and their regions",
   request: { query: z.object({ countryCode: z.string().trim().length(2).optional() }) },
   responses: {
-    200: { description: "Tax regions", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax regions", successEnvelope(z.object({
       regions: z.array(taxRegionSchema).max(2_000),
-    })) } } },
+    }))),
     ...errorResponses,
   },
 });
@@ -504,15 +521,17 @@ const getRegionRoute = createRoute({
   method: "get",
   path: "/regions/{id}",
   operationId: "dashboard.taxes.regions_get",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when reading one tax region with its rates.",
   tags: ["Admin - Taxes"],
   summary: "Get a tax region with its rates and, for a country, its regions",
   request: { params: z.object({ id: z.string().min(1).max(180) }) },
   responses: {
-    200: { description: "Tax region", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax region", successEnvelope(z.object({
       region: taxRegionSchema,
       subRegions: z.array(taxRegionSchema),
       rates: z.array(taxRateSchema),
-    })) } } },
+    }))),
     ...errorResponses,
   },
 });
@@ -529,19 +548,22 @@ const createRegionRoute = createRoute({
   method: "post",
   path: "/regions",
   operationId: "dashboard.taxes.regions_create",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { impact: "money" },
+  when: "Use when starting to charge VAT or sales tax in a country (for example Bangladesh) or a region of it.",
   tags: ["Admin - Taxes"],
   summary: "Start collecting tax in a country, or add a region of one",
   description: "A country is the registration; an address in a country without one pays no tax. A region of a country (an admin area of its address rules, a postal-code prefix, or a Bangladesh City/Thana/Area place) needs the country first. Rates are added to a region afterwards.",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({
+  request: { body: jsonBody(z.object({
     countryCode: z.string().trim().length(2),
     adminArea: z.string().trim().max(120).nullable().optional(),
     postalPrefix: z.string().trim().max(20).nullable().optional(),
     placeId: z.string().trim().max(180).nullable().optional()
       .openapi({ description: "A Bangladesh delivery location (dashboard.taxes.jurisdictions_list)." }),
     providerId: providerIdSchema.nullable().optional(),
-  }).strict() } } } },
+  }).strict()) },
   responses: {
-    201: { description: "Tax region created", content: { "application/json": { schema: successEnvelope(z.object({ region: taxRegionSchema })) } } },
+    201: jsonResponse("Tax region created", successEnvelope(z.object({ region: taxRegionSchema }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
@@ -558,17 +580,20 @@ const updateRegionRoute = createRoute({
   method: "put",
   path: "/regions/{id}",
   operationId: "dashboard.taxes.regions_update",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { impact: "money", revision: "required" },
+  when: "Use when choosing a country's tax provider.",
   tags: ["Admin - Taxes"],
   summary: "Choose a country's tax provider",
   request: {
     params: z.object({ id: z.string().min(1).max(180) }),
-    body: { required: true, content: { "application/json": { schema: z.object({
+    body: jsonBody(z.object({
       expectedVersion: z.number().int().min(1),
       providerId: providerIdSchema.nullable().openapi({ description: "Null uses the store-wide provider." }),
-    }).strict() } } },
+    }).strict()),
   },
   responses: {
-    200: { description: "Tax region updated", content: { "application/json": { schema: successEnvelope(z.object({ region: taxRegionSchema })) } } },
+    200: jsonResponse("Tax region updated", successEnvelope(z.object({ region: taxRegionSchema }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
@@ -586,14 +611,17 @@ const deleteRegionRoute = createRoute({
   method: "delete",
   path: "/regions/{id}",
   operationId: "dashboard.taxes.regions_delete",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { risk: "destructive", revision: "required" },
+  when: "Use when the store stops collecting tax in a region.",
   tags: ["Admin - Taxes"],
   summary: "Stop collecting tax in a region (a country takes its regions and every rate along)",
   request: { params: z.object({ id: z.string().min(1).max(180) }), query: versionQuerySchema },
   responses: {
-    200: { description: "Tax region deleted", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax region deleted", successEnvelope(z.object({
       id: z.string(),
       countryCode: z.string(),
-    })) } } },
+    }))),
     401: errorResponses[401],
     403: errorResponses[403],
     404: errorResponses[404],
@@ -610,6 +638,8 @@ const listJurisdictionsRoute = createRoute({
   method: "get",
   path: "/jurisdictions",
   operationId: "dashboard.taxes.jurisdictions_list",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when listing tax jurisdictions.",
   tags: ["Admin - Taxes"],
   summary: "List active tax jurisdictions with bounded pagination",
   request: { query: boundedTaxListQuerySchema.extend({
@@ -617,12 +647,12 @@ const listJurisdictionsRoute = createRoute({
     parentId: z.string().trim().min(1).max(180).optional(),
   }) },
   responses: {
-    200: { description: "Tax jurisdictions", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax jurisdictions", successEnvelope(z.object({
       items: z.array(taxJurisdictionSchema).max(50),
       total: z.number().int().nonnegative(),
       page: z.number().int().positive(),
       limit: z.number().int().min(1).max(50),
-    })) } } },
+    }))),
     ...errorResponses,
   },
 });
@@ -654,6 +684,8 @@ const listClassificationsRoute = createRoute({
   method: "get",
   path: "/classifications",
   operationId: "dashboard.taxes.classifications_list",
+  permission: PERMISSIONS.TAXES_VIEW,
+  when: "Use when listing which products or SKUs have which tax class.",
   tags: ["Admin - Taxes"],
   summary: "List product or SKU tax classifications",
   request: { query: z.object({
@@ -663,10 +695,10 @@ const listClassificationsRoute = createRoute({
     search: z.string().trim().max(180).optional(),
   }) },
   responses: {
-    200: { description: "Tax classifications", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax classifications", successEnvelope(z.object({
       items: z.array(classificationItemSchema),
       total: z.number().int(),
-    })) } } },
+    }))),
     ...errorResponses,
   },
 });
@@ -676,18 +708,21 @@ const updateClassificationRoute = createRoute({
   method: "put",
   path: "/classifications/{kind}/{id}",
   operationId: "dashboard.taxes.classifications_update",
+  permission: PERMISSIONS.TAXES_MANAGE,
+  agent: { impact: "money", revision: "required" },
+  when: "Use when assigning a product or SKU to a tax class.",
   tags: ["Admin - Taxes"],
   summary: "Update a versioned product or SKU tax classification",
   request: {
     params: z.object({ kind: z.enum(["product", "variant"]), id: z.string().min(1).max(180) }),
-    body: { required: true, content: { "application/json": { schema: z.object({
+    body: jsonBody(z.object({
       taxClassId: z.string().max(180).nullable(),
       expectedVersion: z.number().int().min(1),
       expectedAggregateRevision: z.number().int().min(1),
-    }).strict() } } },
+    }).strict()),
   },
   responses: {
-    200: { description: "Tax classification updated", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax classification updated", successEnvelope(z.object({
       classification: z.object({
         kind: z.enum(["product", "variant"]),
         id: z.string(),
@@ -695,7 +730,7 @@ const updateClassificationRoute = createRoute({
         version: z.number().int(),
         aggregateRevision: z.number().int().min(1),
       }),
-    })) } } },
+    }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],
@@ -713,10 +748,13 @@ const previewRoute = createRoute({
   method: "post",
   path: "/preview",
   operationId: "dashboard.taxes.preview",
+  permission: PERMISSIONS.TAXES_VIEW,
+  agent: { risk: "read" },
+  when: "Use when checking what tax a sample order at an address would pay.",
   tags: ["Admin - Taxes"],
   summary: "Preview the tax of a sample order at an address, server-side",
   description: "Uses the saved regions, rates and provider, also while tax is turned off, and the market of the address's country for whether prices include tax. A Bangladesh address names its City and Thana (and Area); another country's names its admin area or postal code. Without an address the order is taxed where the store ships from.",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({
+  request: { body: jsonBody(z.object({
     amount: majorMoney(z.number().min(0).max(1_000_000_000)),
     quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY).default(1),
     taxClassId: z.string().max(180).nullable().optional(),
@@ -728,9 +766,9 @@ const previewRoute = createRoute({
     city: z.string().min(1).max(180).nullable().optional(),
     zone: z.string().min(1).max(180).nullable().optional(),
     area: z.string().max(180).nullable().optional(),
-  }).strict() } } } },
+  }).strict()) },
   responses: {
-    200: { description: "Tax preview", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Tax preview", successEnvelope(z.object({
       displayLabel: z.string(),
       pricesIncludeTax: z.boolean(),
       currencyCode: z.string(),
@@ -741,7 +779,7 @@ const previewRoute = createRoute({
       providerId: z.string().openapi({ description: "The provider that calculated." }),
       taxRegionId: z.string().nullable().openapi({ description: "The most specific region whose rates applied to the item." }),
       components: z.array(z.object({ name: z.string(), rateBps: z.number().int(), amountMinor: z.number().int() }).passthrough()),
-    })) } } },
+    }))),
     400: errorResponses[400],
     401: errorResponses[401],
     403: errorResponses[403],

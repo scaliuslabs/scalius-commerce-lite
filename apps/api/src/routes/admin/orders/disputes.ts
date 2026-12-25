@@ -2,9 +2,9 @@
 // A provider that reports disputes (Stripe's dispute webhooks) records them
 // itself; staff record a chargeback by hand only on a payment whose gateway
 // reports none, and decide its outcome. Evidence is answered in the
-// provider's own dashboard (`dashboardUrl`), never here. Permissions:
-// packages/core/src/auth/rbac/route-permissions/orders.ts.
-import { createRoute, z } from "@hono/zod-openapi";
+// provider's own dashboard (`dashboardUrl`), never here.
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import {
     DISPUTE_FUNDS,
     DISPUTE_STATUSES,
@@ -29,10 +29,11 @@ import { requireStaffId } from "../request-actor";
 import { requestPaymentProviders } from "../../../plugins/providers/payment";
 import { NotFoundError, ValidationError } from "../../../utils/api-error";
 import { ok } from "../../../utils/api-response";
-import { successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { isoTimestampSchema, nullableIsoTimestampSchema } from "../../../schemas/timestamps";
 import { adminOrderResourceMutationErrorResponses } from "./shared";
 import { notificationSender } from "../../../background/notification-sender";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -92,6 +93,8 @@ function disputeResult(result: ApplyDisputeResult) {
 
 app.openapi(createRoute({
     operationId: "dashboard.orders.disputes",
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when reading an order's disputes (chargebacks): status, deadline, what the bank took and where to answer it.",
     method: "get",
     path: "/{id}/disputes",
     tags: ["Admin - Orders"],
@@ -99,17 +102,14 @@ app.openapi(createRoute({
     description: "Each dispute on the order's payments, newest first, with what the bank took; `disputedMinor` is what the store lost (never owed by the buyer). `handDisputePayments` names the captured payments staff may record a chargeback on by hand (their gateway reports no disputes itself) with what each still holds: the most a chargeback on it may take.",
     request: { params: z.object({ id: z.string() }) },
     responses: {
-        200: {
-            description: "The order's disputes",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                disputes: z.array(orderDisputeSchema),
-                disputedMinor: minorMoney(z.number().int(), "order"),
-                handDisputePayments: z.array(z.object({
-                    paymentId: z.string(),
-                    heldMinor: minorMoney(z.number().int(), "order").openapi({ description: "What the payment still holds after its refunds and other disputes: the most a chargeback on it may take." }),
-                })),
-            })) } },
-        },
+        200: jsonResponse("The order's disputes", successEnvelope(z.object({
+            disputes: z.array(orderDisputeSchema),
+            disputedMinor: minorMoney(z.number().int(), "order"),
+            handDisputePayments: z.array(z.object({
+                paymentId: z.string(),
+                heldMinor: minorMoney(z.number().int(), "order").openapi({ description: "What the payment still holds after its refunds and other disputes: the most a chargeback on it may take." }),
+            })),
+        }))),
         401: adminOrderResourceMutationErrorResponses[401],
         403: adminOrderResourceMutationErrorResponses[403],
         404: adminOrderResourceMutationErrorResponses[404],
@@ -140,19 +140,19 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
     operationId: "dashboard.orders.disputes_summary",
+    // Disputes: a chargeback recorded by hand moves the order's money, as a refund does.
+    permission: PERMISSIONS.ORDERS_VIEW,
+    when: "Use when asked how many payment disputes wait for the store's answer and when the nearest deadline is.",
     method: "get",
     path: "/disputes/summary",
     tags: ["Admin - Orders"],
     summary: "Disputes waiting for the store's answer",
     description: "How many disputes wait for the store's answer and the nearest evidence deadline among them (Home's to-do). The orders list's `disputes` view lists the orders.",
     responses: {
-        200: {
-            description: "Disputes awaiting a response",
-            content: { "application/json": { schema: successEnvelope(z.object({
-                awaitingResponse: z.number().int().min(0),
-                nextEvidenceDueAt: nullableIsoTimestampSchema,
-            })) } },
-        },
+        200: jsonResponse("Disputes awaiting a response", successEnvelope(z.object({
+            awaitingResponse: z.number().int().min(0),
+            nextEvidenceDueAt: nullableIsoTimestampSchema,
+        }))),
         401: adminOrderResourceMutationErrorResponses[401],
         403: adminOrderResourceMutationErrorResponses[403],
     },
@@ -165,6 +165,10 @@ app.openapi(createRoute({
 
 const recordDisputeRoute = createRoute({
     operationId: "dashboard.orders.dispute_record",
+    permission: PERMISSIONS.ORDERS_REFUND,
+    // A chargeback recorded by hand takes money off what the order was paid; its outcome gives it back or keeps it taken.
+    agent: { impact: "money", idempotency: "required", batch: "forbidden" },
+    when: "Use when the merchant says a buyer's bank reversed or disputed a cash, transfer or wallet payment (a chargeback) that its gateway does not report itself.",
     method: "post",
     path: "/{id}/payments/{paymentId}/disputes",
     tags: ["Admin - Orders"],
@@ -173,25 +177,15 @@ const recordDisputeRoute = createRoute({
     request: {
         params: z.object({ id: z.string(), paymentId: z.string() }),
         headers: idempotencyKeyHeaderSchema,
-        body: {
-            required: true,
-            content: {
-                "application/json": {
-                    schema: z.object({
-                        amountMinor: minorMoney(z.number().int().positive(), "order").openapi({ description: "What the buyer disputes, at most the payment." }),
-                        reason: z.string().trim().min(1).max(300),
-                        fundsWithdrawn: z.boolean().openapi({ description: "The bank or provider already took the money." }),
-                        lost: z.boolean().optional().openapi({ description: "Already decided against the store: final, the money stays taken." }),
-                        evidenceDueAt: isoTimestampSchema.optional().openapi({ description: "The last day to answer, if the bank gave one." }),
-                    }).strict(),
-                },
-            },
-        },
+        body: jsonBody(z.object({
+            amountMinor: minorMoney(z.number().int().positive(), "order").openapi({ description: "What the buyer disputes, at most the payment." }),
+            reason: z.string().trim().min(1).max(300),
+            fundsWithdrawn: z.boolean().openapi({ description: "The bank or provider already took the money." }),
+            lost: z.boolean().optional().openapi({ description: "Already decided against the store: final, the money stays taken." }),
+            evidenceDueAt: isoTimestampSchema.optional().openapi({ description: "The last day to answer, if the bank gave one." }),
+        }).strict()),
     },
-    responses: {
-        200: { description: "The dispute", content: { "application/json": { schema: disputeResultSchema } } },
-        ...adminOrderResourceMutationErrorResponses,
-    },
+    responses: { 200: jsonResponse("The dispute", disputeResultSchema), ...adminOrderResourceMutationErrorResponses },
 });
 
 app.openapi(recordDisputeRoute, async (c) => {
@@ -226,22 +220,16 @@ app.openapi(recordDisputeRoute, async (c) => {
 
 const resolveDisputeRoute = createRoute({
     operationId: "dashboard.orders.dispute_resolve",
+    permission: PERMISSIONS.ORDERS_REFUND,
+    agent: { impact: "money", batch: "forbidden" },
+    when: "Use when the merchant learns the outcome (won or lost) of a chargeback they recorded by hand.",
     method: "post",
     path: "/{id}/disputes/{disputeId}/outcome",
     tags: ["Admin - Orders"],
     summary: "Record the outcome of a chargeback recorded by hand",
     description: "`won` gives the withdrawn money back to what the order was paid; `lost` keeps it taken for good. A provider's dispute is decided by its provider's events and is refused here. Repeating the same outcome changes nothing.",
-    request: {
-        params: z.object({ id: z.string(), disputeId: z.string() }),
-        body: {
-            required: true,
-            content: { "application/json": { schema: z.object({ outcome: z.enum(["won", "lost"]) }).strict() } },
-        },
-    },
-    responses: {
-        200: { description: "The dispute", content: { "application/json": { schema: disputeResultSchema } } },
-        ...adminOrderResourceMutationErrorResponses,
-    },
+    request: { params: z.object({ id: z.string(), disputeId: z.string() }), body: jsonBody(z.object({ outcome: z.enum(["won", "lost"]) }).strict()) },
+    responses: { 200: jsonResponse("The dispute", disputeResultSchema), ...adminOrderResourceMutationErrorResponses },
 });
 
 app.openapi(resolveDisputeRoute, async (c) => {

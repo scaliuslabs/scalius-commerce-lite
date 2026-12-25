@@ -7,14 +7,17 @@
 // never a URL, and are never cached or logged. No app, an app that is not
 // ready, or a failing one answers no suggestions: the buyer types the
 // address as without autocomplete.
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import type { Context } from "hono";
 import { resolveAppProvider } from "@scalius/core/integrations/provider-port";
 import { providerServesCountry } from "@scalius/shared/plugins/providers";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { requestAppProviders } from "../plugins/providers/app-providers";
 import { ok } from "../utils/api-response";
-import { errorResponses, successEnvelope } from "../schemas/responses";
+import { errorResponses, jsonBody, jsonResponse, successEnvelope } from "../schemas/responses";
+
+const NOT_FOR_AGENTS = "Checkout typing aid backed by the store's address app; agents submit complete addresses through checkout.";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 const TAG = "Address autocomplete";
@@ -66,16 +69,15 @@ async function withinWait<T>(call: (signal: AbortSignal) => Promise<T>): Promise
 
 app.openapi(createRoute({
   operationId: "storefront.address_autocomplete.suggest",
+  // A checkout form's typing aid; an agent sends the address it already has.
+  agent: { exposure: "excluded", openWorld: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/suggest",
   tags: [TAG],
   summary: "Address suggestions for what the buyer typed",
   description: "Empty when the store has no ready address app for the country, or it is slow or failing.",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({ ...base, query: z.string().trim().min(3).max(200) }).strict() } } } },
-  responses: {
-    200: { description: "Suggestions", content: { "application/json": { schema: successEnvelope(z.object({ suggestions: z.array(suggestionSchema) })) } } },
-    ...errorResponses,
-  },
+  request: { body: jsonBody(z.object({ ...base, query: z.string().trim().min(3).max(200) }).strict()) },
+  responses: { 200: jsonResponse("Suggestions", successEnvelope(z.object({ suggestions: z.array(suggestionSchema) }))), ...errorResponses },
 }), async (c) => {
   await guard(c);
   const input = c.req.valid("json");
@@ -88,16 +90,14 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "storefront.address_autocomplete.resolve",
+  agent: { exposure: "excluded", openWorld: true, reason: NOT_FOR_AGENTS },
   method: "post",
   path: "/resolve",
   tags: [TAG],
   summary: "One suggestion as address fields",
   description: "The canonical address fields of the chosen suggestion; null when the app cannot answer. The form validates them by the country's rules.",
-  request: { body: { required: true, content: { "application/json": { schema: z.object({ ...base, id: z.string().min(1).max(512) }).strict() } } } },
-  responses: {
-    200: { description: "The address", content: { "application/json": { schema: successEnvelope(z.object({ address: addressSchema.nullable() })) } } },
-    ...errorResponses,
-  },
+  request: { body: jsonBody(z.object({ ...base, id: z.string().min(1).max(512) }).strict()) },
+  responses: { 200: jsonResponse("The address", successEnvelope(z.object({ address: addressSchema.nullable() }))), ...errorResponses },
 }), async (c) => {
   await guard(c);
   const input = c.req.valid("json");

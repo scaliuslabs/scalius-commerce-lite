@@ -38,12 +38,13 @@ import {
 } from "@scalius/shared/market-pricing";
 import { discountedPriceMinor } from "@scalius/shared/money";
 import { AppError, NotFoundError } from "@scalius/core/errors";
-import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { deps } from "../../cache-deps";
 import { languageSubfolderServedSql, servedLanguageSql, storePriceIncrementSql } from "../markets";
 import { marketCurrencyIncrementMinor, marketPresentment, type PresentmentMoney } from "@scalius/shared/presentment";
 import { sellableUnitsSql, effectivePriceMinorSql, type BuyerPricingMinor } from "../products";
 import { storeCurrencyCodeSql, storeCurrencyFromCode } from "../settings";
+import { filterNull } from "../../utils/in-json-array";
 
 /** How one market prices for an anonymous buyer now. */
 export interface MarketPriceContext {
@@ -483,7 +484,7 @@ async function readCardSkus(db: Database, marketId: string, productIds: readonly
         .innerJoin(products, eq(products.id, productVariants.productId))
         .where(and(
             sql`${productVariants.productId} IN (SELECT CAST(value AS TEXT) FROM json_each(${ids}))`,
-            isNull(productVariants.deletedAt),
+            filterNull(productVariants.deletedAt),
             sql`${productVariants.id} <> 'default'`,
             sql`(
                 ${productVariants.isDefault} = 0

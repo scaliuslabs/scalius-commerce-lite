@@ -3,15 +3,24 @@
 // (encrypted, masked there); this route saves only the choice. A choice
 // saved before the Bangladesh gateways moved into the Bangladesh pack reads
 // as the pack's provider and says why it cannot send until the pack is active.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import { getSmsSettings, saveSmsSettings } from "@scalius/core/integrations/sms";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { assertAppProviderInstalled, requestAppProviders } from "../../../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ok } from "../../../utils/api-response";
-import { successEnvelope, errorResponses, conflictResponse, serviceUnavailableResponse } from "../../../schemas/responses";
+import {
+  conflictResponse,
+  errorResponses,
+  jsonBody,
+  jsonResponse,
+  serviceUnavailableResponse,
+  successEnvelope,
+} from "../../../schemas/responses";
 import { clearNotificationProviderBlocks } from "@scalius/core/modules/notifications";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const SMS_PROVIDER_ERROR_MAX_LENGTH = 1_000;
@@ -45,12 +54,12 @@ const getSmsRoute = createRoute({
     method: "get",
     path: "/sms",
     operationId: "dashboard.settings_sms.get_sms",
+    permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+    agent: { risk: "security", limits: { request: 16_384, response: 8192 } },
+    when: "Use when asked which SMS gateway the store uses.",
     tags: ["Admin - Settings"],
     summary: "Get the SMS gateway choice",
-    responses: {
-        200: { description: "SMS settings", content: { "application/json": { schema: successEnvelope(smsSettingsSchema) } } },
-        ...errorResponses,
-    },
+    responses: { 200: jsonResponse("SMS settings", successEnvelope(smsSettingsSchema)), ...errorResponses },
 });
 
 app.openapi(getSmsRoute, async (c) => {
@@ -71,11 +80,14 @@ const saveSmsRoute = createRoute({
     method: "post",
     path: "/sms",
     operationId: "dashboard.settings_sms.sms",
+    permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+    agent: { risk: "security", revision: "required", limits: { request: 16_384, response: 8192 } },
+    when: "Use when choosing the store's SMS gateway.",
     tags: ["Admin - Settings"],
     summary: "Save the SMS gateway choice",
-    request: { body: { required: true, content: { "application/json": { schema: saveSmsSchema } } } },
+    request: { body: jsonBody(saveSmsSchema) },
     responses: {
-        200: { description: "SMS settings saved", content: { "application/json": { schema: successEnvelope(smsSettingsSchema) } } },
+        200: jsonResponse("SMS settings saved", successEnvelope(smsSettingsSchema)),
         ...errorResponses,
         409: conflictResponse,
         503: serviceUnavailableResponse,

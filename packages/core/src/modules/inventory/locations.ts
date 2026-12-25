@@ -188,24 +188,25 @@ export async function selectActiveInventoryLocationIds(
     return active;
 }
 
-/** On-hand units of each SKU at one location (0 when the SKU has no level there). */
+/**
+ * On-hand units of each SKU at one location (0 when the SKU has no level
+ * there). The CROSS JOIN looks each (SKU, location) up by its key; filtering
+ * on the location reads its whole stock list instead (SQLite has no
+ * statistics to choose by).
+ */
 export async function readLocationOnHand(
     db: Database,
     locationId: string,
     variantIds: readonly string[],
 ): Promise<Map<string, number>> {
     const unique = [...new Set(variantIds)];
+    const rows = await db.select({ variantId: inventoryLevels.variantId, onHand: inventoryLevels.onHand })
+        .from(sql`json_each(${JSON.stringify(unique)}) AS wanted`)
+        .crossJoin(inventoryLevels)
+        .where(and(sql`${inventoryLevels.variantId} = wanted.value`, eq(inventoryLevels.locationId, locationId)))
+        .all();
     const onHand = new Map<string, number>(unique.map((id) => [id, 0]));
-    for (let index = 0; index < unique.length; index += D1_ID_CHUNK_SIZE) {
-        const rows = await db.select({ variantId: inventoryLevels.variantId, onHand: inventoryLevels.onHand })
-            .from(inventoryLevels)
-            .where(and(
-                eq(inventoryLevels.locationId, locationId),
-                inArray(inventoryLevels.variantId, unique.slice(index, index + D1_ID_CHUNK_SIZE)),
-            ))
-            .all();
-        for (const row of rows) onHand.set(row.variantId, row.onHand);
-    }
+    for (const row of rows) onHand.set(row.variantId, row.onHand);
     return onHand;
 }
 

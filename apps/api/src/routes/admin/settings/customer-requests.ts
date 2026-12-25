@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
   CUSTOMER_REQUEST_INTRO_MAX_LENGTH,
@@ -8,7 +9,8 @@ import {
 import { getCustomerRequestPolicyDocument, saveCustomerRequestPolicy } from "@scalius/core/modules/settings";
 
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, successEnvelope } from "../../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -57,17 +59,12 @@ const getCustomerRequestPolicyRoute = createRoute({
   method: "get",
   path: "/customer-requests",
   operationId: "dashboard.customer_requests.policy_get",
+  permission: PERMISSIONS.SETTINGS_GENERAL_VIEW,
+  when: "Use when reading what buyers may request after ordering (cancel before shipping, return, refund) and the windows.",
   tags: ["Admin - Settings"],
   summary: "Get operational customer request policy",
   responses: {
-    200: {
-      description: "Operational customer cancellation, return, and refund policy",
-      content: {
-        "application/json": {
-          schema: successEnvelope(customerRequestPolicyPayloadSchema),
-        },
-      },
-    },
+    200: jsonResponse("Operational customer cancellation, return, and refund policy", successEnvelope(customerRequestPolicyPayloadSchema)),
     ...errorResponses,
   },
 });
@@ -80,29 +77,18 @@ const saveCustomerRequestPolicyRoute = createRoute({
   method: "put",
   path: "/customer-requests",
   operationId: "dashboard.customer_requests.policy_update",
+  permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+  agent: { revision: "required" },
+  when: "Use when changing whether buyers can ask to cancel, return or refund, and within how many days.",
   tags: ["Admin - Settings"],
   summary: "Save operational customer request policy",
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: customerRequestPolicySchema.extend({
-            expectedRevision: z.number().int().nonnegative(),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(customerRequestPolicySchema.extend({
+      expectedRevision: z.number().int().nonnegative(),
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "Operational customer request policy saved",
-      content: {
-        "application/json": {
-          schema: successEnvelope(customerRequestPolicyPayloadSchema),
-        },
-      },
-    },
+    200: jsonResponse("Operational customer request policy saved", successEnvelope(customerRequestPolicyPayloadSchema)),
     ...errorResponses,
     409: conflictResponse,
   },

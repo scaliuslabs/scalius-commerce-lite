@@ -1,6 +1,7 @@
 import { products } from "@scalius/database/schema";
 import { eq, isNull, sql, type SQL } from "drizzle-orm";
 import { generateInternalCode128Barcode } from "@scalius/shared/barcode-identity";
+import { filterEquals, filterNull } from "../../utils/in-json-array";
 import { channelAvailableStockSql, productPublishedToChannelSql, skuStockRefs } from "./channel-publications";
 
 function hasCustomerOptionPredicate(alias: string): SQL {
@@ -185,24 +186,21 @@ export function publicProductHasPrimaryDiscoveryImage(
 /**
  * A product the online store shows: active, not trashed, published to the
  * online store (sales channels, 0122) and a buyer-resolvable SKU topology.
+ * `named`: other conditions name the products (ids, search hits), so the
+ * flags only filter them (utils/in-json-array.ts#filterNull).
  */
-export function publicProductBaseConditions(): SQL[] {
+export function publicProductBaseConditions(options: { named?: boolean } = {}): SQL[] {
     return [
-        eq(products.isActive, true),
-        isNull(products.deletedAt),
+        options.named ? filterEquals(products.isActive, true) : eq(products.isActive, true),
+        options.named ? filterNull(products.deletedAt) : isNull(products.deletedAt),
         productPublishedToChannelSql(sql`${products.id}`),
         publicProductHasBuyerResolvableSku(),
     ];
 }
 
-export function publicCollectionProductConditions(...extraConditions: SQL[]): SQL[] {
-    return [
-        ...extraConditions,
-        eq(products.isActive, true),
-        isNull(products.deletedAt),
-        productPublishedToChannelSql(sql`${products.id}`),
-        publicProductHasBuyerResolvableSku(),
-    ];
+/** The public products among those `named` names (a collection's picked or featured ids). */
+export function publicCollectionProductConditions(named: SQL): SQL[] {
+    return [named, ...publicProductBaseConditions({ named: true })];
 }
 
 export function defaultProductSkuValues(productId: string, priceMinor: number) {

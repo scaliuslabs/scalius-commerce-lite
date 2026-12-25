@@ -1,4 +1,5 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
+import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute } from "../openapi/route";
 import {
   assertHostedContinuationOrderAccess,
   bindAgentStorefrontCustomerSession,
@@ -40,6 +41,8 @@ import { requestAppProviders } from "../plugins/providers/app-providers";
 import {
   conflictResponse,
   errorResponses,
+  jsonBody,
+  jsonResponse,
   serviceUnavailableResponse,
   successEnvelope,
 } from "../schemas/responses";
@@ -51,6 +54,8 @@ import { acceptedPaymentSessionProcessing, paymentSessionProcessingResponse } fr
 import { reconcileOrderPayment } from "./payment/payment-events";
 import { requestPaymentProviders } from "../plugins/providers/payment";
 import { sendAuthOtp } from "../background/otp-sender";
+
+const NOT_FOR_AGENTS = "Internal service-JWT browser continuation bridge; use the protected context continuation operations.";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -88,10 +93,7 @@ const customerAuthVerifySchema = customerAuthInputSchema.extend({
   }).strict().optional(),
 }).strict();
 
-function privateNoStore(c: { header(name: string, value: string, options?: { append?: boolean }): void }): void {
-  c.header("Cache-Control", "private, no-cache, no-store, must-revalidate");
-  c.header("Pragma", "no-cache");
-  c.header("Expires", "0");
+function noReferrer(c: { header(name: string, value: string, options?: { append?: boolean }): void }): void {
   c.header("Referrer-Policy", "no-referrer");
 }
 
@@ -106,38 +108,32 @@ const exchangeThemePreviewRoute = createRoute({
   method: "post",
   path: "/theme-preview",
   operationId: "system.storefront_continuations.theme_preview_exchange",
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    limits: { request: 65_536, response: 8192 },
+    sensitive: true,
+    reason: "Service-authenticated server-only theme preview bearer exchange.",
+  },
   tags: ["Internal Storefront Continuations"],
   summary: "Consume a one-time theme preview continuation for the storefront",
   security: [{ bearerAuth: [] }],
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            continuationCode: themePreviewContinuationIdSchema,
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      continuationCode: themePreviewContinuationIdSchema,
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "Cookie-only preview bearer for the trusted storefront bridge",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            token: z.string().length(52).regex(/^tpv_[A-Za-z0-9_-]{48}$/),
-            expiresAt: z.any(),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Cookie-only preview bearer for the trusted storefront bridge", successEnvelope(z.object({
+      token: z.string().length(52).regex(/^tpv_[A-Za-z0-9_-]{48}$/),
+      expiresAt: z.any(),
+    }))),
     ...continuationErrors,
   },
 });
 app.openapi(exchangeThemePreviewRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const preview = await exchangeThemePreviewContinuation(
     c.get("db"),
     c.req.valid("json").continuationCode,
@@ -149,39 +145,32 @@ const claimContinuationBootstrapRoute = createRoute({
   method: "post",
   path: "/bootstrap",
   operationId: "system.storefront_continuations.bootstrap_claim",
+  agent: {
+    exposure: "excluded",
+    principals: ["internal"],
+    risk: "security",
+    limits: { request: 1024, response: 8192 },
+    reason: "Service-authenticated storefront bridge that consumes a one-time browser bootstrap code and returns only its non-bearer continuation locator.",
+  },
   tags: ["Internal Storefront Continuations"],
   summary: "Consume a one-time storefront continuation bootstrap code",
   security: [{ bearerAuth: [] }],
   request: {
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            continuationCode: continuationBootstrapCodeSchema,
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      continuationCode: continuationBootstrapCodeSchema,
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "Claimed browser-only continuation identity",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            id: continuationIdSchema,
-            kind: z.enum(["customer_auth", "payment", "payment_recovery"]),
-            expiresAt: z.string(),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("Claimed browser-only continuation identity", successEnvelope(z.object({
+      id: continuationIdSchema,
+      kind: z.enum(["customer_auth", "payment", "payment_recovery"]),
+      expiresAt: z.string(),
+    }))),
     ...continuationErrors,
   },
 });
 app.openapi(claimContinuationBootstrapRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   return ok(c, await claimAgentStorefrontContinuationBootstrap(
     c.get("db"),
     c.req.valid("json").continuationCode,
@@ -192,22 +181,23 @@ const getContinuationRoute = createRoute({
   method: "get",
   path: "/{continuationId}",
   operationId: "system.storefront_continuations.get",
+  agent: { exposure: "excluded", principals: ["internal"], reason: NOT_FOR_AGENTS },
   tags: ["Internal Storefront Continuations"],
   summary: "Load a service-authenticated secure storefront continuation",
   security: [{ bearerAuth: [] }],
   request: { params: continuationPathSchema },
   responses: {
-    200: { description: "Secure workflow bootstrap", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Secure workflow bootstrap", successEnvelope(z.object({
       id: continuationIdSchema,
       kind: z.enum(["customer_auth", "payment", "payment_recovery"]),
       status: z.enum(["pending", "complete", "expired", "failed"]),
       expiresAt: z.string(),
-    })) } } },
+    }))),
     ...continuationErrors,
   },
 });
 app.openapi(getContinuationRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
   await refreshAgentStorefrontPaymentContinuation(c.get("db"), continuationId);
   const { orderId: _orderId, ...status } = await getHostedAgentStorefrontContinuationStatus(
@@ -221,21 +211,19 @@ const sendCustomerOtpRoute = createRoute({
   method: "post",
   path: "/{continuationId}/customer/send-otp",
   operationId: "system.storefront_continuations.customer_auth_send_otp",
+  agent: { exposure: "excluded", principals: ["internal"], reason: NOT_FOR_AGENTS },
   tags: ["Internal Storefront Continuations"],
   summary: "Send a customer OTP inside a secure storefront continuation",
   security: [{ bearerAuth: [] }],
-  request: {
-    params: continuationPathSchema,
-    body: { required: true, content: { "application/json": { schema: customerAuthInputSchema } } },
-  },
+  request: { params: continuationPathSchema, body: jsonBody(customerAuthInputSchema) },
   responses: {
-    200: { description: "OTP delivery accepted", content: { "application/json": { schema: successEnvelope(z.object({ message: z.string() })) } } },
+    200: jsonResponse("OTP delivery accepted", successEnvelope(z.object({ message: z.string() }))),
     503: serviceUnavailableResponse,
     ...continuationErrors,
   },
 });
 app.openapi(sendCustomerOtpRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuation = await getHostedAgentStorefrontContinuation(c.get("db"), c.req.valid("param").continuationId);
   assertKind(continuation.kind, "customer_auth");
   const body = c.req.valid("json");
@@ -257,25 +245,23 @@ const verifyCustomerOtpRoute = createRoute({
   method: "post",
   path: "/{continuationId}/customer/verify-otp",
   operationId: "system.storefront_continuations.customer_auth_verify_otp",
+  agent: { exposure: "excluded", principals: ["internal"], reason: NOT_FOR_AGENTS },
   tags: ["Internal Storefront Continuations"],
   summary: "Verify a customer OTP and bind the resulting session to its context",
   security: [{ bearerAuth: [] }],
-  request: {
-    params: continuationPathSchema,
-    body: { required: true, content: { "application/json": { schema: customerAuthVerifySchema } } },
-  },
+  request: { params: continuationPathSchema, body: jsonBody(customerAuthVerifySchema) },
   responses: {
-    200: { description: "Customer authorized, or the code is right and a new account needs a name", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Customer authorized, or the code is right and a new account needs a name", successEnvelope(z.object({
       authenticated: z.boolean(),
       needsAccountDetails: z.boolean(),
       customer: z.object({}).passthrough().optional(),
       isNewUser: z.boolean(),
-    })) } } },
+    }))),
     ...continuationErrors,
   },
 });
 app.openapi(verifyCustomerOtpRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
   const continuation = await getHostedAgentStorefrontContinuation(c.get("db"), continuationId);
   assertKind(continuation.kind, "customer_auth");
@@ -314,22 +300,20 @@ const startPaymentRoute = createRoute({
   method: "post",
   path: "/{continuationId}/payment/start",
   operationId: "system.storefront_continuations.payment_start",
+  agent: { exposure: "excluded", principals: ["internal"], reason: NOT_FOR_AGENTS },
   tags: ["Internal Storefront Continuations"],
   summary: "Start a payment session in the buyer-only secure storefront tab",
   security: [{ bearerAuth: [] }],
-  request: {
-    params: continuationPathSchema,
-    body: { required: true, content: { "application/json": { schema: z.object({}).strict() } } },
-  },
+  request: { params: continuationPathSchema, body: jsonBody(z.object({}).strict()) },
   responses: {
-    200: { description: "Buyer-only payment session", content: { "application/json": { schema: successEnvelope(z.object({}).passthrough()) } } },
+    200: jsonResponse("Buyer-only payment session", successEnvelope(z.object({}).passthrough())),
     202: paymentSessionProcessingResponse,
     503: serviceUnavailableResponse,
     ...continuationErrors,
   },
 });
 app.openapi(startPaymentRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
   const access = await assertHostedContinuationOrderAccess(c.get("db"), continuationId);
   const session = await createAgentContextPaymentSession(c, { ...access, continuationId });
@@ -347,28 +331,26 @@ const reconcilePaymentRoute = createRoute({
   method: "post",
   path: "/{continuationId}/payment/reconcile",
   operationId: "system.storefront_continuations.payment_reconcile",
+  agent: { exposure: "excluded", principals: ["internal"], reason: NOT_FOR_AGENTS },
   tags: ["Internal Storefront Continuations"],
   summary: "Reconcile a provider-confirmed payment inside the buyer-only tab",
   security: [{ bearerAuth: [] }],
-  request: {
-    params: continuationPathSchema,
-    body: { required: true, content: { "application/json": { schema: z.object({}).strict() } } },
-  },
+  request: { params: continuationPathSchema, body: jsonBody(z.object({}).strict()) },
   responses: {
-    200: { description: "Provider reconciliation state", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Provider reconciliation state", successEnvelope(z.object({
       status: z.enum(["pending", "scheduled", "settled"]),
       providerStatus: z.string().nullable(),
-    })) } } },
-    202: { description: "Confirmed payment scheduled for settlement", content: { "application/json": { schema: successEnvelope(z.object({
+    }))),
+    202: jsonResponse("Confirmed payment scheduled for settlement", successEnvelope(z.object({
       status: z.literal("scheduled"),
       providerStatus: z.string().nullable(),
-    })) } } },
+    }))),
     503: serviceUnavailableResponse,
     ...continuationErrors,
   },
 });
 app.openapi(reconcilePaymentRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const access = await assertHostedContinuationOrderAccess(
     c.get("db"),
     c.req.valid("param").continuationId,
@@ -392,21 +374,19 @@ const sendRecoveryOtpRoute = createRoute({
   method: "post",
   path: "/{continuationId}/recovery/send-otp",
   operationId: "system.storefront_continuations.payment_recovery_send_otp",
+  agent: { exposure: "excluded", principals: ["internal"], reason: NOT_FOR_AGENTS },
   tags: ["Internal Storefront Continuations"],
   summary: "Send buyer verification for payment recovery",
   security: [{ bearerAuth: [] }],
-  request: {
-    params: continuationPathSchema,
-    body: { required: true, content: { "application/json": { schema: z.object({ channel: channelSchema.optional() }).strict() } } },
-  },
+  request: { params: continuationPathSchema, body: jsonBody(z.object({ channel: channelSchema.optional() }).strict()) },
   responses: {
-    200: { description: "Recovery verification accepted", content: { "application/json": { schema: successEnvelope(z.object({ message: z.string(), channel: channelSchema.optional() })) } } },
+    200: jsonResponse("Recovery verification accepted", successEnvelope(z.object({ message: z.string(), channel: channelSchema.optional() }))),
     503: serviceUnavailableResponse,
     ...continuationErrors,
   },
 });
 app.openapi(sendRecoveryOtpRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuation = await getHostedAgentStorefrontContinuation(c.get("db"), c.req.valid("param").continuationId);
   assertKind(continuation.kind, "payment_recovery");
   if (!continuation.orderId) throw new ValidationError("This recovery step does not identify an order.");
@@ -429,27 +409,28 @@ const verifyRecoveryOtpRoute = createRoute({
   method: "post",
   path: "/{continuationId}/recovery/verify-otp",
   operationId: "system.storefront_continuations.payment_recovery_verify_otp",
+  agent: { exposure: "excluded", principals: ["internal"], reason: NOT_FOR_AGENTS },
   tags: ["Internal Storefront Continuations"],
   summary: "Verify buyer recovery and bind order authority to its context",
   security: [{ bearerAuth: [] }],
   request: {
     params: continuationPathSchema,
-    body: { required: true, content: { "application/json": { schema: z.object({
+    body: jsonBody(z.object({
       channel: channelSchema.optional(),
       code: z.string().trim().min(4).max(12),
-    }).strict() } } },
+    }).strict()),
   },
   responses: {
-    200: { description: "Recovery verified for trusted storefront proxy", content: { "application/json": { schema: successEnvelope(z.object({
+    200: jsonResponse("Recovery verified for trusted storefront proxy", successEnvelope(z.object({
       recovered: z.literal(true),
       orderId: z.string(),
       receiptProof: z.string(),
-    })) } } },
+    }))),
     ...continuationErrors,
   },
 });
 app.openapi(verifyRecoveryOtpRoute, async (c) => {
-  privateNoStore(c);
+  noReferrer(c);
   const continuationId = c.req.valid("param").continuationId;
   const continuation = await getHostedAgentStorefrontContinuation(c.get("db"), continuationId);
   assertKind(continuation.kind, "payment_recovery");

@@ -17,7 +17,8 @@
 //     write under its revision (the `revision` its own resource exposes).
 //
 // Reads of the settings document also answer read_settings.
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../openapi/route";
 import { and, gte, inArray, isNull, type SQL, type SQLWrapper } from "drizzle-orm";
 import { adminRouter } from "./admin-router";
 import type { Database } from "@scalius/database/client";
@@ -42,19 +43,19 @@ import { updatePage, updatePageSchema } from "@scalius/core/modules/pages";
 import { keysetCondition, keysetOrderBy } from "@scalius/core/utils/keyset";
 import { AppError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { created, ok } from "../../utils/api-response";
-import { conflictResponse, errorResponses, successEnvelope } from "../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import { isoTimestampSchema } from "../../schemas/timestamps";
 import { nextCursorSchema } from "../../utils/bounded-page";
 import { epochSeconds, keysetRowsPage, resourcePage, resourcePageQuery, updatedOrder, updatedSeconds } from "../../utils/resource-page";
 import type { ListCursorShape } from "@scalius/shared/pagination";
 import { projectSeoSettings, saveSeoSchema, seoSettingsSchema } from "../../schemas/seo-settings";
 import { idempotencyKeyHeaderSchema } from "./idempotency";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
 app.use("*", async (c, next) => {
   await next();
-  c.header("Cache-Control", "private, no-store");
 });
 
 const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
@@ -72,32 +73,33 @@ async function readSeoSettings(db: Database) {
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.seo_settings.get",
+  // The stable app API's SEO settings (resources-seo.ts): read with the store
+  // settings (read_settings) or the SEO permission (write_seo).
+  permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_SEO_EDIT] },
+  // SEO (routes/admin/resources-seo.ts, write_seo): the settings document,
+  // URL redirects and each resource's search engine fields.
+  when: "Use when an app reads the store's SEO settings: homepage title and description, social image, feed and return policy markup.",
   method: "get",
   path: "/seo-settings",
   tags: ["App API - SEO"],
   summary: "Get the store's SEO settings",
   description: "The homepage title and meta description, the social sharing image, the product feed options and the return policy markup search engines read, with the revision to change them at.",
-  responses: {
-    200: { description: "The SEO settings", content: { "application/json": { schema: seoSettingsEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The SEO settings", seoSettingsEnvelope), ...readResponses },
 }), async (c) => ok(c, { seoSettings: await readSeoSettings(c.get("db")) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.seo_settings.update",
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  // returnFees labels the return policy in feeds; it charges nothing (money-impact.test.ts).
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app changes the store's homepage title, meta description, social image or feed options.",
   method: "patch",
   path: "/seo-settings",
   tags: ["App API - SEO"],
   summary: "Change the store's SEO settings under the revision you read",
   description: "Patch semantics: fields left out (and feed or return policy fields left out) keep their value. The social image is a ready image from Files (`media.import_url`), or empty for none; the return policy's page is one of the store's. A settings change since your read is refused with 409.",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: saveSeoSchema.strict() } } },
-  },
-  responses: {
-    200: { description: "The SEO settings", content: { "application/json": { schema: seoSettingsEnvelope } } },
-    ...writeResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(saveSeoSchema.strict()) },
+  responses: { 200: jsonResponse("The SEO settings", seoSettingsEnvelope), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { expectedRevision, ...data } = c.req.valid("json");
@@ -124,6 +126,10 @@ const redirectParams = z.object({ id: z.string().min(1).max(64) });
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.url_redirects.list",
+  // The stable app API's URL redirects (resources-seo.ts): the SEO settings
+  // permission only (write_seo), so write_navigation never gains them.
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  when: "Use when an app lists or searches the old store addresses that redirect elsewhere.",
   method: "get",
   path: "/url-redirects",
   tags: ["App API - SEO"],
@@ -136,7 +142,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of redirects", content: { "application/json": { schema: successEnvelope(z.object({ urlRedirects: z.array(UrlRedirectResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of redirects", successEnvelope(z.object({ urlRedirects: z.array(UrlRedirectResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -162,36 +168,36 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.url_redirects.get",
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  when: "Use when an app reads one URL redirect with the revision to change it at.",
   method: "get",
   path: "/url-redirects/{id}",
   tags: ["App API - SEO"],
   summary: "Get a URL redirect",
   request: { params: redirectParams },
-  responses: {
-    200: { description: "The redirect", content: { "application/json": { schema: urlRedirectEnvelope } } },
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The redirect", urlRedirectEnvelope), ...readResponses },
 }), async (c) => ok(c, { urlRedirect: await getUrlRedirect(c.get("db"), c.req.valid("param").id) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.url_redirects.create",
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  // A natural key (the old address): a repeat is refused (409), never a second redirect.
+  agent: { batch: "forbidden" },
+  when: "Use when an app makes one old store address lead to a new one.",
   method: "post",
   path: "/url-redirects",
   tags: ["App API - SEO"],
   summary: "Add a URL redirect",
   description: "Makes an old store address lead to another (a path, or the store's full URL whose path is taken). A target that itself redirects is followed (one hop), and redirects that led to the old address now lead to the new one. An old address that already redirects is refused with 409 (details.id names that redirect: change it with `url_redirects.update`).",
-  request: {
-    headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: z.object({ fromPath: redirectPathInput, toPath: redirectPathInput }).strict() } } },
-  },
-  responses: {
-    201: { description: "The redirect", content: { "application/json": { schema: urlRedirectEnvelope } } },
-    ...writeResponses,
-  },
+  request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(z.object({ fromPath: redirectPathInput, toPath: redirectPathInput }).strict()) },
+  responses: { 201: jsonResponse("The redirect", urlRedirectEnvelope), ...writeResponses },
 }), async (c) => created(c, { urlRedirect: await createUrlRedirect(c.get("db"), c.req.valid("json"), { replaceExisting: false }) }));
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.url_redirects.update",
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app re-points a URL redirect or changes its old address.",
   method: "patch",
   path: "/url-redirects/{id}",
   tags: ["App API - SEO"],
@@ -200,23 +206,13 @@ app.openapi(createRoute({
   request: {
     params: redirectParams,
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            expectedRevision: z.number().int().min(1).openapi({ description: "The redirect's `revision` you read; a redirect changed since is refused with 409 and nothing is saved." }),
-            fromPath: redirectPathInput.optional(),
-            toPath: redirectPathInput.optional(),
-          }).strict().refine((value) => value.fromPath !== undefined || value.toPath !== undefined, "Send fromPath, toPath or both."),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      expectedRevision: z.number().int().min(1).openapi({ description: "The redirect's `revision` you read; a redirect changed since is refused with 409 and nothing is saved." }),
+      fromPath: redirectPathInput.optional(),
+      toPath: redirectPathInput.optional(),
+    }).strict().refine((value) => value.fromPath !== undefined || value.toPath !== undefined, "Send fromPath, toPath or both.")),
   },
-  responses: {
-    200: { description: "The redirect", content: { "application/json": { schema: urlRedirectEnvelope } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The redirect", urlRedirectEnvelope), ...writeResponses },
 }), async (c) => {
   const { expectedRevision, ...input } = c.req.valid("json");
   return ok(c, { urlRedirect: await updateUrlRedirect(c.get("db"), c.req.valid("param").id, input, { expectedRevision }) });
@@ -224,6 +220,9 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.url_redirects.delete",
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  agent: { risk: "destructive", revision: "required", batch: "forbidden" },
+  when: "Use when an app stops an old store address from redirecting.",
   method: "delete",
   path: "/url-redirects/{id}",
   tags: ["App API - SEO"],
@@ -234,10 +233,7 @@ app.openapi(createRoute({
     headers: idempotencyKeyHeaderSchema,
     query: z.object({ expectedRevision: z.coerce.number().int().min(1).openapi({ description: "The redirect's `revision` you read." }) }),
   },
-  responses: {
-    200: { description: "Deleted", content: { "application/json": { schema: successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) })) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deleteUrlRedirect(c.get("db"), id, { expectedRevision: c.req.valid("query").expectedRevision });
@@ -246,6 +242,10 @@ app.openapi(createRoute({
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.url_redirects.batch_create",
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  // Up to 500 redirects per call, atomic; a repeat leaves them `unchanged`.
+  agent: { batch: "forbidden" },
+  when: "Use when an app imports many URL redirects at once, such as after moving from another platform.",
   method: "post",
   path: "/url-redirects/batch",
   tags: ["App API - SEO"],
@@ -253,33 +253,19 @@ app.openapi(createRoute({
   description: `Adds up to ${URL_REDIRECT_IMPORT_MAX} redirects in one atomic write (an import from another platform), each as \`url_redirects.create\` would in list order. An old address that already leads to the same place is \`unchanged\`, so a repeated import writes nothing; one that leads elsewhere is re-pointed (\`updated\`) only with \`replaceExisting\`. A malformed item (400, details.issues names the first 20) or a loop or an existing redirect it may not replace (409, its message names the first 20 as \`redirects.<index>\`) refuses the whole call; nothing is written. Results come in request order; read a redirect with \`url_redirects.get\`.`,
   request: {
     headers: idempotencyKeyHeaderSchema,
-    body: {
-      required: true,
-      content: {
-        "application/json": {
-          schema: z.object({
-            redirects: z.array(z.object({ fromPath: redirectPathInput, toPath: redirectPathInput }).strict()).min(1).max(URL_REDIRECT_IMPORT_MAX),
-            replaceExisting: z.boolean().default(false).openapi({ description: "Re-point an old address that already redirects elsewhere; otherwise it refuses the call (409)." }),
-          }).strict(),
-        },
-      },
-    },
+    body: jsonBody(z.object({
+      redirects: z.array(z.object({ fromPath: redirectPathInput, toPath: redirectPathInput }).strict()).min(1).max(URL_REDIRECT_IMPORT_MAX),
+      replaceExisting: z.boolean().default(false).openapi({ description: "Re-point an old address that already redirects elsewhere; otherwise it refuses the call (409)." }),
+    }).strict()),
   },
   responses: {
-    200: {
-      description: "One result per redirect, in request order",
-      content: {
-        "application/json": {
-          schema: successEnvelope(z.object({
-            items: z.array(z.object({
-              outcome: z.enum(["created", "updated", "unchanged"]),
-              id: z.string(),
-              revision: z.number().int().min(1),
-            })).max(URL_REDIRECT_IMPORT_MAX),
-          })),
-        },
-      },
-    },
+    200: jsonResponse("One result per redirect, in request order", successEnvelope(z.object({
+      items: z.array(z.object({
+        outcome: z.enum(["created", "updated", "unchanged"]),
+        id: z.string(),
+        revision: z.number().int().min(1),
+      })).max(URL_REDIRECT_IMPORT_MAX),
+    }))),
     ...writeResponses,
   },
 }), async (c) => {
@@ -365,6 +351,11 @@ async function readSeoFields(db: Database, type: SeoResourceType, ids: readonly 
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.seo_fields.list",
+  // Each product's, category's, collection's, brand's and page's search engine
+  // fields on their own (resources-seo.ts, write_seo): the SEO permission,
+  // without the resources' own.
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  when: "Use when an app reads products', categories' or pages' meta titles, descriptions, canonical paths and noindex flags.",
   method: "get",
   path: "/seo-fields",
   tags: ["App API - SEO"],
@@ -378,7 +369,7 @@ app.openapi(createRoute({
     }),
   },
   responses: {
-    200: { description: "A page of search engine fields", content: { "application/json": { schema: successEnvelope(z.object({ seoFields: z.array(SeoFieldsResource), nextCursor: nextCursorSchema })) } } },
+    200: jsonResponse("A page of search engine fields", successEnvelope(z.object({ seoFields: z.array(SeoFieldsResource), nextCursor: nextCursorSchema }))),
     ...readResponses,
   },
 }), async (c) => {
@@ -465,6 +456,9 @@ async function writeSeoFields(db: Database, type: SeoResourceType, id: string, e
 
 app.openapi(createRoute({
   operationId: "dashboard.resources.seo_fields.update",
+  permission: PERMISSIONS.SETTINGS_SEO_EDIT,
+  agent: { revision: "required", batch: "forbidden" },
+  when: "Use when an app changes one product's, category's or page's meta title, meta description, canonical path or noindex.",
   method: "patch",
   path: "/seo-fields/{resourceType}/{resourceId}",
   tags: ["App API - SEO"],
@@ -473,12 +467,9 @@ app.openapi(createRoute({
   request: {
     params: z.object({ resourceType: seoResourceTypeSchema, resourceId: z.string().min(1).max(180) }),
     headers: idempotencyKeyHeaderSchema,
-    body: { required: true, content: { "application/json": { schema: seoFieldsBody } } },
+    body: jsonBody(seoFieldsBody),
   },
-  responses: {
-    200: { description: "The search engine fields", content: { "application/json": { schema: successEnvelope(z.object({ seoFields: SeoFieldsResource })) } } },
-    ...writeResponses,
-  },
+  responses: { 200: jsonResponse("The search engine fields", successEnvelope(z.object({ seoFields: SeoFieldsResource }))), ...writeResponses },
 }), async (c) => {
   const db = c.get("db");
   const { resourceType, resourceId } = c.req.valid("param");

@@ -565,7 +565,7 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
         const ids = JSON.stringify(set.map((entry) => entry.variantId));
         const live = await db.select({ id: productVariants.id })
             .from(productVariants)
-            .where(sql`${productVariants.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${ids})) AND ${productVariants.deletedAt} IS NULL`);
+            .where(sql`${productVariants.id} IN (SELECT CAST(value AS TEXT) FROM json_each(${ids})) AND +${productVariants.deletedAt} IS NULL`);
         if (live.length !== set.length) throw new ValidationError("A product option you priced no longer exists. Reload and try again.");
         // The list's row count after this write stays within the limit.
         const [kept] = await db.select({ n: sql<number>`count(*)` })

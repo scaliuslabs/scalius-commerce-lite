@@ -5,7 +5,8 @@
 // One GET feeds both dashboard cards; each card saves its part with the
 // revision it loaded.
 
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
     getNotificationSettings,
@@ -40,10 +41,11 @@ import {
     type Readiness,
 } from "@scalius/shared/readiness";
 import { ok } from "../../../utils/api-response";
-import { successEnvelope, errorResponses, conflictResponse } from "../../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ValidationError } from "../../../utils/api-error";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 
@@ -118,10 +120,7 @@ const updateStaffNotificationSettingsSchema = z.object({
 }).strict();
 
 const settingsResponse = {
-    200: {
-        description: "Notification settings",
-        content: { "application/json": { schema: successEnvelope(notificationSettingsSchema) } },
-    },
+    200: jsonResponse("Notification settings", successEnvelope(notificationSettingsSchema)),
     ...errorResponses,
 };
 const savedSettingsResponse = { ...settingsResponse, 409: conflictResponse };
@@ -152,6 +151,9 @@ app.openapi(createRoute({
     method: "get",
     path: "/",
     operationId: "dashboard.notifications.customer_rules_get",
+    // Whoever may change customer notifications or their wording reads them (the Notifications page opens for each).
+    permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT, PERMISSIONS.SETTINGS_NOTIFICATION_TEMPLATES_EDIT] },
+    when: "Use when reading which order events message customers and staff, and on which channels.",
     tags: ["Admin - Settings"],
     summary: "Get customer and staff notification settings",
     responses: settingsResponse,
@@ -162,11 +164,12 @@ app.openapi(createRoute({
     method: "put",
     path: "/",
     operationId: "dashboard.notifications.customer_rules_update",
+    permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+    agent: { revision: "required" },
+    when: "Use when changing which order statuses send customers email, SMS or WhatsApp messages.",
     tags: ["Admin - Settings"],
     summary: "Update customer notification channels per order status",
-    request: {
-        body: { required: true, content: { "application/json": { schema: updateCustomerNotificationSettingsSchema } } },
-    },
+    request: { body: jsonBody(updateCustomerNotificationSettingsSchema) },
     responses: savedSettingsResponse,
 }), async (c) => {
     const db = c.get("db");
@@ -189,11 +192,12 @@ app.openapi(createRoute({
     method: "put",
     path: "/admin-channels",
     operationId: "dashboard.notifications.admin_rules_update",
+    permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
+    agent: { revision: "required" },
+    when: "Use when changing which order events notify staff (push, new-order emails).",
     tags: ["Admin - Settings"],
     summary: "Update staff notifications: push per order status and new-order emails",
-    request: {
-        body: { required: true, content: { "application/json": { schema: updateStaffNotificationSettingsSchema } } },
-    },
+    request: { body: jsonBody(updateStaffNotificationSettingsSchema) },
     responses: savedSettingsResponse,
 }), async (c) => {
     const db = c.get("db");

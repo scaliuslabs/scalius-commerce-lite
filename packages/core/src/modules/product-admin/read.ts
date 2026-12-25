@@ -11,6 +11,7 @@ import {
 } from "@scalius/database/schema";
 import { and, getTableColumns, sql, eq, asc, inArray, isNull, or, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { CursorValueKind } from "@scalius/shared/pagination";
+import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import {
     COUNT_PROBE_COLUMN,
     cappedCountQuery,
@@ -378,7 +379,7 @@ export async function listProducts(db: Database, options: {
             .where(
                 sql`${productVariants.productId} IN (
                     SELECT CAST(value AS TEXT) FROM json_each(${productIdSet})
-                ) AND ${productVariants.deletedAt} IS NULL`,
+                ) AND +${productVariants.deletedAt} IS NULL`,
             )
             .groupBy(productVariants.productId),
         // Trash only: SKUs with stock history keep a product from permanent delete.
@@ -407,7 +408,7 @@ export async function listProducts(db: Database, options: {
             .where(
                 sql`${productVariants.productId} IN (
                     SELECT CAST(value AS TEXT) FROM json_each(${productIdSet})
-                ) AND ${productVariants.deletedAt} IS NULL`,
+                ) AND +${productVariants.deletedAt} IS NULL`,
             )
             .orderBy(productVariants.productId, asc(productVariants.createdAt)),
         selectProductMediaProjectionRows(db, agentSummary ? [] : productIds),
@@ -570,7 +571,7 @@ export async function getProductsByIds(
         })
         .from(products)
         .leftJoin(buyerPricing, eq(buyerPricing.productId, products.id))
-        .where(and(inArray(products.id, lookupIds), isNull(products.deletedAt))), readStoreDecimalPlaces(db)]);
+        .where(and(inJsonArray(products.id, lookupIds), filterNull(products.deletedAt))), readStoreDecimalPlaces(db)]);
 
     const mediaByProduct = await loadProductMediaProjections(db, rows.map((row) => row.id));
     return rows.map(({ priceMinor, discountBps, buyerFromMinor, buyerToMinor, buyerBaseMinor, ...row }) => ({
@@ -709,15 +710,15 @@ export async function getProductDetails(
 
 /** Returns aggregate product and category counts for the products dashboard. */
 export async function getProductStats(db: Database) {
-    const [totalProductsArr, activeProductsArr, productsWithImagesArr, categoriesCountArr] = await db.batch([
+    const [productCounts, productsWithImagesArr, categoriesCountArr] = await db.batch([
+        // Naming both states of the flag reads products_public_newest_idx alone, not each product's row.
         db
-            .select({ count: sql<number>`count(*)` })
+            .select({
+                total: sql<number>`count(*)`,
+                active: sql<number>`count(CASE WHEN ${products.isActive} = 1 THEN 1 END)`,
+            })
             .from(products)
-            .where(sql`${products.deletedAt} IS NULL`),
-        db
-            .select({ count: sql<number>`count(*)` })
-            .from(products)
-            .where(sql`${products.deletedAt} IS NULL AND ${products.isActive} = 1`),
+            .where(sql`${products.isActive} IN (0, 1) AND ${products.deletedAt} IS NULL`),
         db
             .select({
                 count: sql<number>`count(DISTINCT ${products.id})`,
@@ -746,8 +747,8 @@ export async function getProductStats(db: Database) {
     ]);
 
     return {
-        totalProducts: totalProductsArr[0]?.count ?? 0,
-        activeProducts: activeProductsArr[0]?.count ?? 0,
+        totalProducts: productCounts[0]?.total ?? 0,
+        activeProducts: productCounts[0]?.active ?? 0,
         productsWithImages: productsWithImagesArr[0]?.count ?? 0,
         categoriesCount: categoriesCountArr[0]?.count ?? 0,
     };

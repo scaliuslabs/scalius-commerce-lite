@@ -1,4 +1,5 @@
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
+import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
 import {
     BUSINESS_SOCIAL_LINKS_MAX,
@@ -7,9 +8,10 @@ import {
     type BusinessInfo,
 } from "@scalius/core/modules/settings";
 import { ok } from "../../../utils/api-response";
-import { successEnvelope, conflictResponse, errorResponses } from "../../../schemas/responses";
+import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 
 import { normalizePublicMediaUrl } from "@scalius/shared/media-url";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
 const app = adminRouter();
 const BUSINESS_FIELD_LIMITS = {
@@ -93,13 +95,10 @@ const getBusinessRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Get business settings",
     operationId: "dashboard.settings.business_get",
-    responses: {
-        200: {
-            description: "Business settings",
-            content: { "application/json": { schema: successEnvelope(businessDocumentSchema) } },
-        },
-        ...errorResponses,
-    },
+    permission: { anyOf: [PERMISSIONS.SETTINGS_GENERAL_VIEW, PERMISSIONS.ORDERS_ISSUE_INVOICE] },
+    agent: { limits: { request: 16_384, response: 16_384 } },
+    when: "Use when reading the business name, legal name, address, contact and logo.",
+    responses: { 200: jsonResponse("Business settings", successEnvelope(businessDocumentSchema)), ...errorResponses },
 });
 
 app.openapi(getBusinessRoute, async (c) => {
@@ -117,20 +116,11 @@ const saveBusinessRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save business settings",
     operationId: "dashboard.settings.business_update",
-    request: {
-        body: {
-            required: true,
-            content: { "application/json": { schema: saveBusinessSchema } },
-        },
-    },
-    responses: {
-        200: {
-            description: "Business settings saved",
-            content: { "application/json": { schema: successEnvelope(businessDocumentSchema) } },
-        },
-        ...errorResponses,
-        409: conflictResponse,
-    },
+    permission: PERMISSIONS.SETTINGS_GENERAL_EDIT,
+    agent: { revision: "required", limits: { request: 16_384, response: 8192 } },
+    when: "Use when changing the business name, legal name, address or contact details.",
+    request: { body: jsonBody(saveBusinessSchema) },
+    responses: { 200: jsonResponse("Business settings saved", successEnvelope(businessDocumentSchema)), ...errorResponses, 409: conflictResponse },
 });
 
 app.openapi(saveBusinessRoute, async (c) => {
