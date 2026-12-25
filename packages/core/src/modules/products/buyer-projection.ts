@@ -402,6 +402,8 @@ export function buyerCatalogHasSkuInPriceRange(
     // What this reads and no key of the caller's covers; its product discounts are `lo:price`, which every listing declares.
     deps.table("product_variants");
     deps.table("product_buyer_state");
+    // Units moved to a location the store does not sell from leave the SKU's own stock as it was.
+    deps.table("inventory_levels");
     if (market) deps.table("price_list_prices");
     // The price is a column of the pool, not a part of the filter: SQLite adds up the depth of nested expressions
     // (D1 refuses past 100).
