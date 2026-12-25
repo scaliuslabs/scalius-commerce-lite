@@ -105,15 +105,14 @@ export async function checkAgentRateLimit(
   env: Env,
   key: string,
   perMinute?: number,
-  calls = 1,
 ): Promise<boolean> {
   if (!env.RL_STANDARD) return false;
-  return isWithinRateLimit(env, "RL_STANDARD", "agent", key, perMinute, calls);
+  return isWithinRateLimit(env, "RL_STANDARD", "agent", key, perMinute);
 }
 
-/** `calls` more within the connection's own budget: all of them, or none. */
-export function checkAgentGrantRateLimit(env: Env, grantId: string, calls = 1): Promise<boolean> {
-  return checkAgentRateLimit(env, `grant:${grantId}`, AGENT_GRANT_CALLS_PER_MINUTE, calls);
+/** One more call within the connection's own budget. */
+export function checkAgentGrantRateLimit(env: Env, grantId: string): Promise<boolean> {
+  return checkAgentRateLimit(env, `grant:${grantId}`, AGENT_GRANT_CALLS_PER_MINUTE);
 }
 
 export function agentNoStoreResponse(

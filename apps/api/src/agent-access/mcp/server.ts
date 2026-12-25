@@ -286,9 +286,8 @@ async function principalOrThrow(deps: McpServerDependencies): Promise<AgentPrinc
   return principal;
 }
 
-/** Charges a call for every step it is about to run, before any runs: a call over the limit is refused whole, never half done. */
-async function chargeRateLimit(deps: McpServerDependencies, principal: AgentPrincipal, steps = 1): Promise<void> {
-  if (!(await tracePhase("auth.rate_limit", () => checkAgentGrantRateLimit(deps.env, principal.grantId, steps)))) {
+async function chargeRateLimit(deps: McpServerDependencies, principal: AgentPrincipal): Promise<void> {
+  if (!(await tracePhase("auth.rate_limit", () => checkAgentGrantRateLimit(deps.env, principal.grantId)))) {
     throw new AgentDispatchError("rate_limited", "Agent request rate limit exceeded", 429);
   }
 }
@@ -595,7 +594,6 @@ async function dispatchStep(
         principal,
         env: deps.env,
         ctx: deps.ctx,
-        prepaid: true,
         ...(confirmation && stepGated(step) ? { confirmedBy: confirmation.by } : {}),
         ...(confirmation?.by === "approval" && stepGated(step) ? { approvalId: confirmation.token } : {}),
         ...(step.changedMoneyFields ? { moneyFieldsChanged: step.changedMoneyFields } : {}),
@@ -708,6 +706,7 @@ async function singleResult(
   inlineArtifact?: true,
 ) {
   if (operation.requiredClientAction) {
+    await chargeRateLimit(deps, principal);
     return toolResult({ ok: true, ...buildAgentRequiredClientAction(operation, input, deps.env) });
   }
   const result = await dispatchAgentOperation({
@@ -716,7 +715,6 @@ async function singleResult(
     principal,
     env: deps.env,
     ctx: deps.ctx,
-    prepaid: true,
     ...(confirmation ? { confirmedBy: confirmation.by } : {}),
     // An approval's token is its id: the write's audit row and timeline name it.
     ...(confirmation?.by === "approval" ? { approvalId: confirmation.token } : {}),
@@ -879,7 +877,7 @@ async function auditConfirmationRequired(
 }
 
 type ConfirmOutcome =
-  | { kind: "confirmed"; by: AgentConfirmation; token: string; giveBack?: () => Promise<void> }
+  | { kind: "confirmed"; by: AgentConfirmation; token: string }
   | { kind: "respond"; result: unknown };
 
 /**
@@ -925,15 +923,10 @@ async function resolveConfirmation(
       ),
     };
   };
-  // Charged before an approval is used, so a call over the limit keeps it.
-  const redeem = async (id: string): Promise<ConfirmOutcome> => {
-    await chargeRateLimit(deps, principal, steps.length);
-    const giveBack = await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, id, binding, rows));
-    return { kind: "confirmed", by: "approval", token: id, giveBack };
-  };
   if (approvalId) {
     try {
-      return await redeem(approvalId);
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, approvalId, binding, rows));
+      return { kind: "confirmed", by: "approval", token: approvalId };
     } catch (error) {
       if (error instanceof AgentApprovalOutdatedError) return askOwner(error.message);
       if (!(error instanceof AgentApprovalPendingError)) throw error;
@@ -950,7 +943,8 @@ async function resolveConfirmation(
   const given = await tracePhase("approval.find_given", () => findApprovedAgentApproval(getDb(deps.env), deps.env, principal, binding));
   if (given) {
     try {
-      return await redeem(given);
+      await tracePhase("approval.redeem", () => redeemAgentApproval(getDb(deps.env), deps.env, principal, given, binding, rows));
+      return { kind: "confirmed", by: "approval", token: given };
     } catch (error) {
       if (!(error instanceof AgentApprovalOutdatedError)) throw error;
       return askOwner(error.message);
@@ -963,7 +957,6 @@ async function resolveConfirmation(
     const state = ctx?.mcpReq?.requestState?.();
     const answer = acceptedContent(ctx?.mcpReq?.inputResponses, "confirm", confirmAnswerSchema);
     if (typeof state === "string" && answer?.confirm === true) {
-      await chargeRateLimit(deps, principal, steps.length);
       await consumeConfirmToken(deps.env, principal, binding, state);
       return { kind: "confirmed", by: "elicitation", token: state };
     }
@@ -1218,7 +1211,6 @@ async function runRead(deps: McpServerDependencies, args: ReadArgs) {
     if (args.inline) throw new AgentDispatchError("invalid_input", "inline applies to a single operationId (a file export), not steps", 400);
     const principal = await principalOrThrow(deps);
     const prepared = await prepareSteps(deps, principal, args.steps, "read");
-    await chargeRateLimit(deps, principal, prepared.length);
     const perStep = Math.max(2048, Math.floor(budget / prepared.length));
     const results = await runReadSteps(deps, principal, prepared, { select: args.select, budget: perStep }, true);
     return stepsResult(results, budget);
@@ -1231,7 +1223,6 @@ async function runRead(deps: McpServerDependencies, args: ReadArgs) {
   if (args.inline && operation.artifactOutput?.inlineMaxBytes === undefined) {
     throw new AgentDispatchError("invalid_input", `inline is not available for ${operation.operationId}: it returns no file small enough to inline`, 400);
   }
-  await chargeRateLimit(deps, principal);
   return singleResult(deps, principal, operation, input, { select: args.select, budget }, undefined, undefined, args.inline ? true : undefined);
 }
 
@@ -1367,61 +1358,23 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     });
   }
 
-  let confirmation: Extract<ConfirmOutcome, { kind: "confirmed" }> | null = null;
-  if (waived) {
-    await chargeRateLimit(deps, principal, prepared.length);
-  } else {
+  let confirmation: { by: AgentConfirmation; token: string } | null = null;
+  if (!waived) {
     const invalid = await tracePhase("write.validate_before_approval", () => validateBeforeApproval(deps, principal, prepared, options));
     if (invalid) return invalid;
     const outcome = await tracePhase("write.confirmation", () => resolveConfirmation(deps, principal, confirmSteps, args.approvalId, ctx));
     if (outcome.kind === "respond") return outcome.result;
-    confirmation = outcome;
+    confirmation = { by: outcome.by, token: outcome.token };
   }
 
   if (args.steps) {
     const results = await runWriteSteps(deps, principal, prepared, options, confirmation);
-    const [, last] = results.at(-1)!;
-    if (confirmation && !last.ok) last.error = await afterApprovedFailure(confirmation, prepared[results.length - 1]!.operation, last.error!, results.length === 1);
     return stepsResult(results, options.budget);
   }
   const step = prepared[0]!;
   const input = await withIdempotencyKey(step.operation, step.input, confirmation ? `${confirmation.token}:main` : undefined);
-  let written: Awaited<ReturnType<typeof singleResult>>;
-  try {
-    written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
-  } catch (error) {
-    if (!confirmation) throw error;
-    written = errorResult(error, step.operation.operationId);
-  }
-  const failed = (written as { isError?: boolean; structuredContent: { error?: AgentToolError } }).structuredContent.error;
-  if (confirmation && failed) return agentErrorResult(await afterApprovedFailure(confirmation, step.operation, failed, true));
+  const written = await singleResult(deps, principal, step.operation, input, options, stepGated(step) ? confirmation ?? undefined : undefined, step.changedMoneyFields);
   return args.verify ? withVerification(deps, principal, step.operation, step.input, written) : written;
-}
-
-/**
- * What a failed change's answer says about its approval. When the answer asks
- * for the same call again, nothing ran before the failure, and a repeat cannot
- * act twice (a rate limit, or an operation whose idempotency key follows from
- * the approval), the approval is given back for that repeat. Otherwise it is
- * used up, and the answer says so instead of asking for a call that would be
- * refused.
- */
-async function afterApprovedFailure(
-  confirmation: Extract<ConfirmOutcome, { kind: "confirmed" }>,
-  operation: AgentOperationManifestEntry,
-  error: AgentToolError,
-  nothingRanBefore: boolean,
-): Promise<AgentToolError> {
-  if (error.retry !== "same") return error;
-  if (confirmation.giveBack && nothingRanBefore && (error.status === 429 || operation.idempotency !== "none")) {
-    await confirmation.giveBack();
-    return error;
-  }
-  return {
-    ...error,
-    retry: "after_read",
-    hint: `The approval is used up and this change may have taken effect: read the current state${nothingRanBefore ? "" : " (the steps before it ran)"}, then send only what is missing, without approvalId.`,
-  };
 }
 
 // ─── Approval wait and read-back ─────────────────────────────────────────────
