@@ -12,6 +12,8 @@
 // provider kept for a subscription's renewals) show while there are any, each
 // removable behind a confirm popover. Only an outcome flag enters a URL.
 import { fieldPhone, pagePhone } from "@/lib/checkout-text";
+import { pagePhoneCountry } from "@/lib/phone-countries";
+import { readPagePhone } from "@/lib/phone-country-policy";
 import StoreContact from "@/components/StoreContact.astro";
 import Layout from "@/layouts/Layout.astro";
 import { resolveRequestTheme } from "@/lib/storefront-theme-context";
@@ -92,7 +94,7 @@ Astro.response.headers.set("Cache-Control", PRIVATE_NO_STORE_CACHE_CONTROL);
 let posted: ProfileForm | null = null;
 let fieldErrors: Partial<Record<AddressDraftField | "name" | "whatsapp", string>> = {};
 let formMessage: string | null = null;
-let marketingFailure: "invalid" | "unavailable" | null = null;
+let marketingFailure: "invalid" | "not_verified" | "unavailable" | null = null;
 let paymentMethodFailure: "refused" | "unavailable" | null = null;
 
 // A Bangladesh form lists the cities, its city's thanas and its thana's areas (another country lists none).
@@ -146,8 +148,13 @@ if (Astro.request.method === "POST") {
     // Nothing else was posted.
   } else if (posted?.intent === "details") {
     const error = nameError(posted.name);
+    // Blank removes it; a number is sent as this page reads it.
+    const whatsapp = posted.whatsapp?.trim() ? readPagePhone(posted.whatsapp, pagePhoneCountry()) : posted.whatsapp;
     if (error) fieldErrors = { name: error };
-    else saved = await saveAccountProfile(Astro.request, { name: posted.name, ...(posted.whatsapp !== null ? { whatsapp: posted.whatsapp } : {}) });
+    else if (posted.whatsapp?.trim() && !whatsapp) {
+      const words = detailsRefusal(pagePhoneCountry() === null ? "country_missing" : "invalid", null);
+      fieldErrors = { whatsapp: words.message };
+    } else saved = await saveAccountProfile(Astro.request, { name: posted.name, ...(whatsapp !== null ? { whatsapp } : {}) });
   } else if (posted?.intent === "address") {
     const locations = await locationsFor(posted.draft);
     if (!locations.cities || !locations.zones || !locations.areas) {
@@ -305,7 +312,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
                 {collectsWhatsapp && (
                   <div>
                     <label for="fieldWhatsapp" class={ui.label}>{words.whatsapp}</label>
-                    <input id="fieldWhatsapp" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" maxlength="32" value={whatsappValue} data-saved={savedWhatsapp} aria-invalid={fieldErrors.whatsapp ? "true" : undefined} aria-describedby={fieldErrors.whatsapp ? "whatsappError whatsappHint" : "whatsappHint"} class={ui.field} autofocus={Boolean(fieldErrors.whatsapp)} />
+                    <input id="fieldWhatsapp" name="whatsapp" type="tel" data-phone-country-choice inputmode="tel" autocomplete="tel" maxlength="32" value={whatsappValue} data-saved={savedWhatsapp} aria-invalid={fieldErrors.whatsapp ? "true" : undefined} aria-describedby={fieldErrors.whatsapp ? "whatsappError whatsappHint" : "whatsappHint"} class={ui.field} autofocus={Boolean(fieldErrors.whatsapp)} />
                     <p id="whatsappHint" class="mt-1 text-sm text-muted-foreground">{words.whatsappHint}</p>
                     {fieldErrors.whatsapp && <p id="whatsappError" class={ui.fieldError}>{fieldErrors.whatsapp}</p>}
                   </div>
@@ -493,7 +500,7 @@ const row = "flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0";
             {marketingFlag && (
               <p role="status" class={`${ui.notice} mb-4`}>{marketingFlag === "confirm" ? marketingCopy.confirmRequested : marketingCopy.saved}</p>
             )}
-            {marketingFailure && <p role="alert" class={`${ui.errorNotice} mb-4`}>{marketingCopy.failed}</p>}
+            {marketingFailure && <p role="alert" class={`${ui.errorNotice} mb-4`}>{marketingFailure === "not_verified" ? marketingCopy.verifyFirst : marketingCopy.failed}</p>}
             <p class={ui.muted}>{marketingCopy.text}</p>
             {marketing ? (
               <form method="post" action="/account/profile" class="mt-4 space-y-4">

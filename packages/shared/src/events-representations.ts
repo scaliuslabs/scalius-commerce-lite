@@ -585,7 +585,8 @@ const checkoutLineSchema = z.object({
  * A storefront checkout the buyer left (`abandoned_checkouts`): what was in
  * it, as they last saw it (an estimate: checkout prices again), in the
  * page's currency, market presence and language. `customerId` is the store's
- * customer record for the phone the buyer typed (null for a new buyer), so a
+ * customer record for the phone the buyer typed, or for the e-mail they typed
+ * when only that record may be e-mailed (null for a new buyer), so a
  * marketing message goes through `ctx.messaging` with that id and the
  * platform's consent check; `marketingConsents` is that record's consent per
  * channel, with its source (a guest who ticked the checkout's consent box

@@ -5,6 +5,8 @@
  * message clears as soon as that field is fixed. Untouched fields are never
  * marked invalid.
  */
+import { phoneCountryChoices, phoneCountryWords } from "@/lib/phone-countries";
+import { pageLanguage } from "@/lib/store-time-zone";
 import { whenPressEnds } from "../press-end";
 import { checkoutText } from "@/lib/checkout-text";
 import { isEmailAddress } from "@scalius/shared/text-scan";
@@ -80,7 +82,10 @@ export function checkoutInformationFields(
     return isEmailAddress(email, { minSuffixLength: 2 }) ? "" : copy.emailInvalidText;
   });
   add("customerWhatsapp", "customerWhatsapp-error", () => {
-    const digits = toLatinDigits(value(root, "customerWhatsapp")).replace(/\D/g, "");
+    const typed = toLatinDigits(value(root, "customerWhatsapp"));
+    const digits = typed.replace(/\D/g, "");
+    // Without an address the API reads a bare number in the main market's country, which this page's is not.
+    if (digits && !typed.trim().startsWith("+") && readMode() !== "delivery" && phoneCountryChoices().length > 0) return phoneCountryWords(pageLanguage()).missing;
     return digits && (digits.length < 10 || digits.length > 15) ? copy.whatsappInvalidText : "";
   });
   add("shippingAddress", "shippingAddressError", () => {

@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { createFileRoute, lazyRouteComponent, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, ChevronRight, CreditCard, ImageOff, Inbox, Link2, Menu, Package, TriangleAlert } from "lucide-react";
+import { CalendarClock, ChevronRight, Code2, CreditCard, ImageOff, Inbox, Link2, Menu, Package, TriangleAlert } from "lucide-react";
 import { formatOrderNumber } from "~/lib/order-number";
 import { unixToDate } from "@scalius/shared/timestamps";
 import { Button } from "~/components/ui/button";
@@ -17,7 +17,7 @@ import { useAppTexts } from "~/components/admin/apps/app-owner";
 import { usePermissions } from "~/contexts/PermissionContext";
 import { useOrderCurrency } from "~/hooks/use-order-currency";
 import { canAccessAdminPath } from "~/lib/admin-access";
-import { homeSmsQueryOptions } from "~/lib/api-query-options/dashboard-home";
+import { homeScriptsQueryOptions, homeSmsQueryOptions, scriptsWaitingForAnswer } from "~/lib/api-query-options/dashboard-home";
 import { databaseSizeVars, roomUntilMonth } from "~/lib/database-room";
 import { ADMIN_PERMISSIONS } from "~/lib/admin-permissions";
 import { RouteErrorComponent } from "~/lib/route-error";
@@ -106,6 +106,12 @@ function HomePage() {
   // A chosen SMS gateway that cannot send (its app is not active, as after the
   // Bangladesh gateways moved into the Bangladesh pack): order texts and sign-in codes stop.
   const sms = useQuery({ ...homeSmsQueryOptions(), enabled: isSuperAdmin || permissions.has(ADMIN_PERMISSIONS.SETTINGS_GENERAL_VIEW) });
+  // Custom code saved before the store asked what it is for waits for the visitor's permission now:
+  // whoever can answer hears it here, not only on the tracking page.
+  const scripts = useQuery({
+    ...homeScriptsQueryOptions(),
+    enabled: isSuperAdmin || (permissions.has(ADMIN_PERMISSIONS.ANALYTICS_VIEW) && permissions.has(ADMIN_PERMISSIONS.ANALYTICS_EDIT)),
+  });
   const setupGuide = useQuery(setupGuideQueryOptions());
 
   // One failed read never blanks Home (polish bar R3): its own cards say so
@@ -138,6 +144,7 @@ function HomePage() {
   const needsHeaderMenu = placements.data !== undefined && !placements.data.some(({ placement, menuDeletedAt, publicationItemCount }) =>
     placement.surface === "header" && placement.isEnabled && !menuDeletedAt && (publicationItemCount ?? 0) > 0);
   const smsBlocked = Boolean(sms.data?.activeProvider) && sms.data?.activeProviderConfigured === false;
+  const waitingScripts = scriptsWaitingForAnswer(scripts.data?.scripts ?? []);
   // Active digital products and gift cards a cash-on-delivery-only checkout can't take.
   const onlinePaymentBlocked = setupGuide.data?.onlinePayment?.blockedProducts ?? 0;
   // An active app keeping checkout from taking orders (a blocking function failing, or a cart rule
@@ -149,10 +156,10 @@ function HomePage() {
   const storage = setupGuide.data?.databaseStorage;
   const storageFilling = storage && storage.state !== "ok" ? storage : null;
   // "All caught up" is said only once every read this role makes has answered.
-  const checks = [homeOrders, lowStock, feed, placements, sms, setupGuide].filter((query) => query.isEnabled);
+  const checks = [homeOrders, lowStock, feed, placements, sms, scripts, setupGuide].filter((query) => query.isEnabled);
   const unchecked = checks.filter((query) => query.isError);
   const checking = checks.some((query) => query.data === undefined && !query.isError);
-  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && onlinePaymentBlocked === 0 && refusingApps.length === 0 && !storageFilling;
+  const caughtUp = !checking && unchecked.length === 0 && orderWork.length === 0 && disputeCount === 0 && lowProducts === 0 && feedGaps === 0 && newFeedLinks === 0 && !needsHeaderMenu && !smsBlocked && waitingScripts === 0 && onlinePaymentBlocked === 0 && refusingApps.length === 0 && !storageFilling;
 
   return (
     <div className="space-y-4 pb-8">
@@ -285,6 +292,11 @@ function HomePage() {
             {smsBlocked ? (
               <TodoLink to="/admin/settings/notifications" icon={<TriangleAlert className="h-4 w-4" />}>
                 {t("smsCannotSend", { reason: sms.data?.activeProviderError ?? "" })}
+              </TodoLink>
+            ) : null}
+            {waitingScripts > 0 ? (
+              <TodoLink to="/admin/settings/integrations" search={{ part: "tracking" }} icon={<Code2 className="h-4 w-4" />}>
+                {t("scriptsWait", { count: waitingScripts })}
               </TodoLink>
             ) : null}
             {storageFilling ? (

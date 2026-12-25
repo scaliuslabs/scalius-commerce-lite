@@ -23,7 +23,7 @@ import {
 } from "@scalius/core/modules/notifications";
 import { sendEmail } from "@scalius/core/integrations/email";
 import { getActiveSmsProvider } from "@scalius/core/integrations/sms";
-import { normalizeBdMobile } from "@scalius/shared/phone-input";
+import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { MARKET_LOCALE_PATTERN } from "@scalius/shared/markets";
 import { ok } from "../../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
@@ -170,9 +170,9 @@ app.openapi(createRoute({
         }
     }
 
-    const phone = input.channel === "sms" ? normalizeBdMobile(input.phone) : null;
+    const phone = input.channel === "sms" ? await readPhoneNumber(db, input.phone) : null;
     if (input.channel === "sms" && !phone) {
-        const message = "Enter a Bangladesh mobile number like 01712-345678.";
+        const message = "Enter a mobile number, with its country code when it is from another country.";
         throw new ValidationError(message, { issues: [{ path: ["phone"], message }] });
     }
     await requireWithinRateLimit(c.env, "RL_STRICT", "notification-test-send", requestActorId(c) ?? "anonymous", "Too many test messages. Wait a minute and try again.");

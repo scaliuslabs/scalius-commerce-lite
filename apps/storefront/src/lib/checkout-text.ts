@@ -2,6 +2,7 @@ import { formatCheckoutLanguageText } from "@scalius/shared/checkout-language-fo
 import { formatOrderNumber } from "@scalius/shared/order-utils";
 import { formatBdMobile, toLatinDigits } from "@scalius/shared/phone-input";
 import { formatCount, formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
+import { pagePhoneCountry } from "@/lib/phone-countries";
 
 /**
  * A catalogue template filled for the page: `{name}` placeholders take their
@@ -38,9 +39,12 @@ export function pagePhone(phone: string, language?: string): string {
   return pageDigits(formatBdMobile(phone), language);
 }
 
-/** A phone number as a field holds it (Latin digits, grouped as typed): what a buyer edits and sends. */
+/**
+ * A phone number as a field holds it (Latin digits): what a buyer edits and
+ * sends. Without its country code only in the country the field is read in.
+ */
 export function fieldPhone(phone: string): string {
-  return formatBdMobile(phone);
+  return pagePhoneCountry() === "BD" ? formatBdMobile(phone) : phone;
 }
 
 /** How many of `max` pieces a buyer typed, in the digits of any script; at least one. */

@@ -43,8 +43,8 @@ export function recoveryOwnerQuery(db: Database, method: "email" | "phone", iden
 
 /**
  * The recovery contact as a sign-in reads it: an email trimmed, checked and
- * lower-cased; a phone in E.164 by the store's accepted countries, as a
- * sign-in code to it is read. The route's checks are not relied on.
+ * lower-cased; a phone in E.164 by the store's country and the countries it
+ * accepts, as a sign-in code to it is read. The route's checks are not relied on.
  */
 async function recoveryValue(db: Database, contact: SignInRecoveryContact): Promise<{ method: "phone" | "email"; value: string }> {
     const method: "phone" | "email" = contact.phone !== undefined ? "phone" : "email";
@@ -54,8 +54,8 @@ async function recoveryValue(db: Database, contact: SignInRecoveryContact): Prom
         if (!isEmailAddress(typed)) throw new ValidationError("Enter a valid email address.", { field: "email", reason: "invalid" });
         return { method, value: typed.toLowerCase() };
     }
-    const { phoneCountryPolicy } = await readSignInPolicy(db);
-    const parsed = parseContactPhone(typed, { allowedCountries: phoneCountryPolicy });
+    const { phoneReading } = await readSignInPolicy(db);
+    const parsed = parseContactPhone(typed, phoneReading);
     if (!parsed.ok) throw new ValidationError(parsed.message, { field: "phone", reason: parsed.reason });
     return { method, value: parsed.value };
 }

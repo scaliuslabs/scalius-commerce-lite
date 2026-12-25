@@ -8,7 +8,7 @@ import { formatPhoneIn } from "@scalius/shared/phone-input";
 import { invoiceNothingDue, invoiceRefundSummary } from "@scalius/shared/invoice-refunds";
 import { documentCashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { fromMinor } from "@scalius/shared/money";
-import { getStoreRegion } from "~/lib/store-time-zone";
+import { getPhoneCountry, getStoreRegion } from "~/lib/store-time-zone";
 import { unixToDate } from "@scalius/shared/timestamps";
 import { mediaImageUrl } from "@scalius/shared/media-variants";
 import { useLocaleFormat, useMessages } from "~/i18n";
@@ -40,7 +40,7 @@ export function invoiceBusinessName(document: Pick<InvoiceDocument, "businessInf
 
 /** The store country's national format ("01712-345678") in the invoice's digits (`formatPhoneIn`). */
 function localPhone(phone: string, locale: string): string {
-  return formatPhoneIn(phone, getStoreRegion(), numberLocale(locale, getStoreRegion()));
+  return formatPhoneIn(phone, getPhoneCountry(), numberLocale(locale, getStoreRegion()));
 }
 
 /** One printable invoice sheet (A4). Several stack with page breaks for bulk printing. */

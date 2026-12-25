@@ -675,6 +675,7 @@ export async function getLayoutData(
       usePartytown: analytics.usePartytown,
       config: analytics.config,
       location: analytics.location,
+      consentType: analytics.consentType,
     }).from(analytics).where(and(eq(analytics.isActive, true), isNull(analytics.deletedAt))),
 
     // 1. Settings documents the layout projects
@@ -776,6 +777,7 @@ export async function getLayoutData(
         usePartytown,
         config: processedConfig,
         location: script.location,
+        consentType: script.consentType,
       };
     });
 

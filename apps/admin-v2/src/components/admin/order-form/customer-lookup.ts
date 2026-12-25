@@ -114,16 +114,6 @@ export interface CustomerFormFields {
   area: string | null;
 }
 
-/**
- * The search text for a typed phone once it is a complete number
- * (01XXXXXXXXX for a Bangladesh mobile), or null while it is still partial.
- */
-export function customerLookupTerm(rawPhone: string): string | null {
-  const e164 = toE164Phone(rawPhone);
-  if (!e164) return null;
-  return e164.startsWith("+880") ? `0${e164.slice(4)}` : e164.replace(/^\+/, "");
-}
-
 /** The saved customer with exactly this phone number, if any. */
 export function findCustomerByPhone<T extends SavedCustomer>(
   customers: readonly T[],

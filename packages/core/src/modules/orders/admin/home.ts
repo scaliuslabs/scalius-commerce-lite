@@ -43,10 +43,10 @@ export function presentRecentOrders(rows: readonly RecentOrderRow[]) {
 const HOME_VIEWS = ["unfulfilled", "overdue", "money_to_return", "refunds_to_resolve"] as const satisfies readonly OrderListView[];
 
 export async function readHomeOrders(db: Database, recentLimit: number) {
-    const leads = await Promise.all(HOME_VIEWS.map((view) => orderListLeads(db, { view })));
+    const leads = await Promise.all(HOME_VIEWS.map((view) => orderListLeads(db, { search: null, view })));
     // Built outside a promise: a query is a thenable, and resolving to one would run it on its own.
     const counts = HOME_VIEWS.map((view, index) => {
-        const { conditions } = orderListConditions(db, { view, leadWithMatches: leads[index]! });
+        const { conditions } = orderListConditions(db, { search: null, view, leadWithMatches: leads[index]! });
         return cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(orders).where(sql.join(conditions, sql` AND `)).$dynamic());
     });
     const [recent, disputed, nearest, ...counted] = await db.batch([

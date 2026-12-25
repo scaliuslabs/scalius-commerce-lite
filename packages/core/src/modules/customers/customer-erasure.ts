@@ -20,11 +20,16 @@
 // - its orders (by `customer_id` or `account_owner_customer_id`): contact,
 //   recipient, street lines, phones and notes; the region (country, admin
 //   area, locality, postal code, Bangladesh place ids) stays for tax and
-//   reporting; tracking signals (IP, user agent, click ids) are deleted and
-//   delivery match signals cleared; abandoned checkouts of those orders, or
+//   reporting; the app checkout answers go; tracking signals (IP, user agent,
+//   click ids) are deleted and delivery match signals cleared; abandoned
+//   checkouts of those orders, or
 //   whose stored or typed phone or typed email is one of the buyer's own
 //   contacts (never a recipient's phone),
 //   are deleted;
+// - what people wrote on those orders (customer-erasure-text.ts): what the
+//   buyer typed for a line (engraving, a gift card's recipient), comments and
+//   reasons on the timeline, returns, requests, holds and refunds, courier
+//   notes, whom each message went to, and the copies a staff edit kept;
 // - reviews on those orders: the display name becomes the fallback name;
 // - conversations of the customer and of those orders: the buyer's message
 //   bodies become ERASED_TEXT (their search terms are deleted) and a store
@@ -33,8 +38,8 @@
 //   deleted, ciphertext and all;
 // - files the buyer uploaded for those orders (buyer uploads, migration
 //   0201): their rows are deleted and their objects become delete tasks;
-// - sign-in code delivery receipts sent to the buyer's own or their orders'
-//   email or phone: deleted, found by the keyed hash the receipts keep (so
+// - sign-in codes and their delivery receipts for the buyer's own or their
+//   orders' email or phone: deleted, found by the keyed hash both keep (so
 //   erasure needs the credential key, as sending a code does).
 //
 // Outside the database (migration 0186, `customer_erasure_tasks`): the batch
@@ -49,10 +54,11 @@
 // no-op) and makes failed tasks due now. The database refuses any write that
 // gives an erased record personal data back (migration 0191).
 //
-// Kept: issued invoices and tax snapshots (legal records, as issued), order
-// amendment snapshots and payment provider records (the provider's copy is
-// the merchant's to remove at the provider), gift cards the buyer bought for
-// someone else, and ids everywhere.
+// Kept: issued invoices and tax snapshots (legal records, as issued), payment
+// provider records (the provider's copy is the merchant's to remove at the
+// provider), gift cards with their code and balance, published review texts,
+// and ids everywhere. The full list, with a reason each, is
+// customer-erasure-columns.d1.test.ts `KEPT`.
 
 import {
   abandonedCheckouts,
@@ -67,6 +73,7 @@ import {
   conversationSearchTerms,
   conversations,
   customerAddresses,
+  customerAuthOtpChallenges,
   customerErasureTasks,
   customerHistory,
   customerIdentities,
@@ -95,6 +102,7 @@ import { REVIEW_FALLBACK_DISPLAY_NAME } from "@scalius/shared/reviews";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { hashCustomerAuthOtpIdentifier } from "./customer-auth-otp-challenges";
+import { foundByAny, scrubOrderText, scrubStorefrontCarts } from "./customer-erasure-text";
 import { eraseSignIn } from "./sign-in-writes";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
@@ -139,13 +147,15 @@ async function erasureScope(db: Database, subjectId: string, encryptionKey: stri
     .all();
   const ids = JSON.stringify(records.map((record) => record.id));
   const inIds = (column: SQLWrapper): SQL => sql`${column} IN (SELECT CAST(value AS TEXT) FROM json_each(${ids}))`;
-  const theirOrders = or(inIds(orders.customerId), inIds(orders.accountOwnerCustomerId))!;
-  const orderIdSet = (column: SQLWrapper): SQL =>
-    sql`${column} IN (SELECT ${orders.id} FROM ${orders} WHERE ${theirOrders})`;
+  // Two reads, each on its own index: PostgreSQL has no index for an OR of two lists and reads every order.
+  const orderIdSet = (column: SQLWrapper): SQL => sql`${column} IN (
+    SELECT ${orders.id} FROM ${orders} WHERE ${inIds(orders.customerId)}
+    UNION SELECT ${orders.id} FROM ${orders} WHERE ${inIds(orders.accountOwnerCustomerId)})`;
+  const theirOrders = orderIdSet(orders.id);
   // The buyer's conversations: their store threads and the threads of their orders.
-  const theirConversations = or(inIds(conversations.customerId), orderIdSet(conversations.orderId))!;
-  const inTheirConversations = (column: SQLWrapper): SQL =>
-    sql`${column} IN (SELECT ${conversations.id} FROM ${conversations} WHERE ${theirConversations})`;
+  const inTheirConversations = (column: SQLWrapper): SQL => sql`${column} IN (
+    SELECT ${conversations.id} FROM ${conversations} WHERE ${inIds(conversations.customerId)}
+    UNION SELECT ${conversations.id} FROM ${conversations} WHERE ${orderIdSet(conversations.orderId)})`;
   const blockingOrder = and(
     theirOrders,
     sql`+${orders.status} IN (${sql.join(ERASURE_BLOCKING_ORDER_STATUSES.map((status) => sql`${status}`), sql`, `)})`,
@@ -191,7 +201,6 @@ async function readBlockingOrder(db: Database, scope: ErasureScope) {
     .where(scope.blockingOrder).limit(1).get();
 }
 
-/** One delete task a buyer image of the customer's conversations (a repeat is a no-op). */
 /**
  * The files the buyer uploaded for their orders' app inputs (buyer uploads,
  * migration 0201): one `delete_file` task each (`upload:<id>`, a repeat is a
@@ -210,6 +219,7 @@ function enqueueUploadTasks(
   `).onConflictDoNothing() as unknown as SQLiteBatchItem;
 }
 
+/** One delete task a buyer image of the customer's conversations (a repeat is a no-op). */
 function enqueueFileTasks(
   db: Database,
   subjectId: string,
@@ -312,7 +322,7 @@ function orderStillNamesBuyer(): SQL {
     OR ${orders.customerWhatsapp} IS NOT NULL OR ${orders.shippingAddressLine2} IS NOT NULL OR ${orders.shippingCompany} IS NOT NULL
     OR ${orders.shippingName} IS NOT NULL OR ${orders.shippingPhone} IS NOT NULL OR ${orders.billingName} IS NOT NULL
     OR ${orders.billingCompany} IS NOT NULL OR ${orders.billingAddressLine2} IS NOT NULL OR ${orders.billingPhone} IS NOT NULL
-    OR ${orders.notes} IS NOT NULL OR ${scrubbedText(orders.shippingAddress)} OR ${scrubbedText(orders.billingAddress)}
+    OR ${orders.notes} IS NOT NULL OR ${orders.attributes} <> '{}' OR ${scrubbedText(orders.shippingAddress)} OR ${scrubbedText(orders.billingAddress)}
     OR ${scrubbedText(orders.shippingDependentLocality)} OR ${scrubbedText(orders.billingDependentLocality)})`;
 }
 
@@ -349,15 +359,9 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     db.delete(buyerUploads).where(sql`${buyerUploads.orderId} IS NOT NULL AND ${orderIdSet(buyerUploads.orderId)}`),
     // First: it matches the contacts the statements below clear.
     db.delete(abandonedCheckouts).where(abandonedCheckoutsOfBuyer(scope)),
-    // A buyer agent's storefront context keeps the phone it gave discount.apply
-    // (0235) until its codes, the context or its order end: cleared here when it
-    // is one of theirs, matched like the snapshots above. The table holds the
-    // contexts of grants not yet purged and a week of browsers' (swept after).
-    db.update(agentStorefrontContexts).set({ customerPhone: null })
-      .where(and(
-        isNotNull(agentStorefrontContexts.customerPhone),
-        buyerPhoneOnRecord(scope, sql`${agentStorefrontContexts.customerPhone}`),
-      )),
+    // Before the sessions go. A context keeps the phone a buyer agent gave discount.apply (0235),
+    // matched like the snapshots above.
+    scrubStorefrontCarts(db, scope, buyerPhoneOnRecord(scope, sql`${agentStorefrontContexts.customerPhone}`)),
     // Erased first: the address-book delete below then announces no update. How the
     // customer signs in (contacts, proofs, a reset's recovery mark, linked identities)
     // is cleared by its one writer, which advances the version: an in-flight sign-in fails.
@@ -378,7 +382,10 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     // The account's order totals (an erased account keeps none: the triggers skip it after).
     db.delete(accountOrderTotals).where(inIds(accountOrderTotals.customerId)),
     ...(scope.otpReceiptHashes.length > 0
-      ? [db.delete(authOtpDeliveryReceipts).where(inJsonArray(authOtpDeliveryReceipts.identifierHash, scope.otpReceiptHashes))]
+      ? [
+          db.delete(authOtpDeliveryReceipts).where(inJsonArray(authOtpDeliveryReceipts.identifierHash, scope.otpReceiptHashes)),
+          db.delete(customerAuthOtpChallenges).where(inJsonArray(customerAuthOtpChallenges.identifierHash, scope.otpReceiptHashes)),
+        ]
       : []),
     db.delete(customerPaymentMethods).where(inIds(customerPaymentMethods.customerId)),
     db.delete(customerMarketingConsents).where(inIds(customerMarketingConsents.customerId)),
@@ -405,9 +412,11 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
       billingDependentLocality: scrubbed(orders.billingDependentLocality),
       billingPhone: null,
       notes: null,
+      attributes: "{}",
       version: sql`${orders.version} + 1`,
       updatedAt: now,
     }).where(and(theirOrders, orderStillNamesBuyer())),
+    ...scrubOrderText(db, scope),
     db.delete(orderTrackingSignals).where(orderIdSet(orderTrackingSignals.orderId)),
     // A courier's label prints the buyer's name, phone and address.
     db.update(deliveryShipments).set({ labelUrl: null }).where(and(orderIdSet(deliveryShipments.orderId), isNotNull(deliveryShipments.labelUrl))),
@@ -416,7 +425,7 @@ function scrubStatements(db: Database, subjectId: string, scope: ErasureScope): 
     db.update(trackingDeliveries).set({ matchSignals: null }).where(and(orderIdSet(trackingDeliveries.orderId), isNotNull(trackingDeliveries.matchSignals))),
     db.update(productReviews).set({ authorDisplayName: REVIEW_FALLBACK_DISPLAY_NAME })
       .where(and(
-        or(inIds(productReviews.reviewerKey), inIds(productReviews.customerId), orderIdSet(productReviews.orderId)),
+        foundByAny(productReviews.id, inIds(productReviews.reviewerKey), inIds(productReviews.customerId), orderIdSet(productReviews.orderId)),
         sql`${productReviews.authorDisplayName} <> ${REVIEW_FALLBACK_DISPLAY_NAME}`,
       )),
     // Search terms first: they are derived from the bodies about to go.

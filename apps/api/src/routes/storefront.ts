@@ -10,6 +10,7 @@ import { SVG_FILE_CSP } from "@scalius/shared/http-security";
 import { STOREFRONT_COMPONENT_TARGETS, STOREFRONT_UI_SLOTS } from "@scalius/shared/plugins/storefront-protocol";
 import { BUYER_CHROME_CHECKER_HEADER } from "@scalius/shared/plugins/buyer-chrome-mark";
 import { PLUGIN_STOREFRONT_SCRIPT_PAGES } from "@scalius/shared/plugins/manifest";
+import { SCRIPT_CONSENT_TYPES } from "@scalius/shared/tracking-consent";
 import { PIXEL_CONSENT_CATEGORIES, PIXEL_EVENT_NAMES } from "@scalius/shared/plugins/buyer-events";
 import { PROTECTED_CUSTOMER_DATA } from "@scalius/shared/plugins/protected-data";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
@@ -308,6 +309,8 @@ const layoutDataSchema = z.object({
     usePartytown: z.boolean(),
     config: z.string(),
     location: z.string(),
+    /** Custom code: what the merchant says it is for; null waits as marketing. */
+    consentType: z.enum(SCRIPT_CONSENT_TYPES).nullable(),
   })),
   navigation: z.array(navigationItemSchema),
   /**

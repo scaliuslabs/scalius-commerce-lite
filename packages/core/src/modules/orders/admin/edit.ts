@@ -12,9 +12,8 @@ import { ledgerTotalsCondition, paymentLedgerTotalsSql, requestSessionCancelStat
 import { NotFoundError, ConflictError, OrderRevisionConflictError, ValidationError } from "@scalius/core/errors";
 import { orderWriteConflict } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
-import { validateCustomerPhoneCountry } from "../../settings";
+import { priceIncrementForCurrency, readTypedPhone } from "../../settings";
 import { readStoreCurrency } from "../../markets";
-import { priceIncrementForCurrency } from "../../settings";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
 import {
     deliveryChargeAt, deliveryChargeLockSql, deliveryDestinationOf, deliveryIsDiscounted, deliveryTimelineData,
@@ -144,7 +143,10 @@ export async function updateOrderDetails(
         });
     }
     const customerName = data.customerName === undefined ? order.customerName : data.customerName.trim();
-    const customerPhone = data.customerPhone ?? order.customerPhone;
+    // The phone the order has is kept as it is, even from a country the store no longer accepts.
+    const customerPhone = data.customerPhone === undefined || data.customerPhone === order.customerPhone
+        ? order.customerPhone
+        : await readTypedPhone(db, data.customerPhone);
     const customerEmail = data.customerEmail === undefined
         ? order.customerEmail
         : data.customerEmail?.trim().toLowerCase() || null;
@@ -188,9 +190,6 @@ export async function updateOrderDetails(
     }
     const deliveryChange = planned && { ...planned.change, applied: recharged !== null };
     if (changedFields.length === 0 && !recharged) return { id: orderId, version: order.version, changedFields: [], deliveryChange };
-    if (data.customerPhone !== undefined && data.customerPhone !== order.customerPhone) {
-        await validateCustomerPhoneCountry(db, data.customerPhone);
-    }
 
     let customerId = order.customerId;
     let newCustomerId: string | null = null;

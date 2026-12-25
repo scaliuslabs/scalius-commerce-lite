@@ -9,12 +9,13 @@
 // A subscribe never moves `subscribed` (same address) back to `pending`, and a
 // repeat request inside 10 minutes keeps the earlier link (no mail flood).
 // Buyer surfaces only ever subscribe; nothing a buyer types can unsubscribe
-// someone else (unsubscribing needs a signed link, the account or staff).
+// someone else (unsubscribing needs a signed link, the account or staff). A
+// newsletter form and an imported file prove nobody either, so they never
+// reverse an opt-out (`keptOptOut`): the person does, in the account or with
+// the box on an order, or staff with a note.
 //
-// A consent covers one address. A buyer may subscribe a channel only for the
-// address the customer record already has (or, on a guest record with no
-// e-mail, the e-mail they give, which the record takes when it is confirmed),
-// so typing someone's phone never re-addresses their record. Each write is one
+// A consent covers one address: the one its customer record has, so typing
+// someone's phone never re-addresses their record. Each write is one
 // INSERT … SELECT … ON CONFLICT DO UPDATE … WHERE: race-free, and a no-op
 // when nothing changes. The 0108 triggers write the audit row and the
 // `customer.consent_changed` event in the same transaction.
@@ -23,7 +24,6 @@ import type { Database } from "@scalius/database/client";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
 import { safeBatch } from "@scalius/database/client";
 import {
-    customerHistory,
     customerMarketingConsentEvents,
     customerMarketingConsents,
     customers,
@@ -43,15 +43,15 @@ import {
     type MarketingConsentState,
     type MarketingConsentStatus,
 } from "@scalius/shared/customer-marketing";
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { emailIsTheirs, phoneIsTheirs } from "../customers";
 import { NotFoundError, ValidationError } from "@scalius/core/errors";
 import {
   buildNotificationOutboxInsertWhen,
   type NotificationSender,
 } from "../notifications";
-import { deriveOptInToken, hashOptInToken, newOptInNonce, type MarketingLinkEnv } from "./links";
-import { writeCustomerWhere } from "../customers";
+import { deriveOptInToken, hashOptInToken, newOptInNonce, type MarketingLinkEnv, type UnsubscribeLink, unsubscribeAddressMark } from "./links";
 
 export const MARKETING_OPT_IN_NOTIFICATION = "marketing_opt_in" as const;
 
@@ -80,8 +80,8 @@ export type ConsentChange =
         consentText?: ConsentText | null;
         /** E-mail only: wait for the confirmation link. */
         doubleOptIn?: boolean;
-        /** A guest record without e-mail takes this e-mail (now, or on confirmation). */
-        allowBlankGuestEmail?: boolean;
+        /** The buyer is signed in to an account that proved this address (`mayUndoOptOut`). */
+        contactProven?: boolean;
         /**
          * Source `unsubmitted_checkout` only: the checkout session whose
          * ticked box gave it. Its one marketing message (the cart reminder)
@@ -89,7 +89,14 @@ export type ConsentChange =
          */
         checkoutSessionId?: string;
     })
-    | (ConsentAuthor & { channel: MarketingChannel; action: "unsubscribe" });
+    | (ConsentAuthor & {
+        channel: MarketingChannel;
+        action: "unsubscribe";
+        /** The buyer is signed in to an account that proved its address (`coveredAddress`). */
+        contactProven?: boolean;
+        /** Source `link` only: the address the link was sent to. */
+        contact?: string;
+    });
 
 export interface ConsentChangeResult {
     channel: MarketingChannel;
@@ -121,10 +128,43 @@ export function currentContactSql(channel: MarketingChannel): SQL {
     return channel === "email" ? sql`nullif(lower(trim(${customers.email})), '')` : sql`nullif(${customers.phone}, ${NO_PHONE})`;
 }
 
-function contactCondition(channel: MarketingChannel, contact: SQL | string, allowBlankGuestEmail: boolean): SQL {
-    const matches = sql`${currentContactSql(channel)} = ${contact}`;
-    if (channel !== "email" || !allowBlankGuestEmail) return matches;
-    return sql`(${matches} OR (${customers.email} IS NULL AND ${customers.accountClaimedAt} IS NULL))`;
+/**
+ * Who may undo an opt-out: the person themself, signed in to an account that
+ * proved this address or by the link sent to it, or staff, who say why. Nobody
+ * else: anyone can type a contact into a form, a checkout or an order, a file
+ * can be old, and an app only says that somebody agreed.
+ */
+const MAY_UNDO_OPT_OUT: Partial<Record<MarketingConsentSource, (change: Extract<ConsentChange, { action: "subscribe" }>) => boolean>> = {
+    account: (change) => change.contactProven === true || (change.channel === "email" && change.doubleOptIn === true),
+    checkout: (change) => change.contactProven === true,
+    admin: (change) => change.actor === "staff" && cleanNote(change.note) !== null,
+};
+
+/**
+ * The address an opt-out holds for on whichever record it is typed next: the one
+ * its signed link was sent to, the one the account proved, the customer's own
+ * when staff write it down. Null: it stops its own record alone, as an account's
+ * does that only typed its number. The record's row can still name an address
+ * typed before; that one is not covered (`unsubscribeStatement`).
+ */
+function coveredAddress(change: Extract<ConsentChange, { action: "unsubscribe" }>, stored: SQL): SQL | null {
+    if (change.source === "link") return change.contact ? sql`${change.contact}` : null;
+    if (change.source === "admin") return sql`coalesce(${currentContactSql(change.channel)}, ${stored})`;
+    return change.source === "account" && change.contactProven === true ? currentContactSql(change.channel) : null;
+}
+
+/**
+ * An opt-out of this channel: this customer's own, or one that covers this address
+ * (one person can have several records). Two indexed reads: the row's key, and
+ * its contact. A box unticked again on a checkout nobody placed is no opt-out
+ * and leaves no row (`takeBackCheckoutConsent`).
+ */
+function keptOptOut(channel: MarketingChannel, contact: SQL | string): SQL {
+    return sql`(EXISTS (SELECT 1 FROM customer_marketing_consents AS own_opt_out
+            WHERE own_opt_out.customer_id = ${customers.id} AND own_opt_out.channel = ${channel} AND own_opt_out.state = 'unsubscribed')
+        OR EXISTS (SELECT 1 FROM customer_marketing_consents AS address_opt_out
+            WHERE address_opt_out.contact = ${contact} AND address_opt_out.channel = ${channel} AND address_opt_out.state = 'unsubscribed'
+                AND address_opt_out.opt_out_covers_address = 1))`;
 }
 
 const text = (value: string | null) => sql<string | null>`${value}`;
@@ -146,6 +186,7 @@ function consentRowSelect(db: Database, row: {
     confirmationHash: string | null;
     at: number;
     checkoutSessionId: string | null;
+    optOutCoversAddress: SQL;
 }, where: SQL | undefined) {
     return db.select({
         customerId: customers.id,
@@ -166,6 +207,7 @@ function consentRowSelect(db: Database, row: {
         updatedAt: int(row.at).as("updated_at"),
         checkoutSessionId: text(row.checkoutSessionId).as("checkout_session_id"),
         reminderSentAt: int(null).as("reminder_sent_at"),
+        optOutCoversAddress: sql<boolean>`${row.optOutCoversAddress}`.as("opt_out_covers_address"),
     }).from(customers).where(where);
 }
 
@@ -175,15 +217,17 @@ const authorFromExcluded = {
     actorId: excluded("actor_id"),
     note: excluded("note"),
     updatedAt: excluded("updated_at"),
+    optOutCoversAddress: excluded("opt_out_covers_address"),
 };
 
 function subscribeStatement(db: Database, customerId: string, change: Extract<ConsentChange, { action: "subscribe" }>, at: number, confirmationHash: string | null) {
-    const contact = change.contact ?? null;
+    const contact = change.contact ?? currentContactSql(change.channel);
     const { text: consentText, version } = cleanText(change.consentText);
     const where = and(
         eq(customers.id, customerId),
         sql`${customers.deletedAt} IS NULL`,
-        contact ? contactCondition(change.channel, contact, change.allowBlankGuestEmail === true) : sql`${currentContactSql(change.channel)} IS NOT NULL`,
+        change.contact ? sql`${currentContactSql(change.channel)} = ${contact}` : sql`${contact} IS NOT NULL`,
+        MAY_UNDO_OPT_OUT[change.source]?.(change) ? undefined : sql`NOT ${keptOptOut(change.channel, contact)}`,
     );
     const pending = confirmationHash !== null;
     const checkoutSessionId = change.source === "unsubmitted_checkout" ? change.checkoutSessionId ?? null : null;
@@ -191,7 +235,7 @@ function subscribeStatement(db: Database, customerId: string, change: Extract<Co
     const select = consentRowSelect(db, {
         channel: change.channel,
         state: pending ? "pending" : "subscribed",
-        contact: contact ?? currentContactSql(change.channel),
+        contact,
         author: change,
         note: cleanNote(change.note),
         version,
@@ -202,6 +246,7 @@ function subscribeStatement(db: Database, customerId: string, change: Extract<Co
         confirmationHash,
         at,
         checkoutSessionId,
+        optOutCoversAddress: sql`0`,
     }, where);
     const shared = {
         ...authorFromExcluded,
@@ -236,6 +281,7 @@ function unsubscribeStatement(db: Database, customerId: string, change: Extract<
     // Revocation covers the stored consent even after its address was removed or changed.
     const current = sql`coalesce((SELECT previous_consent.contact FROM customer_marketing_consents AS previous_consent
         WHERE previous_consent.customer_id = ${customers.id} AND previous_consent.channel = ${change.channel}), ${currentContactSql(change.channel)})`;
+    const covered = coveredAddress(change, current);
     const select = consentRowSelect(db, {
         channel: change.channel,
         state: "unsubscribed",
@@ -250,6 +296,7 @@ function unsubscribeStatement(db: Database, customerId: string, change: Extract<
         confirmationHash: null,
         at,
         checkoutSessionId: null,
+        optOutCoversAddress: covered ? sql`CASE WHEN ${current} = ${covered} THEN 1 ELSE 0 END` : sql`0`,
     }, and(eq(customers.id, customerId), sql`${current} IS NOT NULL`));
     return db.insert(consents).select(select).onConflictDoUpdate({
         target: [consents.customerId, consents.channel],
@@ -262,40 +309,9 @@ function unsubscribeStatement(db: Database, customerId: string, change: Extract<
             requestedAt: null,
             confirmationHash: null,
         },
-        setWhere: sql`${consents.state} <> 'unsubscribed'`,
+        // The person's own opt-out takes over one that stopped this record alone.
+        setWhere: sql`${consents.state} <> 'unsubscribed' OR excluded.opt_out_covers_address > ${consents.optOutCoversAddress}`,
     }).returning({ state: consents.state });
-}
-
-/**
- * A guest record without an e-mail takes `email` (newsletter, or a confirmed
- * opt-in), with its change-log row. `guard` must hold for either to happen.
- */
-function blankGuestEmailStatements(db: Database, customerId: string, email: string, guard?: SQL) {
-    const blank = and(
-        eq(customers.id, customerId),
-        sql`${customers.email} IS NULL`,
-        sql`${customers.accountClaimedAt} IS NULL`,
-        sql`${customers.deletedAt} IS NULL`,
-        guard,
-    );
-    return [
-        db.insert(customerHistory).select(db.select({
-            id: text(`hist_${nanoid()}`).as("id"),
-            customerId: customers.id,
-            name: customers.name,
-            email: text(email).as("email"),
-            phone: customers.phone,
-            changeType: sql<string>`'updated'`.as("change_type"),
-            orderId: text(null).as("order_id"),
-            relatedCustomerId: text(null).as("related_customer_id"),
-            verifiedContact: text(null).as("verified_contact"),
-            actor: sql<string>`'buyer'`.as("actor"),
-            actorId: text(null).as("actor_id"),
-            createdAt: sql<number>`unixepoch()`.as("created_at"),
-        }).from(customers).where(blank)),
-        // An email is a contact of how a customer may sign in: its one writer advances the version.
-        writeCustomerWhere(db, blank!, { email, updatedAt: sql`unixepoch()` }),
-    ];
 }
 
 /** The opt-in outbox row, written only when the pending row carries this request's hash. */
@@ -343,9 +359,6 @@ export async function prepareConsentChanges(
             continue;
         }
         const pending = change.channel === "email" && change.doubleOptIn === true;
-        if (!pending && change.channel === "email" && change.allowBlankGuestEmail && change.contact) {
-            statements.push(...blankGuestEmailStatements(db, input.customerId, change.contact));
-        }
         if (!pending) {
             resultIndexes.push({ channel: change.channel, index: offset + statements.length, pending: false });
             statements.push(subscribeStatement(db, input.customerId, change, at, null));
@@ -388,8 +401,7 @@ export async function applyConsentChanges(
 
 /**
  * Confirms a double opt-in. Unknown, used, replaced and expired tokens all
- * read `invalid` (no detail for a guesser). A guest record without an
- * e-mail takes the confirmed address.
+ * read `invalid` (no detail for a guesser).
  */
 export async function confirmMarketingOptIn(
     db: Database,
@@ -398,73 +410,113 @@ export async function confirmMarketingOptIn(
 ): Promise<{ status: "confirmed" | "invalid"; channel?: MarketingChannel }> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return { status: "invalid" };
     const hash = await hashOptInToken(token);
-    const live = and(
-        eq(consents.confirmationHash, hash),
-        eq(consents.state, "pending"),
-        sql`${consents.requestedAt} >= ${at - MARKETING_OPT_IN_TTL_SECONDS}`,
-    );
-    const row = await db.select({ customerId: consents.customerId, contact: consents.contact })
-        .from(consents).where(live).get();
-    if (!row) return { status: "invalid" };
-    const stillPending = sql`EXISTS (SELECT 1 FROM ${consents} WHERE ${consents.customerId} = ${row.customerId} AND ${consents.channel} = 'email' AND ${consents.confirmationHash} = ${hash} AND ${consents.state} = 'pending')`;
-    const results = await safeBatch(db, [
-        ...blankGuestEmailStatements(db, row.customerId, row.contact, stillPending),
-        db.update(consents)
-            .set({
-                state: "subscribed",
-                subscribedAt: at,
-                requestedAt: null,
-                confirmationHash: null,
-                actor: "buyer",
-                actorId: null,
-                note: null,
-                updatedAt: at,
-            })
-            .where(live)
-            .returning({ customerId: consents.customerId }),
-    ] as unknown as Parameters<typeof safeBatch>[1]) as unknown as unknown[];
-    const updated = results.at(-1);
-    return Array.isArray(updated) && updated.length > 0 ? { status: "confirmed", channel: "email" } : { status: "invalid" };
-}
-
-/** A signed opt-out suppresses this normalized channel/contact across customer
- * records. Canonical row updates preserve each affected row's audit and event. */
-export async function unsubscribeWithLink(
-    db: Database,
-    link: { customerId: string; channel: MarketingChannel },
-    at = nowSeconds(),
-): Promise<{ status: "unsubscribed" }> {
-    const linkedContact = db.select({ contact: consents.contact }).from(consents)
-        .where(and(eq(consents.customerId, link.customerId), eq(consents.channel, link.channel))).limit(1);
-    await db.update(consents)
+    const updated = await db.update(consents)
         .set({
-            state: "unsubscribed",
-            unsubscribedAt: at,
+            state: "subscribed",
+            subscribedAt: at,
             requestedAt: null,
             confirmationHash: null,
-            source: "link",
             actor: "buyer",
             actorId: null,
             note: null,
-            consentText: null,
-            consentTextVersion: null,
             updatedAt: at,
         })
-        .where(and(eq(consents.channel, link.channel), sql`${consents.contact} = (${linkedContact})`, sql`${consents.state} <> 'unsubscribed'`));
+        .where(and(
+            eq(consents.confirmationHash, hash),
+            eq(consents.state, "pending"),
+            sql`${consents.requestedAt} >= ${at - MARKETING_OPT_IN_TTL_SECONDS}`,
+        ))
+        .returning({ customerId: consents.customerId });
+    return updated.length > 0 ? { status: "confirmed", channel: "email" } : { status: "invalid" };
+}
+
+/**
+ * A signed opt-out suppresses the address the link was sent to, on every
+ * customer record. It is recorded on the link's own record even when nothing is
+ * stored there (a box taken back since, a consent that moved to the account the
+ * record joined), so no form can subscribe the address again. Each changed row
+ * keeps its audit and event. When the record names another address by now, only
+ * that record stops: whoever holds the link says nothing for the new address.
+ */
+export async function unsubscribeWithLink(
+    db: Database,
+    link: UnsubscribeLink,
+    options: { env: MarketingLinkEnv; at?: number },
+): Promise<{ status: "unsubscribed" }> {
+    const at = options.at ?? nowSeconds();
+    const contact = await linkedAddress(db, link, options.env);
+    await safeBatch(db, [
+        unsubscribeStatement(db, link.customerId, { channel: link.channel, action: "unsubscribe", source: "link", actor: "buyer", ...(contact ? { contact } : {}) }, at),
+        ...(contact ? [db.update(consents)
+            .set({ ...optedOutAt(at), source: "link", optOutCoversAddress: true })
+            .where(and(eq(consents.channel, link.channel), eq(consents.contact, contact),
+                sql`(${consents.state} <> 'unsubscribed' OR ${consents.optOutCoversAddress} = 0)`))] : []),
+    ] as unknown as Parameters<typeof safeBatch>[1]);
     return { status: "unsubscribed" };
+}
+
+/**
+ * The address a link was sent to, when its record still names it. A link mailed
+ * before links carried their address counts for the record's own contact: a
+ * guest record's, or one its account proved.
+ */
+async function linkedAddress(db: Database, link: UnsubscribeLink, env: MarketingLinkEnv): Promise<string | null> {
+    const row = await db.select({
+        contact: sql<string | null>`coalesce(${consents.contact}, ${currentContactSql(link.channel)})`,
+        own: sql<number>`CASE WHEN ${link.channel === "email" ? emailIsTheirs() : phoneIsTheirs()} THEN 1 ELSE 0 END`,
+    }).from(customers)
+        .leftJoin(consents, and(eq(consents.customerId, customers.id), eq(consents.channel, link.channel)))
+        .where(eq(customers.id, link.customerId)).get();
+    if (!row?.contact) return null;
+    const sentHere = link.mark === null ? Number(row.own) === 1 : link.mark === await unsubscribeAddressMark(env, { channel: link.channel, contact: row.contact });
+    return sentHere ? row.contact : null;
+}
+
+/** A buyer's own withdrawal, as the row keeps it. */
+const optedOutAt = (at: number) => ({
+    state: "unsubscribed" as const,
+    unsubscribedAt: at,
+    requestedAt: null,
+    confirmationHash: null,
+    actor: "buyer" as const,
+    actorId: null,
+    note: null,
+    consentText: null,
+    consentTextVersion: null,
+    updatedAt: at,
+});
+
+/**
+ * Takes back what a box ticked on a checkout nobody placed gave, when it is
+ * unticked there. The audit log and apps hear it, and no row stays: nothing was
+ * agreed or refused, so nothing may later read as an opt-out, or hide a real one.
+ * A row somebody opted out of, or another source wrote since, is not touched.
+ */
+export async function takeBackCheckoutConsent(db: Database, checkoutSessionId: string, channels: readonly MarketingChannel[], at = nowSeconds()): Promise<void> {
+    if (channels.length === 0) return;
+    const given = and(eq(consents.checkoutSessionId, checkoutSessionId), eq(consents.source, "unsubmitted_checkout"), inArray(consents.channel, [...channels]));
+    await safeBatch(db, [
+        db.update(consents).set(optedOutAt(at)).where(and(given, sql`${consents.state} <> 'unsubscribed'`)),
+        db.delete(consents).where(and(given, eq(consents.state, "unsubscribed"), eq(consents.unsubscribedAt, at))),
+    ] as unknown as Parameters<typeof safeBatch>[1]);
 }
 
 /** What an unsubscribe page may show for a valid link: the channel and a masked address. */
 export async function describeUnsubscribeLink(
     db: Database,
-    link: { customerId: string; channel: MarketingChannel },
+    link: Pick<UnsubscribeLink, "customerId" | "channel">,
 ): Promise<{ channel: MarketingChannel; status: MarketingConsentStatus; contactMasked: string | null }> {
     const view = (await getCustomerMarketingConsents(db, link.customerId).catch(() => null))?.find((row) => row.channel === link.channel);
+    // A switch of an account that only typed the address is not the person's opt-out: they can still make it.
+    const covered = view?.state === "unsubscribed" && await db.select({ covers: consents.optOutCoversAddress }).from(consents)
+        .where(and(eq(consents.customerId, link.customerId), eq(consents.channel, link.channel))).get();
+    // Without a stored row the opt-out covers the record's own address (`unsubscribeStatement`).
+    const contact = view?.consentContact ?? view?.contact;
     return {
         channel: link.channel,
         // A link revokes the stored row, not eligibility at the replacement address.
-        status: view?.state ?? "not_subscribed",
-        contactMasked: view?.consentContact ? maskMarketingContact(link.channel, view.consentContact) : null,
+        status: covered && !covered.covers ? "not_subscribed" : view?.state ?? "not_subscribed",
+        contactMasked: contact ? maskMarketingContact(link.channel, contact) : null,
     };
 }
 

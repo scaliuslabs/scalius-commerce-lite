@@ -1,6 +1,7 @@
 ---
 // src/layouts/Layout.astro
 import { DEFAULT_STORE_TIME_ZONE } from "@scalius/shared/commerce-time";
+import { pagePhoneCountriesAttribute } from "@/lib/phone-countries-attribute";
 import { storeRegion, storeTimeZone } from "@/lib/store-time-zone";
 import { DEFAULT_STORE_REGION, textDirection } from "@scalius/shared/locale-format";
 import "../styles/global.css";
@@ -64,7 +65,7 @@ import { AD_CLICK_ID_SCRIPT, REACT_REFRESH_PREAMBLE, SIGNED_IN_HINT_SCRIPT, STAL
 import WindowGlobals from "../components/WindowGlobals.astro";
 import { isPayingStorefrontPathname } from "@/lib/cache-policy";
 import { isPaymentPage, rendersStoreScripts } from "@/lib/analytics-csp";
-import { gateMarketingScript, optimizeAnalyticsScriptDelivery, scriptNeedsConsent, isGoogleTagScript } from "@/lib/analytics-script-delivery";
+import { gateScriptByConsent, optimizeAnalyticsScriptDelivery, scriptNeedsConsent, isGoogleTagScript } from "@/lib/analytics-script-delivery";
 import { consentRegimeFor } from "@scalius/shared/tracking-consent";
 import { rumPageType } from "@scalius/shared/rum";
 import ConsentBanner from "../components/consent/ConsentBanner.astro";
@@ -222,8 +223,8 @@ const storeAnalyticsScripts: AnalyticsConfig[] = isThemePreview || !analytics ||
   ? []
   : (layoutData?.analytics || []).map(optimizeAnalyticsScriptDelivery);
 // Tracking consent (audit spec S4): the banner shows when a tag or a server
-// destination needs consent; Meta and TikTok snippets stay inert until
-// marketing is granted. The regime is the page market's (its URL presence):
+// destination needs consent; pixels and custom code stay inert until their
+// category is granted. The regime is the page market's (its URL presence):
 // opt-in for a market selling to the EEA, the UK or Switzerland.
 // App pixels (lib/buyer-events/pixels.ts) run wherever the store's own tags
 // do: every page, the cart, checkout and the receipt included, in sandboxed
@@ -233,7 +234,7 @@ const appPixels = isThemePreview || !analytics ? [] : readLayoutPixels(layoutDat
 const consentNeeded = !isThemePreview && analytics
   && (storeAnalyticsScripts.some(scriptNeedsConsent) || layoutData?.tracking?.serverEvents === true || appPixels.length > 0);
 const analyticsScripts: AnalyticsConfig[] = consentNeeded
-  ? storeAnalyticsScripts.map(gateMarketingScript)
+  ? storeAnalyticsScripts.map(gateScriptByConsent)
   : storeAnalyticsScripts;
 const tiktokPixelEnabled = analyticsScripts.some((script) => {
   const type = script.type.trim().toLowerCase();
@@ -288,6 +289,8 @@ setExtensionPage(Astro.locals, { language: pageLanguage, storeName: storeDisplay
 // The page's country: the store's (the backup market's). Numbers and dates are
 // written as there; Open Graph names the presence's country, else the store's.
 const pageRegion = storeRegion();
+// Which country a phone typed here without its code is of, when the API could not tell by itself.
+const phoneCountries = pagePhoneCountriesAttribute(marketMatrix, marketPresence);
 const ogLocale = presenceEntry
   ? `${presenceEntry.presence.locale}_${presenceCountry(presenceEntry.presence.value) ?? pageRegion}`
   : `${pageLanguage}_${pageRegion}`;
@@ -531,6 +534,7 @@ const pageStoreTimeZone = storeTimeZone();
   dir={textDirection(pageLanguage) === "rtl" ? "rtl" : undefined}
   data-market-presence={marketPresence ?? undefined}
   data-store-region={pageRegion === DEFAULT_STORE_REGION ? undefined : pageRegion}
+  data-phone-countries={phoneCountries}
   data-store-time-zone={pageStoreTimeZone === DEFAULT_STORE_TIME_ZONE ? undefined : pageStoreTimeZone}
   data-theme-preview={isThemePreview ? "true" : undefined}
   data-build={import.meta.env.PROD ? BUILD_ID : undefined}
@@ -739,11 +743,15 @@ const pageStoreTimeZone = storeTimeZone();
       import { installLazyGlobalUi } from "@/scripts/lazy-global-ui";
       import { installStorefrontActions } from "@/scripts/storefront-actions";
       import { installStorefrontChrome } from "@/scripts/storefront-chrome";
+      import { loadLazyScript } from "@/scripts/lazy-script";
       import { scheduleRum } from "@/scripts/rum-schedule";
       if (!document.documentElement.hasAttribute("data-library-preview")) {
         installLazyGlobalUi();
         installStorefrontActions();
         installStorefrontChrome();
+        if (document.documentElement.dataset.phoneCountries) {
+          void loadLazyScript(() => import("@/scripts/phone-country-choice")).then((choice) => choice.installPhoneCountryChoice()).catch(() => undefined);
+        }
         scheduleRum();
       }
     </script>

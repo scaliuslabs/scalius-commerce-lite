@@ -12,6 +12,7 @@ import type { ExtraOptionStrategy, ProductMappingResult } from "@scalius/shared/
 import { mapCustomers, type CustomerImportItem, type CustomerSourceFormat } from "@scalius/shared/store-transfer/customers";
 import { inventoryItemsFromProducts, mapInventory, type InventoryImportItem } from "@scalius/shared/store-transfer/inventory";
 import type { ProductImportItem } from "@scalius/shared/store-transfer/products";
+import { getPhoneCountry } from "~/lib/store-time-zone";
 
 export type ImportKind = "products" | "customers" | "inventory";
 export type ProductImportChoice = "create" | "upsert" | "price" | "inventory";
@@ -71,7 +72,7 @@ export function planImport(file: { table: CsvTable; detection: FormatDetection }
 
   if (options.kind === "customers") {
     if (fileKind !== "customers") return { kind: "mismatch", format, expected: "customers" };
-    const mapped = mapCustomers(file.table, format as CustomerSourceFormat, { allowedPhoneCountries: options.allowedPhoneCountries });
+    const mapped = mapCustomers(file.table, format as CustomerSourceFormat, { allowedPhoneCountries: options.allowedPhoneCountries, phoneCountry: getPhoneCountry() });
     return { kind: "customers", format, mode: options.customerMode, items: mapped.items, issues: mapped.issues, unsupported: mapped.unsupported, rows };
   }
 

@@ -14,6 +14,7 @@ import {
     updateCustomerSchema,
     deleteCustomer,
     permanentlyDeleteCustomer,
+    confirmCustomerPhone,
     eraseCustomer,
     restoreCustomer,
     bulkDeleteCustomers,
@@ -66,6 +67,7 @@ import { getCredentialEncryptionKey } from "../../utils/encryption-key";
 import { timestampSchema, nullableTimestampSchema, optionalNullableTimestampSchema } from "../../schemas/timestamps";
 import { requestActorId, requestAppId, requestStaffUser, requireStoreOwner } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { typedPhoneCountry } from "@scalius/core/utils/store-country";
 const app = adminRouter();
 
 /** The signed-in staff member, recorded as the author of customer changes. */
@@ -530,9 +532,9 @@ const resetSignInRoute = createRoute({
 });
 
 /** The one recovery contact a reset names (the route and its prepare). */
-export function signInResetContact(body: { phone?: string; email?: string }): SignInRecoveryContact {
+export async function signInResetContact(db: Database, body: { phone?: string; email?: string }): Promise<SignInRecoveryContact> {
     if (body.phone === undefined) return { email: body.email! };
-    const parsed = parseContactPhone(body.phone);
+    const parsed = parseContactPhone(body.phone, { country: await typedPhoneCountry(db, [body.phone]) });
     if (!parsed.ok) throw new ValidationError(parsed.message, { field: "phone", reason: parsed.reason });
     return { phone: parsed.value };
 }
@@ -543,8 +545,34 @@ app.openapi(resetSignInRoute, async (c) => {
     if (!staff?.id) throw new ForbiddenError("Sign in again to reset a customer's sign-in.");
     const agent = c.get("agentPrincipal") as { grantId?: string; ownerUserId?: string } | undefined;
     const actorId = agent?.grantId ? `agent:${agent.grantId}:${agent.ownerUserId ?? staff.id}` : staff.id;
-    const result = await resetCustomerSignIn(c.get("db"), c.req.valid("param").id, { contact: signInResetContact(c.req.valid("json")), actorId });
+    const db = c.get("db");
+    const result = await resetCustomerSignIn(db, c.req.valid("param").id, { contact: await signInResetContact(db, c.req.valid("json")), actorId });
     return ok(c, { ...result, recoveryDays: SIGN_IN_RECOVERY_DAYS });
+});
+
+const confirmPhoneRoute = createRoute({
+    operationId: "dashboard.customers.confirm_phone",
+    permission: PERMISSIONS.CUSTOMERS_EDIT,
+    // Whoever proves the number gets the record: never an app, and an agent always waits for approval.
+    agent: { stability: "internal", impact: "security", confirmation: "required", batch: "forbidden" },
+    when: "Use when staff checked that a customer's saved phone, marked as possibly somebody else's, is really theirs.",
+    method: "post",
+    path: "/{id}/confirm-phone",
+    tags: ["Admin - Customers"],
+    summary: "Confirm that the saved phone is the customer's",
+    description: "For a customer whose phone reads `phoneUnconfirmed`: it may be somebody else's (a foreign number once read as a Bangladeshi one), so proving it gives nobody this record. After this, whoever proves it with a code gets the record and its orders. Saving another number clears the mark too. Changes nothing when the phone is not marked. Never an app; an agent always waits for approval.",
+    request: { params: z.object({ id: z.string().min(1).max(128) }) },
+    responses: {
+        200: jsonResponse("The customer as updated", customerEnvelope),
+    },
+    errors: [409],
+});
+
+app.openapi(confirmPhoneRoute, async (c) => {
+    if (requestAppId(c)) throw new ForbiddenError("Only staff can confirm that a number is this customer's.");
+    const { id } = c.req.valid("param");
+    await confirmCustomerPhone(c.get("db"), id, staffId(c)!);
+    return ok(c, { customer: await readCustomerResource(c.get("db"), id) });
 });
 
 // ── The address book (MARKETS-DESIGN D7, Shopify's customer addresses) ──

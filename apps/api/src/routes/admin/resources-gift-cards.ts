@@ -62,6 +62,7 @@ import { idempotencyKeyHeaderSchema, scopedRequestKey } from "./idempotency";
 import { requestAppId, requestStaffId } from "./request-actor";
 import { minorMoney } from "@scalius/shared/money-field";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { typedPhoneCountry } from "@scalius/core/utils/store-country";
 
 const app = adminRouter();
 
@@ -213,7 +214,7 @@ export async function appGiftCardOf(c: Context, db: Database, body: z.output<typ
       .where(and(eq(customers.id, body.customerId), isNull(customers.deletedAt))).get();
     if (!customer) throw new ValidationError("That customer doesn't exist.", { field: "customerId" });
   }
-  const recipient = parseGiftCardRecipientStrict(body.recipient ?? null);
+  const recipient = parseGiftCardRecipientStrict(body.recipient ?? null, await typedPhoneCountry(db, [body.recipient?.phone]));
   const appPrincipal = c.get("pluginPrincipal");
   if (appPrincipal && body.notify) {
     if (recipient?.email || recipient?.phone) {

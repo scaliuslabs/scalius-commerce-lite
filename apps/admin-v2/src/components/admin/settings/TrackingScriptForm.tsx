@@ -10,6 +10,7 @@ import {
 } from "@scalius/api-client/sdk";
 import { readQuotedHtmlAttribute } from "@scalius/shared/html-attributes";
 import { snippetProblems } from "@scalius/shared/store-scripts";
+import { analyticsScriptConsentCategory, SCRIPT_CONSENT_TYPES, type ScriptConsentType } from "@scalius/shared/tracking-consent";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
 import { ChoiceField } from "~/components/ui/field";
@@ -55,9 +56,22 @@ interface ScriptDraft {
   type: AnalyticsScriptType;
   config: string;
   location: Placement;
+  /** Custom code: what it is for; empty until the merchant says. */
+  consentType: ScriptConsentType | "";
   isActive: boolean;
   allowDuplicateProvider: boolean;
 }
+
+/** What custom code can be for, in the merchant's words. */
+const CONSENT_TYPE_LABELS = { necessary: "codeForStore", analytics: "codeForVisits", marketing: "codeForAds" } as const;
+
+/** A Meta or TikTok pixel waits as marketing whatever it is called, so there is nothing to choose. */
+const isPixelCode = (draft: ScriptDraft) =>
+  draft.type === "custom" && analyticsScriptConsentCategory({ ...draft, consentType: "necessary" }) !== null;
+
+/** What custom code is for, as it is saved: empty until the merchant says; null for a named service, which decides itself. */
+const consentTypeOf = (draft: ScriptDraft) =>
+  draft.type !== "custom" ? null : isPixelCode(draft) ? "marketing" : draft.consentType;
 
 const scriptSourceQuery = (id: string) => queryOptions({
   queryKey: queryKeys.analytics.detail(id),
@@ -89,6 +103,7 @@ function ScriptForm({ script, scripts, types }: {
           type,
           config: "",
           location: type === "cloudflare_web_analytics" ? "body_end" : "head",
+          consentType: "",
           isActive: false,
           allowDuplicateProvider: false,
         };
@@ -99,6 +114,7 @@ function ScriptForm({ script, scripts, types }: {
         type,
         config: editableConfig(type, from.config),
         location: PLACEMENTS.includes(from.location as Placement) ? (from.location as Placement) : "head",
+        consentType: from.consentType ?? "",
         isActive: from.isActive,
         allowDuplicateProvider: false,
       };
@@ -111,6 +127,7 @@ function ScriptForm({ script, scripts, types }: {
         type: next.type,
         config: next.config.trim(),
         location: next.location,
+        consentType: consentTypeOf(next) || null,
         isActive: next.isActive,
         usePartytown: runsInPartytown(next.type, from),
         allowDuplicateProvider: duplicate && next.allowDuplicateProvider,
@@ -127,6 +144,7 @@ function ScriptForm({ script, scripts, types }: {
 
   const isCloudflare = draft.type === "cloudflare_web_analytics";
   const isCustom = draft.type === "custom";
+  const consentType = consentTypeOf(draft);
   const parsed = analyticsFormSchema.safeParse({ ...draft, usePartytown: runsInPartytown(draft.type, script) });
   // What the storefront's page policy could not run (the API refuses it too).
   const policyProblem = isCloudflare ? undefined : snippetProblems(draft.config)[0];
@@ -173,6 +191,7 @@ function ScriptForm({ script, scripts, types }: {
     problems: problemsAt({
       "tracking-name": issue("name") && t("nameRequired"),
       "tracking-code": issue("config") ? t(draft.config.trim() ? "codeSample" : "codeRequired") : policyError,
+      "tracking-consent-type": consentType === "" && t("codeForRequired"),
       "tracking-keep-both": duplicate && !draft.allowDuplicateProvider && t("keepOne"),
     }),
   });
@@ -235,6 +254,23 @@ function ScriptForm({ script, scripts, types }: {
           />
         )}
       </SettingsField>
+      {isCustom ? (
+        <SettingsField
+          id="tracking-consent-type"
+          label={t("codeFor")}
+          help={isPixelCode(draft) ? t("codeForPixel") : consentType === "necessary" ? t("codeForStoreMeans") : t("codeForHelp")}
+        >
+          <SearchableSelect
+            id="tracking-consent-type"
+            value={consentType ?? ""}
+            disabled={isPixelCode(draft)}
+            placeholder={t("codeForChoose")}
+            onValueChange={(value) => set("consentType", value as ScriptConsentType)}
+            triggerClassName="w-full"
+            options={SCRIPT_CONSENT_TYPES.map((type) => ({ value: type, label: t(CONSENT_TYPE_LABELS[type]) }))}
+          />
+        </SettingsField>
+      ) : null}
       {isCustom ? (
         <SettingsField id="tracking-placement" label={t("placement")}>
           <SearchableSelect

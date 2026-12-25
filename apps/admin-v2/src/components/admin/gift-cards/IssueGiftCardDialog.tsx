@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, Copy, TriangleAlert } from "lucide-react";
 import { GIFT_CARD_LIMITS } from "@scalius/core/modules/gift-cards/browser";
+import { AdminPhoneInput } from "~/components/admin/shared/AdminPhoneInput";
 import { MoneyInput } from "~/components/admin/shared/MoneyInput";
 import { Alert, AlertDescription } from "~/components/ui/alert";
 import { Button } from "~/components/ui/button";
@@ -250,17 +251,27 @@ export function IssueGiftCardDialog({ open, onOpenChange }: {
                       label={t(draft.deliverBy === "email" ? "recipientEmail" : "recipientPhone")}
                       error={error("contact")}
                     >
-                      <Input
-                        id="gift-card-contact"
-                        type={draft.deliverBy === "email" ? "email" : "tel"}
-                        inputMode={draft.deliverBy === "email" ? "email" : "tel"}
-                        value={draft.contact}
-                        maxLength={draft.deliverBy === "email" ? 254 : 40}
-                        autoComplete="off"
-                        disabled={busy}
-                        aria-invalid={error("contact") ? true : undefined}
-                        onChange={(event) => update({ contact: event.target.value })}
-                      />
+                      {draft.deliverBy === "sms" ? (
+                        <AdminPhoneInput
+                          id="gift-card-contact"
+                          value={draft.contact}
+                          maxLength={40}
+                          disabled={busy}
+                          onChange={(contact) => update({ contact })}
+                        />
+                      ) : (
+                        <Input
+                          id="gift-card-contact"
+                          type="email"
+                          inputMode="email"
+                          value={draft.contact}
+                          maxLength={254}
+                          autoComplete="off"
+                          disabled={busy}
+                          aria-invalid={error("contact") ? true : undefined}
+                          onChange={(event) => update({ contact: event.target.value })}
+                        />
+                      )}
                     </Field>
                   </div>
                 </div>

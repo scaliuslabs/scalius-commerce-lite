@@ -38,6 +38,8 @@ import {
   type CartItemOption,
 } from "./item-options";
 import { isRecord } from "@/lib/is-record";
+import { pagePhoneCountry } from "@/lib/phone-countries";
+import { readPagePhone } from "@/lib/phone-country-policy";
 
 type ProcessOrderOptions = {
   /**
@@ -250,19 +252,22 @@ export async function processOrder(
     // Absent on a store that sells only to Bangladesh (no country field).
     const shippingCountryCode = shippingCountryOf(formData.get("shippingCountryCode"));
     const foreignAddress = !isLocationCountry(shippingCountryCode);
+    // A number without its country code is read in the address country, else the page market's one country.
+    const phoneCountry = formData.get("shippingCountryCode") ? shippingCountryCode : pagePhoneCountry();
     let customerPhone: string;
     try {
-      // A national number is read in the address country (Bangladesh as before).
-      customerPhone = validateAndFormatPhone(rawPhone, undefined, { defaultCountry: shippingCountryCode });
+      customerPhone = validateAndFormatPhone(rawPhone, { country: phoneCountry });
     } catch {
       return {
         success: false,
-        error: { message: shippingCountryCode === "BD" ? copy.phoneInvalidText : copy.phoneIntlInvalidText },
+        error: { message: phoneCountry === "BD" ? copy.phoneInvalidText : copy.phoneIntlInvalidText },
       };
     }
     const customerEmail = (formData.get("customerEmail") as string) || null;
     // The optional WhatsApp number goes with the order as on the payment step.
-    const customerWhatsapp = (formData.get("customerWhatsapp") as string | null)?.trim().slice(0, 32) || null;
+    const typedWhatsapp = (formData.get("customerWhatsapp") as string | null)?.trim().slice(0, 32) || null;
+    const customerWhatsapp = typedWhatsapp && readPagePhone(typedWhatsapp, phoneCountry);
+    if (typedWhatsapp && !customerWhatsapp) return { success: false, error: { message: copy.whatsappInvalidText } };
     const shippingAddress = formData.get("shippingAddress") as string;
     const cityId = formData.get("city") as string;
     const zoneId = formData.get("zone") as string;

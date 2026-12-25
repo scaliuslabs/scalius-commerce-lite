@@ -4,6 +4,10 @@
 // the service binding, never the read batch. Phone numbers, e-mails and
 // tokens travel only in POST bodies; a URL carries an outcome flag at most.
 // Nothing here logs a body, a contact or a token.
+import { phoneNamesItsCountry } from "@scalius/shared/customer-utils";
+import { normalizeMarketCountry } from "@scalius/shared/markets";
+import { NEWSLETTER_PHONE_COUNTRY_FIELD } from "@/lib/newsletter-form";
+import { readPagePhone } from "@/lib/phone-country-policy";
 import {
   NEWSLETTER_HONEYPOT_FIELD,
   MARKETING_CONTACT_CHANNELS,
@@ -36,7 +40,8 @@ export const NEWSLETTER_TOKEN_PAGE_HEADERS: Readonly<Record<string, string>> = {
 };
 
 const OPT_IN_TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const UNSUBSCRIBE_TOKEN = /^u1\.[A-Za-z0-9_-]{1,200}\.(?:email|sms|whatsapp|push)\.[A-Za-z0-9_-]{43}$/;
+/** `u2` carries a mark of the address it was sent to; `u1` links are in mails sent before. */
+const UNSUBSCRIBE_TOKEN = /^(?:u1\.[A-Za-z0-9_-]{1,200}\.(?:email|sms|whatsapp|push)|u2\.[A-Za-z0-9_-]{1,200}\.(?:email|sms|whatsapp|push)\.[A-Za-z0-9_-]{22})\.[A-Za-z0-9_-]{43}$/;
 
 /** A double opt-in confirmation token's shape (the API decides whether it is live). */
 export function isNewsletterConfirmToken(value: unknown): value is string {
@@ -69,6 +74,8 @@ export interface NewsletterSignup {
   /** The off-screen field people never see was filled: a bot. */
   honeypot: boolean;
   phone: string;
+  /** The country the form's page reads a bare number in, null where its market has several; absent from a form that does not say. */
+  phoneCountry?: string | null;
   email: string;
   /** The form had an e-mail field (it posts one, empty or not). */
   emailOffered: boolean;
@@ -81,6 +88,7 @@ export function readNewsletterSignup(form: FormData): NewsletterSignup {
   return {
     honeypot: field(form, NEWSLETTER_HONEYPOT_FIELD, 200) !== "",
     phone: field(form, "phone", 32),
+    ...(form.has(NEWSLETTER_PHONE_COUNTRY_FIELD) ? { phoneCountry: normalizeMarketCountry(field(form, NEWSLETTER_PHONE_COUNTRY_FIELD, 2)) } : {}),
     email: field(form, "email", 254),
     emailOffered: form.has("email"),
     whatsapp: form.getAll("channel").includes("whatsapp"),
@@ -91,7 +99,7 @@ export function readNewsletterSignup(form: FormData): NewsletterSignup {
 
 export interface NewsletterOutcome {
   status: NewsletterStatus;
-  /** The field the API refused (`invalid` only). */
+  /** The field the API refused. */
   field?: "phone" | "email" | "channel";
   retryAfterSeconds?: number;
 }
@@ -142,6 +150,7 @@ function failure(answer: ApiAnswer | null, refused: NewsletterStatus): Newslette
   }
   if (answer?.status === 400 || answer?.status === 422) {
     const field = answer.details.field;
+    if (answer.details.reason === "country_missing") return { status: "country_missing", field: "phone" };
     return { status: refused, ...(field === "phone" || field === "email" || field === "channel" ? { field } : {}) };
   }
   return { status: "error" };
@@ -149,15 +158,23 @@ function failure(answer: ApiAnswer | null, refused: NewsletterStatus): Newslette
 
 /**
  * A signup: the honeypot answers like a success and calls nothing; an empty
- * phone is refused here; the rest goes to the API with only the fields it
+ * phone is refused here, and so is one the form's page cannot read (never sent
+ * on bare, `readPagePhone`); the rest goes to the API with only the fields it
  * accepts and the consent text the form showed.
  */
 export async function subscribeToNewsletter(request: Request, signup: NewsletterSignup): Promise<NewsletterOutcome> {
   if (signup.honeypot) return { status: "subscribed" };
   if (!signup.phone) return { status: "invalid", field: "phone" };
   if (!signup.channels.length) return { status: "invalid", field: "channel" };
+  let { phone } = signup;
+  if (signup.phoneCountry !== undefined && !phoneNamesItsCountry(phone)) {
+    if (signup.phoneCountry === null) return { status: "country_missing", field: "phone" };
+    const read = readPagePhone(phone, signup.phoneCountry);
+    if (!read) return { status: "invalid", field: "phone" };
+    phone = read;
+  }
   const answer = await postMarketingApi(request, "/marketing/subscribe", {
-    phone: signup.phone,
+    phone,
     ...(signup.email ? { email: signup.email } : {}),
     channels: signup.channels,
     language: signup.language,
@@ -183,7 +200,7 @@ export interface UnsubscribePreview {
   channel: MarketingChannel;
   /** "a•••@example.com" / "+880 17•••••678". */
   contactMasked: string;
-  /** Already off for this address: nothing to unsubscribe. */
+  /** The address already opted out. One with nothing stored can still opt out: then no form subscribes it again. */
   alreadyOff: boolean;
 }
 
@@ -208,7 +225,7 @@ export async function previewNewsletterUnsubscribe(
   if (answer?.status !== 200 || !answer.data) return null;
   const { valid, channel, contactMasked, status } = answer.data;
   if (valid !== true || !isMarketingChannel(channel) || typeof contactMasked !== "string" || !contactMasked) return "invalid";
-  return { channel, contactMasked, alreadyOff: status === "unsubscribed" || status === "not_subscribed" };
+  return { channel, contactMasked, alreadyOff: status === "unsubscribed" };
 }
 
 /** Unsubscribes the channel a signed link names (idempotent). */
@@ -230,6 +247,7 @@ function wantsNewsletterJson(request: Request): boolean {
 
 const JSON_STATUS: Partial<Record<NewsletterStatus, number>> = {
   invalid: 400,
+  country_missing: 400,
   link_invalid: 400,
   rate_limited: 429,
   error: 502,

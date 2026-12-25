@@ -52,7 +52,7 @@ import { AppError, NotFoundError, OrderRevisionConflictError, ValidationError, C
 import { buildOrderEventInsert, newOrderEventId, recordOrderEvent } from "../timeline";
 import { currentWarrantyRevisionSql } from "../commit-order";
 import { paymentTakenCondition, paymentUnderwayCondition, requestSessionCancelStatement, resolveOrderCurrencySnapshot } from "../../payments";
-import { validateCustomerPhoneCountry } from "../../settings";
+import { readTypedPhone } from "../../settings";
 import type { TaxQuote, TaxQuoteCustomer } from "../../tax/browser";
 import type { AppProviders } from "../../../integrations/provider-port";
 import { orderItemTaxSnapshotColumns, orderTaxSnapshotColumns } from "../../tax";
@@ -278,17 +278,20 @@ async function amendedDeliveryMethod(
     return offeredMethodColumns({ methodId: rate.id, methodName: rate.name, methodDescription: rate.description, baseMinor: data.shippingMinor, amountMinor: data.shippingMinor });
 }
 
+/** The edit with its phone in E.164; the phone the order has is kept, even from a country the store no longer accepts. */
+async function withReadPhone<T extends { customerPhone: string }>(db: Database, input: T, order: { customerPhone: string | null }): Promise<T> {
+    return input.customerPhone === order.customerPhone ? input : { ...input, customerPhone: await readTypedPhone(db, input.customerPhone) };
+}
+
 export async function previewManualOrderAmendment(
     db: Database,
     orderId: string,
-    data: PreviewManualOrderAmendmentInput,
+    input: PreviewManualOrderAmendmentInput,
     /** The request's app providers (an app tax provider). */
     options: { appProviders?: AppProviders } = {},
 ): Promise<ManualOrderAmendmentPreview> {
-    const order = await requireAmendableOrder(db, orderId, data.expectedVersion);
-    if (data.customerPhone !== order.customerPhone) {
-        await validateCustomerPhoneCountry(db, data.customerPhone);
-    }
+    const order = await requireAmendableOrder(db, orderId, input.expectedVersion);
+    const data = await withReadPhone(db, input, order);
     const amended = withOrderBilling(data, order);
     const prepared = await prepareManualOrderQuote(
         db,
@@ -382,24 +385,22 @@ async function resolveManualOrderAmendmentReplay(
 export async function confirmManualOrderAmendment(
     db: Database,
     orderId: string,
-    data: ConfirmManualOrderAmendmentInput,
+    input: ConfirmManualOrderAmendmentInput,
     /** Who confirms it: `app:<id>` for an app, the staff member's id otherwise; it scopes the request key. */
     actor: string,
     /** The request's app providers (an app tax provider). */
     options: { appProviders?: AppProviders } = {},
 ): Promise<ManualOrderAmendmentResult> {
     const actorId = requireAttemptPrincipal(actor);
-    const keyHash = await sha256Hex(`${actorId}:${data.requestKey.trim()}`);
+    const keyHash = await sha256Hex(`${actorId}:${input.requestKey.trim()}`);
     const requestHash = await sha256Hex(stableStringify(
-        normalizeAmendmentRequest(orderId, data),
+        normalizeAmendmentRequest(orderId, input),
     ));
     const replay = await resolveManualOrderAmendmentReplay(db, keyHash, requestHash);
     if (replay) return replay;
 
-    const order = await requireAmendableOrder(db, orderId, data.expectedVersion);
-    if (data.customerPhone !== order.customerPhone) {
-        await validateCustomerPhoneCountry(db, data.customerPhone);
-    }
+    const order = await requireAmendableOrder(db, orderId, input.expectedVersion);
+    const data = await withReadPhone(db, input, order);
     const amended = withOrderBilling(data, order);
     const prepared = await prepareManualOrderQuote(
         db,

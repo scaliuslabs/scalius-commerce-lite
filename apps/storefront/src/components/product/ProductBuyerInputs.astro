@@ -9,6 +9,7 @@ import { counterText, DIGITS_PATTERN, surchargeText, type BuyerInputCopy } from 
 import { BUYER_INPUT_FIELD_PREFIX } from "./lib/buy-form";
 import BuyerUploadField from "../apps/BuyerUploadField.astro";
 import { buyerUploadField } from "@/lib/buyer-uploads/model";
+import { isGiftCardRecipientPhone } from "@scalius/shared/gift-card-recipient";
 
 interface Props {
   formId: string;
@@ -145,7 +146,8 @@ const describedBy = (field: ProductCustomizationField) =>
         ) : (
           <input
             id={id(field.key, "")}
-            type="text"
+            type={isGiftCardRecipientPhone(field.key) ? "tel" : "text"}
+            data-phone-country-choice={isGiftCardRecipientPhone(field.key) ? "" : undefined}
             inputmode={field.digits ? "numeric" : undefined}
             pattern={field.digits ? DIGITS_PATTERN : undefined}
             title={field.digits ? copy.customizationDigitsText : undefined}

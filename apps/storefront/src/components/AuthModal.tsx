@@ -4,7 +4,7 @@
 // proves their contact; nobody is asked whether they "have an account".
 
 import { pageOrderNumber, fieldPhone, pagePhone } from "@/lib/checkout-text";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import {
   getCustomerSession,
@@ -22,7 +22,7 @@ import { marketApiUrl } from "@/lib/api/browser-url";
 import { CODE_MAX_ATTEMPTS, type CustomerAuthOtpChannel, type CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 
 import { toLatinDigits } from "@scalius/shared/phone-input";
-import type { PhoneCountryPolicy } from "@scalius/shared/customer-utils";
+import type { PhoneCountryPolicy, PhoneReading } from "@scalius/shared/customer-utils";
 import {
   checkContact,
   checkNewAccount,
@@ -34,6 +34,7 @@ import { whenPressEnds } from "@/lib/press-end";
 import { pageLocale, signInApps } from "@/lib/app-services";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
 import { signInCopy } from "@/lib/sign-in-copy";
+import { pagePhoneCountry, phoneCountryChoices, phoneCountryOption, phoneCountryWords, visitorCountry } from "@/lib/phone-countries";
 import { formatPageNumber, pageLanguage } from "@/lib/store-time-zone";
 
 export interface AuthModalPrefill {
@@ -94,6 +95,28 @@ const inputClass =
 const linkButtonClass =
   "min-h-11 text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:text-muted-foreground disabled:no-underline";
 
+/** A phone input with its country's code in front, where the page's market sells to several countries. */
+function PhoneRow({ hidden, country, onCountry, disabled, children }: { hidden: boolean; country: string; onCountry: (country: string) => void; disabled: boolean; children: ReactNode }) {
+  if (hidden) return children;
+  const language = pageLanguage();
+  return (
+    <div className="flex gap-2">
+      <select
+        aria-label={phoneCountryWords(language).label}
+        data-auth-phone-country
+        disabled={disabled}
+        value={country}
+        onChange={(event) => onCountry(event.target.value)}
+        className={`${inputClass} max-w-24 shrink-0`}
+      >
+        <option value="">+</option>
+        {phoneCountryChoices().map((choice) => <option key={choice.country} value={choice.country}>{phoneCountryOption(choice, language)}</option>)}
+      </select>
+      {children}
+    </div>
+  );
+}
+
 /** Counts down once per second; `start(0)` clears it. */
 function useCountdown(): [number, (seconds: number) => void] {
   const [seconds, setSeconds] = useState(0);
@@ -121,6 +144,8 @@ export default function AuthModal() {
   const [saveOrderAddress, setSaveOrderAddress] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const [error, setError] = useState("");
+  /** Where the page's market sells to several countries: the one a bare number is of, the visitor's own to begin with. */
+  const [phoneCountry, setPhoneCountry] = useState("");
   /** The server's rate-limit sentence, shown with the wait while it runs. */
   const [limit, setLimit] = useState("");
   const [fromReceipt, setFromReceipt] = useState(false);
@@ -139,7 +164,11 @@ export default function AuthModal() {
   const language = pageLanguage();
   const copy = signInCopy(language);
   const digits = (value: number) => formatPageNumber(value, language);
-  /** A valid example number for the phone check's message, in the page's digits. */
+  /** A number typed without its country code is one of the page's one country, else of the one chosen. */
+  const pageCountry = pagePhoneCountry();
+  const phoneReading: PhoneReading = { country: pageCountry ?? (phoneCountry || null), accepted: settings.phonePolicy };
+  const phonePlaceholder = pageCountry === "BD" ? "01XXXXXXXXX" : undefined;
+  /** A valid example number for the phone check's message in Bangladesh, in the page's digits. */
   const phoneExample = "01712345678".replace(/\d/g, (digit) => digits(Number(digit)));
   const wait = (seconds: number) => pageWait(seconds, language);
   const isEmail = ui.requestMethod === "email";
@@ -190,10 +219,15 @@ export default function AuthModal() {
       prefillRef.current = prefill;
       setFromReceipt(detail?.source === "receipt");
       setIsOpen(true);
+      if (pagePhoneCountry() === null) {
+        void visitorCountry().then((own) => {
+          if (phoneCountryChoices().some((choice) => choice.country === own)) setPhoneCountry((chosen) => chosen || own!);
+        });
+      }
       // A sent or accepted code stays valid for minutes: reopening continues
       // there (no new code, no resend wait) unless it opens for someone else.
       const wanted = methodRef.current === "email" ? prefill.email : prefill.phone;
-      const checked = wanted ? checkContact(methodRef.current, wanted) : null;
+      const checked = wanted ? checkContact(methodRef.current, wanted, { country: pagePhoneCountry() }) : null;
       const continues = (stepRef.current === "code" || stepRef.current === "details")
         && (!checked || (checked.ok && checked.value === sentToRef.current));
       if (!customerRef.current && !continues) resetFlow(prefill);
@@ -283,7 +317,7 @@ export default function AuthModal() {
   };
 
   const sendCode = () => run(async () => {
-    const checked = checkContact(ui.requestMethod, contact, settings.phonePolicy, copy.check, phoneExample);
+    const checked = checkContact(ui.requestMethod, contact, phoneReading, copy.check, phoneExample);
     if (!checked.ok) {
       setFieldErrors({ contact: checked.message });
       return;
@@ -366,7 +400,7 @@ export default function AuthModal() {
   });
 
   const submitDetails = () => {
-    const checked = checkNewAccount(ui, details, settings.phonePolicy, copy.check, phoneExample);
+    const checked = checkNewAccount(ui, details, phoneReading, copy.check, phoneExample);
     if (!checked.ok) {
       setFieldErrors(Object.fromEntries(checked.errors.map(({ field, message }) => [field, message])));
       dialogRef.current?.querySelector<HTMLInputElement>(`#auth-${checked.errors[0]!.field}`)?.focus();
@@ -485,13 +519,14 @@ export default function AuthModal() {
                 )}
                 <div className="space-y-1.5">
                   <label htmlFor="auth-contact" className="text-sm font-medium" data-part="field-label">{destinationLabel}</label>
+                  <PhoneRow hidden={isEmail || pageCountry !== null} country={phoneCountry} disabled={loading} onCountry={(next) => { setPhoneCountry(next); clearError("contact"); }}>
                   <input
                     id="auth-contact"
                     data-autofocus
                     type={isEmail ? "email" : "tel"}
                     inputMode={isEmail ? "email" : "tel"}
                     autoComplete={isEmail ? "email" : "tel-national"}
-                    placeholder={isEmail ? "name@example.com" : "01XXXXXXXXX"}
+                    placeholder={isEmail ? "name@example.com" : phonePlaceholder}
                     disabled={loading}
                     value={contact}
                     aria-invalid={Boolean(errorFor("contact"))}
@@ -506,12 +541,13 @@ export default function AuthModal() {
                     }}
                     onBlur={() => {
                       if (!contact.trim()) return;
-                      const checked = checkContact(ui.requestMethod, contact, settings.phonePolicy, copy.check, phoneExample);
+                      const checked = checkContact(ui.requestMethod, contact, phoneReading, copy.check, phoneExample);
                       if (!checked.ok) whenPressEnds(() => setFieldErrors({ contact: checked.message }));
                       else if (!isEmail) setContact(fieldPhone(checked.value));
                     }}
                     className={inputClass}
                   />
+                  </PhoneRow>
                   {errorFor("contact") && <p id="auth-contact-error" className="text-sm text-destructive">{errorFor("contact")}</p>}
                   {settings.ready && !ui.available && (
                     <p data-sign-in-unavailable role="alert" className="text-sm text-destructive">
@@ -608,12 +644,13 @@ export default function AuthModal() {
                     <label htmlFor="auth-phone" className="text-sm font-medium" data-part="field-label">
                       {ui.newAccount.phone === "optional" ? copy.optional(copy.phone) : copy.phone}
                     </label>
+                    <PhoneRow hidden={pageCountry !== null} country={phoneCountry} disabled={loading} onCountry={(next) => { setPhoneCountry(next); clearError("phone"); }}>
                     <input
                       id="auth-phone"
                       type="tel"
                       inputMode="tel"
                       autoComplete="tel-national"
-                      placeholder="01XXXXXXXXX"
+                      placeholder={phonePlaceholder}
                       disabled={loading}
                       value={details.phone}
                       aria-invalid={Boolean(errorFor("phone"))}
@@ -621,6 +658,7 @@ export default function AuthModal() {
                       onChange={(event) => { setDetails((value) => ({ ...value, phone: event.target.value })); clearError("phone"); }}
                       className={inputClass}
                     />
+                    </PhoneRow>
                     <p id="auth-phone-help" className="text-sm text-muted-foreground">{copy.courierPhone}</p>
                     {errorFor("phone") && <p id="auth-phone-error" className="text-sm text-destructive">{errorFor("phone")}</p>}
                   </div>

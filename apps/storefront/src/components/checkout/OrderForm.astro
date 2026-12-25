@@ -105,7 +105,7 @@ const missing = !data
     </label>
     <label class="scalius-order-form-field">
       <span>{copy.customerPhoneLabel}</span>
-      <input name="customerPhone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="20" placeholder={copy.customerPhonePlaceholder} />
+      <input name="customerPhone" type="tel" data-phone-country-choice inputmode="tel" autocomplete="tel" required maxlength="20" placeholder={copy.customerPhonePlaceholder} />
     </label>
     {contact.email !== "hidden" && (
       <label class="scalius-order-form-field">

@@ -20,6 +20,7 @@ const NEWSLETTER_STATUSES = [
   "subscribed",
   "pending",
   "invalid",
+  "country_missing",
   "rate_limited",
   "error",
   "confirmed",
@@ -100,6 +101,8 @@ export interface NewsletterCopy {
     saved: string;
     confirmRequested: string;
     failed: string;
+    /** Someone with this address asked the store to stop, and the account has not proved the address. */
+    verifyFirst: string;
   };
 }
 
@@ -144,6 +147,10 @@ const ENGLISH: NewsletterCopy = {
       title: "You're unsubscribed",
       text: "You won't get these messages any more. Order and delivery updates still reach you.",
     },
+    country_missing: {
+      title: "Which country is your number from?",
+      text: "Choose its country, or start the number with + and the country code (for example +33).",
+    },
     link_invalid: {
       title: "This link no longer works",
       text: "It may have expired or been used already.",
@@ -172,6 +179,7 @@ const ENGLISH: NewsletterCopy = {
     saved: "Preferences saved.",
     confirmRequested: "Preferences saved. Check your email and tap the link to confirm.",
     failed: "We couldn't save your preferences. Please try again.",
+    verifyFirst: "Verify your phone number on this page first, then turn on offers for it.",
   },
 };
 
@@ -216,6 +224,10 @@ const BANGLA: NewsletterCopy = {
       title: "আনসাবস্ক্রাইব হয়েছে",
       text: "আপনাকে আর এই বার্তা পাঠানো হবে না। অর্ডার ও ডেলিভারির খবর আগের মতোই পাবেন।",
     },
+    country_missing: {
+      title: "আপনার নম্বরটি কোন দেশের?",
+      text: "দেশ বেছে নিন, বা নম্বরটি + আর দেশের কোড দিয়ে শুরু করুন (যেমন +33)।",
+    },
     link_invalid: {
       title: "লিংকটি আর কাজ করছে না",
       text: "লিংকটির মেয়াদ শেষ হয়ে গেছে বা আগেই ব্যবহার করা হয়েছে।",
@@ -244,6 +256,7 @@ const BANGLA: NewsletterCopy = {
     saved: "পছন্দ সেভ হয়েছে।",
     confirmRequested: "পছন্দ সেভ হয়েছে। নিশ্চিত করতে আপনার ইমেইলের লিংকে ট্যাপ করুন।",
     failed: "পছন্দ সেভ করা যায়নি। আবার চেষ্টা করুন।",
+    verifyFirst: "আগে এই পেজে আপনার মোবাইল নম্বরটি যাচাই করুন, তারপর এই নম্বরে অফার চালু করুন।",
   },
 };
 

@@ -19,7 +19,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { nanoid } from "nanoid";
 import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
-import { customerKind, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
+import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
 import { storedPhone } from "@scalius/shared/customer-auth-policy";
 import { currentMarketingContactSql, segmentWhereSql } from "./customer-segments";
@@ -31,8 +31,7 @@ import {
     type MarketingChannel,
 } from "@scalius/shared/customer-marketing";
 import { listCustomerTags } from "./customer-tags";
-import { searchKeyColumn, searchKeys, searchPrefixKeys } from "../../search";
-import { buildPhoneSearchTerms, isLikelyPhoneSearch } from "../../utils/phone-search";
+import { contactSearchKeys, contactSearchMatch, type ListSearch, readListSearch } from "../../utils/phone-search";
 import { anySetIsSmall } from "../../utils/list-lead";
 import { qualifiedColumn } from "../../utils/qualified-column";
 import type { CursorValueKind } from "@scalius/shared/pagination";
@@ -46,7 +45,7 @@ import {
 import { buildBatchGuard, type Database, getDatabaseProviderForClient, isBatchGuardError, safeBatch } from "@scalius/database/client";
 import { customerNotErasedGuard, erasedCustomerConflict, isCustomerErasedError } from "./erased-guard";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
-import { customerAuthDocument, validateCustomerPhoneCountry } from "../settings";
+import { customerAuthDocument, readTypedPhone } from "../settings";
 import { customerAddressColumns, listCustomerAddresses, resolveAddress } from "./addresses";
 
 // Re-export schemas from the canonical validation module
@@ -136,20 +135,8 @@ export interface CustomerListFilter {
     leadWithMatches?: boolean;
 }
 
-/**
- * The keys (`searchKeyColumn`) of the customers a search finds: a word of
- * the name, phone or email, or the phone in any of its forms as a prefix
- * ("01712" finds +8801712…). Index lookups only, never a scan of every
- * customer.
- */
-function customerSearchKeys(db: Database, term: string): SQL | undefined {
-    const sources: SQL[] = [];
-    const words = searchKeys(db, "customers", term);
-    if (words) sources.push(words);
-    const phoneTerms = isLikelyPhoneSearch(term) ? buildPhoneSearchTerms(term) : [];
-    if (phoneTerms.length > 0) sources.push(searchPrefixKeys(db, "customers", "phone", phoneTerms));
-    return sources.length > 0 ? sql.join(sources, sql` UNION `) : undefined;
-}
+/** The filter with its search box read (`readListSearch`). */
+type CustomerListQuery = Omit<CustomerListFilter, "search"> & { search: ListSearch | null };
 
 /** The rowids of the customers a set names (`customerIds` selects `customer_id`), the set first. */
 function namedCustomerRowids(customerIds: SQL): SQL {
@@ -181,16 +168,15 @@ function customerFilterSets(filters: CustomerListFilters = {}): SQL[] {
  * (`utils/list-lead.ts`): the search's matches, a tag, or a channel's
  * subscribers, when one of them is small.
  */
-export async function customerListLeads(db: Database, filter: CustomerListFilter): Promise<boolean> {
+export async function customerListLeads(db: Database, filter: CustomerListQuery): Promise<boolean> {
     if (getDatabaseProviderForClient(db) === "postgres") return false;
-    const term = filter.search?.trim();
-    const searchRowids = term ? customerSearchKeys(db, term) : undefined;
+    const searchRowids = filter.search ? contactSearchKeys(db, "customers", filter.search) : undefined;
     return anySetIsSmall(db, [...(searchRowids ? [searchRowids] : []), ...customerFilterSets(filter.filters)]);
 }
 
 /** The list's WHERE conditions: the same rows for the list and for an "all matching" bulk action. */
-export function customerListConditions(db: Database, filter: CustomerListFilter): SQL[] {
-    const { search = "", showTrashed = false } = filter;
+export function customerListConditions(db: Database, filter: CustomerListQuery): SQL[] {
+    const { search, showTrashed = false } = filter;
     const whereConditions: SQL[] = filter.appCondition ? [filter.appCondition] : [];
     // The list indexes start with `deleted_at`: the unary `+` keeps SQLite
     // off them when the list reads a named set first.
@@ -204,9 +190,8 @@ export function customerListConditions(db: Database, filter: CustomerListFilter)
     } else {
         whereConditions.push(sql`${deletedAt} IS NULL`);
     }
-    const term = search.trim();
-    const keys = term ? customerSearchKeys(db, term) : undefined;
-    if (keys) whereConditions.push(sql`customers.${sql.raw(searchKeyColumn(db))} IN (${keys})`);
+    const match = search ? contactSearchMatch(db, "customers", search) : undefined;
+    if (match) whereConditions.push(match);
 
     whereConditions.push(...customerListFilterSql(filter.filters));
     if (getDatabaseProviderForClient(db) !== "postgres") {
@@ -228,7 +213,8 @@ export async function listMatchingCustomerIds(
     limit: number = BULK_MATCHING_SLICE,
     options: { deletableOnly?: boolean } = {},
 ): Promise<{ ids: string[]; next: string | null }> {
-    const conditions = customerListConditions(db, { ...filter, leadWithMatches: await customerListLeads(db, filter) });
+    const query = { ...filter, search: await readListSearch(db, filter.search) };
+    const conditions = customerListConditions(db, { ...query, leadWithMatches: await customerListLeads(db, query) });
     const after = matchingSliceCondition(customers.id, cursor);
     if (after) conditions.push(after);
     if (options.deletableOnly) {
@@ -298,7 +284,7 @@ export async function listCustomers(
     } = options;
     const limit = Math.min(Math.max(rawLimit, 1), 100);
 
-    const listFilter: CustomerListFilter = { search, showTrashed, filters: options.filters, appCondition: options.appCondition };
+    const listFilter: CustomerListQuery = { search: await readListSearch(db, search), showTrashed, filters: options.filters, appCondition: options.appCondition };
     const leadWithMatches = await customerListLeads(db, listFilter);
     const whereConditions = customerListConditions(db, { ...listFilter, leadWithMatches });
 
@@ -472,11 +458,11 @@ export async function listCustomers(
 
 export async function createCustomer(
     db: Database,
-    data: CreateCustomerInput,
+    input: CreateCustomerInput,
     actorId: string | null = null,
 ): Promise<{ id: string }> {
+    const data = input.phone ? { ...input, phone: await readTypedPhone(db, input.phone) } : input;
     if (data.phone) {
-        await validateCustomerPhoneCountry(db, data.phone);
         const existing = await findActiveCustomerWithPhone(db, data.phone);
         if (existing) throw new ValidationError("Customer with this phone number already exists", { customer: existing });
     } else {
@@ -591,15 +577,16 @@ export async function getCustomerDetail(db: Database, id: string, relatedObjects
 export async function updateCustomer(
     db: Database,
     id: string,
-    data: UpdateCustomerInput,
+    input: UpdateCustomerInput,
     actorId: string | null = null,
 ) {
     const existing = await getCustomerById(db, id);
     if (!existing) throw new NotFoundError("Customer not found");
     if (existing.erasedAt) throw erasedCustomerConflict();
 
+    // The phone the customer has is kept as it is, even from a country the store no longer accepts.
+    const data = input.phone && input.phone !== existing.phone ? { ...input, phone: await readTypedPhone(db, input.phone) } : input;
     if (data.phone && data.phone !== existing.phone) {
-        await validateCustomerPhoneCountry(db, data.phone);
         const phoneConflict = await findActiveCustomerWithPhone(db, data.phone, id);
         if (phoneConflict) {
             throw new ValidationError("Another customer with this phone number already exists", { customer: phoneConflict });
@@ -653,6 +640,8 @@ export async function updateCustomer(
     // Only the fields the caller sent: a field another writer changed since the read keeps its value.
     const fields = {
         ...(data.name != null ? { name: data.name } : {}),
+        // The doubt was about the number that goes.
+        ...(phoneMoved ? { phoneUnconfirmed: false } : {}),
         ...(data.taxExempt !== undefined || data.taxExemptionId !== undefined ? tax : {}),
         // Naming a checkout guest record in the dashboard makes it the merchant's customer.
         ...(!existing.accountClaimedAt && next.name !== existing.name ? { origin: "merchant" as const } : {}),
@@ -688,6 +677,24 @@ export async function updateCustomer(
         }
         throw error;
     }
+}
+
+/**
+ * Staff checked that the saved number is this customer's: from now on whoever
+ * proves it gets the record (`phoneUnconfirmed`). Not for apps (the route).
+ */
+export async function confirmCustomerPhone(db: Database, id: string, actorId: string): Promise<void> {
+    const existing = await db.select({ phone: customers.phone, unconfirmed: customers.phoneUnconfirmed }).from(customers)
+        .where(and(eq(customers.id, id), isNull(customers.deletedAt))).get();
+    if (!existing) throw new NotFoundError("Customer not found");
+    if (!existing.unconfirmed) return;
+    // The number as read: one saved since is not what staff looked at.
+    const asRead = and(eq(customers.id, id), isNull(customers.erasedAt), eq(customers.phone, existing.phone))!;
+    await writeUnlessErased(db, id, [
+        customerNotErasedGuard(db, id),
+        writeCustomerWhere(db, asRead, { phoneUnconfirmed: false, updatedAt: sql`unixepoch()` }),
+        historyFromLiveRow(db, id, "updated", actorId, asRead),
+    ]);
 }
 
 /** Who a dashboard change was made by, from its actor id: `app:<plugin id>`, `agent:<grant>:<owner>`, else a staff member's user id. */
@@ -866,20 +873,10 @@ async function assertPhonelessCustomerAllowed(db: Database, email: string | null
     }
 }
 
-/** The active customer already using a phone, for a dashboard "uses this phone" link. */
+/** The customer a phone already belongs to, for a dashboard "uses this phone" link; an account that only typed it is not in the way. */
 async function findActiveCustomerWithPhone(db: Database, phone: string, exceptId?: string) {
-    const row = await db
-        .select({ id: customers.id, name: customers.name, phone: customers.phone, accountClaimedAt: customers.accountClaimedAt, origin: customers.origin })
-        .from(customers)
-        .where(and(
-            eq(customers.phone, phone),
-            isNull(customers.deletedAt),
-            exceptId ? sql`${customers.id} != ${exceptId}` : undefined,
-        ))
-        // The account before the guest record that shares its phone.
-        .orderBy(sql`${customers.accountClaimedAt} DESC NULLS LAST`)
-        .get();
-    return row ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
+    const row = await findContactCustomer(db, { phone });
+    return row && row.id !== exceptId ? { id: row.id, name: row.name, phone: row.phone, kind: customerKind(row) } : null;
 }
 
 export async function bulkDeleteCustomers(db: Database, ids: string[], permanent = false, actorId: string | null = null): Promise<void> {

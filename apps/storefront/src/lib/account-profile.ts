@@ -13,6 +13,7 @@ import {
 import type { CustomerAddress } from "@/lib/api/customer-auth";
 import { getCheckoutLanguagePreset } from "@scalius/shared/checkout-language";
 import { accountCopy } from "@/lib/account-copy";
+import { phoneCountryWords } from "@/lib/phone-countries";
 import { formatCount, pageLanguage } from "@/lib/store-time-zone";
 
 type ProfileIntent = "details" | "address" | "remove-address" | "default-address" | "default-billing-address";
@@ -130,6 +131,7 @@ const NUMBER_REASONS: ReadonlySet<string> = new Set(["too_short", "invalid", "bd
 export function detailsRefusal(reason: string | null | undefined, fallback: string | null): { field: "name" | "whatsapp" | null; message: string } {
   const words = accountCopy().profile;
   if (reason === "whatsapp_not_collected") return { field: "whatsapp", message: words.whatsappNotCollected };
+  if (reason === "country_missing") return { field: "whatsapp", message: phoneCountryWords(pageLanguage()).missing };
   if (reason && NUMBER_REASONS.has(reason)) return { field: "whatsapp", message: words.whatsappInvalid };
   return { field: null, message: fallback ?? words.wentWrong };
 }

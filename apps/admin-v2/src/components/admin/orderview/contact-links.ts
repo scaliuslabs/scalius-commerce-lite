@@ -1,16 +1,14 @@
+import { toE164Phone } from "~/lib/admin-phone-schema";
+
 /** One-tap Call, WhatsApp and SMS links for a customer's phone. */
 export function customerContactLinks(phone: string): { call: string; sms: string; whatsapp: string | null } {
   const dialable = phone.replace(/[^\d+]/g, "");
-  const digits = phone.replace(/\D/g, "");
-  // wa.me wants the international number without "+": 01XXXXXXXXX → 8801XXXXXXXXX.
-  const whatsapp = /^01\d{9}$/.test(digits)
-    ? `88${digits}`
-    : /^1\d{9}$/.test(digits)
-      ? `880${digits}`
-      : digits.length >= 8 ? digits : null;
+  // wa.me wants the international number without "+". One left in an unfinished
+  // checkout may lack its country code: it is the store's country's, or no link.
+  const international = dialable.startsWith("+") && dialable.length > 8 ? dialable : toE164Phone(phone);
   return {
     call: `tel:${dialable}`,
     sms: `sms:${dialable}`,
-    whatsapp: whatsapp ? `https://wa.me/${whatsapp}` : null,
+    whatsapp: international && `https://wa.me/${international.slice(1)}`,
   };
 }

@@ -45,7 +45,7 @@ import type { OrderChannel } from "@scalius/shared/order-channel";
 import type { OrderBillingAddressFields, OrderPaymentRecoveryFilter, OrderShipmentSummary } from "../types";
 import { orderBillingAddressFields, orderBillingAddressSelection } from "../billing-address";
 import { orderNumberSearchCondition } from "../number";
-import { buildPhoneSearchTerms, isEmailSearch, isLikelyPhoneSearch } from "../../../utils/phone-search";
+import { isEmailSearch, type ListSearch, readListSearch } from "../../../utils/phone-search";
 import { orderMoneyAmounts, orderMoneySelection } from "../money";
 import { failedRefundOwedSql } from "./refund-kept";
 import { formatOrderCsvLineProperties } from "../csv-export";
@@ -398,12 +398,12 @@ function normalizeListPositiveInteger(value: number | undefined, fallback: numbe
  * million-order store); a phone matches from its start (with or without the
  * country code), as Shopify's search does.
  */
-function orderSearchCondition(db: Database, term: string): SQL {
-    return sql`orders.${sql.raw(searchKeyColumn(db))} IN (${orderSearchKeys(db, term)})`;
+function orderSearchCondition(db: Database, search: ListSearch): SQL {
+    return sql`orders.${sql.raw(searchKeyColumn(db))} IN (${orderSearchKeys(db, search)})`;
 }
 
 /** The search's matching keys (`searchKeyColumn`): one union of index lookups. */
-function orderSearchKeys(db: Database, term: string): SQL {
+function orderSearchKeys(db: Database, { term, phones }: ListSearch): SQL {
     const key = sql.raw(searchKeyColumn(db));
     // A full email finds that address only: "rahim@x.com" must not also
     // find "rahima@x.com" through word matching (R2-ORD-14).
@@ -411,7 +411,6 @@ function orderSearchKeys(db: Database, term: string): SQL {
         ? sql`lower(trim(${orders.customerEmail})) = lower(trim(${term}))`
         : undefined;
     const orderNumberCondition = orderNumberSearchCondition(term);
-    const phoneTerms = isLikelyPhoneSearch(term) ? buildPhoneSearchTerms(term) : [];
     const sources: SQL[] = [];
     if (orderNumberCondition) sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${orderNumberCondition}`);
     if (emailCondition) {
@@ -420,7 +419,7 @@ function orderSearchKeys(db: Database, term: string): SQL {
         const words = searchKeys(db, "orders", term);
         if (words) sources.push(words);
     }
-    if (phoneTerms.length > 0) sources.push(searchPrefixKeys(db, "orders", "customer_phone", phoneTerms));
+    if (phones.length > 0) sources.push(searchPrefixKeys(db, "orders", "customer_phone", phones));
     // A discount code finds the orders that redeemed it, typed in any case.
     if (looksLikeDiscountCode(term)) sources.push(sql`SELECT ${key} FROM ${orders} WHERE ${orders.id} IN (${redeemedCodeOrderIds(term)})`);
     // Merchants also look orders up by the courier's consignment or tracking id.
@@ -459,6 +458,9 @@ export interface OrderListFilter {
     leadWithMatches?: boolean;
 }
 
+/** The filter with its search box read (`readListSearch`). */
+type OrderListQuery = Omit<OrderListFilter, "search"> & { search: ListSearch | null };
+
 /**
  * Whether a list read should start from a set of orders its filter names
  * (`utils/list-lead.ts`): the search's matches, the orders with an open
@@ -466,15 +468,13 @@ export interface OrderListFilter {
  */
 export async function orderListLeads(
     db: Database,
-    filter: Pick<OrderListFilter, "search" | "openRequest" | "ids" | "view" | "discountCode">,
+    filter: Pick<OrderListQuery, "search" | "openRequest" | "ids" | "view" | "discountCode">,
 ): Promise<boolean> {
     if (filter.ids || getDatabaseProviderForClient(db) === "postgres") return false;
     // Money to return and refunds to resolve name their own small sets (their indexes): always read them first.
     if (filter.view === "money_to_return" || filter.view === "refunds_to_resolve") return true;
     const sets: SQL[] = [];
-    const term = filter.search?.trim();
-    const searchRowids = term ? orderSearchKeys(db, term) : undefined;
-    if (searchRowids) sets.push(searchRowids);
+    if (filter.search) sets.push(orderSearchKeys(db, filter.search));
     if (filter.openRequest) sets.push(openRequestOrderIds());
     if (filter.view === "cod_to_collect") sets.push(codTrackingOrderIds(COD_TO_COLLECT_STATUSES));
     if (filter.view === "delivery_failed") sets.push(codTrackingOrderIds(COD_FAILED_STATUSES));
@@ -488,7 +488,7 @@ export async function orderListLeads(
  * definition for the rows the list shows and the rows an "all matching"
  * bulk action acts on.
  */
-export function orderListConditions(db: Database, filter: OrderListFilter): { conditions: SQL[]; rankExpression: SQL | undefined } {
+export function orderListConditions(db: Database, filter: OrderListQuery): { conditions: SQL[]; rankExpression: SQL | undefined } {
     const {
         search,
         status,
@@ -527,10 +527,9 @@ export function orderListConditions(db: Database, filter: OrderListFilter): { co
     }
 
     let rankExpression: SQL | undefined = undefined;
-    const trimmedSearch = search?.trim();
-    if (trimmedSearch) {
-        const orderNumberCondition = orderNumberSearchCondition(trimmedSearch);
-        whereConditions.push(orderSearchCondition(db, trimmedSearch));
+    if (search) {
+        const orderNumberCondition = orderNumberSearchCondition(search.term);
+        whereConditions.push(orderSearchCondition(db, search));
         // "#1001" puts that order first; the other matches read newest first.
         if (orderNumberCondition) rankExpression = sql`CASE WHEN ${orderNumberCondition} THEN 0 ELSE 1 END ASC`;
     }
@@ -604,8 +603,9 @@ export async function listMatchingArchivableOrders(
     cursor: string | undefined,
     limit: number = BULK_MATCHING_SLICE,
 ): Promise<{ claims: Array<{ id: string; expectedVersion: number }>; next: string | null }> {
-    const leadWithMatches = await orderListLeads(db, { search: filter.search, openRequest: filter.openRequest, view: filter.view });
-    const { conditions } = orderListConditions(db, { ...filter, showArchived: false, ids: undefined, leadWithMatches });
+    const search = await readListSearch(db, filter.search);
+    const leadWithMatches = await orderListLeads(db, { search, openRequest: filter.openRequest, view: filter.view });
+    const { conditions } = orderListConditions(db, { ...filter, search, showArchived: false, ids: undefined, leadWithMatches });
     const after = matchingSliceCondition(orders.id, cursor);
     const rows = await db
         .select({ id: orders.id, version: orders.version })
@@ -663,7 +663,6 @@ export async function listOrders(db: Database, options: {
     appCondition?: SQL;
 }) {
     const {
-        search,
         status,
         view,
         openRequest = false,
@@ -686,6 +685,7 @@ export async function listOrders(db: Database, options: {
         startDate,
         endDate,
     } = options;
+    const search = await readListSearch(db, options.search);
     const page = normalizeListPositiveInteger(rawPage, 1);
     const limit = normalizeListPositiveInteger(rawLimit, 10, MAX_ORDER_LIST_LIMIT);
 

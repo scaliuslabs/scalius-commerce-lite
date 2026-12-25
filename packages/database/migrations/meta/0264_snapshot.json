@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "48b264e6-3625-474c-8d97-d6ee37422392",
-  "prevId": "50f2453e-6bcc-4fbb-9d5a-9fcd0905c8fb",
+  "id": "512092bb-2c41-4e04-a7e2-39e3e09f63b9",
+  "prevId": "48b264e6-3625-474c-8d97-d6ee37422392",
   "tables": {
     "account": {
       "name": "account",
@@ -7757,6 +7757,14 @@
           "notNull": true,
           "autoincrement": false
         },
+        "phone_unconfirmed": {
+          "name": "phone_unconfirmed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "whatsapp": {
           "name": "whatsapp",
           "type": "text",
@@ -8463,6 +8471,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "opt_out_covers_address": {
+          "name": "opt_out_covers_address",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         }
       },
       "indexes": {
@@ -8488,6 +8504,14 @@
             "channel",
             "state",
             "customer_id"
+          ],
+          "isUnique": false
+        },
+        "customer_marketing_consents_contact_idx": {
+          "name": "customer_marketing_consents_contact_idx",
+          "columns": [
+            "contact",
+            "channel"
           ],
           "isUnique": false
         }
@@ -17918,6 +17942,14 @@
           ],
           "isUnique": false,
           "where": "\"notification_outbox\".\"conversation_id\" IS NOT NULL"
+        },
+        "notification_outbox_person_idx": {
+          "name": "notification_outbox_person_idx",
+          "columns": [
+            "subject_id"
+          ],
+          "isUnique": false,
+          "where": "\"notification_outbox\".\"subject_type\" IN ('customer', 'gift_card')"
         }
       },
       "foreignKeys": {
@@ -24531,6 +24563,13 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "consent_type": {
+          "name": "consent_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -24554,6 +24593,10 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {
+        "analytics_consent_type_check": {
+          "name": "analytics_consent_type_check",
+          "value": "\"consent_type\" IS NULL OR \"consent_type\" IN ('necessary', 'analytics', 'marketing')"
+        },
         "analytics_revision_positive": {
           "name": "analytics_revision_positive",
           "value": "\"revision\" >= 1"

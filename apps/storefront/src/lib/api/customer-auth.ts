@@ -727,6 +727,7 @@ export type PhoneCodeConfirmWith = "email" | "phone";
  * - `codes_still_valid`: too soon for new codes; the codes already sent still work.
  * - `code_refused`: one of the two codes is wrong or can't be used anymore (the API never says which).
  * - `codes_unavailable`: the store can't send text codes right now.
+ * - `country_missing`: the new number has no country code and the store can't tell its country.
  * - `invalid_phone` / `bd_mobile_required` / `country_not_accepted`: the new number can't be read, isn't a Bangladesh mobile, or is from a country the store doesn't take.
  */
 export type PhoneCodeRefusal =
@@ -737,6 +738,7 @@ export type PhoneCodeRefusal =
   | "code_refused"
   | "codes_unavailable"
   | "invalid_phone"
+  | "country_missing"
   | "bd_mobile_required"
   | "country_not_accepted";
 
@@ -751,7 +753,7 @@ export type VerifyPhoneResult =
 const NAMED_PHONE_REFUSALS: ReadonlySet<string> = new Set(["no_sign_in_to_confirm", "phone_on_another_account", "current_sign_in_code_required"]);
 /** How the API reads a typed number (`parseContactPhone`'s reasons) on the `phone` field. */
 const PHONE_NUMBER_REFUSALS: Readonly<Record<string, PhoneCodeRefusal>> = {
-  too_short: "invalid_phone", invalid: "invalid_phone", bd_mobile_required: "bd_mobile_required", country_not_accepted: "country_not_accepted",
+  too_short: "invalid_phone", invalid: "invalid_phone", country_missing: "country_missing", bd_mobile_required: "bd_mobile_required", country_not_accepted: "country_not_accepted",
 };
 
 /** The API's refusal of a phone route as the prompt words it, from machine fields only. */

@@ -98,8 +98,9 @@ const PLACEHOLDER_WORD_VALUES = new Set([
   "sample",
 ]);
 
+/** A stored number (E.164) as WhatsApp takes it. */
 export function normalizeWhatsAppRecipient(input: string): string {
-  return validateAndFormatPhone(input).replace(/^\+/, "");
+  return validateAndFormatPhone(input, { country: null }).replace(/^\+/, "");
 }
 
 /** WhatsApp Cloud API credentials. Placeholders read as not configured. */

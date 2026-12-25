@@ -80,7 +80,8 @@ export function resolveCheckoutContact(
 
   const rawWhatsapp = input.customerWhatsapp?.trim();
   if (settings?.whatsapp !== "separate" || !rawWhatsapp) return { customerEmail, customerWhatsapp: null };
-  const whatsapp = parseContactPhone(rawWhatsapp);
+  // The route read it with the order's phone (E.164); text that is still not a number is refused here.
+  const whatsapp = parseContactPhone(rawWhatsapp, { country: null });
   if (!whatsapp.ok) throw new ValidationError("Enter a valid WhatsApp number.", { field: "customerWhatsapp", reason: whatsapp.reason });
   return { customerEmail, customerWhatsapp: whatsapp.value === input.customerPhone ? null : whatsapp.value };
 }

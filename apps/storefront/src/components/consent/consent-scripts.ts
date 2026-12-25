@@ -7,11 +7,14 @@
 // the banner must show, so it paints with the page (no flash, no shift).
 //
 // CONSENT RUNTIME (after the banner): the buttons, the stored choice, Consent
-// Mode updates, and the marketing tags. Meta and TikTok snippets are rendered
-// inert (`type="text/plain" data-scalius-consent="marketing"`) and start only
-// once marketing is granted. Revoking stops the ones this page started
+// Mode updates, and the tags that wait. Pixels and custom code are rendered
+// inside `<template data-scalius-consent="<category>">`
+// (lib/analytics-script-delivery.ts) and reach the page only once their
+// category is granted, in the page's order: an inline script that uses the file
+// before it (`<script src="w.js"></script><script>Widget.init()</script>`)
+// waits for that file, as it does on a page. Revoking stops the pixels this page started
 // (`fbq('consent','revoke')`, `ttq.revokeConsent()`); a page that never
-// started them calls nothing, and the next page never loads them.
+// started them calls nothing, and the next page never loads what was refused.
 //
 // Both are cached per market: the HTML never depends on the cookie.
 import {
@@ -23,7 +26,6 @@ import {
 import { serializeJsonForInlineScript } from "@/lib/safe-json";
 
 export const CONSENT_BANNER_ID = "scalius-consent";
-const MARKETING_SCRIPT_ATTRIBUTE = "data-scalius-consent";
 
 /** The head script. `regime` is the page market's; `google` adds Consent Mode defaults. */
 export function consentBootScript(regime: ConsentRegime, options: { google: boolean }): string {
@@ -46,23 +48,35 @@ export function consentBootScript(regime: ConsentRegime, options: { google: bool
   );
 }
 
-/** The runtime script: buttons, cookie, Consent Mode updates and the marketing tags. */
+/** The runtime script: buttons, cookie, Consent Mode updates and the tags that wait for a category. */
 export const CONSENT_RUNTIME_SCRIPT =
   "!function(w,d){" +
   `var B=d.getElementById(${serializeJsonForInlineScript(CONSENT_BANNER_ID)});if(!B)return;` +
   'var P=d.getElementById("scalius-consent-choices"),M=d.querySelector("[data-consent-manage]"),' +
   'secure=location.protocol==="https:"?"; Secure":"",' +
   "C=function(){return w.__scaliusConsent||{analytics:false,marketing:false,saleOfData:false}};" +
-  // Marketing tags: a Partytown one changes type and wakes Partytown; a main-thread one is recreated.
-  "var started=false,start=function(){if(started)return;started=true;var pt=false;" +
-  `d.querySelectorAll('script[${MARKETING_SCRIPT_ATTRIBUTE}="marketing"]').forEach(function(s){` +
-  'var t=s.getAttribute("data-scalius-type")||"";s.removeAttribute("' + MARKETING_SCRIPT_ATTRIBUTE + '");' +
-  'if(t==="text/partytown"){s.setAttribute("type",t);pt=true;return}' +
-  'var n=d.createElement("script");for(var i=0;i<s.attributes.length;i++){var a=s.attributes[i];if(a.name!=="type"&&a.name!=="data-scalius-type")n.setAttribute(a.name,a.value)}' +
-  'if(t)n.setAttribute("type",t);n.text=s.text;s.replaceWith(n)});' +
-  'if(pt)w.dispatchEvent(new CustomEvent("ptupdate"));' +
-  // Click ids kept from the landing URL become first-party cookies only now.
-  `var k=w.__scaliusClickIds||{};for(var name in k){d.cookie=name+"="+encodeURIComponent(k[name])+"; path=/; max-age=${CLICK_ID_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax"+secure}w.__scaliusClickIds={}};` +
+  // Held code runs as the page would have run it: one piece after the other. A script this one
+  // puts on the page never blocks by itself, so what follows an external file waits here until
+  // that has loaded or failed; one marked async is waited for by nobody, a deferred one and a
+  // module run after the rest of their code.
+  "var jobs=[],busy=false,next=function(){busy=false;var j=jobs.shift();if(j){busy=true;j(next)}}," +
+  "add=function(j){jobs.push(j);if(!busy)next()}," +
+  "place=function(t,k,done){if(!t.isConnected)return done();if(!C()[k]){started[k]=false;return done()}" +
+  "var f=d.importNode(t.content,true),now=[],late=[];" +
+  'f.querySelectorAll("script").forEach(function(s){var m=d.createComment(""),free=s.hasAttribute("async"),' +
+  "x={s:s,m:m,wait:!free&&s.hasAttribute(\"src\")&&(!s.type||s.type===\"module\"||/javascript/i.test(s.type))};" +
+  's.replaceWith(m);(!free&&(s.type==="module"||x.wait&&s.hasAttribute("defer"))?late:now).push(x)});' +
+  "t.replaceWith(f);var all=now.concat(late),go=function(){var x=all.shift();if(!x||!C()[k])return done();" +
+  'if(x.wait){x.s.async=true;x.s.addEventListener("load",go);x.s.addEventListener("error",go)}' +
+  "x.m.replaceWith(x.s);x.wait||go()};go()}," +
+  // The categories' tags, once, in the page's order; Partytown looks for its own after them.
+  "started={},start=function(ks){ks=ks.filter(function(k){return C()[k]&&!started[k]});if(!ks.length)return;" +
+  "ks.forEach(function(k){started[k]=true});" +
+  'd.querySelectorAll("template[data-scalius-consent]").forEach(function(t){var k=t.getAttribute("data-scalius-consent");' +
+  "if(ks.indexOf(k)>=0)add(function(done){place(t,k,done)})});" +
+  'add(function(done){w.dispatchEvent(new CustomEvent("ptupdate"));done()});' +
+  // Click ids kept from the landing URL become first-party cookies only with marketing.
+  `if(ks.indexOf("marketing")<0)return;var ids=w.__scaliusClickIds||{};for(var name in ids){d.cookie=name+"="+encodeURIComponent(ids[name])+"; path=/; max-age=${CLICK_ID_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax"+secure}w.__scaliusClickIds={}};` +
   "var apply=function(c,store){" +
   'c.source="banner";c.regime=C().regime;c.stored=true;' +
   'if(w.navigator&&w.navigator.globalPrivacyControl===true&&(c.marketing||c.saleOfData)){c.marketing=false;c.saleOfData=false;c.source="gpc"}' +
@@ -70,10 +84,11 @@ export const CONSENT_RUNTIME_SCRIPT =
   `if(store)d.cookie="${CONSENT_COOKIE}=v1-a"+(c.analytics?1:0)+"-m"+(c.marketing?1:0)+"-s"+(c.saleOfData?1:0)+"; path=/; max-age=${CONSENT_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax"+secure;` +
   'var p=function(v){return v?"granted":"denied"};' +
   'if(typeof w.gtag==="function")w.gtag("consent","update",{ad_storage:p(c.marketing),analytics_storage:p(c.analytics),ad_user_data:p(c.marketing),ad_personalization:p(c.marketing)});' +
-  'if(c.marketing){start();try{typeof w.fbq==="function"&&w.fbq("consent","grant");w.ttq&&w.ttq.grantConsent&&w.ttq.grantConsent()}catch(e){}}' +
+  'start(["analytics","marketing"]);' +
+  'if(c.marketing){try{typeof w.fbq==="function"&&w.fbq("consent","grant");w.ttq&&w.ttq.grantConsent&&w.ttq.grantConsent()}catch(e){}}' +
   // Revoke only tags this page started: under Partytown `fbq` is a forwarding stub even while the
   // pixel never ran, and a call it forwards reaches a worker with no `fbq` (a TypeError there).
-  'else if(started){try{typeof w.fbq==="function"&&w.fbq("consent","revoke");w.ttq&&w.ttq.revokeConsent&&w.ttq.revokeConsent()}catch(e){}}' +
+  'else if(started.marketing){try{typeof w.fbq==="function"&&w.fbq("consent","revoke");w.ttq&&w.ttq.revokeConsent&&w.ttq.revokeConsent()}catch(e){}}' +
   'd.documentElement.removeAttribute("data-consent-banner");' +
   'w.dispatchEvent(new CustomEvent("scalius:consent",{detail:c}))};' +
   "var sync=function(){var c=C();if(!P)return;" +
@@ -83,11 +98,10 @@ export const CONSENT_RUNTIME_SCRIPT =
   'var a=t.getAttribute("data-consent-action");' +
   'if(a==="accept")apply({analytics:true,marketing:true,saleOfData:true},true);' +
   'else if(a==="reject")apply({analytics:false,marketing:false,saleOfData:false},true);' +
-  'else if(a==="ok")apply({analytics:C().analytics,marketing:C().marketing,saleOfData:C().saleOfData},true);' +
   'else if(a==="manage"){sync();if(P){P.hidden=!P.hidden;M&&M.setAttribute("aria-expanded",String(!P.hidden));P.hidden||(P.querySelector("input:not([disabled])")||P).focus()}}' +
   'else if(a==="save"&&P){var v=function(n){var i=P.querySelector("input[name="+n+"]");return!!(i&&i.checked)};apply({analytics:v("analytics"),marketing:v("marketing"),saleOfData:v("saleOfData")},true)}' +
   'else if(a==="open"){d.documentElement.setAttribute("data-consent-banner","");sync();if(P){P.hidden=false;M&&M.setAttribute("aria-expanded","true")}var f=B.querySelector("button");f&&f.focus()}});' +
   'd.addEventListener("keydown",function(e){if(e.key==="Escape"&&d.documentElement.hasAttribute("data-consent-banner")&&C().stored)d.documentElement.removeAttribute("data-consent-banner")});' +
   'd.querySelectorAll("[data-consent-action=open]").forEach(function(b){b.hidden=false});' +
-  "if(C().marketing)start()" +
+  'start(["analytics","marketing"])' +
   "}(window,document);";

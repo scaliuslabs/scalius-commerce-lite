@@ -211,4 +211,8 @@ export const SCHEMA_MIGRATIONS = [
   { version: 258, name: "0258_order_expired", sourceSha256: "ee3bac4e614cfac8b6b633e2b50253010f07307bb0ebba981505fe59067a2c17" },
   { version: 259, name: "0259_courier_facts", sourceSha256: "127fa0b3377e5edc91ee9219a21b324c087cc3b8390aaf70e9414e8cf4469348" },
   { version: 260, name: "0260_refunds_owe_rest", sourceSha256: "d0077cdc5354e285c00c24ed6272f8eeb56138d906b8d4fabc452bd5b1d06f25" },
+  { version: 261, name: "0261_erasure_clears_line_words", sourceSha256: "a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676" },
+  { version: 262, name: "0262_script_consent_type", sourceSha256: "0d759853f8d42d2fc60efe26320535d7ae2b82ed545a15d9aca6b8831dbe03d8" },
+  { version: 263, name: "0263_opt_outs_by_contact", sourceSha256: "05f70614de1b9c4466d9bf777d436524c33db3906cd77e8549da8316fcfdc3fc" },
+  { version: 264, name: "0264_unconfirmed_phone_numbers", sourceSha256: "5224da1497f7c89e09e91cbf024a43d81d65b7dd7d7a17b7cd97807f8ecf6a83" },
 ] as const;

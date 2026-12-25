@@ -61,6 +61,7 @@ import { validatedRequest } from "../../openapi/operation-registry/define";
 import { majorMoney, minorMoney } from "@scalius/shared/money-field";
 import { buyerText } from "@scalius/shared/buyer-text";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { typedPhoneCountry } from "@scalius/core/utils/store-country";
 
 const app = adminRouter();
 
@@ -366,7 +367,7 @@ export async function manualGiftCardOf(
       .where(and(eq(customers.id, body.customerId), isNull(customers.deletedAt))).get();
     if (!customer) throw new ValidationError("That customer doesn't exist.");
   }
-  const recipient = parseGiftCardRecipientStrict(body.recipient ?? null);
+  const recipient = parseGiftCardRecipientStrict(body.recipient ?? null, await typedPhoneCountry(db, [body.recipient?.phone]));
   const notify = body.notify && Boolean(recipient?.email || recipient?.phone || body.customerId);
   return {
     notify,

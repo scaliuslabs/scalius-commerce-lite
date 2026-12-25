@@ -4,7 +4,6 @@
 import {
   getCountries,
   getCountryCallingCode,
-  parsePhoneNumberFromString,
   type PhoneCountryPolicy,
 } from "@scalius/shared/customer-utils";
 import { ltr } from "@/lib/bidi";
@@ -22,10 +21,7 @@ export function validateInternationalPhone(
   country: string,
 ): CheckoutPhoneResult {
   const trimmed = toLatinDigits(raw).trim();
-  const international = trimmed.startsWith("+")
-    ? trimmed
-    : (parsePhoneNumberFromString(trimmed, country as CountryCode)?.number ?? trimmed);
-  const result = validateStorefrontPhone(international, policy);
+  const result = validateStorefrontPhone(trimmed, { country, accepted: policy });
   if (result.ok) return { ok: true, value: result.value };
   return {
     ok: false,

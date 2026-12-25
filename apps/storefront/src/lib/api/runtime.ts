@@ -27,6 +27,7 @@ import {
 } from "@scalius/shared/platform-config";
 import { isValidTimeZone } from "@scalius/shared/commerce-time";
 import { presenceCountry } from "@scalius/shared/markets";
+import { presenceMarketCountries } from "@/lib/checkout/shipping-country";
 import { baseLanguage } from "@scalius/shared/locale-format";
 import {
   deriveRuntimeSecret,
@@ -80,6 +81,8 @@ export interface StorefrontRuntime {
    * IN), else the backup market's. Numbers and dates are written as there.
    */
   STORE_REGION?: string;
+  /** The countries the page's market sells to, from the layout payload: which a bare phone number can be of. */
+  STORE_PHONE_COUNTRIES?: string[];
   /**
    * The page's language (`<html lang>`: `bn`, `de`), from the layout payload:
    * amounts, counts and dates are written in it, as the page's scripts write
@@ -323,6 +326,7 @@ export function applyPlatformOrigins(
   const country = presenceCountry(presence)
     ?? layout?.markets?.markets.find((market) => market.isBackup)?.countries[0];
   store.STORE_REGION = country && /^[A-Z]{2}$/.test(country) ? country : undefined;
+  store.STORE_PHONE_COUNTRIES = layout?.markets?.markets.length ? presenceMarketCountries(layout.markets, presence) : undefined;
   store.STORE_LANGUAGE = layout?.storefrontCopy?.languageCode || layout?.markets
     ? baseLanguage(layoutPageLanguage(layout, presence ?? null))
     : undefined;
@@ -349,6 +353,12 @@ export function getRuntimeStoreLanguage(): string | undefined {
 /** The page's country seeded from this request's layout payload, if any. */
 export function getRuntimeStoreRegion(): string | undefined {
   return getRuntime()?.STORE_REGION;
+}
+
+/** The page market's countries seeded from this request's layout payload, if any. */
+export function getRuntimePhoneCountries(): string[] | undefined {
+  const countries = getRuntime()?.STORE_PHONE_COUNTRIES;
+  return countries?.length ? countries : undefined;
 }
 
 /** The store's time zone seeded from this request's layout payload, if any. */

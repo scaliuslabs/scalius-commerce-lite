@@ -32,7 +32,7 @@ import { Label } from "~/components/ui/label";
 import { SearchableSelect } from "~/components/ui/searchable-select";
 import { Switch } from "~/components/ui/switch";
 import { cn } from "@scalius/shared/utils";
-import { setStoreFormatting } from "~/lib/store-time-zone";
+import { setStoreFormatting, type StoreFormatting } from "~/lib/store-time-zone";
 import { formatDateTime, formatNumber, translate, useMessages } from "~/i18n";
 import { readKitLineRefusal } from "~/i18n/kit-line-refusals";
 import { scannerMessages } from "~/i18n/scanner";
@@ -200,7 +200,7 @@ interface ScannerSessionAnswer {
   /** The staff member's permissions within the scanner ceiling. */
   permissions?: string[];
   /** With a live session: scan times are the store's. */
-  store?: { timeZone: string; countryCode: string | null };
+  store?: StoreFormatting;
 }
 
 /** Why the scanner cannot open, as the page explains it. */

@@ -382,7 +382,7 @@ if (decisionMessage && !errorMessage) errorMessage = decisionMessage;
 // The phone is read in the delivery address's country: its hint, placeholder and
 // refusal speak for that country (Bangladesh keeps the merchant's copy).
 const phoneCountry = quickCheckoutPhoneCountry(form, mode);
-const phoneWords = phoneHints(phoneCountry, phoneHintCopy(copy), phoneCountry === "BD" ? null : phoneCountryMeta(phoneCountry));
+const phoneWords = phoneHints(phoneCountry, phoneHintCopy(copy), phoneCountry === null || phoneCountry === "BD" ? null : phoneCountryMeta(phoneCountry));
 const fieldMessage: Record<QuickCheckoutFieldError, string> = {
   customerName: copy.nameRequiredText,
   customerPhone: phoneCountry === "BD" ? copy.phoneInvalidText : copy.phoneIntlInvalidText,

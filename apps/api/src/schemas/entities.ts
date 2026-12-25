@@ -869,6 +869,9 @@ export const customerDetailSchema = z.object({
   phone: pii("phone", z.string().nullable()),
   accountClaimedAt: nullableTimestampSchema,
   ...customerTitleFields,
+  phoneUnconfirmed: z.boolean().optional().openapi({
+    description: "On the customer read: the number may be somebody else's (a foreign number once read as a Bangladeshi one). The record joins no account by it until staff confirm it (`POST /{id}/confirm-phone`) or change it.",
+  }),
   /** How the account signs in: a proven contact changes only by a sign-in reset (`POST /{id}/reset-sign-in`). */
   signIn: z.object({
     phoneProven: z.boolean(),

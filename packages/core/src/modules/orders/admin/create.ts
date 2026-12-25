@@ -21,7 +21,7 @@ import type { CreateOrderInput, ManualOrderPlacementQuoteInput } from "../valida
 import { AppError, ValidationError, ConflictError, ServiceUnavailableError } from "@scalius/core/errors";
 import { fromMinor } from "@scalius/shared/money";
 import { deriveOrderPaymentState, NO_PAYMENTS } from "../../payments";
-import { paymentMethodsDocument, validateCustomerPhoneCountry } from "../../settings";
+import { paymentMethodsDocument, readTypedPhone } from "../../settings";
 import {
     ADMIN_ORDER_CREATE_REQUEST_MISMATCH,
     buildAdminOrderCreateAttemptCommit,
@@ -271,7 +271,7 @@ export async function quoteManualOrderPlacement(
  */
 export async function createManualOrder(
     db: Database,
-    data: CreateOrderInput,
+    input: CreateOrderInput,
     /**
      * Who places it: `app:<id>` for an app, the staff member's id otherwise.
      * It scopes the request key (`buildAdminOrderCreateAttemptIdentity`) and
@@ -295,13 +295,13 @@ export async function createManualOrder(
     } = {},
 ): Promise<CreateManualOrderResult> {
     const replayed = (response: { id: string }): CreateManualOrderResult => ({ response, committed: null });
-    const attemptIdentity = await buildAdminOrderCreateAttemptIdentity(data, actor);
+    const attemptIdentity = await buildAdminOrderCreateAttemptIdentity(input, actor);
     const existingReplay = await resolveAdminOrderCreateAttempt<{ id: string }>(db, attemptIdentity);
     if (existingReplay) {
-        await assertReplayAtReviewedTotal(db, data, existingReplay.response);
+        await assertReplayAtReviewedTotal(db, input, existingReplay.response);
         return replayed(existingReplay.response);
     }
-    await validateCustomerPhoneCountry(db, data.customerPhone);
+    const data = { ...input, customerPhone: await readTypedPhone(db, input.customerPhone) };
     const paymentMethod = manualOrderPaymentMethod(data);
     const paymentMethods = paymentMethod === PaymentMethod.NET_TERMS ? await paymentMethodsDocument.read(db) : null;
     if (paymentMethods && options.automated && !(paymentMethods.enabledMethods ?? []).includes(PaymentMethod.NET_TERMS)) {

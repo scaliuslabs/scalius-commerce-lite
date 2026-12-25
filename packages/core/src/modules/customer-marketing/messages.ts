@@ -229,7 +229,7 @@ export async function marketingSendPermission(
     if (!allowed) return { allowed: false, contact: null, unsubscribeUrl: null, headers: {}, footer, language, country, singleUse };
     const unsubscribeUrl = marketingUnsubscribeUrl(
         runtime.storefrontUrl,
-        await signUnsubscribeToken(runtime.env, { customerId: input.customerId, channel: input.channel }),
+        await signUnsubscribeToken(runtime.env, { customerId: input.customerId, channel: input.channel, contact: contact! }),
         row?.presence,
     );
     // Without a store URL there is no way to unsubscribe: do not send.

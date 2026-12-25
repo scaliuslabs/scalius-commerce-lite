@@ -15,7 +15,8 @@
 
 import type { Database } from "@scalius/database/client";
 import { notificationOutbox, type NotificationOutboxStatus } from "@scalius/database/schema";
-import { and, asc, eq, getTableColumns, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, or, sql, type SQL } from "drizzle-orm";
+import { insertSelectColumns } from "../../utils/json-row-set";
 import { leasedQueue, NEVER_DUE } from "../../utils/leased-queue";
 import { containsText } from "../../utils/text-match";
 import type {
@@ -231,13 +232,12 @@ export function buildNotificationOutboxInsert(db: Database, input: NotificationI
  * An existing row with the same dedupe key is kept.
  */
 export function buildNotificationOutboxInsertWhen(db: Database, input: NotificationInput, landed: SQL) {
-    const values = createNotificationOutboxInsertValues(input) as Record<string, unknown>;
-    // Every column in the table's own order, as Drizzle names them in the insert.
-    const row = Object.keys(getTableColumns(notificationOutbox)).map((key) => sql`${values[key] ?? null}`);
+    const values = createNotificationOutboxInsertValues(input);
+    const given = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, sql`${value}`]));
     return {
         outboxId: String(values.id),
         statement: db.insert(notificationOutbox)
-            .select(sql`SELECT ${sql.join(row, sql`, `)} WHERE ${landed}`)
+            .select(sql`SELECT ${insertSelectColumns(notificationOutbox, given)} WHERE ${landed}`)
             .onConflictDoNothing({ target: notificationOutbox.dedupeKey }),
     };
 }

@@ -20,6 +20,8 @@ import {
 import { setRetryAt } from "@/lib/rate-limit-wait";
 
 export const NEWSLETTER_SUBSCRIBE_ENDPOINT = "/api/newsletter/subscribe";
+/** The country the form's page reads a bare number in (`pagePhoneCountry`). */
+export const NEWSLETTER_PHONE_COUNTRY_FIELD = "phoneCountry";
 export const NEWSLETTER_RESULT_PATH = "/newsletter";
 export const NEWSLETTER_CONFIRM_PATH = "/newsletter/confirm";
 export const NEWSLETTER_UNSUBSCRIBE_PATH = "/newsletter/unsubscribe";

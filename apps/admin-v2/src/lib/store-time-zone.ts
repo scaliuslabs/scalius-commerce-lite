@@ -51,14 +51,25 @@ export function setStoreTimeZone(zone: string | null | undefined): void {
 /** The store's country (ISO 3166-1 alpha-2). */
 export const getStoreRegion = (): string => region;
 
-export function setStoreRegion(country: string | null | undefined): void {
-  if (!country || !/^[A-Z]{2}$/.test(country) || country === region) return;
+/** The countries the store's main market sells to: a phone typed in the dashboard can be of these (`AdminPhoneInput` asks when there are several). */
+let phoneCountries: readonly string[] = [DEFAULT_STORE_COUNTRY];
+export const getPhoneCountries = (): readonly string[] => phoneCountries;
+/** The one country a phone typed without its country code is read in; null when there are several: nobody guesses. */
+export const getPhoneCountry = (): string | null => (phoneCountries.length === 1 ? phoneCountries[0]! : null);
+
+/** The store's country, and the countries a typed phone can be of (its own alone unless named). */
+export function setStoreRegion(country: string | null | undefined, phones: readonly string[] = country ? [country] : []): void {
+  const known = [country ?? "", ...phones].every((code) => /^[A-Z]{2}$/.test(code));
+  if (!country || !known || (country === region && phones.join() === phoneCountries.join())) return;
   region = country;
+  phoneCountries = phones;
   changed();
 }
 
-/** Both facts, as a session read or the store defaults carry them. */
-export function setStoreFormatting(store: { timeZone: string; countryCode: string | null } | undefined): void {
+export interface StoreFormatting { timeZone: string; countryCode: string | null; phoneCountries: readonly string[] }
+
+/** All of them, as a session read or the store defaults carry them. */
+export function setStoreFormatting(store: StoreFormatting | undefined): void {
   setStoreTimeZone(store?.timeZone);
-  setStoreRegion(store?.countryCode);
+  setStoreRegion(store?.countryCode, store?.phoneCountries);
 }
