@@ -11,6 +11,8 @@
 // locale and market and every localized handle unique.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { sanitizeRichText } from "../../utils/rich-text";
+import { buildUrlRedirectStatements } from "../../utils/url-redirect-writes";
+import { contentEntryPath } from "../pages/browser";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import { localizedSlugs, markets, storeLanguages, translations } from "@scalius/database/schema";
@@ -432,6 +434,18 @@ function revisionGuard(
 }
 
 /**
+ * The writes after which a page's old localized address (`/products/ti-shirt`)
+ * leads to its source one, which every language serves and names its own
+ * handle on: what a changed source handle leaves too.
+ */
+function oldHandleRedirects(db: Database, source: ResourceSource, oldSlug: string): SQLiteBatchItem[] {
+  if (!isSluggedResourceType(source.type) || !source.slug) return [];
+  const path = (slug: string) => source.type === "page" ? contentEntryPath(source.subtitle, slug) : `${HANDLE_PATHS[source.type as keyof typeof HANDLE_PATHS]}${slug}`;
+  return buildUrlRedirectStatements(db, path(oldSlug), path(source.slug));
+}
+const HANDLE_PATHS = { product: "/products/", category: "/categories/", brand: "/brands/" } as const;
+
+/**
  * Saves translations of a resource (and, for a product, its parts) in one
  * language and market, in one batch. Observed source digests and revisions
  * are optional for old clients; the dashboard supplies both. A stale author
@@ -543,6 +557,7 @@ export async function saveTranslations(
           writes.push(db.insert(localizedSlugs)
             .values({ resourceType: entry.type, locale: context.locale, slug: next, resourceId: entry.id }) as unknown as SQLiteBatchItem);
         }
+        if (current) writes.push(...oldHandleRedirects(db, source, current));
       }
     }
   }
@@ -579,9 +594,12 @@ export async function deleteResourceTranslation(
   const context = cleanContext(input);
   const slugged = !context.marketId && isSluggedResourceType(type);
   const guards: SQLiteBatchItem[] = [];
+  const [[[current], slugs], [source]] = await Promise.all([
+    readStored(db, type, [id], context),
+    slugged ? readTableSources(db, type, [id]) : [],
+  ]);
+  const currentSlug = slugged ? slugs.find((row) => row.resourceType === type)?.slug ?? null : null;
   if (input.expectedRevision !== undefined) {
-    const [[current], slugs] = await readStored(db, type, [id], context);
-    const currentSlug = slugged ? slugs.find((row) => row.resourceType === type)?.slug ?? null : null;
     const revision = translationRevision(current, currentSlug);
     if (revision === null) throw new NotFoundError("This resource has no translation in this language to delete.");
     if (input.expectedRevision !== revision) {
@@ -596,6 +614,7 @@ export async function deleteResourceTranslation(
       eq(localizedSlugs.resourceId, id),
       eq(localizedSlugs.locale, context.locale),
     )) as unknown as SQLiteBatchItem);
+    if (currentSlug && source) writes.push(...oldHandleRedirects(db, source, currentSlug));
   }
   try {
     await safeBatch(db, [...guards, ...writes] as never);
