@@ -5,6 +5,7 @@ import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 
 import { AppError, ConflictError, NotFoundError } from "@scalius/core/errors";
 import { createOrderReceiptToken, recordOrderReceipt } from "../order-kernel";
+import { orderPhoneDoubted } from "../customers";
 import { customerAccountOrderVisibilityCondition } from "./account-orders";
 
 /**
@@ -69,7 +70,7 @@ function claimRefused(reason: "contact_not_proven" | "contact_mismatch"): AppErr
 function provenContactCondition(customerId: string): SQL {
   return sql`EXISTS (SELECT 1 FROM ${customers} AS claimant WHERE claimant.id = ${customerId}
     AND claimant.erased_at IS NULL AND claimant.deleted_at IS NULL
-    AND ((claimant.phone_verified_at IS NOT NULL AND claimant.phone <> ${NO_PHONE} AND claimant.phone = ${sql.raw('"orders"."customer_phone"')})
+    AND ((claimant.phone_verified_at IS NOT NULL AND claimant.phone <> ${NO_PHONE} AND claimant.phone = ${sql.raw('"orders"."customer_phone"')} AND NOT ${orderPhoneDoubted()})
       OR (claimant.email_verified_at IS NOT NULL AND trim(coalesce(claimant.email, '')) <> ''
         AND lower(trim(claimant.email)) = lower(trim(${sql.raw('"orders"."customer_email"')})))))`;
 }
@@ -94,7 +95,7 @@ export async function claimGuestOrderToAccount(
       id: orders.id,
       accountOwnerCustomerId: orders.accountOwnerCustomerId,
       customerEmail: orders.customerEmail,
-      customerPhone: orders.customerPhone,
+      customerPhone: sql<string | null>`CASE WHEN ${orderPhoneDoubted()} THEN NULL ELSE ${orders.customerPhone} END`,
     })
     .from(orders)
     .where(and(eq(orders.id, input.orderId), isNull(orders.deletedAt)))

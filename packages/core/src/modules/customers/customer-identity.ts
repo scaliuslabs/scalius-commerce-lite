@@ -22,6 +22,7 @@ import {
     customerAddresses,
     customFieldValues,
     giftCards,
+    orderPhoneDoubts,
     orders,
     pluginCustomerRoles,
 } from "@scalius/database/schema";
@@ -273,6 +274,30 @@ export function buildVerifiedContactOrderLink(
 }
 
 /**
+ * An order placed with this phone, for the buyer who proved it: one whose own
+ * number is in doubt (`orderPhoneDoubts`) may be a stranger's, and is not. Whatever
+ * shows or gives an order to a buyer by its phone asks this (contact-owner.test.ts).
+ */
+export function orderPhoneIs(phone: string): SQL {
+    return sql`(${orders.customerPhone} = ${phone} AND NOT ${orderPhoneDoubted()})`;
+}
+
+/** Whether the order's own phone may be somebody else's. */
+export function orderPhoneDoubted(): SQL {
+    return sql`EXISTS (SELECT 1 FROM order_phone_doubts AS doubted WHERE doubted.order_id = "orders"."id")`;
+}
+
+/** The order's phone is in doubt: it copies a record's that is. */
+export function doubtOrderPhone(db: Database, orderId: string) {
+    return db.insert(orderPhoneDoubts).values({ orderId }).onConflictDoNothing();
+}
+
+/** The number of these orders is a person's word now: typed again, or confirmed. */
+export function trustOrderPhones(db: Database, orderIds: SQL) {
+    return db.delete(orderPhoneDoubts).where(sql`${orderPhoneDoubts.orderId} IN (${orderIds})`);
+}
+
+/**
  * Unowned live orders placed with a verified contact (the orders a link
  * moves), or null without a verified contact. Each contact match leads with
  * its own contact index.
@@ -280,9 +305,7 @@ export function buildVerifiedContactOrderLink(
 function joiningContactOrders(input: { email?: string | null; phone?: string | null }) {
     const phone = phoneOrNull(input.phone);
     const email = normalizeContactEmail(input.email);
-    // An order abroad under a record whose number staff have not confirmed may be somebody else's: the phone alone brings it to nobody.
-    const phoneMatch = phone ? sql`(${orders.customerPhone} = ${phone} AND NOT (coalesce(${orders.shippingCountryCode}, 'BD') <> 'BD'
-        AND EXISTS (SELECT 1 FROM "customers" AS "unconfirmed" WHERE "unconfirmed"."id" = ${orders.customerId} AND "unconfirmed"."phone_unconfirmed" = 1)))` : null;
+    const phoneMatch = phone ? orderPhoneIs(phone) : null;
     const emailMatch = email ? sql`lower(trim(${orders.customerEmail})) = ${email}` : null;
     const contactMatch = [phoneMatch, emailMatch].filter((match): match is SQL => match !== null);
     if (contactMatch.length === 0) return null;

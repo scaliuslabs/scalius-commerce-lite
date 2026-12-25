@@ -21,7 +21,7 @@ import { currencyExponent } from "@scalius/shared/currency-policy";
 import { fromMinor } from "@scalius/shared/money";
 import { buyerContacts } from "./buyer-contacts";
 import { eraseOptOutContacts } from "./marketing-opt-outs";
-import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail } from "./customer-identity";
+import { customerKind, findContactCustomer, guestRecordForContact, normalizeContactEmail, trustOrderPhones } from "./customer-identity";
 import { insertCustomer, isSignInChangedError, SIGN_IN_RECOVERY_DAYS, signInChangedConflict, trashCustomers, writeCustomerWhere, writeSignIn } from "./sign-in-writes";
 import type { MasterSecretEnvironment } from "@scalius/shared/runtime-secrets";
 import { storedPhone } from "@scalius/shared/customer-auth-policy";
@@ -684,7 +684,7 @@ export async function updateCustomer(
 
 /**
  * Staff checked that the saved number is this customer's: from now on whoever
- * proves it gets the record (`phoneUnconfirmed`). Not for apps (the route).
+ * proves it gets the record (`phoneUnconfirmed`) and its orders with that number. Not for apps (the route).
  */
 export async function confirmCustomerPhone(db: Database, id: string, actorId: string): Promise<void> {
     const existing = await db.select({ phone: customers.phone, unconfirmed: customers.phoneUnconfirmed }).from(customers)
@@ -696,6 +696,8 @@ export async function confirmCustomerPhone(db: Database, id: string, actorId: st
     await writeUnlessErased(db, id, [
         customerNotErasedGuard(db, id),
         writeCustomerWhere(db, asRead, { phoneUnconfirmed: false, updatedAt: sql`unixepoch()` }),
+        // The same question of its orders with that number, answered with it.
+        trustOrderPhones(db, sql`SELECT "orders"."id" FROM ${orders} INNER JOIN ${customers} ON ${customers.id} = "orders"."customer_id" WHERE ${asRead} AND "orders"."customer_phone" = ${customers.phone}`),
         historyFromLiveRow(db, id, "updated", actorId, asRead),
     ]);
 }

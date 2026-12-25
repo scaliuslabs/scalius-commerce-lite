@@ -118,7 +118,7 @@ export async function createOrder(
  */
 async function resolveManualOrderCustomer(db: Database, data: CreateOrderInput, actor: string): Promise<OrderCustomer> {
     const existing = await db
-        .select({ id: customers.id, accountClaimedAt: customers.accountClaimedAt })
+        .select({ id: customers.id, accountClaimedAt: customers.accountClaimedAt, phone: customers.phone, phoneUnconfirmed: customers.phoneUnconfirmed })
         .from(customers)
         .where(data.customerId
             ? and(eq(customers.id, data.customerId), isNull(customers.deletedAt))
@@ -131,6 +131,7 @@ async function resolveManualOrderCustomer(db: Database, data: CreateOrderInput, 
     return {
         id: existing.id,
         accountOwnerCustomerId: data.customerId && existing.accountClaimedAt ? existing.id : null,
+        phoneInDoubt: existing.phoneUnconfirmed && existing.phone === data.customerPhone,
     };
 }
 

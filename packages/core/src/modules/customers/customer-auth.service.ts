@@ -38,7 +38,7 @@ import {
     enforceOtpSendRateLimits,
     OtpContactCeilingError,
 } from "./customer-auth-rate-limit";
-import { buildVerifiedContactOrderLink, joiningContactProbe, phoneChangedHistory, signedUpHistory } from "./customer-identity";
+import { orderPhoneIs, buildVerifiedContactOrderLink, joiningContactProbe, phoneChangedHistory, signedUpHistory } from "./customer-identity";
 import { recoveryOwnerQuery } from "./sign-in-recovery";
 import {
     insertCustomer,
@@ -987,7 +987,7 @@ export async function verifyAccountPhoneCode(
     await assertPhoneFree(db, account.id, phone);
 
     const joining = await db.select({ count: sql<number>`count(*)` }).from(orders).where(and(
-        eq(orders.customerPhone, phone),
+        orderPhoneIs(phone),
         isNull(orders.accountOwnerCustomerId),
         isNull(orders.deletedAt),
     )).get();
@@ -1131,7 +1131,7 @@ async function latestOrderForProvenContact(db: Database, method: "email" | "phon
         .where(and(
             method === "email"
                 ? sql`lower(trim(${orders.customerEmail})) = ${identifier}`
-                : eq(orders.customerPhone, identifier),
+                : orderPhoneIs(identifier),
             isNull(orders.deletedAt),
         ))
         .orderBy(desc(orders.createdAt), desc(orders.id))

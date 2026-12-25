@@ -33,7 +33,7 @@ import {
     type BuyerUploadClaim,
 } from "./buyer-upload-claims";
 import { readCheckoutAttributes } from "@scalius/shared/plugins/buyer-ui";
-import { insertCustomer, linkedOrderHistory, type VerifiedContact } from "../customers";
+import { doubtOrderPhone, insertCustomer, linkedOrderHistory, type VerifiedContact } from "../customers";
 import {
     isInventoryReservationConflictError,
     prepareStockReservationBatch,
@@ -128,6 +128,8 @@ export interface OrderCustomer {
     createdBy?: Pick<typeof customerHistory.$inferInsert, "actor" | "actorId"> | null;
     /** A signed-out order filed to an account by its verified email or phone (logged on the account). */
     linkedBy?: VerifiedContact | null;
+    /** The order copies a phone of the record that may be somebody else's (`phoneUnconfirmed`). */
+    phoneInDoubt?: boolean;
     /** The record must still be a live, claimed account when the batch runs (a signed-in buyer). */
     requireLiveAccount?: boolean;
 }
@@ -510,6 +512,7 @@ function orderRowStatements(db: Database, plan: OrderPlan, customer: OrderCustom
         createdAt: sql`unixepoch()`,
         updatedAt: sql`unixepoch()`,
     }));
+    if (customer.phoneInDoubt) writes.push(doubtOrderPhone(db, od.id) as SQLiteBatchItem);
 
     // A COD order and its collection lifecycle are one durable fact.
     if (od.paymentMethod === "cod") {

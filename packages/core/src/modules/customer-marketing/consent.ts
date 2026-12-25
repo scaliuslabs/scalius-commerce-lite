@@ -105,12 +105,13 @@ export type ConsentChange =
         action: "unsubscribe";
         /**
          * The address that says no, on every record and from now on: the one the
-         * link was sent to (its digest when no record names it any more), the one
-         * the account proved, the customer's own when staff write it down. Left
+         * link was sent to, the one the account proved, the customer's own when staff write it down. Left
          * out, only this record stops: an account's that only typed its address,
          * an app's.
          */
         contact?: string | null;
+        /** Its digest, from a link: what the list keeps when no customer has the address any more. */
+        mark?: string;
     });
 
 export interface ConsentChangeResult {
@@ -321,7 +322,7 @@ function unsubscribeStatements(db: Database, customerId: string, change: Extract
     if (!change.contact) return [own];
     return [
         own,
-        addOptOutStatement(db, { contact: change.contact, channel: change.channel, source: change.source, at }),
+        addOptOutStatement(db, { contact: change.contact, mark: change.mark, channel: change.channel, source: change.source, at }),
         db.update(consents)
             .set({ ...optedOutAt(at), source: change.source, actor: change.actor, actorId: change.actorId ?? null, note: cleanNote(change.note) })
             .where(and(eq(consents.contact, change.contact), eq(consents.channel, change.channel), sql`${consents.state} <> 'unsubscribed'`)),
@@ -454,47 +455,34 @@ export async function confirmMarketingOptIn(
 
 /**
  * A signed opt-out: the address the link was sent to says no, on every customer
- * record and from now on, even when nothing is stored there (a box taken back
- * since, a consent that moved to the account the record joined). The link's own
- * record stops too. When nothing names that address any more (its person was
- * erased), the digest the link carries goes on the list.
+ * record and from now on, whatever is stored there by now (a box taken back
+ * since, a consent that moved to the account the record joined, a person erased
+ * whose address somebody signed up again). The link's own record stops too.
  */
 export async function unsubscribeWithLink(
     db: Database,
     link: UnsubscribeLink,
     options: { env: MarketingLinkEnv; at?: number },
 ): Promise<{ status: "unsubscribed" }> {
-    const contact = await linkedAddress(db, link, options.env) ?? link.mark;
-    const change = { channel: link.channel, action: "unsubscribe", source: "link", actor: "buyer", contact } as const;
+    const contact = await linkedAddress(db, link);
+    const change = {
+        channel: link.channel, action: "unsubscribe", source: "link", actor: "buyer", contact,
+        ...(contact ? { mark: await contactMark(options.env, contact) } : {}),
+    } as const;
     await safeBatch(db, unsubscribeStatements(db, link.customerId, change, options.at ?? nowSeconds()) as unknown as Parameters<typeof safeBatch>[1]);
     return { status: "unsubscribed" };
 }
 
 /**
- * The address a link was sent to, when its record names it or did. A link mailed
- * before links carried their address counts for the record's own contact: a
- * guest record's, or one its account proved.
+ * The address a link was sent to. One mailed before links carried it counts for
+ * the record's own contact: a guest record's, or one its account proved.
  */
-async function linkedAddress(db: Database, link: UnsubscribeLink, env: MarketingLinkEnv): Promise<string | null> {
-    const row = await db.select({
-        consented: consents.contact,
-        current: sql<string | null>`${currentContactSql(link.channel)}`,
-        own: sql<number>`CASE WHEN ${link.channel === "email" ? emailIsTheirs() : phoneIsTheirs()} THEN 1 ELSE 0 END`,
-    }).from(customers)
+async function linkedAddress(db: Database, link: UnsubscribeLink): Promise<string | null> {
+    if (link.contact !== null) return link.contact;
+    const row = await db.select({ contact: sql<string | null>`coalesce(${consents.contact}, ${currentContactSql(link.channel)})` }).from(customers)
         .leftJoin(consents, and(eq(consents.customerId, customers.id), eq(consents.channel, link.channel)))
-        .where(eq(customers.id, link.customerId)).get();
-    const named = [row?.consented, row?.current].filter((contact): contact is string => Boolean(contact));
-    if (link.mark === null) return Number(row?.own) === 1 ? named[0] ?? null : null;
-    const sentTo = async (contacts: readonly string[]) => {
-        for (const contact of contacts) if (await contactMark(env, contact) === link.mark) return contact;
-        return null;
-    };
-    // An address it had before is in the consent log, which follows a record into its account.
-    return await sentTo(named) ?? await sentTo((await db.selectDistinct({ contact: customerMarketingConsentEvents.contact }).from(customerMarketingConsentEvents)
-        .where(and(
-            sql`${customerMarketingConsentEvents.customerId} IN (${link.customerId}, (SELECT merged_link.merged_into_customer_id FROM customers AS merged_link WHERE merged_link.id = ${link.customerId}))`,
-            eq(customerMarketingConsentEvents.channel, link.channel),
-        ))).map((row) => row.contact));
+        .where(and(eq(customers.id, link.customerId), link.channel === "email" ? emailIsTheirs() : phoneIsTheirs())).get();
+    return row?.contact ?? null;
 }
 
 /** A buyer's own withdrawal, as the row keeps it. */
@@ -533,12 +521,11 @@ export async function describeUnsubscribeLink(
     env: MarketingLinkEnv,
 ): Promise<{ channel: MarketingChannel; status: MarketingConsentStatus; contactMasked: string | null }> {
     const view = (await getCustomerMarketingConsents(db, link.customerId).catch(() => null))?.find((row) => row.channel === link.channel);
-    const contact = await linkedAddress(db, link, env) ?? (link.mark === null ? view?.consentContact ?? view?.contact ?? null : null);
-    const said = contact ?? link.mark;
+    const contact = await linkedAddress(db, link) ?? view?.consentContact ?? view?.contact ?? null;
     return {
         channel: link.channel,
         // A record that stopped alone (its account only typed the address) is not the person's no: they can still say it.
-        status: said !== null && await hasOptedOut(db, env, link.channel, said) ? "unsubscribed"
+        status: contact && await hasOptedOut(db, env, link.channel, contact) ? "unsubscribed"
             : view?.state && view.state !== "unsubscribed" ? view.state : "not_subscribed",
         contactMasked: contact ? maskMarketingContact(link.channel, contact) : null,
     };

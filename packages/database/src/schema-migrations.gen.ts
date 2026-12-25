@@ -224,6 +224,6 @@ export const SCHEMA_MIGRATIONS = [
   { version: 271, name: "0271_say_order_star_lost_handover", sourceSha256: "b2fa11ed1c173de4283f71949f3db4c8f1162b5fbadbe2a3c8766d32fb31218f" },
   { version: 272, name: "0272_erasure_clears_line_words", sourceSha256: "a3f934568030242fcf0bc5fa08aeeaa590e392df1949b6bc9f03286d567e3676" },
   { version: 273, name: "0273_script_consent_type", sourceSha256: "0d759853f8d42d2fc60efe26320535d7ae2b82ed545a15d9aca6b8831dbe03d8" },
-  { version: 274, name: "0274_opt_outs_by_contact", sourceSha256: "4da8b9ce508af6594ede5f32a416f17b528b97231c31714a4a0ed482f5248cf8" },
-  { version: 275, name: "0275_unconfirmed_phone_numbers", sourceSha256: "c9059855a52a792baa7c74e1aea3ea43d6e552cbc972d69f80c525893abd3a7d" },
+  { version: 274, name: "0274_opt_outs_by_contact", sourceSha256: "f9a19e2ca9be36ba2e833ec2e4636a2320bf1b574a16c427abbc2e83076ac8c4" },
+  { version: 275, name: "0275_unconfirmed_phone_numbers", sourceSha256: "46c5193c7f42964175e53ee77961a7355573010e2e95093ee01d7474dc560574" },
 ] as const;

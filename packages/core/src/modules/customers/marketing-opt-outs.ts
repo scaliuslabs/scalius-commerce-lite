@@ -18,8 +18,7 @@ import { inJsonArray } from "../../utils/in-json-array";
 
 /**
  * A keyed digest of an address: enough to know it again, nothing to read it
- * from. An unsubscribe link carries it for the address it was sent to, and the
- * list keeps it for an erased person's.
+ * from. The list keeps it for an erased person's.
  */
 export async function contactMark(env: MasterSecretEnvironment, contact: string): Promise<string> {
     const master = readMasterSecret(env);
@@ -34,9 +33,10 @@ export async function optOutKeys(env: MasterSecretEnvironment, contact: string):
     return [contact, await contactMark(env, contact)];
 }
 
-/** Whether the address said no on this channel. */
-export function optedOutSql(channel: MarketingChannel, [contact, mark]: OptOutKeys): SQL {
-    return sql`EXISTS (SELECT 1 FROM marketing_opt_outs AS said_no WHERE said_no.contact IN (${contact}, ${mark}) AND said_no.channel = ${channel})`;
+/** Whether an address (its `optOutKeys`, or a column that holds one) said no on this channel. */
+export function optedOutSql(channel: MarketingChannel, contact: OptOutKeys | SQL): SQL {
+    const keys = Array.isArray(contact) ? sql`${contact[0]}, ${contact[1]}` : contact;
+    return sql`EXISTS (SELECT 1 FROM marketing_opt_outs AS said_no WHERE said_no.contact IN (${keys}) AND said_no.channel = ${channel})`;
 }
 
 const rowOf = (channel: MarketingChannel, keys: OptOutKeys) => and(inJsonArray(marketingOptOuts.contact, keys), eq(marketingOptOuts.channel, channel))!;
@@ -46,9 +46,17 @@ export async function hasOptedOut(db: Database, env: MasterSecretEnvironment, ch
         .where(rowOf(channel, await optOutKeys(env, contact))).limit(1).get() !== undefined;
 }
 
-/** Puts an address (or the digest a link carries) on the list; one already there stays as it is. */
-export function addOptOutStatement(db: Database, input: { contact: string; channel: MarketingChannel; source: MarketingConsentSource; at: number }) {
-    return db.insert(marketingOptOuts).values({ contact: input.contact, channel: input.channel, source: input.source, createdAt: input.at }).onConflictDoNothing();
+/**
+ * Puts an address on the list; one already there stays as it is. With its `mark`
+ * it is written as that while no customer has the address: the person whose link
+ * said it was erased since, and nothing readable of them may come back.
+ */
+export function addOptOutStatement(db: Database, input: { contact: string; mark?: string; channel: MarketingChannel; source: MarketingConsentSource; at: number }) {
+    const { contact, mark, channel, source, at } = input;
+    return db.insert(marketingOptOuts).select(sql`SELECT CASE WHEN ${mark === undefined ? sql`1 = 1` : sql`EXISTS (SELECT 1 FROM customers AS holder WHERE holder.phone = ${contact})
+            OR EXISTS (SELECT 1 FROM customers AS holder WHERE lower(trim(holder.email)) = ${contact})
+            OR EXISTS (SELECT 1 FROM customer_marketing_consents AS holding WHERE holding.contact = ${contact})`}
+            THEN CAST(${contact} AS text) ELSE CAST(${mark ?? contact} AS text) END, ${sql.raw(`'${channel}'`)}, ${sql.raw(`'${source}'`)}, ${sql.raw(String(Math.trunc(at)))} WHERE 1 = 1`).onConflictDoNothing();
 }
 
 /** Takes an address off the list, only while `where` still holds. */

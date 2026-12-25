@@ -1249,6 +1249,7 @@ export const CACHE_DEP_EXEMPT_TABLES: Readonly<Record<string, string>> = {
   customer_marketing_consents: PRIVATE,
   customer_marketing_consent_events: PRIVATE,
   marketing_opt_outs: PRIVATE,
+  order_phone_doubts: PRIVATE,
   customer_tag_links: PRIVATE,
   customer_segments: PRIVATE,
   customer_order_stats: PRIVATE,

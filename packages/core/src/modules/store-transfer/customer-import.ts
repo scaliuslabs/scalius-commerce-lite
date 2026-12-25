@@ -137,7 +137,10 @@ async function readExisting(db: Database, env: CustomerImportContext["env"], ite
       sql`${customerMarketingConsents.customerId} IN (SELECT holder.id FROM customers AS holder WHERE holder.phone IN (SELECT value FROM json_each(${JSON.stringify(phones)})))`,
       eq(customerMarketingConsents.state, "unsubscribed"),
     )),
-    readOptOuts(db, env, [...phones, ...emails]),
+    // Only the contacts the file would subscribe.
+    readOptOuts(db, env, [...new Set(items.flatMap(({ marketing, phone, email }) => [
+      ...(marketing.sms || marketing.whatsapp ? [phone] : []), ...(marketing.email && email ? [email.toLowerCase()] : []),
+    ]))]),
   ]);
   const holders = new Map<string | null, Existing[]>();
   for (const row of phoneRows) holders.set(row.phone, [...(holders.get(row.phone) ?? []), row]);

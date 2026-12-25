@@ -8,6 +8,7 @@ import { createRoute } from "../openapi/route";
 import {
     confirmMarketingOptIn,
     describeUnsubscribeLink,
+    MARKETING_LINK_TOKEN_MAX,
     subscribeToNewsletter,
     unsubscribeWithLink,
     verifyUnsubscribeToken,
@@ -28,7 +29,7 @@ const app = new OpenAPIHono<{ Bindings: Env }>();
 
 app.use("*", authMiddleware);
 
-const tokenBody = z.object({ token: z.string().min(1).max(400) }).strict();
+const tokenBody = z.object({ token: z.string().min(1).max(MARKETING_LINK_TOKEN_MAX) }).strict();
 
 // ── POST /subscribe ──
 

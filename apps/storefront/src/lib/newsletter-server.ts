@@ -40,17 +40,17 @@ export const NEWSLETTER_TOKEN_PAGE_HEADERS: Readonly<Record<string, string>> = {
 };
 
 const OPT_IN_TOKEN = /^[A-Za-z0-9_-]{43}$/;
-/** `u2` carries a mark of the address it was sent to; `u1` links are in mails sent before. */
-const UNSUBSCRIBE_TOKEN = /^(?:u1\.[A-Za-z0-9_-]{1,200}\.(?:email|sms|whatsapp|push)|u2\.[A-Za-z0-9_-]{1,200}\.(?:email|sms|whatsapp|push)\.[A-Za-z0-9_-]{22})\.[A-Za-z0-9_-]{43}$/;
+/** `u2` is sealed, the address it was sent to inside; `u1` links are in mails sent before. */
+const UNSUBSCRIBE_TOKEN = /^u1\.[A-Za-z0-9_-]{1,200}\.(?:email|sms|whatsapp|push)\.[A-Za-z0-9_-]{43}$|^u2\.[A-Za-z0-9_-]{40,}$/;
 
 /** A double opt-in confirmation token's shape (the API decides whether it is live). */
 export function isNewsletterConfirmToken(value: unknown): value is string {
   return typeof value === "string" && OPT_IN_TOKEN.test(value);
 }
 
-/** A signed unsubscribe token's shape (the API checks the signature). */
+/** A signed unsubscribe token's shape (the API opens it). */
 export function isNewsletterUnsubscribeToken(value: unknown): value is string {
-  return typeof value === "string" && value.length <= 400 && UNSUBSCRIBE_TOKEN.test(value);
+  return typeof value === "string" && value.length <= 800 && UNSUBSCRIBE_TOKEN.test(value);
 }
 
 function contentTypeOf(request: Request): string {

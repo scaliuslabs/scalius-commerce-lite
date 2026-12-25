@@ -3,13 +3,15 @@
 -- marketing_opt_outs is the list of addresses that said no, one row per address
 -- and channel, whichever record has them.
 --
--- It starts with the opt-outs that came from whoever the address reaches (its
--- link, an account that proved it) or from staff, except where the same person
--- (an account that proved the address) or staff said yes later. An account that
--- only typed the address stopped itself alone. Every record still subscribed at
--- a listed address stops now, with its audit row and event. A box unticked on a
--- checkout nobody placed was no opt-out and keeps no row, and neither does a
--- record that joined an account: the account's consent stands.
+-- It is read from the consent log, not from today's rows: until now a form, a
+-- file or staff could write a yes over somebody's no. An address stands on the
+-- list when its last proven word was a no. A no is proven by its link, by an
+-- account that proved the address, or by staff; a yes after it only by the
+-- person: the link in the confirmation mail, or such an account. (One consent
+-- line a second counts by its number in the log.) Every record still subscribed
+-- at a listed address stops now, with its audit row and event. A box unticked
+-- on a checkout nobody placed was no opt-out and keeps no row, and neither does
+-- a record that joined an account: the account's consent stands.
 -- rewrites marketing_opt_outs: one new row and its index entry per address and channel that said no, at most the opt-outs on record
 -- rewrites customer_marketing_consents: one entry of the new index per consent row, at most one per customer and channel (three channels); one UPDATE, audit row and event per record still subscribed at an address that said no; the rows of unticked boxes and of merged records go
 CREATE TABLE `marketing_opt_outs` (
@@ -28,19 +30,20 @@ DELETE FROM `customer_marketing_consents` WHERE `state` = 'unsubscribed' AND `so
 CREATE INDEX `customer_marketing_consents_contact_idx` ON `customer_marketing_consents` (`contact`,`channel`);
 --> statement-breakpoint
 INSERT INTO `marketing_opt_outs` (`contact`, `channel`, `source`, `created_at`)
-SELECT `contact`, `channel`, max(`source`), max(coalesce(`unsubscribed_at`, `updated_at`)) FROM `customer_marketing_consents`
-WHERE `state` = 'unsubscribed' AND (`source` IN ('link', 'admin') OR `channel` = 'push' OR (`source` = 'account' AND EXISTS (SELECT 1 FROM `customers` WHERE `customers`.`id` = `customer_marketing_consents`.`customer_id`
-    AND `customers`.`account_claimed_at` IS NOT NULL
-    AND CASE WHEN `customer_marketing_consents`.`channel` = 'email' THEN `customers`.`email_verified_at` IS NOT NULL AND lower(trim(`customers`.`email`)) = `customer_marketing_consents`.`contact`
-      ELSE `customers`.`phone_verified_at` IS NOT NULL AND `customers`.`phone` = `customer_marketing_consents`.`contact` END)))
-GROUP BY `contact`, `channel`;
---> statement-breakpoint
-DELETE FROM `marketing_opt_outs` WHERE EXISTS (SELECT 1 FROM `customer_marketing_consents` AS `said_yes` INNER JOIN `customers` ON `customers`.`id` = `said_yes`.`customer_id`
-  WHERE `said_yes`.`contact` = `marketing_opt_outs`.`contact` AND `said_yes`.`channel` = `marketing_opt_outs`.`channel`
-    AND `said_yes`.`state` = 'subscribed' AND `said_yes`.`subscribed_at` > `marketing_opt_outs`.`created_at`
-    AND (`said_yes`.`source` = 'admin' OR (`said_yes`.`source` = 'account' AND `customers`.`account_claimed_at` IS NOT NULL
-      AND CASE WHEN `said_yes`.`channel` = 'email' THEN `customers`.`email_verified_at` IS NOT NULL AND lower(trim(`customers`.`email`)) = `said_yes`.`contact`
-        ELSE `customers`.`phone_verified_at` IS NOT NULL AND `customers`.`phone` = `said_yes`.`contact` END)));
+SELECT `contact`, `channel`, max(CASE WHEN `said_no` = 1 THEN `source` END), max(CASE WHEN `said_no` = 1 THEN `created_at` END)
+FROM (SELECT `log`.`contact`, `log`.`channel`, `log`.`source`, `log`.`created_at`,
+    `log`.`created_at` * 1000000 + CAST(substr(`log`.`id`, length(rtrim(`log`.`id`, '0123456789')) + 1) AS integer) AS `moment`,
+    CASE WHEN `log`.`state` = 'unsubscribed' AND (`log`.`source` IN ('link', 'admin') OR (`log`.`source` = 'account' AND `log`.`proved` = 1)) THEN 1 ELSE 0 END AS `said_no`,
+    CASE WHEN `log`.`state` = 'subscribed' AND (`log`.`previous_state` = 'pending' OR (`log`.`source` = 'account' AND `log`.`proved` = 1)) THEN 1 ELSE 0 END AS `said_yes`
+  FROM (SELECT `customer_marketing_consent_events`.*, CASE WHEN `customers`.`account_claimed_at` IS NULL THEN 0
+      WHEN `customer_marketing_consent_events`.`channel` = 'push' THEN 1
+      WHEN `customer_marketing_consent_events`.`channel` = 'email' AND `customers`.`email_verified_at` IS NOT NULL AND lower(trim(`customers`.`email`)) = `customer_marketing_consent_events`.`contact` THEN 1
+      WHEN `customer_marketing_consent_events`.`channel` IN ('sms', 'whatsapp') AND `customers`.`phone_verified_at` IS NOT NULL AND `customers`.`phone` = `customer_marketing_consent_events`.`contact` THEN 1
+      ELSE 0 END AS `proved`
+    FROM `customer_marketing_consent_events` INNER JOIN `customers` ON `customers`.`id` = `customer_marketing_consent_events`.`customer_id`) AS `log`) AS `words`
+WHERE `said_no` = 1 OR `said_yes` = 1
+GROUP BY `contact`, `channel`
+HAVING max(CASE WHEN `said_no` = 1 THEN `moment` END) > coalesce(max(CASE WHEN `said_yes` = 1 THEN `moment` END), 0);
 --> statement-breakpoint
 DELETE FROM `customer_marketing_consents` WHERE `customer_id` IN (SELECT `id` FROM `customers` WHERE `merged_into_customer_id` IS NOT NULL);
 --> statement-breakpoint
@@ -50,4 +53,4 @@ UPDATE `customer_marketing_consents` SET `state` = 'unsubscribed',
   `unsubscribed_at` = unixepoch(), `requested_at` = NULL, `confirmation_hash` = NULL, `updated_at` = unixepoch()
 WHERE `state` <> 'unsubscribed' AND EXISTS (SELECT 1 FROM `marketing_opt_outs` AS `said_no` WHERE `said_no`.`contact` = `customer_marketing_consents`.`contact` AND `said_no`.`channel` = `customer_marketing_consents`.`channel`);
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (274, '0274_opt_outs_by_contact', '4da8b9ce508af6594ede5f32a416f17b528b97231c31714a4a0ed482f5248cf8');
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (274, '0274_opt_outs_by_contact', 'f9a19e2ca9be36ba2e833ec2e4636a2320bf1b574a16c427abbc2e83076ac8c4');

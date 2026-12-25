@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ab070f19-cd25-4ce2-81ec-f94164fdfe04",
-  "prevId": "4a4756fa-4d96-46c6-a25f-6d5726a3923b",
+  "id": "fbb7203a-7dae-4fc7-8417-cc6a277162db",
+  "prevId": "ab070f19-cd25-4ce2-81ec-f94164fdfe04",
   "tables": {
     "account": {
       "name": "account",
@@ -11030,6 +11030,37 @@
           "value": "\"order_payments\".\"settlement_provenance\" IN ('reported', 'assumed')"
         }
       }
+    },
+    "order_phone_doubts": {
+      "name": "order_phone_doubts",
+      "columns": {
+        "order_id": {
+          "name": "order_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "order_phone_doubts_order_id_orders_id_fk": {
+          "name": "order_phone_doubts_order_id_orders_id_fk",
+          "tableFrom": "order_phone_doubts",
+          "tableTo": "orders",
+          "columnsFrom": [
+            "order_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "order_receipts": {
       "name": "order_receipts",

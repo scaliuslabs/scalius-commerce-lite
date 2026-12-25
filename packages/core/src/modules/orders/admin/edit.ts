@@ -2,7 +2,7 @@
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import { orders, orderItems, orderTaxSnapshots, customerAddresses, customers, deliveryShipments, firstCustomerAddressId, FulfillmentStatus } from "@scalius/database/schema";
 import { sql, eq, inArray, isNull, and } from "drizzle-orm";
-import { customerAddressColumns, guestRecordForContact, insertCustomer, resolveAddress } from "../../customers";
+import { customerAddressColumns, guestRecordForContact, insertCustomer, resolveAddress, trustOrderPhones } from "../../customers";
 import { orderAddressInput, orderShippingAddressColumns } from "../shipping-address";
 import { orderBillingAddressColumns, resolveStaffBillingAddress } from "../billing-address";
 import { fromMinor } from "@scalius/shared/money";
@@ -259,6 +259,8 @@ export async function updateOrderDetails(
         updatedAt: sql`unixepoch()`,
     }).where(editable).returning({ id: orders.id })) - 1;
     const landed = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.id} = ${orderId} AND ${orders.version} = ${resultingVersion})`;
+    // A number typed again is read with its country: any doubt was about the one it replaces.
+    if (customerPhone !== order.customerPhone) statements.push(trustOrderPhones(db, sql`SELECT ${orderId} WHERE ${landed}`) as SQLiteBatchItem);
     if (recharged) {
         statements.push(
             db.update(orderTaxSnapshots).set({ rateSnapshot: recharged.rateSnapshot }).where(and(eq(orderTaxSnapshots.orderId, orderId), landed)),

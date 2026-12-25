@@ -1,10 +1,13 @@
 // A random walk over everything that moves, copies, re-types, proves or erases a
-// phone number, against a model of one set: the numbers that said no. Run on D1
+// phone number, against a model of two facts: which numbers said no, and which
+// contacts each account's owner has given. After every step nobody whose last
+// proven word was "no" gets marketing, and no account has an order whose buyer's
+// contact its owner did not give. Run on D1
 // (opt-outs.d1.test.ts) and on PostgreSQL (opt-outs.postgres-native.test.ts).
 import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
-import { bulkDeleteCustomers, eraseCustomer, hasOptedOut, linkVerifiedContactOrders } from "../../customers";
+import { bulkDeleteCustomers, eraseCustomer, hasOptedOut, linkVerifiedContactOrders, updateCustomer } from "../../customers";
 import { importCustomers } from "../../store-transfer/customer-import";
 import { unsubscribeWithLink } from "../consent";
 import { recordCheckoutMarketingConsent, setCustomerMarketingConsent, subscribeToNewsletter, updateAccountMarketingPreferences } from "../flows";
@@ -20,9 +23,15 @@ export interface WalkStore {
 }
 
 const PHONES = Array.from({ length: 8 }, (_, index) => `+880171111111${index}`);
+/** A British 01782 345678, once read as the number of somebody in Bangladesh (PHONES[5] and [6]). */
+const ADA = "+441782345678";
 const SEED = `INSERT INTO customers (id, name, phone, email, origin, account_claimed_at, phone_verified_at, email_verified_at) VALUES
     ('acct_0', 'A', '${PHONES[0]}', 'zero@shop.test', 'account', 1, 1, 1), ('acct_1', 'B', '${PHONES[1]}', 'one@shop.test', 'account', 1, 1, 1),
     ('guest_2', 'C', '${PHONES[2]}', NULL, 'order', NULL, NULL, NULL), ('guest_3', 'D', '${PHONES[3]}', NULL, 'order', NULL, NULL, NULL), ('staff_4', 'E', '${PHONES[4]}', NULL, 'merchant', NULL, NULL, NULL);
+    INSERT INTO customers (id, name, phone, origin, phone_unconfirmed) VALUES ('ada', 'Ada', '${PHONES[5]}', 'order', 1);
+    INSERT INTO orders (id, customer_id, customer_name, customer_phone, shipping_address, shipping_country_code, shipping_validation_skipped, status, total_amount_minor) VALUES
+      ('ada_1', 'ada', 'Ada', '${PHONES[5]}', '1 High Street', 'GB', 1, 'delivered', 100), ('ada_2', NULL, 'Ada', '${PHONES[6]}', '1 High Street', 'GB', 1, 'delivered', 100);
+    INSERT INTO order_phone_doubts (order_id) VALUES ('ada_1'), ('ada_2');
     INSERT INTO settings (id, key, value, type, category) VALUES ('s_marketing', 'document', '{"emailDoubleOptIn":false,"checkout":{"enabled":true,"channels":["sms"],"label":{"en":"News","bn":"News"}}}', 'json', 'marketing_consent')`;
 
 /** The same numbers from the same seed (mulberry32). */
@@ -47,6 +56,9 @@ export async function walkOptOuts(store: WalkStore, seed: number, steps: number)
 
     // The model: who said no.
     const saidNo = new Set<string>();
+    // Whose order it truly is, and what each account's owner has proved.
+    const buyers = new Map<string, string[]>([["ada_1", [ADA]], ["ada_2", [ADA]]]);
+    const given = new Map<string, Set<string>>([["acct_0", new Set([PHONES[0]!, "zero@shop.test"])], ["acct_1", new Set([PHONES[1]!, "one@shop.test"])]]);
     const says = (phone: unknown, yes: boolean) => void (yes ? saidNo.delete(String(phone)) : saidNo.add(String(phone)));
 
     for (let step = 0; step < steps; step += 1) {
@@ -76,14 +88,35 @@ export async function walkOptOuts(store: WalkStore, seed: number, steps: number)
                 await updateAccountMarketingPreferences(db, String(own.id), { sms }, runtime);
                 says(own.phone, sms);
             },
-            // A number changes: staff correct a record's, or an account proves another.
-            new_number: async () => { if (free.length > 0) await store.exec(`UPDATE customers SET phone = '${pick(free)}' WHERE id = '${id}'`); },
+            // Staff correct a customer's number, Ada's to her own.
+            staff_correct: async () => {
+                if (guest.length === 0 || free.length === 0) return;
+                const record = pick(guest);
+                await updateCustomer(db, String(record.id), { phone: record.id === "ada" ? ADA : pick(free) }, "staff_1");
+            },
+            // An account proves another number, its own from now on.
+            new_number: async () => {
+                if (account.length === 0 || free.length === 0) return;
+                const own = pick(account), next = pick(free);
+                await store.exec(`UPDATE customers SET phone = '${next}', phone_verified_at = 1 WHERE id = '${own.id}'`);
+                given.get(String(own.id))!.add(next);
+                await linkVerifiedContactOrders(db, String(own.id));
+            },
+            // Somebody opens an account and proves a number, whoever has used it so far.
+            prove: async () => {
+                if (account.some((row) => row.phone === phone)) return;
+                const opened = `acct_new_${step}`;
+                await store.exec(`INSERT INTO customers (id, name, phone, email, origin, account_claimed_at, phone_verified_at, email_verified_at) VALUES ('${opened}', 'New', '${phone}', '${opened}@shop.test', 'account', 1, 1, 1)`);
+                given.set(opened, new Set([phone, `${opened}@shop.test`]));
+                await linkVerifiedContactOrders(db, opened);
+            },
             // Somebody orders with a guest's phone and an account's e-mail: the guest's record joins that account.
             merge: async () => {
                 if (account.length === 0 || guest.length === 0) return;
                 const from = pick(guest), into = pick(account);
                 await store.exec(`INSERT INTO orders (id, customer_id, customer_name, customer_phone, customer_email, requires_shipping, status, total_amount_minor)
                     VALUES ('ord_${seed}_${step}', '${from.id}', 'Buyer', '${from.phone}', '${into.email}', 0, 'delivered', 100)`);
+                buyers.set(`ord_${seed}_${step}`, [String(from.phone), String(into.email)]);
                 await linkVerifiedContactOrders(db, String(into.id));
             },
             erase: async () => {
@@ -94,7 +127,7 @@ export async function walkOptOuts(store: WalkStore, seed: number, steps: number)
             // For good, which only somebody without an order can be.
             delete: async () => {
                 if (roll(3) > 0 || (await store.rows(`SELECT id FROM orders WHERE customer_id = '${id}' OR account_owner_customer_id = '${id}'`)).length > 0) return;
-                await bulkDeleteCustomers(db, [id], true, "staff_1", OPT_OUT_ENV);
+                await bulkDeleteCustomers(db, [id], true, null, OPT_OUT_ENV);
                 expect(await store.rows(`SELECT contact FROM marketing_opt_outs WHERE contact = '${someone.phone}'`)).toEqual([]);
             },
         };
@@ -110,6 +143,9 @@ export async function walkOptOuts(store: WalkStore, seed: number, steps: number)
         // No record is subscribed at a number that stands on it, and nothing is ever sent to one that said no.
         expect(await store.rows(`SELECT consent.customer_id, consent.contact FROM customer_marketing_consents AS consent
             INNER JOIN marketing_opt_outs AS said_no ON said_no.contact = consent.contact AND said_no.channel = consent.channel WHERE consent.state <> 'unsubscribed'`), at).toEqual([]);
+        for (const { id: orderId, owner } of await store.rows("SELECT id, account_owner_customer_id AS owner FROM orders WHERE account_owner_customer_id IS NOT NULL ORDER BY id")) {
+            expect(buyers.get(String(orderId))!.some((contact) => given.get(String(owner))!.has(contact)), `${at}: ${orderId} is ${owner}'s`).toBe(true);
+        }
         for (const { id: customerId } of await store.rows("SELECT customer_id AS id FROM customer_marketing_consents WHERE state = 'subscribed' ORDER BY contact, customer_id")) {
             const permission = await marketingSendPermission(db, { customerId: String(customerId), channel: "sms" }, { env: OPT_OUT_ENV, storefrontUrl: "https://shop.test" });
             if (!permission.allowed) continue;
