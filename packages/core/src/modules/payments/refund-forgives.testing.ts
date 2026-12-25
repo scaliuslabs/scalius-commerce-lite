@@ -6,7 +6,8 @@ import { expect } from "vitest";
 import type { Database } from "@scalius/database/client";
 import { orderPayments, orders } from "@scalius/database/schema";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { deriveOrderPaymentState, overpaidMinor, paymentLedgerTotalsSql } from "./payment-state";
+import { beyondTotalMinorSql } from "../order-kernel";
+import { deriveOrderPaymentState, paymentLedgerTotalsSql } from "./payment-state";
 import { processRefund } from "./refund-service";
 
 type Step =
@@ -70,7 +71,7 @@ export function seedRefundForgivesSql({ id, received, termsDays }: RefundForgive
 
 export async function assertRefundForgives(db: Database, each: RefundForgivesCase): Promise<void> {
   const read = async () => (await db.select({
-    total: orders.totalAmountMinor, due: orders.balanceDueMinor, paid: orders.paidAmountMinor, status: orders.paymentStatus,
+    total: orders.totalAmountMinor, due: orders.balanceDueMinor, paid: orders.paidAmountMinor, status: orders.paymentStatus, over: beyondTotalMinorSql(),
     ...paymentLedgerTotalsSql(each.id),
   }).from(orders).where(eq(orders.id, each.id)).get())!;
   for (const [index, step] of each.steps.entries()) {
@@ -93,5 +94,5 @@ export async function assertRefundForgives(db: Database, each: RefundForgivesCas
     expect(row, each.why).toEqual({ amount: step.refund, notForgiven: step.forgivesAllBut });
   }
   const order = await read();
-  expect({ due: order.due, over: overpaidMinor(order.total, order), paid: order.paid, status: order.status }, each.why).toEqual(each.after);
+  expect({ due: order.due, over: order.over, paid: order.paid, status: order.status }, each.why).toEqual(each.after);
 }
