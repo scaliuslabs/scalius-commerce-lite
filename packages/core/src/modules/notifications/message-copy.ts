@@ -74,6 +74,18 @@ export interface MessageCopy {
   };
   /** Staff push when a webhook endpoint is disabled after sustained failure. `host` is the endpoint's host name. */
   webhookDisabled: { title: string; body: (host: string) => string };
+  /** Staff push when a provider refused the store's own setup, so the channel's messages wait. */
+  channelBlocked: {
+    channel: Record<"email" | "sms" | "whatsapp" | "push", string>;
+    title: (channel: string) => string;
+    body: (channel: string) => string;
+    /** The provider was not asked: the saved key cannot be opened any more. */
+    keyUnreadable: (channel: string) => string;
+  };
+  /** Staff push when download links or gift cards waited 30 days for a channel and were given up. `orders` lists the first ones ("" for none), `more` counts the rest. */
+  goodsNotSent: { title: (messages: number) => string; body: (orders: string, more: number) => string };
+  /** Staff push when a gateway's payment events cannot be verified: its settings are missing or unreadable. */
+  paymentCallbacksRefused: { title: (gateway: string) => string; body: (gateway: string) => string };
   /** Staff push when the platform revoked an AI connection because one of its refresh tokens was used twice. `name` is the connection's name. */
   agentRefreshTokenReused: { title: string; body: (name: string) => string };
   /** Thread notifications: a reply to the buyer, a new buyer message to staff. `order` is "#1057" or null. */
@@ -196,6 +208,20 @@ const EN: MessageCopy = {
   agentRefreshTokenReused: {
     title: "AI connection revoked: possible stolen key",
     body: (name) => `A sign-in key of ${name} was used twice, which means someone else may have a copy. The connection was revoked and no longer has access. Review its activity in Settings → AI and apps, then connect the assistant again if you trust it.`,
+  },
+  paymentCallbacksRefused: {
+    title: (gateway) => `${gateway} payments are not being recorded`,
+    body: (gateway) => `${gateway} is reporting payments, but its settings are missing or cannot be read, so orders stay unpaid. Save them again in Settings → Payments. ${gateway} sends the payments again after that.`,
+  },
+  channelBlocked: {
+    channel: { email: "Email", sms: "SMS", whatsapp: "WhatsApp", push: "Push" },
+    title: (channel) => `${channel} messages are not going out`,
+    body: (channel) => `The ${channel} provider refused your store's settings. Customer messages are waiting and go out once it works again. Check it in Settings → Notifications.`,
+    keyUnreadable: (channel) => `The saved ${channel} key can no longer be opened. Customer messages are waiting and go out once you save the key again. Start in Settings → Notifications.`,
+  },
+  goodsNotSent: {
+    title: (messages) => `${formatNumber(messages, "en")} download or gift card ${pluralCategory(messages, "en") === "one" ? "message was" : "messages were"} never sent`,
+    body: (orders, more) => `They waited 30 days for a message channel that did not work.${orders ? ` Orders: ${orders}${more > 0 ? ` and ${formatNumber(more, "en")} more` : ""}.` : ""} Give these customers what they bought another way, and check Settings → Notifications.`,
   },
   webhookDisabled: {
     title: "Webhook turned off",
@@ -321,6 +347,20 @@ const BN: MessageCopy = {
   agentRefreshTokenReused: {
     title: "এআই সংযোগ বাতিল: কী চুরি হয়ে থাকতে পারে",
     body: (name) => `${name}-এর একটি সাইন-ইন কী দুবার ব্যবহার করা হয়েছে, অর্থাৎ অন্য কারও কাছে এর একটি কপি থাকতে পারে। সংযোগটি বাতিল করা হয়েছে এবং এর আর কোনো অ্যাক্সেস নেই। সেটিংস → এআই ও অ্যাপস থেকে এর কার্যকলাপ দেখুন, তারপর বিশ্বাস করলে অ্যাসিস্ট্যান্টটি আবার সংযুক্ত করুন।`,
+  },
+  paymentCallbacksRefused: {
+    title: (gateway) => `${gateway} পেমেন্ট রেকর্ড হচ্ছে না`,
+    body: (gateway) => `${gateway} পেমেন্টের খবর পাঠাচ্ছে, কিন্তু এর সেটিংস নেই বা পড়া যাচ্ছে না, তাই অর্ডার অপরিশোধিত থাকছে। সেটিংস → পেমেন্ট থেকে আবার সেভ করুন। এরপর ${gateway} পেমেন্টের খবর আবার পাঠাবে।`,
+  },
+  channelBlocked: {
+    channel: { email: "ইমেইল", sms: "এসএমএস", whatsapp: "হোয়াটসঅ্যাপ", push: "পুশ" },
+    title: (channel) => `${channel} মেসেজ যাচ্ছে না`,
+    body: (channel) => `${channel} সেবাদাতা আপনার স্টোরের সেটিংস গ্রহণ করেনি। ক্রেতাদের মেসেজ অপেক্ষায় আছে, আবার ঠিক হলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে দেখে নিন।`,
+    keyUnreadable: (channel) => `সেভ করা ${channel} কী আর খোলা যাচ্ছে না। ক্রেতাদের মেসেজ অপেক্ষায় আছে, কী আবার সেভ করলে চলে যাবে। সেটিংস → নোটিফিকেশন থেকে শুরু করুন।`,
+  },
+  goodsNotSent: {
+    title: (messages) => `${formatNumber(messages, "bn-BD")}টি ডাউনলোড বা গিফট কার্ডের মেসেজ যায়নি`,
+    body: (orders, more) => `মেসেজের মাধ্যম কাজ না করায় এগুলো ৩০ দিন অপেক্ষায় ছিল।${orders ? ` অর্ডার: ${orders}${more > 0 ? ` এবং আরও ${formatNumber(more, "bn-BD")}টি` : ""}।` : ""} ক্রেতাদের কেনা জিনিস অন্যভাবে পৌঁছে দিন এবং সেটিংস → নোটিফিকেশন দেখে নিন।`,
   },
   webhookDisabled: {
     title: "ওয়েবহুক বন্ধ করা হয়েছে",

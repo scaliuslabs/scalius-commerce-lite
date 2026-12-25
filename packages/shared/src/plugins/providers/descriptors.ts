@@ -20,7 +20,7 @@
 import { z } from "zod";
 import { providerAmountCodecsSchema } from "./amount";
 import { providerCountriesSchema, providerCurrencySchema } from "./common";
-import { PROVIDER_KINDS, PROVIDER_OPERATIONS, RENAMED_PROVIDER_KINDS, currentProviderKind, type ProviderKind } from "./kinds";
+import { PROVIDER_KINDS, PROVIDER_OPERATIONS, type ProviderKind } from "./kinds";
 import { PAYMENT_CAPABILITIES, PAYMENT_CAPABILITY_OPERATIONS, paymentAmountLimitsSchema, type PaymentCapability } from "./payment";
 import { courierBookingOptionKeySchema, type CourierBookingOptionValue } from "./courier";
 import { CUSTOM_MESSAGING_CHANNELS_MAX, customMessagingChannelSchema, MESSAGING_CHANNELS } from "./channels";
@@ -339,21 +339,16 @@ export type PluginProviderDeclaration =
 /**
  * The manifest's `providers`: grouped by port, as authors write it. The flat
  * list (`[{ kind, ...descriptor }]`) is what a parsed manifest stores and
- * re-parses; it also reads kinds stored under an earlier name
- * (`RENAMED_PROVIDER_KINDS`: `shipping`, `fraud`) and the first manifest's
- * `messaging` (now `sms`). Since the chat `messaging` kind, a flat entry named
- * `messaging` is a chat provider only when it lists `channels`; without them
- * it is the old SMS name.
+ * re-parses.
  */
 export const pluginProvidersSchema = z.union([
   z.object(Object.fromEntries(PROVIDER_KINDS.map((kind) => [kind, z.array(PROVIDER_DESCRIPTOR_SCHEMAS[kind]).max(PLUGIN_PROVIDERS_MAX).optional()])) as {
     [K in ProviderKind]: z.ZodOptional<z.ZodArray<(typeof PROVIDER_DESCRIPTOR_SCHEMAS)[K]>>;
   }).strict().transform((groups) => PROVIDER_KINDS.flatMap((kind) =>
     (groups[kind] ?? []).map((descriptor) => ({ kind, ...descriptor }) as PluginProviderDeclaration))),
-  z.array(z.looseObject({ kind: z.enum([...PROVIDER_KINDS, ...Object.keys(RENAMED_PROVIDER_KINDS) as (keyof typeof RENAMED_PROVIDER_KINDS)[]]) })).max(PLUGIN_PROVIDERS_MAX)
+  z.array(z.looseObject({ kind: z.enum(PROVIDER_KINDS) })).max(PLUGIN_PROVIDERS_MAX)
     .transform((entries, context) => entries.map((entry, index) => {
-      const { kind: named, ...descriptor } = entry;
-      const kind = (named === "messaging" && !("channels" in descriptor) ? "sms" : currentProviderKind(named)) as ProviderKind;
+      const { kind, ...descriptor } = entry;
       const parsed = PROVIDER_DESCRIPTOR_SCHEMAS[kind].safeParse(descriptor);
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {

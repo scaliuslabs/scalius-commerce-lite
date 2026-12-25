@@ -246,13 +246,14 @@ export function leasedQueue<T extends QueueTable>(table: T, declaration: QueueDe
      * next attempt). `waiting` holds it as not yet started (`hold`), else it
      * retries (`release`).
      */
-    release(db: Database, row: SQL | undefined, claim: SQL, reason: unknown, options: { delaySeconds: number | null; waiting?: boolean }) {
+    release(db: Database, row: SQL | undefined, claim: SQL, reason: unknown, options: { delaySeconds: number | null; waiting?: boolean; set?: QueueSet<T> }) {
       const { delaySeconds } = options;
       return write(db, options.waiting ? "hold" : "release", held(row, claim), {
         ...ended,
         attempts: sql`CASE WHEN ${table.attempts} > 0 THEN ${table.attempts} - 1 ELSE 0 END`,
         lastError: error(reason),
         nextAttemptAt: delaySeconds === null ? NEVER_DUE : sql`unixepoch() + ${Math.max(1, Math.round(delaySeconds))}`,
+        ...options.set,
       });
     },
     requeue: (db: Database, row: SQL | undefined, set: QueueSet<T>) => write(db, "requeue", row, { lastError: null, ...set }),

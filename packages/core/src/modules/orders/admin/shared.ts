@@ -35,7 +35,7 @@ import {
     paymentUnderwayCondition,
   setAsideRowSql,
 } from "../../payments";
-import { sql, eq, inArray, isNull, and, type SQL } from "drizzle-orm";
+import { sql, eq, inArray, isNull, and, notInArray, type SQL } from "drizzle-orm";
 import { PAYMENT_IN_FLIGHT_STATUSES } from "@scalius/shared/payment-record-state";
 import type { BatchItem } from "drizzle-orm/batch";
 import { calculateCustomerStats } from "@scalius/shared/customer-utils";
@@ -69,6 +69,14 @@ export const OPEN_ORDER_STATUSES = new Set<string>([
 // own id column. Qualify the outer order explicitly.
 const OUTER_ORDER_ID = qualifiedColumn(orders.id);
 
+/** A parcel that still carries the order's address: not one the courier refused, cancelled or brought back. */
+export function parcelOutCondition(): SQL {
+    return notInArray(deliveryShipments.status, [ShipmentStatus.FAILED, ShipmentStatus.CANCELLED, ShipmentStatus.RETURNED]);
+}
+
+/** `parcels` of an order one of whose parcels is booked or out; 1 when all it had ended, null when it had none. */
+export const PARCEL_OUT = 2;
+
 export function orderEditEvidenceSelection() {
     const exists = (table: SQL, orderId: SQL, extra?: SQL) => sql<number>`EXISTS (
         SELECT 1 FROM ${table} WHERE ${orderId} = ${OUTER_ORDER_ID}${extra ? sql` AND ${extra}` : sql``}
@@ -84,7 +92,9 @@ export function orderEditEvidenceSelection() {
         hasTaxSnapshot: exists(sql`${orderTaxSnapshots}`, sql`${orderTaxSnapshots.orderId}`),
         hasPaymentHistory: sql<number>`${paymentTakenCondition(OUTER_ORDER_ID)}`,
         hasPaymentUnderway: sql<number>`${paymentUnderwayCondition(OUTER_ORDER_ID)}`,
-        hasShipmentHistory: exists(sql`${deliveryShipments}`, sql`${deliveryShipments.orderId}`),
+        // One column for both facts: the order page's read is at D1's limit of 100.
+        parcels: sql<number | null>`(SELECT MAX(CASE WHEN ${parcelOutCondition()} THEN 2 ELSE 1 END)
+            FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${OUTER_ORDER_ID})`.mapWith(Number),
         hasRefundHistory: exists(sql`${refundAttempts}`, sql`${refundAttempts.orderId}`),
         hasReturnHistory: exists(sql`${orderReturns}`, sql`${orderReturns.orderId}`),
         hasInvoiceHistory: exists(sql`${orderInvoices}`, sql`${orderInvoices.orderId}`),
@@ -476,16 +486,8 @@ export function buildShipmentRecoverySummary(
         };
     }
 
-    // An own rider who couldn't deliver is a delivery attempt (shown with the
-    // cash-on-delivery state), not a courier booking to fix (R3-ORD-05).
-    const ownRiderAttempt = status === ShipmentStatus.DELIVERY_FAILED && providerType === "manual";
-    if (
-        !ownRiderAttempt && (
-            status === ShipmentStatus.FAILED ||
-            status === ShipmentStatus.PICKUP_FAILED ||
-            status === ShipmentStatus.DELIVERY_FAILED
-        )
-    ) {
+    // A failed pickup or delivery is an attempt (the courier tries again), not a booking to fix (R3-ORD-05).
+    if (status === ShipmentStatus.FAILED) {
         return {
             state: "failed",
             reason: "failed",

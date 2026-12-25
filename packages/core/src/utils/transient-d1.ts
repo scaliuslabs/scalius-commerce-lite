@@ -35,3 +35,18 @@ export async function retryTransientD1<T>(
 
   throw lastError;
 }
+
+/**
+ * A write that may safely run twice (its claim guards it) and whose loss would
+ * repeat a send: tried again after any failure, a lost connection included.
+ */
+export async function retryIdempotentWrite<T>(write: () => Promise<T>): Promise<T> {
+  for (const delayMs of [50, 250]) {
+    try {
+      return await write();
+    } catch {
+      await wait(delayMs);
+    }
+  }
+  return write();
+}

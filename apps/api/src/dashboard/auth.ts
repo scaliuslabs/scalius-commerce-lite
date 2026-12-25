@@ -19,7 +19,7 @@ import { getDb } from "@scalius/database/client";
 import { account, adminInvitations, session as sessionTable, user as userTable, verification } from "@scalius/database/schema";
 import { dashboardSessionCookiePath, getAdminSessionFromCookieHeader, getAdminSessionTokenFromCookieHeader } from "../middleware/admin-auth";
 import { isForeignDashboardRequest } from "../middleware/cookie-origin-guard";
-import { detachedAppProviders } from "../plugins/providers/app-providers";
+import { backgroundAppProviders } from "../plugins/providers/app-providers";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
 import { RateLimitError } from "../utils/api-error";
 import { reserveStaffProof, staffProofs } from "../utils/staff-proofs";
@@ -788,6 +788,7 @@ const notAvailable = () => json({ code: "AUTH_ROUTE_NOT_AVAILABLE", message: "Th
 export async function handleDashboardAuthRequest(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   path: string,
   basePath: string,
 ): Promise<Response> {
@@ -812,9 +813,9 @@ export async function handleDashboardAuthRequest(
     BETTER_AUTH_URL: env.BETTER_AUTH_URL || new URL(request.url).origin,
   });
   // Staff email (reset links, sign-in codes) may go through an app sender the
-  // merchant chose; this handler has no Hono request, so on a detached context.
+  // merchant chose.
   const auth = createAuth(authEnv, {
-    appProviders: detachedAppProviders(authEnv, getDb(authEnv), getCredentialEncryptionKey(authEnv as unknown as Record<string, unknown>)),
+    appProviders: backgroundAppProviders(authEnv, getDb(authEnv), ctx, getCredentialEncryptionKey(authEnv as unknown as Record<string, unknown>)),
   });
 
   if (method === "POST" && route === RESET_PASSWORD_SESSION_PATH) {

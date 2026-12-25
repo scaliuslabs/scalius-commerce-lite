@@ -21,5 +21,5 @@ export const Route = createFileRoute("/admin/customers/segments/$segmentId")({
 function SegmentPage() {
   const { segmentId } = Route.useParams();
   const { data } = useSuspenseQuery(customerSegmentQueryOptions(segmentId));
-  return <SegmentEditor key={data.id} segment={data} />;
+  return <SegmentEditor segment={data} />;
 }

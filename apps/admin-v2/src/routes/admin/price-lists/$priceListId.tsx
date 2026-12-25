@@ -22,5 +22,5 @@ export const Route = createFileRoute("/admin/price-lists/$priceListId")({
 function PriceListPage() {
   const { priceListId } = Route.useParams();
   const { data } = useSuspenseQuery(priceListQueryOptions(priceListId));
-  return <PriceListEditor key={data.id} priceList={data} />;
+  return <PriceListEditor priceList={data} />;
 }

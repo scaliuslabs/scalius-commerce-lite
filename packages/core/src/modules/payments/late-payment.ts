@@ -256,7 +256,7 @@ export type LateHoldOutcome =
 export async function releaseLateHold(
   db: Database,
   input: { orderId: string; paymentId: string },
-  deps: Omit<AuthorizationCommandInput, "paymentId"> & { lastAttempt?: boolean },
+  deps: Omit<AuthorizationCommandInput, "paymentId" | "actor"> & { lastAttempt?: boolean },
 ): Promise<LateHoldOutcome> {
   const payment = await readLatePayment(db, input);
   const manual = async (reason: string, permanent = false): Promise<LateHoldOutcome> => {
@@ -278,7 +278,7 @@ export async function releaseLateHold(
   };
   try {
     const { lastAttempt: _lastAttempt, ...command } = deps;
-    const outcome = await voidAuthorizedPayment(db, { ...command, paymentId: input.paymentId });
+    const outcome = await voidAuthorizedPayment(db, { ...command, actor: { kind: "staff" }, paymentId: input.paymentId });
     if (outcome.outcome === "voided") return { status: "released" };
     if (outcome.outcome === "pending") return { status: "pending" };
     return await manual(outcome.declineReason ?? "The provider did not release the hold");

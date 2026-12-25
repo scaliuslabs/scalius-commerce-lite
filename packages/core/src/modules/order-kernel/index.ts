@@ -23,3 +23,4 @@ export * from "./buyer-lines";
 export * from "./handed-over";
 export * from "./receipts";
 export * from "./pay-links";
+export * from "./payment-plan-status";

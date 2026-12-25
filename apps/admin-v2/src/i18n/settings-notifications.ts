@@ -36,7 +36,6 @@ export const notificationsMessages = defineMessages({
     cloudflare: "Cloudflare Email",
     resend: "Resend",
     resendKey: "Resend API key",
-    keySaved: "A key is saved. Type a new one to replace it.",
     sender: "Sender address",
     senderHelp: "e.g. orders@yourshop.com. Verify this domain with your email service.",
     loadEmail: "Email",
@@ -46,7 +45,6 @@ export const notificationsMessages = defineMessages({
     smsNoApps: "No SMS service is on yet.",
     smsBlocked: "SMS can't send: {reason}",
     smsOpenApp: "Open the app",
-    secretSaved: "Saved. Type a new value to replace it.",
     loadSms: "SMS",
 
     waAccessToken: "Access token",
@@ -125,7 +123,6 @@ export const notificationsMessages = defineMessages({
     cloudflare: "Cloudflare Email",
     resend: "Resend",
     resendKey: "Resend API কী",
-    keySaved: "একটি কী সেভ করা আছে। বদলাতে নতুনটি লিখুন।",
     sender: "প্রেরকের ঠিকানা",
     senderHelp: "যেমন orders@yourshop.com। ইমেইল সার্ভিসে এই ডোমেইন ভেরিফাই করুন।",
     loadEmail: "ইমেইল",
@@ -135,7 +132,6 @@ export const notificationsMessages = defineMessages({
     smsNoApps: "এখনো কোনো এসএমএস সার্ভিস চালু নেই।",
     smsBlocked: "এসএমএস পাঠানো যাচ্ছে না: {reason}",
     smsOpenApp: "অ্যাপটি খুলুন",
-    secretSaved: "সেভ করা আছে। বদলাতে নতুন মান লিখুন।",
     loadSms: "এসএমএস",
 
     waAccessToken: "অ্যাক্সেস টোকেন",

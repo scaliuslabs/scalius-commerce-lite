@@ -17,10 +17,10 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { apiNotFoundResponse } from "../../runtime/not-found";
 import type { Context } from "hono";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database } from "@scalius/database/client";
 import { deliveryProviders, deliveryShipments, ShipmentStatus } from "@scalius/database/schema";
-import { applyCourierReport, courierFor, updateOrderStatusFromShipment } from "@scalius/core/modules/delivery";
+import { applyCourierReport, COURIER_REFERENCE_CODE_LENGTH, courierFor, updateOrderStatusFromShipment } from "@scalius/core/modules/delivery";
 import { settleShipmentClaimForCourierPush, syncCourierFulfilmentFromShipment } from "@scalius/core/modules/fulfilment";
 import {
   isQualifiedProviderId,
@@ -96,6 +96,9 @@ function retryLater(c: Context): Response {
 
 const confirmedExisting = sql`CASE WHEN json_valid(${deliveryShipments.metadata}) THEN json_extract(${deliveryShipments.metadata}, '$.unknownOutcomeResolution.outcome') END = 'confirmed_existing'`;
 
+/** The order ID the courier was given for the booking (`courierReference`): the order's own for its first. */
+const bookingReference = sql<string>`coalesce(CASE WHEN json_valid(${deliveryShipments.metadata}) THEN json_extract(${deliveryShipments.metadata}, '$.merchantOrderId') END, ${deliveryShipments.orderId})`;
+
 /**
  * The shipment a push is about. By booking id; with the order number the
  * courier echoes, a booking id whose shipment belongs to another order is
@@ -113,12 +116,12 @@ async function findPushShipment(
   const scope = and(eq(deliveryShipments.providerType, courierId), eq(deliveryShipments.providerId, providerId));
   const exact = await db.select().from(deliveryShipments).where(and(eq(deliveryShipments.externalId, externalId), scope)).get();
   if (exact) {
-    return orderId && exact.orderId !== orderId ? { shipment: null, rejection: "identity_conflict" } : { shipment: exact };
+    return orderId && orderId !== exact.orderId && !orderId.startsWith(`${exact.orderId}-`) ? { shipment: null, rejection: "identity_conflict" } : { shipment: exact };
   }
   if (!orderId) return { shipment: null };
 
   const recovered = await db.select().from(deliveryShipments)
-    .where(and(eq(deliveryShipments.orderId, orderId), scope, confirmedExisting))
+    .where(and(inArray(deliveryShipments.orderId, [orderId, orderId.slice(0, -COURIER_REFERENCE_CODE_LENGTH - 1)]), eq(bookingReference, orderId), scope, confirmedExisting))
     .limit(2);
   if (recovered.length !== 1) {
     return { shipment: null, rejection: recovered.length > 1 ? "ambiguous_recovery" : undefined };
@@ -128,7 +131,7 @@ async function findPushShipment(
     return candidate.externalId === externalId ? { shipment: candidate } : { shipment: null, rejection: "identity_conflict" };
   }
   const bound = await db.update(deliveryShipments).set({ externalId, updatedAt: new Date() })
-    .where(and(eq(deliveryShipments.id, candidate.id), eq(deliveryShipments.orderId, orderId), scope, isNull(deliveryShipments.externalId), confirmedExisting))
+    .where(and(eq(deliveryShipments.id, candidate.id), scope, isNull(deliveryShipments.externalId), confirmedExisting))
     .returning({ id: deliveryShipments.id });
   if (bound.length === 1) return { shipment: { ...candidate, externalId } };
   const concurrentlyBound = await db.select().from(deliveryShipments)
