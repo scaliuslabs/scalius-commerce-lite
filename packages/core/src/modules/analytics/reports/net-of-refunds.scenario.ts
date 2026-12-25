@@ -166,9 +166,9 @@ export async function assertNetOfRefunds(db: Database): Promise<void> {
   const refunds = await getAnalyticsReportPage(ctx, "finance_refunds", page, { customers: true, costs: true });
   expect(refunds.totals.refunded).toBe((await read()).payments.refunded);
 
-  // Home's revenue is the overview's total sales; its orders are all placed that day, the cancelled one too.
+  // Home's orders and revenue are the overview's sales orders and total sales: the cancelled one is neither.
   const days = await getDailyActivityData(db, 20, "Asia/Dhaka", NOW);
-  expect(days.find((day) => day.date === "2026-08-10")).toMatchObject({ orders: CASES.length + 1, revenue: expected.totalSales / 100 });
+  expect(days.find((day) => day.date === "2026-08-10")).toMatchObject({ orders: CASES.length, revenue: expected.totalSales / 100 });
 
   // Sealed buckets give the same figures.
   await sealEveryFactDay(db);

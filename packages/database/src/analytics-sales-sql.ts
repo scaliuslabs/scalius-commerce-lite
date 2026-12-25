@@ -118,7 +118,7 @@ export function orderGivenBackText(order: {
   return {
     returns: `(case when ${reversed} = 1 then ${reversedReturns}
       when ${refund} <= 0 then ${itemReturns}
-      when ${given} <= 0 then 0
+      when ${given} <= 0 or ${merchandise} <= 0 then 0
       when ${given} < ${merchandise} then ${given} else ${merchandise} end)`,
     shippingBack: `(case when ${reversed} = 1 or ${refund} <= 0 or ${given} <= ${merchandise} or ${shipping} <= 0 then 0
       when ${given} - ${merchandise} < ${shipping} then ${given} - ${merchandise} else ${shipping} end)`,
