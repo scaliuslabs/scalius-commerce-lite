@@ -13,6 +13,8 @@
  * small capacity cron-idle 14 -> 15 statements, the nightly delete of finished app jobs (one indexed read, and no
  * call more: the two purges of app deliveries go in one).
  *
+ * Small capacity order-refund-subscribers-1 50 -> 52 rows read, the top of the range its drain order gives.
+ *
  * Discount code uses (2026-12-25): the nightly check compares each code's count with its uses, one scan of each
  * table in a statement it already ran: cron-nightly 35 -> 37 full scans, no call, statement or row more in this store.
  *
@@ -542,7 +544,7 @@ export const BUDGETS: Record<Capacity, Record<string, Budget>> = {
     "order-3-line-commit-subscribers-3": { d1Calls: 27, d1Statements: 78, externalFetches: 2, rowsWritten: 72, rowsRead: 69, fullScans: 12 },
     "order-3-line-commit-subscribers-8": { d1Calls: 25, d1Statements: 77, externalFetches: 2, rowsWritten: 82, rowsRead: 89, fullScans: 12 },
     "order-status-change-subscribers-1": { d1Calls: 24, d1Statements: 42, externalFetches: 1, rowsWritten: 15, rowsRead: 37, fullScans: 0 },
-    "order-refund-subscribers-1": { d1Calls: 37, d1Statements: 64, externalFetches: 2, rowsWritten: 51, rowsRead: 50, fullScans: 2 },
+    "order-refund-subscribers-1": { d1Calls: 37, d1Statements: 64, externalFetches: 2, rowsWritten: 51, rowsRead: 52, fullScans: 2 },
     "order-status-change-subscribers-3": { d1Calls: 27, d1Statements: 47, externalFetches: 2, rowsWritten: 20, rowsRead: 44, fullScans: 0 },
     "order-refund-subscribers-3": { d1Calls: 36, d1Statements: 63, externalFetches: 2, rowsWritten: 63, rowsRead: 75, fullScans: 2 },
     "order-3-line-commit-app-subscriber": { d1Calls: 24, d1Statements: 74, externalFetches: 0, rowsWritten: 61, rowsRead: 54, fullScans: 12 },
