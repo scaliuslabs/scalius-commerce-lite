@@ -24087,7 +24087,7 @@
   },
   "jobs_limit": {
    "status": 429,
-   "meaning": "The app runs the most jobs it may."
+   "meaning": "The app has as many jobs running, or waiting for their time, as it may."
   },
   "jobs_not_found": {
    "status": 404,
@@ -27639,6 +27639,10 @@
      "value": 3,
      "loosens": "up"
     },
+    "capacity.small.waitingJobs": {
+     "value": 1000,
+     "loosens": "up"
+    },
     "capacity.small.heldEventDays": {
      "value": 7,
      "loosens": "up"
@@ -27685,6 +27689,10 @@
     },
     "capacity.standard.runningJobs": {
      "value": 10,
+     "loosens": "up"
+    },
+    "capacity.standard.waitingJobs": {
+     "value": 10000,
      "loosens": "up"
     },
     "capacity.standard.heldEventDays": {
@@ -27805,6 +27813,10 @@
     },
     "jobs.stateBytes": {
      "value": 65536,
+     "loosens": "up"
+    },
+    "jobs.aheadDays": {
+     "value": 60,
      "loosens": "up"
     },
     "messages.subjectChars": {

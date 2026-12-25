@@ -51,6 +51,7 @@ import {
 } from "@scalius/shared/plugins/customer-roles";
 import {
   checkPluginJobStep,
+  checkPluginJobTime,
   PLUGIN_JOB_ID_PATTERN,
   PLUGIN_JOB_INPUT_MAX_BYTES,
   PLUGIN_JOB_KEY_PATTERN,
@@ -293,7 +294,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([role, entry]) => ({ role, ref: entry.ref }));
   /** Background jobs the app started, by id (`runJob` and `jobStep` run their steps). */
-  type TestJob = { id: string; name: string; input: unknown; state: unknown; status: PluginJob["status"]; done: number; total: number; message: string | null; error: string | null; steps: number; attempts: number; key: string | null; createdAt: string; updatedAt: string; finishedAt: string | null };
+  type TestJob = { id: string; name: string; input: unknown; state: unknown; status: PluginJob["status"]; done: number; total: number; message: string | null; error: string | null; steps: number; attempts: number; dueAt: number | null; key: string | null; createdAt: string; updatedAt: string; finishedAt: string | null };
   const jobs = new Map<string, TestJob>();
   let jobSerial = 0;
   /** Files staff gave the app's admin forms (`harness.upload`), by id; `ctx.uploads` reads them as the host does. */
@@ -316,9 +317,13 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     }
     return upload;
   };
+  const jobWaits = (job: TestJob) => job.status === "running" && job.dueAt !== null;
+  const jobDueIso = (job: TestJob) => (job.dueAt === null ? null : new Date(job.dueAt * 1000).toISOString());
+  /** Whether a drain would run the job's next step now, by the harness's clock. */
+  const jobIsDue = (job: TestJob) => job.status === "running" && (job.dueAt === null || clock() >= job.dueAt * 1000);
   const jobView = (job: TestJob): PluginJob => ({
-    id: job.id, name: job.name, status: job.status, progress: { done: job.done, total: job.total }, message: job.message, error: job.error,
-    steps: job.steps, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt,
+    id: job.id, name: job.name, status: jobWaits(job) ? "waiting" : job.status, progress: { done: job.done, total: job.total }, message: job.message, error: job.error,
+    steps: job.steps, dueAt: jobWaits(job) ? jobDueIso(job) : null, createdAt: job.createdAt, updatedAt: job.updatedAt, finishedAt: job.finishedAt,
   });
   const finishJob = (job: TestJob, status: "done" | "failed", error: PluginJobErrorCode | null) => {
     job.status = status;
@@ -720,38 +725,40 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       const held = roles.get(customerId) ?? new Map<string, { ref: string | null; grantedAt: string }>();
       return rolesOf(customerId).map((entry) => ({ ...entry, grantedAt: held.get(entry.role)!.grantedAt }));
     },
-    // The host's checks (apps/api/src/plugins/jobs.ts): a declared job, 16 KiB of input, an idempotent key, the store's running jobs.
+    // The host's checks (apps/api/src/plugins/jobs.ts): a declared job, 16 KiB of input, an idempotent key, a time at most 60 days ahead, the jobs an app may have running or waiting.
     jobsStart: async (nameInput, optionsInput) => {
       if (typeof nameInput !== "string" || !manifest.jobs.some((job) => job.name === nameInput)) {
         refuse("jobs_undeclared", `Job ${String(nameInput).slice(0, 48)} is not declared in the manifest.`);
       }
-      const startOptions = (optionsInput ?? {}) as { input?: unknown; key?: unknown };
-      if (typeof startOptions !== "object" || Array.isArray(startOptions)) refuse("jobs_invalid", "options is { input?, key? }.");
+      const startOptions = (optionsInput ?? {}) as { input?: unknown; key?: unknown; at?: unknown };
+      if (typeof startOptions !== "object" || Array.isArray(startOptions)) refuse("jobs_invalid", "options is { input?, key?, at? }.");
       const input = startOptions.input === undefined ? null : startOptions.input;
       const bytes = pluginJsonBytes(input);
       if (bytes === null) refuse("jobs_invalid", "input must be JSON.");
       if (bytes > PLUGIN_JOB_INPUT_MAX_BYTES) refuse("jobs_invalid", `input is at most ${PLUGIN_JOB_INPUT_MAX_BYTES / 1024} KiB of JSON.`);
       const key = startOptions.key;
       if (key !== undefined && (typeof key !== "string" || !PLUGIN_JOB_KEY_PATTERN.test(key))) refuse("jobs_invalid", "key is 8 to 200 printable characters.");
+      const time = startOptions.at === undefined ? null : checkPluginJobTime(startOptions.at, clock());
+      if (time && !time.ok) refuse("jobs_invalid", time.message);
+      const dueAt = time ? time.seconds : null;
       if (typeof key === "string") {
         const earlier = [...jobs.values()].find((job) => job.name === nameInput && job.key === key);
         if (earlier) {
           if (JSON.stringify(earlier.input) !== JSON.stringify(input)) refuse("jobs_key_reused", "This key started the job with a different input.");
-          return { id: earlier.id, status: earlier.status };
+          return { id: earlier.id, status: jobView(earlier).status };
         }
       }
-      const limit = caps.runningJobs;
-      if ([...jobs.values()].filter((job) => job.status === "running").length >= limit) {
-        refuse("jobs_limit", `An app runs at most ${limit} jobs at once; wait for one to finish.`);
-      }
+      const open = [...jobs.values()].filter((job) => job.status === "running");
+      if (dueAt === null && open.filter((job) => !jobWaits(job)).length >= caps.runningJobs) refuse("jobs_limit", `An app runs at most ${caps.runningJobs} jobs at once; wait for one to finish.`);
+      if (open.length >= caps.waitingJobs) refuse("jobs_limit", `An app may have at most ${caps.waitingJobs} jobs that have not ended, waiting ones (at) included; cancel one, or let one end first.`);
       jobSerial += 1;
       const now = new Date().toISOString();
       const id = `job_${jobSerial.toString(16).padStart(32, "0")}`;
       jobs.set(id, {
         id, name: nameInput, input: copy(input), state: null, status: "running", done: 0, total: 0, message: null, error: null,
-        steps: 0, attempts: 0, key: typeof key === "string" ? key : null, createdAt: now, updatedAt: now, finishedAt: null,
+        steps: 0, attempts: 0, dueAt, key: typeof key === "string" ? key : null, createdAt: now, updatedAt: now, finishedAt: null,
       });
-      return { id, status: "running" };
+      return { id, status: dueAt === null ? "running" : "waiting" };
     },
     jobsGet: async (id) => {
       const job = typeof id === "string" && PLUGIN_JOB_ID_PATTERN.test(id) ? jobs.get(id) : undefined;
@@ -764,8 +771,15 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       return [...jobs.values()].filter((job) => listOptions.name === undefined || job.name === listOptions.name)
         .reverse().slice(0, limit).map(jobView);
     },
-    jobsCancel: async (id) => {
-      const job = typeof id === "string" ? jobs.get(id) : undefined;
+    jobsCancel: async (which) => {
+      if (typeof which === "object" && which !== null) {
+        const { name, key } = which as { name?: unknown; key?: unknown };
+        if (typeof name !== "string" || typeof key !== "string" || !PLUGIN_JOB_KEY_PATTERN.test(key)) refuse("jobs_invalid", "Cancel a job by its id, or by { name, key }.");
+        const keyed = [...jobs.values()].find((entry) => entry.name === name && entry.key === key);
+        if (keyed?.status === "running") finishJob(keyed, "failed", "cancelled");
+        return keyed ? jobView(keyed) : null;
+      }
+      const job = typeof which === "string" ? jobs.get(which) : undefined;
       if (!job) refuse("jobs_not_found", "The job was not found.");
       if (job.status === "running") finishJob(job, "failed", "cancelled");
       return jobView(job);
@@ -926,15 +940,20 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     return { ...input, cart: { ...cart, ...(attributes !== undefined ? { attributes } : {}), ...(customer !== undefined ? { customer } : {}) } } as T;
   };
 
+  const stoppedByLimit = (result: PluginInvocationResult | undefined) => result?.error?.code === "rate_limited" && !result.error.uncertain;
+
   /** Runs one step of a running job, as the platform's drain does (attempts, validation, done). */
   const stepJob = async (id: string): Promise<PluginJobTestStep> => {
     const job = jobs.get(id);
     if (!job) throw new Error(`No job ${id}.`);
     if (job.status !== "running") throw new Error(`Job ${id} is ${job.status}.`);
-    let result = await run({ kind: "job", name: job.name, job: { id, name: job.name, input: copy(job.input), state: copy(job.state), step: job.steps + 1 } });
+    if (!jobIsDue(job)) throw new Error(`Job ${id} waits until ${jobDueIso(job)}: move the harness's \`clock\` there first.`);
+    let result = await run({ kind: "job", name: job.name, job: { id, name: job.name, input: copy(job.input), state: copy(job.state), step: job.steps + 1, dueAt: jobDueIso(job) } });
     // Cancelled during the step: nothing commits.
     if (job.status !== "running") return { result, job: jobView(job) };
-    const checked = result.ok ? checkPluginJobStep(result.value) : null;
+    // Stopped by a minute's limit before it sent anything: the same step later, no attempt spent.
+    if (stoppedByLimit(result)) return { result, job: jobView(job) };
+    const checked = result.ok ? checkPluginJobStep(result.value, clock()) : null;
     if (!checked || !checked.ok) {
       const code: PluginJobErrorCode = checked ? "job_invalid_step" : "job_step_failed";
       if (checked && !checked.ok) result = { ...result, ok: false, value: null, error: { code, message: checked.message } };
@@ -946,6 +965,7 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     const step = checked.value;
     job.steps += 1;
     job.attempts = 0;
+    job.dueAt = step.at;
     if (!step.state.keep) job.state = step.state.value;
     if (step.progress) {
       job.done = step.progress.done;
@@ -1200,19 +1220,22 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
     },
     /** The capacity the harness enforces (`options.capacity`, default `small`). */
     capacity: options.capacity ?? "small",
-    /** Runs one step of a job the app started, as the platform's drain does. */
+    /** Runs one step of a job the app started, as the platform's drain does; a waiting job runs once `clock` reaches its `dueAt`. */
     jobStep: (id: string) => stepJob(id),
     /**
      * Starts a declared job as `ctx.jobs.start` does and runs its steps until
-     * it is done or failed (or `maxSteps`, default 100): a failed step is
+     * it is done, failed or waiting for a time `clock` has not reached (or
+     * `maxSteps`, default 100): a failed step is
      * tried again right away, three attempts in all, as the platform tries it
-     * a minute later.
+     * a minute later. A step stopped by a minute's limit (`rate_limited`)
+     * before it sent anything ends the call and spends no attempt: move
+     * `clock` on and call `jobStep`.
      */
-    runJob: async (name: string, startOptions: { input?: unknown; key?: string; maxSteps?: number } = {}): Promise<{ job: PluginJob; steps: PluginJobTestStep[] }> => {
+    runJob: async (name: string, startOptions: { input?: unknown; key?: string; at?: string; maxSteps?: number } = {}): Promise<{ job: PluginJob; steps: PluginJobTestStep[] }> => {
       const { maxSteps = 100, ...start } = startOptions;
       const { id } = await bridge.jobsStart!(name, start);
       const steps: PluginJobTestStep[] = [];
-      while (jobs.get(id)!.status === "running" && steps.length < maxSteps) steps.push(await stepJob(id));
+      while (jobIsDue(jobs.get(id)!) && steps.length < maxSteps && !stoppedByLimit(steps.at(-1)?.result)) steps.push(await stepJob(id));
       return { job: jobView(jobs.get(id)!), steps };
     },
     cron: (name: string, scheduledAt = new Date().toISOString()) => run({ kind: "cron", name, scheduledAt }),
