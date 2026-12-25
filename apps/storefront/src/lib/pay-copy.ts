@@ -10,6 +10,9 @@ export interface PayCopy {
   dueDeposit: string;
   dueRest: string;
   pay: (amount: string) => string;
+  /** On a cash order's own page: paying now is a choice. */
+  payInstead: (amount: string) => string;
+  payInsteadNote: string;
   methods: string;
   deliveryTo: string;
   phone: string;
@@ -20,6 +23,10 @@ export interface PayCopy {
   notice: Record<PayNotice, string>;
   state: Record<PayMessage, { title: string; body: string }>;
   tryAgain: string;
+  /** An unpaid checkout's way back to the cart, and what it does. */
+  startOver: string;
+  startOverHelp: string;
+  startOverHelpCash: string;
   trackOrder: string;
   viewOrder: string;
   shop: string;
@@ -38,6 +45,8 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     dueDeposit: "Deposit to pay now",
     dueRest: "Left to pay",
     pay: (amount) => `Pay ${amount}`,
+    payInstead: (amount) => `Pay ${amount} online instead`,
+    payInsteadNote: "You're paying in cash. Paying online now is optional.",
     methods: "Pay with",
     deliveryTo: "Delivery to",
     phone: "Phone",
@@ -69,6 +78,9 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
       unavailable: { title: "The page could not load", body: "Nothing was charged. Try again in a moment." },
     },
     tryAgain: "Try again",
+    startOver: "Pay another way or change the order",
+    startOverHelp: "This cancels the unpaid order and opens your cart again, with your details.",
+    startOverHelpCash: "This cancels the unpaid order and opens your cart again, with your details. You can choose cash on delivery there.",
     trackOrder: "Find your order",
     viewOrder: "View your order",
     shop: "Go to the store",
@@ -80,6 +92,8 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
     dueDeposit: "এখন অগ্রিম দিতে হবে",
     dueRest: "বাকি আছে",
     pay: (amount) => `${amount} পরিশোধ করুন`,
+    payInstead: (amount) => `নগদের বদলে অনলাইনে ${amount} দিন`,
+    payInsteadNote: "আপনি নগদে টাকা দেবেন। এখন অনলাইনে দেওয়া আপনার ইচ্ছা।",
     methods: "যেভাবে টাকা দেবেন",
     deliveryTo: "ডেলিভারির এলাকা",
     phone: "ফোন",
@@ -111,6 +125,9 @@ const COPY: Record<StorefrontLanguage, PayCopy> = {
       unavailable: { title: "পেজটি খোলা যায়নি", body: "কোনো টাকা কাটা হয়নি। একটু পর আবার চেষ্টা করুন।" },
     },
     tryAgain: "আবার চেষ্টা করুন",
+    startOver: "অন্যভাবে টাকা দিন বা অর্ডার বদলান",
+    startOverHelp: "এতে টাকা না দেওয়া অর্ডারটি বাতিল হবে, আর আপনার তথ্যসহ কার্ট আবার খুলবে।",
+    startOverHelpCash: "এতে টাকা না দেওয়া অর্ডারটি বাতিল হবে, আর আপনার তথ্যসহ কার্ট আবার খুলবে। সেখানে ক্যাশ অন ডেলিভারি বেছে নিতে পারবেন।",
     trackOrder: "অর্ডার খুঁজুন",
     viewOrder: "আপনার অর্ডার দেখুন",
     shop: "দোকানে যান",

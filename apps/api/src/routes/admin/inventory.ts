@@ -131,13 +131,11 @@ const inventoryVariantSchema = z.object({
     incoming: z.number().int().openapi({ description: "Open purchase order units plus transfers in transit (to the `locationId` filter, if any); not on hand" }),
 }).passthrough();
 
-const inventoryStatsSchema = z.object({
-    totalVariants: z.number(),
-    totalOnHand: z.number(),
-    totalReserved: z.number(),
-    totalAvailable: z.number(),
-    outOfStockCount: z.number(),
-    lowStockCount: z.number(),
+/** Alerts section: the SKUs in this status (every alert, not only the page's) and their products. */
+const inventoryAlertTotalsSchema = z.object({
+    products: z.number().int().min(0).openapi({ description: "Products with at least one SKU in this status: what a merchant restocks." }),
+    skus: z.number().int().min(0).openapi({ description: "SKUs in this status (every alert, not only the listed ones), counted up to 1,000." }),
+    atLeast: z.boolean().openapi({ description: "More SKUs are in this status than were counted: show both numbers as \"1,000+\"." }),
 });
 
 const inventoryMovementSchema = z.object({
@@ -209,8 +207,10 @@ const inventoryOverviewSchema = z.object({
     variants: z.array(inventoryVariantSchema).optional(),
     movements: z.array(inventoryMovementSchema).optional(),
     alerts: z.array(inventoryAlertSchema).optional(),
-    pagination: paginationSchema.optional(),
-    stats: inventoryStatsSchema.optional(),
+    pagination: paginationSchema.extend({
+        totalIsCapped: z.boolean().openapi({ description: "More rows match than were counted (up to 1,000, or to the page shown when that is further): show \"1,000+\"." }),
+    }).optional(),
+    totals: inventoryAlertTotalsSchema.optional(),
     ledgerHealth: inventoryLedgerHealthSchema.optional(),
     pageInfo: inventoryMovementPageInfoSchema.optional(),
     defaultLowStockThreshold: z.number().int().nullable().optional().openapi({ description: "Store-wide alert level for SKUs without their own (variants and alerts sections)" }),
@@ -359,7 +359,7 @@ const listRoute = createRoute({
     request: {
         query: z.object({
             section: z.enum(["variants", "movements", "alerts"]).optional().default("variants").openapi({ description: "Section type" }),
-            search: z.string().trim().max(120).optional().default("").openapi({ description: "Product or SKU search term" }),
+            search: z.string().trim().max(120).optional().default("").openapi({ description: "Words of the product name or the SKU (each from its start), or an exact barcode" }),
             status: z.enum(["all", "low", "out", "reserved"]).optional().default("all").openapi({ description: "Variant stock status filter" }),
             page: z.coerce.number().int().min(1).default(1).openapi({ description: "Page number" }),
             limit: z.coerce.number().int().min(1).max(100).default(50).openapi({ description: "Items per page" }),
@@ -371,7 +371,7 @@ const listRoute = createRoute({
             movementEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().openapi({ description: "Movement end date (YYYY-MM-DD, Bangladesh calendar day)" }),
             movementCursor: z.string().max(512).optional().openapi({ description: "Opaque cursor for the next movement page" }),
             movementHealthOnly: z.enum(["true"]).optional().openapi({ description: "Return only ledger health diagnostics" }),
-            sort: z.enum(["productName", "sku", "available"]).optional().default("available").openapi({ description: "Sort field" }),
+            sort: z.enum(["productName", "sku", "available"]).optional().default("productName").openapi({ description: "Sort field of the variants section. `available` reads every SKU: use `status` to find what is low or sold out." }),
             order: z.enum(["asc", "desc"]).optional().default("asc").openapi({ description: "Sort order" }),
             locationId: z.string().trim().min(1).max(100).optional().openapi({ description: "Variants section: also return each SKU's on-hand at this location (locationOnHand)" }),
         })
@@ -495,7 +495,7 @@ const alertsRoute = createRoute({
     path: "/alerts",
     operationId: "dashboard.inventory_alerts.list",
     permission: PERMISSIONS.PRODUCTS_VIEW,
-    when: "Use when asked which products are running out, low on stock or sold out and need restocking (alert list).",
+    when: "Use when asked what is running out or low on stock.",
     tags: ["Admin - Inventory"],
     summary: "Get low-stock and out-of-stock product inventory alerts",
     description: "Find low-stock, out-of-stock, and other inventory issues needing attention.",
@@ -507,10 +507,7 @@ const alertsRoute = createRoute({
     responses: {
         200: jsonResponse("Inventory alerts", successEnvelope(z.object({
             alerts: z.array(inventoryAlertSchema).openapi({ description: "The first 50 alerts, one per SKU, lowest available first." }),
-            totals: z.object({
-                products: z.number().int().min(0).openapi({ description: "Products with at least one SKU in this status: what a merchant restocks." }),
-                skus: z.number().int().min(0).openapi({ description: "SKUs in this status (every alert, not only the first 50)." }),
-            }),
+            totals: inventoryAlertTotalsSchema,
         }))),
     },
     onlyErrors: [],
@@ -655,7 +652,7 @@ const labelArtifactRoute = createRoute({
         delivery: "authenticated-handle",
       },
     },
-    when: "Use when printing barcode labels for SKUs (CSV, printable HTML or PDF).",
+    when: "Use when printing barcode labels or stickers for products (CSV, printable HTML or PDF).",
     tags: ["Admin - Inventory"],
     summary: "Generate a bounded barcode-label CSV, printable HTML, or PDF artifact",
     request: { body: jsonBody(labelArtifactBodySchema) },
@@ -699,7 +696,7 @@ const adjustRoute = createRoute({
     operationId: "dashboard.inventory.adjust",
     permission: PERMISSIONS.PRODUCTS_ADJUST_STOCK,
     agent: { idempotency: "required", revision: "optional" },
-    when: "Use when correcting one SKU's stock for a reason (received, damage, theft, return, correction) by a relative amount.",
+    when: "Use when adding or taking away pieces of one SKU: 20 more came, 2 broken, one stolen or returned. A change (+/-) with its reason, not the counted total.",
     tags: ["Admin - Inventory"],
     summary: "Adjust inventory for a variant",
     request: {
@@ -828,8 +825,7 @@ const stockAdjustRoute = createRoute({
     path: "/stock-adjust",
     operationId: "dashboard.inventory.adjust_stock",
     permission: PERMISSIONS.PRODUCTS_ADJUST_STOCK,
-    agent: { idempotency: "required" },
-    when: "Use when adding or removing units of one SKU by a relative amount (+/-), for example after a scan.",
+    agent: { idempotency: "required", exposure: "excluded", reason: "The scanner's own form of the same change; use dashboard.inventory.adjust, which records why." },
     tags: ["Admin - Inventory"],
     summary: "Adjust stock by a relative amount (+/-)",
     request: {
@@ -868,7 +864,7 @@ const stockSetRoute = createRoute({
     operationId: "dashboard.inventory.set_stock",
     permission: PERMISSIONS.PRODUCTS_ADJUST_STOCK,
     agent: { idempotency: "required", revision: "optional" },
-    when: "Use when setting one SKU's counted stock at a location (stocktake), not a relative change.",
+    when: "Use when saying how many pieces of one SKU there are (counted stock, 5 left) at a location, not a relative change.",
     tags: ["Admin - Inventory"],
     summary: "Set the counted stock of a SKU at a location (stocktaking)",
     request: {
@@ -921,7 +917,7 @@ const valuationRoute = createRoute({
     // =============================================
     permission: PERMISSIONS.PRODUCTS_VIEW_COSTS,
     // Valuation and unit costs (0109).
-    when: "Use when asked what the stock on hand is worth at cost, per location.",
+    when: "Use when asked what the stock is worth: its value at cost, per location.",
     tags: ["Admin - Inventory"],
     summary: "Get the inventory value per location",
     description: "On-hand units times each SKU's current unit cost, per location, plus units in transit. SKUs without a cost are counted (unitsWithoutCost, skusWithoutCost), not valued.",
@@ -1028,11 +1024,12 @@ const listLocationsRoute = createRoute({
     path: "/locations",
     operationId: "dashboard.inventory_locations.list",
     // =============================================
-    // Locations. Stock screens list them by name (products.view); their
+    // Locations. Stock screens (products.view) and orders (orders.view: which
+    // one it is packed from) list them by name; their
     // addresses and phone numbers need inventory.view or settings.general.view
     // (the handler leaves them out otherwise).
     // =============================================
-    permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.SETTINGS_GENERAL_VIEW] },
+    permission: { anyOf: [PERMISSIONS.PRODUCTS_VIEW, PERMISSIONS.INVENTORY_VIEW, PERMISSIONS.ORDERS_VIEW, PERMISSIONS.SETTINGS_GENERAL_VIEW] },
     when: "Use when asked where stock is held: the store's inventory locations.",
     tags: ["Admin - Inventory"],
     summary: "List inventory locations",

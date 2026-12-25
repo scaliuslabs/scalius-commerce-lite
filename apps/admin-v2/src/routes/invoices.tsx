@@ -17,6 +17,7 @@ import { parseInvoiceCopy, type InvoiceCopySearch } from "~/components/admin/inv
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { apiData } from "~/lib/api";
 import { getAdminRouteContext } from "~/lib/admin-route-context";
+import { invoicePageRights } from "~/lib/order-action-permissions";
 import { pageHead } from "~/i18n/page-titles";
 
 /** At most one list page of orders prints at once. */
@@ -47,9 +48,7 @@ export const Route = createFileRoute("/invoices")({
     ...parseInvoiceCopy(search),
   }),
   // Same sign-in gates as the admin shell; the invoice API enforces RBAC.
-  beforeLoad: async () => {
-    await getAdminRouteContext();
-  },
+  beforeLoad: async () => invoicePageRights(await getAdminRouteContext()),
   loaderDeps: ({ search }) => ({ ids: search.ids }),
   loader: ({ deps }) => loadInvoices(parseInvoiceIds(deps.ids)),
   head: () => ({
@@ -67,10 +66,11 @@ function InvoicesPage() {
   const t = useMessages(orderDetailMessages);
   const documents = Route.useLoaderData();
   const search = Route.useSearch();
+  const { canEditStore } = Route.useRouteContext();
   const packingSlip = search.slip === "1";
   const staffCopy = search.copy === "staff";
   const dashboard = useLocale();
-  const businessNameMissing = documents.some((document) => !invoiceBusinessName(document));
+  const businessNameMissing = canEditStore && documents.some((document) => !invoiceBusinessName(document));
 
   return (
     <div className="invoice-page">
@@ -99,7 +99,7 @@ function InvoicesPage() {
         <p className="p-6 text-center text-body text-muted-foreground">{t("invoice.noneSelected")}</p>
       ) : (
         documents.map((document) => (
-          <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)}>
+          <LocaleScope key={document.order.id} locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={staffCopy ? undefined : document.buyerReader}>
             <InvoiceSheet document={document} packingSlip={packingSlip} />
           </LocaleScope>
         ))

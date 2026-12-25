@@ -1,5 +1,6 @@
 import type { UpdateOrderStatusInput } from "~/lib/api-mutations/orders";
-import { fulfilledUnits } from "./fulfilment-groups";
+import { fulfilledUnits, unfulfilledUnits } from "./fulfilment-groups";
+import { bookingsCanBeCancelled } from "./CancelBooking";
 import type { Order } from "./types";
 
 // What cancelling an order does to its units, apart from the status card, so
@@ -8,11 +9,11 @@ import type { Order } from "./types";
 type CancelReason = NonNullable<UpdateOrderStatusInput["reason"]>;
 export const CANCEL_REASONS: CancelReason[] = ["customer_changed_mind", "unreachable", "fake_order", "out_of_stock", "other"];
 
-/** Units that go back on sale when the order is cancelled: not handed over, stock-tracked items only. */
+/** Units that go back on sale when the order is cancelled: those left to hand over, stock-tracked items only. */
 export function restockedUnits(order: Pick<Order, "items">): number {
   return order.items
     .filter((item) => item.inventoryTracked !== false)
-    .reduce((sum, item) => sum + Math.max(0, item.quantity - fulfilledUnits(item)), 0);
+    .reduce((sum, item) => sum + unfulfilledUnits(item), 0);
 }
 
 /** Units handed over (with a courier, picked up, performed): the order can't be cancelled then. */
@@ -32,14 +33,15 @@ export function unitsHandedOverForGood(order: Pick<Order, "items">): number {
 
 /** Why Cancelled isn't offered, in the merchant's words; null when it can be. */
 export function shippedCancelReason(
-  order: Pick<Order, "items">,
+  order: Pick<Order, "items" | "shipments" | "deliveryProviders">,
   t: (
-    key: "cancel.shippedOne" | "cancel.shippedMany" | "cancel.handedOverOne" | "cancel.handedOverMany",
+    key: "cancel.booked" | "cancel.shippedOne" | "cancel.shippedMany" | "cancel.handedOverOne" | "cancel.handedOverMany",
     vars: { count: number },
   ) => string,
 ): string | null {
   const handedOver = unitsHandedOverForGood(order);
   const shipped = unitsWithCourier(order) - handedOver;
   if (handedOver > 0) return t(handedOver === 1 ? "cancel.handedOverOne" : "cancel.handedOverMany", { count: handedOver });
+  if (shipped > 0 && bookingsCanBeCancelled(order)) return t("cancel.booked", { count: shipped });
   return shipped === 0 ? null : t(shipped === 1 ? "cancel.shippedOne" : "cancel.shippedMany", { count: shipped });
 }

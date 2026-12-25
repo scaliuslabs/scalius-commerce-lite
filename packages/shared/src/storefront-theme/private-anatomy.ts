@@ -27,7 +27,6 @@
 // labels and icons in private-keys.ts) and add it to `PRIVATE_PAGES`. Its
 // default layout must hold every mandatory part and target exactly once. Nothing else is per page.
 
-
 export {
   PRIVATE_ANATOMY_VERSION,
   PRIVATE_CONTROL_PLACES,
@@ -39,7 +38,6 @@ export {
   PRIVATE_UNTHEMED_ROUTES,
   privateIconKeys,
   privateLabelKeys,
-  privateLabelVariants,
   privatePageOfPath,
   privatePageOfRoute,
   privatePageRouteLines,

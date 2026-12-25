@@ -99,7 +99,8 @@ export const bkashProviders = {
         return { ok: true, message: `Connected to bKash ${client.environment}.` };
       } catch (error) {
         // ProviderError messages are merchant-safe by construction: never a credential or a raw answer.
-        if (error instanceof ProviderError) return { ok: false, message: error.message };
+        // Busy or silent is no answer about the keys: that stays thrown.
+        if (error instanceof ProviderError && error.category !== "retryable") return { ok: false, message: error.message };
         throw error;
       }
     },

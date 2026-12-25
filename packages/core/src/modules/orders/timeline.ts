@@ -8,7 +8,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@scalius/core/er
 import { sha256Hex } from "@scalius/shared/hash";
 import { encodeListCursor } from "@scalius/shared/pagination";
 import { invalidCursor, keysetCondition, readListCursor } from "@scalius/core/utils/keyset";
-import { ORDER_APP_FACT_KINDS } from "../order-kernel";
+import { ORDER_APP_FACT_KINDS, placedOrderEventId } from "../order-kernel";
 
 /** What happened to an order. The dashboard words each kind; `data` carries the facts. */
 export const ORDER_EVENT_KINDS = [
@@ -150,33 +150,9 @@ async function orderEventId(orderId: string, kind: string, requestKey?: string |
     return `oev_k${(await sha256Hex(`order-event\0${orderId}\0${kind}\0${key}`)).slice(0, 32)}`;
 }
 
-/**
- * The id of an order's "created by" line, written with a manual order in its
- * own batch: one per order (a retried create adds nothing), and below every
- * other line of the same second (`oev_00` sorts before any time-sortable id,
- * whose padded time never starts `00`, and any request-keyed or app id), so it
- * reads last, as the first thing that happened.
- */
-export function placedOrderEventId(orderId: string): string {
-    return `oev_00placed_${orderId}`;
-}
-
 /** A time-sortable line id (for a line written in its change's own batch, which needs no request key). */
 export function newOrderEventId(): string {
     return `oev_${Date.now().toString(36).padStart(9, "0")}${nanoid(8)}`;
-}
-
-/** Whether the action with this request key already logged its line (so it already happened). */
-export async function hasOrderEvent(
-    db: Database,
-    orderId: string,
-    kind: Exclude<OrderEventKind, "placed">,
-    requestKey: string,
-): Promise<boolean> {
-    const row = await db.select({ id: orderEvents.id }).from(orderEvents)
-        .where(eq(orderEvents.id, await orderEventId(orderId, kind, requestKey)))
-        .get();
-    return Boolean(row);
 }
 
 /** Staff accounts only; an agent or system actor records no name. */

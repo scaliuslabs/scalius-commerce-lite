@@ -40,7 +40,7 @@ const savePoliciesRoute = createRoute({
   operationId: "dashboard.policies.update",
   permission: PERMISSIONS.SETTINGS_SEO_EDIT,
   agent: { revision: "required" },
-  when: "Use when linking the return, privacy, terms, shipping or contact policy to a content page.",
+  when: "Use when choosing the page that holds the return, privacy, terms and conditions, shipping or contact policy.",
   tags: ["Admin - Settings"],
   summary: "Link store policies to pages",
   description: "Links each policy to one of the store's own content pages, or clears it. Unknown or trashed pages are refused against their field.",

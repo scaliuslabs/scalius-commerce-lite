@@ -8,14 +8,15 @@ import type { EventFacts, EventTopic, EventsApiVersion } from "@scalius/shared/e
 import type { PluginSettingValue } from "@scalius/shared/plugins";
 import type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 import type { PluginJob } from "@scalius/shared/plugins/jobs";
-import type { PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import type { Buyer, Person, PluginMessageHtml, PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import type { AppText } from "@scalius/shared/plugins/reader-text";
 import type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 import type { StableOperations } from "./operations.gen";
 
 export type { StableInputSchemas, StableOperations, StableSchemas } from "./operations.gen";
 export type { PluginCustomerRole, PluginCustomerRoleGrant } from "@scalius/shared/plugins/customer-roles";
 export type { PluginJob, PluginJobStatus, PluginJobStepInput, PluginJobStepResult } from "@scalius/shared/plugins/jobs";
-export type { PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
+export type { Buyer, Person, PluginMessageHtml, PluginMessageLater, PluginMessageRefusal, PluginMessageRefused, PluginMessageResult, PluginMessageSent } from "@scalius/shared/plugins/messaging";
 export type { PluginUpload, PluginUploadSlice } from "@scalius/shared/plugins/uploads";
 
 /** Store facts every handler may read. */
@@ -209,26 +210,30 @@ export interface PluginCustomFields {
 
 export interface PluginMessaging {
   /**
-   * Sends through the store's configured providers, from the store's sender. Pass one of:
-   * - `customerId` (needs `read_customers`): the platform resolves the address and never returns it;
-   * - `to`: a staff member's email, or an address held in a `messaging.recipients` field of
+   * Sends through the store's configured providers, from the store's sender. `to` names one person;
+   * the platform finds the address and never returns it:
+   * - `{ customer: id }` (needs `read_customers`): their own address;
+   * - `{ order: id }` (needs `read_orders` too): the contact of that placed order, a guest's
+   *   included (a checkout never paid answers `no_contact`);
+   * - `{ address }`: a staff member's email, or an address held in a `messaging.recipients` field of
    *   your own records, exactly as the record holds it; any other address needs the sensitive
    *   `send_messages_any` scope (`messaging_recipient_not_allowed` otherwise).
-   * `marketing: true` (with `customerId`) sends only when the customer is subscribed on that
-   * channel now (`refused` otherwise); e-mail then carries the store's unsubscribe
-   * footer and RFC 8058 List-Unsubscribe headers. Transactional mail leaves it unset.
+   * `marketing: true` goes to a customer, or the customer of an order, only while they are subscribed on
+   * that channel (`refused` otherwise), at the address they subscribed; e-mail then carries the store's
+   * unsubscribe footer and RFC 8058 List-Unsubscribe headers. Transactional mail leaves it unset.
    * Marketing also keeps the store's quiet hours on the customer's own clock and its weekly
    * limit per customer, over every app: the answer is then `status: "later"` with the time to
    * call again. It needs an `idempotencyKey`, under which it goes at most once: a send that may
    * have gone is `unconfirmed`, never repeated.
+   * Write each text as `{ en: "…", bn: "…" }`: the reader's own goes out, else English. It is the
+   * language of the order, for a customer that of their latest order, for an address the store's.
    * Limits: `PLUGIN_MESSAGE_LIMITS` per message, `messagesPerMinute` of the store.
    */
   email(input: {
-    customerId?: string;
-    to?: string;
-    subject: string;
-    html: string;
-    text?: string;
+    to: Person;
+    subject: AppText;
+    html: PluginMessageHtml;
+    text?: AppText;
     marketing?: boolean;
     /**
      * Sends at most once per key (8 to 200 printable characters) within 24
@@ -237,8 +242,6 @@ export interface PluginMessaging {
      * Derive it from what the message is about (`seller-notice-${splitId}`).
      */
     idempotencyKey?: string;
-    /** The words in other languages, by language (`bn`): a marketing message goes in the customer's, else as above. */
-    translations?: Record<string, { subject: string; html: string; text?: string }>;
   }): Promise<PluginMessageResult>;
   /**
    * A text message, by the same recipient rules as `email`.
@@ -247,16 +250,16 @@ export interface PluginMessaging {
    * store's SMS gateway gets a key of its own for it. A failed send releases
    * the key. Derive it from what the message is about (`pickup-ready-${orderId}`).
    */
-  sms(input: { customerId?: string; to?: string; text: string; marketing?: boolean; idempotencyKey?: string; translations?: Record<string, { text: string }> }): Promise<PluginMessageResult>;
+  sms(input: { to: Person; text: AppText; marketing?: boolean; idempotencyKey?: string }): Promise<PluginMessageResult>;
   /** A dashboard notification for staff. */
   notifyStaff(input: { title: string; body?: string; url?: string }): Promise<void>;
   /**
-   * A browser notification to one signed-in buyer (needs `read_customers`):
-   * Web Push to the browsers they subscribed on their account page, or the
-   * store's app push provider. `url` is a store path (`/account/orders`).
-   * `delivered: false` when the buyer has no subscribed browser.
+   * A browser notification to a customer, or to the signed-in buyer of an order (rights as above):
+   * Web Push to the browsers they subscribed on their account page, or the store's app push
+   * provider. `url` is a store path (`/account/orders`). `delivered: false` when there is no
+   * subscribed browser; a guest has none.
    */
-  pushCustomer(input: { customerId: string; title: string; body?: string; url?: string; tag?: string }): Promise<{ delivered: boolean }>;
+  push(input: { to: Buyer; title: AppText; body?: AppText; url?: string; tag?: string }): Promise<{ delivered: boolean }>;
 }
 
 /**

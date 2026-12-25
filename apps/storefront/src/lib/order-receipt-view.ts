@@ -19,10 +19,9 @@ import {
   getOrderSuccessViewState,
 } from "@/lib/order-success-state";
 import { formatOrderReceiptDate, formatOrderReceiptDay } from "@/lib/order-success-localization";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { checkoutLanguageBaseCode } from "@scalius/shared/checkout-language-format";
 import { presentCheckoutAttributes } from "@scalius/shared/plugins/checkout-attribute-text";
-import { storeRegion } from "@/lib/store-time-zone";
 import { fromMinor } from "@scalius/shared/money";
 import { resolveSavedOrderLineMoney, resolveSavedOrderMoneySummary } from "@scalius/shared/order-money-presentation";
 import { readAddOnRows } from "@scalius/shared/add-on-totals";
@@ -113,23 +112,23 @@ export function orderReceiptView({ order, copy, languageCode, configuredCurrency
         .filter((value): value is string => Boolean(value))
         .join(", ")
     : "";
-  const orderPlacedAt = formatOrderReceiptDate(order.createdAt, languageCode);
+  const orderPlacedAt = formatOrderReceiptDate(order.createdAt);
   // An invoice still owed: "Payment due by 19 November 2026 (30 days to pay)", or that it was due.
   const receiptPaymentTerms = order.paymentTerms && order.balanceDue > 0
     ? checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
-        date: formatOrderReceiptDay(order.paymentTerms.dueAt, languageCode) ?? "",
-        days: formatPageNumber(order.paymentTerms.days, checkoutLanguageBaseCode(languageCode)),
+        date: formatOrderReceiptDay(order.paymentTerms.dueAt) ?? "",
+        days: formatCount(order.paymentTerms.days),
       })
     : null;
   // The receipt's numbers in its language's digits, wherever it renders (the theme preview's sample too).
   const digitsLanguage = checkoutLanguageBaseCode(languageCode);
-  const orderNumber = pageOrderNumber(order.orderNumber, order.id, digitsLanguage);
+  const orderNumber = pageOrderNumber(order.orderNumber, order.id);
   // The buyer reads the phone in the page's digits; a tel: link would keep it Latin (fieldPhone).
-  const customerPhone = order.customerPhone ? pagePhone(order.customerPhone, digitsLanguage) : null;
-  const quantityText = (quantity: number) => formatPageNumber(quantity, digitsLanguage);
+  const customerPhone = order.customerPhone ? pagePhone(order.customerPhone) : null;
+  const quantityText = (quantity: number) => formatCount(quantity);
   // The apps' answers the buyer gave (a delivery day and window), under the apps' words, in the receipt's language.
   const appAnswers = presentCheckoutAttributes(order.appAnswers ?? {}, order.attributeApps ?? [], {
-    locale: digitsLanguage, defaultLocale: digitsLanguage, words: copy, region: storeRegion(),
+    locale: digitsLanguage, defaultLocale: digitsLanguage, words: copy, numbers: { language: pageLanguage(), region: storeRegion() },
   });
   return {
     appAnswers,

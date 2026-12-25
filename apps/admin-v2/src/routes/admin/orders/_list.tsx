@@ -13,6 +13,7 @@ import {
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useRememberOrderListHref } from "~/components/admin/order-list/use-remember-order-list";
 import { useMessages } from "~/i18n";
+import { toast } from "~/lib/toast";
 import { orderMessages } from "~/i18n/orders";
 import { resourceMessages } from "~/i18n/resource";
 import { orderListMessages } from "~/i18n/order-list";
@@ -55,7 +56,8 @@ function OrdersFrame() {
         actions={nothingYet ? undefined : (
           <>
             {search ? (
-              <Button variant="outline" onClick={() => setExportOpen(true)}>
+              // Reading orders is not taking them away: without the right, the button says whom to ask.
+              <Button variant="outline" onClick={() => orderActions.canExportOrders ? setExportOpen(true) : toast.error(t("exportNeedsRight"), { duration: 10_000 })}>
                 <Download className="h-4 w-4" />
                 {t("export")}
               </Button>

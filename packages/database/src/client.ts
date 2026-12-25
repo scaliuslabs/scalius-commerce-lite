@@ -95,7 +95,7 @@ export {
   D1_ID_CHUNK_SIZE,
   reportedRowsWritten,
   safeBatch,
-  withCoarseCacheClock,
+  holdCacheClock,
 } from "./batch-helper";
 export {
   CONSTRAINT_KINDS,

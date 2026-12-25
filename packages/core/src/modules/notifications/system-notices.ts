@@ -5,7 +5,7 @@
 
 import type { Database } from "@scalius/database/client";
 import { paymentSessionAttempts, user } from "@scalius/database/schema";
-import { numberLocale } from "@scalius/shared/locale-format";
+import { readerFormat } from "@scalius/shared/reader-format";
 import { formatOrderNumberIn } from "@scalius/shared/order-utils";
 import { staffPermissionSql } from "@scalius/core/auth/rbac/helpers";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -75,7 +75,7 @@ export async function sendGoodsNotSentNotice(
 ): Promise<void> {
   const store = await readStoreIdentity(db);
   const copy = MESSAGE_COPY[store.language].goodsNotSent;
-  const named = given.orders.slice(0, 10).map((order) => formatOrderNumberIn(order.orderNumber, order.id, numberLocale(store.language)));
+  const named = given.orders.slice(0, 10).map((order) => formatOrderNumberIn(order.orderNumber, order.id, readerFormat(store.reader).locale));
   await sendAdminPushNotice(db, env, {
     title: copy.title(given.messages),
     body: copy.body(named.join(", "), given.orders.length - named.length),

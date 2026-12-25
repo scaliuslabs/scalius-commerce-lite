@@ -1,6 +1,7 @@
 // /account/orders/[id]: where the order is, what was bought, delivery,
 // payment (with a link to pay what is due) and order help.
 
+import { builtInWords } from "@/lib/country-name";
 import { checkoutText, pageDigits, pageOrderNumber, pagePhone, typedQuantity } from "@/lib/checkout-text";
 import { readAddOnRows } from "@scalius/shared/add-on-totals";
 import { addOnDocumentRows } from "@scalius/shared/add-on-document";
@@ -513,7 +514,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
         ? [block.text]
         : [
             block.address,
-            formatOrderPlaces(order, pageLanguage()),
+            formatOrderPlaces(order, builtInWords()),
             order.shippingMethodName ? words.deliveryMethod(order.shippingMethodName) : null,
           ];
     address.innerHTML = [
@@ -534,7 +535,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
   if (answers) {
     const language = pageLanguage();
     answers.innerHTML = presentCheckoutAttributes(detail.appAnswers ?? {}, detail.attributeApps ?? [], {
-      locale: language, defaultLocale: language, words: copy, region: storeRegion(),
+      locale: language, defaultLocale: language, words: copy, numbers: { language: pageLanguage(), region: storeRegion() },
     }).map((group) => `<div class="mt-3 border-t border-border pt-3"><p class="font-medium text-foreground">${escapeHtml(group.appName)}</p>${group.entries
       .map((entry) => `<p class="break-words text-muted-foreground">${escapeHtml(entry.label)}: <span class="text-foreground">${escapeHtml(entry.value)}</span></p>`).join("")}</div>`).join("");
   }
@@ -547,7 +548,7 @@ function renderDelivery(detail: AccountOrderDetail): void {
         courier: shipment.providerName || shipment.courierName,
         trackingId: shipment.trackingId,
         trackingUrl: trackingUrl(shipment),
-        contents: parcelContentsText(shipment.items, pageLanguage()),
+        contents: parcelContentsText(shipment.items),
         updated: updated ? words.updated(updated) : null,
       }, trackingText());
     }).join("");
@@ -574,7 +575,7 @@ function renderPayment(detail: AccountOrderDetail): void {
       // An invoice still owed: "Payment due by November 20, 2026 (30 days to pay)", as the receipt says it.
       order.paymentTerms && line.balanceDue > 0
         ? `<p class="text-muted-foreground" data-payment-terms>${escapeHtml(checkoutText(order.paymentTerms.overdue ? copy.invoiceOverdueText : copy.invoiceDueText, {
-          date: formatStoreDateTime(new Date(order.paymentTerms.dueAt), pageLanguage(), { dateStyle: "long" }),
+          date: formatStoreDateTime(new Date(order.paymentTerms.dueAt), { dateStyle: "long" }),
           days: formatCount(order.paymentTerms.days),
         }))}</p>`
         : "",

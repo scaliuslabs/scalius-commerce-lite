@@ -101,6 +101,13 @@ const orderLineSchema = z.object({
   quantity: z.number().int(),
   fulfilledQuantity: z.number().int(),
   /**
+   * Units left to hand over: ordered, less handed over, less those a refund
+   * gave the money back for. Ask for at most this many when you send or book;
+   * `quantity - fulfilledQuantity` counts units nobody may send any more.
+   * Always sent; optional only so an older fixture still reads.
+   */
+  fulfillableQuantity: z.number().int().optional(),
+  /**
    * When the line joined the order: the order's `createdAt` for a line it was
    * placed with, the change's time for one added later. A kept line keeps it,
    * also when its quantity goes up. Judge terms that run from the sale (cover,
@@ -239,6 +246,8 @@ export const orderRepresentationSchema = z.object({
   channel: z.enum(ORDER_CHANNELS),
   salesChannelId: id,
   marketId: id.nullable(),
+  /** The language the buyer shopped in (`bn`), else the store's: the one a message about this order goes in. */
+  language: z.string().min(2).max(35),
   currency,
   subtotalMinor: minor,
   shippingMinor: minor,
@@ -310,6 +319,14 @@ export const orderRepresentationSchema = z.object({
     tenderedMinor: minor,
     changeMinor: minor,
   }).nullable(),
+  /**
+   * When it became an order. For cash, an invoice, a gift card that covered it
+   * or a staff order that is `createdAt`; an online checkout is an order once
+   * its payment arrived. Null means never placed (it waits for that payment,
+   * or ended without it) or not known: an order paid online before the store
+   * kept this moment.
+   */
+  placedAt: iso.nullable(),
   createdAt: iso,
   updatedAt: iso,
   deletedAt: iso.nullable(),

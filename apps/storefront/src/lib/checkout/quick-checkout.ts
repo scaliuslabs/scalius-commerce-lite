@@ -1,4 +1,4 @@
-import { isEmailAddress } from "@scalius/shared/text-scan";
+import { isAcceptedEmail } from "@scalius/shared/text-scan";
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
 import { marketingConsentFormValues } from "./marketing-consent";
 import { TERMS_ACCEPTED_FIELD, termsAcceptedOrderField } from "./terms-text";
@@ -15,7 +15,7 @@ import { TERMS_ACCEPTED_FIELD, termsAcceptedOrderField } from "./terms-text";
  */
 import { BILLING_ADDRESS_FIELDS, billingQuoteFields, type BillingAddressField } from "./billing-address";
 import { nanoid } from "nanoid";
-import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { parseContactPhone, validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { escapeHtml } from "@scalius/shared/html-escape";
 import type { ShippingMethod } from "@/lib/api/types";
 import { parseCheckoutAttributes, type CheckoutTaxQuote } from "./tax-quote-contract";
@@ -284,11 +284,10 @@ export function quickCheckoutFieldErrors(
     errors.push("customerPhone");
   }
   if (emailNeed === "required" && !form.customerEmail) errors.push("customerEmailRequired");
-  else if (emailNeed !== "hidden" && form.customerEmail && !isEmailAddress(form.customerEmail)) errors.push("customerEmail");
-  const whatsappDigits = form.customerWhatsapp.replace(/\D/g, "");
-  if (whatsappDigits && (whatsappDigits.length < 10 || whatsappDigits.length > 15)) errors.push("customerWhatsapp");
+  else if (emailNeed !== "hidden" && form.customerEmail && !isAcceptedEmail(form.customerEmail)) errors.push("customerEmail");
+  if (form.customerWhatsapp && !parseContactPhone(form.customerWhatsapp).ok) errors.push("customerWhatsapp");
   if (mode === "delivery") {
-    // Another country's address is checked against its rules by the API.
+    // The rest of another country's address is checked by its rules (address-problems.ts).
     if (isQuickCheckoutAbroad(form)) {
       if (!form.shippingAddress) errors.push("shippingAddress");
       return errors;

@@ -1,4 +1,4 @@
-export { createAuth, getAuth } from "./auth";
+export { createAuth,  } from "./auth";
 export { AUTHENTICATOR_NOT_IN_USE, authenticatorAllowed, twoFactorMethodsForAccount } from "./authenticator-in-use";
 export type { Auth } from "./auth";
 export {

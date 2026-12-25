@@ -46,11 +46,6 @@ export type StorefrontSkinnableSectionType = StorefrontSkinnableSection;
 const _rendered: StorefrontSectionRenderer = "" as StorefrontSkinnableSection;
 void _rendered;
 
-/** `section:<type>`: the skin target of a core section type. */
-export function storefrontSectionSkinTarget(type: StorefrontSkinnableSectionType): `section:${StorefrontSkinnableSectionType}` {
-  return `${STOREFRONT_SECTION_SKIN_PREFIX}${type}` as `section:${StorefrontSkinnableSectionType}`;
-}
-
 /** The core section type a `section:<type>` target names; null for a unit or anything else. */
 export function storefrontSkinTargetSection(target: string): StorefrontSkinnableSectionType | null {
   if (!target.startsWith(STOREFRONT_SECTION_SKIN_PREFIX)) return null;

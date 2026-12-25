@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { fromMinor, toMinor } from "@scalius/shared/money";
 
@@ -17,8 +17,7 @@ import {
   ServiceUnavailableError,
   ValidationError,
 } from "@scalius/core/errors";
-import { qualifiedColumn } from "../../../utils/qualified-column";
-import { refundedNotReturnedUnitsSql } from "../../order-kernel";
+import { foldBuyerOrderLines, unitsKeptBackSql, unitsLeftSql } from "../../order-kernel";
 import { getBusinessSettings } from "../../settings";
 import { readInvoiceOrderSource, readInvoiceOrderToday } from "./order-reader";
 import {
@@ -151,15 +150,28 @@ function orderToday(order: { status: string; notes: string | null } | undefined)
   };
 }
 
-/** The units refunded without coming back, by line: the packing slip leaves them out. Read today, as the issued invoice never changes. */
-async function refundedToday(db: Database, orderId: string): Promise<Pick<InvoiceDocument, "refundedUnits">> {
-  const lines = await db
-    .select({ itemId: orderItems.id, quantity: refundedNotReturnedUnitsSql(qualifiedColumn(orderItems.id)) })
+/**
+ * What the packing slip leaves out, by line: the units refunds keep in the
+ * store and, while something is still left to pack, those an earlier parcel
+ * took. Read today, as the issued invoice never changes.
+ */
+async function notToPack(db: Database, orderId: string): Promise<Pick<InvoiceDocument, "refundedUnits" | "sentUnits">> {
+  // The document's rows: a kit's item split into two lines is one, under the first one's id.
+  const lines = foldBuyerOrderLines(await db
+    .select({
+      id: orderItems.id, variantId: orderItems.variantId, quantity: orderItems.quantity, properties: orderItems.properties, unitPriceMinor: orderItems.unitPriceMinor,
+      refunded: unitsKeptBackSql(), sent: orderItems.fulfilledQuantity, left: unitsLeftSql(),
+    })
     .from(orderItems)
     .where(eq(orderItems.orderId, orderId))
-    .orderBy(orderItems.id);
-  const refunded = lines.filter((line) => line.quantity > 0);
-  return refunded.length > 0 ? { refundedUnits: refunded } : {};
+    .orderBy(asc(orderItems.createdAt), asc(orderItems.id)), { sum: ["refunded", "sent", "left"] });
+  const units = (pick: (line: (typeof lines)[number]) => number) => {
+    const some = lines.flatMap((line) => pick(line) > 0 ? [{ itemId: line.id, quantity: pick(line) }] : []);
+    return some.length > 0 ? some : undefined;
+  };
+  const refundedUnits = units((line) => line.refunded);
+  const sentUnits = lines.some((line) => line.left > 0) ? units((line) => line.sent) : undefined;
+  return { ...(refundedUnits ? { refundedUnits } : {}), ...(sentUnits ? { sentUnits } : {}) };
 }
 
 export async function getInvoiceDocument(
@@ -177,7 +189,7 @@ export async function getInvoiceDocument(
       ...document,
       ...(laterMinor > 0 ? { refundedSinceIssue: fromMinor(laterMinor, decimals) } : {}),
       ...orderToday(today),
-      ...await refundedToday(db, orderId),
+      ...await notToPack(db, orderId),
     };
   }
 
@@ -197,7 +209,7 @@ export async function getInvoiceDocument(
     renderVersion: INVOICE_RENDER_VERSION,
     orderVersion: order.version,
     ...orderToday(order),
-    ...await refundedToday(db, orderId),
+    ...await notToPack(db, orderId),
   };
 }
 

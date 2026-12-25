@@ -38,7 +38,7 @@ import { chargeKind } from "@scalius/shared/payment-record-state";
 import { RECORDED_PAYMENT_METHOD, RECORDED_PAYMENT_VIAS, type RecordedPaymentVia } from "@scalius/shared/payment-terms";
 import { deriveOrderPaymentState, ledgerTotalsCondition, paymentLedgerTotalsSql, withReceived } from "./payment-state";
 import { resolveOrderCurrencySnapshot } from "./order-currency";
-import { bookingNowCondition, courierBookedUntil, orderWriteConflict, turnOffPayLinksStatements } from "../order-kernel";
+import { bookingNowCondition, checkoutPlacedLine, courierBookedUntil, keepPlacedLine, orderWriteConflict, turnOffPayLinksStatements } from "../order-kernel";
 import { buildOrderCreatedNotificationDedupeKey, buildOrderNotificationOutboxInsertOnce, orderCreatedNotificationOutboxId } from "../notifications";
 import { buildMetaPurchaseOutboxClaimInsert, isOrderEligibleForMetaPurchase } from "../../integrations/meta/purchase-outbox";
 import { formatOrderMoney } from "./cod";
@@ -350,6 +350,7 @@ export async function recordOrderPayment(
       : sql`NOT ${openPaymentAttemptCondition(sql`${order.id}`)}`,
   );
   const statements: SQLiteBatchItem[] = [
+    (placed ? checkoutPlacedLine(db, order.id) : keepPlacedLine(db, order.id)) as unknown as SQLiteBatchItem,
     // The payment row first, and only while the order is still the one read:
     // its id is the claim (a racing retry inserts nothing), and a payment
     // racing under another key finds the order moved and inserts nothing, so

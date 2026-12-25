@@ -105,6 +105,7 @@ function continuationOutput(id: string, value: unknown): AgentContinuationOutput
 function runnableMetadata(id: string, value: unknown): AgentMetadata | undefined {
   const metadata = agentMetadata(value);
   if (metadata?.exposure !== "execute" && metadata?.exposure !== "continuation") return undefined;
+  if (metadata.principals?.includes("app")) return undefined; // Only an app may call it.
   if (isObjectOperationId(id) && (metadata.surface !== "dashboard" || metadata.principals?.length !== 1 || metadata.principals[0] !== "admin")) {
     throw new CliError(8, "invalid_openapi", `Object operation '${id}' must be dashboard/admin only.`);
   }
@@ -171,11 +172,9 @@ export function indexOperations(document: OpenApiDocument): IndexedOperation[] {
       if (!isObject(raw)) continue;
       const operation = raw as OpenApiOperation;
       const id = operation.operationId;
-      const rawMetadata = operation["x-scalius-agent"];
-      const hasRunnableExposure = isObject(rawMetadata) &&
-        (rawMetadata.exposure === "execute" || rawMetadata.exposure === "continuation");
-      if (!id || !(OPERATION_ID.test(id) || isObjectOperationId(id)) || !hasRunnableExposure) continue;
-      const agent = runnableMetadata(id, rawMetadata)!;
+      if (!id || !(OPERATION_ID.test(id) || isObjectOperationId(id))) continue;
+      const agent = runnableMetadata(id, operation["x-scalius-agent"]);
+      if (!agent) continue;
       const fullPath = path.startsWith("/api/v1/") ? path : `/api/v1${path.startsWith("/") ? path : `/${path}`}`;
       if (!fullPath.startsWith("/api/v1/") || fullPath.includes("\\") || (isObjectOperationId(id) && !fullPath.startsWith("/api/v1/admin/objects/"))) {
         throw new CliError(8, "invalid_openapi", `Operation '${id}' contains an invalid API path.`);

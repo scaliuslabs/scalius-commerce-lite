@@ -1,3 +1,4 @@
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import {
   PRIVATE_NO_STORE_CACHE_CONTROL,
   isBuyerShellPathname,
@@ -92,7 +93,7 @@ export async function pageEntityTag(headers: Headers, body: ArrayBuffer): Promis
   bytes.set(head);
   bytes.set(new Uint8Array(body), head.byteLength);
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).subarray(0, 12);
-  return `W/"${btoa(String.fromCharCode(...hash)).replaceAll("+", "-").replaceAll("/", "_")}"`;
+  return `W/"${bytesToBase64Url(hash)}"`;
 }
 
 /** All a "not modified" answer says; the browser has the rest. */

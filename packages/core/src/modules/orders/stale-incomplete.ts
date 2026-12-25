@@ -2,9 +2,9 @@ import { and, asc, eq, getTableColumns, gt, inArray, isNull, sql, type SQL } fro
 import { PAYMENT_HOLDING_STATUSES } from "@scalius/shared/payment-record-state";
 import { buildBatchGuard, isBatchGuardError, safeBatch, type Database } from "@scalius/database/client";
 import {
-    abandonedCheckouts,
     orderPayments,
     paymentPlans,
+    paymentSessionAttempts,
     orders,
     OrderStatus,
     PaymentPlanStatus,
@@ -12,11 +12,10 @@ import {
     PaymentStatus,
 } from "@scalius/database/schema";
 import { prepareInventoryForStatusChange } from "../inventory";
-import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveShipmentClaimCondition, noRefundLocksOrderForColumnCondition, validateTransition } from "../order-kernel";
+import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActivePaymentSessionAttemptForOrderIdCondition, noActiveShipmentClaimCondition, noRefundLocksOrderForColumnCondition, validateTransition } from "../order-kernel";
 import {
     deriveOrderPaymentState,
     isOnlinePaymentMethod,
-    lateMoneyToReturnSql,
     onlinePaymentMethodCondition,
     openProviderSessionCondition,
     PAYMENT_HOLD_MAX_SECONDS,
@@ -31,6 +30,7 @@ import {
 } from "../gift-cards";
 import { giftCardOnlyTenders, releaseCancelledOrderGiftCards } from "./status/lifecycle";
 import { qualifiedColumn } from "../../utils/qualified-column";
+import { abandonedCheckoutInsert, putAwaySql } from "./unplaced";
 
 export const DEFAULT_STALE_INCOMPLETE_ORDER_CLEANUP_LIMIT = 25;
 export const MAX_STALE_INCOMPLETE_ORDER_CLEANUP_LIMIT = 100;
@@ -123,6 +123,196 @@ async function claimStillHolds(db: Database, claimable: SQL): Promise<boolean> {
     return Boolean(await db.select({ id: orders.id }).from(orders).where(claimable).get());
 }
 
+/** Why and how an unpaid checkout ends. */
+interface CheckoutEnding {
+    /** What must hold for it, beside nothing paid, as its batch writes. */
+    when: SQL;
+    /**
+     * Provider sessions the buyer could still pay do not keep it: it is
+     * cancelled now and they are closed after (their cancel commands ride its
+     * batch; money one still takes is refunded). Otherwise they are closed first.
+     */
+    closesSessionsAfter: boolean;
+    /** The buyer starts over: they have the cart, and nobody writes to them about a checkout they left. */
+    byBuyer?: true;
+}
+
+const unpaidCheckoutSelection = {
+    ...getTableColumns(orders),
+    // Provider sessions the buyer could still pay.
+    hasOpenSession: sql<number>`CASE WHEN ${openProviderSessionCondition(sweptOrderId)} THEN 1 ELSE 0 END`.mapWith(Number),
+};
+
+/** An `incomplete` online order nothing was paid on but gift cards, and nothing is being paid on. */
+const unpaidCheckoutCondition = () => and(
+    eq(orders.status, OrderStatus.INCOMPLETE),
+    onlinePaymentMethodCondition(orders.paymentMethod),
+    inArray(orders.paymentStatus, STALE_INCOMPLETE_PAYMENT_STATUSES),
+    onlyGiftCardMoneyCondition,
+    sql`+${orders.deletedAt} IS NULL`,
+    noActiveShipmentClaimCondition(),
+    noActivePaymentClaimCondition,
+)!;
+
+type UnpaidCheckout = typeof orders.$inferSelect & { hasOpenSession: number };
+
+/** Cancels and archives one unpaid checkout, its stock and gift cards given back in the same batch; `left` when it moved since it was read. */
+async function endUnpaidCheckout(
+    db: Database,
+    { hasOpenSession, ...order }: UnpaidCheckout,
+    ending: CheckoutEnding,
+): Promise<"ended" | "closing_sessions" | "left"> {
+    const paymentStatus = order.paymentStatus as RecoverableStalePaymentStatus;
+    if (!STALE_INCOMPLETE_PAYMENT_STATUSES.includes(paymentStatus)) {
+        return "left";
+    }
+
+    const paymentMethod = order.paymentMethod;
+    if (!isOnlinePaymentMethod(paymentMethod)) {
+        return "left";
+    }
+
+    // The read's SQL guard vetted an expired claim's attempt; a running or
+    // held claim on a row a stale plan returned still locks.
+    if (isShipmentClaimLeaseLive(order) || isShipmentClaimHeld(order)) {
+        return "left";
+    }
+
+    const stillOrdered = and(
+        eq(orders.id, order.id),
+        eq(orders.version, order.version),
+        eq(orders.status, OrderStatus.INCOMPLETE),
+        eq(orders.paymentMethod, paymentMethod),
+        eq(orders.paymentStatus, paymentStatus),
+        eq(orders.paidAmountMinor, order.paidAmountMinor),
+        onlyGiftCardMoneyCondition,
+        isNull(orders.deletedAt),
+        noActiveShipmentClaimCondition(),
+        noActivePaymentClaimCondition,
+        ending.when,
+    )!;
+    if (hasOpenSession && !ending.closesSessionsAfter) {
+        // The hold ended with sessions the buyer could still pay: close
+        // them first (durable commands, under this claim); the order
+        // keeps its stock until a later run finds them closed.
+        const authority = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${stillOrdered})`;
+        await safeBatch(db, [
+            buildBatchGuard(db, authority, STALE_ORDER_CLAIM_CONFLICT),
+            requestSessionCancelStatement(db, order.id, authority),
+        ] as never).catch(async (error: unknown) => {
+            // The buyer came back (or a payment landed) since the read: leave it.
+            if (isBatchGuardError(error, STALE_ORDER_CLAIM_CONFLICT) && !(await claimStillHolds(db, stillOrdered))) return;
+            throw error;
+        });
+        return "closing_sessions";
+    }
+
+    // The gift cards this abandoned order holds go back in the archive
+    // batch itself, after the order row moves (G4): release keys make a
+    // replay a no-op, and a moved order aborts the whole batch.
+    const heldTenders = order.paidAmountMinor > 0
+        ? await listHeldGiftCardTenders(db, order.id)
+        : [];
+    const release = buildGiftCardReleaseStatements(db, {
+        orderId: order.id,
+        tenders: heldTenders,
+        reason: "Checkout abandoned: gift card hold released",
+    });
+    if (release.releasedMinor !== order.paidAmountMinor) {
+        // Money that is not all held gift-card tender: payment recovery owns it.
+        return "left";
+    }
+
+    validateTransition("order", order.status, OrderStatus.CANCELLED);
+    const archivedVersion = order.version + 1;
+    // Every gift card goes back: the order's money as its ledger will read after the release.
+    const released = release.releasedMinor > 0
+        ? deriveOrderPaymentState({
+            totalAmountMinor: order.totalAmountMinor,
+            deferred: false,
+            ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, notForgivenMinor: 0, withdrawnMinor: 0 },
+        })
+        : null;
+    const finalPaymentStatus = released?.paymentStatus ?? paymentStatus;
+    // The stock this abandoned checkout holds goes back in the same
+    // batch as its cancel: a death between them would leave a
+    // cancelled order holding stock that no sweep selects again.
+    const inventory = order.inventoryAction === "reserved" || order.inventoryAction === "deducted"
+        ? await prepareInventoryForStatusChange(db, order.id, OrderStatus.CANCELLED)
+        : null;
+
+    // Every session it handed out is closed (or never existed).
+    const claimable = ending.closesSessionsAfter
+        ? stillOrdered
+        : and(stillOrdered, sql`NOT ${openProviderSessionCondition(sweptOrderId)}`)!;
+    try {
+        await safeBatch(db, [
+            // The claim's own precondition first: a lost claim writes nothing.
+            buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimable})`, STALE_ORDER_CLAIM_CONFLICT),
+            // The cancel and the archive are one write: apps hear `order.expired` and no update after it.
+            db.update(orders)
+                .set({
+                    status: OrderStatus.CANCELLED,
+                    deletedAt: putAwaySql(),
+                    // The stock's own statements move it from the action they read.
+                    ...(inventory ? {} : { inventoryAction: "restored" }),
+                    ...(released
+                        ? {
+                            paidAmountMinor: released.paidAmountMinor,
+                            balanceDueMinor: released.balanceDueMinor,
+                            paymentStatus: released.paymentStatus,
+                        }
+                        : {}),
+                    version: archivedVersion,
+                    updatedAt: sql`unixepoch()`,
+                })
+                .where(claimable),
+            ...(inventory?.statements ?? []),
+            ...(release.statements.length > 0
+                ? [
+                    buildBatchGuard(db, sql`EXISTS (
+                        SELECT 1 FROM ${orders}
+                        WHERE ${orders.id} = ${order.id}
+                          AND ${orders.version} = ${archivedVersion}
+                          AND ${orders.status} = ${OrderStatus.CANCELLED}
+                    )`, STALE_GIFT_CARD_RELEASE_CONFLICT),
+                    ...release.statements,
+                ]
+                : []),
+            db.update(paymentPlans)
+                .set({
+                    status: PaymentPlanStatus.CANCELLED,
+                    updatedAt: sql`unixepoch()`,
+                })
+                .where(and(
+                    eq(paymentPlans.orderId, order.id),
+                    eq(paymentPlans.status, PaymentPlanStatus.PENDING),
+                    sql`EXISTS (
+                        SELECT 1 FROM ${orders}
+                        WHERE ${orders.id} = ${order.id}
+                          AND ${orders.status} = ${OrderStatus.CANCELLED}
+                          AND ${orders.version} = ${archivedVersion}
+                          AND ${orders.paymentMethod} = ${paymentMethod}
+                          AND ${orders.paymentStatus} = ${finalPaymentStatus}
+                    )`,
+                )),
+            ...(ending.closesSessionsAfter ? [requestSessionCancelStatement(db, order.id, sql`EXISTS (
+                SELECT 1 FROM ${orders} WHERE ${orders.id} = ${order.id}
+                  AND ${orders.version} = ${archivedVersion} AND ${orders.status} = ${OrderStatus.CANCELLED}
+            )`)] : []),
+            ...(ending.byBuyer ? [] : [abandonedCheckoutInsert(db, order)]),
+        ] as never);
+    } catch (error: unknown) {
+        // The order moved since the read (another sweep, a payment): leave it.
+        if (isBatchGuardError(error, STALE_ORDER_CLAIM_CONFLICT) && !(await claimStillHolds(db, claimable))) {
+            return "left";
+        }
+        throw inventory?.translateError(error) ?? error;
+    }
+    await inventory?.afterCommit();
+    return "ended";
+}
+
 /**
  * Cancel and archive stale online-checkout orders that never became payable.
  *
@@ -167,22 +357,14 @@ export async function archiveStaleIncompleteOrders(
     // (deleted_at and created_at lead several, the id is the primary key),
     // whose range would walk every live order the store ever took.
     const candidates = await db.select({
-        ...getTableColumns(orders),
-        // Provider sessions the buyer could still pay: closed before the order is let go.
-        hasOpenSession: sql<number>`CASE WHEN ${openProviderSessionCondition(sweptOrderId)} THEN 1 ELSE 0 END`.mapWith(Number),
+        ...unpaidCheckoutSelection,
         // Placed longer ago than the longest hold an unpaid checkout may have (the database's clock).
         pastHoldCap: sql<number>`CASE WHEN ${qualifiedColumn(orders.createdAt)} <= ${now} - ${sql.raw(String(PAYMENT_HOLD_MAX_SECONDS))} THEN 1 ELSE 0 END`.mapWith(Number),
     }).from(orders).where(
         and(
-            eq(orders.status, OrderStatus.INCOMPLETE),
+            unpaidCheckoutCondition(),
             options.afterOrderId ? sql`+${orders.id} > ${options.afterOrderId}` : undefined,
-            onlinePaymentMethodCondition(orders.paymentMethod),
-            inArray(orders.paymentStatus, STALE_INCOMPLETE_PAYMENT_STATUSES),
-            onlyGiftCardMoneyCondition,
             sql`+${orders.createdAt} <= ${cutoffTimestamp}`,
-            sql`+${orders.deletedAt} IS NULL`,
-            noActiveShipmentClaimCondition(),
-            noActivePaymentClaimCondition,
             holdEnded,
         ),
     ).orderBy(asc(orders.id)).limit(limit + 1);
@@ -192,171 +374,20 @@ export async function archiveStaleIncompleteOrders(
     result.lastOrderId = incompleteOrders.at(-1)?.id ?? null;
     result.hasMore = candidates.length > limit;
 
-    for (const { hasOpenSession, pastHoldCap: pastHoldCapFlag, ...order } of incompleteOrders) {
+    for (const { pastHoldCap, ...order } of incompleteOrders) {
         try {
-            const paymentStatus = order.paymentStatus as RecoverableStalePaymentStatus;
-            if (!STALE_INCOMPLETE_PAYMENT_STATUSES.includes(paymentStatus)) {
-                continue;
-            }
-
-            const paymentMethod = order.paymentMethod;
-            if (!isOnlinePaymentMethod(paymentMethod)) {
-                continue;
-            }
-
-            // The read's SQL guard vetted an expired claim's attempt; a running or
-            // held claim on a row a stale plan returned still locks.
-            if (isShipmentClaimLeaseLive(order) || isShipmentClaimHeld(order)) {
-                continue;
-            }
-
-            const stillOrdered = and(
-                eq(orders.id, order.id),
-                eq(orders.version, order.version),
-                eq(orders.status, OrderStatus.INCOMPLETE),
-                eq(orders.paymentMethod, paymentMethod),
-                eq(orders.paymentStatus, paymentStatus),
-                eq(orders.paidAmountMinor, order.paidAmountMinor),
-                onlyGiftCardMoneyCondition,
-                isNull(orders.deletedAt),
-                sql`${orders.createdAt} <= ${cutoffTimestamp}`,
-                noActiveShipmentClaimCondition(),
-                noActivePaymentClaimCondition,
-                holdEnded,
-            )!;
-            // Past the longest hold an unpaid checkout may have, open sessions do
-            // not keep it: it is cancelled now and its sessions are closed after
-            // (their cancel commands ride its batch; money one still takes is refunded).
-            const pastHoldCap = pastHoldCapFlag === 1;
-            if (hasOpenSession && !pastHoldCap) {
-                // The hold ended with sessions the buyer could still pay: close
-                // them first (durable commands, under this claim); the order
-                // keeps its stock until a later run finds them closed.
-                const authority = sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${stillOrdered})`;
-                await safeBatch(db, [
-                    buildBatchGuard(db, authority, STALE_ORDER_CLAIM_CONFLICT),
-                    requestSessionCancelStatement(db, order.id, authority),
-                ] as never).catch(async (error: unknown) => {
-                    // The buyer came back (or a payment landed) since the read: leave it.
-                    if (isBatchGuardError(error, STALE_ORDER_CLAIM_CONFLICT) && !(await claimStillHolds(db, stillOrdered))) return;
-                    throw error;
-                });
-                result.cancellingSessionOrderIds.push(order.id);
-                continue;
-            }
-
-            // The gift cards this abandoned order holds go back in the archive
-            // batch itself, after the order row moves (G4): release keys make a
-            // replay a no-op, and a moved order aborts the whole batch.
-            const heldTenders = order.paidAmountMinor > 0
-                ? await listHeldGiftCardTenders(db, order.id)
-                : [];
-            const release = buildGiftCardReleaseStatements(db, {
-                orderId: order.id,
-                tenders: heldTenders,
-                reason: "Checkout abandoned: gift card hold released",
+            const past = pastHoldCap === 1;
+            const ended = await endUnpaidCheckout(db, order, {
+                when: and(
+                    sql`${orders.createdAt} <= ${cutoffTimestamp}`,
+                    holdEnded,
+                    // Past the longest hold an unpaid checkout may have, open sessions do not keep it.
+                    past ? sql`${orders.createdAt} <= ${now} - ${sql.raw(String(PAYMENT_HOLD_MAX_SECONDS))}` : undefined,
+                )!,
+                closesSessionsAfter: past,
             });
-            if (release.releasedMinor !== order.paidAmountMinor) {
-                // Money that is not all held gift-card tender: payment recovery owns it.
-                continue;
-            }
-
-            validateTransition("order", order.status, OrderStatus.CANCELLED);
-            const archivedVersion = order.version + 1;
-            // Every gift card goes back: the order's money as its ledger will read after the release.
-            const released = release.releasedMinor > 0
-                ? deriveOrderPaymentState({
-                    totalAmountMinor: order.totalAmountMinor,
-                    deferred: false,
-                    ledger: { receivedMinor: release.releasedMinor, returnedMinor: release.releasedMinor, notForgivenMinor: 0, withdrawnMinor: 0 },
-                })
-                : null;
-            const finalPaymentStatus = released?.paymentStatus ?? paymentStatus;
-            // The stock this abandoned checkout holds goes back in the same
-            // batch as its cancel: a death between them would leave a
-            // cancelled order holding stock that no sweep selects again.
-            const inventory = order.inventoryAction === "reserved" || order.inventoryAction === "deducted"
-                ? await prepareInventoryForStatusChange(db, order.id, OrderStatus.CANCELLED)
-                : null;
-
-            // Every session it handed out is closed (or never existed).
-            const claimable = pastHoldCap
-                ? and(stillOrdered, sql`${orders.createdAt} <= ${now} - ${sql.raw(String(PAYMENT_HOLD_MAX_SECONDS))}`)!
-                : and(stillOrdered, sql`NOT ${openProviderSessionCondition(sweptOrderId)}`)!;
-            try {
-                await safeBatch(db, [
-                    // The claim's own precondition first: a lost claim writes nothing.
-                    buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${claimable})`, STALE_ORDER_CLAIM_CONFLICT),
-                    // The cancel and the archive are one write: apps hear `order.expired` and no update after it.
-                    db.update(orders)
-                        .set({
-                            status: OrderStatus.CANCELLED,
-                            // Money that came late and staff must return (its automatic refund failed) keeps the order in view.
-                            deletedAt: sql`CASE WHEN ${lateMoneyToReturnSql(sweptOrderId)} THEN NULL ELSE unixepoch() END`,
-                            // The stock's own statements move it from the action they read.
-                            ...(inventory ? {} : { inventoryAction: "restored" }),
-                            ...(released
-                                ? {
-                                    paidAmountMinor: released.paidAmountMinor,
-                                    balanceDueMinor: released.balanceDueMinor,
-                                    paymentStatus: released.paymentStatus,
-                                }
-                                : {}),
-                            version: archivedVersion,
-                            updatedAt: sql`unixepoch()`,
-                        })
-                        .where(claimable),
-                    ...(inventory?.statements ?? []),
-                    ...(release.statements.length > 0
-                        ? [
-                            buildBatchGuard(db, sql`EXISTS (
-                                SELECT 1 FROM ${orders}
-                                WHERE ${orders.id} = ${order.id}
-                                  AND ${orders.version} = ${archivedVersion}
-                                  AND ${orders.status} = ${OrderStatus.CANCELLED}
-                            )`, STALE_GIFT_CARD_RELEASE_CONFLICT),
-                            ...release.statements,
-                        ]
-                        : []),
-                    db.update(paymentPlans)
-                        .set({
-                            status: PaymentPlanStatus.CANCELLED,
-                            updatedAt: sql`unixepoch()`,
-                        })
-                        .where(and(
-                            eq(paymentPlans.orderId, order.id),
-                            eq(paymentPlans.status, PaymentPlanStatus.PENDING),
-                            sql`EXISTS (
-                                SELECT 1 FROM ${orders}
-                                WHERE ${orders.id} = ${order.id}
-                                  AND ${orders.status} = ${OrderStatus.CANCELLED}
-                                  AND ${orders.version} = ${archivedVersion}
-                                  AND ${orders.paymentMethod} = ${paymentMethod}
-                                  AND ${orders.paymentStatus} = ${finalPaymentStatus}
-                            )`,
-                        )),
-                    ...(pastHoldCap ? [requestSessionCancelStatement(db, order.id, sql`EXISTS (
-                        SELECT 1 FROM ${orders} WHERE ${orders.id} = ${order.id}
-                          AND ${orders.version} = ${archivedVersion} AND ${orders.status} = ${OrderStatus.CANCELLED}
-                    )`)] : []),
-                    db.insert(abandonedCheckouts).values({
-                        id: `ab_ch_sys_${order.id}`,
-                        checkoutId: order.id,
-                        customerPhone: order.customerPhone,
-                        checkoutData: JSON.stringify(order),
-                        createdAt: order.createdAt || new Date(),
-                        updatedAt: order.updatedAt || new Date(),
-                    }).onConflictDoNothing(),
-                ] as never);
-            } catch (error: unknown) {
-                // The order moved since the read (another sweep, a payment): leave it.
-                if (isBatchGuardError(error, STALE_ORDER_CLAIM_CONFLICT) && !(await claimStillHolds(db, claimable))) {
-                    continue;
-                }
-                throw inventory?.translateError(error) ?? error;
-            }
-            await inventory?.afterCommit();
-
+            if (ended === "closing_sessions") result.cancellingSessionOrderIds.push(order.id);
+            if (ended !== "ended") continue;
             result.archived++;
             result.archivedOrderIds.push(order.id);
         } catch (error) {
@@ -369,6 +400,29 @@ export async function archiveStaleIncompleteOrders(
 
     await releaseLeftoverCancelledGiftCardHolds(db, limit, result, options.afterGiftCardOrderId);
     return result;
+}
+
+/**
+ * The buyer of an unpaid checkout pays another way or changes the cart: the
+ * order ends now, as the sweep would end it later, so its stock, its gift
+ * cards and its discount code are free for the checkout they start next. A
+ * payment page left open is closed after, and money that arrives from it all
+ * the same is handled as any late payment. False when it is no longer an
+ * unpaid checkout, or its payment is being started or completed right now.
+ */
+export async function startCheckoutOver(db: Database, orderId: string): Promise<boolean> {
+    const order = await db.select(unpaidCheckoutSelection).from(orders).where(and(eq(orders.id, orderId), unpaidCheckoutCondition())).get();
+    if (!order) return false;
+    const ended = await endUnpaidCheckout(db, order, {
+        when: and(
+            noActivePaymentSessionAttemptForOrderIdCondition(orderId),
+            sql`NOT EXISTS (SELECT 1 FROM ${paymentSessionAttempts} WHERE ${paymentSessionAttempts.orderId} = ${orderId}
+                AND ${paymentSessionAttempts.status} = 'provider_processing')`,
+        )!,
+        closesSessionsAfter: true,
+        byBuyer: true,
+    });
+    return ended === "ended";
 }
 
 /**

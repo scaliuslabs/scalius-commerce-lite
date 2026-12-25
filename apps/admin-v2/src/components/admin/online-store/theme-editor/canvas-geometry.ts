@@ -1,7 +1,7 @@
 /**
  * The preview frame's geometry (research P1-P3). By default a computer
- * preview fills the canvas at 100% and the store reflows to it, as the store
- * does in a browser window that size; a fixed width (1280, 1440, 1920 px)
+ * preview fills the canvas and the store reflows to it, never narrower than a
+ * laptop (`COMPUTER_MIN_WIDTH`, scaled to fit); a fixed width (1280, 1440, 1920 px)
  * lays out at that width and is scaled to fit. Panels open over the sidebar,
  * so the canvas keeps its size: the frame's box depends only on the canvas
  * size, the device, the width and the zoom, never on what is selected,
@@ -11,7 +11,7 @@
 export type PreviewDevice = "desktop" | "phone";
 /** Computer widths (Webflow's large breakpoints); a phone is 390 px. */
 export const DESKTOP_WIDTHS = ["fill", 1280, 1440, 1920] as const;
-/** `fill`: the canvas width at 100%. */
+/** `fill`: the canvas width, or a laptop's where that is wider. */
 export type DesktopWidth = (typeof DESKTOP_WIDTHS)[number];
 const PHONE_WIDTH = 390;
 /** Space around the frame inside the canvas, each side. */
@@ -34,21 +34,17 @@ export interface FrameBox {
 }
 
 /**
- * The store's wide-screen breakpoint (Tailwind `lg`), where the buyer pages'
- * layout choices (the summary beside the form, a two-column receipt, the
- * account's sidebar) take effect. Narrower, those pages are one column
- * whatever is chosen.
+ * The narrowest computer the preview shows. A canvas beside its panels is
+ * narrower on every laptop (928 px of a 1280 px screen), and at that width
+ * the store draws its tablet header and grid: a computer preview then lays
+ * out this wide and is scaled to fit, as the store looks on that laptop.
  */
-export const WIDE_SCREEN_MIN_WIDTH = 1024;
+const COMPUTER_MIN_WIDTH = 1280;
 
-/**
- * The frame for a canvas of this size. `minFillWidth`: a page whose choices
- * only show from that width lays out at least that wide when the computer
- * preview fills a narrower canvas (scaled to fit), so every choice shows.
- */
-export function frameBox(canvas: { width: number; height: number }, device: PreviewDevice, desktopWidth: DesktopWidth, zoom: PreviewZoom, minFillWidth = 0): FrameBox {
+/** The frame for a canvas of this size. */
+export function frameBox(canvas: { width: number; height: number }, device: PreviewDevice, desktopWidth: DesktopWidth, zoom: PreviewZoom): FrameBox {
   const room = Math.max(1, canvas.width - 2 * CANVAS_GUTTER);
-  const width = device === "phone" ? PHONE_WIDTH : desktopWidth === "fill" ? Math.max(320, room, minFillWidth) : desktopWidth;
+  const width = device === "phone" ? PHONE_WIDTH : desktopWidth === "fill" ? Math.max(COMPUTER_MIN_WIDTH, room) : desktopWidth;
   // Two decimals: the scaled frame then measures whole pixels (no blurred outline edges).
   const fit = Math.floor(Math.min(1, room / width) * 100) / 100;
   const scale = zoom === "actual" ? 1 : Math.max(0.1, fit);

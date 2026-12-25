@@ -10,6 +10,7 @@ const laterCopy = defineMessages({
   en: {
     "cancel.title": "Cancel order {name}?",
     "cancel.body": "This can't be undone.",
+    "cancel.unpaid": "This checkout was never paid. It leaves the order list, and you find it under Abandoned checkouts. The customer gets no message.",
     "cancel.confirm": "Cancel order",
     "cancel.keep": "Keep order",
     "holds.title": "On hold for review",
@@ -41,6 +42,7 @@ const laterCopy = defineMessages({
   bn: {
     "cancel.title": "অর্ডার {name} বাতিল করবেন?",
     "cancel.body": "এটি আর ফেরানো যাবে না।",
+    "cancel.unpaid": "এই চেকআউটের পেমেন্ট হয়নি। এটি অর্ডারের তালিকা থেকে সরে যাবে, পাবেন অসমাপ্ত চেকআউটে। কাস্টমারের কাছে কোনো মেসেজ যাবে না।",
     "cancel.confirm": "অর্ডার বাতিল করুন",
     "cancel.keep": "অর্ডার রাখুন",
     "holds.title": "রিভিউর জন্য আটকে রাখা হয়েছে",

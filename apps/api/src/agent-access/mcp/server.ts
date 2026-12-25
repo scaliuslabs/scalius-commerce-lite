@@ -59,6 +59,7 @@ import { confirmSummaryRows } from "./confirm-summary";
 import { summaryCurrencies } from "../summary-currencies";
 import { loadStoreContext, storeContextLine } from "./context";
 import { settleLateNames, type LateRow } from "../late-names";
+import { approvedOrderAnswers, priceOrder, type OrderPrice } from "../order-price";
 import { changedMoneyFields } from "../money-change";
 import { outsideReach, type OutsideReach } from "../outside";
 import { describeForAgent, describeOperationBrief, dryRunSupportOf, filledRepeatKey } from "./describe";
@@ -82,7 +83,8 @@ import {
   resolveStepReferences,
 } from "./references";
 import { registerAgentResources } from "./resources";
-import { answersQuestion, searchCapabilities, SEARCH_MAX_LIMIT } from "./search";
+import { readsBack, removesRecord, type ReadBack } from "./read-back";
+import { readsReadyToRun, searchCapabilities } from "./search";
 import { amountUnitsMeta } from "./amount-units";
 import {
   AGENT_MAX_SELECT_POINTERS,
@@ -564,8 +566,8 @@ interface PreparedStep {
   asked?: AgentOperationInput;
   lateRows?: readonly LateRow[];
   lateCovers?: readonly string[];
-  /** A buyer checkout: what its order comes to at the quote it names. */
-  orderTotal?: { amountMinor: number; currency: string };
+  /** An order: what it comes to now. */
+  orderPrice?: OrderPrice;
 }
 
 /** Whether this step needs a person's approval (the operation's class, a money field it changes, or what it reaches outside the shop). */
@@ -810,43 +812,26 @@ async function validateBeforeApproval(
   return null;
 }
 
-const CHECKOUT_SUBMIT = "storefront.checkout.submit";
-const CHECKOUT_QUOTE = "storefront.checkout.quote";
-/** The submit's fields a quote prices by. */
-const QUOTED_CHECKOUT_FIELDS = [
-  "attributes", "shippingRateToken", "billingCountryCode", "billingAdminArea", "billingPostalCode", "customerPhone", "giftCards", "expectedRevision",
-] as const;
-
 /**
- * Prices a buyer checkout before its approval is asked, through the buyer's
- * own quote: a cart that cannot be ordered, or that moved since the quote, is
- * refused before anyone is asked, and the owner reads the order's total with
- * delivery and tax. A total is shown only for the very quote the submit names;
- * any other is left out (the submit itself decides whether that quote stands).
+ * Prices each order before its approval is asked (../order-price.ts): one
+ * its quote refuses is refused before anyone is asked, and the owner reads
+ * what it comes to with delivery and tax.
  */
-async function priceCheckouts(
+async function priceOrders(
   deps: McpServerDependencies,
   principal: AgentPrincipal,
   prepared: readonly PreparedStep[],
   options: ShapeOptions,
 ): Promise<ReturnType<typeof agentErrorResult> | null> {
   for (const step of prepared) {
-    if (step.operation.operationId !== CHECKOUT_SUBMIT || containsStepReference(step.input)) continue;
-    const quote = AGENT_OPERATIONS_BY_ID[CHECKOUT_QUOTE];
-    const body = step.input.body as Record<string, unknown> | undefined;
-    if (!quote || !body) continue;
-    const quoted = Object.fromEntries(QUOTED_CHECKOUT_FIELDS.flatMap((field) => body[field] === undefined ? [] : [[field, body[field]]]));
     try {
-      const result = await dispatchAgentOperation({
-        operation: quote, input: { path: step.input.path, body: quoted }, principal, env: deps.env, ctx: deps.ctx,
-      });
-      if (!result.ok) return agentErrorResult((await shapeOperationResult(quote, result, options, principal)).error!);
-      const priced = unwrapRouteBody(result.data) as { quoteFingerprint?: unknown; totalMinor?: unknown; currencyCode?: unknown } | null;
-      if (priced?.quoteFingerprint === body.expectedQuoteFingerprint && typeof priced?.totalMinor === "number" && typeof priced.currencyCode === "string") {
-        step.orderTotal = { amountMinor: priced.totalMinor, currency: priced.currencyCode };
-      }
+      const priced = await priceOrder(step.operation, step.input, principal, deps.env, deps.ctx);
+      if (!priced) continue;
+      if ("refused" in priced) return agentErrorResult((await shapeOperationResult(step.operation, priced.refused, options, principal)).error!);
+      step.orderPrice = priced.price;
+      if (priced.input !== step.input) Object.assign(step, { asked: step.asked ?? step.input, input: priced.input });
     } catch (error) {
-      return agentErrorResult(errorFromUnknown(error, CHECKOUT_SUBMIT));
+      return agentErrorResult(errorFromUnknown(error, step.operation.operationId));
     }
   }
   return null;
@@ -1067,7 +1052,7 @@ async function dryRunStep(
         throw new DryRunRefusal(shaped.error!);
       }
     }
-    const read = await tracePhase("dry_run.verify_hint", () => siblingRead(deps, principal, step.operation), { step: step.id, operationId: step.operation.operationId });
+    const read = await tracePhase("dry_run.verify_hint", () => readBackFor(deps, principal, step.operation, step.input), { step: step.id, operationId: step.operation.operationId });
     return {
       id: step.id,
       operationId: step.operation.operationId,
@@ -1076,7 +1061,7 @@ async function dryRunStep(
       note: routeChecked
         ? "The route accepts this input. This operation has no preview: nothing was written."
         : "The request's shape is valid; the route checks the rest when it runs. Nothing was sent.",
-      ...(read ? { verifyWith: read } : {}),
+      ...(read ? { verifyWith: read.operation.operationId } : {}),
     };
   }
   const options: ShapeOptions = { budget: AGENT_READ_BUDGET_BYTES };
@@ -1096,36 +1081,17 @@ async function dryRunStep(
   return { id: step.id, operationId: step.operation.operationId, support, preview: stepResultValue(shaped) };
 }
 
-/**
- * A read this connection can run to check a change that has no preview: the
- * operation's own `get`, the resources API's `get` (`dashboard.products.create`
- * -> `dashboard.resources.products.get` when the dashboard read is not offered
- * to agents), then `get_section` and the lists; else the read named beside it
- * (`dashboard.settings.currency_update` -> `currency_get`). Each candidate passes the same
- * exposure and authorization check as scalius_describe, so the hint never
- * names an operation the agent would be refused.
- */
-async function siblingRead(
+/** The first of a change's reads (read-back.ts) this connection can run: a hint never names one the agent would be refused. */
+async function readBackFor(
   deps: McpServerDependencies,
   principal: AgentPrincipal,
   operation: AgentOperationManifestEntry,
-): Promise<string | null> {
-  const prefix = operation.operationId.slice(0, operation.operationId.lastIndexOf("."));
-  const [surface, ...rest] = prefix.split(".");
-  const resources = rest[0] === "resources" ? null : [surface, "resources", ...rest].join(".");
-  const beside = /^.+_(?=[^_.]+$)/.exec(operation.operationId.slice(prefix.length + 1))?.[0];
-  const candidates = [
-    `${prefix}.get`,
-    ...(resources ? [`${resources}.get`] : []),
-    `${prefix}.get_section`,
-    `${prefix}.list`,
-    ...(resources ? [`${resources}.list`] : []),
-    ...(beside ? [`${prefix}.${beside}get`, `${prefix}.${beside}list`] : []),
-  ];
-  for (const id of candidates) {
-    if (AGENT_OPERATIONS_BY_ID[id]?.risk !== "read") continue;
-    const candidate = await getAuthorizedOperation(id, deps.surface, principal);
-    if (candidate) return candidate.operationId;
+  input: AgentOperationInput,
+  data?: unknown,
+): Promise<ReadBack | null> {
+  for (const read of readsBack(operation, input, data)) {
+    const allowed = await getAuthorizedOperation(read.operation.operationId, deps.surface, principal);
+    if (allowed) return { operation: allowed, input: read.input };
   }
   return null;
 }
@@ -1333,15 +1299,13 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   // With an approval too: its total is part of what the owner approved, and is compared as it reads now.
   let quoteRefused = false;
   if (!waived) {
-    const unpriced = await tracePhase("write.price_checkout", () => priceCheckouts(deps, principal, prepared, options));
+    const unpriced = await tracePhase("write.price_order", () => priceOrders(deps, principal, prepared, options));
     if (unpriced) {
-      // An approved order answers for itself (placed already, or refused): the quote speaks only while nobody approved, or when it is only busy.
-      const status = unpriced.structuredContent.error.status;
-      quoteRefused = args.approvalId !== undefined && !args.dryRun && prepared.length === 1 && status < 500 && status !== 429;
+      quoteRefused = args.approvalId !== undefined && !args.dryRun && prepared.length === 1 && approvedOrderAnswers(prepared[0]!.operation, unpriced.structuredContent.error.status);
       if (!quoteRefused) return unpriced;
     }
   }
-  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside, orderTotal }) => ({
+  const confirmSteps: ConfirmStep[] = prepared.map(({ operation, input, changedMoneyFields: changed, storedMoney, asked, lateRows, lateCovers, outside, orderPrice }) => ({
     operation,
     input,
     ...(changed ? { changedMoneyFields: changed } : {}),
@@ -1350,7 +1314,7 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
     ...(asked ? { asked } : {}),
     ...(lateRows ? { lateRows } : {}),
     ...(lateCovers ? { lateCovers } : {}),
-    ...(orderTotal ? { orderTotal } : {}),
+    ...(orderPrice ? { orderPrice } : {}),
   }));
 
   if (args.dryRun) {
@@ -1436,12 +1400,12 @@ async function runWrite(deps: McpServerDependencies, args: WriteArgs, ctx: ToolC
   return args.verify ? withVerification(deps, principal, step.operation, step.input, written) : written;
 }
 
-/** The read this grant can run that shows whether a change was saved: an order's payments for its money, else the record's own. */
-async function readThatTells(deps: McpServerDependencies, principal: AgentPrincipal, operation: AgentOperationManifestEntry): Promise<string | null> {
+/** The read this grant can run that shows whether a change was saved: an order's payments for its money, else the record's own, or the list a new one would be in. */
+async function readThatTells(deps: McpServerDependencies, principal: AgentPrincipal, { operation, input }: Pick<PreparedStep, "operation" | "input">): Promise<string | null> {
   const money = operation.impact === "money" || operation.risk === "financial";
   const payments = money && operation.operationId.startsWith("dashboard.orders.")
     ? await getAuthorizedOperation("dashboard.orders.payments", deps.surface, principal) : null;
-  return payments?.operationId ?? siblingRead(deps, principal, operation);
+  return payments?.operationId ?? (await readBackFor(deps, principal, operation, input, null))?.operation.operationId ?? null;
 }
 
 /** A failed change whose approval is used up: what may have been saved, the read that tells, and how to ask again. */
@@ -1452,7 +1416,7 @@ async function failedAfterApproval(
   error: AgentToolError,
   later: boolean,
 ): Promise<AgentToolError> {
-  return errorAfterApproval({ ...error, operationId: step.operation.operationId }, await readThatTells(deps, principal, step.operation), later);
+  return errorAfterApproval({ ...error, operationId: step.operation.operationId }, await readThatTells(deps, principal, step), later);
 }
 
 /** An approval that is not live any more (used, expired, another change's): the same way out, with the read this grant can run. */
@@ -1463,8 +1427,8 @@ async function approvalGone(
   error: unknown,
 ): Promise<ReturnType<typeof agentErrorResult>> {
   if (!(error instanceof AgentDispatchError) || (error.code !== "approval_used" && error.code !== "approval_invalid")) throw error;
-  const { operation } = prepared.find(stepGated) ?? prepared[0]!;
-  return agentErrorResult(errorFromDispatch(error, operation.operationId, await readThatTells(deps, principal, operation)));
+  const step = prepared.find(stepGated) ?? prepared[0]!;
+  return agentErrorResult(errorFromDispatch(error, step.operation.operationId, await readThatTells(deps, principal, step)));
 }
 
 // ─── Approval wait and read-back ─────────────────────────────────────────────
@@ -1501,30 +1465,16 @@ async function waitForApproval(
   }
 }
 
-/** The path inputs a read of the written record takes, from the write's own input or its result. */
-function verifyInput(read: AgentOperationManifestEntry, writeInput: AgentOperationInput, data: unknown): AgentOperationInput | null {
-  const wanted = read.pathTemplate.match(/\{([^}]+)\}/g)?.map((part) => part.slice(1, -1)) ?? [];
-  if (wanted.length === 0) return read.operationId.endsWith(".list") ? null : {};
-  const path: Record<string, string> = {};
-  const record = isPlainRecord(data) ? data : {};
-  const nested = Object.values(record).find((value) => isPlainRecord(value) && typeof (value as Record<string, unknown>).id === "string") as Record<string, unknown> | undefined;
-  for (const name of wanted) {
-    const value = writeInput.path?.[name] ?? record[name] ?? (name === "id" ? nested?.id : undefined);
-    if (typeof value !== "string" && typeof value !== "number") return null;
-    path[name] = String(value);
-  }
-  return { path };
-}
-
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * Adds the record as it now reads to a successful write (`verified`), from
- * the resource's own read: the check an agent would make next, in the same
- * call. A read it cannot address or run leaves the write's result as it was,
- * with `meta.verifyWith` naming the read to call. A write whose output is a
+ * Adds the record as it now reads to a successful write (`verified`), from its
+ * own read (read-back.ts): the check an agent would make next, in the same
+ * call. A read that cannot be asked or does not answer says so in words that
+ * are about the reading only: the change is saved, and sending it again would
+ * do it twice. A write whose output is a
  * secret shown once, or redacted, is returned as it is: its result keeps the
  * secret out of the text content (`singleResult`), and rebuilding it here
  * would copy the secret into that text.
@@ -1539,22 +1489,24 @@ async function withVerification<R>(
   if (operation.oneTimeSecretOutput || operation.sensitiveOutput) return written;
   const value = (written as ToolCallResult).structuredContent;
   if (!value || value.ok !== true || !("data" in value)) return written;
-  const readId = await siblingRead(deps, principal, operation);
-  const read = readId ? await getAuthorizedOperation(readId, deps.surface, principal) : null;
-  const input = read ? verifyInput(read, writeInput, value.data) : null;
-  const meta = isPlainRecord(value.meta) ? value.meta : {};
+  const read = await readBackFor(deps, principal, operation, writeInput, value.data ?? null);
+  const readId = read?.operation.operationId;
+  const saved = (verified: Record<string, unknown>, meta: Record<string, unknown> = {}) => ({
+    ...value, ...verified, meta: { ...(isPlainRecord(value.meta) ? value.meta : {}), ...(readId ? { verifyWith: readId } : {}), ...meta },
+  });
+  const notRead = () => saved({}, { verified: "not_read", note: `The change is saved: do not send it again.${readId ? ` To see it, call ${readId}.` : ""}` });
   let next: Record<string, unknown>;
-  if (!read || !input) {
-    next = { ...value, meta: { ...meta, ...(readId ? { verifyWith: readId } : {}), verified: "not_addressable" } };
+  if (!read?.input) {
+    next = notRead();
   } else {
+    const gone = (code: unknown) => (removesRecord(operation) && code === "not_found" ? saved({}, { verified: "gone" }) : notRead());
     try {
-      const result = await tracePhase("write.verify", () => dispatchAgentOperation({ operation: read, input, principal, env: deps.env, ctx: deps.ctx }), { operationId: read.operationId });
-      const shaped = await shapeOperationResult(read, result, { budget: AGENT_READ_BUDGET_BYTES / 2 }, principal);
-      next = shaped.ok
-        ? { ...value, verified: shaped.data, meta: { ...meta, verifyWith: read.operationId } }
-        : { ...value, meta: { ...meta, verifyWith: read.operationId, verified: "failed", verifyError: shaped.error?.code } };
+      const input = read.input;
+      const result = await tracePhase("write.verify", () => dispatchAgentOperation({ operation: read.operation, input, principal, env: deps.env, ctx: deps.ctx }), { operationId: readId! });
+      const shaped = await shapeOperationResult(read.operation, result, { budget: AGENT_READ_BUDGET_BYTES / 2 }, principal);
+      next = shaped.ok ? saved({ verified: shaped.data }) : gone(shaped.error?.code);
     } catch (error) {
-      next = { ...value, meta: { ...meta, verifyWith: read.operationId, verified: "failed", verifyError: errorFromUnknown(error, read.operationId).code } };
+      next = gone(errorFromUnknown(error, readId!).code);
     }
   }
   return { ...(written as ToolCallResult), content: [{ type: "text", text: JSON.stringify(next) }], structuredContent: next } as R;
@@ -1589,7 +1541,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
 
   const areas = areaNames(deps.surface);
   server.registerTool("scalius_search", {
-    description: `Find how to do a goal. query: the goal in plain English (translate it first), answered with ranked workflows (a confident one inlines its plan) and operations this connection can run; confirm means the owner approves it. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
+    description: `Find how to do a goal. query: the goal in plain English (translate it first). Best first: operations this connection can run, and reviewed workflows with their steps; write: changes data; confirm: owner approves. area: every operation of one area, when no hit fits. Areas: ${areas.join(", ")}.`,
     inputSchema: listed(only("scalius_search", {
       query: z.string().trim().min(1).max(500).optional(),
       area: z.string().trim().min(1).max(60).optional(),
@@ -1668,7 +1620,7 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
   }));
 
   server.registerTool("scalius_answer", {
-    description: "Answer a common store-data question in one bounded call. If unavailable, the top scalius_search hits come back instead.",
+    description: "Run a reviewed read by its id or title, such as \"daily operations snapshot\" (today's sales, orders, stock, checkout). Any other question returns reads for it.",
     inputSchema: listed(only("scalius_answer", { question: z.string().trim().min(1).max(4_000) }), {
       type: "object",
       required: ["question"],
@@ -1680,23 +1632,22 @@ export function createAgentMcpServer(deps: McpServerDependencies, options: Agent
     try {
       const principal = await requireToolPrincipal(deps);
       const answer = await tracePhase("answer.workflow_read", () => executeAuthorizedWorkflowRead({
-        prompt: question,
+        question,
         surface: deps.surface,
         principal,
         env: deps.env,
         ctx: deps.ctx,
       }));
       if (answer.kind === "result") return toolResult({ ok: true, ...answer });
-      // A question is answered by reads: the closest reads (and any control to
-      // honour), never a change that happens to share its words.
-      const search = await tracePhase("answer.search", () => searchCapabilities({ query: question, limit: SEARCH_MAX_LIMIT, surface: deps.surface, principal }));
-      const hits = search.hits.filter(answersQuestion).slice(0, 3);
+      // A question is answered by reads, never by a change that happens to share its words.
+      const search = await tracePhase("answer.search", () => searchCapabilities({ query: question, surface: deps.surface, principal }));
+      const hits = readsReadyToRun(search.hits);
       return toolResult({
         ok: true,
         kind: "unavailable",
         message: hits.length > 0
-          ? "No reviewed answer covers this question. These reads can answer it: scalius_describe one, then scalius_read it."
-          : "No reviewed answer covers this question, and no read matched it. Try scalius_search with other words.",
+          ? "These reads can answer it. Call scalius_read now with a hit's id as operationId and an input like its example (inputs lists what it takes, ! is required); ask scalius_answer for a workflow by its id."
+          : "No read matched this question. Try scalius_search with other words, or list an area.",
         hits,
       });
     } catch (error) {

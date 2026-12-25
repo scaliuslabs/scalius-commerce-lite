@@ -213,7 +213,7 @@ function ScriptForm({ script, scripts, types }: {
       <SettingsField
         id="tracking-code"
         label={isCloudflare ? t("cloudflareToken") : t("trackingCode")}
-        help={isCloudflare ? t("cloudflareHelp") : isCustom ? t("customHelp") : t("codeHelp", { service })}
+        help={isCloudflare ? t("cloudflareHelp") : isCustom ? t("customHelp") : t(draft.type === "google_analytics" ? "codeHelpGoogle" : "codeHelp", { service })}
       >
         {isCloudflare ? (
           <Input

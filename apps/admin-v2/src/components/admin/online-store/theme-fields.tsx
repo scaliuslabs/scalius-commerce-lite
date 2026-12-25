@@ -95,7 +95,7 @@ function ColorField({
   // What the merchant types stays here; the document takes only a complete #rrggbb.
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
-  const valid = isStorefrontThemeHexColor(text.trim().toLowerCase());
+  const valid = isStorefrontThemeHexColor(typedColor(text));
   const [left, setLeft] = useState(false);
   // What a merchant left half typed, said aloud once the field shows the kept colour again.
   const [discarded, setDiscarded] = useState<string | null>(null);
@@ -113,7 +113,7 @@ function ColorField({
     setDiscarded(null);
     setText(next);
     // The document stores lowercase #rrggbb, and only a complete one.
-    const color = next.trim().toLowerCase();
+    const color = typedColor(next);
     if (isStorefrontThemeHexColor(color)) onChange(color);
   };
   return (
@@ -162,6 +162,12 @@ function ColorField({
       </p>
     </Field>
   );
+}
+
+/** The colour a merchant typed or pasted, as the document stores it: design tools copy "FBF6F0" without its #. */
+function typedColor(text: string): string {
+  const color = text.trim().toLowerCase();
+  return /^[0-9a-f]{6}$/.test(color) ? `#${color}` : color;
 }
 
 const COLOR_FIELDS: ReadonlyArray<{ role: ColorRole; label: MessageKey }> = [

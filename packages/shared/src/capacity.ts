@@ -248,7 +248,7 @@ const API_WHY = "the API contract accepts no more in one request";
 // Built in a marked call, so a bundle that reads no limit carries none of the table (a buyer page, the dashboard).
 export const LIMITS = /* @__PURE__ */ (() => ({
   sameOriginMedia: choice({
-    means: "Photos are served from the store's own address, so a page's main photo reuses its connection. Each photo then costs a request; otherwise photos come straight from storage.",
+    means: "The photos of a page's first screen come from the store's own address, so they reuse its connection. Each costs a request; every other photo comes straight from storage.",
     when: (facts) => facts.requestsPerDay === NO_LIMIT,
     from: "docs/STOREFRONT-PERFORMANCE.md",
   }),
@@ -474,7 +474,7 @@ export const LIMITS = /* @__PURE__ */ (() => ({
   },
   lists: {
     countCap: limit({
-      means: "Rows a list counts for its total; past it the total reads \"N+\".",
+      means: "Rows a list counts for its total when it pages by number or one index alone answers the count; past it the total reads \"N+\".",
       costs: { dbRowsReadPerDay: [4_500_000, 500] },
       from: "Estimate: 500 counted lists a day, a row read for each row counted",
       floor: 100, ceiling: 10_000, ceilingWhy: "nobody pages further, and every counted row is read each time",

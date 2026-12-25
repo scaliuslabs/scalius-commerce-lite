@@ -3,14 +3,20 @@
 //   payment  Turning a payment feature on adds its providers to the checkout's
 //            payment methods, after the ones already there. Checkout offers a
 //            method only while it is ready (`buildActivePaymentMethods`), so one
-//            added before its keys are saved waits for them. Settings, Payments
+//            added before its keys are saved waits for them, and those keys are
+//            saved only once the service accepts them. Settings, Payments
 //            stays the one place to reorder or hide methods: a method the
 //            merchant hid is never added back until its feature is turned off
 //            and on again.
 //   sms      When no notification SMS service is chosen, the first ready SMS
-//            provider becomes it: when its feature turns on with its keys
+//            provider whose keys its gateway accepts becomes it: when its feature turns on with its keys
 //            already saved, or when its keys are saved. A chosen service is
 //            never replaced here.
+//
+// Buyers never meet a service that has not answered with its keys
+// (`provider-connection.ts`): it is tried when it is put to use, and a save
+// that changes the settings of one in use is refused when it does not accept
+// them (`tryServicesInUse`), so the ones that work stay.
 //
 // `providerUse` is the other half: how the app page says whether a running
 // provider is actually used, so "Ready" never shows for one checkout skips.
@@ -19,15 +25,25 @@
 import type { Database } from "@scalius/database/client";
 import { deliveryProviders } from "@scalius/database/schema";
 import { ServiceUnavailableError } from "@scalius/core/errors";
-import type { PluginInstallation } from "@scalius/core/modules/plugins";
-import { getCurrencySettings, getThemeSettings, paymentMethodsDocument, smsDocument } from "@scalius/core/modules/settings";
+import { getPluginInstallation, type PluginInstallation } from "@scalius/core/modules/plugins";
+import { emailDocument, getCurrencySettings, getThemeSettings, paymentMethodsDocument, smsDocument, whatsappDocument } from "@scalius/core/modules/settings";
 import { SettingsRevisionConflictError } from "@scalius/core/settings-store";
 import { pluginFeatureRequest } from "@scalius/shared/plugins";
-import { qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { parseQualifiedProviderId, qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { storefrontThemeAppReferences } from "@scalius/shared/storefront-theme/app-references";
 import { and, eq, inArray } from "drizzle-orm";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
-import { createAppProviderRuntime, readAppProviderSettings, type AppProviderRuntime } from "./providers/runtime";
+import {
+  providerConnections,
+  providerOffersConnectionTest,
+  providerSetup,
+  recordProviderConnectionTest,
+  requireAnsweringProvider,
+  sameProviderSettings,
+  testProviderConnection,
+  type ProviderConnectionTest,
+} from "./provider-connection";
+import { createAppProviderRuntime, type AppProviderRuntime } from "./providers/runtime";
 
 const ATTEMPTS = 3;
 
@@ -50,50 +66,78 @@ async function withRevisionRetry(work: () => Promise<void>): Promise<void> {
   }
 }
 
-/** Adds the turned-on features' payment providers to the checkout's methods (see the file comment). */
-async function offerTurnedOnPaymentProviders(
-  db: Database,
-  installation: PluginInstallation,
-  turnedOn: readonly string[],
-): Promise<void> {
-  const ids = new Set(turnedOn.flatMap((feature) => featureProviderIds(installation, feature)));
-  const methods = installation.manifest.providers
-    .filter((provider) => provider.kind === "payment" && ids.has(provider.id))
-    .map((provider) => qualifiedProviderId(installation.pluginId, provider.id));
-  if (methods.length === 0) return;
+interface Services {
+  db: Database;
+  runtime: AppProviderRuntime;
+  installation: PluginInstallation;
+  encryptionKey: string | undefined;
+}
+
+/**
+ * Whether a set-up service accepts its keys: asked now, its answer kept for
+ * the app's page. A service without a test of its own is taken at its word.
+ */
+async function answers({ db, runtime, installation }: Services, declaration: Declaration): Promise<{ ok: boolean; refused: boolean }> {
+  if (!providerOffersConnectionTest(declaration)) return { ok: true, refused: false };
+  const result = await testProviderConnection(runtime, installation, declaration);
+  await recordProviderConnectionTest(db, installation, declaration, result);
+  return { ok: result.ok, refused: !result.ok && result.timedOut !== true };
+}
+
+/**
+ * Adds the turned-on features' payment providers to the checkout's methods
+ * (see the file comment). An app that starts again also has the methods it
+ * left in the list looked at: keys saved while it was off were never tried,
+ * so a method whose service refuses them leaves checkout.
+ */
+async function offerPaymentProviders(services: Services, turnedOn: readonly string[], restarted: boolean): Promise<void> {
+  const { db, runtime, installation, encryptionKey } = services;
+  const fresh = new Set(turnedOn.flatMap((feature) => featureProviderIds(installation, feature)));
+  const declarations = installation.manifest.providers.filter((provider) => provider.kind === "payment");
+  if (declarations.length === 0 || (fresh.size === 0 && !restarted)) return;
+  const idOf = (declaration: Declaration) => qualifiedProviderId(installation.pluginId, declaration.id);
+  const before = await paymentMethodsDocument.readDetailed(db, undefined, { skipCache: true });
+  // An unreadable document is the merchant's to fix in Settings, Payments: never rewritten here.
+  if (before.invalid) return;
+  const listed = new Set(before.value.enabledMethods ?? []);
+  const tested = restarted ? await providerConnections(db, installation, declarations, null) : new Map();
+  const add: string[] = [];
+  const drop = new Set<string>();
+  for (const declaration of declarations) {
+    const id = idOf(declaration);
+    const kept = listed.has(id);
+    if (kept ? !restarted || tested.get(id)?.status === "passed" : !fresh.has(declaration.id)) continue;
+    // Without its keys it waits in the list: saving them tries them (`tryServicesInUse`).
+    const answer = (await providerSetup(runtime, installation, declaration, encryptionKey)).ready
+      ? await answers(services, declaration)
+      : { ok: true, refused: false };
+    if (!kept && answer.ok) add.push(id);
+    if (kept && answer.refused) drop.add(id);
+  }
+  await changePaymentMethods(db, add, drop);
+}
+
+/** Adds and takes away checkout's payment methods; cash on delivery is what is left when none is. */
+async function changePaymentMethods(db: Database, add: readonly string[], drop: ReadonlySet<string>): Promise<void> {
+  if (add.length === 0 && drop.size === 0) return;
   await withRevisionRetry(async () => {
     const stored = await paymentMethodsDocument.readDetailed(db, undefined, { skipCache: true });
-    // An unreadable document is the merchant's to fix in Settings, Payments: never rewritten here.
     if (stored.invalid) return;
     // Never saved: cash on delivery is the implied method, and stays.
     const current = stored.value.enabledMethods ?? ["cod"];
-    const added = methods.filter((method) => !current.includes(method));
-    if (added.length === 0) return;
+    const kept = current.filter((method) => !drop.has(method));
+    const next = [...kept, ...add.filter((method) => !current.includes(method))];
+    const enabledMethods = next.length > 0 ? next : ["cod"];
     await paymentMethodsDocument.write(db, {
-      enabledMethods: [...current, ...added],
-      defaultMethod: current.includes(stored.value.defaultMethod) ? stored.value.defaultMethod : (current[0] ?? "cod"),
+      enabledMethods,
+      defaultMethod: enabledMethods.includes(stored.value.defaultMethod) ? stored.value.defaultMethod : enabledMethods[0]!,
     }, undefined, { expectedRevision: stored.revision });
   });
 }
 
-/** Whether a provider has every setting it needs and can run here (the readiness every send checks). */
-async function providerReady(
-  runtime: AppProviderRuntime,
-  installation: PluginInstallation,
-  declaration: Declaration,
-  encryptionKey: string | undefined,
-): Promise<boolean> {
-  const settings = await readAppProviderSettings(runtime, installation, declaration, encryptionKey);
-  return settings.enabled && settings.missingFields.length === 0 && settings.credentialErrors.length === 0;
-}
-
-/** Chooses this app's first ready SMS provider as the notification SMS service when none is chosen. */
-async function chooseReadySmsProvider(
-  db: Database,
-  runtime: AppProviderRuntime,
-  installation: PluginInstallation,
-  encryptionKey: string | undefined,
-): Promise<void> {
+/** Chooses this app's first SMS provider that is ready and accepts its keys as the notification SMS service when none is chosen. */
+async function chooseReadySmsProvider(services: Services): Promise<void> {
+  const { db, runtime, installation, encryptionKey } = services;
   if (installation.status !== "active") return;
   // The running manifest: only the SMS providers whose features are on.
   const candidates = installation.manifest.providers.filter((provider) => provider.kind === "sms");
@@ -101,7 +145,8 @@ async function chooseReadySmsProvider(
   const stored = await smsDocument.readDetailed(db, undefined, { skipCache: true });
   if (stored.invalid || stored.value.activeProvider.trim()) return;
   for (const declaration of candidates) {
-    if (!(await providerReady(runtime, installation, declaration, encryptionKey))) continue;
+    if (!(await providerSetup(runtime, installation, declaration, encryptionKey)).ready) continue;
+    if (!(await answers(services, declaration)).ok) continue;
     try {
       // The revision read above: a service chosen meanwhile wins.
       await smsDocument.write(db, { activeProvider: qualifiedProviderId(installation.pluginId, declaration.id) }, undefined, { expectedRevision: stored.revision });
@@ -112,30 +157,101 @@ async function chooseReadySmsProvider(
   }
 }
 
+type AdoptionContext = { db: Database; env: Env; ctx: ExecutionContext };
+
+const servicesFor = (context: AdoptionContext, installation: PluginInstallation): Services => ({
+  db: context.db,
+  runtime: createAppProviderRuntime({ env: context.env, db: context.db, ctx: context.ctx }),
+  installation,
+  encryptionKey: getCredentialEncryptionKey(context.env as unknown as Record<string, unknown>),
+});
+
 /**
- * After features turn on or an app's keys are saved: its payment providers
- * join checkout and a ready SMS provider becomes the SMS service when none is
- * chosen. This is the one entry both lanes use: the lifecycle (`lifecycle.ts`:
- * activating an app and turning a feature on, whoever asks, the dashboard or an
- * agent operation) and the settings save. The change is already saved, so a
- * failure here only leaves the service unused, which its status then says.
+ * After an app starts, features turn on or an app's keys are saved: its
+ * payment providers join checkout and a ready SMS provider becomes the SMS
+ * service when none is chosen. This is the one entry both lanes use: the
+ * lifecycle (`lifecycle.ts`: activating an app and turning a feature on,
+ * whoever asks, the dashboard or an agent operation) and the settings save.
+ * The change is already saved, so a failure here only leaves the service
+ * unused, which its status then says.
  */
 export async function putServicesToUse(
-  context: { db: Database; env: Env; ctx: ExecutionContext },
+  context: AdoptionContext,
   installation: PluginInstallation,
-  turnedOn: readonly string[],
+  { turnedOn = [], restarted = false }: { turnedOn?: readonly string[]; restarted?: boolean } = {},
 ): Promise<void> {
   try {
-    if (turnedOn.length > 0) await offerTurnedOnPaymentProviders(context.db, installation, turnedOn);
-    await chooseReadySmsProvider(
-      context.db,
-      createAppProviderRuntime({ env: context.env, db: context.db, ctx: context.ctx }),
-      installation,
-      getCredentialEncryptionKey(context.env as unknown as Record<string, unknown>),
-    );
+    const services = servicesFor(context, installation);
+    await offerPaymentProviders(services, turnedOn, restarted);
+    await chooseReadySmsProvider(services);
   } catch (error) {
     console.warn(`[Apps] ${installation.pluginId}: its services could not be put to use (${error instanceof Error ? error.name : "error"}).`);
   }
+}
+
+/** The app providers the store has chosen where buyers meet them: checkout's methods, the SMS and e-mail service, the WhatsApp sender. */
+async function chosenProviders(db: Database, kinds: ReadonlySet<string>): Promise<Set<string>> {
+  const [payments, sms, email, whatsapp] = await Promise.all([
+    kinds.has("payment") ? paymentMethodsDocument.readDetailed(db) : null,
+    kinds.has("sms") ? smsDocument.readDetailed(db) : null,
+    kinds.has("email") ? emailDocument.readDetailed(db) : null,
+    kinds.has("messaging") ? whatsappDocument.readDetailed(db) : null,
+  ]);
+  return new Set([
+    ...(payments && !payments.invalid ? payments.value.enabledMethods ?? [] : []),
+    sms?.value.activeProvider.trim() ?? "",
+    email?.value.provider ?? "",
+    whatsapp?.value.provider ?? "",
+  ]);
+}
+
+/**
+ * Before an app's settings are saved: every service in use whose settings
+ * would change is tried with the new ones, and the save is refused in the
+ * service's own words when it does not accept them. A silent one that never
+ * worked yet keeps its new keys and leaves the place it waited in (checkout's
+ * methods, the SMS service): `notOn` names it. Returns what to keep once the
+ * save is done.
+ */
+export async function tryServicesInUse(
+  context: AdoptionContext & { language?: string | null },
+  candidate: PluginInstallation,
+  current: PluginInstallation,
+): Promise<{ tried: Array<{ declaration: Declaration; result: ProviderConnectionTest }>; notOn: string | null }> {
+  const { runtime, encryptionKey } = servicesFor(context, candidate);
+  const chosen = await chosenProviders(context.db, new Set(candidate.manifest.providers.map((provider) => provider.kind)));
+  const tried: Array<{ declaration: Declaration; result: ProviderConnectionTest }> = [];
+  let notOn: string | null = null;
+  for (const declaration of candidate.manifest.providers) {
+    const id = qualifiedProviderId(candidate.pluginId, declaration.id);
+    if (!chosen.has(id) || await sameProviderSettings(current, candidate, declaration)) continue;
+    const waits = (declaration.kind === "payment" || declaration.kind === "sms")
+      && !(await providerSetup(runtime, current, declaration, encryptionKey)).ready;
+    const result = await requireAnsweringProvider({ ...runtime, language: context.language ?? null }, candidate, declaration, encryptionKey, waits);
+    if (!result) continue;
+    tried.push({ declaration, result });
+    if (result.ok) continue;
+    notOn = declaration.name;
+    if (declaration.kind === "payment") await changePaymentMethods(context.db, [], new Set([id]));
+    else await smsDocument.write(context.db, { activeProvider: "" });
+  }
+  return { tried, notOn };
+}
+
+/** Before the store chooses an app's service for buyers: it is tried with its saved keys, and refused in its own words when they fail. */
+export async function requireChosenServiceAnswers(
+  db: Database,
+  runtime: AppProviderRuntime,
+  encryptionKey: string | undefined,
+  kind: Declaration["kind"],
+  id: string,
+): Promise<void> {
+  const parsed = parseQualifiedProviderId(id);
+  const installation = parsed ? await getPluginInstallation(db, parsed.pluginId) : null;
+  const declaration = installation?.manifest.providers.find((provider) => provider.kind === kind && provider.id === parsed?.providerId);
+  if (!installation || !declaration) return;
+  const result = await requireAnsweringProvider(runtime, installation, declaration, encryptionKey);
+  if (result) await recordProviderConnectionTest(db, installation, declaration, result);
 }
 
 const runningProviders = (installations: readonly PluginInstallation[]) => installations.flatMap((installation) =>

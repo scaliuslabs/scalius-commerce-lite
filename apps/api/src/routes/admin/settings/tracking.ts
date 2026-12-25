@@ -17,6 +17,7 @@ import {
   trackingConsentDocument,
 } from "@scalius/core/integrations/tracking/settings";
 import { releaseHeldTrackingDeliveries } from "@scalius/core/integrations/tracking/deliveries";
+import { acceptedOrKeptOff, checkTikTokPixel } from "@scalius/core/integrations/service-check";
 import { CONSENT_REGIMES } from "@scalius/shared/tracking-consent";
 import { ok } from "../../../utils/api-response";
 import { ValidationError } from "../../../utils/api-error";
@@ -25,6 +26,7 @@ import {
   jsonResponse,
   successEnvelope,
 } from "../../../schemas/responses";
+import { serviceNotOnSchema } from "../../../schemas/service-not-on";
 import { getCredentialEncryptionKey, requireEncryptionKey } from "../../../utils/encryption-key";
 import { clearTikTokBrowserCircuit } from "../../../utils/tiktok-events-circuit";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -137,7 +139,7 @@ const saveRoute = createRoute({
   summary: "Save tracking consent, GA4 Measurement Protocol or TikTok Events API settings",
   description: "Each section saves at its own `expectedRevision` (409 when stale). Enabling GA4 needs a `G-` measurement ID and an API secret; enabling TikTok needs a pixel code and an access token. Placeholder values are refused.",
   request: { body: jsonBody(saveSchema) },
-  responses: { 200: jsonResponse("Settings saved", successEnvelope(trackingSettingsSchema)) },
+  responses: { 200: jsonResponse("Settings saved", successEnvelope(trackingSettingsSchema.extend({ notOn: serviceNotOnSchema }))) },
   errors: [409, 503],
 });
 
@@ -156,6 +158,7 @@ app.openapi(saveRoute, async (c) => {
   const body = c.req.valid("json");
   const env = c.env as unknown as Record<string, unknown>;
   const existing = await readTrackingSettings(db, c.env);
+  let notOn: string | undefined;
 
   if (body.consent) {
     await trackingConsentDocument.write(db, { otherRegions: body.consent.otherRegions }, {}, { expectedRevision: body.consent.expectedRevision });
@@ -191,8 +194,13 @@ app.openapi(saveRoute, async (c) => {
     if (isEnabled && (!pixelCode || !hasToken)) {
       throw new ValidationError("TikTok Events API needs a pixel code and an access token before it can be enabled.");
     }
+    const current = existing.tiktok.value;
+    const nextToken = accessToken ?? current.accessToken;
+    if (isEnabled && nextToken && (!current.isEnabled || nextToken !== current.accessToken || pixelCode !== current.pixelCode)) {
+      if (!acceptedOrKeptOff("TikTok", await checkTikTokPixel({ accessToken: nextToken, pixelCode }), current.isEnabled)) notOn = "TikTok";
+    }
     await tiktokEventsDocument.write(db, {
-      isEnabled,
+      isEnabled: isEnabled && !notOn,
       pixelCode,
       ...(accessToken !== undefined ? { accessToken } : {}),
       testEventCode: body.tiktok.testEventCode ?? existing.tiktok.value.testEventCode,
@@ -200,7 +208,7 @@ app.openapi(saveRoute, async (c) => {
     await clearTikTokBrowserCircuit(db, c.env);
   }
 
-  return ok(c, view(await readTrackingSettings(db, c.env)));
+  return ok(c, { ...view(await readTrackingSettings(db, c.env)), ...(notOn ? { notOn } : {}) });
 });
 
 export { app as trackingSettingsRoutes };

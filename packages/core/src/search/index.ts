@@ -3,11 +3,13 @@
 // with its domain (catalogue search and the site search in modules/catalog).
 export {
   isFts5SearchEnabled,
+  matchesSearchPrefix,
   sanitizeFtsQuery,
   sanitizeSearchTokens,
   searchKeyColumn,
   searchKeys,
   searchMatch,
+  searchMatcher,
   searchPrefixKeys,
   searchRank,
   type SearchSource,

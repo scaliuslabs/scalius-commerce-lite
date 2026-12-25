@@ -2,8 +2,10 @@
 // provider that offers `testConnection` is "Ready" only after a test passed
 // with the settings it has now; until then it is "Set up (not tested)".
 //
-// Tests run only when the merchant asks (Test connection): page loads read
-// the stored outcome and never call a provider. One `system_kv` row per
+// A test runs when the merchant asks (Test connection), and before a service
+// is put in front of buyers or keeps being there with new settings
+// (`requireAnsweringProvider`): page loads and checkout read the stored
+// outcome or nothing, and never call a provider for it. One `system_kv` row per
 // provider (`provider-test:<plugin id>:<provider id>`) holds the outcome, when
 // it ran, the provider's merchant-safe message on failure, and a fingerprint
 // of the stored settings it ran with. Saving any of the provider's settings
@@ -16,7 +18,9 @@ import type { PluginInstallation } from "@scalius/core/modules/plugins";
 import { getSystemKvMany, putSystemKv } from "@scalius/core/utils/system-kv";
 import { declaredProviderOperations } from "@scalius/shared/plugins/providers";
 import { appTextIn, isAppText, mapAppText, type AppText } from "@scalius/shared/plugins/reader-text";
-import { qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
+import { providerErrorOf, qualifiedProviderId, type ProviderErrorCategory } from "@scalius/shared/plugins/providers/kinds";
+import { ServiceRefusedError } from "@scalius/core/integrations/service-check";
+import { readAppProviderSettings, type AppProviderRuntime } from "./providers/runtime";
 
 type Declaration = PluginInstallation["manifest"]["providers"][number];
 
@@ -53,15 +57,15 @@ interface StoredTest {
 }
 
 /**
- * A failed call as a test outcome. A timeout is the host's deadline
- * (`provider_timeout`), the platform fetch's (`http_timeout`) or an app's own
- * `<name>_timeout` code (`sslcommerz_timeout`).
+ * A failed call as a test outcome. One that can pass later (`retryable`: no
+ * answer in time, unreachable, busy) says nothing about the keys, and reads as
+ * no answer: it never takes a service away from buyers.
  */
-export function failedConnectionTest(failure: { text: AppText; code: string }): ProviderConnectionTest {
-  return { ok: false, message: failure.text, ...(/(^|_)timeout$/.test(failure.code) ? { timedOut: true } : {}) };
+export function failedConnectionTest(failure: { text: AppText; category: ProviderErrorCategory }): ProviderConnectionTest {
+  return { ok: false, message: failure.text, ...(failure.category === "retryable" ? { timedOut: true } : {}) };
 }
 
-function providerOffersConnectionTest(declaration: Declaration): boolean {
+export function providerOffersConnectionTest(declaration: Declaration): boolean {
   return declaredProviderOperations(declaration).includes("testConnection");
 }
 
@@ -105,6 +109,65 @@ export async function recordProviderConnectionTest(
     ...(result.ok ? {} : { message: mapAppText(result.message, (words) => words.slice(0, MESSAGE_MAX)), ...(result.timedOut ? { timedOut: true as const } : {}) }),
   };
   await putSystemKv(db, `${KEY_PREFIX}${qualifiedProviderId(installation.pluginId, declaration.id)}`, JSON.stringify(stored));
+}
+
+/** Whether a provider would run with the settings this installation holds: on, approved, complete and readable. */
+export async function providerSetup(
+  runtime: AppProviderRuntime,
+  installation: PluginInstallation,
+  declaration: Declaration,
+  encryptionKey: string | undefined,
+): Promise<{ ready: boolean; reason: string }> {
+  const settings = await readAppProviderSettings(runtime, installation, declaration, encryptionKey);
+  return {
+    ready: settings.enabled && settings.missingFields.length === 0 && settings.credentialErrors.length === 0,
+    reason: settings.blockedReason ?? `${declaration.name} is not ready.`,
+  };
+}
+
+/** Calls the provider's own test with the settings this installation holds, saved or about to be. */
+export async function testProviderConnection(
+  runtime: AppProviderRuntime,
+  installation: PluginInstallation,
+  declaration: Declaration,
+): Promise<ProviderConnectionTest> {
+  try {
+    const host = await runtime.host();
+    return await host.invokeProvider(installation, declaration.kind, declaration.id, "testConnection", {});
+  } catch (error) {
+    // The host masks provider messages: they are merchant-safe.
+    const failure = providerErrorOf(error);
+    if (!failure) throw error;
+    return failedConnectionTest(failure);
+  }
+}
+
+/**
+ * Refuses, in the service's own words, a provider that would face buyers with
+ * keys it does not accept. One that is not set up yet passes (nothing offers
+ * it), and so does one whose app has no test to run. `keepSilent`: a service
+ * that gave no answer is returned as it is, for a caller that keeps it off.
+ */
+export async function requireAnsweringProvider(
+  runtime: AppProviderRuntime,
+  installation: PluginInstallation,
+  declaration: Declaration,
+  encryptionKey: string | undefined,
+  keepSilent = false,
+): Promise<ProviderConnectionTest | null> {
+  if (!providerOffersConnectionTest(declaration)) return null;
+  if (!(await providerSetup(runtime, installation, declaration, encryptionKey)).ready) return null;
+  const result = await testProviderConnection(runtime, installation, declaration);
+  if (!result.ok && !(keepSilent && result.timedOut)) throw new ServiceRefusedError(declaration.name, { reason: appTextIn(result.message, runtime.language), timedOut: result.timedOut });
+  return result;
+}
+
+/**
+ * Whether two versions of an installation give a provider the same settings:
+ * a save that leaves a service's keys alone never calls it.
+ */
+export async function sameProviderSettings(before: PluginInstallation, after: PluginInstallation, declaration: Declaration): Promise<boolean> {
+  return await settingsFingerprint(before, declaration) === await settingsFingerprint(after, declaration);
 }
 
 /** The connection of every given provider of one app, in one read; a failure's message in the reader's `language`. */

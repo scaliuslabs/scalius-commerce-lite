@@ -17,6 +17,7 @@ import {
     getPaymentGatewaySettingsSnapshot,
     getActivePaymentMethods,
     getPaymentMethodPreferences,
+    askStripeAboutKeys,
     checkStripeKeys,
     getStripeSettings,
     getStripeCheckoutReadiness,
@@ -31,7 +32,11 @@ import {
 } from "@scalius/core/modules/payments";
 import { isQualifiedProviderId, parseQualifiedProviderId, qualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { readPluginInstallations } from "@scalius/core/modules/plugins";
+import { acceptedOrKeptOff, keptOffMessage, requireAccepted } from "@scalius/core/integrations/service-check";
+import { serviceNotOnSchema } from "../../../schemas/service-not-on";
+import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
 import { requestPaymentProviders } from "../../../plugins/providers/payment";
+import { requestProviderRuntime, type RequestLike } from "../../../plugins/providers/runtime";
 import {
     checkoutDocument,
     paymentMethodsDocument,
@@ -158,6 +163,17 @@ function assertGatewayCanTurnOn(label: string, readiness: {
         message,
         missing.length ? { issues: missing.map((field) => ({ path: [field], message })) } : undefined,
     );
+}
+
+/** A method joins checkout only when its service accepts the saved keys now; a refusal carries the service's words. */
+async function requireGatewayAnswers(c: RequestLike, method: string, encryptionKey: string | undefined): Promise<void> {
+    const db = c.get("db");
+    if (method === "stripe") {
+        const settings = await getStripeSettings(db, encryptionKey);
+        if (settings) requireAccepted("Stripe", await askStripeAboutKeys(settings));
+        return;
+    }
+    await requireChosenServiceAnswers(db, requestProviderRuntime(c), encryptionKey, "payment", method);
 }
 
 function submittedSecret(value: string | undefined): string | undefined {
@@ -380,6 +396,8 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
     // App gateways are read only when the merchant selects one.
     const providers = await requestPaymentProviders(c, enabledMethods.find(isAppPaymentMethod) ?? COD_PAYMENT_METHOD);
     const readyMethods: string[] = [];
+    /** Methods buyers do not see yet: their services are tried before they do. */
+    const joining: string[] = [];
     const netTerms = data.netTerms ?? saved.netTerms;
     for (const method of enabledMethods) {
         if (method === COD_PAYMENT_METHOD) {
@@ -402,6 +420,7 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
         const currencyIssue = providers.currencyIssue(method, currencySettings.currencyCode);
         if (gateway && readiness?.usable && !currencyIssue) {
             readyMethods.push(method);
+            if (!savedMethods.has(method)) joining.push(method);
             continue;
         }
         if (!strict) continue;
@@ -440,6 +459,7 @@ app.openapi(savePaymentMethodsRoute, async (c) => {
         }
     }
 
+    for (const method of joining) await requireGatewayAnswers(c, method, encKey);
     const { revision } = await paymentMethodsDocument.write(db, {
         enabledMethods,
         defaultMethod: data.defaultMethod,
@@ -495,7 +515,7 @@ const saveStripeRoute = createRoute({
     tags: ["Admin - Settings"],
     summary: "Save Stripe settings",
     request: { body: jsonBody(saveStripeSchema) },
-    responses: { 200: jsonResponse("Stripe settings saved", savedRevisionResponse) },
+    responses: { 200: jsonResponse("Stripe settings saved", successEnvelope(z.object({ message: z.string(), revision: revisionSchema, notOn: serviceNotOnSchema }))) },
     errors: [409, 503],
 });
 
@@ -542,9 +562,16 @@ app.openapi(saveStripeRoute, async (c) => {
             const currencyIssue = (await requestPaymentProviders(c)).currencyIssue("stripe", (await getCurrencySettings(db)).currencyCode);
             if (currencyIssue) throw new ValidationError(currencyIssue);
         }
+        // Turning Stripe on, or giving it other keys while it is on, asks Stripe first. A masked or left-out key is no change.
+        let turnsOn = true;
+        const keysChange = (["secretKey", "publishableKey", "webhookSecret"] as const).some((key) => effectiveSettings[key] !== (storedSettings?.[key] ?? ""));
+        if (effectiveSettings.enabled && (keysChange || !storedSettings?.enabled || (methods && !enabledMethods.includes("stripe")))) {
+            turnsOn = acceptedOrKeptOff("Stripe", await askStripeAboutKeys(effectiveSettings), getStripeCheckoutReadiness(storedSettings).usable);
+            if (!turnsOn) patch.enabled = false;
+        }
         const [written] = await writeSettingsDocuments(db, [
             { document: stripeDocument, patch, ctx: { encryptionKey: encKey }, expectedRevision: body.expectedRevision },
-            ...(methods && !enabledMethods.includes("stripe")
+            ...(turnsOn && methods && !enabledMethods.includes("stripe")
                 ? [{
                     document: paymentMethodsDocument,
                     patch: { enabledMethods: [...enabledMethods, "stripe"], defaultMethod: methods.value.defaultMethod },
@@ -553,7 +580,7 @@ app.openapi(saveStripeRoute, async (c) => {
                 : []),
         ]);
 
-        return ok(c, { message: "Stripe settings saved successfully", revision: written!.revision });
+        return ok(c, { message: turnsOn ? "Stripe settings saved successfully" : keptOffMessage("Stripe"), revision: written!.revision, ...(turnsOn ? {} : { notOn: "Stripe" }) });
 });
 
 app.openapi(createRoute({

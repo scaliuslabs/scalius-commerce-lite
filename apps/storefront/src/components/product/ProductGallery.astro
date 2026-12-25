@@ -18,7 +18,7 @@ import VideoFacade from "./VideoFacade.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { catalogCopy } from "@/lib/catalog-copy";
 import { shopCopy } from "@/lib/storefront-shop-copy";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 
 interface Props {
   product: Product;
@@ -63,7 +63,7 @@ const {
   positionLabel = photoWords.photoOf,
 } = Astro.props;
 // Positions in the page's digits (Bangla digits on a Bangla page).
-const count = (value: number) => formatPageNumber(value, language);
+const count = (value: number) => formatCount(value);
 // A video's length ("1:05") in the page's digits, digit by digit.
 const clock = (duration: string) => duration.replace(/\d/g, (digit) => count(Number(digit)));
 const thumbnails = layout.thumbnails;

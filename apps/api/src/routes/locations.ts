@@ -5,7 +5,7 @@ import { deps } from "@scalius/core/cache-deps";
 import type { Database } from "@scalius/database/client";
 import { placeAddressFieldSql, places } from "@scalius/database/schema";
 import { PLACE_ADDRESS_COUNTRY, deliveryHierarchyLevel } from "@scalius/shared/places";
-import { eq, and, isNull, asc, count, type SQL } from "drizzle-orm";
+import { eq, and, inArray, isNull, asc, count, type SQL } from "drizzle-orm";
 import { rankPlaces } from "@scalius/shared/place-search";
 import { ok } from "../utils/api-response";
 import { jsonResponse, successEnvelope } from "../schemas/responses";
@@ -131,8 +131,8 @@ async function placeSummaryPage(
   };
 }
 
-/** More places than any one parent holds (Bangladesh's largest: 367 areas). */
-const PLACE_SEARCH_SCOPE_LIMIT = 2_000;
+/** More places than any one search reads (Bangladesh's largest: Dhaka's 1,987 areas). */
+const PLACE_SEARCH_SCOPE_LIMIT = 5_000;
 
 const listCitySummariesRoute = createRoute({
   method: "get",
@@ -239,12 +239,14 @@ const listAreaSummariesRoute = createRoute({
   path: "/areas/summaries",
   operationId: "storefront.locations.area_summaries",
   agent: { limits: { request: 16_384, response: 32_768 } },
-  when: "Use when finding delivery areas of a zone.",
+  when: "Use when finding delivery areas of a zone, or the zone of an area a buyer names.",
   tags: ["Locations"],
-  summary: "Search bounded active area summaries for a zone",
+  summary: "Search bounded active area summaries for a zone or a whole city",
   request: { query: locationSummaryQuerySchema.extend({
-    zoneId: z.string().trim().min(1).max(128),
-  }) },
+    zoneId: z.string().trim().min(1).max(128).optional(),
+    cityId: z.string().trim().min(1).max(128).optional()
+      .openapi({ description: "Search every zone of this city; each area's `parentId` is its zone. Send it instead of `zoneId`." }),
+  }).refine((query) => Boolean(query.zoneId) !== Boolean(query.cityId), { path: ["zoneId"], message: "Send zoneId or cityId." }) },
   responses: { 200: jsonResponse("Paginated area summaries", locationSummaryEnvelope) },
   onlyErrors: [400, 500],
 });
@@ -252,7 +254,15 @@ const listAreaSummariesRoute = createRoute({
 app.openapi(listAreaSummariesRoute, async (c) => {
   const db = c.get("db");
   const query = c.req.valid("query");
-  return ok(c, await placeSummaryPage(db, ofField("area", query.zoneId), query));
+  const scope = query.zoneId
+    ? ofField("area", query.zoneId)
+    : [
+      inArray(places.parentId, db.select({ id: places.id }).from(places).where(and(...ofField("zone", query.cityId!)))),
+      eq(places.level, deliveryHierarchyLevel("area")),
+      isNull(places.deletedAt),
+      eq(places.isActive, true),
+    ];
+  return ok(c, await placeSummaryPage(db, scope, query));
 });
 
 export { app as locationRoutes };

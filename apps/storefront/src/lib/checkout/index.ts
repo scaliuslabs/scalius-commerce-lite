@@ -8,8 +8,10 @@ import { codHandler } from "./handlers/cod";
 import { resetStripePaymentElement, stripeHandler } from "./handlers/stripe";
 import { createHostedGatewayHandler } from "./handlers/hosted";
 import { createDeferredGatewayHandler } from "./handlers/deferred";
-import { formatPageNumber, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
+import { formatCount, formatStoreDateTime, pageLanguage, storeRegion } from "@/lib/store-time-zone";
 import { numberLocale } from "@scalius/shared/locale-format";
+import { builtInWords, countryName } from "@/lib/country-name";
+import { isLocationCountry } from "./shipping-country";
 import { formatList } from "@scalius/shared/locale-words";
 import { cashUnpayableNames, pageBuyerSignedIn, storeMethods, whatCanPayText } from "./what-can-pay";
 import { noMethodText, storeCantTakePaymentText } from "@/lib/cart-payment-copy";
@@ -18,6 +20,7 @@ import { fromMinor } from "@scalius/shared/money";
 import { printedLineAnswers } from "@scalius/shared/line-input-surfaces";
 import { addOnRowsOver } from "@scalius/shared/add-on-totals";
 import { addOnRowKey, appendAddOnRow, openAddOnKeys } from "@/lib/add-on-row";
+import { holdFocus, redraw } from "@/lib/redraw";
 
 import { formatDiscountLineLabel } from "@scalius/shared/checkout-language-format";
 import type { CheckoutLanguageData } from "@scalius/shared/checkout-language";
@@ -64,7 +67,7 @@ import {
   paymentChoiceStyle,
   placePaymentChoice,
 } from "./payment-choices";
-import { readLastPlacedOrderId, rememberSubmittedCart } from "./receipt-finalization";
+import { readLastPlacedOrderId, rememberSubmittedCart } from "./submitted-cart";
 import { cashOnDeliveryDescription, cashOnDeliveryLabel, type CheckoutDeliveryMode } from "./delivery-mode";
 import { cartLinePropertyText } from "../cart/line-properties-view";
 import { quoteAmountDue } from "./tax-quote-contract";
@@ -135,10 +138,9 @@ function deferredPresentation(
   presentation: GatewayPresentation,
 ): GatewayPresentation {
   const days = typeof gateway.dueInDays === "number" && gateway.dueInDays > 0 ? gateway.dueInDays : null;
-  const language = pageLanguage();
   const description = days === null ? presentation.description : checkoutText(checkoutCopy.invoicePaymentDescriptionText, {
-    days: formatPageNumber(days, language),
-    date: formatStoreDateTime(Date.now() + days * 86_400_000, language, { dateStyle: "long" }),
+    days: formatCount(days),
+    date: formatStoreDateTime(Date.now() + days * 86_400_000, { dateStyle: "long" }),
   });
   return {
     ...presentation,
@@ -275,7 +277,8 @@ function clearCheckoutPresentation(): void {
   const paymentMethods = document.getElementById("paymentMethods");
   clearPaymentChoices(paymentMethods);
   paymentMethods?.setAttribute("aria-busy", "false");
-  document.getElementById("summaryDetails")?.replaceChildren();
+  const summary = document.getElementById("summaryDetails");
+  if (summary) redraw(summary, []);
   document.getElementById("orderSummary")?.classList.add("hidden");
   document.getElementById("giftCardSection")?.classList.add("hidden");
   setPaymentControlsDisabled(true);
@@ -316,7 +319,7 @@ async function recoverExistingCheckout(recovery: HostedPaymentRecoverySession): 
   const checkoutId = checkoutData?.checkoutRequestId ?? checkoutData?.checkoutId;
   if (!recovery.checkoutId || recovery.checkoutId !== checkoutId) return false;
   const version = initVersion;
-  const status = await inspectCheckoutRecovery(recovery);
+  const { status } = await inspectCheckoutRecovery(recovery);
   if (version !== initVersion) return true;
   const current = readHostedPaymentRecoverySession();
   if (JSON.stringify(current) !== JSON.stringify(recovery)) {
@@ -577,6 +580,15 @@ function appendCheckoutReview(
       displayString(data.areaName),
       displayString(data.zoneName),
       displayString(data.cityName),
+      // Another country's address: the rest of it, so the buyer sees the whole before paying.
+      displayString(data.shippingAddressLine2),
+      displayString(data.shippingDependentLocality),
+      displayString(data.shippingLocality),
+      displayString(data.shippingAdminArea),
+      displayString(data.shippingPostalCode),
+      displayString(data.shippingCountryCode) && !isLocationCountry(String(data.shippingCountryCode))
+        ? countryName(String(data.shippingCountryCode), builtInWords())
+        : null,
     ].filter((value): value is string => Boolean(value)))].join(", ");
     appendReviewRow(review, checkoutCopy.shipToReviewText, [
       displayString(data.shippingAddress) ?? "",
@@ -760,15 +772,15 @@ function loadCheckoutData(): boolean {
 // ── Render order summary ──────────────────────────────────────────────────────
 
 export function renderOrderSummaryDetails(
-  details: HTMLElement,
+  shown: HTMLElement,
   data: Record<string, unknown>,
   quote: CheckoutTaxQuote,
 ): void {
   // The words the page carries now (an inline script sets them before any module runs).
   if (Object.keys(checkoutCopy).length === 0) readCheckoutLanguage();
   // An add-on row the buyer opened stays open as the summary is drawn again.
-  const open = openAddOnKeys(details);
-  details.replaceChildren();
+  const open = openAddOnKeys(shown);
+  const details = document.createElement("div");
   appendOrderItems(details, quote, freeDeliveryCartKeys(data.cartItems));
   // The apps' add-ons as their own rows after the items' subtotal: together they are the quote's subtotal.
   const addOns = addOnRowsOver(quote.subtotalMinor, quote.addOns);
@@ -861,6 +873,7 @@ export function renderOrderSummaryDetails(
   }
 
   appendCheckoutReview(details, data, quote);
+  redraw(shown, [...details.childNodes]);
 }
 
 /**
@@ -1042,6 +1055,7 @@ async function renderGateways(): Promise<void> {
   if (!checkoutConfig || !checkoutData || !authoritativeTaxQuote) return;
   const container = document.getElementById("paymentMethods");
   if (!container) return;
+  const restoreFocus = holdFocus(container);
   parkPaymentControls();
   clearPaymentChoices(container);
   hideReturnToCartAction();
@@ -1066,6 +1080,7 @@ async function renderGateways(): Promise<void> {
   }
 
   drawPaymentChoices(container, eligibleGateways, (gw) => void selectMethod(gw.id, gw));
+  restoreFocus();
 
   container.setAttribute("aria-busy", "false");
   const restoredMethod = readCheckoutPaymentSelection();
@@ -1468,11 +1483,11 @@ function showGiftCardMessage(text: string | null, tone: "error" | "status" = "er
 function renderGiftCardChips(): void {
   const list = document.getElementById("giftCardChips");
   if (!list) return;
-  list.replaceChildren();
   const quote = authoritativeTaxQuote;
   const tenders = new Map((quote?.giftCardTenders ?? []).map((tender) => [tender.handle, tender]));
-  for (const card of appliedGiftCards) {
+  redraw(list, appliedGiftCards.map((card) => {
     const chip = document.createElement("li");
+    chip.dataset.itemKey = card.handle;
     chip.className =
       "inline-flex min-h-9 items-center gap-1 rounded-full border border-border bg-muted/50 py-0.5 ps-3 pe-0.5 text-sm";
     const label = giftCardChipLabel(card.last4);
@@ -1495,8 +1510,8 @@ function renderGiftCardChips(): void {
     remove.textContent = "×";
     remove.addEventListener("click", () => void removeGiftCard(card.handle));
     chip.appendChild(remove);
-    list.appendChild(chip);
-  }
+    return chip;
+  }));
   setGiftCardControlsDisabled(false);
 }
 

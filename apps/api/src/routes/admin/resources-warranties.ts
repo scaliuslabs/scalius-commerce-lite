@@ -166,7 +166,7 @@ const PlanInput = z.object({
 app.openapi(createRoute({
   operationId: "dashboard.resources.warranties.issue",
   permission: PERMISSIONS.ORDERS_MANAGE_WARRANTIES,
-  agent: { idempotency: "required", batch: "forbidden" },
+  agent: { principals: ["app"], idempotency: "required", batch: "forbidden" },
   when: "Use when an app that sold protection covers units of an order line with its plan, so the buyer sees and claims it as a warranty.",
   method: "post",
   path: "/warranties/issue",
@@ -204,7 +204,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.warranties.void",
   permission: PERMISSIONS.ORDERS_MANAGE_WARRANTIES,
-  agent: { idempotency: "required", risk: "destructive", batch: "forbidden" },
+  agent: { principals: ["app"], idempotency: "required", risk: "destructive", batch: "forbidden" },
   when: "Use when an app ends its protection of units that were cancelled, refunded or returned.",
   method: "post",
   path: "/warranties/void",

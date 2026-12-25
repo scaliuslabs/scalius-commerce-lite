@@ -10,6 +10,8 @@ import {
   renderPrintableInvoice,
 } from "@scalius/core/modules/orders";
 import { readOrderMessageScope } from "@scalius/core/modules/notifications";
+import { isAppPaymentMethod } from "@scalius/core/modules/payments";
+import { requestPaymentProviders } from "../../plugins/providers/payment";
 import { checkoutAttributeAppsSchema } from "../../schemas/checkout-attribute-apps";
 import { NotFoundError } from "../../utils/api-error";
 import { appOwnedField, protectedField as pii } from "../../schemas/protected";
@@ -193,8 +195,16 @@ const invoiceDataSchema = z.object({
   deliveryNote: pii("address", z.string()).optional().openapi({ description: "The buyer's note on the order, for the packing slip" }),
   refundedUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
     .openapi({ description: "Units refunded that never came back, by line: the packing slip leaves them out" }),
+  sentUnits: z.array(z.object({ itemId: z.string(), quantity: z.number().int().positive() })).optional()
+    .openapi({ description: "Units already handed over while others are left, by line: the packing slip leaves them out" }),
+  buyerReader: z.object({ language: z.string(), region: z.string().nullable() }).openapi({
+    description: "Whose numbers, money and dates the buyer's copy writes: the language and country of the page the order was placed on (`de`, `DE`), also where its words are English.",
+  }),
   buyerLanguage: z.enum(["en", "bn"]).openapi({
     description: "The language the buyer's copy prints in: the order's presence's, else the store's (as the buyer's emails speak it). A staff copy prints in the staff member's.",
+  }),
+  paymentMethodName: z.string().nullable().openapi({
+    description: "The name an installed app gives the order's payment method (`SSLCommerz`); null for the platform's own methods and for an app that is gone.",
   }),
 });
 
@@ -225,7 +235,7 @@ const issueInvoiceRoute = createRoute({
   operationId: "dashboard.orders.invoice_issue",
   permission: PERMISSIONS.ORDERS_ISSUE_INVOICE,
   agent: { idempotency: "required", revision: "required", batch: "forbidden" },
-  when: "Use when issuing a numbered invoice for an order.",
+  when: "Use when a buyer wants an official invoice or VAT receipt for an order: issues a numbered one.",
   method: "post",
   path: "/{id}/invoice",
   tags: ["Admin - Orders"],
@@ -255,7 +265,7 @@ const printInvoiceRoute = createRoute({
       delivery: "authenticated-handle",
     },
   },
-  when: "Use when producing a printable invoice for an order.",
+  when: "Use when printing or downloading an order's invoice or receipt (PDF, paper).",
   method: "get",
   path: "/{id}/invoice/print",
   tags: ["Admin - Orders"],
@@ -277,16 +287,23 @@ const printInvoiceRoute = createRoute({
   errors: [409, 503],
 });
 
-/** The order's buyer language (`readOrderMessageScope`): the language its buyer's invoice prints in. */
-async function buyerLanguageOf(db: Parameters<typeof readOrderMessageScope>[0], orderId: string) {
-  return (await readOrderMessageScope(db, orderId)).language;
+/** What the buyer's invoice speaks (`readOrderMessageScope`): its words' language, and whose numbers it writes. */
+async function buyerOf(db: Parameters<typeof readOrderMessageScope>[0], orderId: string) {
+  const { language, reader } = await readOrderMessageScope(db, orderId);
+  return { buyerLanguage: language, buyerReader: reader };
+}
+
+/** The app's own name for its payment method: whoever prints the paper, with or without the payment settings right, reads the same. */
+async function appMethodName(c: Parameters<typeof requestPaymentProviders>[0], method: string | null): Promise<string | null> {
+  if (!method || !isAppPaymentMethod(method)) return null;
+  return (await requestPaymentProviders(c, method)).get(method)?.label ?? null;
 }
 
 app.openapi(getInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
-  const [document, buyerLanguage] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerLanguageOf(c.get("db"), id)]);
+  const [document, buyer] = await Promise.all([getInvoiceDocument(c.get("db"), id), buyerOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
-  return ok(c, { ...document, buyerLanguage });
+  return ok(c, { ...document, ...buyer, paymentMethodName: await appMethodName(c, document.order.paymentMethod) });
 });
 
 app.openapi(issueInvoiceRoute, async (c) => {
@@ -311,18 +328,22 @@ app.openapi(issueInvoiceRoute, async (c) => {
     actorId: actingStaffId,
     data: { number: document.invoiceNumber },
   });
-  return ok(c, { ...document, buyerLanguage: await buyerLanguageOf(c.get("db"), c.req.valid("param").id) });
+  const [buyer, paymentMethodName] = await Promise.all([
+    buyerOf(c.get("db"), c.req.valid("param").id),
+    appMethodName(c, document.order.paymentMethod),
+  ]);
+  return ok(c, { ...document, ...buyer, paymentMethodName });
 });
 
 app.openapi(printInvoiceRoute, async (c) => {
   const id = c.req.valid("param").id;
   const requested = c.req.valid("query").language;
-  const [document, language] = await Promise.all([getInvoiceDocument(c.get("db"), id), requested ?? buyerLanguageOf(c.get("db"), id)]);
+  const [document, buyer] = await Promise.all([getInvoiceDocument(c.get("db"), id), requested ? null : buyerOf(c.get("db"), id)]);
   if (!document) throw new NotFoundError("Order not found");
   const basename = (document.invoiceNumber ?? `draft-${document.order.id}`)
     .replace(/[^a-zA-Z0-9._-]/g, "-")
     .slice(0, 100);
-  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), language);
+  const artifact = renderPrintableInvoice(document, storeTimeZoneOf(c.env), requested ?? buyer?.buyerLanguage, buyer?.buyerReader, await appMethodName(c, document.order.paymentMethod));
   const artifactBytes = new TextEncoder().encode(artifact).byteLength;
   return c.html(artifact, 200, {
     "Cache-Control": "private, no-store",

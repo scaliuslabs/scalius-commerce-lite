@@ -63,7 +63,7 @@ const PayoutResource = namedSharedSchema(EVENT_REPRESENTATION_SCHEMAS.payout, "P
 const payoutEnvelope = successEnvelope(z.object({ payout: PayoutResource }));
 const idParam = z.object({ id: z.string().min(1).max(128) });
 /** The calling app: payouts are sent and read by apps only. */
-export function appIdOf(c: Context): string {
+function appIdOf(c: Context): string {
   const appId = requestAppId(c);
   if (!appId) throw new AppError(403, "app_principal_required", "Only an app sends and reads its payouts.");
   return appId;
@@ -81,6 +81,7 @@ app.openapi(createRoute({
   // through an app payout provider, apps only (the Sensitive write_payouts).
   // The payout is committed before the provider call, one per required
   // Idempotency-Key, and the provider applies it once per payout id.
+  agent: { principals: ["app"] },
   when: "Use when an app lists the payouts it sent by updatedAt, or only pending, processing, paid or failed ones.",
   method: "get",
   path: "/payouts",
@@ -121,6 +122,7 @@ app.openapi(createRoute({
 app.openapi(createRoute({
   operationId: "dashboard.resources.payouts.get",
   permission: PERMISSIONS.PAYOUTS_MANAGE,
+  agent: { principals: ["app"] },
   when: "Use when an app reads one payout it sent: its status, provider reference and failure code.",
   method: "get",
   path: "/payouts/{id}",
@@ -155,7 +157,7 @@ const PayoutCreateInput = z.object({
 app.openapi(createRoute({
   operationId: "dashboard.resources.payouts.create",
   permission: PERMISSIONS.PAYOUTS_MANAGE,
-  agent: { risk: "financial", confirmation: "required", batch: "forbidden", openWorld: true, idempotency: "required" },
+  agent: { principals: ["app"], risk: "financial", confirmation: "required", batch: "forbidden", openWorld: true, idempotency: "required" },
   when: "Use when an app pays a payee (a marketplace seller, an affiliate) through an installed payout provider, in minor units.",
   method: "post",
   path: "/payouts",
@@ -204,7 +206,7 @@ const PayoutReverseInput = z.object({
 app.openapi(createRoute({
   operationId: "dashboard.resources.payouts.reverse",
   permission: PERMISSIONS.PAYOUTS_MANAGE,
-  agent: { risk: "financial", confirmation: "required", batch: "forbidden", openWorld: true, idempotency: "required" },
+  agent: { principals: ["app"], risk: "financial", confirmation: "required", batch: "forbidden", openWorld: true, idempotency: "required" },
   when: "Use when an app takes money back from a paid payout it sent (a seller's share after a refund), in part or whole, in minor units.",
   method: "post",
   path: "/payouts/{id}/reverse",

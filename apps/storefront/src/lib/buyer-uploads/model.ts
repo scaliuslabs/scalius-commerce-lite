@@ -19,7 +19,7 @@ import {
   type BuyerUploadType,
 } from "@scalius/shared/buyer-upload-value";
 import type { BuyerUploadCopy } from "@/lib/buyer-upload-copy";
-import { formatPageNumber } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 
 /** Same-origin endpoints (pages/api/uploads) that pass the file to the API. */
 export const BUYER_UPLOAD_ENDPOINT = "/api/uploads";
@@ -135,21 +135,21 @@ function buyerUploadTypeList(accept: readonly BuyerUploadType[], or: string): st
 }
 
 /** A size as the buyer reads it, in the page's digits: "820 KB", "4.5 MB", "20 MB". */
-export function formatBuyerUploadSize(bytes: number, language: string): string {
+export function formatBuyerUploadSize(bytes: number): string {
   const safe = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
   if (safe >= 1024 * 1024) {
     const megabytes = Math.round((safe / (1024 * 1024)) * 10) / 10;
-    return `${formatPageNumber(megabytes, language)} MB`;
+    return `${formatCount(megabytes)} MB`;
   }
-  return `${formatPageNumber(Math.max(1, Math.ceil(safe / 1024)), language)} KB`;
+  return `${formatCount(Math.max(1, Math.ceil(safe / 1024)))} KB`;
 }
 
 /** The line under the control: what it takes, how large, how many. */
-export function buyerUploadHint(copy: BuyerUploadCopy, field: BuyerUploadField, language: string): string {
+export function buyerUploadHint(copy: BuyerUploadCopy, field: BuyerUploadField): string {
   return copy.hint(
     buyerUploadTypeList(field.accept, copy.or),
-    formatBuyerUploadSize(field.maxBytes, language),
-    field.maxFiles > 1 ? formatPageNumber(field.maxFiles, language) : null,
+    formatBuyerUploadSize(field.maxBytes),
+    field.maxFiles > 1 ? formatCount(field.maxFiles) : null,
   );
 }
 
@@ -245,12 +245,11 @@ export function buyerUploadProblemText(
   copy: BuyerUploadCopy,
   problem: BuyerUploadProblem,
   field: Pick<BuyerUploadField, "accept" | "maxBytes" | "maxFiles">,
-  language: string,
 ): string {
   switch (problem) {
     case "type": return copy.typeNotAccepted(buyerUploadTypeList(field.accept, copy.or));
-    case "size": return copy.tooLarge(formatBuyerUploadSize(field.maxBytes, language));
-    case "count": return copy.tooMany(formatPageNumber(field.maxFiles, language));
+    case "size": return copy.tooLarge(formatBuyerUploadSize(field.maxBytes));
+    case "count": return copy.tooMany(formatCount(field.maxFiles));
     case "rate": return copy.rateLimited;
     case "pending": return copy.uploadsPending;
     case "unknown": return copy.inputUnknown;

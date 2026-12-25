@@ -9,7 +9,8 @@
 // - the immutable facts apps record on an order (`order_events`);
 // - the buyer's rows of an order (./buyer-lines: a split kit item is one row);
 // - what each parcel carries (./parcel-contents);
-// - what the store owes for returned goods (./return-owed), and the money no order sum counts (./set-aside);
+// - what the store owes for returned goods (./return-owed), the units that may still leave (./units-left), and the money no order sum counts (./set-aside);
+// - when it was placed (./placed);
 // - the private proofs of one order: its receipt and its pay links (./receipts, ./pay-links).
 export * from "./browser";
 export * from "./shipment-claim";
@@ -26,6 +27,8 @@ export * from "./handed-over";
 export * from "./parcel-contents";
 export * from "./return-owed";
 export * from "./set-aside";
+export * from "./units-left";
 export * from "./receipts";
 export * from "./pay-links";
 export * from "./payment-plan-status";
+export * from "./placed";

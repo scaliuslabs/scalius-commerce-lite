@@ -18,6 +18,8 @@ import { analyticsMessages, type AnalyticsMessageKey } from "~/i18n/analytics";
 import { analyticsReportQueryOptions } from "~/lib/api-query-options/analytics";
 import { AnalyticsToolbar } from "./AnalyticsToolbar";
 import { ReportTable } from "./ReportTable";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
+import { useHasPermission } from "~/contexts/PermissionContext";
 import { downloadReportExport } from "./report-export";
 import { formatRangeLabel } from "./analytics-format";
 import type { AnalyticsSelection } from "./analytics-selection";
@@ -57,6 +59,8 @@ export function ReportPage({
   const { fmt } = useCurrency();
   const definition = analyticsReport(reportId);
   const ranged = definition.period === "range";
+  // A file that names buyers needs the right to take customers away.
+  const canExportCustomers = useHasPermission(PERMISSIONS.CUSTOMERS_EXPORT);
   const [exporting, setExporting] = useState(false);
   const query = {
     ...(ranged ? { from: selection.from, to: selection.to } : {}),
@@ -107,10 +111,12 @@ export function ReportPage({
               <Printer className="size-4" aria-hidden />
               {t("print")}
             </Button>
-            <Button size="sm" onClick={() => void exportCsv()} loading={exporting} disabled={!data} className="print:hidden">
-              <Download className="size-4" aria-hidden />
-              {t("export")}
-            </Button>
+            {definition.requiresCustomerAccess && !canExportCustomers ? null : (
+              <Button size="sm" onClick={() => void exportCsv()} loading={exporting} disabled={!data} className="print:hidden">
+                <Download className="size-4" aria-hidden />
+                {t("export")}
+              </Button>
+            )}
           </>
         )}
       />
@@ -137,6 +143,12 @@ export function ReportPage({
           <AlertDescription>{t(`note.${note}` as AnalyticsMessageKey)}</AlertDescription>
         </Alert>
       ))}
+      {data && data.otherCurrencyOrders > 0 ? (
+        <Alert variant="info">
+          <Info className="size-4" aria-hidden />
+          <AlertDescription>{t("otherCurrency", { count: data.otherCurrencyOrders })}</AlertDescription>
+        </Alert>
+      ) : null}
       {report.isError && !data ? (
         <Card>
           <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">

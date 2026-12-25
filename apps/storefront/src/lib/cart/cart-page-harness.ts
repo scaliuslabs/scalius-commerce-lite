@@ -57,6 +57,7 @@ import {
 } from "../checkout/location-select";
 import {
   checkoutPhoneResult,
+  contactPhoneResult,
   initCheckoutPhoneField,
   loadCheckoutPhoneValidator,
 } from "../checkout/phone-field";
@@ -76,12 +77,12 @@ import {
   writeCheckoutFormDraft,
   writeCheckoutTransferSession,
 } from "../checkout/session-state";
-import { rememberSubmittedCart } from "../checkout/receipt-finalization";
+import { rememberSubmittedCart } from "../checkout/submitted-cart";
 import { readStoredGiftCards } from "../checkout/gift-card-storage";
 import { codPaymentStep } from "../checkout/payment-step";
 import { findNamedCheckoutControl } from "../checkout/form-controls";
-import { LOCATION_COUNTRY, savedAddressCountry, shippingCountryName, shippingCountryOf } from "../checkout/shipping-country";
-import { enhanceShippingCountry } from "../checkout/country-address";
+import { FOREIGN_ADDRESS_FIELDS, FOREIGN_FIELD_RULE, LOCATION_COUNTRY, savedAddressCountry, shippingCountryOf } from "../checkout/shipping-country";
+import { ADDRESS_RULES_EVENT, enhanceShippingCountry, missingAddressRules } from "../checkout/country-address";
 import {
   checkoutInformationFields,
   enhanceCheckoutFields,
@@ -89,6 +90,7 @@ import {
 } from "../checkout/field-validation";
 import { createSubmit, onHistoryRestore, submitBusy, SubmitStepTimeout, withinStepLimit } from "../checkout/submit-machine";
 import { loadLazyScript } from "@/scripts/lazy-script";
+import { countryName } from "@/lib/country-name";
 import { formatCount } from "@/lib/store-time-zone";
 
 /** The real export behind every value the page script imports. */
@@ -119,12 +121,15 @@ const realImports: Record<string, unknown> = {
   offersDeferredPayment,
   checkoutInformationFields,
   checkoutPhoneResult,
+  contactPhoneResult,
   clearCheckoutFormDraft,
   discardCheckoutFormDraftOfOtherOwner,
   enhanceCheckoutFields,
   enhanceBillingAddress,
   enhanceLocationSelects,
+  ADDRESS_RULES_EVENT,
   enhanceShippingCountry,
+  missingAddressRules,
   enhanceShippingMethods,
   fetchDeliveryRates,
   fetchLocationOptions,
@@ -156,9 +161,11 @@ const realImports: Record<string, unknown> = {
   rememberSubmittedCart,
   resumeCartPageFromHistory,
   setFieldError,
+  FOREIGN_ADDRESS_FIELDS,
+  FOREIGN_FIELD_RULE,
   LOCATION_COUNTRY,
   savedAddressCountry,
-  shippingCountryName,
+  countryName,
   shippingCountryOf,
   syncCheckoutTransferSession,
   updateCheckoutButtonState,

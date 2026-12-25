@@ -207,7 +207,8 @@ function useSectionForm(section: "ga4" | "tiktok", ids: TagIds) {
     saveFn: async (values, revision) => {
       const body = trackingSaveBody(withTagIds(values, idsRef.current, section), savedRef.current, revision);
       // Only this section travels, whatever else the shared document's draft holds.
-      return loadedFrom(await apiData(postApiV1AdminSettingsTracking({ body: section === "ga4" ? { ga4: body.ga4 } : { tiktok: body.tiktok } })));
+      const { notOn, ...saved } = await apiData(postApiV1AdminSettingsTracking({ body: section === "ga4" ? { ga4: body.ga4 } : { tiktok: body.tiktok } }));
+      return { ...loadedFrom(saved), ...(notOn ? { notOn } : {}) };
     },
     resolveSavedValues: (result) => result,
     defaultValues: PRIVACY_DEFAULTS,

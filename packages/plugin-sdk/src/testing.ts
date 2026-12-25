@@ -4,7 +4,7 @@ import { customFieldsReadFields, functionClock, functionReadHop, functionReadKey
 import { recordId, recordKeyId } from "@scalius/shared/plugins/record-keys";
 import { kvStorageRules, OBJECT_BATCH_MAX_OPS, objectStorageRules, PLUGIN_KV_LIST_LIMIT } from "@scalius/shared/plugins/app-storage";
 import { pluginManifestGoneIssues, pluginManifestPolicyIssues } from "@scalius/shared/plugins/manifest-policy";
-import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS } from "@scalius/shared/plugins/messaging";
+import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_SECONDS, type Buyer, type Person } from "@scalius/shared/plugins/messaging";
 import { customFieldWireValue, isCustomFieldMoney, parseCustomFieldValidations, parseCustomFieldValue, type CustomFieldType } from "@scalius/shared/custom-fields";
 // `@scalius/plugin-sdk/testing`: run a plugin's handlers in a unit test with
 // the same runtime the platform uses (./runtime), over an in-memory bridge.
@@ -23,8 +23,9 @@ import {
   PLUGIN_FUNCTION_SCHEMAS,
   PLUGIN_MESSAGE_ANY_SCOPE,
   PLUGIN_MESSAGE_LIMITS,
-  PLUGIN_MESSAGE_KEY_RULE, PLUGIN_MESSAGE_RECIPIENT_RULE,
-  pluginMessageTextFits,
+  PLUGIN_MESSAGE_RECIPIENT_RULE,
+  pluginMessageProblem,
+  pluginMessageTexts,
   parsePluginManifest,
   pluginHandlerInventory,
   pluginManifestWithFeatures,
@@ -186,7 +187,7 @@ export interface PluginTestHarnessOptions {
   /** Answers `ctx.orders.riskHistory`; by default a buyer with no earlier orders. */
   riskHistory?: (orderId: string) => { orders: number; cancelled: number; returnedToSender: number };
   /**
-   * The store's staff email addresses: `ctx.messaging.email({ to })` reaches
+   * The store's staff email addresses: `ctx.messaging.email({ to: { address } })` reaches
    * them without a recipient field or `send_messages_any`. Default none.
    */
   staff?: string[];
@@ -199,18 +200,25 @@ export interface PluginTestHarnessOptions {
    */
   customers?: string[];
   /**
-   * The customers subscribed to marketing, by channel. A `marketing: true`
+   * The customers subscribed to marketing, by channel, and the orders whose
+   * customer is. A `marketing: true`
    * email or SMS to anyone else answers `refused` and sends
    * nothing, as on the platform (consent is per customer and channel). By
    * default every customer is subscribed on both channels.
    */
   subscribed?: { email?: string[]; sms?: string[] };
   /**
+   * Orders that are checkouts still waiting for their payment, or ended without
+   * it: a message to one answers `no_contact` and a push `delivered: false`, as
+   * on the platform. Marketing goes by its customer's consent all the same.
+   */
+  unplacedOrders?: string[];
+  /**
    * Answers an email or SMS the platform would refuse (quiet hours, the
    * week's limit, a provider that is down): `{ status: "later", reason, at }`.
    * Return nothing to let it go. A refused message is not in `harness.sent`.
    */
-  refuseMessage?: (channel: "email" | "sms", input: { customerId?: string; to?: string; marketing?: boolean; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
+  refuseMessage?: (channel: "email" | "sms", input: { to: Person; marketing?: boolean; idempotencyKey?: string }) => PluginMessageResult | undefined | void;
 }
 
 /** One `harness.runJob` / `harness.jobStep` step: the run and the job after it. */
@@ -449,41 +457,35 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
 
   const permissions = pluginScopePermissions(manifest.scopes);
   const staff = new Set((options.staff ?? []).map((email) => email.trim().toLowerCase()));
-  /** Who `to` reaches (apps/api/src/plugins/messaging.ts): any address, staff email, or a declared recipient field's value. */
+  /** Whom an address reaches (apps/api/src/plugins/messaging.ts): any address, staff email, or a declared recipient field's value. */
   const recipientAllowed = (channel: "email" | "sms", to: string) => {
     if ((manifest.scopes as readonly string[]).includes(PLUGIN_MESSAGE_ANY_SCOPE)) return true;
     if (channel === "email" && staff.has(to.toLowerCase())) return true;
     return manifest.messaging.recipients.some(({ object: type, field }) => [...(records.get(type)?.values() ?? [])].some((data) => data[field] === to));
   };
+  /** Whom a message names, by the platform's own check. */
+  const checkPerson = (input: unknown, channel: "email" | "sms" | "push") => {
+    const problem = pluginMessageProblem(channel, (input ?? {}) as Record<string, unknown>, {
+      customers: permissions.has("customers.view"), orders: permissions.has("orders.view"), marketing: permissions.has("marketing.send"),
+    });
+    if (problem) refuse(problem.code, problem.message);
+  };
+  const checkTexts = (input: unknown, channel: "email" | "sms" | "push") => {
+    const read = pluginMessageTexts(channel, (input ?? {}) as Record<string, unknown>);
+    if ("problem" in read) refuse("messaging_invalid", read.problem);
+  };
   const checkMessage = (input: unknown, channel: "email" | "sms") => {
-    const message = (typeof input === "object" && input !== null ? input : {}) as { customerId?: unknown; to?: unknown; subject?: unknown; html?: unknown; text?: unknown; marketing?: unknown };
-    const text = (value: unknown, field: string, limit: { chars?: number; bytes?: number }) => {
-      if (!pluginMessageTextFits(value, limit)) refuse("messaging_invalid", `${field} is text of at most ${limit.bytes !== undefined ? `${limit.bytes} bytes` : `${limit.chars} characters`}.`);
-    };
-    if (channel === "email") {
-      text(message.subject, "subject", { chars: PLUGIN_MESSAGE_LIMITS.subjectChars });
-      text(message.html, "html", { bytes: PLUGIN_MESSAGE_LIMITS.htmlBytes });
-      if (message.text !== undefined) text(message.text, "text", { bytes: PLUGIN_MESSAGE_LIMITS.textBytes });
-    } else {
-      text(message.text, "text", { chars: PLUGIN_MESSAGE_LIMITS.smsChars });
-    }
-    if (message.marketing === true) {
-      if (!permissions.has("marketing.send")) refuse("messaging_not_allowed", "Marketing messages need the write_marketing scope.");
-      if (message.customerId === undefined) refuse("messaging_invalid", "Marketing messages go to a customerId (consent is per customer).");
-      if ((input as { idempotencyKey?: unknown }).idempotencyKey === undefined) refuse("messaging_invalid", PLUGIN_MESSAGE_KEY_RULE);
-    } else {
-      if ((message.customerId === undefined) === (message.to === undefined)) refuse("messaging_invalid", "Pass exactly one of customerId or to.");
-      if (message.customerId !== undefined && !permissions.has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");
-    }
-    if (message.customerId !== undefined && (typeof message.customerId !== "string" || message.customerId.length < 1 || message.customerId.length > 128)) {
-      refuse("messaging_invalid", "customerId is a customer id.");
-    }
-    if (message.marketing !== true && message.to !== undefined) {
-      if (typeof message.to !== "string" || !message.to.trim()) refuse("messaging_invalid", channel === "email" ? "to is an e-mail address." : "to is a phone number (+8801XXXXXXXXX).");
-      if (!recipientAllowed(channel, message.to.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
-    }
+    checkTexts(input, channel);
+    checkPerson(input, channel);
+    const { to } = input as { to: Person };
+    if ("address" in to && !recipientAllowed(channel, to.address.trim())) refuse("messaging_recipient_not_allowed", PLUGIN_MESSAGE_RECIPIENT_RULE);
   };
 
+  const unplaced = (input: unknown) => {
+    const { to } = input as { to: Person };
+    return "order" in to && options.unplacedOrders?.includes(to.order) === true;
+  };
+  const daysMessages = new Map<string, number[]>();
   /** One email or SMS as the platform answers it: once per key, to a subscriber when it is marketing, unless the test refuses it. */
   const sendMessage = (channel: "email" | "sms", input: unknown, outbox: unknown[]): PluginMessageResult => {
     checkMessage(input, channel);
@@ -495,8 +497,17 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       if ((messageKeys.get(kept) ?? 0) > clock()) return { status: "sent", duplicate: true };
     }
     if (!consented(input, channel)) return { status: "refused", reason: "no_consent" };
-    const refused = options.refuseMessage?.(channel, copy(input) as { customerId?: string });
+    if (marketing !== true && unplaced(input)) return { status: "refused", reason: "no_contact" };
+    const refused = options.refuseMessage?.(channel, copy(input) as Parameters<NonNullable<typeof options.refuseMessage>>[1]);
     if (refused) return refused;
+    const { to } = input as { to: Person };
+    if (marketing !== true && !("address" in to && staff.has(to.address.trim().toLowerCase()))) {
+      // The platform counts by the address behind `to`; a test knows only its name here.
+      const person = JSON.stringify(to);
+      const day = (daysMessages.get(person) ?? []).filter((at) => at > clock() - 86_400_000);
+      if (day.length >= PLUGIN_MESSAGE_LIMITS.personPerDay) return { status: "later", reason: "limit", at: new Date(day[0]! + 86_400_000).toISOString() };
+      daysMessages.set(person, [...day, clock()]);
+    }
     if (key !== undefined) messageKeys.set(kept, clock() + (marketing === true ? PLUGIN_MARKETING_KEY_SECONDS : PLUGIN_MESSAGE_KEY_SECONDS) * 1000);
     outbox.push(copy(input));
     return { status: "sent" };
@@ -504,10 +515,10 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
 
   /** A marketing message goes out only to a customer subscribed on its channel (apps/api/src/plugins/messaging.ts). */
   const consented = (input: unknown, channel: "email" | "sms") => {
-    const message = input as { marketing?: unknown; customerId?: unknown };
-    if (message.marketing !== true) return true;
+    const { marketing, to } = input as { marketing?: boolean; to: Buyer };
+    if (marketing !== true) return true;
     const list = options.subscribed?.[channel];
-    return list === undefined || list.includes(message.customerId as string);
+    return list === undefined || list.includes("order" in to ? to.order : to.customer);
   };
 
   const bridge: PluginRuntimeBridge = {
@@ -694,16 +705,14 @@ export function createPluginTestHarness(module: unknown, options: PluginTestHarn
       }
       customFields.set(`${ownerType}:${ownerId}`, next);
     },
-    // The host's refusals (apps/api/src/plugins/messaging.ts): a message to a
-    // customer needs read_customers; `to` a staff email, a declared recipient
-    // field's value or send_messages_any; a marketing one write_marketing and
-    // a customerId (consent is per customer); otherwise exactly one recipient.
     // An idempotency key sends once in 24 hours, a marketing message's in 90 days.
     messagingEmail: async (input) => sendMessage("email", input, sent.emails),
     messagingSms: async (input) => sendMessage("sms", input, sent.sms),
     messagingNotifyStaff: async (input) => void sent.notices.push(copy(input)),
     messagingPush: async (input) => {
-      if (!pluginScopePermissions(manifest.scopes).has("customers.view")) refuse("messaging_not_allowed", "Sending to customers needs the read_customers scope.");
+      checkPerson(input, "push");
+      checkTexts(input, "push");
+      if (unplaced(input)) return { delivered: false };
       sent.pushes.push(copy(input));
       return { delivered: true };
     },

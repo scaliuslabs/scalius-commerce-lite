@@ -36,6 +36,7 @@ import {
   orderPaymentPlanStatusSql,
   requeueShipmentClaimParkedPaymentEvents,
   shipmentClaimShipmentStatusSql,
+  unitsLeftSql,
 } from "../order-kernel";
 import { assertOrderStockCoverable, InventoryLocationShortfallError } from "../inventory";
 import { getDeliveryProviderReadinessSummary } from "./provider-readiness";
@@ -171,6 +172,41 @@ async function requireCourierSettings(
 
 function courierCall(settings: unknown, db: Database): CourierCall {
   return { settings, signal: new AbortController().signal, db };
+}
+
+/** How long staff wait for a courier's answer to a cancel. */
+const CANCEL_LIMIT_MS = 10_000;
+
+/**
+ * Asks a courier to cancel a booking of its own. Changes nothing here: the
+ * caller applies a "cancelled". A courier that refuses is asked where the
+ * parcel is: one it cancelled already (staff ask again, its first answer was
+ * lost) is its yes, whatever words it refuses with. Any other certain refusal is its no; any
+ * other failure leaves open whether it heard the request (`no_answer`). The
+ * key is the booking's, so asking again is the same request.
+ */
+export async function askCourierToCancel(
+  db: Database,
+  shipment: { id: string; providerId: string; externalId: string },
+  encryptionKey: string | undefined,
+  couriers: CourierProvidersSource | undefined,
+): Promise<{ outcome: "cancelled" | "refused" | "requested" | "no_answer"; message: string | null; courierName: string }> {
+  const provider = await getDeliveryProvider(db, shipment.providerId);
+  if (!provider) throw new NotFoundError("This parcel's courier is no longer connected. Cancel it in your courier account.");
+  const { courier, settings } = await requireCourierSettings(provider, encryptionKey, couriers);
+  if (!courier.cancelShipment) throw new ValidationError(`${courier.label} can't be asked from here. Cancel the parcel in your ${courier.label} account.`);
+  // One limit for both questions: staff wait this long at most.
+  const call = { ...courierCall(settings, db), signal: AbortSignal.timeout(CANCEL_LIMIT_MS) };
+  const answer = await courier.cancelShipment({ externalId: shipment.externalId, idempotencyKey: `cancel:${shipment.id}`, reason: null }, call)
+    .then(({ outcome, message }) => ({ outcome, message: message?.trim() || null }), (error: unknown) => {
+      const failure = providerErrorOf(error);
+      if (!failure) console.error("[delivery] a courier's cancel failed", { shipmentId: shipment.id, courier: courier.id, error: error instanceof Error ? error.name : typeof error });
+      return { outcome: failure?.category === "declined" ? "refused" as const : "no_answer" as const, message: failure?.message ?? null };
+    });
+  const now = answer.outcome === "refused" ? await courier.trackShipment({ externalId: shipment.externalId }, call).catch(() => null) : null;
+  return now?.status === ShipmentStatus.CANCELLED
+    ? { outcome: "cancelled", message: now.rawStatus, courierName: courier.label }
+    : { ...answer, courierName: courier.label };
 }
 
 /** Whether a setup may be switched on: the courier's own blockers, thrown as one validation error. */
@@ -479,7 +515,7 @@ export async function readParcel(db: Database, orderId: string): Promise<{ itemC
       properties: orderItems.properties,
       unitPriceMinor: orderItems.unitPriceMinor,
       quantity: orderItems.quantity,
-      left: sql<number>`${orderItems.quantity} - ${orderItems.fulfilledQuantity}`.mapWith(Number),
+      left: unitsLeftSql(),
       productName: products.name,
       weight: productVariants.weight,
       defaultWeight: sql<number | null>`coalesce(${shippingProfiles.defaultWeightGrams}, (SELECT store.default_weight_grams FROM ${shippingProfiles} AS store WHERE store.id = ${DEFAULT_SHIPPING_PROFILE_ID}))`,
@@ -604,6 +640,7 @@ export async function createShipment(
   const input: CourierShipmentInput = {
     idempotencyKey: shipmentId,
     orderId: reference,
+    orderNumber: order.orderNumber,
     recipient,
     // The rider collects what is due only where the store can record it as cash:
     // never on an invoice, nor on an order paid online (its buyer may hold a payment link).

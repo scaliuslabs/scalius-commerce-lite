@@ -1,9 +1,9 @@
 // Display rules shared by the account pages: one date format, one money format,
 // one place order, one payment line and the buyer's words for open requests.
 
-import { formatStoreDateTime, pageLanguage } from "./store-time-zone";
+import { formatStoreDateTime } from "./store-time-zone";
 import { formatMoney } from "@/lib/currency";
-import { shippingCountryName } from "@/lib/checkout/shipping-country";
+import { countryName } from "@/lib/country-name";
 import { getOrderPaymentPresentation } from "@/lib/order-success-state";
 import { ENGLISH_CHECKOUT_LANGUAGE_DATA, type CheckoutLanguageData } from "@scalius/shared/checkout-language";
 import { accountCopy } from "./account-copy";
@@ -43,7 +43,7 @@ export function formatAccountDate(
 ): string {
   const date = iso ? new Date(iso) : null;
   if (!date || Number.isNaN(date.getTime())) return "";
-  return formatStoreDateTime(date, pageLanguage(), options.time === false ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" }, options.timeZone);
+  return formatStoreDateTime(date, options.time === false ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" }, options.timeZone);
 }
 
 /** Area, zone, then city: "Mirpur 1, Mirpur, Dhaka". */
@@ -67,7 +67,7 @@ export function formatAddressLines(address: {
   areaName?: string | null;
   zoneName?: string | null;
   cityName?: string | null;
-}, language = "en"): string[] {
+}, words: string): string[] {
   if (!address.countryCode || address.countryCode === "BD") {
     return [address.line1, address.line2, formatDeliveryArea(address)].filter((line): line is string => Boolean(line?.trim()));
   }
@@ -76,7 +76,7 @@ export function formatAddressLines(address: {
     address.line2,
     [address.dependentLocality, address.locality].filter(Boolean).join(", "),
     [address.adminArea, address.postalCode].filter(Boolean).join(" "),
-    shippingCountryName(address.countryCode, language),
+    countryName(address.countryCode, words),
   ].filter((line): line is string => Boolean(line?.trim()));
 }
 
@@ -93,7 +93,7 @@ export interface OrderShippingPlaces {
   cityName?: string | null;
 }
 
-export function formatOrderPlaces(order: OrderShippingPlaces, language = "en"): string {
+export function formatOrderPlaces(order: OrderShippingPlaces, words: string): string {
   if (!order.shippingCountryCode || order.shippingCountryCode === "BD") return formatDeliveryArea(order);
   return formatAddressLines({
     countryCode: order.shippingCountryCode,
@@ -102,7 +102,7 @@ export function formatOrderPlaces(order: OrderShippingPlaces, language = "en"): 
     locality: order.shippingLocality,
     adminArea: order.shippingAdminArea,
     postalCode: order.shippingPostalCode,
-  }, language).join(", ");
+  }, words).join(", ");
 }
 
 export function openRequestLabel(type: string | null | undefined): string | null {

@@ -53,7 +53,7 @@ export function installCartCalls(target: Document = document): void {
   target.addEventListener("click", (event) => {
     const control = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-cart-call]") : null;
     const name = control?.dataset.cartCall;
-    if (!control || !name || !CALLS.has(name) || control.matches(":disabled")) return;
+    if (!control || !name || !CALLS.has(name) || control.matches(":disabled, [aria-disabled=true]")) return;
     const call = (window as unknown as Record<string, CartCallFunction | undefined>)[name];
     if (typeof call !== "function") return;
     const quantity = control.dataset.cartQuantity;

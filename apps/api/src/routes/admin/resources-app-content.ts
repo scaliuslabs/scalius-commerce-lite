@@ -216,7 +216,7 @@ export function registerAppContentRoutes(app: OpenAPIHono<{ Bindings: Env }>): v
     permission: { anyOf: [PERMISSIONS.PRODUCTS_DELETE, PERMISSIONS.CATEGORIES_DELETE, PERMISSIONS.COLLECTIONS_DELETE, PERMISSIONS.MEDIA_DELETE] },
     // An app permanently deletes the trashed content it created itself
     // (routes/admin/resources-app-content.ts); ownership is the platform's record.
-    agent: { risk: "destructive", batch: "forbidden", principals: ["admin"] },
+    agent: { risk: "destructive", batch: "forbidden", principals: ["app"] },
     when: "Use when an app removes the demo or sample catalogue it created itself: permanently deletes its own trashed products, categories, brands, collections and files.",
     method: "post",
     path: "/app-content/delete",

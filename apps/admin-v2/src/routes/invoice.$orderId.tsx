@@ -19,6 +19,7 @@ import { parseInvoiceCopy, type InvoiceCopySearch } from "~/components/admin/inv
 import { orderInvoiceMessages as orderDetailMessages } from "~/i18n/order-invoice";
 import { apiData } from "~/lib/api";
 import { getAdminRouteContext } from "~/lib/admin-route-context";
+import { invoicePageRights } from "~/lib/order-action-permissions";
 import { pageTitleMessages } from "~/i18n/page-titles";
 
 export const Route = createFileRoute("/invoice/$orderId")({
@@ -29,9 +30,7 @@ export const Route = createFileRoute("/invoice/$orderId")({
     ...parseInvoiceCopy(search),
   }),
   // Same sign-in gates as the admin shell; the invoice API enforces RBAC.
-  beforeLoad: async () => {
-    await getAdminRouteContext();
-  },
+  beforeLoad: async () => invoicePageRights(await getAdminRouteContext()),
   loader: ({ params }): Promise<InvoiceDocument> =>
     apiData(getApiV1AdminOrdersByIdInvoice({ path: { id: params.orderId } })),
   head: ({ loaderData }) => ({
@@ -52,6 +51,7 @@ export const Route = createFileRoute("/invoice/$orderId")({
 function InvoicePage() {
   const [document, setDocument] = useState<InvoiceDocument>(Route.useLoaderData());
   const search = Route.useSearch();
+  const { canIssueInvoices, canEditStore } = Route.useRouteContext();
   const packingSlip = search.slip === "1";
   const staffCopy = search.copy === "staff";
   const dashboard = useLocale();
@@ -62,13 +62,14 @@ function InvoicePage() {
       <InvoiceActions
         orderId={document.order.id}
         issued={document.status === "issued"}
-        businessNameMissing={!invoiceBusinessName(document)}
+        canIssue={canIssueInvoices}
+        businessNameMissing={canEditStore && !invoiceBusinessName(document)}
         expectedOrderVersion={document.orderVersion}
         onIssued={setDocument}
         packingSlip={packingSlip}
         languageToggle={<InvoiceCopyToggle staffCopy={staffCopy} buyerLanguages={[document.buyerLanguage]} dashboard={dashboard} search={packingSlip ? { slip: "1" } : {}} />}
       />
-      <LocaleScope locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)}>
+      <LocaleScope locale={invoiceLanguage(document.buyerLanguage, staffCopy, dashboard)} reader={staffCopy ? undefined : document.buyerReader}>
         <InvoiceSheet document={document} packingSlip={packingSlip} />
       </LocaleScope>
     </div>

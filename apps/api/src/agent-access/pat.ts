@@ -1,4 +1,4 @@
-import { encodeBase64Url } from "@scalius/shared/runtime-secrets";
+import { bytesToBase64Url } from "@scalius/shared/base64url";
 import { constantTimeEqual } from "../utils/timing-safe";
 
 const CREDENTIAL_ID_PATTERN = /^agc_[A-Za-z0-9_-]{20}$/;
@@ -111,7 +111,7 @@ export async function issueAgentCredential(
   if (!CREDENTIAL_ID_PATTERN.test(credentialId)) {
     throw new Error("Agent credential ID has an invalid format");
   }
-  const secret = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const secret = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
   const parsed: ParsedAgentCredential = { kind, credentialId, secret };
   const prefix = kind === "cli" ? "sc_cli" : "sc_pat";
   return {
@@ -121,11 +121,4 @@ export async function issueAgentCredential(
     tokenHash: await hashAgentCredential(parsed, pepper),
     tokenHint: `${prefix}_${credentialId}_${secret.slice(0, 4)}…${secret.slice(-4)}`,
   };
-}
-
-export function getAgentTokenSafeHint(token: string): string | null {
-  const parsed = parseAgentCredential(token);
-  if (!parsed) return null;
-  const prefix = parsed.kind === "cli" ? "sc_cli" : "sc_pat";
-  return `${prefix}_${parsed.credentialId}_${parsed.secret.slice(0, 4)}…${parsed.secret.slice(-4)}`;
 }

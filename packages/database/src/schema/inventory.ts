@@ -13,8 +13,6 @@ export const INVENTORY_LOCATION_KINDS = ["warehouse", "store", "other"] as const
 export type InventoryLocationKind = (typeof INVENTORY_LOCATION_KINDS)[number];
 export const INVENTORY_LOCATION_STATUSES = ["active", "archived"] as const;
 export type InventoryLocationStatus = (typeof INVENTORY_LOCATION_STATUSES)[number];
-/** Created by migration 0102; the store's default location until the merchant picks another. */
-export const DEFAULT_INVENTORY_LOCATION_ID = "loc_default";
 
 /**
  * Where physical stock is held. Exactly one active location is the default
@@ -391,6 +389,19 @@ export const productLowStockAlerts = sqliteTable("product_low_stock_alerts", {
     index("pls_alerts_product_idx").on(table.productId),
     index("pls_alerts_status_idx").on(table.alertStatus),
 ]);
+
+/**
+ * The live, tracked SKUs whose available stock is at or under the alert level
+ * that applies (their own, else the store default, else 0: sold out). Three
+ * triggers on `product_variants` (0273_inventory_restock) write it, only when a SKU crosses its
+ * level; saving the store default rebuilds it. Every "what to restock" read
+ * starts here instead of reading each SKU's stock.
+ */
+export const inventoryRestock = sqliteTable("inventory_restock", {
+    variantId: text("variant_id")
+        .primaryKey()
+        .references(() => productVariants.id, { onDelete: "cascade" }),
+});
 
 export type InventoryLocation = InferSelectModel<typeof inventoryLocations>;
 export type InventoryLevel = InferSelectModel<typeof inventoryLevels>;

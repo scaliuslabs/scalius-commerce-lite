@@ -23,7 +23,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { standaloneLinkTarget } from "~/components/ui/link";
 import { LazyMenu } from "~/components/ui/lazy-menu";
 import { useOrderMoney as useOrderFmt } from "~/hooks/use-order-currency";
-import { useHydrated } from "~/hooks/use-hydrated";
 import { useOrderActionPermissions } from "~/hooks/use-order-action-permissions";
 import { useOpenedOnce } from "~/hooks/use-opened-once";
 import { formatNumber, useMessages } from "~/i18n";
@@ -54,7 +53,7 @@ import {
   isManualGroup,
   returnedByGroup,
   isReadyForPickup,
-  refundedUnsentUnits,
+  refundedUnsentLines,
   unfulfilledGroups,
   type FulfilledGroup,
   type GroupLine,
@@ -118,13 +117,13 @@ export function OrderFulfilmentCards({ order, request, onRecordPayment }: {
   onRecordPayment?: () => void;
 }) {
   const t = useMessages(orderDetailMessages);
-  const hydrated = useHydrated();
   const money = useOrderMoney(order);
   // The Returns card reads the same query; this only reuses it.
-  const returnsQuery = useQuery({ ...orderReturnsQueryOptions(order.id), enabled: hydrated, staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
+  const returnsQuery = useQuery({ ...orderReturnsQueryOptions(order.id), staleTime: ORDER_DETAIL_PREFETCH_STALE_MS });
   const returned = useMemo(() => returnedQuantities(returnsQuery.data?.returns ?? []), [returnsQuery.data]);
   const open = unfulfilledGroups(order);
   const done = fulfilledGroups(order);
+  const refundedUnsent = refundedUnsentLines(order);
   // Each returned unit is shown once, on the hand-over it most likely came from (oldest first).
   const returnedPerCard = returnedByGroup(done, returned);
   // Handed over, money still due: say so and offer the next step (a toast with an action stays 10 s).
@@ -137,6 +136,21 @@ export function OrderFulfilmentCards({ order, request, onRecordPayment }: {
       {open.map((group) => (
         <UnfulfilledCard key={`open-${group.type}`} order={order} group={group} money={money} request={request} onAwaitingPayment={awaitingPayment} />
       ))}
+      {refundedUnsent.length > 0 ? (
+        <Card data-testid="refunded-unsent">
+          <GroupHeader
+            badge={null}
+            badgeVariant="secondary"
+            title={t("group.refundedUnsent", { count: refundedUnsent.reduce((sum, line) => sum + line.quantity, 0) })}
+            description={t("group.refundedUnsentHelp")}
+          />
+          <CardContent>
+            <ul className="divide-y">
+              {refundedUnsent.map((line) => <LineRow key={line.item.id} line={line} money={money} order={order} />)}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
       {done.map((group, index) => (
         <FulfilledCard
           key={group.fulfillment?.id ?? `done-${group.type}`}
@@ -163,12 +177,11 @@ export function OrderFulfilmentCards({ order, request, onRecordPayment }: {
   );
 }
 
-function LineRow({ line, money, order, returned, refunded }: {
+function LineRow({ line, money, order, returned }: {
   line: GroupLine;
   money: Money;
   order: Order;
   returned?: number;
-  refunded?: number;
 }) {
   const t = useMessages(orderDetailMessages);
   const { item, quantity } = line;
@@ -197,7 +210,6 @@ function LineRow({ line, money, order, returned, refunded }: {
           {free ? <><s>{unit}</s> {money.minor(0)}</> : unit} × {formatNumber(quantity)}
         </p>
         {returned ? <p className="text-muted-foreground">{t("items.returned", { count: returned })}</p> : null}
-        {refunded ? <p className="font-medium text-warning">{t("items.refunded", { count: refunded })}</p> : null}
       </div>
       <p className="shrink-0 font-medium tabular-nums" data-line-total>
         {free ? <><s className="font-normal text-muted-foreground">{total}</s> {money.minor(0)}</> : total}
@@ -218,7 +230,7 @@ function GroupHeader({ badge, badgeVariant, title, description, actions }: {
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {badge ? <Badge variant={badgeVariant}>{badge}</Badge> : null}
-          <CardTitle as="h2">{title}</CardTitle>
+          <CardTitle>{title}</CardTitle>
         </div>
         {actions}
       </div>
@@ -333,7 +345,7 @@ function UnfulfilledCard({ order, group, money, request, onAwaitingPayment }: {
       <CardContent>
         {!closed && (group.type === "ship" || group.type === "pickup") ? <Suspense fallback={null}><OrderFulfillmentLocation order={order} /></Suspense> : null}
         <ul className="divide-y">
-          {group.lines.map((line) => <LineRow key={line.item.id} line={line} money={money} order={order} refunded={refundedUnsentUnits(line.item)} />)}
+          {group.lines.map((line) => <LineRow key={line.item.id} line={line} money={money} order={order} />)}
         </ul>
       </CardContent>
       {footer ? <CardFooter>{footer}</CardFooter> : null}

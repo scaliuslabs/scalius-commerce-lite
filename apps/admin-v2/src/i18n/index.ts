@@ -24,6 +24,7 @@
  * `locale-words`) for the dashboard language in the store's country
  * (`formatNumber`, `formatDateTime`, `dashboardNumberLocale`).
  */
+import type { ReaderLocale } from "@scalius/shared/reader-format";
 import { createContext, createElement, use, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { pluralCategory } from "@scalius/shared/locale-words";
 import {
@@ -107,8 +108,8 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** A document written in another language than the dashboard's (a buyer's invoice): `LocaleScope`. */
-const LocaleScopeContext = createContext<Locale | null>(null);
+/** A document written for another reader than the dashboard's (a buyer's invoice): `LocaleScope`. */
+const LocaleScopeContext = createContext<{ locale: Locale; reader?: ReaderLocale } | null>(null);
 
 /**
  * Renders its children in `locale` whatever the dashboard's language: their
@@ -116,19 +117,20 @@ const LocaleScopeContext = createContext<Locale | null>(null);
  * document someone else reads, such as an invoice in the order's language.
  * In another language than the build's, it first loads that language's half
  * of every catalog loaded so far (suspends), so `translate(…, locale)` in the
- * document's helpers reads it too.
+ * document's helpers reads it too. `reader`: whose numbers and dates it writes,
+ * where that is not the words' language (a German buyer's invoice in English words).
  */
-export function LocaleScope({ locale, children }: { locale: Locale; children: ReactNode }) {
+export function LocaleScope({ locale, reader, children }: { locale: Locale; reader?: ReaderLocale; children: ReactNode }) {
   const loading = loadLoadedMessages(locale);
   if (loading) use(loading);
-  return createElement(LocaleScopeContext.Provider, { value: locale }, children);
+  return createElement(LocaleScopeContext.Provider, { value: useMemo(() => ({ locale, reader }), [locale, reader]) }, children);
 }
 
 /** The language to write in: a `LocaleScope`'s, else the dashboard's. */
 export function useLocale(): Locale {
   const scoped = useContext(LocaleScopeContext);
   const dashboard = useSyncExternalStore(subscribe, getLocale, () => "en" as Locale);
-  return scoped ?? dashboard;
+  return scoped?.locale ?? dashboard;
 }
 
 type Vars = Record<string, string | number>;
@@ -344,16 +346,23 @@ export function formatDateTime(date: Date, options?: Intl.DateTimeFormatOptions)
 /**
  * `formatNumber` and `formatDateTime` in the language being written
  * (`useLocale`: a `LocaleScope`'s, else the dashboard's), in store time and
- * the store country's format.
+ * the store country's format, or as the scope's `reader` reads them.
  */
 export function useLocaleFormat() {
   const locale = useLocale();
+  const scoped = useContext(LocaleScopeContext)?.reader;
   const storeDefaults = useStoreDefaultsVersion();
-  return useMemo(() => ({
-    locale,
-    formatNumber: (value: number, options?: Intl.NumberFormatOptions) => formatNumberIn(value, numberLocale(locale, getStoreRegion()), options),
-    formatDateTime: (date: Date, options?: Intl.DateTimeFormatOptions) =>
-      formatDateTimeIn(date, dateLocale(locale, getStoreRegion()), { timeZone: getStoreTimeZone(), ...(locale === "bn" && { hourCycle: "h23" }), ...options }),
+  return useMemo(() => {
+    const reader = scoped ?? { language: locale, region: getStoreRegion() };
+    const numbers = numberLocale(reader.language, reader.region);
+    return {
+      locale,
+      reader,
+      numberLocale: numbers,
+      formatNumber: (value: number, options?: Intl.NumberFormatOptions) => formatNumberIn(value, numbers, options),
+      formatDateTime: (date: Date, options?: Intl.DateTimeFormatOptions) =>
+        formatDateTimeIn(date, dateLocale(reader.language, reader.region), { timeZone: getStoreTimeZone(), ...(reader.language === "bn" && { hourCycle: "h23" }), ...options }),
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [locale, storeDefaults]);
+  }, [locale, scoped, storeDefaults]);
 }

@@ -273,7 +273,7 @@ function pickupReadyState(facts: OrderActionFacts, status: string): OrderActionS
   if (!facts.pickupOrder) return blocked("not_pickup");
   if (facts.pickupReady) return blocked("already_ready");
   if (!OPEN_PICKUP_STATUSES.has(status)) return blocked("status");
-  if (facts.fulfillmentStatus === "complete") return blocked("nothing_to_hand_over");
+  if (facts.fulfillmentStatus === "complete" || facts.fulfillmentStatus === "refunded") return blocked("nothing_to_hand_over");
   // Telling the buyer to come waits only for a courier check, not for a hold or a refund.
   return facts.courierCheck ? blocked("courier_check") : OK;
 }
@@ -281,7 +281,8 @@ function pickupReadyState(facts: OrderActionFacts, status: string): OrderActionS
 function deliverState(facts: OrderActionFacts, status: string): OrderActionState {
   const lock = orderLock(facts);
   if (lock) return blocked(lock);
-  if (status !== "shipped") return blocked("status");
+  // A confirmed order whose last unsent units were refunded has nothing more to send either.
+  if (status !== "shipped" && !(status === "confirmed" && facts.shipUnitsSent > 0)) return blocked("status");
   const left = facts.unitsLeft;
   // A service still to do holds back delivery only when nothing ships.
   if (left.ship + left.pickup + (facts.requiresShipping ? 0 : left.service) > 0) return blocked("not_all_sent");
