@@ -24,6 +24,8 @@ const GATEWAY_PRESENTATION_COPY_KEYS = [
   "payOnDeliveryText",
   "invoicePaymentText",
   "giftCardTitleText",
+  "nothingToPayText",
+  "nothingToPayDescriptionText",
 ] as const satisfies readonly (keyof CheckoutLanguageData)[];
 
 export type GatewayPresentationCopy = Pick<CheckoutLanguageData, (typeof GATEWAY_PRESENTATION_COPY_KEYS)[number]>;
@@ -83,6 +85,14 @@ const GATEWAY_PRESENTATION: Record<string, BuiltInGatewayPresentation> = {
   gift_card: {
     label: "giftCardTitleText",
     description: null,
+    providerLabel: null,
+    markSrc: "/payment-marks/gift.svg",
+    markKind: "icon",
+    hosted: false,
+  },
+  none: {
+    label: "nothingToPayText",
+    description: "nothingToPayDescriptionText",
     providerLabel: null,
     markSrc: "/payment-marks/gift.svg",
     markKind: "icon",

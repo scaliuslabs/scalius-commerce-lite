@@ -225,9 +225,10 @@ export interface OrderContactLine {
  * - `partial`: a deposit online now and the rest later (a deposit plan or EMI);
  * - `online`: the whole amount online now;
  * - `gift_card`: gift cards cover the whole order;
+ * - `none`: the order costs nothing;
  * - `deferred`: paid later by its due date (an invoice, net terms).
  */
-export type OrderPaymentKind = "cod" | "online" | "partial" | "gift_card" | "deferred";
+export type OrderPaymentKind = "cod" | "online" | "partial" | "gift_card" | "none" | "deferred";
 
 /** Why an order needs a phone. */
 export type PhoneRequiredReason =
@@ -278,7 +279,7 @@ export function orderPaymentKind(
   },
 ): OrderPaymentKind {
   if (paymentMethod === "cod") return "cod";
-  if (paymentMethod === "gift_card") return "gift_card";
+  if (paymentMethod === "gift_card" || paymentMethod === "none") return paymentMethod;
   if (paymentMethod === "net_terms" || options.deferred === true) return "deferred";
   return options.depositPlan ? "partial" : "online";
 }

@@ -68,7 +68,8 @@ import { readLastPlacedOrderId, rememberSubmittedCart } from "./receipt-finaliza
 import { cashOnDeliveryDescription, cashOnDeliveryLabel, type CheckoutDeliveryMode } from "./delivery-mode";
 import { cartLinePropertyText } from "../cart/line-properties-view";
 import { quoteAmountDue } from "./tax-quote-contract";
-import { GIFT_CARD_PAYMENT_METHOD, giftCardHandler } from "./handlers/gift-card";
+import { GIFT_CARD_PAYMENT_METHOD, giftCardHandler, nothingToPayHandler } from "./handlers/gift-card";
+import { isSettledAtCheckout, NO_PAYMENT_METHOD } from "@scalius/shared/order-payment-methods";
 import {
   addStoredGiftCard,
   clearStoredGiftCards,
@@ -95,6 +96,7 @@ import { checkoutLineGroups, showsOrderLineGroupHeadings } from "../order-line-g
 registerGateway(codHandler);
 registerGateway(stripeHandler);
 registerGateway(giftCardHandler);
+registerGateway(nothingToPayHandler);
 
 function isHostedMethod(methodId: string): boolean {
   return gateways.some((gateway) => gateway.id === methodId && gateway.flow === "hosted");
@@ -370,6 +372,8 @@ function localizedGatewayPresentation(
         description: giftCopy.paidWithGiftCardDescriptionText,
         hosted: false,
       };
+    case NO_PAYMENT_METHOD:
+      return { ...presentation, buyerLabel: checkoutCopy.nothingToPayText, description: checkoutCopy.nothingToPayDescriptionText, hosted: false };
     default:
       return presentation;
   }
@@ -901,6 +905,8 @@ function installOrderSummaryToggle(): void {
 function eligibleCheckoutGateways(): CheckoutConfig["gateways"] {
   if (!authoritativeTaxQuote) return [];
   const quote = authoritativeTaxQuote;
+  // The order costs nothing: it is placed, with no method to choose.
+  if (quote.allowedPaymentMethods.includes(NO_PAYMENT_METHOD)) return [{ id: NO_PAYMENT_METHOD, flow: "cod", name: checkoutCopy.nothingToPayText }];
   // Gift cards cover everything: the only method is placing the order.
   if (hasGiftCardTender(quote) && quoteAmountDue(quote).amountDueMinor === 0) {
     return quote.allowedPaymentMethods.includes(GIFT_CARD_PAYMENT_METHOD)
@@ -929,7 +935,7 @@ function quotedPaymentMethodName(gateway: CheckoutConfig["gateways"][number]): s
 
 function paymentActionLabel(methodId: string): string {
   if (!checkoutConfig || !authoritativeTaxQuote) return checkoutCopy.continueText;
-  if (methodId === "cod" || methodId === GIFT_CARD_PAYMENT_METHOD || isDeferredMethod(methodId)) return checkoutCopy.placeOrderText;
+  if (methodId === "cod" || isSettledAtCheckout(methodId) || isDeferredMethod(methodId)) return checkoutCopy.placeOrderText;
   if (isHostedMethod(methodId)) {
     return checkoutText(checkoutCopy.continueToProviderText, {
       provider: providerLabelFor(methodId),
@@ -1239,7 +1245,7 @@ async function payForSelection(pressInitVersion: number): Promise<void> {
   hideError();
   // A press the page no longer holds (it started again) asks for no order.
   if (submitInitVersion !== pressInitVersion || !paySubmit.move("place", {
-    overlay: processingMethod === "cod" || processingMethod === GIFT_CARD_PAYMENT_METHOD
+    overlay: processingMethod === "cod" || isSettledAtCheckout(processingMethod)
       ? {
           title: checkoutCopy.placingOrderTitle,
           message: checkoutCopy.placingOrderMessage,
