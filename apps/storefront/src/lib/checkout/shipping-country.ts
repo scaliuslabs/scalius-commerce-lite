@@ -12,6 +12,7 @@
  * only Bangladesh has delivery rates: another country fails closed with
  * "we don't deliver there yet".
  */
+import type { MarketSelection } from "@scalius/shared/market-selection";
 import { presenceMarketCountry, type MarketMatrix } from "@scalius/shared/markets";
 import { addressCountry, homeCountry } from "@scalius/shared/place-fields";
 
@@ -81,16 +82,20 @@ export function presenceMarketCountries(
  * backup market's (Bangladesh when it sells there, else its first). A country
  * only another market sells to is never the start: a store whose main market
  * is the United States and that also sells to Bangladesh starts in `US`.
+ * `chosen`: the country the buyer picked in the market selector, which stands
+ * where one address serves several countries of its market.
  */
 export function defaultShippingCountry(
   matrix: MarketMatrix | null | undefined,
   presence: string | null | undefined,
   countries: readonly string[],
+  chosen: MarketSelection | null = null,
 ): string {
   const markets = matrix?.markets ?? [];
   const market = (presence ? markets.find((candidate) => candidate.presences.some((entry) => entry.value === presence)) : null)
     ?? markets.find((candidate) => candidate.isBackup);
   const sold = market?.countries.filter((country) => countries.includes(country)) ?? [];
+  if (chosen && chosen.presence === (presence ?? "") && sold.includes(chosen.country)) return chosen.country;
   if (market && sold.length > 0) {
     return market.isBackup ? homeCountry(sold)! : presenceMarketCountry({ ...market, countries: sold }, presence)!;
   }

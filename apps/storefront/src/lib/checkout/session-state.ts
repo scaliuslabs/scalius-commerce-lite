@@ -36,10 +36,14 @@ const DRAFT_TOUCH_MS = 60 * 1000;
 const CHECKOUT_FORM_DRAFT_FIELDS = [
   "customerName",
   "customerPhone",
+  /** The phone as typed while it is no number the store takes: kept to be corrected, never sent. */
+  "customerPhoneTyped",
   "customerEmail",
   "customerWhatsapp",
   "deliveryMode",
   "shippingCountryCode",
+  /** Where the page stood when the country was chosen: its own, and the press in the market selector (address-form.ts `begin`). */
+  "shippingCountryPage",
   "shippingAddress",
   "shippingAddressLine2",
   "shippingDependentLocality",
@@ -56,7 +60,7 @@ const CHECKOUT_FORM_DRAFT_FIELDS = [
   "notes",
 ] as const;
 const CHECKOUT_TRANSFER_SYNC_FIELDS = [
-  ...CHECKOUT_FORM_DRAFT_FIELDS,
+  ...CHECKOUT_FORM_DRAFT_FIELDS.filter((field) => field !== "customerPhoneTyped"),
   "cartItems",
   "checkoutId",
   "checkoutRequestId",
@@ -226,6 +230,26 @@ function readStoredDraft(): { values: CheckoutFormDraft; owner?: string } | null
 
 export function readCheckoutFormDraft(): CheckoutFormDraft | null {
   return readStoredDraft()?.values ?? null;
+}
+
+/** What belongs to the old country's address, never the next one's; the street, the name and the contact stay. */
+export const COUNTRY_ADDRESS_FIELDS = [
+  "shippingDependentLocality", "shippingLocality", "shippingAdminArea", "shippingPostalCode",
+  "city", "cityName", "zone", "zoneName", "area", "areaName",
+] as const;
+
+/** Takes the old country's address and delivery rate out of the draft, whoever's it is, and out of the hand-off to the payment page. */
+export function forgetDraftAddress(alsoCountry = false): void {
+  const gone: readonly string[] = [...COUNTRY_ADDRESS_FIELDS, "shippingLocation", ...(alsoCountry ? ["shippingCountryCode"] : [])];
+  syncCheckoutTransferSession(Object.fromEntries([...gone, "shippingMethodId", "shippingMethodName", "shippingCharge"].map((field) => [field, null])));
+  const stored = readStoredDraft();
+  if (!stored) return;
+  const values = Object.fromEntries(Object.entries(stored.values).filter(([field]) => !gone.includes(field)));
+  try {
+    localStorage.setItem(CHECKOUT_FORM_DRAFT_KEY, JSON.stringify({ version: 1, updatedAt: Date.now(), ...stored, values }));
+  } catch {
+    // The draft is a convenience.
+  }
 }
 
 /**

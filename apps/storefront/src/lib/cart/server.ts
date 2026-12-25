@@ -89,6 +89,10 @@ interface ValidatedCartItem {
   purchaseOptions?: string[];
 }
 
+/** Whether a line of the posted cart is physical; one whose kind is not said counts as physical (store/cart.ts `cartNeedsDeliveryMethod`). */
+const shipsSomething = (raw: unknown): boolean => isRecord(raw)
+  && Object.values(raw).some((item) => !isRecord(item) || item.fulfillmentKind === undefined || item.fulfillmentKind === "physical");
+
 function parseCartItems(raw: unknown): ValidatedCartItem[] {
   if (raw === null || typeof raw !== "object") {
     throw new CheckoutCopyError("checkoutDetailsUnreadableText", "Cart data must be a non-null object.");
@@ -253,6 +257,8 @@ export async function processOrder(
     // Absent on a store that sells only to Bangladesh (no country field).
     const shippingCountryCode = shippingCountryOf(formData.get("shippingCountryCode"));
     const foreignAddress = !isLocationCountry(shippingCountryCode);
+    // The country goes along wherever the form asks for one, Bangladesh too.
+    const posted = formData.get("shippingCountryCode") ? { shippingCountryCode } : {};
     // A number without its country code is read in the address country, else the page market's one country.
     const phoneCountry = formData.get("shippingCountryCode") ? shippingCountryCode : pagePhoneCountry();
     let customerPhone: string;
@@ -330,15 +336,14 @@ export async function processOrder(
         ...(shippingLocationId ? { shippingMethodId: shippingLocationId } : {}),
         ...(shippingRateToken ? { shippingRateToken } : {}),
         cod: true,
-        ...(chosenPath === "delivery" && foreignAddress
-          ? {
-            shippingCountryCode,
-            // Its shipping zone matches on the region and postal code (MARKETS-DESIGN step 3b).
-            ...readForeignDestination(formData),
-          }
-          : chosenPath === "delivery" && cityId && zoneId
-            ? { city: cityId, zone: zoneId, area: areaId }
-            : {}),
+        // Whose prices: the country always, Bangladesh and a cart that ships nothing (its billing country) too.
+        ...(chosenPath !== "delivery" ? {}
+          : !shipsSomething(cartItems)
+            ? formData.get("billingCountryCode") ? { billingCountryCode: String(formData.get("billingCountryCode")) } : {}
+            : foreignAddress
+              // Its shipping zone matches on the region and postal code (MARKETS-DESIGN step 3b).
+              ? { shippingCountryCode, ...readForeignDestination(formData) }
+              : { ...posted, ...(cityId && zoneId ? { city: cityId, zone: zoneId, area: areaId } : {}) }),
       },
       options.customerSessionToken,
       options.buyerHeaders,
@@ -422,7 +427,8 @@ export async function processOrder(
       };
     });
     const address = checkoutAddressForMode(mode, {
-      ...(foreignAddress ? { shippingCountryCode, ...readForeignAddressFields((field) => formData.get(field)) } : {}),
+      ...posted,
+      ...(foreignAddress ? readForeignAddressFields((field) => formData.get(field)) : {}),
       shippingAddress,
       city: cityId,
       zone: zoneId,
