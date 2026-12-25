@@ -414,7 +414,7 @@ export const CACHE_DEP_DROPPED_RULES: Readonly<Record<string, DroppedCacheDepRul
   promotion_redemptions: {
     after: "promotion_effects",
     inBaseline: true,
-    droppedIn: "0243_promotion_usage",
+    droppedIn: "0244_promotion_usage",
     spec: {
       kinds: ["promo"],
       noise: [],

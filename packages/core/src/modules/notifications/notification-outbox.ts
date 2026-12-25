@@ -459,6 +459,7 @@ function valuesToRow(values: NotificationOutboxInsert): NotificationOutboxRow {
         lastError: null,
         heldAt: null,
         sentAt: null,
+        outcomes: null,
         createdAt: 0,
         updatedAt: 0,
     };
