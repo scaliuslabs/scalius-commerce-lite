@@ -132,7 +132,7 @@ async function processRows(db: Database, rows: readonly DeliveryRef[], runtime: 
     if (outcome === "sent") taking.add(row.destination as TrackingDestination);
   }
   // The platform took a retried delivery: those that waited for its settings go next.
-  for (const destination of taking) await releaseHeldTrackingDeliveries(db, destination);
+  for (const destination of taking) await db.batch([releaseHeldTrackingDeliveries(db, destination)]);
   return result;
 }
 
@@ -185,7 +185,7 @@ export function planTrackingSweep(
       const waiting = (held ?? []).filter((row) => row.id !== null);
       // One of each is tried in the next run (see held-purchases.ts).
       for (const { destination, id } of waiting) {
-        await (destination === "meta" ? releaseHeldMetaPurchases(db, id!) : releaseHeldTrackingDeliveries(db, destination, id!));
+        await db.batch([destination === "meta" ? releaseHeldMetaPurchases(db, id!) : releaseHeldTrackingDeliveries(db, destination, id!)]);
       }
       return {
         ...flushed,
