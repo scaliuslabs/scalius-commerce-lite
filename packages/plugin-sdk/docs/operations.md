@@ -7464,6 +7464,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `required` | boolean |  | default `false` |
 | `description` | string |  | at most 300 characters |
 | `validations` | { min?: string \| number \| null, max?: string \| number \| null, regex?: string \| null, choices?: string[] \| null } |  | default `{}` |
+| `contact` | { onErase: "delete" \| "clear" } |  |  |
 
 ### ObjectRecord
 
