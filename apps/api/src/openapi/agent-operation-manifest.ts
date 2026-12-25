@@ -4,6 +4,7 @@ import {
   referencedComponentSchemas,
   type ComponentSchemas,
 } from "@scalius/shared/openapi-schema-refs";
+import { isRecord } from "@scalius/shared/record";
 import {
   objectOperationResponseLimit,
   operationSurface,
@@ -1432,7 +1433,6 @@ export const AGENT_OPERATION_POLICY_LOADER_SOURCE = `// This file is generated f
 
 import type { AgentOperationPolicy, AgentOperationPolicyData } from "../openapi/agent-operation-manifest";
 import index from "./agent-operation-policies.gen.txt";
-import { isRecord } from "@scalius/shared/record";
 
 // The policy index (no prose, no schemas): a small Text module that plugin
 // authority and admin agent checks parse instead of the full manifest.

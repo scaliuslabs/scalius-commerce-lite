@@ -411,7 +411,8 @@ export function resolveProductPageKits(
             fulfillmentKind: kit ? kit.kit.fulfillmentKind : row.fulfillmentKind ?? "physical",
             cashPayable: kit ? kit.kit.cashPayable : cashPayable({ fulfillmentKind: row.fulfillmentKind, isGiftCard: Number(row.productGiftCard) === 1 }),
             price: kit ? kit.kit.price : money(unitMinor),
-            compareAtPrice: kit ? kit.kit.compareAtPrice : unit.compareAtMinor !== null ? money(unit.compareAtMinor) : null,
+            // Its own regular price, the one its card and page strike; a kit without one is weighed against its items.
+            compareAtPrice: unit.compareAtMinor !== null ? money(unit.compareAtMinor) : kit?.kit.compareAtPrice ?? null,
             requiresCustomization: requiresBuyerInput(row.productCustomization),
             availabilityBand,
             kit: kit?.kit ?? null,

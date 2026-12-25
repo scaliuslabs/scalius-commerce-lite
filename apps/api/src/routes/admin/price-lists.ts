@@ -17,6 +17,7 @@ import {
   setPriceListPrices,
   updatePriceList,
 } from "@scalius/core/modules/price-lists";
+import { readStoreCurrency } from "@scalius/core/modules/markets";
 import { created, ok } from "../../utils/api-response";
 import { jsonBody, jsonResponse, successEnvelope } from "../../schemas/responses";
 import {
@@ -184,11 +185,11 @@ app.openapi(createRoute({
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
-  const [priceList, page] = await Promise.all([
-    getPriceList(db, id),
+  const [store, page] = await Promise.all([
+    readStoreCurrency(db),
     listPriceListVariants(db, id, c.req.valid("query")),
   ]);
-  return ok(c, { ...page, items: page.items.map((item) => presentPriceListVariant(item, priceList.currencyCode)) });
+  return ok(c, { ...page, items: page.items.map((item) => presentPriceListVariant(item, store.code)) });
 });
 
 app.openapi(createRoute({

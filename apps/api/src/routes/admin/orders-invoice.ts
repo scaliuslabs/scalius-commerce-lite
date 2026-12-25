@@ -115,7 +115,7 @@ const invoiceOrderSchema = z.object({
   shippingCharge: z.number(),
   discountAmount: z.number().nullable(),
   currencyCode: z.string().nullable(),
-  currencyDecimalPlaces: z.number().int().nullable(),
+  currencyDecimalPlaces: z.number().int(),
   subtotalAmountMinor: nullableMoneySchema,
   shippingAmountMinor: nullableMoneySchema,
   shippingMethodId: z.string().nullable(),

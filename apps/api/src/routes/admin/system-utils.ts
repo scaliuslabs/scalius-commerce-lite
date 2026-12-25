@@ -166,6 +166,7 @@ const abandonedCheckoutAgentSummarySchema = z.object({
     stage: z.enum(["session_created", "cart_started", "info_captured", "archived_hosted_payment", "unreadable"]),
     itemCount: z.number().int().min(0).max(100),
     total: z.number().min(0),
+    currencyCode: z.string().nullable().openapi({ description: "What `total` is in; null: the store's currency (an older snapshot)." }),
     hasCustomerContact: z.boolean(),
     orderId: z.string().max(160).nullable(),
     paymentMethod: z.string().max(64).nullable(),

@@ -419,7 +419,7 @@ export const checkoutMessages = defineMessages({
     loadRequests: "কাস্টমার রিকোয়েস্ট",
 
     digitalDeliveryTitle: "ডাউনলোড ও গিফট কার্ড",
-    digitalDeliveryDescription: "ক্রেতা কখন তার ডাউনলোড, লাইসেন্স কি ও গিফট কার্ড পাবে।",
+    digitalDeliveryDescription: "ক্রেতা কখন তার ডাউনলোড, লাইসেন্স কী ও গিফট কার্ড পাবে।",
     digitalAfterPayment: "অর্ডারের পেমেন্ট হলেই",
     digitalAfterPaymentHelp: "পেমেন্ট নিশ্চিত হলে নিজে থেকেই পাঠানো হয়। বেশিরভাগ স্টোরের জন্য এটাই ভালো।",
     digitalAfterConfirmation: "আপনি অর্ডার কনফার্ম করার পরে",
