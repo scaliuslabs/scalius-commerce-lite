@@ -44,6 +44,9 @@ export function storefrontCategoryTilesMinimum(style: StorefrontCategoryTileStyl
 }
 const title = z.string().trim().max(80);
 const heading = z.string().trim().max(120);
+/** The words around a section's heading (`words`, below), on every type that has them. */
+export const STOREFRONT_SECTION_WORD_LIMITS = { eyebrow: 60, text: 400, ctaLabel: 40 } as const;
+const eyebrow = z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.eyebrow).optional();
 const recordId = z.string().trim().min(1).max(64);
 const mediaId = recordId.nullable();
 /** A same-store path or an https URL. */
@@ -55,6 +58,22 @@ const href = z.string().trim().max(300)
     params: { reason: STOREFRONT_INVALID_LINK },
   })
   .meta({ pattern: HREF_SHAPE.source });
+/**
+ * The words around a section's heading: a few small ones above it (alone they
+ * are the heading, `storefrontSectionHeaded`), a sentence under it, and one
+ * button. The same names on every type, so a design draws them once. Absent
+ * is not a byte: no default, nothing in the page. `cta` absent is the store's
+ * own link where a product section has one ("Shop all"); null is no link.
+ */
+const words = {
+  eyebrow,
+  text: z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.text).optional(),
+  cta: z.object({ label: z.string().trim().min(1).max(STOREFRONT_SECTION_WORD_LIMITS.ctaLabel), href }).strict().nullable().optional(),
+};
+/** Where every item is a link of its own, a button more says nothing. */
+const wordsWithoutCta = { eyebrow, text: words.text };
+/** Where the section's own long text stands under the heading. */
+const wordsOverBody = { eyebrow, cta: words.cta };
 /** Ids a section names (categories, collections): unique, in the merchant's order. */
 const idList = (max: number, what: string) =>
   z.array(recordId).max(max).refine((ids) => new Set(ids).size === ids.length, `Each ${what} appears once.`);
@@ -71,7 +90,7 @@ export const STOREFRONT_PAGE_SLIDE_PRODUCTS_REFUSAL = "slide_products_over_limit
 export const STOREFRONT_CATEGORY_TILES_LIMIT = 12;
 /** Collections one collections section shows, each a row of its products. */
 export const STOREFRONT_COLLECTIONS_LIMIT = 8;
-export const STOREFRONT_HERO_SLIDE_TEXT_LIMITS = { alt: 160, heading: 160, text: 160, buttonLabel: 40 } as const;
+export const STOREFRONT_HERO_SLIDE_TEXT_LIMITS = { alt: 160, eyebrow: 60, heading: 160, text: 240, buttonLabel: 40 } as const;
 /** How a newsletter signup asks for the e-mail (the phone is always asked). */
 export const STOREFRONT_NEWSLETTER_EMAIL_FIELDS = ["optional", "required", "hidden"] as const;
 export type StorefrontNewsletterEmailField = (typeof STOREFRONT_NEWSLETTER_EMAIL_FIELDS)[number];
@@ -105,6 +124,7 @@ export const storefrontHeroSlideSchema = z.object({
   focalPoint: storefrontFocalPointSchema,
   phoneFocalPoint: storefrontFocalPointSchema.optional(),
   alt: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.alt),
+  eyebrow,
   heading: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.heading).optional(),
   text: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.text).optional(),
   buttonLabel: z.string().trim().max(STOREFRONT_HERO_SLIDE_TEXT_LIMITS.buttonLabel).optional(),
@@ -231,6 +251,9 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
     "usp_strip": section({
       type: "usp_strip",
       settings: z.object({
+        /** Over the icons; a ticker is one running line and draws none of the three. */
+        heading: heading.optional(),
+        ...wordsWithoutCta,
         style: z.enum(["icons", "ticker"]),
         source: z.discriminatedUnion("kind", [
           // Delivery, cash on delivery and returns from the live store settings.
@@ -258,6 +281,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       settings: z.object({
         style: z.enum(STOREFRONT_CATEGORY_TILE_STYLES),
         title,
+        ...words,
         categoryIds: idList(STOREFRONT_CATEGORY_TILES_LIMIT, "category"),
       }).strict(),
       defaults: { style: "photo", title: "", categoryIds: [] },
@@ -282,13 +306,14 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
     }),
     "product_rail": section({
       type: "product_rail",
-      settings: z.object({ title, source: productSource, limit: z.number().int().min(4).max(24) }).strict(),
+      settings: z.object({ title, ...words, source: productSource, limit: z.number().int().min(4).max(24) }).strict(),
       defaults: { title: "", source: { kind: "newest" }, limit: 12 },
     }),
     "product_grid": section({
       type: "product_grid",
       settings: z.object({
         title,
+        ...words,
         source: productSource,
         columns: z.number().int().min(2).max(6),
         rows: z.number().int().min(1).max(6),
@@ -305,6 +330,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "deal_block",
       settings: z.object({
         title,
+        ...words,
         source: productSource,
         promotionId: recordId.nullable().optional(),
         mediaId: mediaId.optional(),
@@ -320,6 +346,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "product_tabs",
       settings: z.object({
         title,
+        ...words,
         tabs: z.array(z.object({ label: z.string().trim().max(40), source: productSource, ...blockHidden }).strict()).min(2).max(4),
         limit: z.number().int().min(4).max(12),
       }).strict(),
@@ -341,6 +368,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "shop_by",
       settings: z.object({
         title,
+        ...words,
         cards: z.array(z.object({ mediaId: recordId, title: z.string().trim().min(1).max(60), subtitle: z.string().trim().max(120).optional(), href, ...blockHidden }).strict()).max(8),
       }).strict(),
       defaults: { title: "", cards: [] },
@@ -352,6 +380,8 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
     "banner_mosaic": section({
       type: "banner_mosaic",
       settings: z.object({
+        heading: heading.optional(),
+        ...words,
         tiles: z.array(z.object({
           mediaId: recordId,
           /** What the image shows (its alt text). */
@@ -369,7 +399,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
      */
     lookbook: section({
       type: "lookbook",
-      settings: z.object({ title, mediaId, source: productSource, photo: z.enum(["tall", "square"]) }).strict(),
+      settings: z.object({ title, ...words, mediaId, source: productSource, photo: z.enum(["tall", "square"]) }).strict(),
       defaults: { title: "", mediaId: null, source: { kind: "newest" }, photo: "tall" },
     }),
     /**
@@ -381,27 +411,29 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "banner",
       settings: z.object({
         layout: z.enum(["full", "two-up", "four-up"]),
+        eyebrow,
         heading,
-        text: z.string().trim().max(300),
+        text: z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.text),
         mediaId,
-        cta: z.object({ label: z.string().trim().min(1).max(40), href }).strict().nullable(),
+        cta: words.cta.unwrap(),
         look: storefrontBannerLookSchema.optional(),
       }).strict(),
       defaults: { layout: "full", heading: "", text: "", mediaId: null, cta: null },
     }),
     "brand_wall": section({
       type: "brand_wall",
-      settings: z.object({ title, style: z.enum(["grid", "rail"]) }).strict(),
+      settings: z.object({ title, ...words, style: z.enum(["grid", "rail"]) }).strict(),
       defaults: { title: "", style: "rail" },
       requires: [atLeast("brandCount", 4)],
     }),
     editorial: section({
       type: "editorial",
       settings: z.discriminatedUnion("layout", [
-        z.object({ layout: z.literal("rich-text"), heading, body: z.string().trim().max(2000) }).strict(),
+        z.object({ layout: z.literal("rich-text"), heading, ...wordsOverBody, body: z.string().trim().max(2000) }).strict(),
         z.object({
           layout: z.literal("image-with-text"),
           heading,
+          ...wordsOverBody,
           body: z.string().trim().max(2000),
           mediaId,
           imageSide: z.enum(["start", "end"]),
@@ -409,6 +441,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
         z.object({
           layout: z.literal("multicolumn"),
           heading,
+          ...wordsOverBody,
           columns: z.array(z.object({ title, text: z.string().trim().max(400), ...blockHidden }).strict()).max(4),
         }).strict(),
         z.object({
@@ -422,6 +455,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "specifications",
       settings: z.object({
         heading,
+        ...wordsWithoutCta,
         objectField: z.string().trim().max(166).refine((value) => {
           if (!value) return true;
           const separator = value.lastIndexOf(".");
@@ -435,6 +469,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "faq",
       settings: z.object({
         heading,
+        ...words,
         items: z.array(z.object({
           question: z.string().trim().min(1).max(200),
           answer: z.string().trim().min(1).max(1000),
@@ -446,6 +481,8 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
     "utility_cards": section({
       type: "utility_cards",
       settings: z.object({
+        heading: heading.optional(),
+        ...wordsWithoutCta,
         cards: z.array(z.object({ title: z.string().trim().min(1).max(60), text: z.string().trim().max(120), href, ...blockHidden }).strict()).max(4),
       }).strict(),
       defaults: { cards: [] },
@@ -465,6 +502,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "video",
       settings: z.object({
         title,
+        ...words,
         video: z.string().trim().max(300).refine(
           (value) => value === "" || normalizeVideoEmbedUrl(value) !== null,
           { message: "Use a YouTube or Vimeo link.", params: { reason: STOREFRONT_INVALID_LINK } },
@@ -476,7 +514,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
     // Long copy below everything (Star Tech, Apple Gadgets).
     "seo_text": section({
       type: "seo_text",
-      settings: z.object({ heading, body: z.string().trim().max(8000) }).strict(),
+      settings: z.object({ heading, ...wordsOverBody, body: z.string().trim().max(8000) }).strict(),
       defaults: { heading: "", body: "" },
     }),
     // A client island after load; never part of the cached page.
@@ -497,6 +535,7 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
       type: "objects",
       settings: z.object({
         heading,
+        ...words,
         typeId: z.string().trim().max(160),
         layout: z.enum(["list", "grid", "accordion"]),
         limit: z.number().int().min(1).max(24),
@@ -515,8 +554,9 @@ function storefrontSectionRegistryOf({ skin, bindings, productSource, style }: S
     newsletter: section({
       type: "newsletter",
       settings: z.object({
+        eyebrow,
         heading,
-        text: z.string().trim().max(300),
+        text: z.string().trim().max(STOREFRONT_SECTION_WORD_LIMITS.text),
         mediaId: mediaId.optional(),
         email: z.enum(STOREFRONT_NEWSLETTER_EMAIL_FIELDS).optional(),
         whatsapp: z.boolean().optional(),
@@ -788,4 +828,21 @@ export function storefrontVisibleSection<Section extends StorefrontSection>(sect
     settings = storefrontSettingWith(settings, path, list.filter((item) => !isHidden(item)));
   }
   return settings === section.settings ? section : { ...section, settings } as Section;
+}
+
+/** Types that may stand without a heading: the store gives every other one words of its own ("New arrivals", "Questions"). */
+const OPTIONAL_HEADINGS: Partial<Record<string, "heading" | "title">> = {
+  "usp_strip": "heading", "banner_mosaic": "heading", "utility_cards": "heading", banner: "heading", editorial: "heading",
+  specifications: "heading", "seo_text": "heading", "shop_by": "title", "product_tabs": "title", video: "title",
+} satisfies Partial<Record<StorefrontSectionType, "heading" | "title">>;
+
+/**
+ * A section as the store draws it: small words with no heading under them
+ * are the heading, for the eye and for a screen reader alike. An app's design
+ * gets the section as the merchant filled it in and decides for itself.
+ */
+export function storefrontSectionHeaded<Section extends StorefrontSection>(section: Section): Section {
+  const key = OPTIONAL_HEADINGS[section.type];
+  const { eyebrow: small, ...settings } = section.settings as Record<string, unknown>;
+  return key && small && !settings[key] ? { ...section, settings: { ...settings, [key]: small } } as Section : section;
 }

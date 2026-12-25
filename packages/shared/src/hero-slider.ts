@@ -35,6 +35,8 @@ export interface HeroSlide {
   title: string;
   /** Optional words drawn over the banner; empty for artwork that has its own text. */
   heading: string;
+  /** A few small words over the heading. */
+  eyebrow?: string;
   /** Optional supporting sentence. */
   supportingText: string;
   /** Optional button over the banner; shown only with a link. */

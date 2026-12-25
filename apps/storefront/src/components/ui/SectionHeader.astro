@@ -5,11 +5,15 @@
 // bars and no unexplained chips. The link's name starts with its visible
 // words ("View all: New arrivals", WCAG 2.5.3).
 import { namedActionLabel } from "@/lib/action-label";
+import type { StorefrontSectionWords } from "@scalius/shared/plugins/storefront-protocol";
+import SectionWords from "@/components/homepage/SectionWords.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 
 interface Props {
   title: string;
+  /** The merchant's own words around the heading (the section's settings): his `text` for the subtitle, his `cta` for the link. */
+  words?: object;
   subtitle?: string | null;
   /** The "View all" destination; none shows no link. */
   href?: string | null;
@@ -21,7 +25,12 @@ interface Props {
   class?: string;
 }
 
-const { title, subtitle, href, linkLabel, level = 2, id, class: className } = Astro.props;
+const { title, level = 2, id, class: className } = Astro.props;
+const { eyebrow, text, cta } = (Astro.props.words ?? {}) as StorefrontSectionWords;
+const subtitle = text || Astro.props.subtitle;
+// The store's own link, unless he wrote one, or none (null).
+const href = cta === undefined ? Astro.props.href : cta?.href;
+const linkLabel = cta?.label ?? Astro.props.linkLabel;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).section;
 const Heading = level === 3 ? "h3" : "h2";
@@ -30,7 +39,7 @@ const hasActions = Astro.slots.has("actions");
 
 <div class:list={["sf-section-header", className]}>
   <div class="sf-section-header-text">
-    <Heading id={id} class="section-heading sf-section-title">{title}</Heading>
+    <SectionWords settings={{ eyebrow }}><Heading id={id} class="section-heading sf-section-title">{title}</Heading></SectionWords>
     {subtitle && <p class="sf-section-subtitle">{subtitle}</p>}
   </div>
   {(href || hasActions) && (

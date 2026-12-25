@@ -8,6 +8,8 @@ import Icon from "@/components/icons/Icon.astro";
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
 import { storefrontCopy } from "@/lib/storefront-copy";
 import Container from "@/components/ui/Container.astro";
+import SectionHeader from "@/components/ui/SectionHeader.astro";
+import SectionWords from "./SectionWords.astro";
 
 interface Props {
   section: StorefrontSectionOf<"utility_cards">;
@@ -17,10 +19,13 @@ const { section } = Astro.props;
 const { language } = await currentRequestTheme(Astro.locals);
 const copy = storefrontCopy(language).home;
 const cards = section.settings.cards;
+const heading = section.settings.heading?.trim();
+const headingId = `home-${section.id}-title`;
 ---
 
-<section class="home-section w-full" aria-label={copy.storeServices}>
+<section class="home-section w-full" aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : copy.storeServices}>
   <Container>
+    {heading ? <SectionHeader id={headingId} title={heading} words={section.settings} /> : <SectionWords settings={section.settings} />}
     <ul class:list={["grid grid-cols-1 gap-2 sm:grid-cols-2 md:gap-4", cards.length >= 3 && "lg:grid-cols-4"]}>
       {cards.map((card) => {
         const external = card.href.startsWith("https://");

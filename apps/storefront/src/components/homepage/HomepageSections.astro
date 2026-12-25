@@ -16,7 +16,7 @@
 // cannot (SectionSkin.astro).
 import { HOMEPAGE_PHONE_REORDER_SCRIPT } from "@/lib/inline-boot-scripts";
 import type { StorefrontSection } from "@scalius/shared/storefront-theme";
-import { resolveDocumentBindings, storefrontSectionSchema, storefrontSectionStyleScheme } from "@scalius/shared/storefront-theme";
+import { resolveDocumentBindings, storefrontSectionSchema, storefrontSectionStyleScheme, storefrontSectionHeaded } from "@scalius/shared/storefront-theme";
 import Container from "@/components/ui/Container.astro";
 import { bindingResourceMedia } from "@/lib/setting-bindings";
 import {
@@ -180,7 +180,7 @@ const root = only
           <SectionFrame style={unitStyle(unit)} picture={homepageMedia(content, unitStyle(unit)?.image)} phonePicture={homepageMedia(content, unitStyle(unit)?.phoneImage)}>
           <BannerRow
             layout={unit.layout}
-            banners={unit.sections.map((section) => ({ section, photo: homepageMedia(content, section.settings.mediaId) }))}
+            banners={unit.sections.map(storefrontSectionHeaded).map((section) => ({ section, photo: homepageMedia(content, section.settings.mediaId) }))}
             aboveFold={unit.sections.some((section) => section.id === leadSectionId)}
             grouped
             previewMarks={marks}
@@ -189,7 +189,8 @@ const root = only
         </div>
       );
     }
-    const { section } = unit;
+    // The store draws the section with its heading settled; an app's design gets it as the merchant filled it in.
+    const section = storefrontSectionHeaded(unit.section);
     const lead = section.id === leadSectionId;
     const list = homepageSectionProducts(section, content);
     const appSurface = homepageAppSurface(section, content);
@@ -198,7 +199,7 @@ const root = only
     return (
       <div {...wrapper} data-home-section={section.type} data-section-id={section.id} data-theme-section-id={marks ? section.id : undefined}>
         <SectionFrame style={section.style} picture={homepageMedia(content, section.style?.image)} phonePicture={homepageMedia(content, section.style?.phoneImage)}>
-        <SectionSkin section={section} content={content} aboveFold={lead} {...money}>
+        <SectionSkin section={unit.section} content={content} aboveFold={lead} {...money}>
         {section.type === "hero" && (
           <section class:list={["w-full", section.settings.layout === "wide-editorial" && "md:mb-5"]}>
             <Hero
@@ -238,11 +239,12 @@ const root = only
         )}
 
         {section.type === "product_rail" && list && (
-          <ProductRail title={list.title} href={list.href} products={list.products} aboveFold={lead} headingId={headingId} {...money} />
+          <ProductRail words={section.settings} title={list.title} href={list.href} products={list.products} aboveFold={lead} headingId={headingId} {...money} />
         )}
 
         {section.type === "product_grid" && list && (
           <ProductGridSection
+            words={section.settings}
             title={list.title}
             href={list.href}
             products={list.products}
@@ -269,6 +271,7 @@ const root = only
         {section.type === "product_tabs" && (
           <ProductTabs
             sectionId={section.id}
+            words={section.settings}
             title={section.settings.title}
             tabs={homepageSectionTabs(section, content)}
             aboveFold={lead}
@@ -277,10 +280,10 @@ const root = only
         )}
 
         {section.type === "shop_by" && (
-          <ShopByCards sectionId={section.id} title={section.settings.title} cards={homepageShopByCards(section, content)} aboveFold={lead} />
+          <ShopByCards sectionId={section.id} words={section.settings} title={section.settings.title} cards={homepageShopByCards(section, content)} aboveFold={lead} />
         )}
 
-        {section.type === "banner_mosaic" && <BannerMosaic tiles={homepageMosaicTiles(section, content)} aboveFold={lead} />}
+        {section.type === "banner_mosaic" && <BannerMosaic section={section} tiles={homepageMosaicTiles(section, content)} aboveFold={lead} />}
 
         {section.type === "brand_wall" && <BrandWall section={section} brands={content.brands} />}
 

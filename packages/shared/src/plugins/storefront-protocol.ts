@@ -1137,6 +1137,20 @@ export interface StorefrontPromotionEnd {
   endsAt: string;
 }
 
+/**
+ * The words around a section's heading, the same on every type that has them:
+ * a few small ones above it, a sentence under it and one button. Absent while
+ * the merchant left them empty. Draw them, and the theme editor offers them
+ * under your design; it offers none a design does not draw. `cta` null: the
+ * merchant wants no link; absent on a section of products: draw its list's
+ * own (`products.url`).
+ */
+export interface StorefrontSectionWords {
+  eyebrow?: string;
+  text?: string;
+  cta?: { label: string; href: string } | null;
+}
+
 export interface StorefrontHeroSkinSettings {
   /** The list may grow: treat an unknown value as `full-bleed`. */
   layout: "full-bleed" | "contained-banners" | "split" | "full-screen" | "wide-editorial";
@@ -1146,6 +1160,7 @@ export interface StorefrontHeroSkinSettings {
     focalPoint: StorefrontFocalPoint;
     phoneFocalPoint?: StorefrontFocalPoint;
     alt: string;
+    eyebrow?: string;
     heading?: string;
     text?: string;
     buttonLabel?: string;
@@ -1159,13 +1174,14 @@ export interface StorefrontHeroSkinSettings {
   phoneHeight?: "screen" | "compact";
 }
 
-export interface StorefrontUspStripSkinSettings {
+export interface StorefrontUspStripSkinSettings extends Omit<StorefrontSectionWords, "cta"> {
+  heading?: string;
   /** The list may grow: treat an unknown value as `icons`. */
   style: "icons" | "ticker";
   source: StorefrontDeliveryFacts | { kind: "custom"; items: Array<{ title: string; detail: string }> };
 }
 
-export interface StorefrontCategoryTilesSkinSettings {
+export interface StorefrontCategoryTilesSkinSettings extends StorefrontSectionWords {
   /** The list may grow: treat an unknown value as `photo`. */
   style: "photo" | "photo-grid" | "round" | "round-small" | "round-row" | "icons" | "quad" | "square";
   title: string;
@@ -1180,42 +1196,43 @@ export interface StorefrontCollectionsSkinSettings {
   title?: string;
 }
 
-export interface StorefrontProductRailSkinSettings {
+export interface StorefrontProductRailSkinSettings extends StorefrontSectionWords {
   title: string;
   products: StorefrontProductList;
   limit: number;
 }
 
-export interface StorefrontProductGridSkinSettings {
+export interface StorefrontProductGridSkinSettings extends StorefrontSectionWords {
   title: string;
   products: StorefrontProductList;
   columns: number;
   rows: number;
 }
 
-export interface StorefrontDealBlockSkinSettings {
+export interface StorefrontDealBlockSkinSettings extends StorefrontSectionWords {
   title: string;
   products: StorefrontProductList;
   promotion?: StorefrontPromotionEnd | null;
   image?: StorefrontImage | null;
 }
 
-export interface StorefrontProductTabsSkinSettings {
+export interface StorefrontProductTabsSkinSettings extends StorefrontSectionWords {
   title: string;
   tabs: Array<{ label: string; products: StorefrontProductList }>;
   limit: number;
 }
 
-export interface StorefrontShopBySkinSettings {
+export interface StorefrontShopBySkinSettings extends StorefrontSectionWords {
   title: string;
   cards: Array<{ image: StorefrontImage | null; title: string; subtitle?: string; href: string }>;
 }
 
-export interface StorefrontBannerMosaicSkinSettings {
+export interface StorefrontBannerMosaicSkinSettings extends StorefrontSectionWords {
+  heading?: string;
   tiles: Array<{ image: StorefrontImage | null; alt: string; href: string | null }>;
 }
 
-export interface StorefrontLookbookSkinSettings {
+export interface StorefrontLookbookSkinSettings extends StorefrontSectionWords {
   title: string;
   image: StorefrontImage | null;
   products: StorefrontProductList;
@@ -1223,7 +1240,7 @@ export interface StorefrontLookbookSkinSettings {
   photo: "tall" | "square";
 }
 
-export interface StorefrontBannerSkinSettings {
+export interface StorefrontBannerSkinSettings extends Pick<StorefrontSectionWords, "eyebrow"> {
   /** The list may grow: treat an unknown value as `full`. */
   layout: "full" | "two-up" | "four-up";
   heading: string;
@@ -1232,7 +1249,7 @@ export interface StorefrontBannerSkinSettings {
   cta: { label: string; href: string } | null;
 }
 
-export interface StorefrontBrandWallSkinSettings {
+export interface StorefrontBrandWallSkinSettings extends StorefrontSectionWords {
   title: string;
   /** The list may grow: treat an unknown value as `rail`. */
   style: "grid" | "rail";
@@ -1244,33 +1261,34 @@ export interface StorefrontBrandWallSkinSettings {
  * treat an unknown value as `start`.
  */
 export type StorefrontEditorialSkinSettings =
-  | { layout: "rich-text"; heading: string; body: string }
-  | { layout: "image-with-text"; heading: string; body: string; image: StorefrontImage | null; imageSide: "start" | "end" }
-  | { layout: "multicolumn"; heading: string; columns: Array<{ title: string; text: string }> }
+  | { layout: "rich-text"; heading: string; body: string; eyebrow?: string; cta?: { label: string; href: string } | null }
+  | { layout: "image-with-text"; heading: string; body: string; image: StorefrontImage | null; imageSide: "start" | "end"; eyebrow?: string; cta?: { label: string; href: string } | null }
+  | { layout: "multicolumn"; heading: string; columns: Array<{ title: string; text: string }>; eyebrow?: string; cta?: { label: string; href: string } | null }
   | { layout: "testimonial"; quotes: Array<{ quote: string; author: string }> };
 
-export interface StorefrontFaqSkinSettings {
+export interface StorefrontFaqSkinSettings extends StorefrontSectionWords {
   heading: string;
   items: Array<{ question: string; answer: string }>;
 }
 
-export interface StorefrontSpecificationsSkinSettings {
+export interface StorefrontSpecificationsSkinSettings extends Omit<StorefrontSectionWords, "cta"> {
   heading: string;
   /** The connected custom field's object fields, when the section names one (they replace `rows`). */
   objectFields?: StorefrontObjectFieldView[];
   rows: Array<{ label: string; value: string }>;
 }
 
-export interface StorefrontUtilityCardsSkinSettings {
+export interface StorefrontUtilityCardsSkinSettings extends Omit<StorefrontSectionWords, "cta"> {
+  heading?: string;
   cards: Array<{ title: string; text: string; href: string }>;
 }
 
-export interface StorefrontSeoTextSkinSettings {
+export interface StorefrontSeoTextSkinSettings extends Omit<StorefrontSectionWords, "text"> {
   heading: string;
   body: string;
 }
 
-export interface StorefrontNewsletterSkinSettings {
+export interface StorefrontNewsletterSkinSettings extends Pick<StorefrontSectionWords, "eyebrow"> {
   heading: string;
   text: string;
   image?: StorefrontImage | null;
