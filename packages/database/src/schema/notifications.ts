@@ -51,7 +51,6 @@ export const notificationOutbox = sqliteTable("notification_outbox", {
     uniqueIndex("notification_outbox_dedupe_key_unique").on(table.dedupeKey),
     index("notification_outbox_pending_idx").on(table.status, table.nextAttemptAt, table.createdAt),
     index("notification_outbox_claim_idx").on(table.status, table.claimExpiresAt),
-    index("notification_outbox_subject_idx").on(table.subjectType, table.subjectId),
     index("notification_outbox_order_id_idx")
         .on(table.orderId)
         .where(sql`${table.orderId} IS NOT NULL`),
@@ -98,25 +97,14 @@ export const notificationDeliveryReceipts = sqliteTable("notification_delivery_r
 }, (table) => [
     uniqueIndex("notification_delivery_receipts_receipt_key_unique").on(table.receiptKey),
     index("notification_delivery_receipts_outbox_status_idx").on(table.outboxId, table.status),
-    index("notification_delivery_receipts_subject_created_idx").on(table.subjectType, table.subjectId, table.createdAt),
-    index("notification_delivery_receipts_subject_channel_idx").on(
-        table.subjectType,
-        table.subjectId,
-        table.channel,
-        table.acceptedAt,
-    ),
     index("notification_delivery_receipts_order_id_created_at_idx")
         .on(table.orderId, table.createdAt)
         .where(sql`${table.orderId} IS NOT NULL`),
-    index("notification_delivery_receipts_pending_idx").on(table.status, table.nextAttemptAt, table.createdAt),
-    index("notification_delivery_receipts_claim_idx").on(table.status, table.claimExpiresAt, table.createdAt),
-    index("notification_delivery_receipts_provider_message_idx").on(table.provider, table.providerMessageId),
-    index("notification_delivery_receipts_provider_status_updated_idx").on(
-        table.channel,
-        table.provider,
-        table.status,
-        table.updatedAt,
-    ),
+    // A provider's latest failures (provider health, before every send): a
+    // delivered message writes no entry. Readers repeat this WHERE verbatim.
+    index("notification_delivery_receipts_provider_failure_idx")
+        .on(table.channel, table.provider, table.updatedAt)
+        .where(sql`${table.status} IN ('skipped', 'failed')`),
     check("notification_delivery_receipts_subject_type_check", sql`${table.subjectType} IN ('order', 'conversation', 'gift_card', 'digital', 'customer', 'marketing_run')`),
     check("notification_delivery_receipts_order_shape", sql`${table.subjectType} <> 'order' OR ${table.orderId} IS ${table.subjectId}`),
 ]);

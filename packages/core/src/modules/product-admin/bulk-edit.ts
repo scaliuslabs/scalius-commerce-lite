@@ -25,7 +25,7 @@
 // rest come back as `remaining`. Low-stock alerts refresh once for the
 // whole request, in one batched pass.
 import { rethrowProductRuleViolation, SELLABLE_PRICE_MESSAGE, unsellablePriceIndex } from "./sellable-price";
-import { and, asc, eq, inArray, isNull, SQL, sql } from "drizzle-orm";
+import { and, asc, eq, SQL, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
     DEFAULT_SHIPPING_PROFILE_ID,
@@ -61,7 +61,7 @@ import {
 } from "../inventory";
 import { readStoreCurrency } from "../markets";
 import { qualifiedColumn } from "../../utils/qualified-column";
-import { inJsonArray } from "../../utils/in-json-array";
+import { filterNull, inJsonArray } from "../../utils/in-json-array";
 import { insertSelectColumns } from "../../utils/json-row-set";
 import { ProductRevisionConflictError } from "./aggregate-revision";
 
@@ -115,7 +115,7 @@ export async function readProductsForBulkEdit(db: Database, ids: readonly string
             discountBps: products.discountBps,
             discountAmountMinor: products.discountAmountMinor,
             shippingProfileId: products.shippingProfileId,
-        }).from(products).where(and(inArray(products.id, lookup), isNull(products.deletedAt))),
+        }).from(products).where(and(inJsonArray(products.id, lookup), filterNull(products.deletedAt))),
         db.select({
             id: productVariants.id,
             productId: productVariants.productId,
@@ -131,7 +131,7 @@ export async function readProductsForBulkEdit(db: Database, ids: readonly string
             weight: productVariants.weight,
             fulfillmentKind: productVariants.fulfillmentKind,
         }).from(productVariants)
-            .where(and(inArray(productVariants.productId, lookup), isNull(productVariants.deletedAt)))
+            .where(and(inJsonArray(productVariants.productId, lookup), filterNull(productVariants.deletedAt)))
             .orderBy(asc(productVariants.productId), asc(productVariants.createdAt), asc(productVariants.id)),
         readStoreDecimalPlaces(db),
     ]);
@@ -600,8 +600,8 @@ async function commitPlans(
 
     // The sets each statement excludes, each computed once by the statement (no row re-reads the row set).
     const revisionHolds = sql`(SELECT lp.id FROM json_each(${rowsJson}) AS lr
-        JOIN "products" AS lp ON lp.id = ${sql.raw(txt("lr", "id"))}
-        WHERE lp.aggregate_revision = ${sql.raw(num("lr", "rev"))} AND lp.deleted_at IS NULL)`;
+        CROSS JOIN "products" AS lp
+        WHERE lp.id = ${sql.raw(txt("lr", "id"))} AND lp.aggregate_revision = ${sql.raw(num("lr", "rev"))} AND lp.deleted_at IS NULL)`;
     const profileGone = sql`(SELECT ${sql.raw(txt("lb", "id"))} FROM json_each(${basesJson}) AS lb
         WHERE ${sql.raw(num("lb", "s"))} = 1 AND ${sql.raw(txt("lb", "sp"))} IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM "shipping_profiles" AS lsp WHERE lsp.id = ${sql.raw(txt("lb", "sp"))}))`;
