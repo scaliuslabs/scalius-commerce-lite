@@ -9,6 +9,13 @@ import { themeEditorMessages } from "./theme-editor";
  */
 const panes = defineMessages({
   en: {
+    "leftOut.products": "This section shows no products: a page reads up to {count} different product lists, and the sections above use them all. Give it a list one of them already uses, or hide one.",
+    "leftOut.images": "Some images of this section don't show: a page shows up to {count} images. Remove some above it.",
+    "leftOut.categories": "Some categories of this section don't show: a page shows up to {count} in its category sections.",
+    "leftOut.collections": "Some collections of this section don't show: a page shows up to {count} in its collection sections.",
+    "leftOut.deals": "This section shows no countdown: a page follows up to {count} deals. Give it a deal one of the sections above uses, or hide one.",
+    "leftOut.objects": "This section shows nothing: a page reads up to {count} content types, and the sections above use them all.",
+    "leftOut.apps": "This section shows nothing: a page shows up to {count} app sections, and the ones above are first.",
     customize: "Customize",
     customizeHelp: "Edit every page of your store while you watch it: sections, product and collection pages, landing pages, colors, fonts, header and footer.",
     currentTheme: "Current theme",
@@ -173,6 +180,13 @@ const panes = defineMessages({
     clashSettings: "Other settings",
   },
   bn: {
+    "leftOut.products": "এই সেকশনে কোনো পণ্য দেখায় না: একটি পেজ সর্বোচ্চ {count}টি আলাদা পণ্যের তালিকা নেয়, আর উপরের সেকশনগুলো সবকটি ব্যবহার করছে। উপরের কোনো সেকশনের তালিকাই এখানে দিন, অথবা একটি সেকশন লুকান।",
+    "leftOut.images": "এই সেকশনের কিছু ছবি দেখায় না: একটি পেজ সর্বোচ্চ {count}টি ছবি দেখায়। উপরের সেকশন থেকে কিছু ছবি সরান।",
+    "leftOut.categories": "এই সেকশনের কিছু ক্যাটাগরি দেখায় না: একটি পেজের ক্যাটাগরি সেকশনগুলোতে সর্বোচ্চ {count}টি দেখায়।",
+    "leftOut.collections": "এই সেকশনের কিছু কালেকশন দেখায় না: একটি পেজের কালেকশন সেকশনগুলোতে সর্বোচ্চ {count}টি দেখায়।",
+    "leftOut.deals": "এই সেকশনে কাউন্টডাউন দেখায় না: একটি পেজ সর্বোচ্চ {count}টি ডিল অনুসরণ করে। উপরের কোনো সেকশনের ডিলই এখানে দিন, অথবা একটি সেকশন লুকান।",
+    "leftOut.objects": "এই সেকশনে কিছু দেখায় না: একটি পেজ সর্বোচ্চ {count} ধরনের কনটেন্ট নেয়, আর উপরের সেকশনগুলো সবকটি ব্যবহার করছে।",
+    "leftOut.apps": "এই সেকশনে কিছু দেখায় না: একটি পেজে সর্বোচ্চ {count}টি অ্যাপ সেকশন দেখায়, আর উপরেরগুলো আগে আসে।",
     customize: "কাস্টমাইজ করুন",
     customizeHelp: "স্টোর দেখতে দেখতে প্রতিটি পেজ সাজান: সেকশন, পণ্য ও কালেকশন পেজ, ল্যান্ডিং পেজ, রং, ফন্ট, হেডার ও ফুটার।",
     currentTheme: "বর্তমান থিম",

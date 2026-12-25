@@ -222,7 +222,7 @@ export function ScopeField({
             )}
             {query.hasNextPage ? (
               <div className="border-t p-2">
-                <Button type="button" variant="ghost" className="w-full" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+                <Button type="button" variant="ghost" className="w-full" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
                   {t("loadMore")}
                 </Button>
               </div>

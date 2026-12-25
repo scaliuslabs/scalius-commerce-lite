@@ -12,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Skeleton } from "~/components/ui/skeleton";
 import { UnsavedChangesGuard } from "~/components/admin/shared/UnsavedChangesGuard";
 import { OWN_SAVE_ATTRIBUTE } from "~/components/admin/shared/SaveBar";
-import { downloadRecoveryCodes } from "~/components/auth/auth-ui";
+import { digitsOf, downloadRecoveryCodes } from "~/components/auth/auth-ui";
 import type { AuthFailure } from "~/components/auth/auth-error";
 import { authClient } from "~/lib/auth-client";
 import { apiData } from "~/lib/api";
@@ -232,7 +232,7 @@ export function TwoFactorSetup({ user, required = false }: {
         disabled={busy}
         // eslint-disable-next-line shadcn/no-restyle -- digits in a fixed-width face so the six-digit code lines up
         className="max-w-40 font-mono"
-        onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+        onChange={(event) => setCode(digitsOf(event.target.value))}
       />
       {codeMethod === "email" ? (
         <div>

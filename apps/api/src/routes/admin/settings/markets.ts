@@ -85,7 +85,7 @@ app.openapi(createRoute({
   operationId: "dashboard.markets.create",
   permission: MARKETS_EDIT,
   agent: { impact: "money" },
-  when: "Use when selling to new countries as a market with its own currency, prices or web address (subfolder).",
+  when: "Use when selling to a new country too, as a market with its own currency, prices or web address (subfolder).",
   method: "post",
   path: "/",
   tags: [TAG],

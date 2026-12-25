@@ -10,11 +10,12 @@ import { cn } from "@scalius/shared/utils";
  * filled neutral, ghost = tertiary, link = plain, destructive = critical.
  * States: hover is instant, pressed sinks (inset shadow), focus-visible shows
  * the blue ring, disabled fades, `aria-pressed` marks a selected toggle and
- * `loading` swaps the label for a spinner without changing the width.
+ * `loading` swaps the label for a spinner without changing the width or losing
+ * the focus.
  */
 // Put the shared outline outside filled buttons, with a contrasting gap.
 const buttonVariants = cva(
-  "relative inline-flex min-h-11 min-w-6 sm:pointer-fine:min-h-6 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium focus-visible:outline-offset-1! focus-visible:ring-1 focus-visible:ring-background disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-busy:opacity-100 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "relative inline-flex min-h-11 min-w-6 sm:pointer-fine:min-h-6 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium focus-visible:outline-offset-1! focus-visible:ring-1 focus-visible:ring-background disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none not-aria-busy:aria-disabled:opacity-50 aria-busy:opacity-100 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -43,9 +44,24 @@ const buttonVariants = cva(
   },
 );
 
+const ignorePress = (event: React.SyntheticEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+
+/**
+ * A button's props while its action runs: it ignores presses (a form's Enter
+ * too) and keeps the focus. A natively disabled button loses it, so a dialog
+ * the action opens would have nowhere to return to.
+ */
+function whileLoading<P extends React.ButtonHTMLAttributes<HTMLButtonElement>>(loading: boolean, props: P): P {
+  if (!loading) return props;
+  return { ...props, disabled: undefined, "aria-busy": true, "aria-disabled": true, onClick: ignorePress, onPointerDown: undefined, onKeyDown: undefined };
+}
+
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
-  /** Shows a spinner in place of the label; the button keeps its width and ignores clicks. */
+  /** Shows a spinner in place of the label; the button keeps its width and the focus, and ignores presses. */
   loading?: boolean;
 }
 
@@ -67,9 +83,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         className={cn(buttonVariants({ variant, size }), className)}
         ref={ref}
-        aria-busy={loading || undefined}
-        disabled={disabled || loading}
-        {...props}
+        {...whileLoading(loading, { ...props, disabled })}
       >
         {loading ? (
           <>
@@ -87,4 +101,4 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
 );
 Button.displayName = "Button";
 
-export { Button, buttonVariants };
+export { Button, buttonVariants, whileLoading };

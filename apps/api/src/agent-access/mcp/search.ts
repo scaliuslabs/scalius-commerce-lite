@@ -14,9 +14,12 @@ import { jsonBytes } from "./shape";
 import { resolveAuthorizedWorkflow, type AuthorizedWorkflowPlan } from "./workflows";
 import { AGENT_WORKFLOW_CONTROL_GUARDS } from "../workflows/controls";
 import { searchAgentWorkflows } from "../workflows/resolver";
+import { requestedMutation } from "../workflows/resolver-core";
 
 const SEARCH_DEFAULT_LIMIT = 6;
 export const SEARCH_MAX_LIMIT = 10;
+/** Hits beside an inlined plan. */
+const HITS_WITH_PLAN = 4;
 const SUMMARY_CHARS = 160;
 const INLINE_PLAN_MIN_CONFIDENCE = 0.8;
 const INLINE_PLAN_MAX_BYTES = 4 * 1024;
@@ -43,10 +46,14 @@ export interface SearchHit {
   enforced?: true;
 }
 
+/** A hit as the agent reads it: the order says what the rankers' scores would, on one scale. */
+export type ListedHit = Omit<SearchHit, "score" | "stability">;
+
 const STOPWORDS = new Set([
   "a", "an", "the", "to", "of", "for", "and", "or", "my", "me", "i", "in", "on", "at", "with", "all", "every",
   "is", "are", "be", "it", "this", "that", "what", "which", "how", "please", "show", "can", "do", "does", "from",
   "by", "as", "our", "we", "you", "your", "get", "set", "want", "need", "would", "like", "into", "there", "any",
+  "then", "them", "these", "those", "who", "will", "only", "one", "some", "each", "new", "store", "shop", "storefront", "dashboard",
 ]);
 
 /** A few merchant words that name a different operation vocabulary. */
@@ -56,6 +63,17 @@ const SYNONYMS: Record<string, string[]> = {
   coupon: ["discount"],
   code: ["discount", "code"],
   sale: ["discount", "promotion"],
+  off: ["discount"],
+  headline: ["headline", "hero"],
+  header: ["header", "placement"],
+  back: ["back", "restore"],
+  deleted: ["trashed", "delete"],
+  connect: ["connect", "create"],
+  save: ["save", "connect", "update"],
+  bought: ["order"],
+  buy: ["cart", "checkout"],
+  sell: ["sales", "sell"],
+  sold: ["sales", "sell"],
   price: ["price", "pricing"],
   cod: ["cod", "payment", "cash"],
   // "The cash the rider brought back" is cash on delivery collected.
@@ -64,11 +82,19 @@ const SYNONYMS: Record<string, string[]> = {
   vat: ["tax"],
   tax: ["tax"],
   delivery: ["shipping", "delivery"],
+  deliver: ["delivery", "fulfillment", "shipping"],
+  send: ["fulfillment", "shipment", "send"],
+  ship: ["fulfillment", "shipment"],
+  track: ["order", "receipt", "shipment"],
+  broken: ["return", "support"],
+  refund: ["refund", "support"],
   shipping: ["shipping", "delivery"],
-  staff: ["team", "user", "staff", "role"],
+  staff: ["staff", "team"],
+  member: ["staff", "member"],
   invite: ["invitation", "invite", "team"],
   menu: ["navigation", "menu"],
   page: ["page", "content"],
+  home: ["home", "homepage"],
   photo: ["media", "image"],
   image: ["media", "image"],
   cancel: ["cancel", "status"],
@@ -88,7 +114,8 @@ function stem(word: string): string {
 function searchTerms(text: string): string[] {
   return text.toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((word) => word.length > 1 && !STOPWORDS.has(word))
+    // A number names a record or an amount, never an operation.
+    .filter((word) => word.length > 1 && !STOPWORDS.has(word) && !/^\d+$/.test(word))
     .map(stem);
 }
 
@@ -97,13 +124,22 @@ interface IndexedOperation {
   id: Set<string>;
   summary: Set<string>;
   tags: Set<string>;
+  when: Set<string>;
   description: Set<string>;
+  /** Written for apps ("Use when an app ..."): its dashboard twin does the same for an agent. */
+  forApps: boolean;
 }
 
-const indexes = new Map<AgentResource, IndexedOperation[]>();
+interface OperationIndex {
+  entries: IndexedOperation[];
+  /** How telling a word is: "stripe" names three operations, "check" a hundred. */
+  weight(term: string): number;
+}
+
+const indexes = new Map<AgentResource, OperationIndex>();
 
 /** Immutable generated metadata only: safe at module scope. */
-function operationIndex(surface: AgentResource): IndexedOperation[] {
+function operationIndex(surface: AgentResource): OperationIndex {
   const existing = indexes.get(surface);
   if (existing) return existing;
   const built = AGENT_OPERATIONS
@@ -113,26 +149,35 @@ function operationIndex(surface: AgentResource): IndexedOperation[] {
       id: new Set(searchTerms(operation.operationId.replace(/^(dashboard|storefront)\./, "").replace(/_/g, " "))),
       summary: new Set(searchTerms(operation.summary)),
       tags: new Set(operation.tags.flatMap(searchTerms)),
+      when: new Set(searchTerms(operation.when ?? "")),
       description: new Set(searchTerms(operation.description ?? "")),
+      forApps: operation.when?.startsWith("Use when an app ") ?? false,
     }));
-  indexes.set(surface, built);
-  return built;
+  const uses = new Map<string, number>();
+  for (const entry of built) {
+    for (const term of new Set([...entry.id, ...entry.summary, ...entry.tags, ...entry.when, ...entry.description])) uses.set(term, (uses.get(term) ?? 0) + 1);
+  }
+  const index: OperationIndex = { entries: built, weight: (term) => Math.log(1 + built.length / (uses.get(term) ?? built.length)) };
+  indexes.set(surface, index);
+  return index;
 }
 
-function scoreOperation(entry: IndexedOperation, terms: readonly string[][]): number {
-  if (terms.length === 0) return 0;
+function scoreOperation(entry: IndexedOperation, terms: readonly string[][], weight: (term: string) => number): number {
   let total = 0;
+  let possible = 0;
   for (const alternatives of terms) {
+    // A word no operation uses says nothing about which one is meant.
+    const importance = Math.max(...alternatives.map(weight));
     let best = 0;
     for (const term of alternatives) {
-      const value = (entry.id.has(term) ? 3 : 0) + (entry.summary.has(term) ? 2 : 0) +
+      const value = (entry.id.has(term) ? 2 : 0) + (entry.summary.has(term) ? 2 : 0) + (entry.when.has(term) ? 2 : 0) +
         (entry.tags.has(term) ? 1 : 0) + (entry.description.has(term) ? 1 : 0);
       best = Math.max(best, value);
     }
-    total += Math.min(best, 4);
+    total += Math.min(best, 4) * importance;
+    possible += 4 * importance;
   }
-  const stable = entry.operation.stability === "stable" ? 0.25 : 0;
-  return (total + stable) / (terms.length * 4 + 0.25);
+  return possible === 0 ? 0 : total / possible * (entry.forApps ? 0.7 : 1);
 }
 
 function clip(text: string, length = SUMMARY_CHARS): string {
@@ -331,8 +376,11 @@ async function operationHits(
   const terms = searchTerms(query).map((term) => [...new Set([term, ...(SYNONYMS[term] ?? []).map(stem)])]);
   if (terms.length === 0) return [];
   const backend = await loadAgentAccessBackend();
-  const ranked = operationIndex(surface)
-    .map((entry) => ({ entry, score: scoreOperation(entry, terms) }))
+  const index = operationIndex(surface);
+  // "Export the orders" is not "list orders": the request's own verb decides between a read and a write over the same nouns.
+  const change = requestedMutation(query);
+  const ranked = index.entries
+    .map((entry) => ({ entry, score: scoreOperation(entry, terms, index.weight) * (change && entry.operation.risk === "read" ? 0.75 : 1) }))
     .filter((candidate) => candidate.score >= 0.2)
     .sort((left, right) => right.score - left.score || left.entry.operation.operationId.localeCompare(right.entry.operation.operationId));
   const hits: SearchHit[] = [];
@@ -353,37 +401,55 @@ async function operationHits(
 }
 
 /** A hit that can answer a data question: a control to honour, or a read whose every step only reads. */
-export function answersQuestion(hit: SearchHit): boolean {
+export function answersQuestion(hit: ListedHit): boolean {
   if (hit.kind === "control") return true;
   const steps = hit.kind === "operation" ? [hit.id] : hit.operationIds ?? [];
   return steps.length > 0 && steps.every((operationId) => AGENT_OPERATIONS_BY_ID[operationId]?.risk === "read");
 }
 
+/** A plan the resolver committed to, or a control the agent must read: it leads whatever else matches. */
+const leads = (hit: SearchHit) => hit.kind === "control" || (hit.kind === "workflow" && hit.score >= INLINE_PLAN_MIN_CONFIDENCE);
+
 /**
- * Up to `limit` ranked hits: curated workflow plans and controls first (a
- * confident plan inlines its compact steps), then operations the grant can
- * run. Bounded to 6 KiB.
+ * One list from the three rankers. They score on different scales, so they
+ * vote by position: a hit two of them place high comes before one that only
+ * one does, and no ranker's guesses push another's first answer off the page.
+ */
+function fuseHits(resolved: SearchHit[], ranked: SearchHit[], lexical: SearchHit[], limit: number): SearchHit[] {
+  const votes = new Map<string, { hit: SearchHit; score: number }>();
+  for (const list of [resolved, ranked, lexical]) {
+    list.forEach((hit, position) => {
+      const vote = 1 / (position + 2);
+      const known = votes.get(hit.id);
+      if (known) known.score += vote;
+      else votes.set(hit.id, { hit, score: vote + (list === resolved && leads(hit) ? 10 : 0) });
+    });
+  }
+  return [...votes.values()].sort((left, right) => right.score - left.score).slice(0, limit).map(({ hit }) => hit);
+}
+
+/**
+ * Up to `limit` ranked hits: a confident workflow plan or a control first (the
+ * plan inlines its compact steps), then the workflows and operations the
+ * grant can run, best agreed first. Bounded to 6 KiB.
  */
 export async function searchCapabilities(input: {
   query: string;
   limit?: number;
   surface: AgentResource;
   principal: AgentPrincipal;
-}): Promise<{ hits: SearchHit[]; notes?: string[] }> {
+}): Promise<{ hits: ListedHit[]; notes?: string[] }> {
   const limit = Math.max(1, Math.min(input.limit ?? SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT));
   const workflows = await workflowHits(input.query, input.surface, input.principal);
   const ranked = await rankedHits(input.query, input.surface, input.principal, limit);
   const operations = await operationHits(input.query, input.surface, input.principal, limit);
-  const seen = new Set<string>();
-  const hits: SearchHit[] = [];
-  // The resolver's committed plan or control leads, then the ranked catalogue,
-  // then the lexical operation index fills what is left.
-  for (const hit of [...workflows.hits, ...ranked, ...operations]) {
-    if (hits.length >= limit || seen.has(hit.id)) continue;
-    seen.add(hit.id);
-    hits.push(hit);
-  }
+  const fused = fuseHits(workflows.hits, ranked, operations, limit);
+  // A plan carries its operations' inputs; after one, the rest is only there for when it does not fit.
+  const shown = fused[0]?.plan && input.limit === undefined ? fused.slice(0, HITS_WITH_PLAN) : fused;
+  const hits: ListedHit[] = shown.map(({ score: _score, stability: _stability, ...hit }) => hit);
   const notes = workflows.notes.slice(0, 3).map((note) => clip(note, 200));
+  // The operations are described in English: another language matches nothing, or by accident.
+  if (/\p{L}/u.test(input.query.replace(/\p{Script=Latin}/gu, ""))) notes.unshift("Search reads English only: translate the goal and search again.");
   while (hits.length > 1 && jsonBytes({ hits, notes }) > SEARCH_MAX_BYTES) hits.pop();
   if (hits[0]?.plan && jsonBytes({ hits, notes }) > SEARCH_MAX_BYTES) delete hits[0].plan;
   return notes.length > 0 ? { hits, notes } : { hits };

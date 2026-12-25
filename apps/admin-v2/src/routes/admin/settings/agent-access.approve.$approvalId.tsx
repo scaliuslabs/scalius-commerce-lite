@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
-import { Loader2 } from "lucide-react";
 
 import { AccessPage } from "~/components/admin/agent-access";
 import { ChangeApprovalSummary, ChangeApprovalTargets, changeRequesterText, closedTargetLists } from "~/components/admin/agent-access/ChangeApprovalDetails";
@@ -143,10 +142,10 @@ function ApprovalRoute() {
             <Button
               type="button"
               className="w-full sm:w-fit"
-              disabled={status === "saving" || !describable || closed.length > 0}
+              loading={status === "saving"}
+              disabled={!describable || closed.length > 0}
               onClick={() => void answer("approve")}
             >
-              {status === "saving" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
               {t("changeApprove")}
             </Button>
             <Button

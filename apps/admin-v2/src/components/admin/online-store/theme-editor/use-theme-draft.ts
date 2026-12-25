@@ -29,7 +29,7 @@ import { actionErrorText } from "../action-error";
 import { themeAppsUnavailable, type ThemeAppsProblem } from "~/components/admin/apps/theme-app-parts";
 import { editorHistory, startHistory, type EditorAction } from "./editor-state";
 import type { SaveStatus } from "./EditorTopBar";
-import { mergeThemeDrafts, type DraftClash } from "./merge-drafts";
+import type { DraftClash } from "./merge-drafts";
 import type { MergeChoice } from "~/lib/three-way-merge";
 import { invalidDraftParts, saveableDraft, type DraftApps } from "./saveable-draft";
 import { themeVersionsKey } from "./theme-history-queries";
@@ -193,7 +193,8 @@ export function useThemeDraft({ workspace, refetch, canEdit, apps, staffId = nul
   const combine = useCallback(async (notice: "combined" | "tryAgain", settleClashes?: SettleClashes) => {
     setBusy(true);
     try {
-      const { data } = await refetch();
+      // Two saves met: only now is their merge needed.
+      const [{ data }, { mergeThemeDrafts }] = await Promise.all([refetch(), import("./merge-drafts")]);
       const { saved: base, working: mine, published: live } = latest.current;
       const moved = data !== undefined && (data.draft.revision !== base.revision
         || data.draft.basePublishedRevision !== base.basePublishedRevision || data.published.revision !== live.revision);

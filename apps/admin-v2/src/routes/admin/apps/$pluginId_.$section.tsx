@@ -11,8 +11,8 @@ import { RouteErrorComponent } from "~/lib/route-error";
 
 /**
  * One section of an app's page: a feature, its own Settings or its Activity.
- * A capability page links here by provider id ("Set up bKash" is
- * `/admin/apps/scalius.bangladesh/bkash`); a segment that names no section
+ * A capability page links here by provider id ("Set up Easy pay" is
+ * `/admin/apps/acme.wallets/easy-pay`); a segment that names no section
  * of this app goes to the right one, else to the app's overview.
  */
 export const Route = createFileRoute("/admin/apps/$pluginId_/$section")({

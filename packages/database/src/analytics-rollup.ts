@@ -16,16 +16,16 @@
 //   is copied into the projection, and phoneless guests never merge.
 import { currencyExponent, EXCLUDED_CURRENCY_CODES, SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency-policy";
 import {
-  COUNTED_RETURN_STATUSES, NON_SALES_STATUSES, REVERSED_STATUSES, lineKeptTaxSql, lineReturnsSql, orderGivenBackText, orderMoneyBackSql,
+  COUNTED_RETURN_STATUSES, NON_SALES_STATUSES, REVERSED_STATUSES, lineKeptTaxSql, lineReturnsSql, orderGivenBackText, orderMoneyBackSql, salesMoneyBackSql,
 } from "./analytics-sales-sql";
 import { symmetricDifference } from "./derived-projections";
 
 export const ANALYTICS_MEASURES = ["order_count", "placed", "cancelled", "gross", "disc", "returns", "shipping", "taxes", "net_units", "cod", "rts", "cod_delivered", "refunded"] as const;
 export const ANALYTICS_BUCKET_KEYS = ["grain_seconds", "dimension_kind", "bucket_start", "shop_currency", "key1", "key2"] as const;
 const DIMENSIONS = ["created_at", "shop_currency", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id"] as const;
-const ORDER_COLUMNS = ["order_id", "created_at", "shop_currency", "identity", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "order_count", "placed", "cancelled", "reversed", "delivered", "incl", "fx_rate", "fx_shift", "order_shipping", "order_discount", "order_tax", "given_sum"] as const;
+const ORDER_COLUMNS = ["order_id", "created_at", "shop_currency", "identity", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "order_count", "placed", "cancelled", "reversed", "delivered", "incl", "fx_rate", "fx_shift", "order_shipping", "order_discount", "order_tax"] as const;
 const LINE_SUMS = ["line_gross", "line_disc", "line_returns", "line_kept_tax", "line_units", "line_rev_returns", "line_rev_kept_tax", "line_disc_all", "line_tax_all"] as const;
-export const ANALYTICS_FACT_COLUMNS = [...ORDER_COLUMNS, ...LINE_SUMS, "refund_sum", "cod_collected", "dispute_sum"] as const;
+export const ANALYTICS_FACT_COLUMNS = [...ORDER_COLUMNS, ...LINE_SUMS, "refund_sum", "cod_collected", "dispute_sum", "given_sum"] as const;
 /** The columns without a default: an upsert that only moves sums still names them. */
 const REQUIRED = ["order_id", "created_at", "shop_currency", "identity", "channel", "payment_method", "requires_shipping"] as const;
 
@@ -66,7 +66,7 @@ function shop(expr: string, ref: string): string {
 }
 
 /** The order-level fact columns of the orders row `o`; amounts converted once. */
-function orderState(o: string, from = ""): string {
+function orderState(o: string, from = "", given?: string): string {
   const live = `${o}.deleted_at is null`;
   const flag = (condition: string) => `(case when ${condition} then 1 else 0 end)`;
   const inner = [
@@ -81,11 +81,12 @@ function orderState(o: string, from = ""): string {
     `${flag(`${o}.prices_include_tax = 1`)} as incl`,
     `${o}.fx_rate as fx_rate`, `${orderFxShift(o)} as fx_shift`,
     `${o}.shipping_amount_minor as order_shipping`, `${o}.discount_amount_minor as order_discount`, `${o}.tax_amount_minor as order_tax`,
-    `${orderMoneyBackSql(o)} as given_sum`,
+    ...(given ? [`${given} as given_sum`] : []),
   ];
   // The multiplier once, beside the row: these triggers are near D1's statement limit.
   const converted = (c: string) => `(case when s.fx_shift is null then s.${c} else cast(round(s.${c} * s.fxm, 0) as bigint) end) as ${c}`;
   const outer = ORDER_COLUMNS.map((c) => c.startsWith("order_") && c !== "order_id" && c !== "order_count" ? converted(c) : `s.${c}`);
+  if (given) outer.push("s.given_sum");
   return `select ${outer.join(", ")} from (select i.*, ${fxm("i")} as fxm from (select ${inner.join(", ")}${from}) as i) as s`;
 }
 
@@ -360,7 +361,8 @@ export function analyticsFactsSelect(orderScope: string): string {
   return `with so as materialized (${orderState("o", ` from orders o where ${orderScope}`)}),
     ${lineSumCtes(rows)}, ls as (${LINE_SUM_SELECT})
     select ${[...ORDER_COLUMNS.map((c) => `so.${c}`), ...LINE_SUMS.map((c) => `coalesce(ls.${c}, 0) as ${c}`),
-      `${refunds} as refund_sum`, `${collected} as cod_collected`, `${disputed} as dispute_sum`].join(", ")}
+      `${refunds} as refund_sum`, `${collected} as cod_collected`, `${disputed} as dispute_sum`,
+      `(select ${salesMoneyBackSql(orderMoneyBackSql("mo"), "mo.id")} from orders mo where mo.id = so.order_id) as given_sum`].join(", ")}
     from so left join ls on ls.order_id = so.order_id`;
 }
 
@@ -401,9 +403,9 @@ export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
   // A moved address changes no fact column, but the zone its day's buckets name: the write unseals the day.
   const orderColumns = ["created_at", "deleted_at", "status", "shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax", "shipping_amount_minor", "discount_amount_minor", "tax_amount_minor", "customer_id", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "area", "zone", "city", "shipping_country_code", "shipping_admin_area", "shipping_postal_code"];
   const fxColumns = ["shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax"];
-  const upsertOrder = `insert into analytics_order_facts (${ORDER_COLUMNS.join(", ")})
-    select * from (${orderState("NEW")}) as o where 1 = 1
-    on conflict (order_id) do update set ${ORDER_COLUMNS.filter((c) => c !== "order_id").map((c) => `${c} = excluded.${c}`).join(", ")}`;
+  const upsert = (columns: readonly string[], state: string) => `insert into analytics_order_facts (${columns.join(", ")})
+    select * from (${state}) as o where 1 = 1
+    on conflict (order_id) do update set ${columns.filter((c) => c !== "order_id").map((c) => `${c} = excluded.${c}`).join(", ")}`;
   const reconvert = applyLineSums(`select ${lineFields("oi")}, x.fx_rate as fx_rate, x.fx_shift as fx_shift, x.incl as incl,
       ${acceptedUnits("oi.order_id", "oi.id")} as raw, 1 as sign
     from order_items oi cross join (select NEW.fx_rate as fx_rate, ${orderFxShift("NEW")} as fx_shift,
@@ -451,13 +453,17 @@ export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
   const unseal = (refs: ReadonlyArray<"NEW" | "OLD">) => `DELETE FROM analytics_sealed_days WHERE day IN (${refs.map(day).join(", ")})`;
 
   return [
-    trigger("analytics_orders_insert", "INSERT", "orders", upsertOrder),
+    trigger("analytics_orders_insert", "INSERT", "orders", upsert([...ORDER_COLUMNS, "given_sum"], orderState("NEW", "", orderMoneyBackSql("NEW")))),
     // Every order update asks the guard alone: naming the columns again would pass D1's statement limit.
-    trigger("analytics_orders_update", "UPDATE", "orders", upsertOrder, changed(orderColumns)),
+    trigger("analytics_orders_update", "UPDATE", "orders", upsert(ORDER_COLUMNS, orderState("NEW")), changed(orderColumns)),
     // A payment or a sealed day's order edited changes no fact until money was given back.
     trigger("analytics_orders_money", "UPDATE OF total_amount_minor, balance_due_minor, paid_amount_minor, disputed_minor", "orders",
-      `UPDATE analytics_order_facts SET given_sum = ${orderMoneyBackSql("NEW")} WHERE order_id = NEW.id`,
+      `UPDATE analytics_order_facts SET given_sum = ${salesMoneyBackSql(orderMoneyBackSql("NEW"), "NEW.id")} WHERE order_id = NEW.id`,
       `${orderMoneyBackSql("OLD")} <> ${orderMoneyBackSql("NEW")}`),
+    // A refund that names a gift card line settles beside the order's money, before or after it in the same batch.
+    trigger("analytics_refunds_settled", "UPDATE OF status", "order_refunds",
+      `UPDATE analytics_order_facts SET given_sum = (select ${salesMoneyBackSql(orderMoneyBackSql("o"), "o.id")} from orders o where o.id = NEW.order_id) WHERE order_id = NEW.order_id`,
+      `OLD.status <> NEW.status AND EXISTS (SELECT 1 FROM order_refund_lines rl JOIN order_items i ON i.id = rl.order_item_id WHERE rl.refund_id = NEW.id AND i.fulfillment_type = 'gift_card')`),
     trigger("analytics_orders_reconvert", `UPDATE OF ${fxColumns.join(", ")}`, "orders", reconvert, changed(fxColumns)),
     trigger("analytics_order_items_insert", "INSERT", "order_items", applyLineSums(itemRow("NEW"))),
     trigger("analytics_order_items_update", `UPDATE OF ${itemColumns.join(", ")}`, "order_items",

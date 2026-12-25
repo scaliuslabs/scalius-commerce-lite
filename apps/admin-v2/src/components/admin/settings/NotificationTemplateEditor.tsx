@@ -51,7 +51,7 @@ import {
 } from "~/lib/api-query-options/settings-screens";
 import { useLocale, useMessages } from "~/i18n";
 import { SearchableSelect } from "~/components/ui/searchable-select";
-import { languageName } from "~/components/admin/translations/translation-form";
+import { languageName } from "~/lib/language-name";
 import { settingsMessages } from "~/i18n/settings";
 import { notificationEventMessages } from "~/i18n/notification-events";
 import { notificationTemplateMessages, notificationsMessages } from "~/i18n/settings-notifications";
@@ -288,7 +288,7 @@ export function NotificationTemplateEditor({ event, locale }: { event: Templated
   const sms = values.templates.sms[event];
   // The same frame, language and store identity the real email uses, with a sample order.
   const language = preview.data?.language ?? "en";
-  const store = preview.data?.store ?? { name: null, logoUrl: null, storefrontUrl: null, nameFromAddress: false };
+  const store = preview.data?.store ?? { name: null, logoUrl: null, accent: null, storefrontUrl: null, nameFromAddress: false };
   const defaultTemplates = defaultNotificationTemplates(language);
   const defaults = { email: defaultTemplates.email[event], sms: defaultTemplates.sms[event] };
   const emailPreview = sampleOrderEmail({ event, language, store, template: email, origin: store.storefrontUrl });

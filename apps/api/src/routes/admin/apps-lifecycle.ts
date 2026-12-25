@@ -2,7 +2,7 @@
 // (packages/plugin-sdk/docs/apps.md, "Registry", "Quotas and kill switch"): browse the
 // configured registries, install or update from one (live installs), upload a
 // package (live installs), the emergency stop of one app or of every
-// third-party app, and the registries and developer keys the store trusts.
+// app, and the registries and developer keys the store trusts.
 // Registered by apps.ts before its `/{id}` routes. RBAC: apps.view reads,
 // apps.manage installs, updates and stops; trusting a developer, accepting an
 // unsigned package and changing the trusted keys are a Super Admin's, in the
@@ -20,7 +20,7 @@ import {
   requirePinnedSigner,
   requirePluginInstallation,
   stopPlugin,
-  stopThirdPartyPlugins,
+  stopAllPlugins,
   trustedPluginKeys,
   isOfficialPluginKey,
   type PluginInstallation,
@@ -35,6 +35,7 @@ import {
   jsonResponse,
   successEnvelope,
 } from "../../schemas/responses";
+import { servicesOf } from "../../plugins/provider-adoption";
 import { canInstallLive } from "../../plugins/loaders/sandbox-availability";
 import { PLUGIN_PACKAGE_MAX_BYTES } from "@scalius/shared/plugins/package-limits";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
@@ -442,19 +443,35 @@ export function registerAppLifecycleRoutes(app: OpenAPIHono<{ Bindings: Env }>, 
   // ── Emergency stop ──
   app.openapi(createRoute({
     method: "post",
-    path: "/stop-third-party",
-    operationId: "dashboard.apps.stop_third_party",
+    path: "/stop-all",
+    operationId: "dashboard.apps.stop_all",
     permission: PERMISSIONS.APPS_MANAGE,
-    agent: { risk: "security", batch: "forbidden", limits: { request: 4096, response: 16_384 }, stability: "internal" },
-    when: "Use when every third-party app must stop at once (incident response).",
+    agent: { risk: "security", batch: "forbidden", dryRun: "native", limits: { request: 4096, response: 65_536 }, stability: "internal" },
+    when: "Use when every app must stop at once (incident response); dryRun says what the store loses.",
     tags: ["Admin - Apps"],
-    summary: "Emergency stop: every running third-party app",
-    description: "Stops every active app not published by Scalius at once, without running their code. Their data and settings stay; a Super Admin starts each again by approving it.",
-    responses: { 200: jsonResponse("Stopped", successEnvelope(z.object({ stopped: z.array(z.string()) }))) },
+    summary: "Emergency stop: every running app",
+    description: "Stops every active app at once, whoever made it, without running their code. Their data and settings stay; a Super Admin starts each again by approving it. `dryRun` stops nothing and answers the same: the running apps, and the payment methods, couriers, SMS service and theme parts that go off with them.",
+    request: { body: jsonBody(z.object({ dryRun: z.boolean().openapi({ description: "true: only say what would stop." }) })) },
+    responses: { 200: jsonResponse("The apps, and what goes off with them", successEnvelope(z.object({
+      dryRun: z.boolean(),
+      apps: z.array(z.object({ id: z.string(), name: z.string() })),
+      services: z.array(z.object({
+        id: z.string().openapi({ description: "<plugin id>:<provider id>, as the store's settings keep it." }),
+        kind: z.enum(["payment", "courier", "sms"]),
+        name: z.string(),
+      })).openapi({ description: "What the store uses of them: payment methods checkout offers, active couriers, the chosen SMS service." }),
+      themeApps: z.array(z.string()).openapi({ description: "The apps that draw parts of the published theme; the store's own design shows instead." }),
+    }))) },
     onlyErrors: [400, 401, 403, 404, 409, 503],
   }), async (c) => {
-    const stopped = await stopThirdPartyPlugins(c.get("db"), "Stopped with the emergency switch for all third-party apps.");
-    return ok(c, { stopped });
+    const db = c.get("db");
+    const { dryRun } = c.req.valid("json");
+    const running = (await listPluginInstallations(db)).filter((installation) => installation.status === "active");
+    const lost = await servicesOf(db, running);
+    const apps = running.map((installation) => ({ id: installation.pluginId, name: installation.manifest.name }));
+    if (dryRun) return ok(c, { dryRun, apps, ...lost });
+    const stopped = new Set(await stopAllPlugins(db, "Stopped with the emergency switch."));
+    return ok(c, { dryRun, apps: apps.filter((entry) => stopped.has(entry.id)), ...lost });
   });
 
   app.openapi(createRoute({

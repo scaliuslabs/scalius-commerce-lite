@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { Loader2 } from "lucide-react";
 
 import { AccessPage } from "~/components/admin/agent-access";
 import { SettingsCard } from "~/components/admin/settings/SettingsPage";
@@ -158,10 +157,10 @@ function BrowserHandoffRoute() {
         <Button
           type="button"
           className="w-full sm:w-fit"
-          disabled={status === "loading" || status === "opened"}
+          loading={status === "loading"}
+          disabled={status === "opened"}
           onClick={() => void continueSecurely()}
         >
-          {status === "loading" ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
           {t("continue")}
         </Button>
       </SettingsCard>

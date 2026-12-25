@@ -757,14 +757,14 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `name` | string | yes | 1 to 120 characters |
-| `description` | string \| null |  | Buyer-facing brand story shown on the brand page (sanitised rich text); at most 20000 characters |
+| `description` | string \| null |  | Buyer-facing brand story shown on the brand page (sanitised rich text). Omit to keep it; at most 20000 characters |
 | `logoMediaId` | string \| null |  | A ready image from Files, or null for no logo; 1 to 180 characters |
 | `sortOrder` | integer |  | Brand wall and brand list order, lowest first; ties sort by name; -1000000 to 1000000 |
 | `metaTitle` | string \| null |  | at most 70 characters |
 | `metaDescription` | string \| null |  | at most 200 characters |
 | `canonicalPath` | string \| null |  |  |
-| `noIndex` | boolean |  | default `false` |
-| `excludeFromSitemap` | boolean |  | default `false` |
+| `noIndex` | boolean |  |  |
+| `excludeFromSitemap` | boolean |  |  |
 | `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default brand listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
 | `slug` | string | yes | 1 to 100 characters; pattern `^[a-z0-9]+(?:-[a-z0-9]+)*$` |
 | `status` | "draft" \| "published" | yes |  |
@@ -1003,8 +1003,8 @@ Body:
 | `metaTitle` | string \| null | yes | at most 70 characters |
 | `metaDescription` | string \| null | yes | at most 200 characters |
 | `canonicalPath` | string \| null |  |  |
-| `noIndex` | boolean |  | default `false` |
-| `excludeFromSitemap` | boolean |  | default `false` |
+| `noIndex` | boolean |  |  |
+| `excludeFromSitemap` | boolean |  |  |
 | `image` | { id: string, url: string, filename: string, size: integer, createdAt?: string } \| null | yes |  |
 | `parentId` | string \| null |  | The parent category's id, or null for a top-level category. The tree has at most four levels; 1 to 180 characters |
 | `listingTemplate` | string \| null |  | A listing template id from the theme, or null for the theme's default category listing; pattern `^[a-z0-9][a-z0-9-]{0,39}$` |
@@ -1801,7 +1801,7 @@ Body:
 | --- | --- | --- | --- |
 | `name` | string |  | 1 to 80 characters after trimming, unique in the store (any case); at most 200 characters |
 | `description` | string \| null |  | At most 300 characters after trimming; empty or null clears it; at most 600 characters |
-| `definition` | [CustomerSegmentRules](#customersegmentrules) |  |  |
+| `definition` | [CustomerSegmentRulesEdit](#customersegmentrulesedit) |  |  |
 | `expectedRevision` | integer | yes | The segment's `revision` you read; at least 1 |
 
 Response `data`:
@@ -2179,17 +2179,17 @@ Body:
 | `priority` | integer |  | 0 to 10000; default `100` |
 | `conflictPolicy` | "best" |  | default `"best"` |
 | `combinesWith` | { product: boolean, order: boolean, shipping: boolean } |  | Which other discount classes may apply to the same order (both sides must allow it); default `{"product":false,"order":false,"shipping":false}` |
-| `timeZone` | string |  | The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details); 1 to 80 characters |
-| `codes` | { code: string, isActive?: boolean }[] |  | at most 90 items; default `[]` |
-| `effects` | { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "percentage_off", config: { basisPoints, productIds?, collectionIds?, buy?, getQuantity?, maxUsesPerOrder? } } \| { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "fixed_amount_off", config: { amountMinor, currency, productIds?, collectionIds?, eachItem? } } \| { kind: "free", target: "shipping", allocation: "once", config: { maxRateMinor?, excludedProfileIds? } }[] | yes | One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`; 1 to 2 items |
-| `customerSegmentIds` | "all" \| string[] | yes | Only signed-in customers in any of these customer segments get this discount, or `all`: every customer |
 | `startsAt` | string \| null |  | When it starts; null: now; ISO 8601 date-time; default `null` |
 | `endsAt` | string \| null |  | When it ends; null: never; ISO 8601 date-time; default `null` |
+| `timeZone` | string |  | The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details); 1 to 80 characters |
 | `maxRedemptions` | integer \| null |  | Orders that may use it in all; null: no cap; at least 0; default `null` |
 | `maxRedemptionsPerCustomer` | integer \| null |  | Orders of one customer that may use it; null: no cap; at least 0; default `null` |
 | `maxDiscountSpendMinor` | integer \| null |  | The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; 0 to 9000000000000; default `null` |
 | `budgetCurrency` | string \| null |  | The spend budget's currency (ISO 4217), with maxDiscountSpendMinor; pattern `^[A-Z]{3}$`; default `null` |
-| `conditions` | { kind: "minimum_merchandise_subtotal", config: { amountMinor, currency, productIds?, collectionIds?, shippingOnly? } } \| { kind: "minimum_item_quantity", config: { quantity, productIds?, collectionIds? } }[] |  | Minimums the order must reach; [] for none; at most 20 items; default `[]` |
+| `codes` | { code: string, isActive?: boolean }[] |  | at most 90 items; default `[]` |
+| `conditions` | { kind: "minimum_merchandise_subtotal", config: { amountMinor, currency, productIds?, collectionIds?, shippingOnly? } } \| { kind: "minimum_item_quantity", config: { quantity, productIds?, collectionIds? } }[] |  | Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off; at most 20 items; default `[]` |
+| `effects` | { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "percentage_off", config: { basisPoints, productIds?, collectionIds?, buy?, getQuantity?, maxUsesPerOrder? } } \| { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "fixed_amount_off", config: { amountMinor, currency, productIds?, collectionIds?, eachItem? } } \| { kind: "free", target: "shipping", allocation: "once", config: { maxRateMinor?, excludedProfileIds? } }[] | yes | One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off; 1 to 2 items |
+| `customerSegmentIds` | "all" \| string[] | yes | Only signed-in customers in any of these customer segments get this discount, or `all`: every customer |
 
 Response `data`:
 
@@ -2281,23 +2281,23 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The discount's `revision` you read; a discount changed since is refused with 409 and nothing changes; at least 0 |
-| `name` | string | yes | 1 to 160 characters |
+| `name` | string |  | 1 to 160 characters |
 | `title` | string \| null |  | 1 to 200 characters |
-| `method` | "automatic" \| "code" | yes |  |
-| `priority` | integer |  | 0 to 10000; default `100` |
-| `conflictPolicy` | "best" |  | default `"best"` |
-| `combinesWith` | { product: boolean, order: boolean, shipping: boolean } |  | Which other discount classes may apply to the same order (both sides must allow it); default `{"product":false,"order":false,"shipping":false}` |
-| `timeZone` | string |  | The schedule's IANA time zone, such as Europe/London. Omit it for the store's zone (Settings → Store details); 1 to 80 characters |
-| `codes` | { code: string, isActive?: boolean }[] |  | at most 90 items; default `[]` |
-| `effects` | { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "percentage_off", config: { basisPoints, productIds?, collectionIds?, buy?, getQuantity?, maxUsesPerOrder? } } \| { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "fixed_amount_off", config: { amountMinor, currency, productIds?, collectionIds?, eachItem? } } \| { kind: "free", target: "shipping", allocation: "once", config: { maxRateMinor?, excludedProfileIds? } }[] | yes | One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`; 1 to 2 items |
-| `customerSegmentIds` | "all" \| string[] | yes | Only signed-in customers in any of these customer segments get this discount, or `all`: every customer |
-| `startsAt` | string \| null | yes | When it starts; null: now; ISO 8601 date-time |
-| `endsAt` | string \| null | yes | When it ends; null: never; ISO 8601 date-time |
-| `maxRedemptions` | integer \| null | yes | Orders that may use it in all; null: no cap; at least 0 |
-| `maxRedemptionsPerCustomer` | integer \| null | yes | Orders of one customer that may use it; null: no cap; at least 0 |
-| `maxDiscountSpendMinor` | integer \| null | yes | The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; 0 to 9000000000000 |
-| `budgetCurrency` | string \| null | yes | The spend budget's currency (ISO 4217), with maxDiscountSpendMinor; pattern `^[A-Z]{3}$` |
-| `conditions` | { kind: "minimum_merchandise_subtotal", config: { amountMinor, currency, productIds?, collectionIds?, shippingOnly? } } \| { kind: "minimum_item_quantity", config: { quantity, productIds?, collectionIds? } }[] | yes | Minimums the order must reach; [] for none; at most 20 items |
+| `method` | "automatic" \| "code" |  |  |
+| `priority` | integer |  | 0 to 10000 |
+| `conflictPolicy` | "best" |  |  |
+| `combinesWith` | { product: boolean, order: boolean, shipping: boolean } |  | Which other discount classes may apply to the same order (both sides must allow it) |
+| `startsAt` | string \| null |  | When it starts; null: now; ISO 8601 date-time |
+| `endsAt` | string \| null |  | When it ends; null: never; ISO 8601 date-time |
+| `timeZone` | string |  | The schedule's IANA time zone, such as Europe/London. A new discount without one takes the store's zone (Settings → Store details); 1 to 80 characters |
+| `maxRedemptions` | integer \| null |  | Orders that may use it in all; null: no cap; at least 0 |
+| `maxRedemptionsPerCustomer` | integer \| null |  | Orders of one customer that may use it; null: no cap; at least 0 |
+| `maxDiscountSpendMinor` | integer \| null |  | The most it may give away in all; null: no cap. Integer minor units (100 = 1.00 in a two-decimal currency) of the named currency; 0 to 9000000000000 |
+| `budgetCurrency` | string \| null |  | The spend budget's currency (ISO 4217), with maxDiscountSpendMinor; pattern `^[A-Z]{3}$` |
+| `codes` | { code: string, isActive?: boolean }[] |  | at most 90 items |
+| `conditions` | { kind: "minimum_merchandise_subtotal", config: { amountMinor, currency, productIds?, collectionIds?, shippingOnly? } } \| { kind: "minimum_item_quantity", config: { quantity, productIds?, collectionIds? } }[] |  | Minimums the order must reach; [] for none. In an update the list replaces the stored one: a limit left out of an entry is refused, null takes it off; at most 20 items |
+| `effects` | { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "percentage_off", config: { basisPoints, productIds?, collectionIds?, buy?, getQuantity?, maxUsesPerOrder? } } \| { target: "line" \| "order" \| "shipping", allocation: "across" \| "once", kind: "fixed_amount_off", config: { amountMinor, currency, productIds?, collectionIds?, eachItem? } } \| { kind: "free", target: "shipping", allocation: "once", config: { maxRateMinor?, excludedProfileIds? } }[] |  | One value; a product or order value may add free shipping as a second effect. A product value (`target: line`) names its `productIds` or `collectionIds`; one for everything in the order is `target: order`. In an update the list replaces the stored one: a limit left out of an entry (`buy`, `maxRateMinor`...) is refused, null takes it off; 1 to 2 items |
+| `customerSegmentIds` | "all" \| string[] |  | Only signed-in customers in any of these customer segments get this discount, or `all`: every customer |
 
 Response `data`:
 
@@ -5342,7 +5342,7 @@ Body:
 | `name` | string | yes | Unique in the store (any case); 1 to 80 characters |
 | `freeShipping` | boolean |  | Its products ship free on every delivery option; fixed for the profile's life. Such a profile takes no rates |
 | `defaultWeightGrams` | integer \| null |  | 0 to 1000000 |
-| `rates` | { shippingRateId: string, feeMinor: integer, minWeightGrams?: integer \| null, maxWeightGrams?: integer \| null, minSubtotalMinor?: integer \| null, maxSubtotalMinor?: integer \| null, freeOverMinor?: integer \| null }[] |  | The profile's whole rate list; several rates on one option make bands (by weight or subtotal); at most 200 items |
+| `rates` | { shippingRateId: string, feeMinor: integer, minWeightGrams?: integer \| null, maxWeightGrams?: integer \| null, minSubtotalMinor?: integer \| null, maxSubtotalMinor?: integer \| null, freeOverMinor?: integer \| null }[] |  | The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off; at most 200 items |
 
 Response `data`:
 
@@ -5429,7 +5429,7 @@ Body:
 | `expectedRevision` | integer | yes | The profile's `revision` you read; at least 0 |
 | `name` | string |  | 1 to 80 characters |
 | `defaultWeightGrams` | integer \| null |  | 0 to 1000000 |
-| `rates` | { shippingRateId: string, feeMinor: integer, minWeightGrams?: integer \| null, maxWeightGrams?: integer \| null, minSubtotalMinor?: integer \| null, maxSubtotalMinor?: integer \| null, freeOverMinor?: integer \| null }[] |  | The profile's whole rate list; several rates on one option make bands (by weight or subtotal); at most 200 items |
+| `rates` | { shippingRateId: string, feeMinor: integer, minWeightGrams?: integer \| null, maxWeightGrams?: integer \| null, minSubtotalMinor?: integer \| null, maxSubtotalMinor?: integer \| null, freeOverMinor?: integer \| null }[] |  | The profile's whole rate list; several rates on one option make bands (by weight or subtotal). In an update a bound (`minWeightGrams`, `freeOverMinor`...) a rate of the option had is sent, or null to take it off; at most 200 items |
 
 Response `data`:
 
@@ -5450,7 +5450,7 @@ Body:
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `name` | string | yes | The zone's name in the dashboard and reports; 1 to 100 characters |
-| `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
+| `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
 | `placeIds` | string[] |  | Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone; at most 2000 items |
 | `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
 
@@ -5538,7 +5538,7 @@ Body:
 | --- | --- | --- | --- |
 | `expectedRevision` | integer | yes | The zone's `revision` you read; at least 0 |
 | `name` | string |  | 1 to 100 characters |
-| `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
+| `regions` | { countryCode: string, scope?: "country" \| "admin_area" \| "postal_prefix", adminArea?: string \| null, postalPrefix?: string \| null }[] |  | Every country, admin area and postal prefix the zone serves; a region belongs to one zone. A country the zone serves in part is served whole only with `scope: country` (or a null part). The regions `shipping_zones.get` reads can be sent back as they are; at most 500 items |
 | `placeIds` | string[] |  | Every delivery place (`delivery_locations.list`: a Bangladesh city, thana or area) the zone serves; a place belongs to one zone; at most 2000 items |
 | `rates` | { id?: string, name?: string, feeMinor?: integer, freeOverMinor?: integer \| null, rateSource?: string, rateService?: string \| null, fallbackFeeMinor?: integer \| null, description?: string \| null, pickupAddress?: string \| null, pickupHours?: string \| null, isActive?: boolean }[] |  | The zone's whole rate list, in the order checkout offers it: an entry with `id` keeps that rate (send `{ id }` alone to leave it as it is), one without is a new rate, and a rate left out is removed (orders keep what they were charged); at most 20 items |
 
@@ -5854,7 +5854,7 @@ Body:
 | `taxRegionId` | string | yes | The region it applies in; 1 to 180 characters |
 | `taxClassId` | string | yes | An active tax class (tax_classes.list); 1 to 180 characters |
 | `name` | string | yes | 1 to 120 characters |
-| `rateBps` | integer | yes | Basis points, 0 to 10000: 1500 is 15.00%; 0 to 10000 |
+| `rateBps` | number | yes | Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%; 0 to 10000 |
 | `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000; default `0` |
 | `isCompound` | boolean |  | default `false` |
 | `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false); default `false` |
@@ -5926,7 +5926,7 @@ Body:
 | `taxRegionId` | string |  | The region it applies in; 1 to 180 characters |
 | `taxClassId` | string |  | An active tax class (tax_classes.list); 1 to 180 characters |
 | `name` | string |  | 1 to 120 characters |
-| `rateBps` | integer |  | Basis points, 0 to 10000: 1500 is 15.00%; 0 to 10000 |
+| `rateBps` | number |  | Basis points, 0 to 10000 with up to two decimals: 1500 is 15%, 997.5 is 9.975%; 0 to 10000 |
 | `priority` | integer |  | Lower first (default 0); a compound rate applies on top of the tax before it; 0 to 1000 |
 | `isCompound` | boolean |  |  |
 | `combinable` | boolean |  | Applies with the broader regions' rates of its class instead of replacing them (default false) |
@@ -6400,9 +6400,9 @@ Body:
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `variants` | { id: string, expectedPriceMinor?: integer }[] |  | SKUs by id (send this or filter); 1 to 5000 items |
+| `variants` | { id?: string, sku?: string, amountMinor?: integer, expectedPriceMinor?: integer }[] |  | SKUs by id or code (send this or filter); 1 to 5000 items |
 | `filter` | { search?: string, category?: string, status?: "active" \| "draft", salesChannel?: string } |  | Every live SKU of the products this filter matches (send this or variants) |
-| `change` | { mode: "set", amountMinor: integer } \| { mode: "percent", percent: number } \| { mode: "amount", amountMinor: integer } | yes |  |
+| `change` | { mode: "set", amountMinor: integer } \| { mode: "percent", percent: number } \| { mode: "amount", amountMinor: integer } \| { mode: "each" } | yes |  |
 | `dryRun` | boolean |  | true checks and previews everything (before/after for the first 50 items, totals) and writes nothing |
 | `continueRunId` | string |  | Goes on with this failed run after its last finished item, instead of starting one. Send the rest of the request as it was; pattern `^bulk_[a-f0-9]{32}$` |
 
@@ -6948,7 +6948,7 @@ The resources and shapes the operations name.
 | `kind` | "variants.set_prices" \| "variants.set_stock" \| "customers.tag" \| "products.set_status" \| "products.publish" | yes |  |
 | `status` | "preview" \| "running" \| "done" \| "failed" | yes | preview: a dry run (nothing written). running: still going (read bulk_runs.get). done or failed: final |
 | `dryRun` | boolean | yes |  |
-| `total` | integer | yes | Items the selection held when the run started |
+| `total` | integer | yes | Items the request named, or its filter matched, when the run started |
 | `processed` | integer | yes |  |
 | `changed` | integer | yes |  |
 | `unchanged` | integer | yes | Items already as asked (no write) |
@@ -7085,6 +7085,13 @@ The resources and shapes the operations name.
 | --- | --- | --- | --- |
 | `match` | "all" \| "any" |  | default `"all"` |
 | `conditions` | { field: "amount_spent", minMinor?: integer, maxMinor?: integer } \| { field: "orders_count", min?: integer, max?: integer } \| { field: "last_order_date", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "first_order_date", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "customer_since", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "city", op: "in" \| "not_in", ids: string[] } \| { field: "zone", op: "in" \| "not_in", ids: string[] } \| { field: "tags", op: "has_any" \| "has_all" \| "has_none", tags: string[] } \| { field: "marketing_consent", channel: "email" \| "sms" \| "whatsapp" \| "push", status: "subscribed" \| "pending" \| "unsubscribed" \| "not_subscribed" } \| { field: "customer_type", types: ("account" \| "guest" \| "merchant")[] } \| { field: "custom_field", definitionId: string, op: "equals" \| "is_set" \| "is_not_set", value?: string }[] | yes | 1 to 12 items |
+
+### CustomerSegmentRulesEdit
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `match` | "all" \| "any" |  |  |
+| `conditions` | { field: "amount_spent", minMinor?: integer \| null, maxMinor?: integer \| null } \| { field: "orders_count", min?: integer \| null, max?: integer \| null } \| { field: "last_order_date", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "first_order_date", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "customer_since", filter: { op, days } \| { op, days } \| { op, date } \| { op, date } } \| { field: "city", op: "in" \| "not_in", ids: string[] } \| { field: "zone", op: "in" \| "not_in", ids: string[] } \| { field: "tags", op: "has_any" \| "has_all" \| "has_none", tags: string[] } \| { field: "marketing_consent", channel: "email" \| "sms" \| "whatsapp" \| "push", status: "subscribed" \| "pending" \| "unsubscribed" \| "not_subscribed" } \| { field: "customer_type", types: ("account" \| "guest" \| "merchant")[] } \| { field: "custom_field", definitionId: string, op: "equals" \| "is_set" \| "is_not_set", value?: string }[] | yes | 1 to 12 items |
 
 ### DeliveryLocationResource
 
@@ -7921,7 +7928,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `taxRegionId` | string | yes | The region the rate applies in (tax_regions.get) |
 | `name` | string | yes | What the buyer's receipt shows (`VAT`, `State tax`) |
 | `taxClass` | { id: string, name: string, isExempt: boolean } | yes | The tax class the rate applies to |
-| `rateBps` | integer | yes | The rate in basis points: 1500 is 15.00% |
+| `rateBps` | number | yes | The rate in basis points, with up to two decimals: 1500 is 15%, 997.5 is 9.975% |
 | `priority` | integer | yes | Lower first; a compound rate applies on top of the tax before it |
 | `isCompound` | boolean | yes |  |
 | `combinable` | boolean | yes | Applies together with the broader regions' rates of its class instead of replacing them |
@@ -7944,7 +7951,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `revision` | integer | yes | at least 0 |
 | `taxEnabled` | boolean | yes | Whether the store collects tax at all |
 | `taxShipping` | boolean | yes | Whether delivery charges are taxed |
-| `rates` | { id: string, name: string, taxClass: { id, name, isExempt }, rateBps: integer, priority: integer, isCompound: boolean, combinable: boolean, isActive: boolean, revision: integer }[] | yes | Whether prices include the tax is each market's `pricesIncludeTax`, not the region's |
+| `rates` | { id: string, name: string, taxClass: { id, name, isExempt }, rateBps: number, priority: integer, isCompound: boolean, combinable: boolean, isActive: boolean, revision: integer }[] | yes | Whether prices include the tax is each market's `pricesIncludeTax`, not the region's |
 | `createdAt` | string | yes | ISO 8601 date-time |
 | `updatedAt` | string | yes | ISO 8601 date-time |
 

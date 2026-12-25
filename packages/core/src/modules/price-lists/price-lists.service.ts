@@ -107,7 +107,7 @@ export interface PriceListVariantPrices {
 export interface PriceTierInput {
     amount: number;
     compareAt?: number | null;
-    /** Default 1 (the list's price); larger values are quantity breaks. */
+    /** 1 is the list's price (the default for a SKU without breaks); larger values are quantity breaks. */
     minQuantity?: number;
 }
 
@@ -522,7 +522,8 @@ interface StoredTier {
  * in one guarded batch of four statements whatever the size (the rows travel
  * as one JSON parameter): the revision guard, one delete, one insert and the
  * revision bump. Prices are entered in the market's currency at its price
- * increment (whole taka by default for BDT).
+ * increment (whole taka by default for BDT); those saved in another currency
+ * stay, so a market that goes back to it finds them.
  */
 export async function setPriceListPrices(db: Database, id: string, update: PriceListPricesUpdate): Promise<PriceListRecord> {
     const current = await getPriceList(db, id);
@@ -585,10 +586,25 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
             .from(priceListPrices)
             .where(and(
                 eq(priceListPrices.priceListId, id),
+                eq(priceListPrices.currencyCode, currency),
                 sql`${priceListPrices.variantId} NOT IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(touched)}))`,
             ));
         if (Number(kept?.n ?? 0) + tiers.length > MAX_PRICE_LIST_PRICES) {
             throw new ValidationError(`A price list holds at most ${MAX_PRICE_LIST_PRICES} prices.`);
+        }
+    }
+    // A price sent without its quantity is the price of one unit: never by silence where the SKU has quantity breaks.
+    const unsaid = set.filter((entry) => entry.prices.some((tier) => tier.minQuantity === undefined)).map((entry) => entry.variantId);
+    if (unsaid.length > 0) {
+        const broken = await db.select({ variantId: priceListPrices.variantId }).from(priceListPrices).where(and(
+            eq(priceListPrices.priceListId, id),
+            sql`${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(unsaid)}))`,
+            sql`${priceListPrices.minQuantity} > 1`,
+        )).limit(1).get();
+        if (broken) {
+            const index = set.findIndex((entry) => entry.variantId === broken.variantId);
+            const message = "This product has quantity breaks in the list: say which quantity each price is for (`minQuantity`, 1 for one unit).";
+            throw new ValidationError(message, { issues: [{ path: ["set", index, "prices", set[index]!.prices.findIndex((tier) => tier.minQuantity === undefined), "minQuantity"], message }] });
         }
     }
     const touchedJson = JSON.stringify(touched);
@@ -596,9 +612,11 @@ export async function setPriceListPrices(db: Database, id: string, update: Price
     try {
         await safeBatch(db, [
             revisionGuard(db, id, update.expectedRevision),
+            // A SKU priced again keeps what it has in a currency the market sold in before; one taken out leaves in all.
             db.delete(priceListPrices).where(and(
                 eq(priceListPrices.priceListId, id),
                 sql`${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${touchedJson}))`,
+                sql`(${priceListPrices.currencyCode} = ${currency} OR ${priceListPrices.variantId} IN (SELECT CAST(value AS TEXT) FROM json_each(${JSON.stringify(remove)})))`,
             )),
             ...(tiers.length > 0 ? [db.insert(priceListPrices).select(
                 db.select({

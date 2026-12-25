@@ -53,4 +53,6 @@ export interface ProcessPaymentParams {
    * staff in the batch that applies it (`payment-review.ts`).
    */
   review?: PaymentReview | null;
+  /** Authorizations: when the provider lets the hold go if nothing captures it (unix seconds), when it says. */
+  heldUntil?: number | null;
 }

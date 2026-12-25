@@ -37,7 +37,7 @@ import {
     NO_DEFERRED_ELIGIBILITY,
     offeredDeferredMethods,
     resolveAppPaymentMethods,
-    checkoutFlowInCurrency,
+    orderPaymentFlow,
     orderDue,
     payableMethods,
     paymentCountryOf,
@@ -398,15 +398,16 @@ export async function quoteContextCheckout(
     });
   // What the order owes now, and which methods can pay exactly that: the order and the payment's
   // start apply the same rule (`payableMethods`), so what is offered here is never refused there.
-  const flow = checkoutFlowInCurrency(paymentRules.settings, quote.currencyCode, currency.code);
+  // Where the order is handed over: the delivery's country, else the store's (cash on delivery: Bangladesh).
+  const paymentCountryCode = paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode);
+  const flow = orderPaymentFlow(paymentRules.settings, { currencyCode: quote.currencyCode, shopCurrencyCode: currency.code, paymentCountryCode });
   const cashFits = delivery.fulfilment.allowsCashOnDelivery;
   const due = orderDue({ flow, currencyCode: quote.currencyCode, totalMinor: quote.totalMinor, giftCardMinor: giftCardTender.appliedTotalMinor, cashFits });
   const payable = payableMethods(paymentMethods.enabledMethods, {
     flow,
     currencyCode: quote.currencyCode,
     cashFits,
-    // Where the order is handed over: the delivery's country, else the store's (cash on delivery: Bangladesh).
-    paymentCountryCode: paymentCountryOf(delivery.fulfilment, delivery.address?.countryCode, pricing.storeCountryCode),
+    paymentCountryCode,
     deferredOffered: offeredDeferredMethods(deferred),
     due,
   }, paymentProviders);

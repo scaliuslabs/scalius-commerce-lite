@@ -168,7 +168,7 @@ export function AlertsTab({ filters, onFiltersChange, onReview }: AlertsTabProps
           type="button"
           variant="outline"
           size="sm"
-          disabled={acknowledge.isPending}
+          loading={acknowledge.isPending}
           onClick={() => acknowledge.mutate(alert.variantId)}
         >
           {t("markSeen")}

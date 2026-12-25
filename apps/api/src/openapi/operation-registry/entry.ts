@@ -70,11 +70,10 @@ export type OperationRegistryEntry = {
    * app-name table lists it (`STABLE_APP_OPERATIONS` in
    * `@scalius/shared/plugins/app-operations`): its request and response
    * schemas are snapshotted (`stable-operations.snapshot.json`) and only
-   * additive changes pass. Otherwise the default is `"beta"` for executable
-   * dashboard and storefront operations (bundled first-party apps may call
-   * them; they can change) and `"internal"` for everything else; a row may
-   * say `"internal"` (no app ever calls it: staff, app and maintenance
-   * areas).
+   * additive changes pass. No app, whoever made it, calls anything else.
+   * Otherwise the default is `"beta"` for executable dashboard and storefront
+   * operations (they can change) and `"internal"` for everything else; a row
+   * may say `"internal"` (staff, app and maintenance areas).
    *
    * Agents (MCP, CLI) ignore the tier: their own grant decides.
    */

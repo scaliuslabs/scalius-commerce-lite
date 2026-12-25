@@ -31,6 +31,7 @@ import {
     ORDER_NOTIFICATION_TYPES,
     RESOLVED_NOTIFICATION_TYPES,
     STAFF_ALERT_NOTIFICATION_TYPES,
+    STAFF_NOTICE_NOTIFICATION_TYPES,
     type OrderNotificationType,
 } from "@scalius/core/modules/notifications/browser";
 import type { Database } from "@scalius/database/client";
@@ -99,23 +100,26 @@ const notificationSettingsSchema = z.object({
     revision: z.number().int().nonnegative(),
 });
 
+// Who gets buyers' data comes first in both: the approval page shows a change in the schema's order.
 const updateCustomerNotificationSettingsSchema = z.object({
+    /** Who delivers buyers' browser notifications: "" for Web Push, or an app push provider (`GET /admin/settings/providers?kind=push`). */
+    pushProvider: z.string().max(160).optional(),
     channels: notificationEventsSchema(
         z.enum(["email", "sms", "whatsapp", "push"]),
         extraEvents(["conversation_reply", ...RESOLVED_NOTIFICATION_TYPES], z.enum(["email", "sms"])),
     ),
     whatsappTemplate: whatsappTemplateSchema.optional(),
-    /** Who delivers buyers' browser notifications: "" for Web Push, or an app push provider (`GET /admin/settings/providers?kind=push`). */
-    pushProvider: z.string().max(160).optional(),
     expectedRevision: expectedRevisionSchema,
 }).strict();
 
 const updateStaffNotificationSettingsSchema = z.object({
+    /** Each address gets every new order with the buyer's name, phone and address. */
+    emailRecipients: z.array(z.string().max(254)).max(STAFF_EMAIL_RECIPIENTS_MAX)
+        .openapi({ description: "Every address that gets new-order emails, with the buyer's name, phone and address; replaces the stored list." }),
     channels: notificationEventsSchema(
         z.literal("push"),
-        extraEvents(["conversation_message", ...STAFF_ALERT_NOTIFICATION_TYPES], z.enum(["push", "email"])),
+        extraEvents(["conversation_message", ...STAFF_ALERT_NOTIFICATION_TYPES, ...STAFF_NOTICE_NOTIFICATION_TYPES], z.enum(["push", "email"])),
     ),
-    emailRecipients: z.array(z.string().max(254)).max(STAFF_EMAIL_RECIPIENTS_MAX),
     expectedRevision: expectedRevisionSchema,
 }).strict();
 
@@ -164,8 +168,9 @@ app.openapi(createRoute({
     path: "/",
     operationId: "dashboard.notifications.customer_rules_update",
     permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
-    agent: { revision: "required" },
-    when: "Use when changing which order statuses send customers email, SMS or WhatsApp messages.",
+    // It decides who gets buyers' data, so an agent's change waits for the owner.
+    agent: { impact: "security", revision: "required" },
+    when: "Use when changing at which order statuses (confirmed, sent, delivered) customers get a text (SMS), email or WhatsApp message.",
     tags: ["Admin - Settings"],
     summary: "Update customer notification channels per order status",
     request: { body: jsonBody(updateCustomerNotificationSettingsSchema) },
@@ -193,7 +198,8 @@ app.openapi(createRoute({
     path: "/admin-channels",
     operationId: "dashboard.notifications.admin_rules_update",
     permission: PERMISSIONS.SETTINGS_NOTIFICATIONS_EDIT,
-    agent: { revision: "required" },
+    // It decides who gets buyers' data, so an agent's change waits for the owner.
+    agent: { impact: "security", revision: "required" },
     when: "Use when changing which order events notify staff (push, new-order emails).",
     tags: ["Admin - Settings"],
     summary: "Update staff notifications: push per order status and new-order emails",

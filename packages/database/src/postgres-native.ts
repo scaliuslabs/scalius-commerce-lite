@@ -60,7 +60,7 @@ export function connectNativePostgres(
   options: NativePostgresConnectionOptions = {},
 ): PostgresHttpConnection {
   const createClient = options.createClient ?? ((url: string) =>
-    new PgClient({ connectionString: url }) as unknown as NativePostgresClient);
+    new PgClient({ connectionString: url, pipeline: true }) as unknown as NativePostgresClient);
   const descriptors = new WeakMap<object, { sql: string; params: readonly unknown[] }>();
 
   const withClient = async <T>(
@@ -133,10 +133,13 @@ export function connectNativePostgres(
           rowMode: "array",
         });
         try {
-          const results: PostgresFullResult[] = [];
-          for (const statement of statements) {
-            results.push(await execute(client, statement));
-          }
+          // Sent together, in order, in one trip. After a failure the server refuses the rest, so
+          // the first refusal is the cause; COMMIT goes only once every statement has answered.
+          const settled = await Promise.allSettled(statements.map((statement) => execute(client, statement)));
+          const results = settled.map((result) => {
+            if (result.status === "rejected") throw result.reason;
+            return result.value;
+          });
           await client.query({ text: "COMMIT", rowMode: "array" });
           return results;
         } catch (error) {

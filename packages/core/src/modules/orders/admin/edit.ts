@@ -12,7 +12,7 @@ import { orderWriteConflict } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
 import { validateCustomerPhoneCountry } from "../../settings";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
-import { type SQLiteBatchItem, OPEN_ORDER_STATUSES, parcelOutCondition, updateCustomerStatsService } from "./shared";
+import { type SQLiteBatchItem, OPEN_ORDER_STATUSES, parcelOutCondition } from "./shared";
 
 const ORDER_DETAILS_GUARD_MARKER = "order_details_conflict";
 
@@ -170,8 +170,6 @@ export async function updateOrderDetails(
             name: next.customerName,
             email: next.customerEmail,
             phone: next.customerPhone,
-            totalOrders: 1,
-            lastOrderAt: sql`unixepoch()`,
             createdAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }));
@@ -214,7 +212,5 @@ export async function updateOrderDetails(
     if ((results[updateIndex] ?? []).length === 0) {
         throw await orderWriteConflict(db, orderId, data.expectedVersion);
     }
-    if (order.customerId) await updateCustomerStatsService(db, order.customerId);
-    if (customerId && customerId !== order.customerId) await updateCustomerStatsService(db, customerId);
     return { id: orderId, version: resultingVersion, changedFields: [...changedFields] };
 }

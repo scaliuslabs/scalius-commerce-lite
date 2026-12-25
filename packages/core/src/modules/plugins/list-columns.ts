@@ -171,7 +171,7 @@ export function appListFilterCondition(
  */
 function objectCell(value: unknown, type: PluginListColumnType): AppListValue {
   if (value === null || value === undefined) return null;
-  if (type === "boolean") return value === true || value === 1 || value === "1" || value === "true" ? true : value === false || value === 0 || value === "0" || value === "false" ? false : null;
+  if (type === "boolean") return value === "1" || value === "true" ? true : value === "0" || value === "false" ? false : null;
   if (type === "number" || type === "money") {
     const number = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
     return Number.isFinite(number) ? number : null;
@@ -197,7 +197,7 @@ export async function readAppListValues(
     const alias = sql.raw(`c${index}`);
     if (column.source.kind === "object") {
       // A record field as JSON text (json() keeps a string quoted), parsed below.
-      return sql`(SELECT json_extract(${objectRecords.dataJson}, ${`$.${column.source.field}`})
+      return sql`(SELECT CAST(json_extract(${objectRecords.dataJson}, ${`$.${column.source.field}`}) AS TEXT)
         FROM ${objectRecords}
         WHERE ${objectRecords.typeId} = ${objectTypeId(column.pluginId, column.source.object)}
           AND ${objectRecords.id} = row_ids.value) AS ${alias}`;
