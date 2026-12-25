@@ -2226,6 +2226,8 @@ export async function main() {
 
   let apiShipped = false;
   try {
+    // First, so a packed app that cannot ship is named before minutes of checks and builds.
+    run("node scripts/plugins.mjs check", "Check the packed apps this store builds in");
     // 1. Typecheck first — catches type mismatches esbuild ignores
     const verified = skipsVerifiedSteps({ skipVerified, dryRun });
     if (verified) {

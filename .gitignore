@@ -4,6 +4,10 @@ dist/
 .dist-build-*/
 .dist-old-*/
 .wrangler
+# Packed apps (`pnpm plugin add`) are committed whole: an app's own file under a folder
+# named like build output must not be left out. Only their repacked copy is build output.
+!installed-apps/**
+installed-apps/*/dist/
 # generated types
 .astro/
 

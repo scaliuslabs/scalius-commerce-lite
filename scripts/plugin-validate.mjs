@@ -3,9 +3,10 @@
 // and writes nothing.
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { bundlePlugin, componentJobs, installedSdk, loadPluginContract, packStorefront, pluginPackageDir, resolvePluginEntry, sdkBuildStamp, SDK_DIR, sealBundle, smokeSettings } from "./plugin-build.mjs";
-import { sdkReference } from "./plugin-host.mjs";
+import { CHECKOUT, sdkReference } from "./plugin-host.mjs";
+import { packageFindings } from "./plugin-package.mjs";
 import { readZip, shownPath } from "./plugin-registry.mjs";
 import { PLUGIN_PACKAGE_FILE_MAX_BYTES } from "../packages/shared/src/plugins/package-limits.ts";
 
@@ -168,6 +169,17 @@ export async function validatePlugin(directory, options = {}) {
     for (const note of notes) add(note.level, PORTABILITY_LABELS[note.rule], `${note.where}: ${note.message}`);
     if (notes.length === 0 && files.length > 0) add("pass", "Works on any store", "no store-specific links, merchant fields, fixed store name or third-party artwork");
   }
+
+  // What the store's build, deploy or upload would refuse in the packed code (plugin-package.mjs).
+  const findings = packageFindings([["plugin.js", bundled], ...(files ?? []).map((file) => [`storefront/${file.path}`, file.bytes])]);
+  if (manifest.id.startsWith("scalius.") && !(CHECKOUT && dirname(realDirectory(directory)) === realDirectory(join(CHECKOUT, "plugins")))) {
+    findings.push({ level: "fail", where: "id", message: `${manifest.id}: ids under scalius.* are kept for apps bundled with Scalius. Name the app after yourself: <your name>.<app>.` });
+  }
+  for (const finding of findings) {
+    if (finding.level === "fail") add("fail", "Package", `${finding.where} ${finding.message}`);
+    else add("warn", "Package", `${finding.where} ${finding.message}`);
+  }
+  if (findings.length === 0) add("pass", "Package", "no remote code, no secrets, nothing a store's build refuses");
 
   // The packed bundle also carries the image digests; their size is fixed, so measure with placeholders.
   const size = Buffer.byteLength(sealBundle(bundled, assets));
@@ -390,9 +402,13 @@ function vendoredSdkVersion(directory) {
   }
 }
 
+function realDirectory(path) {
+  return realpathSync(resolve(path));
+}
+
 function sameDirectory(left, right) {
   try {
-    return realpathSync(left) === realpathSync(right);
+    return realDirectory(left) === realDirectory(right);
   } catch {
     return false;
   }

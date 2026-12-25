@@ -23,6 +23,7 @@
     "**/migrations/**",
     "**/*.gen.ts",
     "**/*.gen.js",
+    "installed-apps/**",
     ".claude/**",
     "**/.claude/**",
     "audit/**",
