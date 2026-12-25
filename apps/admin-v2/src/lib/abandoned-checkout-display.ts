@@ -1,4 +1,5 @@
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
+import { readSavedCart, type SavedCartLine } from "@scalius/shared/saved-cart";
 
 export interface AbandonedCheckoutDisplayRecord {
   id: string;
@@ -7,18 +8,9 @@ export interface AbandonedCheckoutDisplayRecord {
   checkoutData: string;
 }
 
-interface AbandonedCheckoutCartItem {
-  id: string;
-  variantId?: string;
-  name: string;
-  quantity: number;
-  price: number;
-  options?: Array<{ name: string; value: string }>;
+interface AbandonedCheckoutCartItem extends SavedCartLine {
   /** The option values ("S / Red"), as the order form and the order page name a variant; null without options. */
   variantLabel: string | null;
-  /** The buyer inputs on the line (an engraving), as entered. */
-  properties?: Array<{ key: string; value: string }>;
-  [key: string]: unknown;
 }
 
 export interface AbandonedCheckoutCustomerInfo {
@@ -45,6 +37,8 @@ export interface ParsedAbandonedCheckoutDisplay {
   stage: AbandonedCheckoutStage;
   variant: AbandonedCheckoutStageVariant;
   items: AbandonedCheckoutCartItem[];
+  /** The codes the buyer applied. */
+  discountCodes: string[];
   customerInfo: AbandonedCheckoutCustomerInfo;
   total: number;
   orderId: string | null;
@@ -98,56 +92,17 @@ function readableLocation(data: Record<string, unknown>): string | null {
   return uniqueParts.length > 0 ? uniqueParts.join(", ") : null;
 }
 
-function parseCartItems(value: unknown): AbandonedCheckoutCartItem[] {
-  return Array.isArray(value)
-    ? value.flatMap((item): AbandonedCheckoutCartItem[] => {
-        const candidate = asObject(item);
-        if (!candidate || !(
-            typeof candidate.id === "string" &&
-            typeof candidate.name === "string" &&
-            typeof candidate.quantity === "number" &&
-            Number.isFinite(candidate.quantity) &&
-            candidate.quantity > 0 &&
-            typeof candidate.price === "number" &&
-            Number.isFinite(candidate.price) &&
-            candidate.price >= 0
-        )) return [];
-
-        const options = Array.isArray(candidate.options)
-          ? candidate.options.flatMap((option) => {
-              const parsed = asObject(option);
-              const name = asString(parsed?.name);
-              // The storefront's cart keeps each option as { name, label }.
-              const value = asString(parsed?.value) ?? asString(parsed?.label);
-              return name && value ? [{ name, value }] : [];
-            })
-          : undefined;
-        const properties = Array.isArray(candidate.properties)
-          ? candidate.properties.flatMap((property) => {
-              const parsed = asObject(property);
-              return typeof parsed?.key === "string" && typeof parsed.value === "string" ? [{ key: parsed.key, value: parsed.value }] : [];
-            })
-          : [];
-
-        return [{
-          ...candidate,
-          id: candidate.id,
-          variantId: asString(candidate.variantId) ?? undefined,
-          name: candidate.name,
-          quantity: candidate.quantity,
-          price: candidate.price,
-          options,
-          variantLabel: options?.length ? options.map((option) => option.value).join(" / ") : null,
-          properties,
-        }];
-      })
-    : [];
+function cartItems(items: readonly SavedCartLine[]): AbandonedCheckoutCartItem[] {
+  return items.map((item) => ({
+    ...item,
+    variantLabel: item.options?.map((option) => option.label).join(" / ") ?? null,
+  }));
 }
 
 function parseCartShape(data: Record<string, unknown>): ParsedAbandonedCheckoutDisplay {
-  const cart = asObject(data.cart);
-  const items = parseCartItems(cart?.items);
-  const total = asNumber(cart?.totalAmount) ?? 0;
+  const cart = readSavedCart(data.cart);
+  const items = cartItems(cart.items);
+  const total = cart.totalAmount;
   const customerInfo: AbandonedCheckoutCustomerInfo = {
     name: asString(data.customerName),
     phone: asValidPhone(data.customerPhone),
@@ -167,6 +122,7 @@ function parseCartShape(data: Record<string, unknown>): ParsedAbandonedCheckoutD
         : "sessionCreated",
     variant: hasCustomerInfo ? "default" : items.length > 0 ? "secondary" : "outline",
     items,
+    discountCodes: cart.discountCodes,
     customerInfo,
     total,
     orderId: null,
@@ -208,6 +164,7 @@ function parseArchivedHostedOrder(data: Record<string, unknown>): ParsedAbandone
     stage: "paymentNotFinished",
     variant: "outline",
     items: [],
+    discountCodes: [],
     customerInfo,
     total: asNumber(data.totalAmount) ?? 0,
     orderId,
@@ -260,6 +217,7 @@ export function parseAbandonedCheckoutDisplay(
       stage: "unreadable",
       variant: "outline",
       items: [],
+      discountCodes: [],
       customerInfo: {
         phone: asValidPhone(checkout.customerPhone),
       },

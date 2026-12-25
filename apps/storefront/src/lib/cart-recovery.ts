@@ -3,8 +3,9 @@
 // POST: the token stays out of the API's URL and logs), and the page puts
 // them back in the buyer's cart through the store's own cart check, as
 // "buy again" does (lib/cart/restore-lines.ts), then opens the cart. The
-// link carries no contact or cart value; the cart prices every line again.
+// link carries no contact and no price; the cart prices every line again.
 import { apiFetch } from "@/lib/api/transport";
+import type { SavedCartProperty } from "@scalius/shared/saved-cart";
 
 const CHECKOUT_RECOVERY_TOKEN = /^cr1\.ab_ch_[A-Za-z0-9_-]{1,64}\.[0-9a-z]{1,10}\.[A-Za-z0-9_-]{43}$/;
 
@@ -14,10 +15,17 @@ export interface RecoveredLine {
   quantity: number;
   title: string;
   slug: string | null;
+  properties: SavedCartProperty[];
+  purchaseOptions: string[];
 }
 
-/** The link's lines, or null for a link that is malformed, expired or spent (the API never says which). */
-export async function readCheckoutRecovery(token: string | undefined): Promise<RecoveredLine[] | null> {
+export interface RecoveredCart {
+  lines: RecoveredLine[];
+  discountCodes: string[];
+}
+
+/** The link's cart, or null for a link that is malformed, expired or spent (the API never says which). */
+export async function readCheckoutRecovery(token: string | undefined): Promise<RecoveredCart | null> {
   if (!token || !CHECKOUT_RECOVERY_TOKEN.test(token)) return null;
   try {
     const response = await apiFetch("/abandoned-checkouts/recover", {
@@ -26,9 +34,9 @@ export async function readCheckoutRecovery(token: string | undefined): Promise<R
       body: JSON.stringify({ token }),
     }, { auth: false, batch: false, retries: 1 });
     if (!response.ok) return null;
-    const json = await response.json() as { success?: boolean; data?: { lines?: RecoveredLine[] } };
+    const json = await response.json() as { success?: boolean; data?: Partial<RecoveredCart> };
     const lines = json.success ? json.data?.lines ?? [] : [];
-    return lines.length > 0 ? lines : null;
+    return lines.length > 0 ? { lines, discountCodes: json.data?.discountCodes ?? [] } : null;
   } catch {
     return null;
   }

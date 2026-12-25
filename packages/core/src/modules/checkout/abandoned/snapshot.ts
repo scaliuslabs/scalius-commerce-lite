@@ -1,11 +1,12 @@
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
-import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
+import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
+import { readSavedCart } from "@scalius/shared/saved-cart";
 import { isOnlinePaymentMethod } from "../../payments";
 
 const MAX_TEXT_LENGTH = 500;
 const MAX_NOTES_LENGTH = 1_000;
-const MAX_OPTIONS_PER_ITEM = 10;
-const MAX_SNAPSHOT_BYTES = 128 * 1024;
+/** Room for a full cart with every buyer input it may hold (`CART_LINE_INPUT_LIMITS`), in any script. */
+const MAX_SNAPSHOT_BYTES = 512 * 1024;
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -137,79 +138,14 @@ function cleanMoney(value: unknown): number | undefined {
     return Math.min(1_000_000_000_000, Math.max(0, value));
 }
 
-function cleanQuantity(value: unknown): number | undefined {
-    if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
-    const normalized = Math.floor(value);
-    return normalized > 0 && normalized <= MAX_LINE_QUANTITY ? normalized : undefined;
-}
-
 function compact<T extends UnknownRecord>(value: T): T {
     return Object.fromEntries(
         Object.entries(value).filter(([, field]) => field !== undefined),
     ) as T;
 }
 
-function normalizeOptions(value: unknown): UnknownRecord[] | undefined {
-    if (!Array.isArray(value)) return undefined;
-    const options = value
-        .slice(0, MAX_OPTIONS_PER_ITEM)
-        .map((candidate) => {
-            const option = asRecord(candidate);
-            if (!option) return null;
-            const name = cleanText(option.name, 100);
-            const optionValue = cleanText(option.value, 200);
-            return name && optionValue ? { name, value: optionValue } : null;
-        })
-        .filter((option): option is { name: string; value: string } => option !== null);
-    return options.length > 0 ? options : undefined;
-}
-
-function normalizeCartItems(value: unknown): UnknownRecord[] {
-    if (!Array.isArray(value)) return [];
-
-    const normalized: UnknownRecord[] = [];
-    for (const candidate of value.slice(0, MAX_ORDER_LINES)) {
-        const item = asRecord(candidate);
-        if (!item) continue;
-        const id = cleanText(item.id, 160);
-        const name = cleanText(item.name, 200);
-        const quantity = cleanQuantity(item.quantity);
-        const price = cleanMoney(item.price);
-        if (!id || !name || quantity === undefined || price === undefined) continue;
-
-        normalized.push(compact({
-            id,
-            variantId: cleanText(item.variantId, 160),
-            slug: cleanText(item.slug, 200),
-            name,
-            quantity,
-            price,
-            imageMediaId: cleanText(item.imageMediaId, 160),
-            options: normalizeOptions(item.options),
-            freeDelivery: typeof item.freeDelivery === "boolean" ? item.freeDelivery : undefined,
-        }));
-    }
-    return normalized;
-}
-
-function normalizeDiscount(value: unknown): UnknownRecord | null {
-    const discount = asRecord(value);
-    if (!discount) return null;
-
-    const normalized = compact({
-        code: cleanText(discount.code, 100),
-        type: cleanText(discount.type, 100),
-        valueType: cleanText(discount.valueType, 100),
-        discountValue: cleanMoney(discount.discountValue),
-        discountAmount: cleanMoney(discount.discountAmount),
-    });
-    return Object.keys(normalized).length > 0 ? normalized : null;
-}
-
 function normalizeCheckoutData(value: UnknownRecord): UnknownRecord {
-    const cart = asRecord(value.cart);
     const shipping = asRecord(value.shipping);
-    const items = normalizeCartItems(cart?.items);
 
     return compact({
         customerName: cleanText(value.customerName, 160),
@@ -237,12 +173,7 @@ function normalizeCheckoutData(value: UnknownRecord): UnknownRecord {
         // The checkout's consent box as the form posts it (`marketingConsent_<channel>`
         // = the label's language): what the buyer ticked, applied when it changes.
         marketingConsent: abandonedCheckoutConsentBox(value),
-        cart: {
-            items,
-            totalAmount: cleanMoney(cart?.totalAmount)
-                ?? items.reduce((total, item) => total + Number(item.price) * Number(item.quantity), 0),
-            discount: normalizeDiscount(cart?.discount),
-        },
+        cart: readSavedCart(value.cart),
         shipping: shipping
             ? compact({
                 id: cleanText(shipping.id, 160),

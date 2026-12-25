@@ -52,6 +52,7 @@ import {
 } from "./browser-api";
 import { cartCurrencyCode, chosenCartDelivery, formatMoney, getDecimalPlaces } from "./money";
 import { fromMinor, toMinor } from "@scalius/shared/money";
+import type { SavedCart } from "@scalius/shared/saved-cart";
 import { addOnRowsOver, readAddOnRows, type AddOnTotalRow, type AddOnTotals } from "@scalius/shared/add-on-totals";
 import type { AddOnRowsShown } from "@/lib/add-on-row";
 
@@ -394,10 +395,10 @@ function syncCheckoutIdInput(): void {
 interface CheckoutFormData {
   [key: string]:
     | FormDataEntryValue
-    | { items: unknown[]; totalAmount: number; discountCodes: string[] }
+    | SavedCart
     | { id: string; fee: number }
     | undefined;
-  cart?: { items: unknown[]; totalAmount: number; discountCodes: string[] };
+  cart?: SavedCart;
   shipping?: { id: string; fee: number };
   customerPhone?: FormDataEntryValue;
 }
@@ -417,6 +418,7 @@ function getCheckoutFormData(): CheckoutFormData {
     items: Object.values(items),
     totalAmount,
     discountCodes,
+    discountAmount: (latestDiscountFacts?.discounts ?? []).reduce((sum, line) => sum + line.amount, 0),
   };
 
   const selectedShipping = chosenCartDelivery();
