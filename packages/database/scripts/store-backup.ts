@@ -461,15 +461,17 @@ export async function restoreBackup(context: BackupContext, options: RestoreBack
         await pipeline(createReadStream(from), createWriteStream(join(output, name), { flags: "wx", mode: 0o600 }));
       }
       const canonical = new DatabaseSync(join(output, "canonical.sqlite3"), { readOnly: true });
+      let imports: string[];
       try {
-        const written = await writeD1RestoreSql(canonical, join(output, "d1.sql"));
+        const written = await writeD1RestoreSql(canonical, output);
+        imports = written.files;
         context.log(`rebuilt: ${written.rows} rows in ${written.statements} statements`);
       } finally {
         canonical.close();
       }
       if (options.d1) {
         await assertEmpty(options.d1);
-        await runWrangler(wranglerEntry, ["d1", "execute", options.d1, "--remote", "--yes", "--file", join(output, "d1.sql"), "--config", wranglerConfig]);
+        for (const file of imports) await runWrangler(wranglerEntry, ["d1", "execute", options.d1, "--remote", "--yes", "--file", file, "--config", wranglerConfig]);
         // The proof: the database just loaded, exported again, is the one backed up.
         const loaded = await exportDump(context, options.d1, workspace);
         const again = await rebuild(context, loaded.dump, loaded.evidence, workspace);

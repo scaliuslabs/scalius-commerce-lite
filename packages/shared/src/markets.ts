@@ -298,6 +298,35 @@ export function primaryPresence(market: PublicMarket): PublicMarketPresence | nu
   return market.presences[0] ?? null;
 }
 
+/**
+ * Where an address no active market holds leads (`/en-uk/products/x` in a
+ * mail, an ad or a search result): `movedTo`, the address it was changed to,
+ * while that one is live (`moved`); else the market that sells to the country
+ * it names now, or that has another address with the same ending (`/en-eu`);
+ * else the main store. Of a market's addresses the one in the old address's
+ * language comes first. Always a live address, so a link takes one hop.
+ */
+export function gonePresenceTarget(
+  matrix: MarketMatrix,
+  gone: string,
+  movedTo: string | null,
+): { presence: string; moved: boolean } {
+  if (movedTo !== null && (movedTo === "" || marketOfPresence(matrix, movedTo))) return { presence: movedTo, moved: true };
+  const ending = gone.slice(2);
+  const market = marketOfCountry(matrix, presenceCountry(gone))
+    ?? (ending ? matrix.markets.find((each) => each.presences.some(({ value }) => value.slice(2) === ending)) : undefined)
+    ?? backupMarket(matrix);
+  const presence = market && (market.presences.find(({ locale }) => locale === gone.slice(0, 2)) ?? primaryPresence(market));
+  return { presence: presence ? presence.value : "", moved: false };
+}
+
+/** The address a redirect of a whole subfolder names (`/en-gb`, or `/` for the main store); null for any other path. */
+export function presenceOfRedirect(toPath: string | null): string | null {
+  if (toPath === "/") return "";
+  const presence = toPath === null ? null : presenceOfPath(toPath);
+  return presence !== null && toPath === `/${presence}` ? presence : null;
+}
+
 /** Every active subfolder presence, the root included. */
 export function activePresences(matrix: MarketMatrix): Array<{ market: PublicMarket; presence: PublicMarketPresence }> {
   const all: Array<{ market: PublicMarket; presence: PublicMarketPresence }> = [];
