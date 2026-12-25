@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "~/lib/toast";
 import { RefreshCw } from "lucide-react";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { Button } from "~/components/ui/button";
+import { useHasPermission } from "~/contexts/PermissionContext";
 import { ConfirmDialog } from "~/components/admin/shared/ConfirmDialog";
 import { getServerFnError } from "~/lib/api-helpers";
 import { deleteCustomerSegment } from "~/lib/api-mutations/customers";
@@ -44,6 +46,7 @@ export function SegmentMemberCount({ segmentId, name }: { segmentId: string; nam
 /** Downloads a segment's customers as CSV (up to the export cap). */
 export function useSegmentExport() {
   const t = useMessages(customerSegmentMessages);
+  const allowed = useHasPermission(PERMISSIONS.CUSTOMERS_EXPORT);
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (segmentId: string) => {
     if (busy) return;
@@ -57,7 +60,7 @@ export function useSegmentExport() {
       setBusy(null);
     }
   };
-  return { busy, run };
+  return { allowed, busy, run };
 }
 
 /**

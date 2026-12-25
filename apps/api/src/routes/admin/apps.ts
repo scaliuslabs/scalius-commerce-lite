@@ -101,8 +101,8 @@ import {
   providerIconUrl,
 } from "../../plugins/listing";
 import { syncBundledPlugin, syncBundledPlugins } from "../../plugins/bundled-sync";
-import { providerUse, publishedThemeAppReferences, putServicesToUse } from "../../plugins/provider-adoption";
-import { providerConnections } from "../../plugins/provider-connection";
+import { providerUse, publishedThemeAppReferences, putServicesToUse, tryServicesInUse } from "../../plugins/provider-adoption";
+import { providerConnections, recordProviderConnectionTest } from "../../plugins/provider-connection";
 import { takesDevices } from "../../plugins/app-sign-in";
 import { staffLanguage } from "../../plugins/providers/runtime";
 import { staffHoldsScope } from "../../plugins/staff-scope";
@@ -1099,7 +1099,7 @@ const storefrontProblemsRoute = createRoute({
   // pages and the theme editor (where those parts are placed) both show it.
   permission: { anyOf: [PERMISSIONS.APPS_VIEW, PERMISSIONS.SETTINGS_THEME_EDIT] },
   agent: { limits: { response: 65_536 }, stability: "internal" },
-  when: "Use when an app's section, block or design does not show on the storefront: which apps' parts the store drew without in the last day, and why.",
+  when: "Use when an app is slow, or its section or block does not show on the website: which apps' parts the store drew without in the last day, and why.",
   tags: ["Admin - Apps"],
   summary: "List apps whose storefront parts the store recently drew without",
   description: "The newest storefront render problem of each installed app with storefront parts in the last 24 hours: a section, block or skin a page was drawn without (unavailable, late, failed or refused), as written in the app's log. Pages never fail because of it; the store draws its own instead.",
@@ -1422,13 +1422,18 @@ const settingsRoute = createRoute({
 app.openapi(settingsRoute, async (c) => {
   const { id } = c.req.valid("param");
   const body = c.req.valid("json");
+  const context = lifecycleContext(c);
+  // The services buyers already meet keep working: new keys are tried before they replace the old ones.
+  let tried: Awaited<ReturnType<typeof tryServicesInUse>> = [];
   const installation = await writePluginSettings(c.get("db"), id, body.values, {
     expectedRevision: body.expectedRevision,
+    check: async (candidate, current) => { tried = await tryServicesInUse({ ...context, language: staffLanguage(c.req.raw) }, candidate, current); },
     ...(body.translations !== undefined ? { translations: body.translations } : {}),
     credentialEncryptionKey: getCredentialEncryptionKey(c.env as unknown as Record<string, unknown>),
   });
+  for (const { declaration, result } of tried) await recordProviderConnectionTest(c.get("db"), installation, declaration, result);
   // Saving keys can make a waiting SMS provider ready; features adopt in the lifecycle.
-  await putServicesToUse(lifecycleContext(c), installation, []);
+  await putServicesToUse(context, installation);
   return ok(c, { app: await detail(c, installation) });
 });
 

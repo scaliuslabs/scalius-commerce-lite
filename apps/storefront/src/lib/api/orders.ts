@@ -138,6 +138,8 @@ export type CartValidationItem = {
   fulfillmentType?: FulfillmentType | null;
   productName: string;
   variantLabel: string | null;
+  /** The line's own product and options in the page's language. */
+  words?: { name: string; options: Array<{ name: string; value: string }> } | null;
   freeDelivery: boolean;
   availableQuantity: number | null;
   productImageMediaId: string | null;
@@ -227,6 +229,14 @@ type ContextCookie = { setCookie?: string | null };
 function getApiErrorDetails(data: unknown): unknown {
   if (!isRecord(data)) return undefined;
   if (isRecord(data.error) && "details" in data.error) return data.error.details;
+  // A body the route's schema refused: its issues are the message, as JSON.
+  if (isRecord(data.error) && data.error.name === "ZodError" && typeof data.error.message === "string") {
+    try {
+      return JSON.parse(data.error.message);
+    } catch {
+      return undefined;
+    }
+  }
   return data.details;
 }
 

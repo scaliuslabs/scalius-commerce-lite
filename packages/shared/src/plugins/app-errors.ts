@@ -220,7 +220,7 @@ export const APP_ERROR_CODES = {
   custom_fields_undeclared: { status: 400, meaning: "The manifest declares no such custom field." },
   custom_fields_invalid: { status: 400, meaning: "A custom field value does not match its definition." },
   messaging_not_allowed: { status: 403, meaning: "The grant does not allow this message." },
-  messaging_recipient_not_allowed: { status: 400, meaning: "The recipient is neither a customer, staff nor a declared recipient, and the app lacks send_messages_any." },
+  messaging_recipient_not_allowed: { status: 400, meaning: "The address is neither a staff member's nor held in a declared recipient field, and the app lacks send_messages_any." },
   messaging_invalid: { status: 400, meaning: "The message is malformed." },
   messaging_unavailable: { status: 503, meaning: "No delivery channel is available." },
   timeline_not_allowed: { status: 403, meaning: "The grant does not allow writing the order timeline." },

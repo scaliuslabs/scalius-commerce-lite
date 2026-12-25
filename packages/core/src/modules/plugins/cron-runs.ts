@@ -140,7 +140,3 @@ export function prunePluginCronRunsStatement(db: Database, nowSeconds = Math.flo
       LIMIT ${PRUNE_BATCH_SIZE})`,
   )).returning({ pluginId: pluginCronRuns.pluginId });
 }
-
-export async function prunePluginCronRuns(db: Database, nowSeconds = Math.floor(Date.now() / 1000)): Promise<number> {
-  return (await prunePluginCronRunsStatement(db, nowSeconds)).length;
-}

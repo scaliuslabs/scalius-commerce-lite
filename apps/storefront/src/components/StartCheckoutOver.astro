@@ -1,0 +1,40 @@
+---
+// An unpaid online checkout's way back to the cart: another way to pay, cash
+// included, or another cart. The press ends that order (pages/pay/start-over)
+// and the cart opens again with the buyer's details.
+//
+// Shown only in the browser that holds this order's cart (the pointer its
+// checkout left): elsewhere the cart would open without the items. The page
+// says which order (`orderId`), or a script that knows it does.
+import type { CheckoutConfig } from "@/lib/api/checkout";
+import { storeMethods, takesCash } from "@/lib/checkout/what-can-pay";
+import { payCopy } from "@/lib/pay-copy";
+import { serverPagePath } from "@/lib/server-presence";
+
+interface Props {
+  orderId?: string;
+  language: string | null | undefined;
+  /** The page's own read: what the store takes, cash named when it does. */
+  checkoutConfig: CheckoutConfig;
+  class?: string;
+}
+const { orderId = "", language, checkoutConfig, class: className } = Astro.props;
+const words = payCopy(language);
+const cash = takesCash(storeMethods(checkoutConfig));
+---
+
+<form method="post" action={serverPagePath("/pay/start-over")} class:list={["no-print", className]} data-start-over hidden>
+  <input type="hidden" name="orderId" value={orderId} />
+  <button type="submit" data-control="action" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-border bg-background px-5 py-2 text-sm font-medium text-foreground hover:bg-muted">{words.startOver}</button>
+  <p class="mt-2 text-sm text-muted-foreground">{cash ? words.startOverHelpCash : words.startOverHelp}</p>
+</form>
+
+<script>
+  import { readHostedPaymentRecoverySession } from "@/lib/checkout/session-state";
+
+  const held = readHostedPaymentRecoverySession()?.orderId;
+  for (const form of document.querySelectorAll<HTMLFormElement>("form[data-start-over]")) {
+    const field = form.elements.namedItem("orderId") as HTMLInputElement;
+    if (held && field.value === held) form.hidden = false;
+  }
+</script>

@@ -224,7 +224,7 @@ const setTagsRoute = createRoute({
     operationId: "dashboard.customers.tags_set",
     permission: PERMISSIONS.CUSTOMERS_EDIT,
     agent: { moneyFields: { fields: {}, references: { tags: ["/body/tags"], storedTagsOf: "id" } } },
-    when: "Use when replacing one customer's tags.",
+    when: "Use when marking one customer (VIP, blocked, wholesale): replaces their tags.",
     method: "put",
     path: "/{id}/tags",
     tags: ["Admin - Customers"],
@@ -259,7 +259,7 @@ export async function customerListFiltersFromQuery(
 
 const exportRoute = createRoute({
     operationId: "dashboard.customers.export",
-    permission: PERMISSIONS.CUSTOMERS_VIEW,
+    permission: PERMISSIONS.CUSTOMERS_EXPORT,
     // Customers & marketing.
     agent: {
       batch: "forbidden",
@@ -271,7 +271,7 @@ const exportRoute = createRoute({
         delivery: "authenticated-handle",
       },
     },
-    when: "Use when exporting customers (by tag, segment, subscriber channel or ids) as CSV.",
+    when: "Use when downloading the customer list (everyone, or by tag, segment or subscriber channel) as CSV for Excel.",
     method: "get",
     path: "/export",
     tags: ["Admin - Customers"],
@@ -346,7 +346,7 @@ const segmentBody = z.object({
 const createSegmentRoute = createRoute({
     operationId: "dashboard.customers.segments_create",
     permission: PERMISSIONS.CUSTOMERS_EDIT,
-    when: "Use when saving a customer segment (for example customers with more than 3 orders, or big spenders) for targeting.",
+    when: "Use when saving a group of customers by what they did (spent more than 10,000, more than 3 orders, no order since a date), such as VIPs, for offers.",
     method: "post",
     path: "/segments",
     tags: ["Admin - Customers"],
@@ -368,7 +368,7 @@ const previewSegmentRoute = createRoute({
     // A preview evaluates an unsaved filter and changes nothing.
     permission: PERMISSIONS.CUSTOMERS_VIEW,
     agent: { risk: "read" },
-    when: "Use when testing segment rules (order count, spend, location, tag) before saving: count and sample, changes nothing.",
+    when: "Use when asked which or how many customers spent much, ordered often or have not ordered since a date: tests the rules before saving a segment, changes nothing.",
     method: "post",
     path: "/segments/preview",
     tags: ["Admin - Customers"],

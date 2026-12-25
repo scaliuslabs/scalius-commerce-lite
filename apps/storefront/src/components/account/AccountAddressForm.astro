@@ -4,6 +4,7 @@
 // to several countries shows a country field; the chosen country's block
 // shows with CSS alone (Bangladesh: City → Thana → Area; elsewhere the
 // generic fields its rules choose from).
+import { builtInWords } from "@/lib/country-name";
 import AccountDialog from "@/components/account/AccountDialog.astro";
 import LocationFields from "@/components/checkout/LocationFields.astro";
 import ShippingCountryField from "@/components/checkout/ShippingCountryField.astro";
@@ -14,7 +15,7 @@ import type { AddressDraft, AddressDraftField } from "@/lib/account-profile";
 import { accountUi as ui } from "@/lib/account-ui";
 import { getCheckoutLanguagePreset } from "@scalius/shared/checkout-language";
 import { accountCopy } from "@/lib/account-copy";
-import { formatCount, pageLanguage } from "@/lib/store-time-zone";
+import { formatCount } from "@/lib/store-time-zone";
 import { MIN_SHIPPING_ADDRESS_LENGTH } from "@/lib/checkout/shipping-address";
 
 interface Props {
@@ -41,7 +42,7 @@ const firstError = (["address", "city", "zone", "area", "shippingAddressLine2", 
 const locationError = errors.city ?? errors.zone ?? errors.area ?? null;
 const fieldClass = ui.field;
 // The store's language: the checkout's field words and the account's own.
-const language = pageLanguage();
+const language = builtInWords();
 const copy = getCheckoutLanguagePreset(language);
 const words = accountCopy(language).profile;
 ---

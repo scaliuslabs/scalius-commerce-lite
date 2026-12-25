@@ -320,6 +320,7 @@ app.openapi(orderLookupStatusRoute, async (c) => {
       orderNumber: orders.orderNumber,
       customerName: orders.customerName,
       status: orders.status,
+      fulfillmentStatus: orders.fulfillmentStatus,
       paymentStatus: orders.paymentStatus,
       paymentMethod: orders.paymentMethod,
       requiresShipping: orders.requiresShipping,

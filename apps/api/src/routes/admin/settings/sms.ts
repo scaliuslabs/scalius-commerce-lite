@@ -9,6 +9,8 @@ import { adminRouter } from "../admin-router";
 import { getSmsSettings, saveSmsSettings } from "@scalius/core/integrations/sms";
 import { isQualifiedProviderId } from "@scalius/shared/plugins/providers/kinds";
 import { assertAppProviderInstalled, requestAppProviders } from "../../../plugins/providers/app-providers";
+import { requireChosenServiceAnswers } from "../../../plugins/provider-adoption";
+import { requestProviderRuntime } from "../../../plugins/providers/runtime";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ok } from "../../../utils/api-response";
 import {
@@ -90,7 +92,11 @@ const saveSmsRoute = createRoute({
 app.openapi(saveSmsRoute, async (c) => {
     const db = c.get("db");
     const { expectedRevision, ...body } = c.req.valid("json");
-    if (body.activeProvider) await assertAppProviderInstalled(db, "sms", body.activeProvider);
+    if (body.activeProvider) {
+        await assertAppProviderInstalled(db, "sms", body.activeProvider);
+        // Sign-in codes and order messages go out through it: its keys are tried first.
+        await requireChosenServiceAnswers(db, requestProviderRuntime(c), getCredentialEncryptionKey(c.env as Record<string, unknown>), "sms", body.activeProvider);
+    }
     await saveSmsSettings(db, body, undefined, { expectedRevision });
     await clearNotificationProviderBlocks(db, { channel: "sms" });
     // SMS provider readiness participates in public checkout readiness when

@@ -45,8 +45,6 @@ export const emiSettingsSchema = z.object({
 });
 export type EmiSettings = z.infer<typeof emiSettingsSchema>;
 
-export const DEFAULT_EMI_SETTINGS: EmiSettings = Object.freeze({ enabled: false, plans: [] }) as EmiSettings;
-
 /** A stored document as valid settings; anything unreadable is "off" (fail closed). */
 export function normalizeEmiSettings(value: unknown): EmiSettings {
   const result = emiSettingsSchema.safeParse(value);

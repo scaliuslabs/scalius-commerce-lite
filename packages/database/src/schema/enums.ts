@@ -45,6 +45,7 @@ export const FulfillmentStatus = {
     PENDING: "pending",
     PARTIAL: "partial",
     COMPLETE: "complete",
+    REFUNDED: "refunded",
 } as const;
 
 export type FulfillmentStatusType = (typeof FulfillmentStatus)[keyof typeof FulfillmentStatus];

@@ -283,11 +283,20 @@ export const PERMISSION_METADATA: Record<
   [PERMISSIONS.ORDERS_VIEW]: {
     name: PERMISSIONS.ORDERS_VIEW,
     displayName: "View Orders",
-    description: "View order listings and details",
+    description: "View orders with their buyers' details, and print their invoices and packing slips",
     resource: "orders",
     action: "view",
     category: "Orders",
     isSensitive: false,
+  },
+  [PERMISSIONS.ORDERS_EXPORT]: {
+    name: PERMISSIONS.ORDERS_EXPORT,
+    displayName: "Export Orders",
+    description: "Download orders as a file, with every buyer's name, phone, email and address",
+    resource: "orders",
+    action: "export",
+    category: "Orders",
+    isSensitive: true,
   },
   [PERMISSIONS.ORDERS_CREATE]: {
     name: PERMISSIONS.ORDERS_CREATE,
@@ -328,7 +337,7 @@ export const PERMISSION_METADATA: Record<
   [PERMISSIONS.ORDERS_CHANGE_STATUS]: {
     name: PERMISSIONS.ORDERS_CHANGE_STATUS,
     displayName: "Change Order Status",
-    description: "Update order fulfillment status",
+    description: "Confirm and cancel orders, and accept returns",
     resource: "orders",
     action: "change_status",
     category: "Orders",
@@ -425,6 +434,15 @@ export const PERMISSION_METADATA: Record<
     action: "view",
     category: "Customers",
     isSensitive: false,
+  },
+  [PERMISSIONS.CUSTOMERS_EXPORT]: {
+    name: PERMISSIONS.CUSTOMERS_EXPORT,
+    displayName: "Export Customers",
+    description: "Download customers, and reports that name them, as a file",
+    resource: "customers",
+    action: "export",
+    category: "Customers",
+    isSensitive: true,
   },
   [PERMISSIONS.CUSTOMERS_CREATE]: {
     name: PERMISSIONS.CUSTOMERS_CREATE,

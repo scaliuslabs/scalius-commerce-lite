@@ -288,7 +288,7 @@ const lookupRoute = createRoute({
     operationId: "dashboard.fraud_lookup.run",
     permission: PERMISSIONS.SETTINGS_FRAUD_CHECKER_VIEW,
     agent: { risk: "read", openWorld: true, batch: "forbidden", limits: { response: 16_384 } },
-    when: "Use when checking a phone number's courier delivery and return history before confirming a COD order.",
+    when: "Use when checking whether a phone number is a fake or risky buyer: their delivery and return record at the couriers.",
     tags: ["Admin - Fraud Checker"],
     summary: "Lookup fraud data for a phone number",
     request: { body: jsonBody(lookupSchema) },
