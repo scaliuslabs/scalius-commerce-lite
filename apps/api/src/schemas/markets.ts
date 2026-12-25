@@ -16,9 +16,9 @@ const presenceFields = {
   locale: z.string().length(2).openapi({ description: "The language of the presence's pages (ISO 639-1)." }),
 };
 
-export const marketPresenceSchema = z.object(presenceFields).openapi("MarketPresence");
+const marketPresenceSchema = z.object(presenceFields).openapi("MarketPresence");
 
-export const publicMarketSchema = z.object({
+const publicMarketSchema = z.object({
   id: z.string(),
   handle: z.string(),
   name: z.string(),

@@ -3,7 +3,6 @@
 // a line of text, each a link to a store page (a finder, a complaint form,
 // store locations).
 import type { StorefrontSectionOf } from "@scalius/shared/storefront-theme";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import Icon from "@/components/icons/Icon.astro";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -29,7 +28,6 @@ const cards = section.settings.cards;
           <li class="min-w-0">
             <a
               href={card.href}
-              data-astro-prefetch={getStorefrontPrefetchAttribute(card.href, Astro.url)}
               target={external ? "_blank" : undefined}
               rel={external ? "noopener noreferrer" : undefined}
               class="flex h-full min-h-20 items-center gap-3 rounded-xl border border-border bg-card px-3 py-3 transition-colors hover:border-primary md:px-4"

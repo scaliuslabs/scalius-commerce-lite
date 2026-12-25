@@ -32,6 +32,7 @@ import {
 } from "@scalius/database/schema";
 import { and, sql, desc, eq, isNull, inArray, or, lt, type SQL } from "drizzle-orm";
 import { unixToDate } from "@scalius/shared/utils";
+import { base64UrlToText, textToBase64Url } from "@scalius/shared/base64url";
 import { maskPublicBuyerAvailability } from "@scalius/shared/buyer-availability";
 import { GOOGLE_CHANNEL_ID, ONLINE_STORE_CHANNEL_ID, type CatalogChannelId } from "@scalius/shared/sales-channels";
 import type { Database } from "@scalius/database/client";
@@ -172,14 +173,7 @@ export function feedSellsPhysicalGoods(): SQL<boolean> {
 }
 
 function encodeFeedCursor(position: { createdAt: number; id: string }): string {
-    const bytes = new TextEncoder().encode(position.id);
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    const encodedId = btoa(binary)
-        .replace(/\+/g, "-")
-        .replace(/\//g, "_")
-        .replace(/=+$/g, "");
-    return `${STOREFRONT_FEED_CURSOR_PREFIX}${position.createdAt.toString(36)}.${encodedId}`;
+    return `${STOREFRONT_FEED_CURSOR_PREFIX}${position.createdAt.toString(36)}.${textToBase64Url(position.id)}`;
 }
 
 function decodeFeedCursor(cursor: string): { createdAt: number; id: string } {
@@ -190,11 +184,7 @@ function decodeFeedCursor(cursor: string): { createdAt: number; id: string } {
         throw new ValidationError("Invalid product feed cursor.");
     }
     try {
-        const padded = match[2].replace(/-/g, "+").replace(/_/g, "/")
-            .padEnd(Math.ceil(match[2].length / 4) * 4, "=");
-        const binary = atob(padded);
-        const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-        const id = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes).trim();
+        const id = base64UrlToText(match[2]).trim();
         if (!id || id.length > 180) throw new Error("invalid id");
         return { createdAt, id };
     } catch {

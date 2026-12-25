@@ -116,7 +116,3 @@ const BN: InvoiceCopy = {
 };
 
 export const INVOICE_COPY: Readonly<Record<InvoiceLanguage, InvoiceCopy>> = { en: EN, bn: BN };
-
-export function isInvoiceLanguage(value: unknown): value is InvoiceLanguage {
-  return value === "en" || value === "bn";
-}

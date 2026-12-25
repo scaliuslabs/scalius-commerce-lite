@@ -674,7 +674,6 @@ export default function AuthModal() {
                 <>
                   <a
                     href={pagePath("/account")}
-                    data-astro-prefetch="false"
                     data-part="dialog-confirm"
                     className="flex min-h-11 flex-1 items-center justify-center rounded-lg bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >

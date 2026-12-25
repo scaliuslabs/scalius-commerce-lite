@@ -10,7 +10,6 @@ import { sanitizeRichText } from "../../utils/rich-text";
 import { nanoid } from "nanoid";
 import { CATEGORY_TREE_MAX_DEPTH } from "@scalius/shared/catalog-tree";
 import {
-    CATEGORY_BATCH_LIMIT,
     type CreateCategoryInput,
     type CategoryRevisionClaim,
     type UpdateCategoryInput,
@@ -30,15 +29,8 @@ import {
     buyerResolvableCategoryProductExists,
     getCategoryPublishReadiness,
 } from "./categories.publication";
-import {
-    buildCategoryRevisionGuard,
-    CategoryRevisionConflictError,
-    categoryClaimIdsCondition,
-    categoryRevisionClaimsMatchCondition,
-    normalizeCategoryRevisionClaims,
-    rethrowCategoryRevisionConflict,
-    assertCategoryClaimsCurrent,
-} from "./categories.revision";
+import { categoryRevisions } from "./categories.revision";
+import { RecordRevisionConflictError } from "../../utils/record-revisions";
 import {
   hasDeletingMediaReference,
   isMediaReferenceDeletingGuardError,
@@ -55,6 +47,7 @@ import {
     rethrowCategoryTreeRefusal,
     type CategoryTreeBlocker,
 } from "./categories.tree";
+import { buildUrlRedirectStatements, updateWithRedirects } from "../../utils/url-redirect-writes";
 import { truthfulUpdatedAt } from "../../utils/truthful-updated-at";
 
 export const CATEGORY_TEXT_CHUNK_SIZE = 12_000;
@@ -735,7 +728,7 @@ export async function updateCategorySeo(
         .returning({ revision: categories.revision })
         .get();
     if (!updated) {
-        await assertCategoryClaimsCurrent(db, [{ id, expectedRevision }], "active");
+        await categoryRevisions.assertCurrent(db, [{ id, expectedRevision }], "active");
         throw new ConflictError("Category could not be updated. Reload and try again.");
     }
     return { revision: updated.revision };
@@ -759,6 +752,7 @@ export async function updateCategory(
             deletedAt: categories.deletedAt,
             revision: categories.revision,
             parentId: categories.parentId,
+            slug: categories.slug,
         })
         .from(categories)
         .where(eq(categories.id, id))
@@ -769,7 +763,7 @@ export async function updateCategory(
         throw new ConflictError("Restore this category before editing it.");
     }
     if (existing.revision !== data.expectedRevision) {
-        throw new CategoryRevisionConflictError(id, data.expectedRevision, existing.revision);
+        throw new RecordRevisionConflictError("category", { id, expectedRevision: data.expectedRevision }, existing.revision);
     }
 
     const slugConflict = await db
@@ -789,7 +783,7 @@ export async function updateCategory(
     const updateMediaGuard = noDeletingMediaReferences(`${data.content}\u0000${data.image?.url || ""}`);
 
     try {
-        const updated = await db
+        const updated = await updateWithRedirects(db, db
             .update(categories)
             .set(truthfulUpdatedAt(categories, {
                 name: data.name,
@@ -818,10 +812,11 @@ export async function updateCategory(
                 lifecycleCondition,
                 ...(updateMediaGuard ? [updateMediaGuard] : []),
             ))
-        .returning({ revision: categories.revision })
-        .get();
+            .returning({ revision: categories.revision }),
+            buildUrlRedirectStatements(db, `/categories/${existing.slug}`, `/categories/${data.slug}`,
+                categoryRevisions.landed(id, data.expectedRevision)));
         if (!updated) {
-            await assertCategoryClaimsCurrent(db, claims, "active");
+            await categoryRevisions.assertCurrent(db, claims, "active");
             if (updateMediaGuard && await hasDeletingMediaReference(
                 db,
                 `${data.content}\u0000${data.image?.url || ""}`,
@@ -877,7 +872,7 @@ export async function updateCategoryStatus(
         .returning({ revision: categories.revision })
         .get();
     if (!updated) {
-        await assertCategoryClaimsCurrent(db, claims, "active");
+        await categoryRevisions.assertCurrent(db, claims, "active");
         await assertCategoriesNotUsedByActiveDynamicCollections(db, claims);
         throw new ConflictError("Category status could not be updated. Reload and try again.");
     }
@@ -904,7 +899,7 @@ export async function bulkDeleteCategories(
     revisionClaims: CategoryRevisionClaim[],
     permanent = false,
 ): Promise<void> {
-    const claims = normalizeCategoryRevisionClaims(revisionClaims, CATEGORY_BATCH_LIMIT);
+    const claims = categoryRevisions.normalize(revisionClaims);
     const targetCategoryIds = new Set(claims.map((claim) => claim.id));
     const claimsJson = JSON.stringify(claims);
 
@@ -918,7 +913,7 @@ export async function bulkDeleteCategories(
         const categoryStates = await db
             .select({ id: categories.id, deletedAt: categories.deletedAt })
             .from(categories)
-            .where(categoryClaimIdsCondition(claims))
+            .where(categoryRevisions.claimed(categories.id, claims))
             .all();
         if (
             categoryStates.length !== claims.length ||
@@ -955,7 +950,7 @@ export async function bulkDeleteCategories(
             .all();
 
         const statements: SQLiteBatchItem[] = [
-            buildCategoryRevisionGuard(db, claims, "trashed"),
+            categoryRevisions.guard(db, claims, "trashed"),
             categoryDeleteUsageGuard(db, claims),
             buildBatchGuard(db, categoriesHaveNoChildrenOutsideCondition(claimsJson), "CATEGORY_DELETE_HAS_CHILDREN"),
             db.update(products)
@@ -1039,7 +1034,7 @@ export async function bulkDeleteCategories(
             statements.push(
                 db.delete(categories)
                     .where(and(
-                        categoryClaimIdsCondition(claims),
+                        categoryRevisions.claimed(categories.id, claims),
                         eq(categories.depth, depth),
                         isNotNull(categories.deletedAt),
                         // Deeper claimed rows are already gone here, so
@@ -1058,11 +1053,7 @@ export async function bulkDeleteCategories(
                 );
             }
         } catch (error) {
-            try {
-                await rethrowCategoryRevisionConflict(db, claims, error, "trashed");
-            } catch (translated) {
-                if (translated !== error) throw translated;
-            }
+            await categoryRevisions.explainGuard(db, claims, "trashed", error);
             if (isBatchGuardError(error, "CATEGORY_DELETE_HAS_CHILDREN")) {
                 throwCategoryChildBlockers(await loadCategoryChildBlockers(db, claimsJson, { liveOnly: false }), true);
             }
@@ -1088,9 +1079,7 @@ export async function bulkDeleteCategories(
                 updatedAt: sql`unixepoch()`,
             }))
             .where(and(
-                categoryClaimIdsCondition(claims),
-                isNull(categories.deletedAt),
-                categoryRevisionClaimsMatchCondition(claims, "active"),
+                categoryRevisions.all(claims, "active"),
                 categoriesHaveNoActiveDynamicCollectionReferencesCondition(claims),
                 categoriesHaveNoAssignedProductsCondition(claims),
                 categoriesHaveNoLiveChildrenOutsideCondition(claimsJson),
@@ -1098,7 +1087,7 @@ export async function bulkDeleteCategories(
             .returning({ id: categories.id })
             .all();
         if (updated.length !== claims.length) {
-            await assertCategoryClaimsCurrent(db, claims, "active");
+            await categoryRevisions.assertCurrent(db, claims, "active");
             await assertCategoriesNotUsedByActiveDynamicCollections(db, claims);
             throwCategoryDeleteProductUsage(await loadCategoryDeleteProductUsage(db, claims));
             throwCategoryChildBlockers(await loadCategoryChildBlockers(db, claimsJson, { liveOnly: true }), false);
@@ -1116,13 +1105,13 @@ export async function restoreCategories(
     db: Database,
     revisionClaims: CategoryRevisionClaim[],
 ): Promise<void> {
-    const claims = normalizeCategoryRevisionClaims(revisionClaims, CATEGORY_BATCH_LIMIT);
+    const claims = categoryRevisions.normalize(revisionClaims);
     const claimsJson = JSON.stringify(claims);
     throwCategoryTrashedParentBlockers(await loadCategoryTrashedParentBlockers(db, claimsJson));
 
     try {
         await safeBatch(db, [
-            buildCategoryRevisionGuard(db, claims, "trashed"),
+            categoryRevisions.guard(db, claims, "trashed"),
             buildBatchGuard(db, categoriesHaveRestorableParentsCondition(claimsJson), "CATEGORY_RESTORE_PARENT_TRASHED"),
             db
                 .update(categories)
@@ -1133,16 +1122,12 @@ export async function restoreCategories(
                     updatedAt: sql`unixepoch()`,
                 }))
                 .where(and(
-                    categoryClaimIdsCondition(claims),
+                    categoryRevisions.claimed(categories.id, claims),
                     isNotNull(categories.deletedAt),
                 )),
         ] as never);
     } catch (error) {
-        try {
-            await rethrowCategoryRevisionConflict(db, claims, error, "trashed");
-        } catch (translated) {
-            if (translated !== error) throw translated;
-        }
+        await categoryRevisions.explainGuard(db, claims, "trashed", error);
         if (isBatchGuardError(error, "CATEGORY_RESTORE_PARENT_TRASHED")) {
             throwCategoryTrashedParentBlockers(await loadCategoryTrashedParentBlockers(db, claimsJson));
         }

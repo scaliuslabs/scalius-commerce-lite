@@ -146,7 +146,7 @@ export function downloadCopy(language: string = pageLanguage()): DownloadCopy {
   return storefrontLanguage(language) === "bn" ? DOWNLOAD_COPY_BN : DOWNLOAD_COPY_EN;
 }
 
-export function fillCopy(template: string, values: Record<string, string | number>): string {
+function fillCopy(template: string, values: Record<string, string | number>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
 }
 
@@ -194,11 +194,11 @@ export function isDownloadTicketHref(href: unknown, access: DigitalAccess, entit
 // Return paths and the outcome flag
 // ---------------------------------------------------------------------------
 
-export const DOWNLOAD_STATUS_PARAM = "download";
-export const DOWNLOAD_STATUS_FLAGS = ["limit", "revoked", "expired", "rate", "signin", "missing", "unavailable"] as const;
+const DOWNLOAD_STATUS_PARAM = "download";
+const DOWNLOAD_STATUS_FLAGS = ["limit", "revoked", "expired", "rate", "signin", "missing", "unavailable"] as const;
 export type DownloadStatusFlag = (typeof DOWNLOAD_STATUS_FLAGS)[number];
 
-export function isDownloadStatusFlag(value: unknown): value is DownloadStatusFlag {
+function isDownloadStatusFlag(value: unknown): value is DownloadStatusFlag {
   return typeof value === "string" && (DOWNLOAD_STATUS_FLAGS as readonly string[]).includes(value);
 }
 
@@ -275,7 +275,7 @@ export function downloadReturnPathOf(url: URL): string {
 }
 
 /** The anchor of one file row, so the page scrolls back to the file that was pressed. */
-export function downloadRowId(entitlementId: string): string {
+function downloadRowId(entitlementId: string): string {
   return `download-${entitlementId}`;
 }
 
@@ -371,7 +371,7 @@ function isoOrNull(value: unknown): string | null {
 }
 
 /** One file entry, or null when it lacks an id or a name. */
-export function readDownloadFile(value: unknown): DownloadFileView | null {
+function readDownloadFile(value: unknown): DownloadFileView | null {
   const raw = record(value);
   if (!raw || !isDigitalId(raw.entitlementId)) return null;
   const displayName = optionalText(raw.displayName) ?? optionalText(raw.filename);
@@ -390,7 +390,7 @@ export function readDownloadFile(value: unknown): DownloadFileView | null {
 }
 
 /** One key entry, or null when it lacks an id or its last characters. */
-export function readLicenceKey(value: unknown): LicenceKeyView | null {
+function readLicenceKey(value: unknown): LicenceKeyView | null {
   const raw = record(value);
   if (!raw || !isDigitalId(raw.keyId) || typeof raw.last4 !== "string") return null;
   const last4 = raw.last4.trim().slice(-8);
@@ -456,7 +456,7 @@ export function downloadUsageText(file: Pick<DownloadFileView, "downloadCount" |
 }
 
 /** "Available until …" / "Access ended …", or "" when access never ends. */
-export function downloadExpiryText(expiresAt: string | null, nowMs = Date.now()): string {
+function downloadExpiryText(expiresAt: string | null, nowMs = Date.now()): string {
   if (!expiresAt) return "";
   const at = Date.parse(expiresAt);
   const date = formatAccountDate(expiresAt, { time: false });
@@ -507,7 +507,7 @@ function hiddenFields(context: DeliveryMarkupContext, fields: Record<string, str
 function reasonMarkup(state: DownloadFileState, context: DeliveryMarkupContext): string {
   if (state === "available") return "";
   if (state === "limit") {
-    return `<p class="text-sm text-foreground">${escapeHtml(downloadCopy().usedUp)} <a href="${escapeHtml(context.askHref)}" data-astro-prefetch="false" class="font-medium text-primary hover:underline">${escapeHtml(downloadCopy().askForMore)}</a></p>`;
+    return `<p class="text-sm text-foreground">${escapeHtml(downloadCopy().usedUp)} <a href="${escapeHtml(context.askHref)}" class="font-medium text-primary hover:underline">${escapeHtml(downloadCopy().askForMore)}</a></p>`;
   }
   const copy = downloadCopy();
   const text = state === "revoked" ? copy.revoked : state === "expired" ? copy.expired : copy.notAvailable;
@@ -577,7 +577,7 @@ export function renderDownloadLines(lines: readonly BuyerDigitalLine[], options:
     };
     const delivered = formatAccountDate(line.deliveredAt, { time: false });
     const meta = [
-      `<a href="${escapeHtml(orderHref)}" data-astro-prefetch="false" class="font-medium text-primary hover:underline">${escapeHtml(fillCopy(downloadCopy().order, { number: pageOrderNumber(line.orderNumber, line.orderId) }))}</a>`,
+      `<a href="${escapeHtml(orderHref)}" class="font-medium text-primary hover:underline">${escapeHtml(fillCopy(downloadCopy().order, { number: pageOrderNumber(line.orderNumber, line.orderId) }))}</a>`,
       delivered ? escapeHtml(fillCopy(downloadCopy().deliveredOn, { date: delivered })) : "",
     ].filter(Boolean).join(" · ");
     return `<li data-part="card" class="rounded-xl border border-border bg-card p-5">

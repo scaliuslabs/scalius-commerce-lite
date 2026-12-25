@@ -1,0 +1,108 @@
+// Dead-code gate (pnpm check:dead-code): unused files, exports, types and
+// dependencies. Every entry below names why knip cannot see the use itself.
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Generated files: never hand-edited (pnpm regen owns them).
+  "ignore": ["**/*.gen.*", "packages/api-client/src/generated/**"],
+  // *.d.mts: the types of a sibling .mjs, read by TypeScript beside it.
+  "ignoreFiles": ["**/*.d.mts"],
+  // Types the consumers of the shared tsconfig presets install.
+  "ignoreIssues": {
+    "packages/tsconfig/*.json": ["unlisted"],
+    // Public API: the SDK's exports and the first-party apps, which the host loads by manifest.
+    "packages/plugin-sdk/**": ["exports", "types", "duplicates"],
+    "plugins/**": ["exports", "types"],
+    // Astro reads a component's `Props` by name.
+    "**/*.astro": ["types"]
+  },
+  "rules": {
+    // An alias kept on purpose: two names for one value (money limits, id helpers, contract names).
+    "duplicates": "off"
+  },
+  // System tools the scripts and tests spawn.
+  "ignoreBinaries": ["pg_ctl", "sqlite3"],
+  "workspaces": {
+    ".": {
+      // The root Vitest config lists thousands of test files: knip's Vitest plugin
+      // compiles them into one regular expression that crashes V8. Tests are entries below.
+      "vitest": false,
+      "entry": [
+        "vitest.config.ts",
+        "scripts/**/*.{mjs,ts,js}",
+        "internal/**/*.{mjs,ts}",
+        "rules/**/*.{mjs,ts}",
+        "tests/**/*.{ts,mjs}",
+        "plugins/*.test.ts"
+      ],
+      "project": ["*.{ts,mjs,js}", "scripts/**", "internal/**", "rules/**", "tests/**"],
+      "ignoreDependencies": [
+        // The Vitest environment the root runner loads for `@vitest-environment happy-dom`.
+        "happy-dom",
+        // Resolved from apps/api with createRequire (scripts/check-worker-boot.mjs, tests/invariants).
+        "wrangler",
+        // Peers of eslint-plugin-astro's native binding.
+        "@emnapi/core",
+        "@emnapi/runtime",
+        // Run as `pnpm exec turbo` (scripts/turbo-run.mjs) and by path (node_modules/typescript7/bin/tsc).
+        "turbo",
+        "typescript7"
+      ]
+    },
+    "apps/admin-v2": {
+      "vitest": false,
+      "entry": ["**/*.test.{ts,tsx,mjs}", "test-support/**/*.{ts,mjs}"],
+      "ignore": ["public/**"],
+      // The Vitest environment the root runner loads for `@vitest-environment happy-dom`.
+      "ignoreDependencies": ["happy-dom"]
+    },
+    "apps/api": {
+      "vitest": false,
+      "entry": [
+        "vitest.config.ts",
+        "**/*.test.{ts,tsx,mjs}",
+        "scripts/**/*.{mjs,ts}",
+        // Wrangler alias targets (wrangler.jsonc): each stands in for a module and keeps its exports.
+        "src/bundle/zod-locales.ts",
+        "src/text-data/*.ts",
+        // Copied whole into the CLI (packages/cli/src/generated/workflow-resolver-core.gen.ts), which uses its exports.
+        "src/agent-access/workflows/resolver-core.ts",
+        // Built by path: the app sandbox (scripts/plugin-build.mjs), test apps and workerd harnesses.
+        "src/plugins/runtime/sandbox-entry.ts",
+        "src/plugins/testing/apps/**/*.{ts,tsx}",
+        // Loaded by path from the storefront's bn-order-language.test.ts.
+        "src/testing/order-language-store.ts",
+        "src/**/*.worker.ts"
+      ],
+      // The bundled app the sandbox entry imports, written beside it at build time.
+      "ignoreUnresolved": ["./plugin.js"]
+    },
+    "apps/storefront": {
+      "vitest": false,
+      "entry": ["vitest.config.ts", "**/*.test.{ts,tsx,mjs}", "scripts/**/*.{mjs,ts}", "test-support/**/*.{ts,mjs}"],
+      // Named in astro.config.mjs ssr.noExternal.
+      "ignoreDependencies": ["clsx", "tailwind-merge"]
+    },
+    "packages/*": {
+      "vitest": false,
+      "entry": ["vitest.config.ts", "**/*.test.{ts,tsx,mjs}", "scripts/**/*.{mjs,ts}"],
+      "ignoreDependencies": ["happy-dom"]
+    },
+    "packages/database": {
+      "vitest": false,
+      // The Vitest global setup the root config names by path.
+      "entry": ["__tests__/**", "**/*.test.ts", "scripts/**/*.{mjs,ts}", "src/testing/migrated-image-setup.ts"]
+    },
+    "packages/plugin-sdk": {
+      "vitest": false,
+      "entry": ["**/*.test.{ts,tsx,mjs}"],
+      // The published CLI's bundler (scripts/build-plugin-sdk.mjs): a runtime dependency of the package.
+      "ignoreDependencies": ["esbuild"]
+    },
+    "plugins/*": {
+      "vitest": false,
+      // Islands load by name from the app manifest.
+      "entry": ["**/*.test.{ts,tsx}", "src/islands/**/*.ts"],
+      "ignoreDependencies": ["happy-dom"]
+    }
+  }
+}

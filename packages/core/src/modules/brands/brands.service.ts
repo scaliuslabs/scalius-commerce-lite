@@ -18,7 +18,7 @@ import { nanoid } from "nanoid";
 import { toHandle } from "@scalius/shared/handle";
 import { HANDLE_MAX_LENGTH, nextFreeHandle } from "@scalius/shared/handle-rules";
 import { BRAND_ID_PREFIX } from "@scalius/shared/catalog-brand";
-import { AppError, ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { ownHandleCanonicalPath, type ResourceSeoPatch } from "@scalius/shared/seo-canonical";
 import {
     BRAND_BATCH_LIMIT,
@@ -29,41 +29,18 @@ import {
     type UpdateBrandStatusInput,
 } from "./brands.validation";
 import { brandLogoColumns, brandLogoJoinCondition, presentBrandLogo } from "./brands.storefront";
+import { recordRevisions } from "../../utils/record-revisions";
+import { buildUrlRedirectStatements, updateWithRedirects } from "../../utils/url-redirect-writes";
 import { truthfulUpdatedAt } from "../../utils/truthful-updated-at";
 
 type SQLiteBatchItem = BatchItem<"sqlite">;
 
-export const BRAND_REVISION_CONFLICT = "brand_revision_conflict";
 const BRAND_LOGO_UNAVAILABLE = "brand_logo_unavailable";
 export const BRAND_OPTIONS_LIMIT = 50;
 const SLUG_LOOKUP_LIMIT = 1000;
 const INSERT_ATTEMPTS = 3;
 
-export class BrandRevisionConflictError extends AppError {
-    constructor(brandId: string, expectedRevision: number, currentRevision: number | null) {
-        super(
-            409,
-            BRAND_REVISION_CONFLICT,
-            "This brand changed while you were editing. Reload the latest brand and try again.",
-            { brandId, expectedRevision, currentRevision },
-        );
-        this.name = "BrandRevisionConflictError";
-    }
-}
-
-export class BrandStateConflictError extends AppError {
-    constructor(brandId: string, requiredState: "active" | "trashed") {
-        super(
-            409,
-            "brand_state_conflict",
-            requiredState === "active"
-                ? "This brand is in trash. Restore it before changing it."
-                : "This brand is not in trash. Return to brands and reload.",
-            { brandId, requiredState },
-        );
-        this.name = "BrandStateConflictError";
-    }
-}
+const brandRevisions = recordRevisions({ table: brands, noun: "brand", plural: "brands", limit: BRAND_BATCH_LIMIT });
 
 const LOGO_UNAVAILABLE_MESSAGE = "Choose a logo image from Files that is ready (not uploading, in trash or being deleted).";
 
@@ -77,57 +54,6 @@ function readyLogoCondition(mediaId: string): SQL {
         SELECT 1 FROM ${media}
         WHERE ${media.id} = ${mediaId} AND ${media.kind} = 'image' AND ${media.status} = 'ready'
     )`;
-}
-
-function normalizeClaims(claims: readonly BrandRevisionClaim[]): BrandRevisionClaim[] {
-    if (claims.length === 0) throw new ValidationError("Select at least one brand.");
-    if (claims.length > BRAND_BATCH_LIMIT) {
-        throw new ValidationError(`Change at most ${BRAND_BATCH_LIMIT} brands at a time.`);
-    }
-    const normalized = claims.map((claim) => ({ id: claim.id.trim(), expectedRevision: claim.expectedRevision }));
-    if (normalized.some((claim) => !claim.id || !Number.isInteger(claim.expectedRevision) || claim.expectedRevision < 1)) {
-        throw new ValidationError("Every brand change requires an ID and positive expected revision.");
-    }
-    if (new Set(normalized.map((claim) => claim.id)).size !== normalized.length) {
-        throw new ValidationError("Brand revision claims must use unique IDs.");
-    }
-    return normalized;
-}
-
-const claimIds = (claimsJson: string) => sql`(
-    SELECT CAST(json_extract(value, '$.id') AS TEXT) FROM json_each(${claimsJson})
-)`;
-
-/** Every claim names a brand at its expected revision in the required lifecycle state. */
-function claimsMatchCondition(claimsJson: string, count: number, state: "active" | "trashed"): SQL {
-    return sql`(
-        SELECT count(*)
-        FROM json_each(${claimsJson}) AS claim
-        INNER JOIN ${brands}
-            ON ${brands.id} = CAST(json_extract(claim.value, '$.id') AS TEXT)
-           AND ${brands.revision} = CAST(json_extract(claim.value, '$.expectedRevision') AS INTEGER)
-        WHERE ${state === "active" ? sql`${brands.deletedAt} IS NULL` : sql`${brands.deletedAt} IS NOT NULL`}
-    ) = ${count}`;
-}
-
-/** Explains why a claimed write matched nothing: a stale revision or the wrong lifecycle state. */
-async function assertClaimsCurrent(
-    db: Database,
-    claims: readonly BrandRevisionClaim[],
-    state: "active" | "trashed",
-): Promise<void> {
-    const rows = await db
-        .select({ id: brands.id, revision: brands.revision, deletedAt: brands.deletedAt })
-        .from(brands)
-        .where(sql`${brands.id} IN ${claimIds(JSON.stringify(claims))}`)
-        .all();
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    const missing = claims.find((claim) => !byId.has(claim.id));
-    if (missing) throw new NotFoundError("Brand not found");
-    const stale = claims.find((claim) => byId.get(claim.id)!.revision !== claim.expectedRevision);
-    if (stale) throw new BrandRevisionConflictError(stale.id, stale.expectedRevision, byId.get(stale.id)!.revision);
-    const wrongState = rows.find((row) => (state === "active") !== (row.deletedAt === null));
-    if (wrongState) throw new BrandStateConflictError(wrongState.id, state);
 }
 
 const productCountProjection = () => sql<number>`(
@@ -160,7 +86,7 @@ export async function listBrands(
     const page = Number.isSafeInteger(options.page) && Number(options.page) > 0 ? Number(options.page) : 1;
     const limit = Number.isSafeInteger(options.limit) ? Math.min(Math.max(Number(options.limit), 1), 100) : 20;
     const conditions: SQL[] = [options.showTrashed ? isNotNull(brands.deletedAt) : isNull(brands.deletedAt)];
-    const search = options.search?.trim().toLowerCase().slice(0, 100);
+    const search = options.search?.trim().slice(0, 100);
     if (search) {
         conditions.push(sql`(${containsText(brands.name, search)} OR ${containsText(brands.slug, search)})`);
     }
@@ -218,7 +144,7 @@ export async function listBrandOptions(db: Database, options: { search?: string;
     const limit = Number.isSafeInteger(options.limit)
         ? Math.min(Math.max(Number(options.limit), 1), BRAND_OPTIONS_LIMIT)
         : BRAND_OPTIONS_LIMIT;
-    const search = options.search?.trim().toLowerCase().slice(0, 100);
+    const search = options.search?.trim().slice(0, 100);
     const conditions: SQL[] = [isNull(brands.deletedAt)];
     if (search) {
         conditions.push(containsText(brands.name, search));
@@ -386,20 +312,20 @@ export async function updateBrand(
         .select({ description: sql<number | null>`length(${brands.description})` })
         .from(brands).where(eq(brands.id, id)).get().then((row) => row ?? {}))).html };
     const existing = await db
-        .select({ revision: brands.revision, deletedAt: brands.deletedAt, logoMediaId: brands.logoMediaId })
+        .select({ revision: brands.revision, deletedAt: brands.deletedAt, logoMediaId: brands.logoMediaId, slug: brands.slug })
         .from(brands)
         .where(eq(brands.id, id))
         .get();
     if (!existing) throw new NotFoundError("Brand not found");
     const claims = [{ id, expectedRevision: data.expectedRevision }];
     if (existing.deletedAt || existing.revision !== data.expectedRevision) {
-        await assertClaimsCurrent(db, claims, "active");
+        await brandRevisions.assertCurrent(db, claims, "active");
     }
     const logoChanges = data.logoMediaId !== undefined && data.logoMediaId !== existing.logoMediaId;
     const newLogo = logoChanges ? data.logoMediaId ?? null : null;
 
     try {
-        const updated = await db
+        const updated = await updateWithRedirects(db, db
             .update(brands)
             .set(truthfulUpdatedAt(brands, {
                 name: data.name,
@@ -423,10 +349,11 @@ export async function updateBrand(
                 isNull(brands.deletedAt),
                 ...(newLogo ? [readyLogoCondition(newLogo)] : []),
             ))
-            .returning({ revision: brands.revision })
-            .get();
+            .returning({ revision: brands.revision }),
+            buildUrlRedirectStatements(db, `/brands/${existing.slug}`, `/brands/${data.slug}`,
+                brandRevisions.landed(id, data.expectedRevision)));
         if (!updated) {
-            await assertClaimsCurrent(db, claims, "active");
+            await brandRevisions.assertCurrent(db, claims, "active");
             if (newLogo) throw new ValidationError(LOGO_UNAVAILABLE_MESSAGE);
             throw new ConflictError("Brand could not be updated. Reload and try again.");
         }
@@ -474,7 +401,7 @@ export async function updateBrandSeo(
         .returning({ revision: brands.revision })
         .get();
     if (!updated) {
-        await assertClaimsCurrent(db, [{ id, expectedRevision }], "active");
+        await brandRevisions.assertCurrent(db, [{ id, expectedRevision }], "active");
         throw new ConflictError("Brand could not be updated. Reload and try again.");
     }
     return { revision: updated.revision };
@@ -492,7 +419,7 @@ export async function updateBrandStatus(
         .returning({ revision: brands.revision })
         .get();
     if (!updated) {
-        await assertClaimsCurrent(db, [{ id, expectedRevision: data.expectedRevision }], "active");
+        await brandRevisions.assertCurrent(db, [{ id, expectedRevision: data.expectedRevision }], "active");
         throw new ConflictError("Brand status could not be changed. Reload and try again.");
     }
     return { revision: updated.revision, status: data.status };
@@ -503,8 +430,7 @@ export async function updateBrandStatus(
  * products keep `brand_id` but show no brand while it is in trash.
  */
 export async function trashBrands(db: Database, revisionClaims: readonly BrandRevisionClaim[]): Promise<void> {
-    const claims = normalizeClaims(revisionClaims);
-    const claimsJson = JSON.stringify(claims);
+    const claims = brandRevisions.normalize(revisionClaims);
     const updated = await db
         .update(brands)
         .set(truthfulUpdatedAt(brands, {
@@ -513,23 +439,14 @@ export async function trashBrands(db: Database, revisionClaims: readonly BrandRe
             deletedAt: sql`unixepoch()`,
             updatedAt: sql`unixepoch()`,
         }))
-        .where(and(
-            sql`${brands.id} IN ${claimIds(claimsJson)}`,
-            isNull(brands.deletedAt),
-            claimsMatchCondition(claimsJson, claims.length, "active"),
-        ))
-        .returning({ id: brands.id })
-        .all();
-    if (updated.length !== claims.length) {
-        await assertClaimsCurrent(db, claims, "active");
-        throw new ConflictError("No brands were moved to trash. Reload the brand list and try again.");
-    }
+        .where(brandRevisions.all(claims, "active"))
+        .returning({ id: brands.id });
+    await brandRevisions.assertWrote(db, claims, "active", updated);
 }
 
 /** Restores brands from trash as drafts (all or none). */
 export async function restoreBrands(db: Database, revisionClaims: readonly BrandRevisionClaim[]): Promise<void> {
-    const claims = normalizeClaims(revisionClaims);
-    const claimsJson = JSON.stringify(claims);
+    const claims = brandRevisions.normalize(revisionClaims);
     const updated = await db
         .update(brands)
         .set(truthfulUpdatedAt(brands, {
@@ -538,17 +455,9 @@ export async function restoreBrands(db: Database, revisionClaims: readonly Brand
             deletedAt: null,
             updatedAt: sql`unixepoch()`,
         }))
-        .where(and(
-            sql`${brands.id} IN ${claimIds(claimsJson)}`,
-            isNotNull(brands.deletedAt),
-            claimsMatchCondition(claimsJson, claims.length, "trashed"),
-        ))
-        .returning({ id: brands.id })
-        .all();
-    if (updated.length !== claims.length) {
-        await assertClaimsCurrent(db, claims, "trashed");
-        throw new ConflictError("No brands were restored. Reload the brand list and try again.");
-    }
+        .where(brandRevisions.all(claims, "trashed"))
+        .returning({ id: brands.id });
+    await brandRevisions.assertWrote(db, claims, "trashed", updated);
 }
 
 /**
@@ -561,21 +470,19 @@ export async function permanentlyDeleteBrands(
     db: Database,
     revisionClaims: readonly BrandRevisionClaim[],
 ): Promise<void> {
-    const claims = normalizeClaims(revisionClaims);
-    const claimsJson = JSON.stringify(claims);
-    const guard = claimsMatchCondition(claimsJson, claims.length, "trashed");
+    const claims = brandRevisions.normalize(revisionClaims);
     const statements: SQLiteBatchItem[] = [
-        buildBatchGuard(db, guard, BRAND_REVISION_CONFLICT),
+        brandRevisions.guard(db, claims, "trashed"),
         db.update(products)
             .set({ aggregateRevision: sql`${products.aggregateRevision} + 1`, updatedAt: sql`unixepoch()` })
-            .where(sql`${products.brandId} IN ${claimIds(claimsJson)}`),
+            .where(brandRevisions.claimed(products.brandId, claims)),
         // The stored buyer state copies brand_id without a foreign key: clear
         // it with the products' (brand pages and brand facets read it).
         db.update(productBuyerState)
             .set({ brandId: null })
-            .where(sql`${productBuyerState.brandId} IN ${claimIds(claimsJson)}`),
+            .where(brandRevisions.claimed(productBuyerState.brandId, claims)),
         db.delete(brands)
-            .where(and(sql`${brands.id} IN ${claimIds(claimsJson)}`, isNotNull(brands.deletedAt)))
+            .where(and(brandRevisions.claimed(brands.id, claims), isNotNull(brands.deletedAt)))
             .returning({ id: brands.id }),
     ];
     try {
@@ -584,9 +491,7 @@ export async function permanentlyDeleteBrands(
             throw new ConflictError("Only brands already in trash can be deleted permanently.");
         }
     } catch (error) {
-        if (isBatchGuardError(error, BRAND_REVISION_CONFLICT)) {
-            await assertClaimsCurrent(db, claims, "trashed");
-        }
+        await brandRevisions.explainGuard(db, claims, "trashed", error);
         throw error;
     }
 }

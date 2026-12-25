@@ -13,7 +13,7 @@ import { togglePermissions } from "~/components/admin/settings/staff-access";
 import type { AgentGrantSelection, AgentRisk } from "./types";
 
 /** The opt-in scopes and the permissions each turns on (grant-scopes.ts). */
-export const OPT_IN_SCOPES = [
+const OPT_IN_SCOPES = [
   { key: "inbox", permissions: ["conversations.view", "conversations.reply"] },
   { key: "reviews", permissions: ["reviews.view", "reviews.moderate"] },
 ] as const;
@@ -21,7 +21,7 @@ export const OPT_IN_SCOPES = [
 const CEILINGS: readonly AgentRisk[] = ["read", "write", "destructive", "financial", "security"];
 
 /** Keys that change things last 90 days at most; a look-only key a year (the API's limits). */
-export function customMaxExpiryDays(risk: AgentRisk | undefined): number {
+function customMaxExpiryDays(risk: AgentRisk | undefined): number {
   return risk === "read" ? 365 : 90;
 }
 

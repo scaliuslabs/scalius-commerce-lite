@@ -25,7 +25,7 @@ import { Label } from "~/components/ui/label";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
 // The helpers the page decides with live in fulfilment-groups.ts: this dialog loads on demand.
-export { canSendWithOwnCourier, remainingToSend, type ManualFulfillmentKind } from "./fulfilment-groups";
+export { type ManualFulfillmentKind } from "./fulfilment-groups";
 
 type FieldErrors = Partial<Record<"items" | "trackingUrl" | "amount", string>>;
 
@@ -51,7 +51,7 @@ export function ManualFulfillmentDialog({ order, kind = "ship", open, onOpenChan
   const t = useMessages(orderFulfillmentDialogMessages);
   const r = useMessages(resourceMessages);
   const copy = COPY[kind];
-  const canRecordCash = useOrderActionPermissions().canUpdateOrderCod;
+  const canRecordCash = useOrderActionPermissions().canRecordPayments;
   const items = order.items.filter((item) => lineFulfillmentType(item) === kind);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [courierName, setCourierName] = useState("");

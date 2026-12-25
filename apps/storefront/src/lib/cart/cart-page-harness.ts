@@ -185,7 +185,7 @@ export const cartPageImportNames: readonly string[] = ast.statements
   });
 
 /** The page script with its imports removed, as runnable JavaScript. `stopBefore` cuts it at a marker comment. */
-export function cartPageScript(stopBefore?: string): string {
+function cartPageScript(stopBefore?: string): string {
   const source = stopBefore ? script.split(stopBefore)[0]! : script;
   const parsed = ts.createSourceFile("cart.ts", source, ts.ScriptTarget.ES2022, true);
   const code = parsed.statements

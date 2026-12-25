@@ -96,5 +96,3 @@ export function MergeChoiceHost() {
     </Dialog>
   );
 }
-
-export default MergeChoiceHost;

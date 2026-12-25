@@ -370,7 +370,7 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
   const button = root.querySelector<HTMLButtonElement>("[data-phone-country]");
   button?.addEventListener(
     "click",
-    async () => {
+    () => void (async () => {
       const intl = await loadIntl();
       if (!intl || signal?.aborted || root.querySelector("[data-phone-country-select]")) return;
       const select = intl.createCountrySelect({
@@ -404,7 +404,7 @@ export function initCheckoutPhoneField(signal?: AbortSignal, options: CheckoutPh
       } catch {
         // Focus alone is the fallback where showPicker is unsupported.
       }
-    },
+    })(),
     { signal },
   );
 

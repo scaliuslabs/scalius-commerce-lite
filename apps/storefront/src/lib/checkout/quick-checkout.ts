@@ -105,7 +105,7 @@ export function quickBuyNoScriptForm(
         </noscript>`;
 }
 
-export function newQuickCheckoutId(): string {
+function newQuickCheckoutId(): string {
   return `chk_session_${nanoid()}`;
 }
 
@@ -209,7 +209,7 @@ export function readQuickCheckoutLines(cartItems: string): QuickCheckoutLine[] |
 }
 
 /** Something physical (or of unknown kind) needs a delivery or pickup option. */
-export function quickCheckoutNeedsDelivery(lines: readonly QuickCheckoutLine[]): boolean {
+function quickCheckoutNeedsDelivery(lines: readonly QuickCheckoutLine[]): boolean {
   return lines.some((line) => !line.fulfillmentKind || line.fulfillmentKind === "physical");
 }
 
@@ -362,7 +362,7 @@ export function quickCheckoutChoiceKey(quoteInput: Record<string, unknown>): str
  * priced when the buyer pressed Buy now; the buyer has since reviewed the
  * quote's prices, and those are what the order is checked against.
  */
-export function repriceQuickCheckoutLines(
+function repriceQuickCheckoutLines(
   cartItems: string,
   quote: Pick<CheckoutTaxQuote, "items">,
 ): string {

@@ -15,7 +15,7 @@ import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "./api/cu
 import type { OrderLineProperty, OrderPickup } from "./api/types";
 
 /** Stable group order on every order page. */
-export const ORDER_LINE_GROUP_ORDER = ["ship", "pickup", "service", "digital", "gift_card"] as const satisfies readonly FulfillmentType[];
+const ORDER_LINE_GROUP_ORDER = ["ship", "pickup", "service", "digital", "gift_card"] as const satisfies readonly FulfillmentType[];
 
 export interface OrderLineGroupLine {
   /** Missing on pre-Wave-A lines: they shipped. */

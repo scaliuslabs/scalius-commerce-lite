@@ -10,26 +10,7 @@
 // SDK Re-exports (response types, aliased for brevity)
 // ---------------------------------------------------------------------------
 
-import type {
-  PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData,
-  PutApiV1StorefrontAgentContextsByContextIdStateData,
-  GetApiV1ProductsResponse as GetProductsResponse,
-  GetApiV1ProductsBySlugResponse as GetProductsBySlugResponse,
-  GetApiV1CategoriesResponse as GetCategoriesResponse,
-  GetApiV1CategoriesBySlugResponse as GetCategoriesBySlugResponse,
-  GetApiV1CollectionsResponse as GetCollectionsResponse,
-  GetApiV1CollectionsByIdResponse as GetCollectionsByIdResponse,
-  GetApiV1SearchResponse as GetSearchResponse,
-  GetApiV1NavigationResponse as GetNavigationResponse,
-  GetApiV1PagesResponse as GetPagesResponse,
-  GetApiV1PagesSlugBySlugResponse as GetPagesSlugBySlugResponse,
-  GetApiV1SeoResponse as GetSeoResponse,
-  GetApiV1CheckoutLanguagesActiveResponse as GetCheckoutLanguagesActiveResponse,
-  GetApiV1AnalyticsConfigurationsResponse as GetAnalyticsConfigurationsResponse,
-  GetApiV1LocationsCitiesResponse as GetLocationsCitiesResponse,
-  GetApiV1LocationsZonesResponse as GetLocationsZonesResponse,
-  GetApiV1LocationsAreasResponse as GetLocationsAreasResponse,
-} from "@scalius/api-client/types";
+import type { PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData, PutApiV1StorefrontAgentContextsByContextIdStateData } from "@scalius/api-client/types";
 import type { SeoDiscoverySettings } from "@scalius/shared/seo-discovery";
 import type { StorefrontSearchSort } from "@scalius/shared/listing-sorts";
 import type { ProductCondition } from "@scalius/shared/product-condition";
@@ -43,32 +24,13 @@ import type { BuyerUploadType } from "@scalius/shared/buyer-upload-value";
 import type { CustomerOrderProgress, CustomerOrderTimelineEvent } from "./customer-auth";
 import type { OrderLineExtras } from "../order-line-extras";
 
-export type {
-  GetProductsResponse,
-  GetProductsBySlugResponse,
-  GetCategoriesResponse,
-  GetCategoriesBySlugResponse,
-  GetCollectionsResponse,
-  GetCollectionsByIdResponse,
-  GetSearchResponse,
-  GetNavigationResponse,
-  GetPagesResponse,
-  GetPagesSlugBySlugResponse,
-  GetSeoResponse,
-  GetCheckoutLanguagesActiveResponse,
-  GetAnalyticsConfigurationsResponse,
-  GetLocationsCitiesResponse,
-  GetLocationsZonesResponse,
-  GetLocationsAreasResponse,
-};
-
 /**
  * The order request the storefront's checkout builds: the buyer's submit
  * (the storefront context's `checkout/submit` body) beside the cart, delivery
  * selection, codes and presence the quote put in the context
  * (`storefront-context-checkout.ts` splits them), keyed by its checkout id.
  */
-export type OrderPostRequest =
+type OrderPostRequest =
   & Omit<NonNullable<PostApiV1StorefrontAgentContextsByContextIdCheckoutSubmitData["body"]>, "expectedRevision" | "idempotencyKey">
   & NonNullable<PutApiV1StorefrontAgentContextsByContextIdStateData["body"]>
   & {
@@ -77,20 +39,6 @@ export type OrderPostRequest =
     /** The buyer's consent and tracking ids, set by the checkout proxy; they travel beside the order (a header), never in it. */
     trackingSignals?: object | null;
   };
-
-// ---------------------------------------------------------------------------
-// Generic API Responses (storefront-specific wrappers)
-// ---------------------------------------------------------------------------
-
-export interface ApiResponse<T> {
-  success: boolean;
-  data: T;
-  error?: {
-    code: string;
-    message: string;
-    details?: Array<{ field?: string; message: string }>;
-  };
-}
 
 export interface PaginatedResponse<T> {
   data: T[];
@@ -119,7 +67,7 @@ export interface RatingFacetValue {
 }
 
 /** A card's published-review average and count; null without a published review. */
-export interface ProductCardRating {
+interface ProductCardRating {
   average: number;
   count: number;
 }
@@ -201,13 +149,13 @@ export interface ProductFacet {
 // Product & Category Types (local domain types — SDK only has response wrappers)
 // ---------------------------------------------------------------------------
 
-export interface ProductRichContent {
+interface ProductRichContent {
   id: string;
   title: string;
   content: string;
 }
 
-export type ProductOptionStandardMapping =
+type ProductOptionStandardMapping =
   "size" | "color" | "material" | "pattern" | "none";
 
 export interface ProductOptionDefinition {
@@ -219,13 +167,13 @@ export interface ProductOptionDefinition {
 }
 
 /** An option value's swatch (Products: a colour and/or an image from Files); `imageUrl` null while the file is not shown. */
-export interface ProductOptionValueSwatch {
+interface ProductOptionValueSwatch {
   color: string | null;
   mediaId?: string | null;
   imageUrl: string | null;
 }
 
-export interface SelectedProductOption {
+interface SelectedProductOption {
   optionDefinitionId: string;
   optionValueId: string;
   name: string;
@@ -239,7 +187,7 @@ export interface SelectedProductOption {
  * What a card can say beyond title, price and photo, all from stored data
  * (`cardFacts` on listing and homepage products; the API's ProductCardFacts).
  */
-export interface ProductCardFacts {
+interface ProductCardFacts {
   brand: { name: string; slug: string } | null;
   /** Up to CARD_KEY_SPECS_MAX key specs in spec-table order: name, display value (a number carries its unit) and unit. */
   keySpecRows: Array<{ label: string; value: string; unit: string | null; number?: number | null }>;
@@ -366,7 +314,7 @@ export interface ProductPageBlockMedia {
   posterUrl: string | null;
 }
 
-export interface ProductWarranty {
+interface ProductWarranty {
   name: string;
   provider: "brand" | "store";
   duration: { value: number; unit: "days" | "months" | "years" };
@@ -545,7 +493,7 @@ export interface Category {
   updatedAt?: string | null;
 }
 
-export interface CategoryTreeLink {
+interface CategoryTreeLink {
   id: string;
   name: string;
   slug: string;
@@ -553,14 +501,14 @@ export interface CategoryTreeLink {
   imageUrl?: string | null;
 }
 
-export interface ProductBrand {
+interface ProductBrand {
   id: string;
   name: string;
   slug: string;
   canonicalPath?: string | null;
 }
 
-export interface BrandLogo {
+interface BrandLogo {
   mediaId: string;
   url: string;
   alt: string;
@@ -607,7 +555,7 @@ export interface CategoryProductsResponse extends PaginatedResponse<Product> {
 // Collection Types (local domain types — SDK only has response wrappers)
 // ---------------------------------------------------------------------------
 
-export interface CollectionConfig {
+interface CollectionConfig {
   maxProducts?: number;
   title?: string;
   subtitle?: string;
@@ -652,7 +600,7 @@ export interface CollectionWithProducts extends Collection {
 // Page & Site Settings Types (local domain types — SDK only has response wrappers)
 // ---------------------------------------------------------------------------
 
-export interface PageFeaturedImage {
+interface PageFeaturedImage {
   id: string;
   url: string;
   filename: string;
@@ -771,7 +719,7 @@ export interface OrderLineFulfilmentFacts {
   bundle?: OrderLineBundleFacts | null;
 }
 
-export interface OrderLineBundleFacts {
+interface OrderLineBundleFacts {
   id: string;
   /** The bundle's title as the order froze it: a kit's own name. */
   title?: string;
@@ -957,7 +905,7 @@ export interface OrderReceipt extends OrderFulfilmentFacts {
   paymentRecovery: import("./customer-auth").CustomerPaymentRecovery | null;
 }
 
-export interface OrderReceiptTracking {
+interface OrderReceiptTracking {
   progress: CustomerOrderProgress;
   timeline: CustomerOrderTimelineEvent[];
   shipments: Array<{
@@ -1014,7 +962,7 @@ export interface ShippingMethod {
   profileRates?: ShippingProfileRate[];
 }
 
-export interface ShippingProfileRate {
+interface ShippingProfileRate {
   profileId: string;
   fee: number;
   minWeightGrams: number | null;

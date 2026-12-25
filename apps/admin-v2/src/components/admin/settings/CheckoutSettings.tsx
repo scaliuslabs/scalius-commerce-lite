@@ -128,7 +128,7 @@ export const ORDER_PROBLEM_TEXT_FIELDS = [
   "totalUpdatedForChoiceText",
 ] as const;
 /** Delivery by shipping profile: a line that ships free, and a cart its options can't take (a weight or value limit). */
-export const DELIVERY_LIMIT_TEXT_FIELDS = [
+const DELIVERY_LIMIT_TEXT_FIELDS = [
   "cartLineShipsFreeText",
   "deliveryOverWeightText",
   "deliveryOverWeightNoneText",
@@ -142,9 +142,9 @@ export const ADDRESS_SUGGESTION_TEXT_FIELDS = [
   "addressFilledText",
 ] as const;
 /** The platform's words on a cart or order line (line-entry-words.ts), in the receipt, emails and invoices too. */
-export const LINE_ENTRY_TEXT_FIELDS = LINE_ENTRY_WORD_KEYS;
+const LINE_ENTRY_TEXT_FIELDS = LINE_ENTRY_WORD_KEYS;
 /** The help under a gift card's recipient inputs on the product page (their labels are line words). */
-export const RECIPIENT_TEXT_FIELDS = ["recipientHelpText", "recipientEmailHelpText", "recipientPhoneHelpText"] as const;
+const RECIPIENT_TEXT_FIELDS = ["recipientHelpText", "recipientEmailHelpText", "recipientPhoneHelpText"] as const;
 /** The sentence groups after the apps group: each key has a label and a help line. */
 const TEXT_GROUPS = [
   { id: "card", title: "cardTextTitle", help: "cardTextHelp", keys: CARD_TEXT_FIELDS },

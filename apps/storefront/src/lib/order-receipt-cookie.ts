@@ -2,8 +2,8 @@ const RECEIPT_COOKIE_PREFIX = "scalius_receipt_";
 const RECEIPT_FINALIZE_COOKIE_PREFIX = "scalius_receipt_finalize_";
 import { trimCharacter } from "@scalius/shared/text-scan";
 
-export const ORDER_RECEIPT_COOKIE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
-export const ORDER_RECEIPT_FINALIZE_COOKIE_MAX_AGE_SECONDS = 10 * 60;
+const ORDER_RECEIPT_COOKIE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+const ORDER_RECEIPT_FINALIZE_COOKIE_MAX_AGE_SECONDS = 10 * 60;
 const CHECKOUT_ID_PATTERN = /^[A-Za-z0-9:_-]{16,128}$/;
 const CART_FINGERPRINT_HASH_PATTERN = /^cartfp_[A-Za-z0-9_-]{43}$/;
 
@@ -93,13 +93,6 @@ export function clearOrderReceiptFinalizeCookieHeader(orderId: string): string |
     "Secure",
     "SameSite=Lax",
   ].join("; ");
-}
-
-export function hasOrderReceiptFinalizeCookie(
-  cookieHeader: string | null | undefined,
-  orderId: string,
-): boolean {
-  return readOrderReceiptFinalizeCookie(cookieHeader, orderId) !== null;
 }
 
 export function readOrderReceiptFinalizeCookie(

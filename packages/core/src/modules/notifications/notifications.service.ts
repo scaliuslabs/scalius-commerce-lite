@@ -97,7 +97,7 @@ async function emailRuntime(db: Database, options: OrderNotificationOptions): Pr
  * One dispatch's order message context, read on first use (after a target is
  * claimed: a retry whose receipts are all settled never reads the order).
  */
-export function readOrderContextOnce(
+function readOrderContextOnce(
     db: Database,
     input: { orderId: string; name: string; type: OrderNotificationType; data?: Record<string, unknown>; storefrontUrl?: string },
 ): () => Promise<OrderMessageContext> {
@@ -1660,7 +1660,7 @@ export async function recordProviderBlockedDeliveryIfNeeded(options: DeliveryRec
     });
 }
 
-export async function blockProviderForMerchantActionableFailure(
+async function blockProviderForMerchantActionableFailure(
     db: Database,
     options: {
         channel: OrderNotificationDeliveryChannel;
@@ -1872,7 +1872,7 @@ function isNonRetryableDispatchError(error: unknown): boolean {
     return isNonRetryableDispatchStatus(normalizeError(error));
 }
 
-export function isNonRetryableDispatchStatus(value: string | null | undefined): boolean {
+function isNonRetryableDispatchStatus(value: string | null | undefined): boolean {
     const status = value?.trim();
     if (!status) return false;
     return NON_RETRYABLE_DISPATCH_ERROR_PATTERNS.some((pattern) => pattern.test(status));

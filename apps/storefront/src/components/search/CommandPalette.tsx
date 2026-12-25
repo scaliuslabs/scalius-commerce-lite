@@ -212,7 +212,7 @@ export default function CommandPalette() {
     setSearchError(false);
 
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => void (async () => {
       try {
         const data = await fetchPredictiveSearch(normalizedQuery, controller.signal);
         if (controller.signal.aborted || searchRunRef.current !== runId) return;
@@ -238,7 +238,7 @@ export default function CommandPalette() {
           setIsLoading(false);
         }
       }
-    }, predictiveSearchDelay(keystrokeGapsRef.current, normalizedQuery));
+    })(), predictiveSearchDelay(keystrokeGapsRef.current, normalizedQuery));
 
     return () => {
       clearTimeout(timer);
@@ -301,7 +301,7 @@ export default function CommandPalette() {
     if (type === "product") window.location.href = pagePath(`/products/${item.slug}`);
     else if (type === "category")
       window.location.href = pagePath(`/categories/${item.slug}`);
-    else if (type === "page") window.location.href = pagePath(`/${item.slug}`);
+    else if (type === "page") window.location.href = pagePath(item.contentType === "article" ? `/blog/${item.slug}` : `/${item.slug}`);
   };
 
   // Mobile: Close on empty click

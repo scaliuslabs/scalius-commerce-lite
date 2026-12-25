@@ -30,7 +30,7 @@ import { useCommand } from "~/lib/use-command";
 type Translate = ReturnType<typeof useMessages<keyof typeof customerPaymentMethodsMessages.en>>;
 
 /** "Visa •••• 4242": the printed network name (else the provider's label, else "Card") and the last four digits. */
-export function paymentMethodName(method: Pick<CustomerSavedPaymentMethod, "brand" | "label" | "last4">, t: Translate): string {
+function paymentMethodName(method: Pick<CustomerSavedPaymentMethod, "brand" | "label" | "last4">, t: Translate): string {
   const brand = CARD_BRAND_NAMES[method.brand?.trim().toLowerCase() ?? ""] ?? (method.label?.trim() || t("card"));
   return method.last4 ? `${brand} •••• ${method.last4}` : brand;
 }

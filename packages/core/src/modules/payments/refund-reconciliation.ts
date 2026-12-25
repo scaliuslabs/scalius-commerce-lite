@@ -1106,7 +1106,7 @@ async function readMoneyWithout(db: Database, attempt: { id: string; orderId: st
  * that went back no longer requires). It never enters the in-flight set.
  * Answers the notice, or null when it no longer reads refunded.
  */
-export async function reverseRefundTurnedBack(
+async function reverseRefundTurnedBack(
   db: Database,
   attempt: RefundAttemptProbeRow,
   outcome: Extract<ProviderProbeOutcome, { outcome: "rejected" }>,
@@ -1171,7 +1171,7 @@ export async function reverseRefundTurnedBack(
  * flight it waits (`RefundChangeWaitsForRefundError`). False when it no longer
  * reads refunded.
  */
-export async function reopenRefundTurnedBack(db: Database, attemptId: string, providerStatus: string): Promise<boolean> {
+async function reopenRefundTurnedBack(db: Database, attemptId: string, providerStatus: string): Promise<boolean> {
   for (let round = 0; round < 3; round += 1) {
     const attempt = await db.select({
       id: refundAttempts.id,

@@ -34,7 +34,7 @@ import { apiData } from "~/lib/api";
 import { isSafeThemePreviewContinuation } from "../theme-preview";
 
 /** How long a page has to say hello before it counts as lost. */
-export const PREVIEW_HELLO_TIMEOUT_MS = 15_000;
+const PREVIEW_HELLO_TIMEOUT_MS = 15_000;
 /** A command not acknowledged by then is sent again (a render or paint has longer: it waits on the server). */
 export const PREVIEW_ACK_TIMEOUT_MS = 600;
 export const PREVIEW_RENDER_ACK_TIMEOUT_MS = 3_000;
@@ -80,7 +80,7 @@ export interface PreviewLayout {
 
 export type PreviewFieldTarget = Pick<ThemePreviewField, "id" | "field">;
 
-export interface PreviewVisualSnapshot {
+interface PreviewVisualSnapshot {
   layout: PreviewLayout;
   hovered: string | null;
 }

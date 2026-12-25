@@ -11,7 +11,7 @@ export interface RefundTaxBucket {
     quantity: number;
 }
 
-export interface RefundTaxPart {
+interface RefundTaxPart {
     key: string;
     amountMinor: number;
     taxMinor: number;

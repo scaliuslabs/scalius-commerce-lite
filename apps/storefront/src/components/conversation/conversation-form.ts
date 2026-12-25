@@ -129,7 +129,7 @@ function bindForm(form: HTMLFormElement): void {
     });
   });
 
-  form.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", (event) => void (async () => {
     const list = document.getElementById(form.dataset.messagesTarget ?? "");
     if (!list || typeof fetch !== "function") return; // the plain POST still works
     event.preventDefault();
@@ -214,7 +214,7 @@ function bindForm(form: HTMLFormElement): void {
     if (key) key.value = newClientMessageKey();
     setStatus(status, conversationStatusMessage("sent").text, "success");
     body?.focus();
-  });
+  })());
 }
 
 let identityVersion = 0;

@@ -12,7 +12,7 @@ import {
     PaymentStatus,
 } from "@scalius/database/schema";
 import { prepareInventoryForStatusChange } from "../inventory";
-import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveShipmentClaimCondition, validateTransition } from "../order-kernel";
+import { isShipmentClaimHeld, isShipmentClaimLeaseLive, noActiveShipmentClaimCondition, noRefundLocksOrderForColumnCondition, validateTransition } from "../order-kernel";
 import {
     deriveOrderPaymentState,
     isOnlinePaymentMethod,
@@ -407,6 +407,8 @@ async function releaseLeftoverCancelledGiftCardHolds(
             eq(orders.status, OrderStatus.CANCELLED),
             inArray(orders.paymentStatus, [PaymentStatus.PAID, PaymentStatus.PARTIAL]),
             sql`${orders.paidAmountMinor} > 0`,
+            // A refund being recorded gives the card back itself.
+            noRefundLocksOrderForColumnCondition(),
             // Settled for a while: never race a cleanup or a cancel still in flight.
             sql`${orders.updatedAt} <= unixepoch() - ${LEFTOVER_HOLD_GRACE_SECONDS}`,
         ))

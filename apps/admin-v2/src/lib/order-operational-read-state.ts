@@ -1,4 +1,4 @@
-export type OrderOperationalReadStatus =
+type OrderOperationalReadStatus =
   | "loading"
   | "ready"
   | "unavailable"

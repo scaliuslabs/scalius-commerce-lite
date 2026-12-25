@@ -1,3 +1,5 @@
+import { identityKey } from "./identity-key";
+
 export const BARCODE_TYPES = [
   "ean13",
   "upc",
@@ -56,7 +58,7 @@ export function normalizeBarcodeValue(
 export function getBarcodeIdentityKey(
   value: string | null | undefined,
 ): string | null {
-  return normalizeBarcodeValue(value)?.toLocaleLowerCase("en-US") ?? null;
+  return identityKey(value ?? "") || null;
 }
 
 function isSupportedBarcodeType(

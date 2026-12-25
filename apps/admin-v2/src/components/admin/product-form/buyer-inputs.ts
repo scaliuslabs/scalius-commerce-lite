@@ -28,7 +28,7 @@ export interface BuyerInputDraft {
   options: BuyerInputOptionDraft[];
 }
 
-export interface BuyerInputOptionDraft {
+interface BuyerInputOptionDraft {
   value: string;
   label: string;
   price: number | null;

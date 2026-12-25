@@ -6,6 +6,7 @@
  * `tax-quote-contract.ts` re-exports everything here.
  */
 import { MAX_LINE_QUANTITY } from "@scalius/shared/order-limits";
+import { isRecord } from "@/lib/is-record";
 
 export const TAX_QUOTE_MAX_ITEMS = 99;
 export const MAX_ID_LENGTH = 180;
@@ -59,7 +60,7 @@ export interface QuotedShippingRate {
   amountMinor: number;
 }
 
-export interface CheckoutOfferProduct {
+interface CheckoutOfferProduct {
   id: string;
   slug: string;
   name: string;
@@ -80,7 +81,7 @@ export interface CheckoutDiscountOffer {
   products: CheckoutOfferProduct[];
 }
 
-export type CheckoutRejectedCodeReason =
+type CheckoutRejectedCodeReason =
   | "not_found"
   | "needs_phone"
   | "minimum_subtotal"
@@ -125,10 +126,6 @@ export class TaxQuoteContractError extends Error {
 
 export function fail(): never {
   throw new TaxQuoteContractError();
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function hasControlCharacter(value: string): boolean {
@@ -257,7 +254,7 @@ function parseOffer(value: unknown): CheckoutDiscountOffer {
 }
 
 /** Stands in for a promotion id on the quantity-bundle discount line. */
-export const BUNDLE_DISCOUNT_LINE_ID = "bundle";
+const BUNDLE_DISCOUNT_LINE_ID = "bundle";
 
 export function bundleDiscountLine(bundles: unknown, amount: number): CheckoutDiscountLine {
   bundles ??= [];

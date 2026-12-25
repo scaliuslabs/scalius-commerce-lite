@@ -12,7 +12,7 @@ export const KitSkuIdsContext = createContext<ReadonlySet<string> | null>(null);
 const NONE: ReadonlySet<string> = new Set();
 
 /** The bundle SKUs as the editor knows them now. */
-export const useKitSkuIds = () => useContext(KitSkuIdsContext) ?? NONE;
+const useKitSkuIds = () => useContext(KitSkuIdsContext) ?? NONE;
 
 export const useIsKitSku = (variantId: string | undefined) => {
   const kits = useKitSkuIds();

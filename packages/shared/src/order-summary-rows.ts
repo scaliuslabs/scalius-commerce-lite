@@ -49,7 +49,7 @@ export interface OrderSummaryRow {
   codes: string;
 }
 
-export interface OrderSummaryRows {
+interface OrderSummaryRows {
   /** Null when nothing is delivered and nothing was charged for it. */
   delivery: OrderSummaryRow | null;
   /** "Discount · Eid sale (EID10)" rows, then one plain "Discount" for any rest. */

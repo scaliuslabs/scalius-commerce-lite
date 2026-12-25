@@ -15,14 +15,19 @@
  * `--report-dir <dir>` keeps the results for the rulebook proof
  * (scripts/test-report.mjs): each pass also writes Vitest's JSON report to
  * `<dir>/<pass>.json` and its exit status, tree and env to `<dir>/<pass>.meta.json`.
+ * With `--reuse <earlier dir>` a pass runs only the files whose earlier result no
+ * longer stands, and its report holds the others' (scripts/test-reuse.mjs).
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolvePnpmExecutable } from "./dev-local-utils.mjs";
 import { SERIAL_TESTS, TEST_PASS_ENV } from "./test-passes.mjs";
+import { carryStatementCensus } from "../packages/database/src/testing/statement-census.ts";
+import { checkoutTestFiles } from "./test-affected.mjs";
 import { insideRepo, reportEnv, treeDigest } from "./test-report.mjs";
+import { completeReport, passFiles, reusableResults } from "./test-reuse.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -44,19 +49,19 @@ export function passesFor(args) {
   };
 }
 
-/** `--report-dir <dir>` (or `=<dir>`) taken out of the arguments: `{ reportDir, args }`. */
-export function takeReportDir(argv) {
+/** `<name> <dir>` (or `<name>=<dir>`) taken out of the arguments: `{ dir, args }`. */
+export function takeFolder(name, argv) {
   const args = [];
-  let reportDir = null;
+  let dir = null;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
-    if (arg === "--report-dir") {
-      reportDir = argv[(index += 1)];
-      if (!reportDir) throw new Error("--report-dir needs a folder");
-    } else if (arg.startsWith("--report-dir=")) reportDir = arg.slice("--report-dir=".length);
+    if (arg === name) {
+      dir = argv[(index += 1)];
+      if (!dir) throw new Error(`${name} needs a folder`);
+    } else if (arg.startsWith(`${name}=`)) dir = arg.slice(name.length + 1);
     else args.push(arg);
   }
-  return { reportDir: reportDir ? resolve(reportDir) : null, args };
+  return { dir: dir ? resolve(dir) : null, args };
 }
 
 /** The Vitest arguments that add a pass's JSON report beside the reporter the run asked for. */
@@ -79,16 +84,40 @@ export function runPlan(args, env = process.env) {
   return plan;
 }
 
-function vitest(pnpm, { pass, env: added }, passed, report) {
+/** Runs one pass and writes its report; the exit status. */
+function runPass(pnpm, { pass, env: added }, passed, report) {
   const env = { ...process.env, ...added, [TEST_PASS_ENV]: pass };
-  const args = pass === "serial" ? ["--maxWorkers=1"] : [];
-  const result = spawnSync(pnpm, ["exec", "vitest", "run", "--passWithNoTests", ...args, ...passed, ...reportArgs(report?.dir, pass, passed)], {
-    stdio: "inherit",
-    env,
-  });
-  const exit = result.status ?? 1;
+  let files = [];
+  let reused = null;
+  if (report?.reuse) {
+    const earlier = env.SCALIUS_STATEMENT_CENSUS && !report.census
+      ? { reason: `${report.reuse} has no statement census beside it` }
+      : reusableResults(report.reuse, pass, { root, env: reportEnv(env) });
+    if (earlier.results) {
+      reused = earlier;
+      files = passFiles(pass, checkoutTestFiles()).filter((file) => !earlier.results.has(file));
+    }
+    console.log(reused
+      ? `${pass}: ${reused.results.size} test file(s) stand from ${report.reuse}, ${files.length} to run.`
+      : `${pass}: every test file runs: ${earlier.reason}.`);
+  }
+  let exit = 0;
+  let signal = null;
+  // Errors outside the tests, one line each (vitest.config.ts): a later run must not reuse this one's results then.
+  const unhandled = report ? join(report.dir, `${pass}.unhandled`) : undefined;
+  if (!reused || files.length > 0) {
+    const result = spawnSync(pnpm, ["exec", "vitest", "run", "--passWithNoTests", ...(pass === "serial" ? ["--maxWorkers=1"] : []), ...files, ...passed, ...reportArgs(report?.dir, pass, passed)], {
+      stdio: "inherit",
+      env: { ...env, ...(unhandled ? { SCALIUS_TEST_UNHANDLED: unhandled } : {}) },
+    });
+    exit = result.status ?? 1;
+    signal = result.signal;
+  }
   if (report) {
-    const meta = { pass, exit, signal: result.signal, ...report.meta, env: reportEnv(env), args: passed };
+    const counts = completeReport(report.dir, pass, { root, reused });
+    if (reused && env.SCALIUS_STATEMENT_CENSUS) carryStatementCensus(report.census, env.SCALIUS_STATEMENT_CENSUS, new Set(reused.results.keys()));
+    const errors = existsSync(unhandled) ? readFileSync(unhandled, "utf8").split("\n").filter(Boolean).length : 0;
+    const meta = { pass, exit, signal, ...report.meta, env: reportEnv(env), args: passed, ...counts, unhandled: signal ? null : errors };
     writeFileSync(join(report.dir, `${pass}.meta.json`), `${JSON.stringify(meta, null, 2)}\n`);
   }
   return exit;
@@ -96,17 +125,21 @@ function vitest(pnpm, { pass, env: added }, passed, report) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pnpm = resolvePnpmExecutable();
-  const { reportDir, args: passed } = takeReportDir(process.argv.slice(2));
+  const { dir: reportDir, args: rest } = takeFolder("--report-dir", process.argv.slice(2));
+  const { dir: reuse, args: passed } = takeFolder("--reuse", rest);
+  if (reuse && !reportDir) throw new Error("--reuse needs --report-dir: the reused results go into the new report");
+  if (reuse && fileFilters(passed).length > 0) throw new Error("--reuse chooses the files itself: name none");
   let report = null;
   if (reportDir) {
     // A stale pass from an earlier run must not stand in for one this run skipped or lost.
     mkdirSync(reportDir, { recursive: true });
     for (const pass of ["parallel", "serial"]) {
-      for (const file of [`${pass}.json`, `${pass}.meta.json`]) rmSync(join(reportDir, file), { force: true });
+      for (const suffix of ["json", "meta.json", "records.json", "unhandled"]) rmSync(join(reportDir, `${pass}.${suffix}`), { force: true });
     }
     const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim();
-    report = { dir: reportDir, meta: { head, tree: treeDigest(root, { exclude: insideRepo(root, reportDir) }) } };
+    const census = reuse ? join(dirname(reuse), "statement-census") : null;
+    report = { dir: reportDir, reuse, census: census && existsSync(census) ? census : null, meta: { head, tree: treeDigest(root, { exclude: insideRepo(root, reportDir) }) } };
   }
-  const exits = runPlan(passed).map((pass) => vitest(pnpm, pass, passed, report));
+  const exits = runPlan(passed).map((pass) => runPass(pnpm, pass, passed, report));
   process.exit(exits.find((exit) => exit !== 0) ?? 0);
 }

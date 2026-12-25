@@ -28,8 +28,6 @@ export const DEFAULT_NET_TERMS_DAYS: NetTermsDays = 30;
 /** The longest terms any deferred order carries (staff, apps and app methods). */
 export const PAYMENT_TERMS_MAX_DAYS = 365;
 
-const DAY_SECONDS = 86_400;
-
 /** An order's terms on the wire: `{ kind: "net", days }`. */
 export const paymentTermsSchema = z.object({
   kind: z.literal("net"),
@@ -39,10 +37,6 @@ export type PaymentTerms = z.infer<typeof paymentTermsSchema>;
 
 export function isPaymentTermsDays(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= PAYMENT_TERMS_MAX_DAYS;
-}
-
-export function isNetTermsDays(value: unknown): value is NetTermsDays {
-  return (NET_TERMS_DAYS as readonly unknown[]).includes(value);
 }
 
 /**
@@ -90,11 +84,6 @@ export function readNetTermsSettings(value: unknown): NetTermsSettings {
 /** Whether the settings name anyone at all (an enabled method with nobody eligible offers nothing). */
 export function netTermsNamesAnyone(settings: NetTermsSettings): boolean {
   return settings.customerTags.length > 0 || settings.segmentIds.length > 0 || settings.appsDecide;
-}
-
-/** The due date of terms of `days` from `placedAtSeconds` (unix seconds). */
-export function paymentDueAtSeconds(placedAtSeconds: number, days: number): number {
-  return placedAtSeconds + days * DAY_SECONDS;
 }
 
 /** Whether a deferred order is overdue: its due date passed and money is still due. */

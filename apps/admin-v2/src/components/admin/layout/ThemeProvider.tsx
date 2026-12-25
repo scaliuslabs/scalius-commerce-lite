@@ -34,12 +34,12 @@ function applyTheme(theme: Theme): void {
   for (const listener of listeners) listener();
 }
 
-export function setTheme(theme: Theme): void {
+function setTheme(theme: Theme): void {
   setThemePreference(theme);
 }
 
 /** "system" forgets the saved choice, so the device theme applies again. */
-export function setThemePreference(preference: ThemePreference): void {
+function setThemePreference(preference: ThemePreference): void {
   try {
     if (preference === "system") localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, preference);

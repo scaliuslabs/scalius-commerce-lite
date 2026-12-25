@@ -1,4 +1,4 @@
-export const INVENTORY_WORKSPACE_SECTIONS = [
+const INVENTORY_WORKSPACE_SECTIONS = [
   "variants",
   "alerts",
   "movements",

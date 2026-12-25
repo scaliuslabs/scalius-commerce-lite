@@ -56,7 +56,7 @@ const EDITING_KEY = {
 } as const satisfies Record<PresencePrefix, string>;
 
 /** The element that holds field `field` inside `root`, by form name or `data-field`. */
-export function fieldElement(root: Element | null, field: string): HTMLElement | null {
+function fieldElement(root: Element | null, field: string): HTMLElement | null {
   if (!root) return null;
   const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(field) : field.replace(/"/g, "");
   return root.querySelector<HTMLElement>(`[name="${escaped}"]`) ?? root.querySelector<HTMLElement>(`[data-field="${escaped}"]`);
@@ -73,7 +73,7 @@ function visibleBox(element: HTMLElement): HTMLElement | null {
 }
 
 /** The label a field shows (its `<label>`, else its accessible name), or null. */
-export function fieldLabel(root: Element | null, field: string): string | null {
+function fieldLabel(root: Element | null, field: string): string | null {
   const element = fieldElement(root, field);
   if (!element) return null;
   const own = (element as HTMLInputElement).labels?.[0]?.textContent;

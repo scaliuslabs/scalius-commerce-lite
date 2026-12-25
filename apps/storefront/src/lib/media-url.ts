@@ -112,7 +112,7 @@ export function getCdnOrigin(): string {
   }
 }
 
-export function getCdnCanonicalHostAliases(): string[] {
+function getCdnCanonicalHostAliases(): string[] {
   const hosts = new Set<string>();
   for (const source of [
     ...getRuntimeImageCdnCanonicalHostAliases(),

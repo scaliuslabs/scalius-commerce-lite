@@ -85,7 +85,7 @@ export interface AgentWriteRecord {
 }
 
 /** The values a request path gives an operation's `{param}` segments, in order. */
-export function pathParamValues(template: string | undefined, pathname: string): string[] {
+function pathParamValues(template: string | undefined, pathname: string): string[] {
   if (!template) return [];
   const names = template.split("/");
   const values = pathname.split("/");

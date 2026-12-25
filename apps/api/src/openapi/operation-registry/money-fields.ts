@@ -18,7 +18,7 @@ type SchemaNode = {
 };
 
 /** A property name that holds an amount of money. */
-export const MONEY_FIELD_NAME = /(?:price|amount|fee|fees|cost|costs|charge|total|minor|spend|cash|cashreceived|freeover|tax|balance|credit)$|^shipping$/i;
+const MONEY_FIELD_NAME = /(?:price|amount|fee|fees|cost|costs|charge|total|minor|spend|cash|cashreceived|freeover|tax|balance|credit)$|^shipping$/i;
 
 const COMPONENT_REF = "#/components/schemas/";
 
@@ -43,7 +43,7 @@ function types(node: SchemaNode, components: Readonly<Record<string, unknown>>, 
 }
 
 /** A property that names the currency of the amounts beside or below it. */
-export const CURRENCY_FIELD_NAME = /^(?:currency|currencyCode|[a-z]+Currency|[a-z]+CurrencyCode)$/;
+const CURRENCY_FIELD_NAME = /^(?:currency|currencyCode|[a-z]+Currency|[a-z]+CurrencyCode)$/;
 
 /** One money field: its path (`body.items.*.unitPriceMinor`), its schema, and where a currency is named. */
 export interface MoneyField {

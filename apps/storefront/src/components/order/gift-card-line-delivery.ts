@@ -9,6 +9,7 @@ import { formatMoney } from "@/lib/currency";
 import type { LineExtrasContext, OrderLine } from "@/lib/order-line-extras";
 import { pageLanguage } from "@/lib/store-time-zone";
 import { storefrontLanguage } from "@/lib/storefront-language";
+import { isRecord } from "@/lib/is-record";
 
 /** One issued card, as `extras.giftCards[]` carries it. */
 export interface LineGiftCard {
@@ -42,10 +43,6 @@ const GIFT_CARD_LINE_COPY = {
 /** The line's words in the page's language (Bangla on a Bangla page). */
 export function giftCardLineCopy(language: string = pageLanguage()) {
   return GIFT_CARD_LINE_COPY[storefrontLanguage(language)];
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The line's issued cards; malformed entries are skipped, nothing becomes an empty list. */
@@ -102,7 +99,7 @@ export function giftCardLineDeliveryMarkup(line: OrderLine, context: LineExtrasC
         <span class="text-muted-foreground">${escapeHtml(lineGiftCardDestination(card))}</span>
       </li>`).join("");
   const link = lineGiftCardsShowCodeLink(cards, context)
-    ? `<a href="/account/gift-cards" data-astro-prefetch="false" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">${escapeHtml(giftCardLineCopy().showCode)}</a>`
+    ? `<a href="/account/gift-cards" class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">${escapeHtml(giftCardLineCopy().showCode)}</a>`
     : "";
   return `<div class="mt-2 text-sm" data-line-gift-cards><ul class="space-y-1">${items}</ul>${link}</div>`;
 }

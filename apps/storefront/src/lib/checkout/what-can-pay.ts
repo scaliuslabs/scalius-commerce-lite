@@ -35,7 +35,7 @@ export function cashUnpayableNames(
 }
 
 /** The store's pay-later method that can pay for a key (a deferred method that is not cash), by its name. */
-export function payLaterMethod(gateways: readonly PayableGateway[]): PayableGateway | null {
+function payLaterMethod(gateways: readonly PayableGateway[]): PayableGateway | null {
   return gateways.find((gateway) => (gateway.flow === "deferred" || gateway.id === "net_terms")
     && gateway.paymentKind !== "cash_on_delivery") ?? null;
 }

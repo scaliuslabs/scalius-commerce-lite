@@ -20,7 +20,7 @@ import { ChoiceField } from "~/components/ui/field";
 import { Page } from "~/components/admin/resource/Page";
 import { CommandKeyNotice } from "~/components/admin/shared/CommandKeyNotice";
 
-export function receivableLines(order: PurchaseOrder): ReceivableLine[] {
+function receivableLines(order: PurchaseOrder): ReceivableLine[] {
   return order.lines.map((line) => ({
     id: line.id,
     productId: line.productId,

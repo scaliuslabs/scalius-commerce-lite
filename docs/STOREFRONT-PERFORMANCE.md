@@ -72,13 +72,13 @@ For a Paid or sandbox deploy, edit the committed file: the generated `wrangler.d
 A request uses the shared page cache (`getPublicStorefrontCachePolicy`) when all of these hold:
 
 - The method is GET or HEAD.
-- The request has no `Authorization` or `X-API-Token` header and no `cs_tok`, `cs_auth` or `stp_theme_preview` cookie. Other cookies do not matter: the render drops every cookie.
+- It carries no theme preview cookie whose signature verifies. Nothing else about the buyer matters, a session included: the public render receives no cookie and no credential header.
 - After tracking parameters leave, the query has at most 30 entries, each key at most 64 characters and each value at most 512.
 - The path is public (`isPublicCachePath`): pages, feeds, sitemaps, `/robots.txt`, `/llms.txt`, `/.well-known/ucp` and the buyer shells (cart and checkout).
 
 The public and private path lists and the browser `Cache-Control` values are in [apps/storefront/README.md](../apps/storefront/README.md#public-cache-and-private-pages).
 
-`X-Cache-Status` reports the lane: `HIT`, `MISS`, `BYPASS`, `BYPASS_AUTH`, `BYPASS_DEGRADED` (the page rendered from a failed read and called `markRenderUncacheable`, or drew the default theme because the API sent a theme document this storefront cannot read) and `NO_CACHE`. A stored page is also a `MISS` on the request that renders it. A request that blocked on a frontier refresh or a slow check says how long after its lane: `HIT; frontier-wait=183ms`, `MISS; slow-check=95ms` (waits under 1 ms are not reported). Direct API reads report `HIT`, `MISS`, `REFRESH` or `BYPASS`.
+`X-Cache-Status` reports the lane: `HIT`, `MISS`, `BYPASS`, `BYPASS_AUTH` (a theme preview), `BYPASS_DEGRADED` (the page rendered from a failed read and called `markRenderUncacheable`, or drew the default theme because the API sent a theme document this storefront cannot read) and `NO_CACHE`. A stored page is also a `MISS` on the request that renders it. A request that blocked on a frontier refresh or a slow check says how long after its lane: `HIT; frontier-wait=183ms`, `MISS; slow-check=95ms` (waits under 1 ms are not reported). Direct API reads report `HIT`, `MISS`, `REFRESH` or `BYPASS`.
 
 ### Key
 
@@ -111,7 +111,7 @@ The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the ga
 - The cart lines live in `localStorage` (`cart:v3`). An inline script paints them, or the empty state, before first paint. The checkout page does the same for a browser without a checkout session: an inline script marks the root before first paint and CSS shows the server-rendered "return to your cart" state, so nothing moves when the page script loads (`checkout-first-paint.test.ts`).
 - The page scripts' config and checkout copy (about 40 KB) are inlined after the page content on both shells, so the content paints without waiting for those bytes. The checkout reads its session from the browser. Sign-in state comes from the browser (`cs_auth=1`). Saved details, discounts, cart validation, the tax quote, the payment options of the quote and the order come from no-store APIs or the POST.
 - The reads are public and dependency-validated: layout, cities, shipping methods, checkout copy and checkout settings (the checkout needs only the layout, settings and copy).
-- The key drops every query. A session cookie (`cs_tok`, `cs_auth`) bypasses the cache. A POST is never cached. `/checkout/quick`, receipts, payment recovery and accounts are never shells.
+- The key drops every query. A POST is never cached. `/checkout/quick`, receipts, payment recovery and accounts are never shells.
 - A failed read (fail-closed "checkout unavailable") renders for this request only: `markRenderUncacheable` sets `no-store`, the middleware answers `BYPASS_DEGRADED`, and the gateway does not store it. A store that is really unavailable is a valid answer and is stored.
 - The browser copy stays `private, no-cache, no-store, must-revalidate`, because the buyer types contact and payment details into the page. Prefetch of `/cart` and `/checkout` stays off.
 
@@ -132,7 +132,6 @@ The `GET /cart` and `GET /checkout` HTML does not depend on the buyer, so the ga
 | Product JSON-LD weight | `commerce-structured-data.product-group.test.ts` | at most 20 KB (`PRODUCT_JSON_LD_MAX_BYTES`) |
 | Dependency cache correctness | `cache-dvc.property.test.ts`, `cache-dvc.race.test.ts` | zero findings |
 | TTFB, LCP and CLS in a real browser | `pnpm perf:storefront` | [thresholds](#pnpm-perfstorefront) |
-| Template fidelity, listing density, navigation at scale, page weights | `pnpm fidelity:check` | [tolerances](#pnpm-fidelitycheck) |
 | Free plan D1 and CPU cost per operation | `pnpm free-plan:budget` | [FREE-PLAN.md](./FREE-PLAN.md) |
 
 D1 budgets of a cold render, per page (seeded store; the home page uses every section type; a batch counts as one round trip):
@@ -145,6 +144,7 @@ D1 budgets of a cold render, per page (seeded store; the home page uses every se
 | Category | 5 | 3 |
 | Collection | 6 | 3 |
 | Search | 5 | 2 |
+| Browse all (`/search`, no words) | 7 | 3 |
 | Cart shell | 13 | 2 |
 | Checkout shell | 7 | 2 |
 
@@ -253,50 +253,6 @@ pnpm perf:compare --site scalius=https://storefront.scalius.com \
 
 Read the floor column before comparing server times: a store's `/robots.txt` can itself be dynamic (WordPress). Phone LCP on slow 4G follows bytes.
 
-## `pnpm fidelity:check`
-
-`pnpm fidelity:check` (`scripts/storefront-fidelity/check.mjs`) measures the built storefront templates against reference sites. It reads the reference numbers from `scripts/storefront-fidelity/reference-metrics.json` and exits 1 on any breach. Attach its report to every storefront pull request.
-
-```sh
-pnpm fidelity:check                                   # everything
-pnpm fidelity:check --only department-mall --report-only
-pnpm fidelity:check --only listing,marketplace --state-cache /tmp/fidelity-cache
-```
-
-One run builds the storefront (`--skip-build` reuses `dist/`) and seeds a temporary D1 and R2 state that it owns (`seed-large.mjs`: the catalogue-scale store ([below](#load-data)) plus a four-level category tree, generated photos, video products and five navigation menus of 12 to 1,150 links). `--state-cache <dir>` keeps a copy keyed by a fingerprint of the seed code and the migrations. It starts the API and the built storefront under `wrangler dev` on that state and measures them with one headless Chrome over CDP (`scripts/storefront-fidelity/*.mjs`). Then it compares the numbers (`lib/compare.mjs` in that folder), writes the report, stops every process tree it started and deletes the state.
-
-- Default ports: API 9001, storefront 4601, admin 4602, media 4603, Chrome 9601 (`--api-port`, `--storefront-port`, `--admin-port`, `--media-port`, `--chrome-port`).
-- The API runs as `scalius-api-local-<api port>` on a private dev registry. The run stops unless the storefront home page carries this stack's origins.
-- Secrets are random values in a temporary env file. No `.dev.vars` is read. The run refuses a state inside any repo `.wrangler` directory and any hosted database (`DATABASE_PROVIDER`, `TURSO_*`, `POSTGRES_*`).
-- If a Worker dies, the stage restarts the stack once. A stage that fails twice is a failing check.
-
-The report goes to `.wrangler/fidelity/` (`--out` changes it): `summary.md` (verdict, and every breach with our value, the reference, the rule and the source), `scorecard.json`, `pairs/` (the reference first screen beside ours) and `shots/`. Reference screenshots are not in the repository. `--ref-shots <dir>[,<dir>]` names the folders. Without them the pairs report "unverified".
-
-Tolerances (`DEFAULT_TOLERANCES` in `scripts/storefront-fidelity/lib/compare.mjs`, overridable in `reference-metrics.json`):
-
-- Block sizes within 10% (never tighter than 2 px), card gap within 4 px, font size within 1 px, card image ratio within 0.05.
-- Grid columns equal. Visible products and filters at least the reference.
-- The 20th product's bottom at most 1.1x, and the first product at most 40 px below, the reference.
-
-Budgets (`budgets` in `reference-metrics.json`):
-
-| Budget | Value |
-| --- | --- |
-| TTFB hit / miss | 50 ms / 300 ms |
-| LCP phone / desktop | 1500 ms / 1200 ms |
-| CLS | 0.01 |
-| Product page HTML | 120 KB |
-| Category page HTML | 150 KB |
-| Header HTML | 45 KB; at most 150 links |
-| Product JSON-LD | 20 KB |
-| Buy box top (1440x900) | 400 px |
-| Hover photo visible after pointerenter | 150 ms |
-| Card settings (every facts and action pair) | card photo fetched at most 1.2x its drawn width; a product without facts still renders a whole card; phone card title at least 14 px |
-
-`--only` takes blocks (`header`, `card`, `listing`, `pdp`, `footer`, `size`, `perf`, `nav`, `variants`, `hover`, `tiny`) or a template name, and skips the stages it does not need. `--report-only` writes the same report and exits 0. Use it while a slice closes its gaps. The merge gate is the plain command. `node scripts/storefront-fidelity/density.mjs --out refs.json` re-measures the reference listings with read-only page loads and never accepts a cookie dialog.
-
-Other flags: `--keep-run`, `--min-free-pct` (default 25) and `--max-swap-mb` (default 7000). The run aborts when free memory falls below `--min-free-pct` (macOS `memory_pressure`) or, where that is unreadable, when used swap passes `--max-swap-mb`. A full run takes about 25 minutes and peaks near 3 GB of physical memory. Never run it beside a typecheck or another stack on a 16 GB host. Generated studio photos compress 3-5 times better than real photos, so image bytes are understated.
-
 ## Catalogue scale
 
 ### Load data
@@ -327,7 +283,7 @@ node scripts/catalog-scale-seed.mjs --state "$STATE" --staff-roles      # after 
 
 Staff users are written without role assignments, because the one-shot setup (`scripts/dev-admin.mjs`) refuses once any user holds permissions. `--staff-roles` assigns the seeded staff their system roles after the admin exists. If a run stops before it ends, `--restore-triggers` recreates the dropped event triggers (the seed refuses to start while their saved SQL file is present). `--verify` prints one PASS/FAIL line per invariant (unique SKUs and barcodes, the one-default-SKU rule, order totals against line sums, payment ledger, fulfilment projection, customer counters, ledger edges, FTS rows and more); `--deep` adds a foreign-key check and `quick_check`.
 
-Opt-in harnesses use it and skip unless their variable is set (see each header): `scripts/catalog-scale-profile.test.ts` (`CATALOG_SCALE_STATE`; p50, p95, D1 statements, waves and `rows_read` per route on a Miniflare D1 copy), `apps/storefront/src/lib/route-tests/api/catalog-feed-scale.test.ts` (`CATALOG_SCALE_API`; walks the whole XML product feed) `scripts/cache-dvc-load.test.ts` (replays reads and buyer-visible writes against the dependency cache) and `scripts/scale-proof.test.ts` (driven by `pnpm scale:proof`: read p50/p95 and checkout throughput on D1 and PostgreSQL; the results table is in [SCALE.md](./SCALE.md)).
+Opt-in harnesses use it and skip unless their variable is set (see each header): `scripts/catalog-scale-profile.test.ts` (`CATALOG_SCALE_STATE`; p50, p95, D1 statements, waves and `rows_read` per route on a Miniflare D1 copy), `apps/storefront/src/lib/route-tests/api/catalog-feed-scale.test.ts` (`CATALOG_SCALE_API`; walks the whole XML product feed) and `scripts/scale-proof.test.ts` (driven by `pnpm scale:proof`: read p50/p95 and checkout throughput on D1 and PostgreSQL; the results table is in [SCALE.md](./SCALE.md)).
 
 ### Projections
 
@@ -367,7 +323,7 @@ Rules that keep the first view after a deploy fast:
 ## Images
 
 - Uploads get WebP renditions at `media/<id>.<ext>/<w>.webp` on a fixed ladder (`MEDIA_VARIANT_WIDTHS` in `packages/shared/src/media-variants.ts`: 144 to 960, each step at most 1.2 times the one below, plus 1600 for the product page's zoom photo; master up to 2400). The dashboard browser pipeline or the CLI renders them; no Worker does. No image transformation runs on the delivery path (the storefront image service is `passthrough`).
-- On the Paid profile (`planLimits().sameOriginMedia`) photos are served from the store's own origin, `/media/<id>.<ext>[/<w>.webp]`, so the LCP image reuses the page's connection (a separate media host costs a DNS lookup, a TLS handshake and an HTTP/2 connection before the first byte). The gateway answers `/media/…` before Astro (`apps/storefront/src/lib/media-proxy.ts`): a data-center Cache API hit is one cache read; a miss streams the object from the API Worker over `BACKEND_API` (`GET /api/v1/media/<key>`, answered only for the internal service origin) while a copy is stored. Keys carry the store origin and Worker version. Objects up to 8 MiB are stored; larger ones, and range requests, pass through. Every response is `public, max-age=31536000, immutable`. `resolveMediaUrl` (`apps/storefront/src/lib/media-url.ts`) swaps the platform media address for the store origin (`STOREFRONT_URL`) in the URL, so `srcset`, preloads, Open Graph, JSON-LD and feeds all carry the absolute store-origin URL, and the media-host preconnect hints are dropped. A merchant-chosen canonical CDN (Settings → Media) keeps its own host; video files keep the media address. Free keeps the direct media address and its preconnect hints: every photo here is a Worker request, and Free has 100,000 a day. The API tells the storefront through the layout (`platform.sameOriginMedia`). The dashboard keeps the media address.
+- On the Paid profile (`planLimits().sameOriginMedia`) photos are served from the store's own origin, `/media/<id>.<ext>[/<w>.webp]`, so the LCP image reuses the page's connection (a separate media host costs a DNS lookup, a TLS handshake and an HTTP/2 connection before the first byte). The gateway answers `/media/…` before Astro (`apps/storefront/src/lib/media-proxy.ts`): a data-center Cache API hit is one cache read; a miss streams the object from the API Worker over `BACKEND_API` (`GET /api/v1/media/<key>`, answered only for the internal service origin) while a copy is stored. A copy older than a day is still answered at once and read again behind the answer, so no buyer waits for it; a deleted photo goes with that read, and no copy lives past seven days. Keys carry the store origin, not the Worker version, so copies outlive a deploy. Objects up to 8 MiB are stored; larger ones, and range requests, pass through. Every response is `public, max-age=31536000, immutable`. `resolveMediaUrl` (`apps/storefront/src/lib/media-url.ts`) swaps the platform media address for the store origin (`STOREFRONT_URL`) in the URL, so `srcset`, preloads, Open Graph, JSON-LD and feeds all carry the absolute store-origin URL, and the media-host preconnect hints are dropped. A merchant-chosen canonical CDN (Settings → Media) keeps its own host; video files keep the media address. Free keeps the direct media address and its preconnect hints: every photo here is a Worker request, and Free has 100,000 a day. The API tells the storefront through the layout (`platform.sameOriginMedia`). The dashboard keeps the media address.
 - Every storefront surface uses `srcset` and `sizes` from those renditions (`apps/storefront/src/lib/responsive-image.ts`). The home hero and the product gallery's main photo use `capSizesDensity`: it repeats each `sizes` entry first under `(min-resolution: 2.5dppx)` with the width scaled by 0.666, so a DPR 3 phone fetches about 2x pixels, not 3x. Card photos use the phone-only `capPhoneSizesDensity`. Thumbnails and screens below DPR 2.5 keep full density. The gallery's first five thumbnails load eagerly at `fetchpriority="low"` (both rails share one `sizes`, so a hidden rail names the visible rail's file and nothing downloads twice); the rest are lazy. The homepage's lead section loads its first row of card photos eagerly, app section skins included (`aboveFold` in their data).
 - No Worker renders images: there is no Cloudflare Images binding, so no per-transformation bill and no extra Cloudflare product per store (`pnpm check:env` rejects an `images` binding). The dashboard browser encodes the ladder with the original on upload, and `scalius media upload` encodes it on the merchant's machine (optional `sharp`) and saves it. Uploads by an agent over MCP and URL imports store the original only; the image is pending (`variant_width` NULL) and buyers get the original, correct but larger. Any open, visible dashboard tab renders pending images in the background with the same browser pipeline (`media-manager/utils/pending-renditions-runner.ts`: idle time, one image at a time, 10 per pass, 400 per page load, one tab at a time through Web Locks, uploads younger than 2 minutes left to their own pipeline), and the Files page offers the same pass as an "Optimize" button. A render advances the media dependency, which replaces the original everywhere.
 - Images inside rich descriptions that have no renditions (external images, or an original URL saved in the text) keep their source. They get `loading="lazy" decoding="async"` (the first image of priority content stays eager), their authored `width` and `height`, and a size from the URL when an image CDN states both.
@@ -375,7 +331,7 @@ Rules that keep the first view after a deploy fast:
 
 ## Delivery rules
 
-Build output, the CSS inline limit, the preconnect `Link` header and the prefetch deny list are in [apps/storefront/README.md](../apps/storefront/README.md). Rules that protect first paint:
+Build output, the CSS inline limit, the preconnect `Link` header and the links loaded ahead are in [apps/storefront/README.md](../apps/storefront/README.md). Rules that protect first paint:
 
 - Astro sessions are off (`session: false` in `apps/storefront/astro.config.mjs`), so the adapter adds no KV session driver.
 - Analytics scripts that run in Partytown load through a hashed bootstrap after first paint (`apps/storefront/integrations/deferred-partytown.mjs`). The Cloudflare Web Analytics beacon loads as a module script with `fetchpriority="low"` (`apps/storefront/src/lib/analytics-script-delivery.ts`).

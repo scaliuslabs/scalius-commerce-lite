@@ -157,20 +157,12 @@ import {
 import { fetchWithTransientRetry } from "@/lib/transient-fetch";
 import { CART_VALIDATION_TIMEOUT_MS, QUOTE_RETRY_DELAYS_MS } from "../checkout/check-budgets";
 import { currentPresence } from "@/lib/presence-url";
+import { escapeHtml } from "@scalius/shared/html-escape";
 
 /**
  * Escape HTML entities in user-supplied strings to prevent XSS when
  * interpolating into innerHTML templates.
  */
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
 // Pixel mappers load on first use, off the checkout's critical path.
 
 // cart.astro always serializes the fully resolved active checkout language
@@ -464,7 +456,7 @@ function handleAbandonedCheckout() {
       customerPhone: typeof phone === "string" ? phone : undefined,
       checkoutData: checkoutData,
     };
-    saveAbandonedCheckout(payload);
+    void saveAbandonedCheckout(payload);
   }, 1500); // Debounce for 1.5 seconds
 }
 
@@ -1301,7 +1293,7 @@ function cartCheckRequest(discountCodes?: readonly string[]) {
 /** The latest cart check: what it sent and its run, so a caller for the same cart joins it. */
 let latestCartCheck: { body: string; run: Promise<boolean>; done: boolean } | null = null;
 
-export function validateCartSnapshot(
+function validateCartSnapshot(
   options: {
     /** Re-render the lines even when the check changed nothing (a page shown again). */
     renderUnchanged?: boolean;
@@ -1501,7 +1493,7 @@ function scheduleCartValidation() {
   }, 350);
 }
 
-export function renderIssueAction(
+function renderIssueAction(
   cartKey: string,
   issue: CartValidationIssue,
   describedBy = "",
@@ -1560,7 +1552,7 @@ export function updateTotals(): Promise<void> {
  * quote: placing the order waits for it instead of finding no fingerprint
  * while the quote for a just-chosen thana is on its way (buyer QA M6).
  */
-export async function cartTotalsSettled(): Promise<void> {
+async function cartTotalsSettled(): Promise<void> {
   let current: Promise<void>;
   do {
     current = cartTotalsInFlight;

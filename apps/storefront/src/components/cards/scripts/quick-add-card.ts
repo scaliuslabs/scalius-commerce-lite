@@ -45,7 +45,7 @@ let quickAddInstalled = false;
 export function initQuickAddCards(): void {
   if (quickAddInstalled) return;
   quickAddInstalled = true;
-  document.addEventListener("click", async (event) => {
+  document.addEventListener("click", (event) => void (async () => {
     const target = event.target;
     const link = target instanceof Element ? target.closest<HTMLAnchorElement>("a[data-card-quick-add]") : null;
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -73,5 +73,5 @@ export function initQuickAddCards(): void {
       delete link.dataset.busy;
       link.removeAttribute("aria-busy");
     }
-  });
+  })());
 }

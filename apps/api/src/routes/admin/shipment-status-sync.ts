@@ -25,7 +25,7 @@ type RequestContext = {
   executionCtx?: { waitUntil(promise: Promise<unknown>): void };
 };
 
-export type SyncedShipmentStatusPayload = Omit<ShipmentView, "lastChecked"> & {
+type SyncedShipmentStatusPayload = Omit<ShipmentView, "lastChecked"> & {
   providerName: string | null;
   providerType: string | null;
   lastChecked: string;

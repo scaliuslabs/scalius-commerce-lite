@@ -78,14 +78,6 @@ export function isWarrantyCode(value: unknown): value is string {
   return typeof value === "string" && WARRANTY_CODE_PATTERN.test(value);
 }
 
-/** A code as a buyer may type it (lower case, spaces, no dashes), or null when it cannot be one. */
-export function normalizeWarrantyCode(value: string): string | null {
-  const characters = value.toUpperCase().replace(/[\s-]/g, "");
-  if (characters.length !== 9) return null;
-  const code = `${characters.slice(0, 3)}-${characters.slice(3, 6)}-${characters.slice(6)}`;
-  return isWarrantyCode(code) ? code : null;
-}
-
 /** A new code from nine random bytes (the alphabet has 31 characters; rejection keeps it uniform). */
 export function newWarrantyCode(random: (size: number) => Uint8Array = (size) => crypto.getRandomValues(new Uint8Array(size))): string {
   const out: string[] = [];
@@ -102,8 +94,6 @@ export function newWarrantyCode(random: (size: number) => Uint8Array = (size) =>
 
 export const WARRANTY_CLAIM_STATUSES = ["open", "in_progress", "resolved", "rejected"] as const;
 export type WarrantyClaimStatus = (typeof WARRANTY_CLAIM_STATUSES)[number];
-/** Statuses that hold the one-open-claim-per-warranty slot. */
-export const OPEN_WARRANTY_CLAIM_STATUSES = ["open", "in_progress"] as const satisfies readonly WarrantyClaimStatus[];
 
 /**
  * A warranty claim, moved by staff only. By design staff may move a claim
@@ -132,10 +122,6 @@ export type WarrantyClaimResolution = (typeof WARRANTY_CLAIM_RESOLUTIONS)[number
 export const WARRANTY_CLAIM_OPENERS = ["customer", "guest_receipt", "staff"] as const;
 export type WarrantyClaimOpener = (typeof WARRANTY_CLAIM_OPENERS)[number];
 
-export function isWarrantyDurationUnit(value: unknown): value is WarrantyDurationUnit {
-  return typeof value === "string" && (WARRANTY_DURATION_UNITS as readonly string[]).includes(value);
-}
-
 export function isWarrantyDurationKind(value: unknown): value is WarrantyDurationKind {
   return typeof value === "string" && (WARRANTY_DURATION_KINDS as readonly string[]).includes(value);
 }
@@ -160,11 +146,6 @@ export function isWarrantyDurationValue(value: unknown): value is number {
 export function isWarrantyReplacementDays(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value)
     && value >= WARRANTY_LIMITS.replacementDays.min && value <= WARRANTY_LIMITS.replacementDays.max;
-}
-
-/** The SQLite modifier the trigger builds: `+12 months`. */
-export function warrantyDurationModifier(value: number, unit: WarrantyDurationUnit): string {
-  return `+${value} ${unit}`;
 }
 
 const SECONDS_PER_DAY = 86_400;
@@ -203,20 +184,6 @@ export function warrantyExpiresAt(startEpochSeconds: number, value: number, unit
 }
 
 /**
- * The replacement window end: `unixepoch(start, 'unixepoch', '+<days> days')`,
- * `null` when the policy has no replacement window (`replacement_days` NULL).
- * A 0-day window ends at the start.
- */
-export function warrantyReplacementUntil(startEpochSeconds: number, replacementDays: number | null): number | null {
-  assertEpochSeconds(startEpochSeconds);
-  if (replacementDays === null) return null;
-  if (!Number.isSafeInteger(replacementDays) || replacementDays < 0) {
-    throw new RangeError("Replacement days are a non-negative integer.");
-  }
-  return startEpochSeconds + replacementDays * SECONDS_PER_DAY;
-}
-
-/**
  * The end of a warranty that starts at `start`: `warrantyExpiresAt` for a
  * period, null for a lifetime one (it never ends).
  */
@@ -233,34 +200,9 @@ export function isWarrantyActive(
   return warranty.voidedAt === null && (warranty.expiresAt === null || warranty.expiresAt > nowEpochSeconds);
 }
 
-const UNIT_WORDS: Readonly<Record<WarrantyDurationUnit, readonly [singular: string, plural: string]>> = {
-  days: ["day", "days"],
-  months: ["month", "months"],
-  years: ["year", "years"],
-};
-
-/** "1 year", "18 months", "7 days", "Lifetime". English; the storefront localizes. */
-export function warrantyDurationLabel(value: number | null, unit: WarrantyDurationKind): string {
-  if (unit === "lifetime") return "Lifetime";
-  const [singular, plural] = UNIT_WORDS[unit];
-  return `${value} ${value === 1 ? singular : plural}`;
-}
-
 export interface WarrantyLabelInput {
   durationValue: number | null;
   durationUnit: WarrantyDurationKind;
   provider: WarrantyProvider;
   replacementDays: number | null;
-}
-
-/**
- * The buyer-facing trust line: "1 year brand warranty · 7-day replacement",
- * "Lifetime store warranty". The replacement part is omitted when there is
- * no window (NULL or 0 days). English only; the storefront localizes from
- * the same fields.
- */
-export function warrantySummaryLabel(policy: WarrantyLabelInput): string {
-  const duration = policy.durationUnit === "lifetime" ? "Lifetime" : warrantyDurationLabel(policy.durationValue, policy.durationUnit);
-  const warranty = `${duration} ${policy.provider} warranty`;
-  return policy.replacementDays ? `${warranty} · ${policy.replacementDays}-day replacement` : warranty;
 }

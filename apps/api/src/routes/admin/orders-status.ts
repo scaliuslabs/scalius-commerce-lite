@@ -27,6 +27,7 @@ import {
     getLatestShipment,
 } from "@scalius/core/modules/delivery";
 import { deliveryShipments, codTracking, orders } from "@scalius/database/schema";
+import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 import { eq } from "drizzle-orm";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { NotFoundError, ForbiddenError, ValidationError } from "../../utils/api-error";
@@ -401,6 +402,13 @@ app.openapi(postCodRoute, async (c) => {
     const db = c.get("db");
     const orderId = c.req.valid("param").id;
     const data = c.req.valid("json");
+    // Collected cash is a recorded payment; a failed or returned delivery is an order edit.
+    const needed = data.action === "collected" ? PERMISSIONS.ORDERS_RECORD_PAYMENT : PERMISSIONS.ORDERS_EDIT;
+    if (!c.get("adminPermissions").has(needed)) {
+        throw new ForbiddenError(data.action === "collected"
+            ? "You don't have permission to record payments."
+            : "You don't have permission to edit orders.");
+    }
     // Collected and returned write their timeline line and customer message
     // in the same batch as the cash or the status they announce.
     const result = await processCodAction(db, orderId, data, { actorId: actorIdOf(c) });

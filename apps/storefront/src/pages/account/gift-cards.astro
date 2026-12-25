@@ -155,7 +155,7 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
                               <div class="min-w-0">
                                 <p class="text-foreground">
                                   {transaction.orderId ? (
-                                    <a href={`/account/orders/${encodeURIComponent(transaction.orderId)}`} data-astro-prefetch="false" class="hover:underline">{giftCardTransactionText(transaction)}</a>
+                                    <a href={`/account/orders/${encodeURIComponent(transaction.orderId)}`} class="hover:underline">{giftCardTransactionText(transaction)}</a>
                                   ) : giftCardTransactionText(transaction)}
                                 </p>
                                 <p class="text-muted-foreground">{formatAccountDate(transaction.createdAt, { time: false })}</p>

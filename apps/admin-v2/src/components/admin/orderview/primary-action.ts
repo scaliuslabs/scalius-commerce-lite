@@ -59,7 +59,7 @@ const STEP_PERMISSION: Record<OrderNextStep, keyof OrderActionPermissions> = {
   mark_ready_for_pickup: "canManageOrderShipments",
   mark_picked_up: "canManageOrderShipments",
   mark_service_done: "canManageOrderShipments",
-  collect_cash: "canUpdateOrderCod",
+  collect_cash: "canRecordPayments",
   mark_delivered: "canChangeOrderStatus",
 };
 

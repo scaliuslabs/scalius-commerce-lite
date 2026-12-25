@@ -7,14 +7,6 @@ import type { PaymentReview, SavedPaymentMethod } from "@scalius/shared/plugins/
 
 export type PaymentResult = "succeeded" | "failed" | "pending" | "cancelled";
 
-// ---------------------------------------------------------------------------
-// COD
-// ---------------------------------------------------------------------------
-
-export interface InitCODTrackingParams {
-  orderId: string;
-}
-
 export interface RecordCODCollectionParams {
   orderId: string;
   collectedBy: string; // Courier name or employee ID

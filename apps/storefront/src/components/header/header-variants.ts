@@ -11,7 +11,7 @@
  */
 import type { StorefrontBlockVariant } from "@scalius/shared/storefront-theme";
 
-export type HeaderVariant = StorefrontBlockVariant<"header">;
+type HeaderVariant = StorefrontBlockVariant<"header">;
 
 /**
  * The header's logo: the theme's logo image (`src`, "" for none: the store

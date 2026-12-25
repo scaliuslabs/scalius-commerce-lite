@@ -11,8 +11,6 @@ import { trimTrailingCharacters } from "./text-scan";
 export const DIGITAL_ASSET_KINDS = ["file", "licence_keys"] as const;
 export type DigitalAssetKind = (typeof DIGITAL_ASSET_KINDS)[number];
 
-export const DIGITAL_UPLOAD_STATUSES = ["uploading", "complete", "aborted"] as const;
-
 export const LICENCE_KEY_STATUSES = ["available", "assigned", "revoked"] as const;
 export type LicenceKeyStatus = (typeof LICENCE_KEY_STATUSES)[number];
 

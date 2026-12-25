@@ -15,6 +15,7 @@ import { unwrapData } from "./unwrap";
 import { getCheckoutErrorMessage } from "@/lib/checkout/error-messages";
 import { parseCartRuleErrors } from "@/lib/cart/rule-errors";
 import { apiAnswerWaitSeconds } from "@/lib/rate-limited";
+import { isRecord } from "@/lib/is-record";
 
 export class OrderReceiptAccessError extends Error {
   constructor(public readonly status: number) {
@@ -217,10 +218,6 @@ type CreateOrderOptions = {
 
 /** The storefront context the call ran on, when it started one: the response sets its cookie. */
 type ContextCookie = { setCookie?: string | null };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function getApiErrorDetails(data: unknown): unknown {
   if (!isRecord(data)) return undefined;

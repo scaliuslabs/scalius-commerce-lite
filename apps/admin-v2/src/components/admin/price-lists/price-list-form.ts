@@ -165,7 +165,7 @@ export interface GridRow {
 }
 
 let breakSeed = 0;
-export const newBreakKey = () => `b${(breakSeed += 1)}`;
+const newBreakKey = () => `b${(breakSeed += 1)}`;
 
 /** A saved SKU's grid row (its prices in the list's currency). */
 export function gridRow(variant: PriceListVariant): GridRow {
@@ -225,7 +225,7 @@ export function gridRowProblem(row: GridRow): PriceListMessageKey | null {
 }
 
 /** The tiers a row saves: its price for one unit, then its breaks by quantity. */
-export function rowPrices(row: GridRow): NonNullable<SetPriceListPricesBody["set"]>[number]["prices"] {
+function rowPrices(row: GridRow): NonNullable<SetPriceListPricesBody["set"]>[number]["prices"] {
   return [
     { amount: row.amount!, compareAt: row.compareAt, minQuantity: 1 },
     ...row.breaks

@@ -21,7 +21,7 @@ export const HEADER_LINK_BUDGET = 150;
 /** Links outside the menus: logo, account, track order, top bar, tabs, shortcuts. */
 export const HEADER_FIXED_LINKS = 24;
 /** Levels any menu renders (categories allow 4; manual menus 3). */
-export const NAVIGATION_MAX_DEPTH = 4;
+const NAVIGATION_MAX_DEPTH = 4;
 
 /** A category as the tree read will serve it (Phase 1a), nested or flat with `parentId`. */
 export interface CategoryTreeNode {
@@ -175,15 +175,6 @@ export function pruneNavigation(
   return rebuild(tree, []);
 }
 
-/**
- * Each menu rendering's share of the header's link budget: the budget
- * minus the fixed links, split evenly across the renderings (a desktop menu
- * and a phone drawer are two; one drawer serving both is one).
- */
-export function navigationLinkShare(renderings: number, reserved = 0): number {
-  return Math.floor((HEADER_LINK_BUDGET - HEADER_FIXED_LINKS - reserved) / Math.max(1, renderings));
-}
-
 /** Top-level links for a shortcut row (phone shortcuts, a row beside "All"): linked items, a linkless parent's links. */
 export function navigationShortcuts(items: readonly NavigationItem[], max: number): NavigationItem[] {
   return items
@@ -201,7 +192,7 @@ const LOCAL_ORIGIN = "https://store.invalid";
  * trailing slash, case-folded) plus its query, or the full external URL.
  * Items without a link have no target.
  */
-export function navigationTargetKey(href: string | undefined): string | null {
+function navigationTargetKey(href: string | undefined): string | null {
   const value = href?.trim();
   if (!value || value.startsWith("#")) return null;
   try {
@@ -329,7 +320,7 @@ export function sourceNavigation(
 // ── The header's link budget, across its surfaces ───────────────────────
 
 /** Roots beyond `maxTopItems` a row's "More" list still names before "All categories". */
-export const NAVIGATION_MORE_EXTRAS = 12;
+const NAVIGATION_MORE_EXTRAS = 12;
 
 export interface HeaderNavigationSurfaces {
   /** A desktop menu renders in the header HTML (not only the shared drill drawer). */
@@ -430,7 +421,7 @@ export function navigationPanelKey(item: NavigationItem): string {
 }
 
 /** What one panel may show once filled (Fabrilife: 3-4 groups x 7-10 links; Star Tech: 17 rows). */
-export const NAVIGATION_PANEL_CAPS = [16, 10, 8] as const;
+const NAVIGATION_PANEL_CAPS = [16, 10, 8] as const;
 
 /** A department's panel content, whole but bounded: its levels cut to `NAVIGATION_PANEL_CAPS`. */
 export function navigationPanelContent(item: NavigationItem): NavigationItem {

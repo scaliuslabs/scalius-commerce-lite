@@ -6,7 +6,6 @@
 // so nothing shifts while they load.
 import type { HomepageMediaAsset } from "@/lib/api/storefront";
 import { mediaImageSrcSet, mediaImageUrl } from "@/lib/media-url";
-import { getStorefrontPrefetchAttribute } from "@/lib/prefetch-policy";
 import SectionHeader from "@/components/ui/SectionHeader.astro";
 
 import { currentRequestTheme } from "@/lib/storefront-theme-context";
@@ -38,7 +37,6 @@ const columns = cards.length >= 4 ? "lg:grid-cols-4" : cards.length === 3 ? "lg:
           <li>
             <a
               href={card.href}
-              data-astro-prefetch={getStorefrontPrefetchAttribute(card.href, Astro.url)}
               target={external ? "_blank" : undefined}
               rel={external ? "noopener noreferrer" : undefined}
               class="group block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"

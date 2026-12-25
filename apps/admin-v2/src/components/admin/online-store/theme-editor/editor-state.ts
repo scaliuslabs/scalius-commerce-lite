@@ -30,7 +30,7 @@ type Section = StorefrontSection;
 
 /** Edits to the same field within this window are one undo step (typing a heading). */
 export const HISTORY_COALESCE_MS = 1000;
-export const HISTORY_LIMIT = 100;
+const HISTORY_LIMIT = 100;
 
 export interface EditorHistory {
   past: Theme[];

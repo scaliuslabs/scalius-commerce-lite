@@ -244,8 +244,6 @@ Version 16 makes the phone bottom bar's tabs objects so a theme's link tab sits 
 5. Run `pnpm generate:sdk` after any change to the document schema, because the API contract embeds it.
 6. Release the API and the storefront together. An older storefront cannot read a future document. Unknown store-shape keys still fail closed to fit fallbacks.
 
-`pnpm fidelity:check` measures the built storefront for every preset.
-
 ## Palettes
 
 A template chooses one palette. Merchants recolour it with six colour roles. Every palette passes every AA pair and the helper-versus-error rule (tested). Neutrals tint toward the palette's hue, never raw grey on a warm page. A card surface uses a border or a shadow, never both. The values are in `STOREFRONT_THEME_PALETTES` (`tokens.ts`).
