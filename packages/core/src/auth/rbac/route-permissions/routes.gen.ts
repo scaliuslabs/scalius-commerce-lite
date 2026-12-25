@@ -76,6 +76,7 @@ export const ROUTE_PERMISSIONS: RoutePermissionTable = {
   "/api/v1/admin/apps/*/features/*/enable": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/functions/*/blocking": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/logs": { GET: "apps.view" },
+  "/api/v1/admin/apps/*/screens/*": { GET: "apps.view" },
   "/api/v1/admin/apps/*/settings": { PUT: "apps.manage" },
   "/api/v1/admin/apps/*/stop": { POST: "apps.manage" },
   "/api/v1/admin/apps/*/uninstall": { POST: "apps.manage" },
