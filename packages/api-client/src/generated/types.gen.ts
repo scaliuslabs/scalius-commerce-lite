@@ -9567,6 +9567,10 @@ export type AppDetail = AppSummary & {
      */
     goneEvents: Array<string>;
     /**
+     * People this app sent the most messages it may send one person in the last 24 hours (marketing has its own limit). It reads that it may go on later.
+     */
+    peopleAtMessageLimit: number;
+    /**
      * The questions of `request.requiredQuestions` with the words buyers see.
      */
     requiredQuestions: Array<{

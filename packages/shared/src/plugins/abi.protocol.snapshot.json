@@ -27700,6 +27700,10 @@
      "value": 1000,
      "loosens": "up"
     },
+    "messages.personPerDay": {
+     "value": 10,
+     "loosens": "up"
+    },
     "uploads.readBytes": {
      "value": 262144,
      "loosens": "up"
