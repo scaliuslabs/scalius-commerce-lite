@@ -34,6 +34,7 @@ import {
   removeCustomerPaymentMethod,
   voidAuthorizedPayment,
   type ApplyProviderPaymentEvent,
+  type ChargeSavedPaymentMethodInput,
   type CustomerPaymentMethodView,
   type PaymentProvidersSource,
   type SavedMethodActor,
@@ -264,19 +265,29 @@ app.openapi(createRoute({
   request: { params: z.object({ id: z.string().min(1).max(128) }), headers: requiredKeyHeaders, body: jsonBody(chargeBody) },
   responses: { 201: jsonResponse("The outcome", successEnvelope(paymentOutcomeSchema)), ...writeResponses },
 }), async (c) => {
-  const body = c.req.valid("json");
-  const outcome = await chargeSavedPaymentMethod(c.get("db"), {
-    orderId: c.req.valid("param").id,
+  const outcome = await chargeSavedPaymentMethod(c.get("db"),
+    await savedMethodChargeOf(c, c.req.valid("param").id, c.req.valid("json"), c.req.valid("header")["idempotency-key"]));
+  return created(c, await outcomeBody(c, outcome));
+});
+
+/** A charge's input, from its validated request (the route and its prepare). */
+export async function savedMethodChargeOf(
+  c: Context<{ Bindings: Env }>,
+  orderId: string,
+  body: z.output<typeof chargeBody>,
+  headerKey: string | undefined,
+): Promise<ChargeSavedPaymentMethodInput> {
+  return {
+    orderId,
     paymentMethodId: body.paymentMethodId,
     actor: actorOf(c),
     ...(body.amountMinor !== undefined ? { amountMinor: body.amountMinor } : {}),
     capture: body.capture,
     ...(body.expectedRevision !== undefined ? { expectedVersion: body.expectedRevision } : {}),
-    requestKey: await scopedRequestKey(c, "dashboard.resources.payments.charge", c.req.valid("header")["idempotency-key"]),
+    requestKey: await scopedRequestKey(c, "dashboard.resources.payments.charge", headerKey),
     ...deps(c),
-  });
-  return created(c, await outcomeBody(c, outcome));
-});
+  };
+}
 
 const paymentIdParam = z.object({ id: z.string().min(1).max(128).openapi({ description: "The authorized payment's id (payments.list)." }) });
 

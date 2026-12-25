@@ -327,14 +327,20 @@ async function assertPromotionAmountsOnIncrement(db: Database, rule: PromotionRu
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, { issues });
 }
 
-export async function createPromotionDraft(
-    db: Database,
-    rawInput: CreatePromotionDraftInput,
-): Promise<{ id: string; revision: number; status: "draft" }> {
+/** Every read and refusal of a new discount, writing nothing: its rule as it would be stored. */
+export async function prepareCreatePromotion(db: Database, rawInput: CreatePromotionDraftInput) {
     const input = createPromotionDraftSchema.parse(rawInput);
     await assertPromotionAmountsOnIncrement(db, input);
     await assertCodeIdentitiesAvailable(db, input.codes.map(({ code }) => code));
     await assertCustomerSegmentsUsable(db, input.customerSegmentIds);
+    return input;
+}
+
+export async function createPromotionDraft(
+    db: Database,
+    rawInput: CreatePromotionDraftInput,
+): Promise<{ id: string; revision: number; status: "draft" }> {
+    const input = await prepareCreatePromotion(db, rawInput);
 
     const id = `promo_${nanoid()}`;
     const parentInsert = db.insert(promotions).values({
@@ -596,16 +602,8 @@ function storedRule(promotion: PromotionAggregate): CreatePromotionDraftInput {
     } as CreatePromotionDraftInput;
 }
 
-/**
- * Edits a discount under the revision read. A field left out stays as it is
- * (its codes and conditions are not even rewritten); null or an empty list clears it. The
- * rule the edit leaves is checked whole.
- */
-export async function updatePromotionDraft(
-    db: Database,
-    promotionId: string,
-    rawInput: UpdatePromotionDraftInput,
-): Promise<{ id: string; revision: number; status: PromotionStatus }> {
+/** Every read and refusal of a discount edit, writing nothing: the whole rule the edit leaves is checked. */
+export async function prepareUpdatePromotion(db: Database, promotionId: string, rawInput: UpdatePromotionDraftInput) {
     const current = await getPromotionAggregate(db, promotionId);
     if (!current) throw new NotFoundError("Promotion not found");
     if (current.status === "archived") {
@@ -623,6 +621,22 @@ export async function updatePromotionDraft(
         );
     }
     await assertCustomerSegmentsUsable(db, input.customerSegmentIds);
+    if (current.revision !== input.expectedRevision) {
+        throw new PromotionRevisionConflictError(promotionId, input.expectedRevision, current.revision);
+    }
+    return { input, codesNamed, status: current.status };
+}
+
+/**
+ * Edits a discount under the revision read. A field left out stays as it is
+ * (its codes and conditions are not even rewritten); null or an empty list clears it.
+ */
+export async function updatePromotionDraft(
+    db: Database,
+    promotionId: string,
+    rawInput: UpdatePromotionDraftInput,
+): Promise<{ id: string; revision: number; status: PromotionStatus }> {
+    const { input, codesNamed, status } = await prepareUpdatePromotion(db, promotionId, rawInput);
 
     const allEffectRows = await db.select({
         id: promotionEffects.id,
@@ -689,7 +703,7 @@ export async function updatePromotionDraft(
             input.expectedRevision,
             statements,
         );
-        return { id: promotionId, revision: result.revision, status: current.status };
+        return { id: promotionId, revision: result.revision, status };
     } catch (error) {
         if (isCodeIdentityConflict(error)) {
             throw new ConflictError("This discount code is already in use.");
