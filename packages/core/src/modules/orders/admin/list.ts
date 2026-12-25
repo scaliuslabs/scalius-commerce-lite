@@ -613,6 +613,10 @@ function planOrderListRead(db: Database, list: OrderListConditions) {
     return planListRead(db, { table: sql`orders`, conditions, sets: list.sets, search: list.search });
 }
 
+/** The orders of a tab, as its list reads them (Home counts four of them). */
+export const orderViewWhere = async (db: Database, view: OrderListView): Promise<SQL> =>
+    (await planOrderListRead(db, orderListConditions(db, { view }))).where;
+
 /** The rows of a list's order a walk tests against its search. */
 const readForSearch = (db: Database, search: OrderSearch, where: SQL | undefined, orderBy: SQL[], window: { limit: number; offset: number }) => db
     .select({ ...orderSearchText, version: orders.version, identified: search.identified })
