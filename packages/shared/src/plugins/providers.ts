@@ -66,6 +66,11 @@ export type ProviderOperation<K extends ProviderKind> = keyof Ports[K] & string;
 export type ProviderOperationInput<K extends ProviderKind, M extends keyof Ports[K]> = z.output<Schemas<K, M>["input"]>;
 export type ProviderOperationOutput<K extends ProviderKind, M extends keyof Ports[K]> = z.output<Schemas<K, M>["output"]>;
 
+/** An answer whose sentences for staff (`AppText`) are read in one language. */
+type Read<T> = T extends unknown ? { [P in keyof T]: P extends "message" | "error" ? string | Extract<T[P], undefined> : T[P] } : never;
+/** What an operation answers to the platform's own code: the app's answer, its sentences already in the reader's language. */
+export type ProviderAnswer<K extends ProviderKind, M extends keyof Ports[K]> = Read<ProviderOperationOutput<K, M>>;
+
 /**
  * One operation. Declared in method form (the `method` key) so a port over a
  * narrower context (a gateway's own settings type) still fits where the
@@ -74,7 +79,7 @@ export type ProviderOperationOutput<K extends ProviderKind, M extends keyof Port
 type Operation<K extends ProviderKind, M extends keyof Ports[K], C, R> = {
   method(input: ProviderOperationInput<K, M>, context: C): R extends "sync-or-async"
     ? ProviderOperationOutput<K, M> | Promise<ProviderOperationOutput<K, M>>
-    : Promise<ProviderOperationOutput<K, M>>;
+    : Promise<ProviderAnswer<K, M>>;
 }["method"];
 
 /**

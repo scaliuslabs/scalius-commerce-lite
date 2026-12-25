@@ -39,6 +39,7 @@ import {
   providerPositiveMinorSchema,
   providerReasonSchema,
   providerRefSchema,
+  providerTextSchema,
 } from "./common";
 
 export const PAYMENT_TYPES = ["full", "deposit", "balance"] as const;
@@ -361,7 +362,8 @@ export const paymentRefundProbeSchema = z.discriminatedUnion("outcome", [
     outcome: z.enum(["processing", "unknown"]),
     providerRefundId: providerRefSchema.nullable().optional(),
     providerStatus: z.string().max(100).optional(),
-    error: reason.optional(),
+    /** Why, for staff (`AppText`). */
+    error: providerTextSchema.optional(),
     responsePayload: responsePayload.optional(),
     manualReview: z.boolean().optional(),
   }).strict(),
@@ -369,7 +371,7 @@ export const paymentRefundProbeSchema = z.discriminatedUnion("outcome", [
     outcome: z.literal("rejected"),
     providerRefundId: providerRefSchema.nullable().optional(),
     providerStatus: z.string().min(1).max(100),
-    error: reason.optional(),
+    error: providerTextSchema.optional(),
     responsePayload: responsePayload.optional(),
   }).strict(),
 ]);

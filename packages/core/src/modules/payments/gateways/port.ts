@@ -18,7 +18,7 @@ import type {
   PaymentCapability,
   PaymentEvent as PortPaymentEvent,
   PaymentFlow,
-  PaymentRefundProbe,
+  ProviderAnswer,
   PaymentSessionInput,
   PaymentVerification,
   ProviderAmountCodecs,
@@ -60,7 +60,7 @@ export type GatewaySessionInput = PaymentSessionInput;
 export type PaymentEvent = PortPaymentEvent;
 export type GatewayRequest = ProviderHttpRequest;
 export type GatewayVerification = PaymentVerification;
-export type GatewayRefundProbe = PaymentRefundProbe;
+export type GatewayRefundProbe = ProviderAnswer<"payment", "refundStatus">;
 export type GatewayProviderRefund = ProviderRefunds[number];
 
 /** What every port call of a gateway gets besides its input. */

@@ -11,6 +11,8 @@
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { removedNamesStatements } from "../../search";
 import { handleOrNumberedCopy } from "../../utils/text-match";
+import { inJsonArray } from "../../utils/in-json-array";
+import { buildUrlRedirectStatements } from "../../utils/url-redirect-writes";
 import type { BatchItem } from "drizzle-orm/batch";
 import { nanoid } from "nanoid";
 import {
@@ -19,6 +21,7 @@ import {
     marketPresences,
     markets,
     orders,
+    urlRedirects,
     type MarketStatus,
 } from "@scalius/database/schema";
 import { buildBatchGuard, isBatchGuardError, safeBatch, isDatabaseError, type Database } from "@scalius/database/client";
@@ -389,6 +392,26 @@ function countryWrites(db: Database, id: string, countries: readonly string[]): 
     ];
 }
 
+/**
+ * The redirects of a market's subfolders changed from `before` to `after`
+ * (`en-uk`, first one first): an old address leads to the market's new one in
+ * its language, or to its first when the market's only address or their ending
+ * changed. A language taken away writes none: `gonePresenceTarget` finds the
+ * market by the country. A new address is a page, so it stops redirecting.
+ */
+function movedAddressWrites(db: Database, before: readonly string[], after: readonly string[]): SQLiteBatchItem[] {
+    const taken = after.filter((value) => !before.includes(value));
+    if (taken.length === 0) return [];
+    return [
+        db.delete(urlRedirects).where(inJsonArray(urlRedirects.fromPath, taken.map((value) => `/${value}`))),
+        ...before.filter((value) => !after.includes(value)).flatMap((old) => {
+            const moved = before.length === 1 || !after.some((value) => value.slice(2) === old.slice(2));
+            const target = after.find((value) => value.slice(0, 2) === old.slice(0, 2)) ?? (moved ? after[0] : undefined);
+            return target ? buildUrlRedirectStatements(db, `/${old}`, `/${target}`) : [];
+        }),
+    ];
+}
+
 async function derivedHandle(db: Database, name: string): Promise<string> {
     const base = trimTrailingCharacter((toHandle(name) || "market").slice(0, MARKET_HANDLE_MAX_LENGTH), "-") || "market";
     const rows = await db.select({ handle: markets.handle }).from(markets)
@@ -416,6 +439,7 @@ export async function createMarket(db: Database, input: MarketInput): Promise<Ma
             // Draft presences never publish a language; activation makes it public.
             ...(presence ? ensureStoreLanguageWrites(db, [presence.locale], { publish: input.status === "active" }) : []),
             ...(presence ? [db.insert(marketPresences).values({ id: `mkp_${nanoid(16)}`, marketId: id, kind: "subfolder", ...presence })] : []),
+            ...movedAddressWrites(db, [], presence ? [presence.value] : []),
         ] as never);
     } catch (error) {
         throw marketWriteError(error);
@@ -497,6 +521,7 @@ export async function updateMarket(
                 if (presence) {
                     writes.push(...ensureStoreLanguageWrites(db, [presence.locale], { publish: status === "active" }));
                     writes.push(db.insert(marketPresences).values({ id: `mkp_${nanoid(16)}`, marketId: id, kind: "subfolder", ...presence }));
+                    writes.push(...movedAddressWrites(db, current.presence ? [current.presence.value] : [], [presence.value]));
                 }
             }
         }

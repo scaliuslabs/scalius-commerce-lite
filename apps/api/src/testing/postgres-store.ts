@@ -57,7 +57,7 @@ export const lines = (cart: Record<string, number>) =>
   Object.entries(cart).map(([variantId, quantity]) => ({ productId: PRICE[variantId]!.productId, variantId, quantity }));
 
 export async function createPostgresStore(label: string) {
-  const { client, url } = await createNativePostgres({ label, icuLocale: "en-US" });
+  const { client, url } = await createNativePostgres({ label });
   await client.query(SEED);
   const problems: string[] = [];
   const spy = vi.spyOn(console, "error").mockImplementation((...parts: unknown[]) => {
@@ -71,6 +71,8 @@ export async function createPostgresStore(label: string) {
     RL_STANDARD: { limit: async () => ({ success: true }) },
     RL_STRICT: { limit: async () => ({ success: true }) },
     EMAIL: { send: async (message: unknown) => { emails.push(message); return { messageId: `m_${emails.length}` }; } },
+    // Files live outside the database: a bucket that holds none.
+    BUCKET: { get: async () => null, head: async () => null, put: async () => null, delete: async () => undefined, list: async () => ({ objects: [], truncated: false }) },
     SCALIUS_SECRET: STORE.masterSecret,
     CREDENTIAL_ENCRYPTION_KEY: btoa("0123456789abcdef0123456789abcdef"),
     CF_VERSION_METADATA: { id: "postgres-flows", tag: "", timestamp: "" },
@@ -172,8 +174,27 @@ export async function createPostgresStore(label: string) {
   const items = (id: string) => rows<{ id: string; variant: string; type: string; quantity: number; fulfilled: number }>(
     "SELECT id, variant_id AS variant, fulfillment_type AS type, quantity, fulfilled_quantity AS fulfilled FROM order_items WHERE order_id = $1 ORDER BY variant_id", [id]);
 
+  /** Signs the buyer of `place` in by the code emailed to them: the headers of their account requests. */
+  async function signIn(): Promise<Record<string, string>> {
+    const contact = { method: "email", identifier: "rahim@shop.test" };
+    const post = (path: string, body: unknown) => worker.fetch(new Request(`${STORE.api}/api/v1/customer-auth${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.44" }, body: JSON.stringify(body),
+    }));
+    const sent = emails.length;
+    expect((await post("/send-otp", contact)).status).toBe(200);
+    await settle();
+    const verified = { ...contact, code: /\b\d{6}\b/.exec(JSON.stringify(emails[sent]))![0] };
+    let answered = await post("/verify-otp", verified);
+    if ((await answered.clone().json() as Json).data?.status === "needs_account_details") {
+      answered = await post("/verify-otp", { ...verified, account: { name: "Rahim Uddin", phone: "+8801710000000", saveOrderAddress: true } });
+    }
+    await settle();
+    expect(answered.status, await answered.clone().text()).toBe(200);
+    return { Cookie: answered.headers.getSetCookie().map((value) => value.split(";")[0]).join("; "), Origin: STORE.storefront };
+  }
+
   return {
-    db, env, client, emails, worker, admin, done, place, staffOrder, key, rows, settle, problems, cookie,
+    db, env, client, emails, signIn, worker, admin, done, place, staffOrder, key, rows, settle, problems, cookie,
     /** A buyer's or a gateway's request to the public API. */
     api: (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => answer(new Request(`${STORE.api}/api/v1${path}`, {
       method,
