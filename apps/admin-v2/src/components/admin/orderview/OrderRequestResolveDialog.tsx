@@ -41,14 +41,16 @@ export function ResolveDialog({
   const t = useMessages(orderLaterMessages);
   const o = useMessages(orderMessages);
   const r = useMessages(resourceMessages);
-  const canCancelOrders = useOrderActionPermissions().canChangeOrderStatus;
+  const { canChangeOrderStatus } = useOrderActionPermissions();
   const mutation = useResolveOrderSupportRequest();
   const queryClient = useQueryClient();
-  const options = request ? resolutionsFor(request, canCancelOrders) : [];
+  const options = request ? resolutionsFor(request, canChangeOrderStatus) : [];
   const [selected, setSelected] = useState<Resolution | null>(null);
   const [choiceMissing, setChoiceMissing] = useState(false);
   const [note, setNote] = useState("");
+  // What staff typed over the quantities the buyer asked for.
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [quantityMissing, setQuantityMissing] = useState(false);
   const isReturnApproval = request?.type === "return" && selected === "approved";
   const returnsQuery = useQuery({ ...orderReturnsQueryOptions(order.id), enabled: open && isReturnApproval });
   const returns = returnsQuery.data?.returns ?? EMPTY_RETURNS;
@@ -57,13 +59,15 @@ export function ResolveDialog({
     () => order.items.filter((item) => (remaining.get(item.id) ?? 0) > 0),
     [order.items, remaining],
   );
+  const comingBack = (itemId: string) => Math.min(
+    quantities[itemId] ?? request?.items?.find((item) => item.orderItemId === itemId)?.quantity ?? 0,
+    remaining.get(itemId) ?? 0,
+  );
   const returnLines = eligibleItems
-    .map((item) => ({
-      orderItemId: item.id,
-      quantity: Math.min(quantities[item.id] ?? 0, remaining.get(item.id) ?? 0),
-      reason: request?.reason ?? null,
-    }))
+    .map((item) => ({ orderItemId: item.id, quantity: comingBack(item.id), reason: request?.reason ?? null }))
     .filter((line) => line.quantity > 0);
+  // An earlier press opened the return and ended before the answer: accepting again finishes it.
+  const opened = returns.some((each) => each.source === "support_request" && each.sourceReferenceId === request?.id);
 
   useEffect(() => {
     if (!open || !request) return;
@@ -72,13 +76,13 @@ export function ResolveDialog({
     setChoiceMissing(false);
     setNote("");
     setQuantities({});
+    setQuantityMissing(false);
     mutation.reset();
   }, [open, request?.id, request?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!request) return <Dialog open={false} onOpenChange={onOpenChange} />;
 
-  const canSubmit = Boolean(selected)
-    && (!isReturnApproval || (returnsQuery.isSuccess && returnLines.length > 0));
+  const canSubmit = !isReturnApproval || (returnsQuery.isSuccess && (opened || eligibleItems.length > 0));
   const isCancelApproval = request.type === "cancel_pre_shipment" && selected === "approved";
   const restock = restockedUnits(order);
   const shippedReason = isCancelApproval ? shippedCancelReason(order, t) : null;
@@ -90,7 +94,11 @@ export function ResolveDialog({
       return;
     }
     if (!canSubmit || shippedReason) return;
-    const returnRequest = isReturnApproval
+    if (isReturnApproval && !opened && returnLines.length === 0) {
+      setQuantityMissing(true);
+      return;
+    }
+    const returnRequest = isReturnApproval && !opened
       ? { expectedOrderVersion: order.version, reason: request.reason, notes: null, lines: returnLines }
       : null;
     mutation.mutate({
@@ -154,9 +162,10 @@ export function ResolveDialog({
                 <p className="text-muted-foreground">{t("returns.loadFailed")}</p>
                 <Button type="button" size="sm" variant="outline" onClick={() => void returnsQuery.refetch()}>{r("retry")}</Button>
               </div>
-            ) : eligibleItems.length === 0 ? (
+            ) : opened ? null : eligibleItems.length === 0 ? (
               <p className="text-body text-muted-foreground">{t("requests.nothingToReturn")}</p>
             ) : (
+              <div className="space-y-2">
               <ul className="divide-y rounded-md border">
                 {eligibleItems.map((item) => {
                   const max = remaining.get(item.id) ?? 0;
@@ -171,13 +180,20 @@ export function ResolveDialog({
                         integer
                         className="w-20 shrink-0"
                         aria-label={t("returns.returnQty", { name })}
-                        value={quantities[item.id] ?? 0}
-                        onValueChange={(value) => setQuantities((current) => ({ ...current, [item.id]: clampQuantity(value, max) }))}
+                        value={comingBack(item.id)}
+                        aria-invalid={quantityMissing || undefined}
+                        aria-describedby={quantityMissing ? "return-quantity-error" : undefined}
+                        onValueChange={(value) => {
+                          setQuantityMissing(false);
+                          setQuantities((current) => ({ ...current, [item.id]: clampQuantity(value, max) }));
+                        }}
                       />
                     </li>
                   );
                 })}
               </ul>
+              {quantityMissing ? <p id="return-quantity-error" className="text-destructive">{t("requests.chooseQuantity")}</p> : null}
+              </div>
             )
           ) : null}
 
@@ -191,10 +207,10 @@ export function ResolveDialog({
             type="button"
             variant={isCancelApproval ? "destructive" : "default"}
             onClick={submit}
-            disabled={Boolean(selected) && (!canSubmit || shippedReason !== null)}
+            disabled={!canSubmit || shippedReason !== null}
             loading={mutation.isPending}
           >
-            {isCancelApproval ? t("requests.acceptCancel") : r("save")}
+            {isCancelApproval ? t("requests.acceptCancel") : isReturnApproval ? t("requests.acceptReturn") : r("save")}
           </Button>
         </DialogFooter>
       </DialogContent>

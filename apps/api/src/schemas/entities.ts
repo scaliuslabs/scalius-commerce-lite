@@ -610,6 +610,7 @@ export const orderSupportRequestSchema = z.object({
   actionLabel: z.string(),
   reason: buyerText(z.string()),
   returnId: z.string().nullable(),
+  items: z.array(z.object({ orderItemId: z.string(), quantity: z.number().int() })).optional(),
   submittedAt: nullableTimestampSchema,
   resolvedAt: nullableTimestampSchema,
   createdAt: nullableTimestampSchema,
@@ -637,7 +638,7 @@ export const orderDetailSchema = z.object({
   discountAmount: z.number(),
   currencyCode: z.string(),
   currencyDecimalPlaces: z.number().int(),
-  cashAtDoor: z.boolean().optional().openapi({ description: "Placed to be paid at the door or by a plan: a courier may collect its balance." }),
+  cashAtDoor: z.boolean().optional().openapi({ description: "To be paid at the door or by a plan: a courier may collect its balance." }),
   /** An invoice's terms (pay later): due `dueAt`, `overdue` once it passes with money due. Null when not paid by invoice. */
   paymentTerms: z.object({
     kind: z.literal("net"),
@@ -659,7 +660,7 @@ export const orderDetailSchema = z.object({
   latestEventId: z.string().nullable().optional(),
   moneyChain: z.object({
     shopCurrencyCode: z.string(),
-    rate: z.string().openapi({ description: "Shop currency units per order currency unit, locked at checkout." }),
+    rate: z.string().openapi({ description: "Shop currency per order currency." }),
     source: z.string(),
     asOf: z.string().nullable().openapi({ format: "date-time" }),
     lockedUntil: z.string().nullable().openapi({ format: "date-time" }),
@@ -744,9 +745,9 @@ export const orderDetailSchema = z.object({
   refundAttempts: z.array(orderRefundAttemptSchema),
   activeRefundOperation: activeRefundOperationSchema.nullable(),
   ...orderListFactsShape,
-  returnDeliveryShare: z.number().optional().openapi({ description: "The returned items' share of the delivery charge, suggested with refundDue." }),
+  returnDeliveryShare: z.number().optional().openapi({ description: "Returned items' share of the delivery charge." }),
   overpaid: z.number().optional().openapi({ description: "To give back beside `refundDue`: held beyond the total." }),
-  returnedNotCharged: z.number().optional().openapi({ description: "Worth of items that came back unpaid for: `balanceDue` is that much less." }),
+  returnedNotCharged: z.number().optional().openapi({ description: "Worth of items back unpaid for: `balanceDue` is that much less." }),
   editReadiness: orderEditReadinessSchema,
   /** The order's own fulfilment location; null means the store default. */
   fulfillmentLocationId: z.string().nullable(),

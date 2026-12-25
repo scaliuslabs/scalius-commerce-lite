@@ -200,6 +200,8 @@ export interface OrderSupportRequest {
   label: string;
   actionLabel: string;
   reason: string;
+  /** What the buyer asked to send back (an open return request). */
+  items?: Array<{ orderItemId: string; quantity: number }>;
   submittedAt: OrderTimestamp | null;
   resolvedAt: OrderTimestamp | null;
   createdAt: OrderTimestamp | null;

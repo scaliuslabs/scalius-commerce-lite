@@ -14,6 +14,7 @@ import {
     createOrderReturnSchema,
     getOrderReturn,
     listOrderReturns,
+    listOrderSupportRequests,
     receiveOrderReturn,
     receiveOrderReturnSchema,
     reconcileOrderReturnReceipt,
@@ -22,6 +23,7 @@ import {
     type CreateOrderReturnInput,
     type ReceiveOrderReturnInput,
 } from "@scalius/core/modules/orders";
+import { updateAdminOrderSupportRequestStatus } from "@scalius/core/modules/conversations";
 import { created, ok } from "../../utils/api-response";
 import {
   jsonBody,
@@ -233,8 +235,13 @@ function timelineActorId(c: ReturnCommandContext): string | null {
  * courier brought back was announced when it turned around.
  */
 async function announceReturnReceived(c: ReturnCommandContext, orderId: string, returnId: string) {
-    const { source } = await getOrderReturn(c.get("db"), orderId, returnId);
+    const { source, status, sourceReferenceId } = await getOrderReturn(c.get("db"), orderId, returnId);
     if (source === "cod_return_to_sender") return;
+    // Everything the buyer asked to send back is here: their request is done, without staff closing it by hand.
+    if (source === "support_request" && status === "completed" && sourceReferenceId) {
+        const request = (await listOrderSupportRequests(c.get("db"), orderId)).find((each) => each.id === sourceReferenceId);
+        if (request?.status === "approved") await updateAdminOrderSupportRequestStatus(c.get("db"), orderId, request.id, { status: "completed", actorId: requestStaffId(c) });
+    }
     await sendOrderNotification({
         db: c.get("db"),
         send: notificationSender(c),

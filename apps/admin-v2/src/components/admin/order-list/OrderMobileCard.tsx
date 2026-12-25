@@ -99,9 +99,10 @@ export const OrderMobileCard = memo(function OrderMobileCard({
           ))}
         </span>
         {/* What holds the order up comes first; else where the parcel is, or how it's delivered.
-            Cash still to collect (on Money to return, how much goes back) keeps its own place at the end: a long line is cut before it, never through it. */}
-        <span className="flex items-center justify-between gap-3 text-body text-muted-foreground">
-          <span title={lineTitle} className="min-w-0 truncate">
+            Cash still to collect keeps its own place at the end: a long line is cut before it, never through it.
+            On Money to return the amount has a line of its own, and what it is for the one under it. */}
+        <span className={cn("flex gap-x-3 text-body text-muted-foreground", order.moneyToReturn !== undefined ? "flex-col-reverse items-start gap-y-1" : "items-center justify-between")}>
+          <span title={lineTitle} className="min-w-0 max-w-full truncate">
             <ListDate value={order[dateField]} />
             {" · "}
             {attention ? (
