@@ -7500,6 +7500,7 @@ Type: { type: "resource", resourceType: "page" | "category" | "collection" | "pr
 | `admin` | "none" \| "read" \| "edit" | yes |  |
 | `events` | boolean | yes |  |
 | `handleEnabled` | boolean | yes |  |
+| `totals` | Record<string, { by, sum? }> |  |  |
 | `owner` | "merchant" \| "app" | yes |  |
 | `recordCount` | integer | yes |  |
 | `revision` | integer | yes |  |
