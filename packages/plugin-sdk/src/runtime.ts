@@ -257,6 +257,10 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
     if (message?.status !== "later" && message?.status !== "refused" && !message?.duplicate) logs.sent = true;
     return answer;
   };
+  const push = (input: unknown) => send(() => {
+    if (!bridge.messagingPush) throw new Error("[messaging_unavailable] This platform does not send pushes to buyers yet.");
+    return bridge.messagingPush(input);
+  });
   const log = (level: PluginLogRecord["level"]) => (message: string, fields?: Record<string, unknown>) => {
     if (logs.lines.length >= MAX_LOGS) {
       logs.dropped += 1;
@@ -309,10 +313,9 @@ function createContext(seed: PluginContextSeed, bridge: PluginRuntimeBridge, log
       email: (input: unknown) => send(() => bridge.messagingEmail(input)),
       sms: (input: unknown) => send(() => bridge.messagingSms(input)),
       notifyStaff: (input: unknown) => send(() => bridge.messagingNotifyStaff(input)),
-      pushCustomer: (input: unknown) => send(() => {
-        if (!bridge.messagingPush) throw new Error("[messaging_unavailable] This platform does not send pushes to buyers yet.");
-        return bridge.messagingPush(input);
-      }),
+      push,
+      // Its name in apps built before 2.0.0.
+      pushCustomer: push,
     }),
     timeline: Object.freeze({
       add: (input: unknown) => call(() => {
