@@ -265,8 +265,8 @@ export function TiptapEditor({
 
       {/* Toolbar, or what editing would remove */}
       {editorInstance && locked ? (
-        <Alert variant="warning" className="shrink-0 rounded-none border-0" data-rich-text-locked>
-          <AlertDescription>
+        <div className="shrink-0 p-2" data-rich-text-locked>
+          <Alert variant="warning"><AlertDescription>
             {t("lockedFormatting")}
             <span className="mt-2 flex">
               <Button
@@ -282,8 +282,8 @@ export function TiptapEditor({
                 {t("lockedEdit")}
               </Button>
             </span>
-          </AlertDescription>
-        </Alert>
+          </AlertDescription></Alert>
+        </div>
       ) : editorInstance ? (
         <TiptapMenuBar
           editor={editorInstance}
