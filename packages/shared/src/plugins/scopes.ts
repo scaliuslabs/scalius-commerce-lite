@@ -32,9 +32,8 @@
 //   - `staff` is the one dashboard permission a staff member needs to use an
 //     app admin route the manifest gates with this scope (`routes.admin[].scope`).
 //
-// What a scope lets a third-party app call is its RBAC ∩ the stable
-// operations (`x-scalius-agent.stability`); bundled first-party apps also
-// reach `beta` operations.
+// What a scope lets an app call is its RBAC ∩ the stable operations
+// (`x-scalius-agent.stability`), whoever made the app.
 
 import type { ProtectedCustomerData } from "./protected-data";
 
@@ -269,8 +268,7 @@ export const PLUGIN_SCOPES = {
   /**
    * What the store pays for stock: purchase-order costs (unit costs,
    * shipping, other charges and tax) and the SKU unit costs a receipt may
-   * move. Alone it reaches no stable operation (a bundled first-party app
-   * also reads inventory valuation with it): beside `read_inventory` it reads
+   * move. Alone it reaches no operation: beside `read_inventory` it reads
    * purchase orders, beside `write_inventory` it drafts, orders, receives and
    * cancels them, and an app's webhooks for purchase orders need it.
    * Sensitive: costs and margins are the merchant's trade secrets.

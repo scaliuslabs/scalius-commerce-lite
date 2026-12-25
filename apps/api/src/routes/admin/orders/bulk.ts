@@ -2,7 +2,6 @@
 import { z } from "@hono/zod-openapi";
 import { createRoute } from "../../../openapi/route";
 import { adminRouter } from "../admin-router";
-import { assertContactSearchAllowed } from "../contact-access";
 import {
     archiveOrders,
     listMatchingArchivableOrders,
@@ -95,7 +94,6 @@ app.openapi(archiveOrdersRoute, async (c) => {
     const data = c.req.valid("json");
     const actingStaffId = requestStaffId(c);
     requireOneSelection(data.orders, data.matching);
-    assertContactSearchAllowed(c, "matching.filter.search", data.matching?.filter.search);
     const archive = async (claims: Array<{ id: string; expectedVersion: number }>) => {
         await archiveOrders(db, claims);
         for (const order of claims) {

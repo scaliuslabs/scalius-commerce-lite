@@ -258,7 +258,7 @@ This holds in both loaders, and for the packages your app imports. A deploy load
 
 A store without the sandbox cannot run uploaded apps: their calls fail as `unavailable` (provider calls as `misconfigured`).
 
-Third-party apps call only `stable` app API operations. A bundled first-party app may also call `beta` ones. No app calls `internal` ones.
+Apps call only `stable` app API operations. The apps Scalius ships are held to the same list.
 
 ## Signing and trust
 
