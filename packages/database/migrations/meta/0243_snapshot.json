@@ -1,8 +1,13 @@
 {
   "version": "6",
   "dialect": "sqlite",
+<<<<<<<< HEAD:packages/database/migrations/meta/0245_snapshot.json
   "id": "964bc02a-ca5b-4243-ab58-7b42a39ba9b9",
   "prevId": "3cf9e398-b123-41c0-889d-722374450562",
+========
+  "id": "0cadbe14-8cec-4c59-8a9b-5a7020bf5ab2",
+  "prevId": "465ae9ac-2d5f-46d7-83c1-9d6f97dec12f",
+>>>>>>>> wt/gates-green:packages/database/migrations/meta/0243_snapshot.json
   "tables": {
     "account": {
       "name": "account",
@@ -13947,12 +13952,12 @@
           ],
           "isUnique": false
         },
-        "orders_list_total_idx": {
-          "name": "orders_list_total_idx",
+        "orders_list_shop_total_idx": {
+          "name": "orders_list_shop_total_idx",
           "columns": [
             "deleted_at",
             "archived_at",
-            "total_amount_minor",
+            "total_shop_minor",
             "id"
           ],
           "isUnique": false
@@ -17790,6 +17795,13 @@
         "sent_at": {
           "name": "sent_at",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "outcomes": {
+          "name": "outcomes",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

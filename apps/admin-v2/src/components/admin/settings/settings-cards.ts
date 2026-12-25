@@ -114,6 +114,7 @@ export const SETTINGS_CARDS = [
   { page: "advanced", card: "trustedWebsites" },
   { page: "advanced", card: "imageDelivery" },
   { page: "advanced", card: "signInAccess" },
+  { page: "advanced", card: "databaseRoom" },
   { page: "advanced", card: "refreshStore" },
 ] as const satisfies ReadonlyArray<{
   page: SettingsNavKey;

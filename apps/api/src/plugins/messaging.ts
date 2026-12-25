@@ -23,7 +23,7 @@ import { sha256Hex } from "@scalius/shared/hash";
 import { compactPhone } from "@scalius/shared/phone-input";
 import { readPhoneNumber } from "@scalius/core/utils/store-country";
 import { storeLimits } from "@scalius/shared/capacity";
-import { PLUGIN_MESSAGE_KEY_RULE, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageTextFits, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
+import { PLUGIN_MARKETING_KEY_SECONDS, PLUGIN_MESSAGE_KEY_RULE, PLUGIN_MESSAGE_KEY_SECONDS, PLUGIN_MESSAGE_LIMITS, PLUGIN_MESSAGE_RECIPIENT_RULE, pluginMessageTextFits, type PluginMessageRefusal, type PluginMessageResult } from "@scalius/shared/plugins/messaging";
 import type { ObjectTypeDeclaration } from "@scalius/shared/plugins/objects";
 import type { MarketingSendPermission } from "@scalius/core/modules/customer-marketing";
 import { PluginError } from "@scalius/core/modules/plugins";
@@ -157,10 +157,6 @@ function requireOneRecipient(input: { customerId?: unknown; to?: unknown }): voi
   }
 }
 
-/** How long a sent email's or SMS's key is remembered: a repeat within it sends nothing. */
-export const PLUGIN_EMAIL_IDEMPOTENCY_SECONDS = 24 * 60 * 60;
-/** A marketing key is remembered this long, claimed or sent: no buyer gets one message twice. */
-const MARKETING_KEY_SECONDS = 90 * 24 * 60 * 60;
 /** A send claim older than this (a run that died mid-send) may be taken again; a marketing claim never. */
 const PLUGIN_EMAIL_SEND_CLAIM_SECONDS = 120;
 /** When a message the provider could not take may be tried again. */
@@ -271,7 +267,7 @@ async function sendOnce(
     await release();
     throw error;
   }
-  return settle(context, named?.row ?? null, sent, { now, seconds: PLUGIN_EMAIL_IDEMPOTENCY_SECONDS }, release);
+  return settle(context, named?.row ?? null, sent, { now, seconds: PLUGIN_MESSAGE_KEY_SECONDS }, release);
 }
 
 /**
@@ -299,7 +295,7 @@ async function sendMarketing(
   const now = nowSeconds();
   const day = marketingSendTime(sending, { country: permission.country, storeTimeZone: storeTimeZoneOf(await context.runtime.composedEnv()), now });
   if (day > now) return later("quiet_hours", day);
-  const claim = await claimKey(db, key.row, now, MARKETING_KEY_SECONDS);
+  const claim = await claimKey(db, key.row, now, PLUGIN_MARKETING_KEY_SECONDS);
   if (claim.state !== "claimed") return claim.state === "sent" ? sentBefore : { ...refused("unconfirmed"), duplicate: true };
   let slotTaken = false;
   let consentTaken = false;
@@ -334,7 +330,7 @@ async function sendMarketing(
     console.warn("[plugins] marketing send failed", { pluginId: context.pluginId, channel, error: error instanceof Error ? error.name : typeof error });
     sent = { success: false };
   }
-  return settle(context, key.row, sent, { now, seconds: MARKETING_KEY_SECONDS }, release);
+  return settle(context, key.row, sent, { now, seconds: PLUGIN_MARKETING_KEY_SECONDS }, release);
 }
 
 /** The words in the customer's language when the app gave them, else its own. */

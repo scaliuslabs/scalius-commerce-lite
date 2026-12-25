@@ -1700,28 +1700,42 @@
       "idx": 242,
       "version": "6",
       "when": 1798149600005,
-      "tag": "0242_erasure_clears_line_words",
+      "tag": "0242_order_list_shop_total",
       "breakpoints": true
     },
     {
       "idx": 243,
       "version": "6",
       "when": 1798149600006,
-      "tag": "0243_script_consent_type",
+      "tag": "0243_message_outcomes",
       "breakpoints": true
     },
     {
       "idx": 244,
       "version": "6",
-      "when": 1798149600007,
-      "tag": "0244_opt_outs_by_contact",
+      "when": 1798149600005,
+      "tag": "0244_erasure_clears_line_words",
       "breakpoints": true
     },
     {
       "idx": 245,
       "version": "6",
+      "when": 1798149600006,
+      "tag": "0245_script_consent_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 246,
+      "version": "6",
+      "when": 1798149600007,
+      "tag": "0246_opt_outs_by_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "6",
       "when": 1798149600008,
-      "tag": "0245_unconfirmed_phone_numbers",
+      "tag": "0247_unconfirmed_phone_numbers",
       "breakpoints": true
     }
   ]

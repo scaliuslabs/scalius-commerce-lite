@@ -195,7 +195,7 @@ export function scrubStorefrontCarts(db: Database, scope: Pick<ErasureTextScope,
   )) as unknown as SQLiteBatchItem;
 }
 
-/** Run after the orders are erased: an order line's entries change only once its order names nobody (migration 0238). */
+/** Run after the orders are erased: an order line's entries change only once its order names nobody (0244_erasure_clears_line_words). */
 export function scrubOrderText(db: Database, scope: ErasureTextScope): SQLiteBatchItem[] {
   const { inIds, orderIdSet, inTheirConversations } = scope;
   const now = sql`unixepoch()`;
