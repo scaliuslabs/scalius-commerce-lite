@@ -44,4 +44,37 @@ BEGIN
 END
 $trigger_function$;
 --> statement-breakpoint
-INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_parcels_come_back', '8242c80661968dc7eb74bbcfa664023df1009fc34a2c671916acd16b1e35fccd');
+CREATE OR REPLACE FUNCTION scalius_compat."delivery_shipments_cost_moves_order_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF NOT coalesce(((NEW."status" <> 'cancelled' AND NOT (NEW."status" = 'failed' AND NEW."external_id" IS NULL)) <> (OLD."status" <> 'cancelled' AND NOT (OLD."status" = 'failed' AND OLD."external_id" IS NULL))
+    OR (NEW."courier_charge_minor" IS DISTINCT FROM OLD."courier_charge_minor" AND (NEW."status" <> 'cancelled' AND NOT (NEW."status" = 'failed' AND NEW."external_id" IS NULL)))), false) THEN
+    RETURN NEW;
+  END IF;
+  UPDATE "orders" SET "updated_at" = unixepoch() WHERE "id" = NEW."order_id" AND "updated_at" < unixepoch();
+  RETURN NEW;
+END
+$trigger_function$;
+CREATE TRIGGER "delivery_shipments_cost_moves_order"
+AFTER UPDATE OF "status", "external_id", "courier_charge_minor" ON "delivery_shipments"
+FOR EACH ROW EXECUTE FUNCTION scalius_compat."delivery_shipments_cost_moves_order_fn"();
+--> statement-breakpoint
+CREATE OR REPLACE FUNCTION scalius_compat."delivery_shipments_gone_moves_order_fn"()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $trigger_function$
+BEGIN
+  IF NOT coalesce((OLD."status" <> 'cancelled' AND NOT (OLD."status" = 'failed' AND OLD."external_id" IS NULL)), false) THEN
+    RETURN OLD;
+  END IF;
+  UPDATE "orders" SET "updated_at" = unixepoch() WHERE "id" = OLD."order_id" AND "updated_at" < unixepoch();
+  RETURN OLD;
+END
+$trigger_function$;
+CREATE TRIGGER "delivery_shipments_gone_moves_order"
+AFTER DELETE ON "delivery_shipments"
+FOR EACH ROW EXECUTE FUNCTION scalius_compat."delivery_shipments_gone_moves_order_fn"();
+--> statement-breakpoint
+INSERT INTO scalius_schema_migrations (version, name, source_sha256) VALUES (285, '0285_parcels_come_back', 'b3084104cfc4691c43fe65fd643ff3f6e466bccb198ba6615d8c071e1f530235');
