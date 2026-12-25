@@ -61,7 +61,9 @@ export function withFirstScreenPhotos(html: string, media: string, store: string
   const photo = String.raw`${media.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\/(media\/[A-Za-z0-9][A-Za-z0-9/_-]*\.[A-Za-z0-9]{1,10})(?![A-Za-z0-9.])`;
   const PHOTO = new RegExp(photo, "g");
   const own = new Set<string>();
-  const main = Math.max(0, html.search(/<main\b/i));
+  const main = html.search(/<main\b/i);
+  const mainEnd = html.lastIndexOf("</main");
+  const inMain = (index: number) => main >= 0 && index > main && index < mainEnd;
   let marked = false;
   const unmarked = new Set<string>();
   for (const { 0: element, 1: unseen, index } of html.matchAll(PHOTO_ELEMENTS)) {
@@ -74,8 +76,8 @@ export function withFirstScreenPhotos(html: string, media: string, store: string
     if (when === "now") {
       keys.forEach((key) => own.add(key));
       // A preload in the head is the main part's own photo.
-      marked ||= index > main || /^<link\b/i.test(element);
-    } else if (index > main && unmarked.size < UNMARKED_FIRST) {
+      marked ||= inMain(index) || /^<link\b/i.test(element);
+    } else if (inMain(index) && unmarked.size < UNMARKED_FIRST) {
       keys.forEach((key) => unmarked.add(key));
     }
   }
