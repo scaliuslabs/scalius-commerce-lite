@@ -91,7 +91,7 @@ export async function createFreshStore(): Promise<FreshStore> {
     },
     async importProducts(count) {
       const items = Array.from({ length: count }, (_, index) => sampleImportItem({
-        id: 100 + index, title: `Product ${index + 1}`, price: 10 + index, description: "For the fresh-store test.", discountPercentage: 0, images: [],
+        id: 100 + index, title: `Product ${index + 1}`, category: "Home", price: 10 + index, description: "For the fresh-store test.", discountPercentage: 0, images: [],
       }, "Home"));
       for (let start = 0; start < items.length; start += PRODUCT_IMPORT_BATCH_MAX) {
         const imported = await importSampleProducts(store.db, items.slice(start, start + PRODUCT_IMPORT_BATCH_MAX));
