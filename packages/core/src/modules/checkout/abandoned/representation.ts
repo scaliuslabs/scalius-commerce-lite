@@ -10,6 +10,7 @@ import type { Database } from "@scalius/database/client";
 import { abandonedCheckouts, customerMarketingConsents, customers } from "@scalius/database/schema";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
+import { readSavedCart, type SavedCartLine, type SavedCartProperty } from "@scalius/shared/saved-cart";
 import { buildEventRepresentation, type EventRepresentation } from "@scalius/shared/events";
 import { allProtectedData } from "@scalius/shared/plugins/protected-data";
 import { filterNull, inJsonArray } from "../../../utils/in-json-array";
@@ -45,28 +46,19 @@ function minor(value: unknown, places: number): number {
     : 0;
 }
 
-/** The checkout's lines: the snapshot's well-formed cart items (`normalizeAbandonedCheckoutSnapshot`). */
-function lines(snapshot: Snapshot, places: number): EventRepresentation<"checkout">["lines"] {
-  const items = record(snapshot.cart)?.items;
-  return (Array.isArray(items) ? items : []).flatMap((value) => {
-    const item = record(value);
-    const productId = string(item?.id, 128);
-    const quantity = typeof item?.quantity === "number" && Number.isInteger(item.quantity) && item.quantity > 0 ? item.quantity : 0;
-    if (!item || !productId || quantity === 0) return [];
+/** The checkout's lines, as apps and webhooks read them. */
+function lines(items: readonly SavedCartLine[], places: number): EventRepresentation<"checkout">["lines"] {
+  return items.map((item) => {
     const unitPriceMinor = minor(item.price, places);
-    return [{
-      productId,
-      variantId: string(item.variantId, 128),
-      title: string(item.name, 200) ?? "",
-      options: (Array.isArray(item.options) ? item.options : []).flatMap((option) => {
-        const name = string(record(option)?.name, 100);
-        const value = string(record(option)?.value, 200);
-        return name && value ? [{ name, value }] : [];
-      }),
-      quantity,
+    return {
+      productId: item.id,
+      variantId: item.variantId ?? null,
+      title: item.name,
+      options: (item.options ?? []).map(({ name, label }) => ({ name, value: label })),
+      quantity: item.quantity,
       unitPriceMinor,
-      totalMinor: Math.min(MAX_MINOR_AMOUNT, unitPriceMinor * quantity),
-    }];
+      totalMinor: Math.min(MAX_MINOR_AMOUNT, unitPriceMinor * item.quantity),
+    };
   });
 }
 
@@ -126,9 +118,10 @@ export async function readAbandonedCheckoutRepresentations(
     const currency = string(snapshot.currency, 3) ?? store.code;
     const places = getDecimalPlaces(currency);
     const presence = string(snapshot.presence, 64);
-    const cartLines = lines(snapshot, places);
+    const cart = readSavedCart(snapshot.cart);
+    const cartLines = lines(cart.items, places);
     const subtotalMinor = Math.min(MAX_MINOR_AMOUNT, cartLines.reduce((sum, line) => sum + line.totalMinor, 0));
-    const discountMinor = Math.min(subtotalMinor, minor(record(record(snapshot.cart)?.discount)?.discountAmount, places));
+    const discountMinor = Math.min(subtotalMinor, minor(cart.discountAmount, places));
     const shipping = record(snapshot.shipping);
     const shippingMinor = shipping && typeof shipping.fee === "number" ? minor(shipping.fee, places) : null;
     const customer = row.customerPhone ? byPhone.get(row.customerPhone) ?? null : null;
@@ -162,30 +155,39 @@ export async function readAbandonedCheckoutRepresentations(
 }
 
 /**
- * The lines a valid recovery link puts back in a cart: product, variant,
- * quantity and the snapshot's display facts (the store prices and checks
- * them again), with the market presence; null for a checkout that is gone.
+ * What a valid recovery link puts back in a cart: each line's product,
+ * variant, quantity, buyer inputs and purchase options, and the buyer's codes
+ * (the store checks and prices all of it again), with the market presence;
+ * null for a checkout that is gone.
  */
 export async function readAbandonedCheckoutRecovery(db: Database, id: string): Promise<{
   presence: string | null;
-  lines: Array<{ productId: string; variantId: string | null; quantity: number; title: string; slug: string | null }>;
+  discountCodes: string[];
+  lines: Array<{
+    productId: string;
+    variantId: string | null;
+    quantity: number;
+    title: string;
+    slug: string | null;
+    properties: SavedCartProperty[];
+    purchaseOptions: string[];
+  }>;
 } | null> {
   const row = await db.select({ data: abandonedCheckouts.checkoutData }).from(abandonedCheckouts).where(eq(abandonedCheckouts.id, id)).get();
   if (!row) return null;
   const snapshot = parse(row.data);
-  const items = record(snapshot.cart)?.items;
-  const slugs = new Map((Array.isArray(items) ? items : []).flatMap((item) => {
-    const slug = string(record(item)?.slug, 200);
-    return slug ? [[string(record(item)?.id, 128), slug] as const] : [];
-  }));
+  const cart = readSavedCart(snapshot.cart);
   return {
     presence: string(snapshot.presence, 64),
-    lines: lines(snapshot, 0).map((line) => ({
-      productId: line.productId,
-      variantId: line.variantId,
-      quantity: line.quantity,
-      title: line.title,
-      slug: slugs.get(line.productId) ?? null,
+    discountCodes: cart.discountCodes,
+    lines: cart.items.map((item) => ({
+      productId: item.id,
+      variantId: item.variantId ?? null,
+      quantity: item.quantity,
+      title: item.name,
+      slug: item.slug ?? null,
+      properties: item.properties ?? [],
+      purchaseOptions: (item.purchaseOptions ?? []).map((option) => option.id),
     })),
   };
 }

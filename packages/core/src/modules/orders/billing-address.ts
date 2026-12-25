@@ -164,7 +164,7 @@ export function resolveCheckoutBillingAddress(
     const sent = hasBillingAddressInput(input);
     if (options.path === "delivery" && (input.billingSameAsShipping !== false || !sent)) {
         if (input.billingSameAsShipping === false) {
-            throw new ValidationError("Enter the billing address, or tick “Same as shipping address”.", { reason: BILLING_ADDRESS_REQUIRED_REASON });
+            throw new ValidationError("Enter the billing address, or tick “Same as delivery address”.", { reason: BILLING_ADDRESS_REQUIRED_REASON });
         }
         return { sameAsShipping: true, address: null };
     }

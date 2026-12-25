@@ -58,8 +58,10 @@ function flip(direction: CursorDirection): CursorDirection {
 export function keysetOrderBy(order: KeysetOrder, backward = false): SQL[] {
     const direction = backward ? flip(order.direction) : order.direction;
     const idDirection = backward ? flip(order.idDirection ?? order.direction) : (order.idDirection ?? order.direction);
+    // An empty value is the smallest, as keysetCondition reads it: SQLite's order, not PostgreSQL's.
+    const empty = order.nullable ? (direction === "asc" ? " NULLS FIRST" : " NULLS LAST") : "";
     return [
-        sql`${order.column} ${sql.raw(direction)}`,
+        sql`${order.column} ${sql.raw(direction + empty)}`,
         sql`${order.id} ${sql.raw(idDirection)}`,
     ];
 }

@@ -616,7 +616,7 @@ async function runPriceChunk(db: Database, row: BulkRunRow, input: BulkSetPrices
     writes.push(buildBatchGuard(db, sql`NOT EXISTS (
       SELECT 1 FROM json_each(${landed}) AS planned
       JOIN ${productVariants} AS sku ON sku.id = json_extract(planned.value, '$.id')
-      WHERE sku.price_minor <> json_extract(planned.value, '$.p') OR sku.deleted_at IS NOT NULL
+      WHERE sku.price_minor <> CAST(json_extract(planned.value, '$.p') AS INTEGER) OR sku.deleted_at IS NOT NULL
     )`, PRICE_CAS));
     writes.push(productPriceRefresh(db, [...new Set(items.map((item) => item.row.productId))]));
     writes.push(...catalogBuyerStateRefreshStatementsForSkus(db, items.map((item) => item.row.id)) as BatchItem<"sqlite">[]);

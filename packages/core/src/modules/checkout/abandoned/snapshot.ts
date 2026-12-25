@@ -1,12 +1,14 @@
 import { validateAndFormatPhone } from "@scalius/shared/customer-utils";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
-import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
+import { fromMinor } from "@scalius/shared/money";
+import { MAX_ORDER_LINES } from "@scalius/shared/order-limits";
+import { readSavedCart } from "@scalius/shared/saved-cart";
 import { isOnlinePaymentMethod } from "../../payments";
 
 const MAX_TEXT_LENGTH = 500;
 const MAX_NOTES_LENGTH = 1_000;
-const MAX_OPTIONS_PER_ITEM = 10;
-const MAX_SNAPSHOT_BYTES = 128 * 1024;
+/** Room for a full cart with every buyer input it may hold (`CART_LINE_INPUT_LIMITS`), in any script. */
+const MAX_SNAPSHOT_BYTES = 512 * 1024;
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -28,6 +30,8 @@ export interface AbandonedCheckoutAgentSummary {
     stage: "session_created" | "cart_started" | "info_captured" | "archived_hosted_payment" | "unreadable";
     itemCount: number;
     total: number;
+    /** What `total` is in; null when an older snapshot did not say (the store's). */
+    currencyCode: string | null;
     hasCustomerContact: boolean;
     orderId: string | null;
     /** An online payment gateway id. */
@@ -67,7 +71,11 @@ export function projectAbandonedCheckoutAgentSummary(
                 kind: "stale_hosted_payment_order",
                 stage: "archived_hosted_payment",
                 itemCount: 0,
-                total: finiteMoney(data.totalAmount) ?? 0,
+                // The archived order row: minor units of its own currency.
+                total: typeof data.totalAmountMinor === "number" && typeof data.currencyDecimalPlaces === "number"
+                    ? finiteMoney(fromMinor(data.totalAmountMinor, data.currencyDecimalPlaces)) ?? 0
+                    : 0,
+                currencyCode: cleanText(data.currencyCode, 3) ?? null,
                 hasCustomerContact: hasStoredPhone || Boolean(
                     normalizeOptionalPhone(data.customerPhone, null) || cleanText(data.customerEmail, 320),
                 ),
@@ -96,6 +104,7 @@ export function projectAbandonedCheckoutAgentSummary(
                     : "session_created",
             itemCount,
             total: finiteMoney(cart?.totalAmount) ?? 0,
+            currencyCode: cleanText(data.currency, 3) ?? null,
             hasCustomerContact,
             orderId: null,
             paymentMethod: null,
@@ -107,6 +116,7 @@ export function projectAbandonedCheckoutAgentSummary(
             stage: "unreadable",
             itemCount: 0,
             total: 0,
+            currencyCode: null,
             hasCustomerContact: hasStoredPhone,
             orderId: null,
             paymentMethod: null,
@@ -138,79 +148,14 @@ function cleanMoney(value: unknown): number | undefined {
     return Math.min(1_000_000_000_000, Math.max(0, value));
 }
 
-function cleanQuantity(value: unknown): number | undefined {
-    if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
-    const normalized = Math.floor(value);
-    return normalized > 0 && normalized <= MAX_LINE_QUANTITY ? normalized : undefined;
-}
-
 function compact<T extends UnknownRecord>(value: T): T {
     return Object.fromEntries(
         Object.entries(value).filter(([, field]) => field !== undefined),
     ) as T;
 }
 
-function normalizeOptions(value: unknown): UnknownRecord[] | undefined {
-    if (!Array.isArray(value)) return undefined;
-    const options = value
-        .slice(0, MAX_OPTIONS_PER_ITEM)
-        .map((candidate) => {
-            const option = asRecord(candidate);
-            if (!option) return null;
-            const name = cleanText(option.name, 100);
-            const optionValue = cleanText(option.value, 200);
-            return name && optionValue ? { name, value: optionValue } : null;
-        })
-        .filter((option): option is { name: string; value: string } => option !== null);
-    return options.length > 0 ? options : undefined;
-}
-
-function normalizeCartItems(value: unknown): UnknownRecord[] {
-    if (!Array.isArray(value)) return [];
-
-    const normalized: UnknownRecord[] = [];
-    for (const candidate of value.slice(0, MAX_ORDER_LINES)) {
-        const item = asRecord(candidate);
-        if (!item) continue;
-        const id = cleanText(item.id, 160);
-        const name = cleanText(item.name, 200);
-        const quantity = cleanQuantity(item.quantity);
-        const price = cleanMoney(item.price);
-        if (!id || !name || quantity === undefined || price === undefined) continue;
-
-        normalized.push(compact({
-            id,
-            variantId: cleanText(item.variantId, 160),
-            slug: cleanText(item.slug, 200),
-            name,
-            quantity,
-            price,
-            imageMediaId: cleanText(item.imageMediaId, 160),
-            options: normalizeOptions(item.options),
-            freeDelivery: typeof item.freeDelivery === "boolean" ? item.freeDelivery : undefined,
-        }));
-    }
-    return normalized;
-}
-
-function normalizeDiscount(value: unknown): UnknownRecord | null {
-    const discount = asRecord(value);
-    if (!discount) return null;
-
-    const normalized = compact({
-        code: cleanText(discount.code, 100),
-        type: cleanText(discount.type, 100),
-        valueType: cleanText(discount.valueType, 100),
-        discountValue: cleanMoney(discount.discountValue),
-        discountAmount: cleanMoney(discount.discountAmount),
-    });
-    return Object.keys(normalized).length > 0 ? normalized : null;
-}
-
 function normalizeCheckoutData(value: UnknownRecord, storeCountry: string | null): UnknownRecord {
-    const cart = asRecord(value.cart);
     const shipping = asRecord(value.shipping);
-    const items = normalizeCartItems(cart?.items);
 
     return compact({
         customerName: cleanText(value.customerName, 160),
@@ -238,12 +183,7 @@ function normalizeCheckoutData(value: UnknownRecord, storeCountry: string | null
         // The checkout's consent box as the form posts it (`marketingConsent_<channel>`
         // = the label's language): what the buyer ticked, applied when it changes.
         marketingConsent: abandonedCheckoutConsentBox(value),
-        cart: {
-            items,
-            totalAmount: cleanMoney(cart?.totalAmount)
-                ?? items.reduce((total, item) => total + Number(item.price) * Number(item.quantity), 0),
-            discount: normalizeDiscount(cart?.discount),
-        },
+        cart: readSavedCart(value.cart),
         shipping: shipping
             ? compact({
                 id: cleanText(shipping.id, 160),

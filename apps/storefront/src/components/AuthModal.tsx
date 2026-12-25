@@ -18,9 +18,10 @@ import {
 import { signOutCustomer } from "@/lib/customer-sign-out";
 import { focusMainHeading } from "@/lib/focus-main-heading";
 import type { CheckoutConfig } from "@/lib/api/checkout";
-import { browserApiUrl } from "@/lib/api/browser-url";
+import { marketApiUrl } from "@/lib/api/browser-url";
 import type { CustomerAuthOtpChannel, CustomerIdentitySettings } from "@scalius/shared/customer-auth-policy";
 
+import { toLatinDigits } from "@scalius/shared/phone-input";
 import type { PhoneCountryPolicy, PhoneReading } from "@scalius/shared/customer-utils";
 import {
   checkContact,
@@ -29,6 +30,7 @@ import {
 } from "@/lib/customer-auth-ui";
 import { pageWait } from "@/lib/rate-limit-wait";
 import { pagePath } from "@/lib/presence-url";
+import { whenPressEnds } from "@/lib/press-end";
 import { pageLocale, signInApps } from "@/lib/app-services";
 import { continueWithLabel, signInAppHref, signInLanguage } from "@/lib/sign-in-apps";
 import { signInCopy } from "@/lib/sign-in-copy";
@@ -73,7 +75,7 @@ function settingsFromConfig(config: CheckoutConfig | null | undefined): AuthSett
 
 async function fetchCheckoutConfig(): Promise<CheckoutConfig | null> {
   try {
-    const res = await fetch(browserApiUrl("/checkout/config"));
+    const res = await fetch(marketApiUrl("/checkout/config"));
     if (!res.ok) return null;
     const json = await res.json() as { success: boolean; data: CheckoutConfig };
     return json.data ?? null;
@@ -509,7 +511,7 @@ export default function AuthModal() {
                     onBlur={() => {
                       if (!contact.trim()) return;
                       const checked = checkContact(ui.requestMethod, contact, phoneReading, copy.check, phoneExample);
-                      if (!checked.ok) setFieldErrors({ contact: checked.message });
+                      if (!checked.ok) whenPressEnds(() => setFieldErrors({ contact: checked.message }));
                       else if (!isEmail) setContact(fieldPhone(checked.value));
                     }}
                     className={inputClass}
@@ -563,7 +565,7 @@ export default function AuthModal() {
                     value={code}
                     aria-invalid={Boolean(errorFor("code"))}
                     aria-describedby={errorFor("code") ? "auth-code-error" : undefined}
-                    onChange={(event) => { setCode(event.target.value.replace(/\D/g, "").slice(0, 6)); clearError("code"); }}
+                    onChange={(event) => { setCode(toLatinDigits(event.target.value).replace(/\D/g, "").slice(0, 6)); clearError("code"); }}
                     className={`${inputClass} tracking-[0.3em]`}
                   />
                   {errorFor("code") && <p id="auth-code-error" className="text-sm text-destructive">{errorFor("code")}</p>}

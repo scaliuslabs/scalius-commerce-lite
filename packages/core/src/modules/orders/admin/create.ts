@@ -306,7 +306,7 @@ export async function createManualOrder(
     const paymentMethods = paymentMethod === PaymentMethod.NET_TERMS ? await paymentMethodsDocument.read(db) : null;
     if (paymentMethods && options.automated && !(paymentMethods.enabledMethods ?? []).includes(PaymentMethod.NET_TERMS)) {
         throw new ValidationError(
-            "This store does not offer invoices. Turn on Invoice / net terms in Settings → Payments, or ask staff to place it.",
+            "This store does not offer invoices. Turn on Invoice (pay later) in Settings → Payments, or ask staff to place it.",
             { reason: "payment_method_unavailable" },
         );
     }

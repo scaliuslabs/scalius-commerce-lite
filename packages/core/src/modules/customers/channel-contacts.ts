@@ -7,7 +7,7 @@
 
 import { customerHistory, customers } from "@scalius/database/schema";
 import { NO_PHONE } from "@scalius/shared/customer-auth-policy";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import type { Database } from "@scalius/database/client";
 import { readTypedPhone } from "../settings";
@@ -27,7 +27,8 @@ const CHANNEL_NAMES: Record<string, string> = {
 async function activeCustomerWithPhone(db: Database, phone: string): Promise<string | null> {
     const row = await db.select({ id: customers.id }).from(customers)
         .where(and(eq(customers.phone, phone), isNull(customers.deletedAt)))
-        .orderBy(desc(customers.accountClaimedAt))
+        // The account before the guest record that shares its phone.
+        .orderBy(sql`${customers.accountClaimedAt} DESC NULLS LAST`)
         .get();
     return row?.id ?? null;
 }

@@ -411,7 +411,7 @@ function checkoutOrderFacts(
 
     if (
         payload.checkoutSideEffects?.metaPurchase !== false
-        && isStorefrontOrderPayloadEligibleForMetaPurchase(payload, customer.id)
+        && isOrderEligibleForMetaPurchase({ status: od.status, deletedAt: null })
     ) {
         writes.push(buildMetaPurchaseOutboxClaimInsert(db, {
             orderId: od.id,
@@ -442,33 +442,6 @@ function checkoutOrderFacts(
 export function wantsOrderCreatedNotification(payload: StorefrontOrderCommitPayload): boolean {
     return payload.checkoutSideEffects?.orderCreatedNotification !== false
         && shouldCreateOrderCreatedNotification(payload.orderData);
-}
-
-function isStorefrontOrderPayloadEligibleForMetaPurchase(
-    payload: StorefrontOrderCommitPayload,
-    customerId: string | null,
-): boolean {
-    const od = payload.orderData;
-    return isOrderEligibleForMetaPurchase({
-        id: od.id,
-        customerId,
-        customerName: od.customerName,
-        customerPhone: od.customerPhone,
-        customerEmail: od.customerEmail,
-        city: od.city,
-        cityName: od.cityName,
-        shippingCountryCode: od.shippingCountryCode,
-        shippingLocality: od.shippingLocality,
-        shippingPostalCode: od.shippingPostalCode,
-        currencyCode: od.currencyCode,
-        currencyDecimalPlaces: od.currencyDecimalPlaces,
-        totalAmountMinor: od.totalAmountMinor,
-        status: od.status,
-        paymentMethod: od.paymentMethod,
-        paymentStatus: od.paymentStatus,
-        paidAmountMinor: od.paidAmountMinor,
-        deletedAt: null,
-    });
 }
 
 /**

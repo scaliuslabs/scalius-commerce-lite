@@ -43,7 +43,6 @@ import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import {
   ConflictError,
-  ForbiddenError,
   NotFoundError,
   UnauthorizedError,
 } from "../../errors";
@@ -51,6 +50,7 @@ import {
   getAgentStorefrontBootstrapContinuationId,
   hashAgentStorefrontBootstrapCode,
 } from "./bootstrap";
+import { loadActiveOwnedContext, StorefrontContextUnavailableError } from "./service";
 
 type ContextRow = typeof agentStorefrontContexts.$inferSelect;
 type ContinuationRow = typeof agentStorefrontContinuations.$inferSelect;
@@ -71,20 +71,7 @@ async function loadContext(db: Database, contextId: string): Promise<ContextRow>
   const row = await db.select().from(agentStorefrontContexts)
     .where(eq(agentStorefrontContexts.id, contextId))
     .get();
-  if (!row) throw new NotFoundError("Storefront context not found.");
-  return row;
-}
-
-async function loadOwnedActiveContext(
-  db: Database,
-  grantId: string,
-  contextId: string,
-  now = new Date(),
-): Promise<ContextRow> {
-  const row = await loadContext(db, contextId);
-  if (row.grantId !== grantId) throw new ForbiddenError("This connection does not own the storefront context.");
-  if (row.status !== "active" || row.closedAt) throw new ConflictError("This storefront context is closed.");
-  if (row.expiresAt <= now) throw new ConflictError("This storefront context expired.");
+  if (!row) throw new StorefrontContextUnavailableError(404, "Storefront context not found.");
   return row;
 }
 
@@ -483,7 +470,7 @@ export async function logoutAgentStorefrontCustomer(
   expectedRevision: number,
   now = new Date(),
 ): Promise<{ revision: number; authenticated: false }> {
-  const context = await loadOwnedActiveContext(db, grantId, contextId, now);
+  const context = await loadActiveOwnedContext(db, grantId, contextId, now);
   if (context.revision !== expectedRevision) throw new ConflictError(CONTEXT_REVISION_CHANGED);
   const activeGuard = and(
     eq(agentStorefrontContexts.id, contextId),
@@ -528,7 +515,7 @@ export async function getAgentStorefrontCustomerProfile(
   grantId: string,
   contextId: string,
 ) {
-  const context = await loadOwnedActiveContext(db, grantId, contextId);
+  const context = await loadActiveOwnedContext(db, grantId, contextId, new Date());
   return (await requireLiveContextCustomer(db, context)).profile;
 }
 
@@ -538,7 +525,7 @@ export async function updateAgentStorefrontCustomerProfile(
   contextId: string,
   updates: { name?: string },
 ) {
-  const context = await loadOwnedActiveContext(db, grantId, contextId);
+  const context = await loadActiveOwnedContext(db, grantId, contextId, new Date());
   const customer = await requireLiveContextCustomer(db, context);
   const result = await updateCustomerProfile(db, customer.session, updates);
   return result.customer;
@@ -564,7 +551,7 @@ export async function manageAgentStorefrontCustomerAddresses(
   contextId: string,
   request: AgentStorefrontAddressBookAction,
 ) {
-  const context = await loadOwnedActiveContext(db, grantId, contextId);
+  const context = await loadActiveOwnedContext(db, grantId, contextId, new Date());
   const customer = await requireLiveContextCustomer(db, context);
   const customerId = customer.profile.customerId;
   switch (request.action) {
@@ -595,7 +582,7 @@ export async function listAgentStorefrontCustomerOrders(
   contextId: string,
   options: { cursor?: string; limit?: number },
 ) {
-  const context = await loadOwnedActiveContext(db, grantId, contextId);
+  const context = await loadActiveOwnedContext(db, grantId, contextId, new Date());
   const customer = await requireLiveContextCustomer(db, context);
   return getCustomerOrders(db, customer.profile.customerId, options);
 }
@@ -606,7 +593,7 @@ export async function getAgentStorefrontCustomerOrder(
   contextId: string,
   orderId: string,
 ) {
-  const context = await loadOwnedActiveContext(db, grantId, contextId);
+  const context = await loadActiveOwnedContext(db, grantId, contextId, new Date());
   const customer = await requireLiveContextCustomer(db, context);
   const order = await getCustomerOwnedOrderForDetail(db, customer.profile.customerId, orderId);
   return getCustomerOrderDetailForOrder(db, order);
@@ -618,7 +605,7 @@ export async function getAgentStorefrontOrderAccess(
   contextId: string,
   orderId: string,
 ): Promise<{ kind: "customer"; customerId: string } | { kind: "grant" }> {
-  const context = await loadOwnedActiveContext(db, grantId, contextId);
+  const context = await loadActiveOwnedContext(db, grantId, contextId, new Date());
   const customer = await liveContextCustomer(db, context);
   if (customer) {
     const owned = await db.select({ id: orders.id }).from(orders)

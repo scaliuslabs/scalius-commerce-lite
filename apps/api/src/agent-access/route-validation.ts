@@ -19,7 +19,9 @@ import type { AgentOperationPolicy } from "../openapi/agent-operation-manifest";
 import { errorResponseFromError } from "../utils/api-response";
 import { AppError } from "../utils/api-error";
 import { AgentDispatchError } from "./dispatch-error";
+import type { OperationPolicy } from "../openapi/route";
 import { withUnknownFieldGuard } from "../routes/admin/admin-router";
+import { assertOptionPermissions } from "../routes/admin/option-permissions";
 
 type RouteDefinition = {
   type: string;
@@ -147,5 +149,12 @@ export async function routeValidationRefusal(
     headers: request.headers,
     ...(request.body !== null && verb !== "GET" && verb !== "HEAD" ? { body: request.body } : {}),
   }), c.env);
-  return response.status === 204 ? null : response;
+  if (response.status !== 204) return response;
+  // An option the grant lacks is refused before anyone is asked to approve it.
+  try {
+    assertOptionPermissions(route as OperationPolicy, request.json, c.get("adminPermissions"));
+  } catch (error) {
+    return refusalResponse(c, error);
+  }
+  return null;
 }

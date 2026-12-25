@@ -1,0 +1,106 @@
+// The rows of a placed order's totals that say how it reaches the buyer, what
+// came off, and which gift cards paid: one derivation for the receipt, the
+// account order and the order emails, so they never tell a buyer two things
+// about one order. The caller words them and formats the money.
+import { formatDiscountLineLabel, type BuyerDiscountLine } from "./checkout-language-format";
+
+/** How the order reaches the buyer: to an address, picked up, or nothing to deliver. */
+export type OrderDeliveryMode = "ship" | "pickup" | "none";
+
+export function orderDeliveryMode(order: { shippingMethodKind?: string | null; requiresShipping?: boolean | null }): OrderDeliveryMode {
+  if (order.shippingMethodKind === "pickup") return "pickup";
+  return order.requiresShipping === false ? "none" : "ship";
+}
+
+export interface OrderSummaryRowWords {
+  /** The discount word; the discount's name follows it. */
+  discount: string;
+  delivery: string;
+  /** "Delivery · Inside Dhaka". */
+  deliveryWith: (method: string) => string;
+  pickup: string;
+  free: string;
+  /** "Gift card •••• 7K2Q", from the masked card. */
+  giftCard: (card: string) => string;
+}
+
+export interface OrderSummaryRowFacts {
+  mode: OrderDeliveryMode;
+  /** The saved method: a courier option, or the pickup location's name. */
+  methodName?: string | null;
+  /** Delivery before any delivery discount. */
+  shippingMinor: number;
+  /** The method's own fee (before a waiver); null when it was not recorded. */
+  methodFeeMinor?: number | null;
+  /** The order's whole discount, items and delivery. */
+  discountMinor: number;
+  /** Each discount the order used: what it took off the items and off delivery. */
+  discounts: ReadonlyArray<BuyerDiscountLine & { amountMinor: number; shippingAmountMinor: number }>;
+  /** The gift cards still paying for the order (store credit is one): last 4 and amount. */
+  giftCards: ReadonlyArray<{ last4: string; amountMinor: number }>;
+}
+
+export interface OrderSummaryRow {
+  label: string;
+  value: string;
+  /** The fee struck through when a waiver or a discount lowered it. */
+  struck: string | null;
+  /** The discounts that saved on delivery, "" for none. */
+  codes: string;
+}
+
+interface OrderSummaryRows {
+  /** Null when nothing is delivered and nothing was charged for it. */
+  delivery: OrderSummaryRow | null;
+  /** "Discount · Eid sale (EID10)" rows, then one plain "Discount" for any rest. */
+  discounts: OrderSummaryRow[];
+  /** One row per card, after the total: gift cards are payment. */
+  giftCards: OrderSummaryRow[];
+}
+
+export function orderSummaryRows(
+  facts: OrderSummaryRowFacts,
+  words: OrderSummaryRowWords,
+  money: (minor: number) => string,
+): OrderSummaryRows {
+  const plain = (label: string, value: string): OrderSummaryRow => ({ label, value, struck: null, codes: "" });
+  const offDelivery = facts.discounts.reduce((sum, line) => sum + line.shippingAmountMinor, 0);
+  const allocated = facts.discounts.reduce((sum, line) => sum + line.amountMinor + line.shippingAmountMinor, 0);
+  // Discounts that do not fit the saved totals are one plain row, so the summary always adds up to the total.
+  const fits = allocated <= facts.discountMinor && offDelivery <= facts.shippingMinor;
+  const discounts = fits ? facts.discounts : [];
+  const rest = facts.discountMinor - (fits ? allocated : 0);
+  return {
+    delivery: deliveryRow(facts, facts.shippingMinor - (fits ? offDelivery : 0),
+      discounts.filter((line) => line.shippingAmountMinor > 0).map((line) => line.code ?? line.title).join(", "), words, money),
+    discounts: [
+      ...discounts.filter((line) => line.amountMinor > 0)
+        .map((line) => plain(formatDiscountLineLabel(words.discount, line), `−${money(line.amountMinor)}`)),
+      ...(rest > 0 ? [plain(words.discount, `−${money(rest)}`)] : []),
+    ],
+    giftCards: facts.giftCards.map((card) => plain(words.giftCard(`•••• ${card.last4}`), `−${money(card.amountMinor)}`)),
+  };
+}
+
+function deliveryRow(
+  { mode, methodName, methodFeeMinor, shippingMinor }: OrderSummaryRowFacts,
+  charged: number,
+  codes: string,
+  words: OrderSummaryRowWords,
+  money: (minor: number) => string,
+): OrderSummaryRow | null {
+  const method = methodName?.trim() || "";
+  const fee = methodFeeMinor ?? shippingMinor;
+  const free = fee <= 0 && charged <= 0;
+  if (free && mode === "none" && !method) return null;
+  // A free pickup reads "Pickup · <location>", never "Delivery Free": nothing was shipped and nothing waived.
+  if (free && mode === "pickup") return { label: words.pickup, value: method, struck: null, codes: "" };
+  return {
+    label: mode === "pickup"
+      ? method ? `${words.pickup} · ${method}` : words.pickup
+      : method ? words.deliveryWith(method) : words.delivery,
+    value: charged === 0 ? words.free : money(charged),
+    struck: charged < fee ? money(fee) : null,
+    codes,
+  };
+}

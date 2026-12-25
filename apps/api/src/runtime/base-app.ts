@@ -2,6 +2,7 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import { getDb } from "@scalius/database/client";
 import { withPublicMediaUrl } from "@scalius/core/integrations/storage";
 import { getCorsOriginContext } from "@scalius/shared/cors-helper";
+import { HSTS_VALUE } from "@scalius/shared/http-security";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { errorResponseFromError, logApiError } from "../utils/api-response";
@@ -141,10 +142,7 @@ function configureApiApp(app: Hono<{ Bindings: Env }>): void {
     }
     c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     if (!c.req.url.includes("localhost")) {
-      c.header(
-        "Strict-Transport-Security",
-        "max-age=31536000; includeSubDomains",
-      );
+      c.header("Strict-Transport-Security", HSTS_VALUE);
     }
   });
 

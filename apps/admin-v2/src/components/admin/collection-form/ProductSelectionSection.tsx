@@ -162,6 +162,7 @@ export const ProductSelectionSection = React.memo(function ProductSelectionSecti
             ) : published.length > 0 ? (
               <div className="w-full sm:w-64">
                 <SearchableSelect
+                  triggerClassName="w-full"
                   onValueChange={addCategory}
                   options={addable.map((category) => ({ value: category.id, label: category.name }))}
                   placeholder={addable.length > 0 ? t("addCategory") : t("allCategoriesAdded")}

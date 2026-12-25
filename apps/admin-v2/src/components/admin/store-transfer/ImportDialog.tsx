@@ -208,7 +208,9 @@ export function ImportDialog({ kind, open, onOpenChange }: { kind: ImportKind; o
           {fileLine}
           <Alert variant="warning">
             <p className="font-medium">{t("unknownFormat")}</p>
-            <p>{t("unknownFormatBody", { columns: plan.detection.missing.join(", ") })}</p>
+            <p>{plan.detection.missing.length > 0
+              ? t("unknownFormatBody", { columns: plan.detection.missing.join(", ") })
+              : t("unknownFormatNoColumns")}</p>
           </Alert>
         </div>
       );

@@ -15,7 +15,7 @@ const says = (key: FormMessage) => ({
 
 export const customerFormSchema = z.object({
   id: z.string().optional(),
-  name: z.string().min(3, says("nameLength")).max(100, says("nameLength")),
+  name: z.string().trim().min(1, says("customerName")).max(100, says("customerName")),
   email: z.email(says("emailInvalid")).nullable(),
   /**
    * Empty only for a customer with an email, when the store lets digital and

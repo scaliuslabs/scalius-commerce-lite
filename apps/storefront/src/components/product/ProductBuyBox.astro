@@ -88,7 +88,7 @@ const placedPart = { [BUY_FORM_PLACED_PART]: only };
 <ProductSummary {...summary} projection={blockData()} placed={placed}>
   <ReviewsSummary slot="after-title" product={product} copy={reviewCopy} />
   {kitSkus.map(({ id, kit }) => (
-    <KitContents slot="after-actions" kit={kit} words={kitWords} language={language} variantId={onlySku ? undefined : id} hidden={!onlySku && id !== openingVariantId} open={onlySku} />
+    <KitContents slot="after-actions" class="mt-4" kit={kit} words={kitWords} language={language} variantId={onlySku ? undefined : id} hidden={!onlySku && id !== openingVariantId} open={onlySku} />
   ))}
   {offers.length > 0 && (
     <PlacedOffers slot="after-actions" offers={offers} words={kitWords} language={language} addLabel={buttonWords.addToCartText} buyLabel={buttonWords.buyNowText} />
