@@ -2815,7 +2815,7 @@ import { PLUGIN_EXTENSION_RUN, type PluginUiActionResult, type PluginUiDocument,
 import { type PluginCustomerRole } from "@scalius/shared/plugins/customer-roles";
 import { type PluginJob } from "@scalius/shared/plugins/jobs";
 import { type PluginUpload } from "@scalius/shared/plugins/uploads";
-import { type WorkersPlan } from "@scalius/shared/plan-limits";
+import { type Capacity } from "@scalius/shared/capacity";
 import { type PluginSettingTranslations } from "@scalius/shared/plugins/settings-schema";
 import type { AppLineInputDeclaration } from "@scalius/shared/line-properties";
 import type { EventFacts, EventTopic } from "@scalius/shared/events";
@@ -2832,7 +2832,7 @@ export interface PluginTestHarnessOptions {
     settings?: Record<string, PluginSettingValue>;
     settingTranslations?: PluginSettingTranslations;
     defaultLanguage?: string;
-    plan?: WorkersPlan;
+    capacity?: Capacity;
     clock?: () => number;
     language?: string;
     features?: string[];
@@ -4381,7 +4381,7 @@ export declare function createPluginTestHarness(module: unknown, options?: Plugi
         kind: "subrequests";
         at: number;
     }>;
-    plan: WorkersPlan;
+    capacity: "small" | "standard" | "large";
     jobStep: (id: string) => Promise<PluginJobTestStep>;
     runJob: (name: string, startOptions?: {
         input?: unknown;
@@ -4523,6 +4523,9 @@ export declare const ADMIN_UPLOAD_TYPES: readonly [
     "text/csv"
 ];
 export type AdminUploadType = "text/csv";
+
+// packages/shared/src/capacity.d.ts
+export type Capacity = "small" | "standard" | "large";
 
 // packages/shared/src/custom-fields.d.ts
 export declare const CUSTOM_FIELD_TYPES: readonly [
@@ -5942,9 +5945,6 @@ export declare const REFUND_RECORD_MACHINE: import("./machine").Machine<"failed"
 }>;
 export type RefundRecordMove = "failed" | "reversed" | "refunded" | "reopened";
 export type RefundRecordStatus = "failed" | "pending" | "refunded";
-
-// packages/shared/src/plan-limits.d.ts
-export type WorkersPlan = "paid" | "free";
 
 // packages/shared/src/plugins/api-version.d.ts
 export declare const PLUGIN_API_VERSION: "2026-10";
