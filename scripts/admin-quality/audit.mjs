@@ -98,7 +98,8 @@ async function waitForSettled(page) {
 }
 
 async function runAxe(page, axeSource) {
-  if (!(await page.evaluate(() => typeof window.axe !== "undefined"))) await page.addScriptTag({ content: axeSource });
+  // Evaluated, not added as a script tag: the dashboard's Content-Security-Policy refuses inline scripts.
+  if (!(await page.evaluate(() => typeof window.axe !== "undefined"))) await page.evaluate(axeSource);
   return await page.evaluate(async (tags) => {
     const results = await window.axe.run(document, { runOnly: { type: "tag", values: tags }, resultTypes: ["violations"] });
     return results.violations.map((violation) => ({

@@ -103,5 +103,19 @@
   "change": "truncation fetch.operationId: the field was removed.",
   "reason": "Pre-lock contract fix (rc.1 response seal, Nov 27): the operationId is the agent and REST name of an operation, not part of the app contract, and sealing it here would have frozen every stable operation id through the webhook body. A receiver reads the resource with `appOperation` (what an app passes to ctx.api.call) or with `method` and `path` (what an HTTP caller sends); both stay.",
   "type": "pre-lock"
+ },
+ {
+  "snapshot": "events.representations.snapshot.json",
+  "from": "5849d8c43b08bc68",
+  "change": "order fulfillmentLocationId: the field was removed.",
+  "reason": "Pre-release (order facts, Dec 25, 2026): an order can ship from more than one place, so an order-level location would be wrong once it does. Each fulfilment names its own `locationId`; read that. A counter sale keeps `pointOfSale.locationId`.",
+  "type": "break"
+ },
+ {
+  "snapshot": "events.representations.snapshot.json",
+  "from": "5849d8c43b08bc68",
+  "change": "order lines[].bundle.kit: the field was removed.",
+  "reason": "Pre-release (bundles, Dec 25, 2026): `bundle.kit` named what the buyer chose for a store kit only, so an app could not tell which product an app's expanded bundle was. `bundle.parent` names it for both kinds, with the same ids, and is null for merged lines.",
+  "type": "break"
  }
 ]

@@ -57,7 +57,7 @@ interface InvoiceLineAddOnSnapshot {
   per: "unit" | "bundle";
 }
 
-/** Net terms frozen on the invoice: "Net 30, due 21 Nov 2026". */
+/** Net terms frozen on the invoice: "Payment terms: 30 days, due 21 Nov 2026". */
 interface InvoicePaymentTermsSnapshot {
   kind: "net";
   days: number;
@@ -106,7 +106,7 @@ export interface InvoiceOrderSnapshot {
   shippingCharge: number;
   discountAmount: number | null;
   currencyCode: string | null;
-  currencyDecimalPlaces: number | null;
+  currencyDecimalPlaces: number;
   subtotalAmountMinor: number | null;
   shippingAmountMinor: number | null;
   shippingMethodId: string | null;

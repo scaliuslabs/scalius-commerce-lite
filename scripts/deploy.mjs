@@ -6,7 +6,7 @@
  *   node scripts/deploy.mjs                  # read-only plan: account, Workers, pending migrations,
  *     serving versions, the commit and whether the tree is dirty; changes nothing
  *   node scripts/deploy.mjs --yes            # full deploy (build + migrate + deploy both workers)
- *   node scripts/deploy.mjs --plan paid --api-url https://api.example.com --account <id> --yes # the production deploy
+ *   node scripts/deploy.mjs --capacity standard --api-url https://api.example.com --account <id> --yes # the production deploy
  *   --account <id> (or CLOUDFLARE_ACCOUNT_ID): the Cloudflare account to deploy to. Without one the
  *     deploy uses the only account the credentials reach and refuses when they reach more than one;
  *     never Wrangler's cached choice. Every Wrangler command it runs gets CLOUDFLARE_ACCOUNT_ID.
@@ -19,11 +19,10 @@
  *     typecheck, the dist scan and the canary builds; only a dry run may skip them
  *   SCALIUS_DEPLOY_BUNDLES_DIR=<dir> node scripts/deploy.mjs --only api --dry-run # keeps the bundle in
  *     <dir>/api for `pnpm check:worker-boot --bundles <dir>`
- *   node scripts/deploy.mjs --plan paid          # Workers Paid: the plan profile's CPU limit
- *     and limits (packages/shared/src/plan-limits.ts); also SCALIUS_PLAN=paid. The default is
- *     Free: the committed Wrangler configs deploy on Workers Free unchanged.
- *   node scripts/deploy.mjs --only api --plugin-sandbox # also bind the Worker Loader
- *     (sandboxed plugins, Workers Paid, implies --plan paid); `pnpm plugin sandbox on` makes it the default
+ *   node scripts/deploy.mjs --capacity standard  # a host that allows more than the smallest (docs/HOSTING.md): its CPU
+ *     limit, larger limits (packages/shared/src/capacity.ts) and live installs; also SCALIUS_CAPACITY=standard. The default is small
+ *   node scripts/deploy.mjs --capacity standard --no-live-installs # apps arrive only by a deploy
+ *   node scripts/deploy.mjs --lower-capacity               # a store above small becomes small; refused without it
  *   node scripts/deploy.mjs --only api --wrangler-config path/to/wrangler.jsonc
  *     --health-only # isolated custom config: verify deployment + /health, not production bindings
  *   node scripts/deploy.mjs --migrate-only --yes # apply remote D1 migrations (pre-flight and recovery point, no freeze)
@@ -65,8 +64,9 @@ import { delimiter, dirname, join, resolve } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { getArgValue, resolvePnpmExecutable, shellQuote } from "./dev-local-utils.mjs";
 import { readLockfile } from "./plugin-build.mjs";
-import { apiWranglerConfig, pluginSandboxEnabled, withPluginSandbox } from "./plugins.mjs";
-import { resolvePlan, withStorefrontPlanProfile } from "./plan.mjs";
+import { apiWranglerConfig } from "./plugins.mjs";
+import { capacityDrop, customHost, isCommittedHost, renamedOption, resolveHost, servingCpuMs, withHost } from "./capacity.mjs";
+import { splitConfigPath, splitRefusal } from "./split-api-bundle.mjs";
 import { readHiddenLine } from "./hidden-line.mjs";
 import { readinessChecksOf, readinessHeaders, readinessOperatorToken, readinessSummary } from "./readiness-operator.mjs";
 import { describeDeploySource, readDeploySource, versionAnnotationArgs } from "./deploy-source.mjs";
@@ -103,11 +103,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "..");
 const apiDir = resolve(root, "apps", "api");
 const DEPLOY_FLAGS = new Set([
-  "--migrate-only", "--local", "--dry-run", "--skip-verified", "--health-only", "--plugin-sandbox",
+  "--migrate-only", "--local", "--dry-run", "--skip-verified", "--health-only", "--no-live-installs", "--lower-capacity",
   "--resume-frozen", "--check-upgrade", "--rollback", "--yes", "--allow-dirty", "--help", "-h",
 ]);
 const DEPLOY_VALUE_FLAGS = new Set([
-  "--only", "--wrangler-config", "--database-target-host", "--database-provider", "--storefront-url", "--api-url", "--plan",
+  "--only", "--wrangler-config", "--database-target-host", "--database-provider", "--storefront-url", "--api-url", "--capacity", "--host",
   "--account",
 ]);
 
@@ -144,7 +144,10 @@ export function parseDeployArgs(inputArgs) {
       if (name !== arg) errors.push(`${name} takes no value (got ${arg})`);
       else parsed.push(arg);
     } else {
-      errors.push(`unknown argument ${arg}`);
+      const renamed = renamedOption([arg]);
+      errors.push(renamed ?? `unknown argument ${arg}`);
+      // Its value is part of the same mistake.
+      if (renamed && name === arg && inputArgs[index + 1]?.startsWith("--") === false) index += 1;
     }
   }
   return { args: parsed, errors };
@@ -469,8 +472,10 @@ export function getDeployCommandForTarget(target, apiWranglerConfigPath = null, 
   const annotations = versionAnnotationArgs(source, shellQuote);
   switch (target) {
     case "api":
+      // Bundled as chunks (scripts/split-api-bundle.mjs), then uploaded as they are.
       return {
-        cmd: `${pnpm} exec wrangler deploy${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}${annotations}`,
+        cmd: `node ${shellQuote(join(root, "scripts/split-api-bundle.mjs"))}${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}`
+          + ` && ${pnpm} exec wrangler deploy --config ${shellQuote(splitConfigPath(apiWranglerConfigPath ?? undefined))}${annotations}`,
         label: "Deploy API Worker",
         cwd: apiDir,
       };
@@ -510,28 +515,26 @@ function buildTarget(target) {
 
 /**
  * The Storefront's Wrangler config is generated by its build
- * (dist/server/wrangler.json) from the committed Free config; a Paid deploy
- * adds the plan's CPU limit to that generated file (scripts/plan.mjs), and
- * with the plugin sandbox the Worker Loader that runs uploaded apps'
+ * (dist/server/wrangler.json) from the committed small capacity config; a standard capacity deploy
+ * adds the host's CPU limit to that generated file (scripts/capacity.mjs) and,
+ * with live installs, the Worker Loader that runs added apps'
  * storefront components (packages/plugin-sdk/docs/storefront.md).
  */
-function applyStorefrontPlan(plan, pluginSandbox = false) {
-  if (plan === "free") return;
+function applyStorefrontHost(host) {
+  if (isCommittedHost(host)) return;
   const path = resolve(root, "apps", "storefront", "dist", "server", "wrangler.json");
-  const generated = JSON.parse(readFileSync(path, "utf8"));
-  const profiled = withStorefrontPlanProfile(generated, plan);
-  const config = pluginSandbox ? withPluginSandbox(JSON.stringify(profiled)) : profiled;
+  const config = withHost(JSON.parse(readFileSync(path, "utf8")), host, { constants: false });
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
-function deployTarget(target, apiWranglerConfigPath = null, plan = "free", pluginSandbox = false, source = null) {
-  if (target === "storefront") applyStorefrontPlan(plan, pluginSandbox);
+function deployTarget(target, apiWranglerConfigPath, host, source = null) {
+  if (target === "storefront") applyStorefrontHost(host);
   const { cmd, label, cwd } = getDeployCommandForTarget(target, apiWranglerConfigPath, source);
   runWithRetry(cmd, label, cwd);
 }
 
 /**
- * The deploy command with Wrangler's `--dry-run`: it reads the plan's config
+ * The deploy command with Wrangler's `--dry-run`: it reads the generated config
  * and bundles the Worker exactly as a deploy would, and uploads nothing.
  */
 export function getDeployDryRunCommandForTarget(target, apiWranglerConfigPath, outdir) {
@@ -539,15 +542,15 @@ export function getDeployDryRunCommandForTarget(target, apiWranglerConfigPath, o
   return { cmd: `${cmd} --dry-run --outdir ${shellQuote(outdir)}`, label: `Bundle the ${target} Worker as deployed, without uploading`, cwd };
 }
 
-/** A dry run proves what a deploy would send: the Worker env and bindings check, then each plan config bundled. */
-function validateDeployBundles(targets, apiWranglerConfigPath, plan, pluginSandbox) {
+/** A dry run proves what a deploy would send: the Worker env and bindings check, then each config bundled. */
+function validateDeployBundles(targets, apiWranglerConfigPath, host) {
   run("node scripts/check-worker-env.mjs", "Verify Worker bindings and env declarations");
   // SCALIUS_DEPLOY_BUNDLES_DIR keeps each bundle (<dir>/api, <dir>/storefront) for scripts/check-worker-boot.mjs, the gate that starts it in workerd.
   const kept = process.env.SCALIUS_DEPLOY_BUNDLES_DIR ? resolve(process.env.SCALIUS_DEPLOY_BUNDLES_DIR) : null;
   const outdir = kept ?? mkdtempSync(join(tmpdir(), "scalius-deploy-dry-run-"));
   try {
     for (const target of targets) {
-      if (target === "storefront") applyStorefrontPlan(plan, pluginSandbox);
+      if (target === "storefront") applyStorefrontHost(host);
       const { cmd, label, cwd } = getDeployDryRunCommandForTarget(target, target === "api" ? apiWranglerConfigPath : null, join(outdir, target));
       run(cmd, label, cwd);
     }
@@ -1468,8 +1471,25 @@ export function getDistSecretCommands(targets, { skipVerified = false } = {}) {
   ];
 }
 
-function checkDistSecrets(targets = deployTargets, options = {}) {
-  for (const { cmd, label } of getDistSecretCommands(targets, options)) run(cmd, label);
+/**
+ * Loads every part of the API Worker once, bundled with the config being
+ * deployed. Cloudflare starts only the entry when it takes an upload: a part
+ * that cannot load (a built-in app that draws a random value at the top of a
+ * file) would be found by the first buyer who needs it.
+ */
+export function getPartsCheckCommand(apiWranglerConfigPath = null) {
+  return {
+    cmd: `node scripts/check-worker-boot.mjs --only api --parts-only${apiWranglerConfigPath ? ` --config ${shellQuote(apiWranglerConfigPath)}` : ""}`,
+    label: "Load every part of the API Worker once, the built-in apps included",
+  };
+}
+
+/** What every deploy proves about its build before a database or a Worker changes. */
+function checkBuild(targets = deployTargets, { skipVerified = false, apiWranglerConfigPath = null } = {}) {
+  for (const { cmd, label } of getDistSecretCommands(targets, { skipVerified })) run(cmd, label);
+  if (!targets.includes("api") || skipVerified) return;
+  const { cmd, label } = getPartsCheckCommand(apiWranglerConfigPath);
+  run(cmd, label);
 }
 
 /** Cloudflare account ids are 32 hex characters. */
@@ -1565,6 +1585,22 @@ function readServingVersion(selector, cwd) {
   }
 }
 
+/** The Wrangler flags that name one of the two Workers, from apps/api. */
+function workerSelector(worker, apiConfigFlag) {
+  return worker === "api" ? apiConfigFlag : ` --name ${shellQuote(readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront")}`;
+}
+
+/** The CPU limit of what serves one of the two Workers (undefined: it could not be read). */
+function readServingCpuMs(worker, apiConfigFlag) {
+  return servingCpuMs((command) => {
+    try {
+      return { ok: true, output: execSync(`${pnpm} exec wrangler ${command}${workerSelector(worker, apiConfigFlag)}`, { cwd: apiDir, encoding: "utf8", stdio: "pipe" }) };
+    } catch (error) {
+      return { ok: false, output: `${error.stdout ?? ""}${error.stderr ?? ""}` };
+    }
+  });
+}
+
 /** A command line of this script that can be pasted into a shell. */
 const deployCommand = (argv) => `node scripts/deploy.mjs ${argv.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : shellQuote(arg))).join(" ")}`;
 
@@ -1572,8 +1608,8 @@ const deployCommand = (argv) => `node scripts/deploy.mjs ${argv.map((arg) => (/^
 export function storefrontOnlyCommand(argv, account = null) {
   const kept = [];
   for (const [index, arg] of argv.entries()) {
-    if (["--plan", "--api-url", "--storefront-url", "--account"].includes(arg)) kept.push(arg, argv[index + 1]);
-    else if (["--plugin-sandbox", "--allow-dirty"].includes(arg)) kept.push(arg);
+    if (["--capacity", "--host", "--api-url", "--storefront-url", "--account"].includes(arg)) kept.push(arg, argv[index + 1]);
+    else if (["--no-live-installs", "--lower-capacity", "--allow-dirty"].includes(arg)) kept.push(arg);
   }
   if (account && !kept.includes("--account")) kept.push("--account", account);
   return deployCommand(["--only", "storefront", ...kept, "--yes"]);
@@ -1585,18 +1621,16 @@ export function storefrontOnlyCommand(argv, account = null) {
  * migrations, and the commit with its dirty flag. It changes nothing.
  */
 function printDeployPlan({
-  plan, migrateOnly, apiUrl, source, workers, apiName, readsMigrations, d1Target, d1ConfigFlag, apiConfigFlag, allowDirty, account,
+  host, migrateOnly, apiUrl, source, workers, apiName, readsMigrations, d1Target, d1ConfigFlag, apiConfigFlag, allowDirty, account,
 }) {
   console.log("\nDeploy plan (read-only: nothing is built, migrated or deployed)\n");
   console.log(`  Cloudflare account: ${describeDeployAccount(account)}`);
-  console.log(`  Workers plan:       ${plan}`);
+  console.log(`  Host:               ${host.name}, ${host.capacity} capacity, live installs ${host.liveInstalls ? "on" : "off"}`);
   console.log(`  API URL:            ${apiUrl ?? "not given (the freeze and the live schema cannot be checked; pass --api-url)"}`);
   const storefrontName = readJsoncFile(storefrontWranglerConfigPath).name ?? "scalius-storefront";
   for (const worker of workers) {
     const name = worker === "api" ? apiName : storefrontName;
-    const serving = worker === "api"
-      ? readServingVersion(apiConfigFlag, apiDir)
-      : readServingVersion(` --name ${shellQuote(storefrontName)}`, apiDir);
+    const serving = readServingVersion(workerSelector(worker, apiConfigFlag), apiDir);
     const now = serving.id ? `${serving.id} serves, ${serving.tag ? `tagged ${serving.tag}` : "untagged"}` : "serving version unknown";
     console.log(`  Worker ${worker}: ${name} (${now})`);
   }
@@ -1639,6 +1673,12 @@ export async function main() {
     config = readWranglerConfig(customWranglerConfigPath ?? (local ? resolve(apiDir, "wrangler.local.jsonc") : undefined));
   } catch (e) {
     console.error(`✗ Could not parse ${customWranglerConfigPath ?? "apps/api/wrangler.jsonc"}:`, e.message);
+    process.exit(1);
+  }
+
+  const refusal = local || migrateOnly || args.includes("--rollback") ? null : splitRefusal(config, customWranglerConfigPath ?? "apps/api/wrangler.jsonc");
+  if (refusal) {
+    console.error(`✗ ${refusal} Nothing was deployed.`);
     process.exit(1);
   }
 
@@ -1691,29 +1731,21 @@ export async function main() {
     console.error(`✗ ${error.message}`);
     process.exit(1);
   }
-  // Sandboxed plugins (Dynamic Workers, Workers Paid): the committed config
-  // never binds the Worker Loader, so a generated config adds it.
-  const pluginSandbox = !migrateOnly && pluginSandboxEnabled(readLockfile(), process.env, args);
-  if (pluginSandbox && customWranglerConfigPath) {
-    console.error("✗ --plugin-sandbox applies to the committed API config; add worker_loaders to the custom --wrangler-config instead.");
-    process.exit(1);
-  }
-  // The Workers plan, decided once here: the committed configs are Free, a
-  // Paid deploy generates the plan profile's config (scripts/plan.mjs).
-  let plan;
+  // The capacity and live installs, decided once here (scripts/capacity.mjs): the committed
+  // configs are the small ones, any other capacity deploys a generated config.
+  let host;
   try {
-    plan = resolvePlan({ args, env: process.env, sandbox: pluginSandbox });
+    host = resolveHost({ args, lockfile: readLockfile() });
+    if (customWranglerConfigPath) {
+      if (!isCommittedHost(host)) throw new Error("--capacity and --host apply to the committed API config; set limits.cpu_ms, define.__SCALIUS_CAPACITY__, define.__SCALIUS_HOST__ and worker_loaders in the custom --wrangler-config instead.");
+      host = customHost(config);
+    }
   } catch (error) {
-    console.error(`✗ ${error.message}`);
+    console.error(`✗ ${error.message} Nothing was deployed.`);
     process.exit(1);
   }
-  if (plan !== "free" && customWranglerConfigPath) {
-    console.error("✗ --plan paid applies to the committed API config; set limits.cpu_ms in the custom --wrangler-config instead.");
-    process.exit(1);
-  }
-  const apiDeployConfigPath = customWranglerConfigPath
-    ?? (pluginSandbox || plan !== "free" ? apiWranglerConfig({ sandbox: pluginSandbox, plan }) : null);
-  if (!migrateOnly) console.log(`Workers plan: ${plan}${plan === "free" ? " (the default; pass --plan paid on Workers Paid)" : ""}`);
+  const apiDeployConfigPath = customWranglerConfigPath ?? (isCommittedHost(host) ? null : apiWranglerConfig(host));
+  if (!migrateOnly) console.log(`Capacity: ${host.capacity}${host.capacity === "small" && !customWranglerConfigPath ? " (the default; --capacity standard for a host that allows more)" : ""}${customWranglerConfigPath ? " (from the custom Wrangler config)" : ""}; live installs ${host.liveInstalls ? "on" : "off"}`);
   if (apiDeployConfigPath && !customWranglerConfigPath) console.log(`Deploying the API with ${apiDeployConfigPath}`);
   if (customWranglerConfigPath && (requestedTarget !== "api" || migrateOnly)) {
     console.error("✗ --wrangler-config is supported only with --only api deploys.");
@@ -1935,7 +1967,7 @@ export async function main() {
             "Clear the freeze from the latest (not serving) API Worker version; nothing is deployed",
             apiDir,
           ),
-          deployApi: () => deployTarget("api", apiDeployConfigPath, plan, pluginSandbox, source),
+          deployApi: () => deployTarget("api", apiDeployConfigPath, host, source),
           verifyApi: () => verifyPostDeployTarget("api", config, apiDeployConfigPath, {
             healthOnly, deploymentUrls, migrationsApplied, databaseProvider,
           }),
@@ -2069,16 +2101,28 @@ export async function main() {
     return;
   }
 
+  const workers = migrateOnly ? [] : requestedTarget ? [requestedTarget] : deployTargets;
+  /** A store never gets smaller by accident: a forgotten flag, a new shell, a config that lost a line. */
+  const refuseCapacityDrop = () => {
+    if (args.includes("--lower-capacity") || host.capacity !== "small") return;
+    const drops = workers.map((worker) => capacityDrop({ worker, host, cpuMs: readServingCpuMs(worker, apiConfigFlag) })).filter(Boolean);
+    if (drops.length === 0) return;
+    for (const drop of drops) console.error(`✗ ${drop}`);
+    console.error("  Nothing was changed.");
+    process.exit(1);
+  };
+
   if (changesCloudflare && !args.includes("--yes")) {
     printDeployPlan({
       account: resolveAccount(),
-      plan, migrateOnly, apiUrl, source,
-      workers: migrateOnly ? [] : requestedTarget ? [requestedTarget] : deployTargets,
+      host, migrateOnly, apiUrl, source,
+      workers,
       apiName: config.name ?? null,
       readsMigrations: guardsRemoteD1,
       d1Target, d1ConfigFlag, apiConfigFlag,
       allowDirty: args.includes("--allow-dirty"),
     });
+    refuseCapacityDrop();
     return;
   }
   if (changesCloudflare) {
@@ -2142,6 +2186,8 @@ export async function main() {
   // 0. Before anything is built or changed: the upgrade pre-flight. A dry run
   // reads nothing remote; a real deploy refuses here on a diverged database.
   if (guardsRemoteD1) await preflightUpgrade({ readRemote: !dryRun });
+  // After the pre-flight: a store that cannot be upgraded hears that first, not a question about its capacity.
+  if (changesCloudflare) refuseCapacityDrop();
 
   let apiShipped = false;
   try {
@@ -2172,10 +2218,10 @@ export async function main() {
 
     if (requestedTarget) {
       buildTarget(requestedTarget);
-      checkDistSecrets([requestedTarget], { skipVerified: verified });
+      checkBuild([requestedTarget], { skipVerified: verified, apiWranglerConfigPath: apiDeployConfigPath });
 
       if (dryRun) {
-        validateDeployBundles([requestedTarget], apiDeployConfigPath, plan, pluginSandbox);
+        validateDeployBundles([requestedTarget], apiDeployConfigPath, host);
         console.log("\nDRY RUN: skipping database migrations and Worker deploy.");
         console.log(`\n✓ Deploy dry run complete (${requestedTarget}).`);
         return;
@@ -2189,7 +2235,7 @@ export async function main() {
           : false;
 
         const targetConfigPath = requestedTarget === "api" ? apiDeployConfigPath : null;
-        deployTarget(requestedTarget, targetConfigPath, plan, pluginSandbox, source);
+        deployTarget(requestedTarget, targetConfigPath, host, source);
         await verifyPostDeployTarget(requestedTarget, config, targetConfigPath, {
           healthOnly,
           deploymentUrls,
@@ -2204,10 +2250,10 @@ export async function main() {
 
     // 2. Build: all workspaces via Turbo
     run(getSequentialWorkspaceCommand("build"), "Build all workspaces sequentially");
-    checkDistSecrets(deployTargets, { skipVerified: verified });
+    checkBuild(deployTargets, { skipVerified: verified, apiWranglerConfigPath: apiDeployConfigPath });
 
     if (dryRun) {
-      validateDeployBundles(deployTargets, apiDeployConfigPath, plan, pluginSandbox);
+      validateDeployBundles(deployTargets, apiDeployConfigPath, host);
       console.log("\nDRY RUN: skipping database migrations and Worker deploys.");
       console.log(`\n✓ Deploy dry run complete (${deployTargets.join(" + ")}).`);
       return;
@@ -2222,13 +2268,13 @@ export async function main() {
       migrationsApplied = await guardedApiDeploy();
     } else {
       migrationsApplied = prepareSelectedProviderSchema();
-      deployTarget("api", apiDeployConfigPath, plan, pluginSandbox, source);
+      deployTarget("api", apiDeployConfigPath, host, source);
       await verifyPostDeployTarget("api", config, apiDeployConfigPath, { deploymentUrls, migrationsApplied, databaseProvider });
     }
 
     // 4. The storefront, after the API is verified and released
     apiShipped = true;
-    deployTarget("storefront", null, plan, pluginSandbox, source);
+    deployTarget("storefront", null, host, source);
     await verifyPostDeployTarget("storefront", config, null, { deploymentUrls, migrationsApplied, databaseProvider });
     await reportFirstAdminSetupKey(deploymentUrls?.apiUrl ?? null);
 

@@ -41,12 +41,13 @@ async function post(ctx: PluginContext, gateway: string, url: string, init: { he
   }
 }
 
-/** A gateway body that is not JSON: the HTTP status decides whether to try again. */
+/** A gateway body that is not JSON: the HTTP status decides whether to try again. A success we cannot read may have been sent. */
 function unreadable(response: PluginHttpResponse): SmsSend {
   return {
     success: false,
     rawStatus: `HTTP ${response.status}: unreadable provider response`,
     retryable: classifySmsProviderFailure(undefined, response.status),
+    ...(response.ok ? { uncertain: true } : {}),
   };
 }
 

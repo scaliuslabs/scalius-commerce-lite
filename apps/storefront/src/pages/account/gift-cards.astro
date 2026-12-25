@@ -118,9 +118,9 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
                     <div class="flex flex-wrap items-start justify-between gap-3">
                       <div class="min-w-0">
                         <h2 id={headingId} class="font-mono text-base font-semibold tracking-wide text-foreground">{giftCardTitle(card.last4)}</h2>
-                        <p class="mt-1 text-sm text-muted-foreground">{copy.valueLabel} {giftCardMoney(card.initialAmount, card.currencyCode)} · {copy.expiresLabel}: {giftCardExpiryText(card.expiresAt)}</p>
+                        <p class="mt-1 text-sm text-muted-foreground">{copy.valueLabel} {giftCardMoney(card.initialAmount, card.currencyCode)} · {card.expiresAt ? `${copy.expiresLabel}: ` : ""}{giftCardExpiryText(card.expiresAt)}</p>
                       </div>
-                      <div class="text-end">
+                      <div class="sm:text-end">
                         <p class="text-lg font-semibold tabular-nums text-foreground">{giftCardMoney(card.balance, card.currencyCode)}</p>
                         <span data-part="status-badge" class:list={["mt-1 inline-block rounded-md px-2 py-0.5 text-sm font-medium", giftCardStatusTone(status)]}>{giftCardStatusText(status)}</span>
                       </div>
@@ -179,20 +179,23 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
           <form method="post" action="/account/gift-cards" class="mt-4 flex flex-col gap-2 sm:flex-row">
             <input type="hidden" name="intent" value="save" />
             <label for="giftCardSaveCode" class="sr-only">{copy.codeLabel}</label>
-            <input
-              id="giftCardSaveCode"
-              name="code"
-              type="text"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              required
-              maxlength="32"
-              placeholder="XXXX-XXXX-XXXX-XXXX"
-              class={field}
-              aria-invalid={saveMessage?.tone === "error" ? "true" : undefined}
-              aria-describedby={saveMessage ? "giftCardSaveMessage" : undefined}
-            />
+            <div class="min-w-0 flex-1">
+              <input
+                id="giftCardSaveCode"
+                name="code"
+                type="text"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                required
+                data-invalid-text={copy.codeRequired}
+                maxlength="32"
+                placeholder="XXXX-XXXX-XXXX-XXXX"
+                class={field}
+                aria-invalid={saveMessage?.tone === "error" ? "true" : undefined}
+                aria-describedby={saveMessage ? "giftCardSaveMessage" : undefined}
+              />
+            </div>
             <button type="submit" class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary-hover">{copy.save}</button>
           </form>
           {saveMessage && (
@@ -203,3 +206,9 @@ const secondaryButton = `${ui.secondaryButton} shrink-0`;
     )}
   </AccountShell>
 </Layout>
+
+<script>
+  import { sayInvalidInPageWords } from "@/lib/invalid-in-page-words";
+
+  sayInvalidInPageWords();
+</script>

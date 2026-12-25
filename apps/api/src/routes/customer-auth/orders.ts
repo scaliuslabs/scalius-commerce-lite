@@ -16,11 +16,8 @@ import { createCustomerOrderSupportRequest } from "@scalius/core/modules/convers
 import { enforceBuyerWriteLimits } from "../../utils/conversation-http";
 import { UnauthorizedError } from "../../utils/api-error";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { nullableTimestampSchema } from "../../schemas/timestamps";
@@ -87,9 +84,8 @@ const claimCustomerOrderReceiptRoute = createRoute({
       orderId: z.string(),
       alreadyClaimed: z.boolean(),
     }))),
-    ...errorResponses,
-    409: conflictResponse,
   },
+  errors: [409],
 });
 
 app.openapi(claimCustomerOrderReceiptRoute, async (c) => {
@@ -191,7 +187,7 @@ const customerOrderDetailSchema = z.object({
     shippingCharge: z.number(),
     discountAmount: z.number().nullable(),
     currencyCode: z.string().nullable(),
-    currencyDecimalPlaces: z.number().int().nullable(),
+    currencyDecimalPlaces: z.number().int(),
     subtotalAmountMinor: z.number().int().nullable(),
     shippingAmountMinor: z.number().int().nullable(),
     shippingMethodId: z.string().nullable(),
@@ -351,7 +347,7 @@ const getCustomerOrderDetailRoute = createRoute({
       }),
     }),
   },
-  responses: { 200: jsonResponse("Customer order detail", successEnvelope(customerOrderDetailSchema)), ...errorResponses },
+  responses: { 200: jsonResponse("Customer order detail", successEnvelope(customerOrderDetailSchema)) },
 });
 
 app.openapi(getCustomerOrderDetailRoute, async (c) => {
@@ -461,10 +457,8 @@ const createCustomerOrderSupportRequestRoute = createRoute({
       supportRequestIntro: z.string(),
       conversationId: z.string(),
     }))),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
   },
+  errors: [409, 503],
 });
 
 app.openapi(createCustomerOrderSupportRequestRoute, async (c) => {
@@ -542,10 +536,8 @@ const createCustomerOrderPaymentSessionRoute = createRoute({
   responses: {
     200: jsonResponse("Customer payment session created", successEnvelope(customerPaymentSessionSchema)),
     202: paymentSessionProcessingResponse,
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
   },
+  errors: [409, 503],
 });
 
 app.openapi(createCustomerOrderPaymentSessionRoute, async (c) => {

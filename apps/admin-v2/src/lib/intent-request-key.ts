@@ -16,6 +16,20 @@ export function newRequestKey(): string {
 const REFUSED_AND_UNDONE = new Set([400, 401, 403, 404, 410, 413, 422]);
 
 /**
+ * The 409s of a stock command that say the same: its key was looked up
+ * first, and what the person counted against had changed.
+ */
+const COUNTED_AGAINST_OLD = new Set(["purchase_order_revision_conflict", "inventory_transfer_revision_conflict", "stock_count_changed"]);
+
+function refusedAndUndone(error: unknown): boolean {
+  const answer = readAdminApiError(error);
+  if (!answer || answer.status === null) return false;
+  const reason = (answer.details as { reason?: unknown } | undefined)?.reason;
+  return REFUSED_AND_UNDONE.has(answer.status)
+    || (answer.status === 409 && (COUNTED_AGAINST_OLD.has(answer.code ?? "") || COUNTED_AGAINST_OLD.has(String(reason))));
+}
+
+/**
  * The server's machine-readable answer to a different request under a used
  * key: the key's request was recorded. Read here only, by code or
  * `details.reason`, never by the message's words.
@@ -106,8 +120,7 @@ export class IntentRequestKey {
       this.open = false;
       this.landed = true;
     } else {
-      const status = readAdminApiError(error)?.status ?? null;
-      if (status !== null && REFUSED_AND_UNDONE.has(status)) {
+      if (refusedAndUndone(error)) {
         outcome = this.open ? "open" : "refused";
         if (!this.open && this.sending === 0) this.finished = true;
       } else {

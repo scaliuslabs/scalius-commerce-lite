@@ -289,7 +289,7 @@ function moneyToReturnCondition(db: Database): SQL {
  * cancelled orders the store holds money on (`orders_money_to_return_idx`),
  * late payments put before staff (`order_payments_late_refund_idx`, both
  * 0220), refunds that ended failed or partial (`order_refunds_unsettled_idx`, 0222) and
- * returns that owe money (`order_returns_owes_refund_idx`, 0239). The read is proportional to these,
+ * returns that owe money (`order_returns_owes_refund_idx`, 0242). The read is proportional to these,
  * never to the order history; the literals match the indexes' predicates.
  */
 function moneyToReturnCandidateIds(): SQL {
@@ -1073,14 +1073,15 @@ export async function loadOrderExportDetails(db: Database, orderIds: readonly st
         }
         for (const item of itemRows) {
             const currency = currencies.get(item.orderId);
-            const decimals = currency?.currencyDecimalPlaces ?? 2;
+            if (!currency) continue;
+            const decimals = currency.currencyDecimalPlaces;
             details.get(item.orderId)?.lines.push({
                 productName: item.productName,
                 variantLabel: item.variantLabel,
                 quantity: item.quantity,
                 unitPrice: fromMinor(item.unitPriceMinor, decimals),
                 lineTotal: fromMinor(item.lineSubtotalMinor, decimals),
-                properties: formatOrderCsvLineProperties(item.properties, currency?.currencyCode ?? "BDT", decimals),
+                properties: formatOrderCsvLineProperties(item.properties, currency.currencyCode, decimals),
             });
         }
     }

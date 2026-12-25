@@ -9,7 +9,7 @@ import {
   type EventFlushResult,
   type OutboxEvent,
 } from "@scalius/core/modules/events";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import type { RealtimeChange, RealtimeTopic } from "@scalius/shared/realtime";
 import { changesForEvent, publishRealtime, tableChanges } from "../realtime/publish";
 import { API_EVENT_FAN_OUT_TARGETS } from "./targets";
@@ -34,7 +34,7 @@ export function realtimeFlushObserver(env: Env, tableTopics: Iterable<RealtimeTo
 
 /**
  * After a write: dispatch subscribed events and send the deliveries they
- * recorded, within this plan's drain
+ * recorded, within the store's drain
  * limits. The scheduled tick takes whatever is left.
  */
 export async function flushEventsAfterWrite(
@@ -48,12 +48,12 @@ export async function flushEventsAfterWrite(
     const result = await dispatchPendingEvents({
       db,
       targets: API_EVENT_FAN_OUT_TARGETS,
-      limit: planLimits().background.eventsPerDrain,
+      limit: storeLimits().background.eventsPerDrain,
       onFlushed: realtime.onFlushed,
     });
     if (result.deliveries.length > 0) {
       const { sendEventDeliveries } = await import("./dispatch");
-      await sendEventDeliveries(db, env, ctx, result.deliveries.slice(0, planLimits().background.deliveriesAfterWrite));
+      await sendEventDeliveries(db, env, ctx, result.deliveries.slice(0, storeLimits().background.deliveriesAfterWrite));
     }
     return result;
   } finally {

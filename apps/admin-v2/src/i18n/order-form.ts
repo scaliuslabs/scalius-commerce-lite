@@ -135,7 +135,6 @@ export const orderFormMessages = defineMessages({
     createFailed: "Couldn't create the order. Your details are kept. Try again.",
 
     nameRequired: "Enter the customer's name",
-    nameTooShort: "Name must be at least 3 characters",
     nameTooLong: "Name must be under 100 characters",
     emailInvalid: "Enter an email like name@example.com",
     addressRequired: "Enter the delivery address",
@@ -175,6 +174,7 @@ export const orderFormMessages = defineMessages({
     characterCount: "{count}/{max}",
     inputRequired: "Fill in {label}.",
     inputInvalid: "Check {label}.",
+    inputDigitsOnly: "Use numbers only in {label}.",
     inputTooLong: "{label} can be at most {max} characters.",
     // A choice an app takes only with the buyer's agreement (a "No protection" decline).
     buyerAgrees: "The buyer agrees",
@@ -323,7 +323,6 @@ export const orderFormMessages = defineMessages({
     createFailed: "অর্ডার তৈরি হয়নি। আপনার তথ্য রাখা আছে। আবার চেষ্টা করুন।",
 
     nameRequired: "কাস্টমারের নাম লিখুন",
-    nameTooShort: "নাম কমপক্ষে ৩ অক্ষরের হতে হবে",
     nameTooLong: "নাম ১০০ অক্ষরের কম হতে হবে",
     emailInvalid: "name@example.com-এর মতো ইমেইল দিন",
     addressRequired: "ডেলিভারি ঠিকানা লিখুন",
@@ -362,6 +361,7 @@ export const orderFormMessages = defineMessages({
     characterCount: "{count}/{max}",
     inputRequired: "{label} লিখুন।",
     inputInvalid: "{label} ঠিক আছে কিনা দেখুন।",
+    inputDigitsOnly: "{label}-এ শুধু সংখ্যা লিখুন।",
     inputTooLong: "{label} সর্বোচ্চ {max} অক্ষরের হতে পারে।",
     buyerAgrees: "কাস্টমার সম্মত",
     agreementRequired: "{label} বাছাই করার আগে কাস্টমারকে সম্মতিপত্রটি পড়ে শোনান এবং তিনি সম্মত হলে টিক দিন।",

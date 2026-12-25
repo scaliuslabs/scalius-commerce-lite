@@ -25,6 +25,7 @@ import {
     parseAttributeNumber,
     type AttributeFacetDisplay,
 } from "@scalius/shared/catalog-attributes";
+import { POINT_DECIMAL } from "@scalius/shared/number-text";
 import { normalizeProductOptionIdentity } from "@scalius/shared/product-options";
 import { ValidationError } from "@scalius/core/errors";
 import type { Database } from "@scalius/database/client";
@@ -35,7 +36,7 @@ import { buildStorefrontBuyerStateConditions, productMinRatingCondition, reviewS
 import { categoryScope, deps } from "./declare-deps";
 import { reviewsEnabledSql, storeCurrencyCodeSql } from "../settings";
 import { REVIEW_RATING_FACET_STARS } from "@scalius/shared/reviews";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { allOf } from "../../utils/all-of";
 import { namedRows } from "../../utils/named-rows";
 
@@ -61,14 +62,14 @@ export const MAX_PUBLIC_FACET_FILTER_VALUES = 90;
 /**
  * A narrowed listing (search, filters, selections) counts attribute and
  * option values from its scope's own facet rows only while the scope holds at
- * most this many products (`planLimits().lists.facetLiveProducts`: about a
- * dozen facet rows a product, so Free's 1,000 stays inside its rows-read
+ * most this many products (`storeLimits().lists.facetLiveProducts`: about a
+ * dozen facet rows a product, so small capacity's 1,000 stays inside its rows-read
  * budget). A larger narrowed scope still gets its brand, category and rating
  * facets, which read the scope rows alone. Plain category, brand and shop-all
  * pages read the maintained counts at any size (`precomputed`, `allPublic`).
  */
 export function facetLiveScopeLimit(): number {
-    return planLimits().lists.facetLiveProducts;
+    return storeLimits().lists.facetLiveProducts;
 }
 
 const RANGE_QUERY_KEY = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.(min|max)$/;
@@ -188,7 +189,7 @@ export async function resolvePublicAttributeFilters(
         }
         const range = RANGE_QUERY_KEY.exec(key);
         if (range) {
-            const bound = parseAttributeNumber(values.at(-1)!);
+            const bound = parseAttributeNumber(values.at(-1)!, POINT_DECIMAL);
             if (bound === null) continue;
             const current = rangeBounds.get(range[1]!) ?? { min: null, max: null };
             current[range[2] as "min" | "max"] = bound;
@@ -267,7 +268,7 @@ export async function resolvePublicAttributeFilters(
             let key: string | null = null;
             let label = raw;
             if (row.valueType === "number") {
-                const number = parseAttributeNumber(raw);
+                const number = parseAttributeNumber(raw, POINT_DECIMAL);
                 if (number !== null) value = key = canonicalAttributeNumber(number);
             } else if (row.valueType === "boolean") {
                 value = key = parseBooleanFacetValue(raw);

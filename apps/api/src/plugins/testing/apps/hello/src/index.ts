@@ -160,6 +160,7 @@ export default definePlugin({
           title: `${String(settings.greeting ?? "Hello")} discount`,
           target: { kind: "order" },
           value: { type: "percentage", percent },
+          combinesWith: { product: true, order: true, shipping: true },
         }],
       };
     },

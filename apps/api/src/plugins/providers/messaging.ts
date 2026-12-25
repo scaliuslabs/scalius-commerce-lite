@@ -1,14 +1,16 @@
 // App SMS and email providers as the ports core sends through
 // (`@scalius/core/integrations/{sms,email}`). Each operation the app declares
-// runs through the plugin host (bundled on Workers Free, the sandbox on
-// Workers Paid), which validates both sides of the port.
+// runs through the plugin host (bundled at small capacity, the sandbox on
+// standard capacity), which validates both sides of the port.
 //
 // A send always answers, so the notification and OTP queues keep their own
 // retry rules for every provider alike:
 // - `retryable`: retried, unless the provider may already have sent it
 //   (`uncertain`) and the app does not declare `dedupesOnIdempotencyKey`
 //   (a send repeated under the message's key is applied once); then it is
-//   never sent twice. A key on the message alone proves nothing.
+//   never sent twice, and the answer says so (`uncertain`), so a caller can
+//   tell it from a message that certainly did not go. A key on the message
+//   alone proves nothing.
 // - `declined`: final for this message.
 // - `misconfigured`: final, worded "not configured" so the provider is
 //   paused until its settings are saved, like a built-in one.
@@ -29,7 +31,7 @@ import {
 import { withSignal, type AppProviderRuntime } from "./runtime";
 
 type MessagingKind = "sms" | "email";
-type SendAnswer = { success: boolean; providerRef?: string; rawStatus?: string; retryable?: boolean };
+type SendAnswer = { success: boolean; providerRef?: string; rawStatus?: string; retryable?: boolean; uncertain?: boolean };
 type Call = { signal?: AbortSignal };
 
 function sanitized(status: string): string {
@@ -43,10 +45,12 @@ function failedSend(error: unknown, label: string, idempotent: boolean): SendAns
   if (failure.category === "misconfigured") {
     return { success: false, rawStatus: sanitized(`${label} is not configured: ${failure.message}`), retryable: false };
   }
+  const mayHaveGone = failure.category === "retryable" && failure.uncertain && !idempotent;
   return {
     success: false,
     rawStatus: sanitized(failure.message),
-    retryable: failure.category === "retryable" && (!failure.uncertain || idempotent),
+    retryable: failure.category === "retryable" && !mayHaveGone,
+    ...(mayHaveGone ? { uncertain: true } : {}),
   };
 }
 

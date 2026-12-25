@@ -9,22 +9,32 @@ import { useEffect } from "react";
 export const OVERLAY_COLLISION_PADDING = { top: 64, right: 12, bottom: 12, left: 12 };
 
 // Radix hides modal backgrounds from screen readers. Also remove their tab
-// stops, preserving existing inert state across nested or overlapping portals.
+// stops while they are hidden. The nodes stay their owner's: `inert` they
+// already had, or that React gives or takes while the modal is open, is what
+// they go back to (a panel opened behind a closing dialog is never left dead).
 let scopes = 0;
 let observer: MutationObserver | undefined;
-const backgrounds = new Map<HTMLElement, boolean>();
+/** The nodes held inert, each with the state its owner last gave it. */
+const backgrounds = new Map<Element, boolean>();
 
-function syncModalBackground() {
-  for (const [node, wasInert] of backgrounds) {
-    if (!node.isConnected || !node.hasAttribute("data-aria-hidden")) {
-      node.inert = wasInert;
-      backgrounds.delete(node);
+function syncModalBackground(records: readonly MutationRecord[]) {
+  for (const { target, attributeName } of records) {
+    const node = target as Element;
+    if (attributeName === "inert" && backgrounds.has(node)) backgrounds.set(node, node.hasAttribute("inert"));
+  }
+  for (const [node, owned] of backgrounds) {
+    const hidden = scopes > 0 && node.isConnected && node.hasAttribute("data-aria-hidden");
+    node.toggleAttribute("inert", hidden || owned);
+    if (!hidden) backgrounds.delete(node);
+  }
+  if (scopes > 0) {
+    for (const node of document.querySelectorAll('[data-aria-hidden="true"]')) {
+      if (!backgrounds.has(node)) backgrounds.set(node, node.hasAttribute("inert"));
+      node.toggleAttribute("inert", true);
     }
   }
-  for (const node of document.querySelectorAll<HTMLElement>('[data-aria-hidden="true"]')) {
-    if (!backgrounds.has(node)) backgrounds.set(node, node.inert);
-    node.inert = true;
-  }
+  // The writes above are this file's own, never an owner's change.
+  observer?.takeRecords();
 }
 
 /** Mount inside a Radix modal's content so it lives only while the portal does. */
@@ -32,15 +42,15 @@ export function ModalInertBackground() {
   useEffect(() => {
     if (scopes++ === 0) {
       observer = new MutationObserver(syncModalBackground);
-      observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-aria-hidden"] });
+      observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-aria-hidden", "inert"] });
     }
-    syncModalBackground();
+    syncModalBackground(observer!.takeRecords());
     return () => {
-      if (--scopes !== 0) return;
-      observer?.disconnect();
+      scopes -= 1;
+      syncModalBackground(observer!.takeRecords());
+      if (scopes > 0) return;
+      observer!.disconnect();
       observer = undefined;
-      for (const [node, wasInert] of backgrounds) node.inert = wasInert;
-      backgrounds.clear();
     };
   }, []);
   return null;

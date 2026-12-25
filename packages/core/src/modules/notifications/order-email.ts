@@ -2,10 +2,13 @@ import { isEmailAddress } from "@scalius/shared/text-scan";
 import { countryDisplayName, usesDeliveryHierarchy } from "@scalius/shared/address";
 import { addressRulesFor, formatAddressLines } from "@scalius/shared/address-metadata";
 import { safeBatch, type Database } from "@scalius/database/client";
-import { deliveryShipments, orderDiscountAllocations, orderReturnLines, orders, orderItems } from "@scalius/database/schema";
-import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, refundedMinorSql, returnOwedMinorSql, type ParcelItem, readParcelItems, type OrderAppFactRow, resolveOrderAppFacts, selectOrderAppFactRows } from "../order-kernel";
+import { deliveryShipments, orderReturnLines, orders, orderItems } from "@scalius/database/schema";
+import { cameBackSql, foldBuyerOrderLines, parcelItemsSql, type ParcelItem, readParcelItems, refundedMinorSql, returnOwedMinorSql } from "../order-kernel";
+import { orderGiftCardTendersColumn, orderGiftCardTendersFromJson } from "../gift-cards";
+import { orderDiscountLineStatements, resolveOrderDiscountLines } from "../promotions";
 import { formatMoney, normalizeSupportedCurrencyCode } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
+import { orderDeliveryMode, orderSummaryRows, type OrderDeliveryMode } from "@scalius/shared/order-summary-rows";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { dateLocale, formatDateTime, formatNumber, localeDigits, numberLocale } from "@scalius/shared/locale-format";
 import { presentLineEntry, type LineEntryWords } from "@scalius/shared/line-entry-words";
@@ -20,6 +23,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { MESSAGE_COPY, requestCopy, type MessageLanguage } from "./message-copy";
 import type { OrderNotificationType } from "./notification-types";
 import {
+  orderSummaryRowWords,
   renderEmailTemplate,
   renderOrderEmail,
   renderSmsTemplate,
@@ -69,22 +73,26 @@ export interface OrderMessageContext {
 }
 
 /**
- * The ship-to lines: the recipient, the phone and the address. A Bangladesh
+ * Who the order is for, their phone, and where they get it: the ship-to
+ * address, the pickup's address and hours, or nothing more. A Bangladesh
  * address reads as it always has (line, then "area, thana, city"); another
  * country's prints in its own format, then the country name.
  */
-function shippingAddressLines(order: {
+function recipientLines(order: {
     customerName: string; customerPhone: string | null; shippingName: string | null; shippingPhone: string | null;
     shippingAddress: string | null; shippingAddressLine2: string | null; shippingCountryCode: string | null;
     shippingDependentLocality: string | null; shippingLocality: string | null; shippingAdminArea: string | null;
     shippingPostalCode: string | null; shippingCompany: string | null;
     areaName: string | null; zoneName: string | null; cityName: string | null;
-}, digitsLocale: string): string[] {
+    pickupAddress: string | null; pickupHours: string | null;
+}, mode: OrderDeliveryMode, digitsLocale: string): string[] {
     const phone = order.shippingPhone ?? order.customerPhone;
     // A phone is read aloud: in the message's digits ("০১৭১২-৩৪৫৬৭৮" in Bangla).
     const head = [order.shippingName ?? order.customerName, phone ? localeDigits(formatBdMobile(phone), digitsLocale) : null];
     const rules = usesDeliveryHierarchy(order.shippingCountryCode) ? null : addressRulesFor(order.shippingCountryCode);
-    const body = rules
+    const body = mode !== "ship"
+        ? mode === "pickup" ? [order.pickupAddress, order.pickupHours] : []
+        : rules
         ? [
             ...formatAddressLines({
                 company: order.shippingCompany,
@@ -128,7 +136,6 @@ function orderFactStatements(db: Database, orderId: string) {
     shippingMethodName: orders.shippingMethodName,
     shippingMethodDescription: orders.shippingMethodDescription,
     shippingMethodBaseAmountMinor: orders.shippingMethodBaseAmountMinor,
-    shippingFeeWaived: orders.shippingFeeWaived,
     accountOwnerCustomerId: orders.accountOwnerCustomerId,
     presence: orders.presence,
     orderNumber: orders.orderNumber,
@@ -155,6 +162,8 @@ function orderFactStatements(db: Database, orderId: string) {
     attributes: orders.attributes,
     // The words of the apps those answers name (`[]` without answers).
     attributeApps: orderAttributeAppsColumn(),
+    // The gift cards still paying for it, as the receipt lists them.
+    giftCards: orderGiftCardTendersColumn(db),
     // The merchant's checkout copies: a line's own words ("Yes", "Add-on") in the message's language.
     ...messageLineCopyColumns(),
   }, item: {
@@ -172,25 +181,8 @@ function orderFactStatements(db: Database, orderId: string) {
     .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
     .where(eq(orders.id, orderId))
     .orderBy(asc(orderItems.createdAt), asc(orderItems.id));
-  // The immutable per-promotion allocations the order was placed with.
-  const discounts = db.select({
-    promotionId: orderDiscountAllocations.promotionId,
-    name: orderDiscountAllocations.promotionName,
-    code: orderDiscountAllocations.promotionCode,
-    target: orderDiscountAllocations.target,
-    amountMinor: sql<number>`SUM(${orderDiscountAllocations.discountAmountMinor})`,
-  }).from(orderDiscountAllocations)
-    .where(eq(orderDiscountAllocations.orderId, orderId))
-    .groupBy(
-      orderDiscountAllocations.promotionId,
-      orderDiscountAllocations.promotionName,
-      orderDiscountAllocations.promotionCode,
-      orderDiscountAllocations.target,
-    )
-    .orderBy(asc(orderDiscountAllocations.promotionName));
-  // An installed app's discounts (`app_discount` order facts), after the store's.
-  const appDiscounts = selectOrderAppFactRows(db, [orderId], ["app_discount"]);
-  return [rows, discounts, appDiscounts] as const;
+  // The discount lines the receipt reads.
+  return [rows, ...orderDiscountLineStatements(db, orderId)] as const;
 }
 
 type OrderFactRows = {
@@ -208,20 +200,10 @@ function resolveOrderFacts([orderRows, discountRows, appRows]: OrderFactRows) {
     lines,
     // The buyer's rows: a kit's item split into two lines is one (`foldBuyerOrderLines`).
     items: foldBuyerOrderLines(lines, { sum: ["lineSubtotalMinor", "fulfilledQuantity"] }),
-    discounts: [
-      ...discountRows.map((row) => ({ ...row, appId: null as string | null, amountMinor: Number(row.amountMinor) || 0 })),
-      ...resolveOrderAppFacts(appRows as OrderAppFactRow[]).discounts.flatMap((fact, position) => {
-        const id = `app:${fact.pluginId}:${position}`;
-        return [
-          ...(fact.amountMinor > 0 ? [{ promotionId: id, appId: fact.pluginId, name: fact.title, code: fact.code, target: "line" as const, amountMinor: fact.amountMinor }] : []),
-          ...(fact.shippingAmountMinor > 0 ? [{ promotionId: id, appId: fact.pluginId, name: fact.title, code: fact.code, target: "shipping" as const, amountMinor: fact.shippingAmountMinor }] : []),
-        ];
-      }),
-    ],
+    discounts: resolveOrderDiscountLines([discountRows, appRows]),
+    giftCards: orderGiftCardTendersFromJson(order.giftCards),
   };
 }
-
-type OrderFacts = NonNullable<ReturnType<typeof resolveOrderFacts>>;
 
 /**
  * The line's frozen buyer inputs as "Engraving: Anika (+৳200)", read from the
@@ -253,48 +235,6 @@ function linePropertiesText(stored: string | null, money: ((minor: number) => st
       : "";
     return [`${label}: ${shown}${surcharge}`];
   });
-}
-
-/**
- * The summary's discount and delivery lines: each promotion by name and code,
- * and delivery as the buyer pays it with the fee a waiver or a shipping
- * discount replaced. Allocations that don't add up to the saved discount fall
- * back to one "Discount" line so the summary always matches the total.
- */
-function discountAndDelivery({ order, discounts }: OrderFacts, money: (minor: number) => string) {
-  const shippingDiscountMinor = discounts.filter((row) => row.target === "shipping")
-    .reduce((sum, row) => sum + row.amountMinor, 0);
-  const promotions = new Map<string, { name: string; code: string | null; appId: string | null; minor: number }>();
-  for (const row of discounts) {
-    if (row.target === "shipping") continue;
-    const promotion = promotions.get(row.promotionId);
-    if (promotion) promotion.minor += row.amountMinor;
-    else promotions.set(row.promotionId, { name: row.name, code: row.code, appId: row.appId, minor: row.amountMinor });
-  }
-  const allocatedMinor = [...promotions.values()].reduce((sum, row) => sum + row.minor, 0) + shippingDiscountMinor;
-  const fits = allocatedMinor <= order.discountAmountMinor && shippingDiscountMinor <= order.shippingAmountMinor;
-  const lines: Array<{ name: string | null; code: string | null; appId?: string | null; amount: string }> = fits
-    ? [...promotions.values()].filter((row) => row.minor > 0)
-      .map((row) => ({ name: row.name, code: row.code, appId: row.appId, amount: money(row.minor) }))
-    : [];
-  const otherMinor = order.discountAmountMinor - (fits ? allocatedMinor : 0);
-  if (otherMinor > 0) lines.push({ name: null, code: null, amount: money(otherMinor) });
-
-  let charged = order.shippingAmountMinor;
-  let original: number | null = null;
-  if (fits && shippingDiscountMinor > 0) {
-    original = charged;
-    charged -= shippingDiscountMinor;
-  } else if (order.shippingFeeWaived && charged === 0 && (order.shippingMethodBaseAmountMinor ?? 0) > 0) {
-    original = order.shippingMethodBaseAmountMinor;
-  }
-  return {
-    discounts: lines,
-    delivery: {
-      amount: charged > 0 ? money(charged) : null,
-      original: original !== null && original > charged ? money(original) : null,
-    },
-  };
 }
 
 /** The refund in this message (major units in the queued facts), in the order's currency. */
@@ -427,7 +367,7 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
   rememberSettingsDocuments(db, MESSAGE_DOCUMENTS, results[documentsAt] as SettingsDocumentRow[]);
   const shipmentRows = input.type === "order_shipped" ? results[documentsAt + 1] as unknown as Awaited<ReturnType<typeof shipmentStatement>> : null;
   const shipment = shipmentRows ? resolveShipment(shipmentRows, String(input.data?.shipmentId ?? ""), queuedTrackingId) : null;
-  const { order, items, lines } = facts;
+  const { order, items, lines, discounts, giftCards } = facts;
   const returned = tellsOfReturn(input.type) ? (results.at(-1) as unknown as Awaited<ReturnType<typeof refundOwedStatement>>)[0] : undefined;
   const refundOwed = returned && returned.owedMinor > 0 ? returned : null;
   // What the message is about when that is not the whole order: one parcel of several, or a return's items.
@@ -479,7 +419,6 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         state: "invoice",
         due: money ? money(Math.max(0, order.balanceDueMinor)) : null,
         dueDate: formatDateTime(order.paymentDueAt, dateLocale(lang), { dateStyle: "long", timeZone: currentStoreTimeZone() }),
-        days: order.paymentTermsDays,
         partiallyPaid: order.paymentStatus === "partial",
       };
     } else payment = { state: order.paymentStatus === "partial" ? "partially_paid" : "not_completed" };
@@ -489,6 +428,18 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
       money, language: lang, lines: items.map((item) => ({ grossSubtotalMinor: item.lineSubtotalMinor, addOns: item.addOns })),
     }) : null;
     const addOnsInSummary = (addOns?.rows.length ?? 0) > 0;
+    const mode = orderDeliveryMode(order);
+    const rows = money ? orderSummaryRows({
+      mode,
+      methodName: order.shippingMethodName,
+      shippingMinor: order.shippingAmountMinor,
+      methodFeeMinor: order.shippingMethodBaseAmountMinor,
+      discountMinor: order.discountAmountMinor,
+      discounts,
+      giftCards,
+    }, orderSummaryRowWords(lang), money) : null;
+    // A closed order owes nothing, whatever its balance column says.
+    const owes = !["refunded", "partially_refunded", "nothing_due", "paid"].includes(payment.state);
     const { request, status } = requestCopy(MESSAGE_COPY[lang], input.data?.supportRequestType, input.data?.supportRequestStatus);
     const codDue = payment.state === "cod" ? payment.due : null;
     return {
@@ -533,19 +484,20 @@ export async function findOrderMessageContext(input: OrderMessageInput, db: Data
         appAnswers: presentCheckoutAttributes(appAnswerValues, attributeApps, {
           locale: lang, defaultLocale: store.language, words: messageLineWords(order, lang),
         }).map((group) => ({ appName: group.appName, lines: checkoutAttributeLines([group]) })),
-        amounts: money ? {
+        amounts: money && rows ? {
           subtotal: money(addOns?.itemsSubtotalMinor ?? order.subtotalAmountMinor),
           addOns: (addOns?.rows ?? []).map(({ title, amount, details }) => ({ title, amount, details })),
-          ...discountAndDelivery(facts, money),
+          discounts: rows.discounts,
+          delivery: rows.delivery && { ...rows.delivery, details: [order.shippingMethodDescription?.trim() ?? ""].filter(Boolean) },
           tax: order.taxAmountMinor > 0
             ? { label: order.taxLabel, amount: money(order.taxAmountMinor), included: Boolean(order.pricesIncludeTax) }
             : null,
           total: money(order.totalAmountMinor),
+          giftCards: rows.giftCards,
+          due: giftCards.length > 0 && owes && order.balanceDueMinor > 0 ? money(order.balanceDueMinor) : null,
         } : null,
         payment,
-        address: shippingAddressLines(order, numberLocale(lang)),
-        method: [order.shippingMethodName, order.shippingMethodDescription]
-          .map((line) => line?.trim()).filter((line): line is string => Boolean(line)),
+        recipient: { mode, lines: recipientLines(order, mode, numberLocale(lang)) },
         // "Visit the store" opens the buyer's presence too.
         origin: base,
         orderLink,

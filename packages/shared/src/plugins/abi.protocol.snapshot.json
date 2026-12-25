@@ -209,7 +209,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -277,7 +277,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -1033,7 +1034,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -1101,7 +1102,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -2073,7 +2075,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -2141,7 +2143,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -2970,7 +2973,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -3038,7 +3041,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -3620,13 +3624,19 @@
            "type": "boolean"
           }
          },
+         "required": [
+          "product",
+          "order",
+          "shipping"
+         ],
          "additionalProperties": false
         }
        },
        "required": [
         "title",
         "target",
-        "value"
+        "value",
+        "combinesWith"
        ],
        "additionalProperties": false
       }
@@ -3871,7 +3881,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -3939,7 +3949,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -4752,7 +4763,7 @@
               "anchor": {
                "type": "boolean"
               },
-              "kit": {
+              "parent": {
                "anyOf": [
                 {
                  "type": "object",
@@ -4820,7 +4831,8 @@
               "id",
               "title",
               "kind",
-              "anchor"
+              "anchor",
+              "parent"
              ],
              "additionalProperties": false
             },
@@ -5649,7 +5661,7 @@
                "anchor": {
                 "type": "boolean"
                },
-               "kit": {
+               "parent": {
                 "anyOf": [
                  {
                   "type": "object",
@@ -5717,7 +5729,8 @@
                "id",
                "title",
                "kind",
-               "anchor"
+               "anchor",
+               "parent"
               ],
               "additionalProperties": false
              },
@@ -6313,6 +6326,33 @@
              "kit"
             ]
            },
+           "parent": {
+            "anyOf": [
+             {
+              "type": "object",
+              "properties": {
+               "variantId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+               },
+               "productId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+               }
+              },
+              "required": [
+               "variantId",
+               "productId"
+              ],
+              "additionalProperties": false
+             },
+             {
+              "type": "null"
+             }
+            ]
+           },
            "anchor": {
             "type": "boolean"
            },
@@ -6345,6 +6385,7 @@
            "id",
            "title",
            "kind",
+           "parent",
            "anchor",
            "units",
            "perUnit"
@@ -16960,6 +17001,9 @@
       },
       "retryable": {
        "type": "boolean"
+      },
+      "uncertain": {
+       "type": "boolean"
       }
      },
      "required": [
@@ -23254,7 +23298,18 @@
   },
   "rate_limited": {
    "status": 429,
-   "meaning": "Too many calls; retry later. An app's limits are per minute; an HTTP answer's Retry-After header says when."
+   "meaning": "Too many calls. Wait details.retryAfterSeconds, then retry with the same Idempotency-Key; an HTTP answer's Retry-After header says the same. An app's own limits are per minute, so one a ctx method throws (ctx.http.fetch, ctx.messaging) has passed after 60 seconds.",
+   "details": {
+    "type": "object",
+    "properties": {
+     "retryAfterSeconds": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "retryAfterSeconds"
+    ]
+   }
   },
   "internal_error": {
    "status": 500,
@@ -24062,7 +24117,7 @@
   },
   "jobs_limit": {
    "status": 429,
-   "meaning": "The app runs the most jobs it may."
+   "meaning": "The app has as many jobs running, or waiting for their time, as it may."
   },
   "jobs_not_found": {
    "status": 404,
@@ -27582,99 +27637,115 @@
   "limits": {
    "rule": "loosen",
    "value": {
-    "plan.free.cpuMs": {
+    "capacity.small.cpuMs": {
      "value": 50,
      "loosens": "up"
     },
-    "plan.free.wallMs": {
+    "capacity.small.wallMs": {
      "value": 10000,
      "loosens": "up"
     },
-    "plan.free.subrequests": {
+    "capacity.small.subrequests": {
      "value": 50,
      "loosens": "up"
     },
-    "plan.free.storageBytes": {
+    "capacity.small.storageBytes": {
      "value": 52428800,
      "loosens": "up"
     },
-    "plan.free.invocationsPerMinute": {
+    "capacity.small.invocationsPerMinute": {
      "value": 600,
      "loosens": "up"
     },
-    "plan.free.breachesBeforeStop": {
+    "capacity.small.breachesBeforeStop": {
      "value": 5,
      "loosens": "up"
     },
-    "plan.free.messagesPerMinute": {
+    "capacity.small.callsPerMinute": {
      "value": 60,
      "loosens": "up"
     },
-    "plan.free.runningJobs": {
+    "capacity.small.messagesPerMinute": {
+     "value": 60,
+     "loosens": "up"
+    },
+    "capacity.small.runningJobs": {
      "value": 3,
      "loosens": "up"
     },
-    "plan.free.heldEventDays": {
-     "value": 7,
-     "loosens": "up"
-    },
-    "plan.free.heldEvents": {
-     "value": 2000,
-     "loosens": "up"
-    },
-    "plan.free.uploads.maxBytes": {
-     "value": 5242880,
-     "loosens": "up"
-    },
-    "plan.free.uploads.maxFiles": {
-     "value": 3,
-     "loosens": "up"
-    },
-    "plan.paid.cpuMs": {
-     "value": 200,
-     "loosens": "up"
-    },
-    "plan.paid.wallMs": {
-     "value": 30000,
-     "loosens": "up"
-    },
-    "plan.paid.subrequests": {
+    "capacity.small.waitingJobs": {
      "value": 1000,
      "loosens": "up"
     },
-    "plan.paid.storageBytes": {
+    "capacity.small.heldEventDays": {
+     "value": 7,
+     "loosens": "up"
+    },
+    "capacity.small.heldEvents": {
+     "value": 2000,
+     "loosens": "up"
+    },
+    "capacity.small.uploads.maxBytes": {
+     "value": 5242880,
+     "loosens": "up"
+    },
+    "capacity.small.uploads.maxFiles": {
+     "value": 3,
+     "loosens": "up"
+    },
+    "capacity.standard.cpuMs": {
+     "value": 200,
+     "loosens": "up"
+    },
+    "capacity.standard.wallMs": {
+     "value": 30000,
+     "loosens": "up"
+    },
+    "capacity.standard.subrequests": {
+     "value": 1000,
+     "loosens": "up"
+    },
+    "capacity.standard.storageBytes": {
      "value": 1073741824,
      "loosens": "up"
     },
-    "plan.paid.invocationsPerMinute": {
+    "capacity.standard.invocationsPerMinute": {
      "value": 6000,
      "loosens": "up"
     },
-    "plan.paid.breachesBeforeStop": {
+    "capacity.standard.breachesBeforeStop": {
      "value": 5,
      "loosens": "up"
     },
-    "plan.paid.messagesPerMinute": {
+    "capacity.standard.callsPerMinute": {
      "value": 300,
      "loosens": "up"
     },
-    "plan.paid.runningJobs": {
+    "capacity.standard.messagesPerMinute": {
+     "value": 300,
+     "loosens": "up"
+    },
+    "capacity.standard.runningJobs": {
      "value": 10,
      "loosens": "up"
     },
-    "plan.paid.heldEventDays": {
+    "capacity.standard.waitingJobs": {
+     "value": 10000,
+     "loosens": "up"
+    },
+    "capacity.standard.heldEventDays": {
      "value": 30,
      "loosens": "up"
     },
-    "plan.paid.heldEvents": {
+    "capacity.standard.heldEvents": {
      "value": 50000,
      "loosens": "up"
     },
-    "plan.paid.uploads.maxBytes": {
+    "capacity.standard.uploads.maxBytes": {
      "value": 20971520,
      "loosens": "up"
     },
-    "plan.paid.uploads.maxFiles": {
+    "capacity.standard.uploads.maxFiles": {
      "value": 10,
      "loosens": "up"
     },
@@ -27691,7 +27762,7 @@
      "loosens": "up"
     },
     "functions.readKeys": {
-     "value": 100,
+     "value": 200,
      "loosens": "up"
     },
     "functions.readBytes": {
@@ -27780,6 +27851,10 @@
     },
     "jobs.stateBytes": {
      "value": 65536,
+     "loosens": "up"
+    },
+    "jobs.aheadDays": {
+     "value": 60,
      "loosens": "up"
     },
     "messages.subjectChars": {
@@ -28025,8 +28100,8 @@
      "class": "amount"
     },
     "shippingText": {
-     "en": "Shipping",
-     "bn": "ডেলিভারি চার্জ",
+     "en": "Delivery",
+     "bn": "ডেলিভারি",
      "class": "amount"
     },
     "discountText": {

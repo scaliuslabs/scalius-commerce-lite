@@ -49,7 +49,6 @@ import { FEED_FILE_START_PATTERN, parseFeedFileStart } from "@scalius/shared/cat
 const unsignedContinuation = (message: string) => new AppError(400, LIST_CURSOR_ERROR_CODE, message);
 import { SITEMAP_PAGE_SIZE } from "@scalius/shared/sitemap-pagination";
 import {
-  errorResponses,
   jsonResponse,
   LISTING_SORT_DESCRIPTION,
   listingCursorQuerySchema,
@@ -122,7 +121,7 @@ const productFilterSchema = z.object({
   presence: marketPresenceQueryField,
   category: z.string().optional().openapi({ description: "Category slug or ID filter" }),
   search: z.string().optional().openapi({ description: "Search query" }),
-  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the first 1,000 products (10,000 on a Paid deployment): use `cursor` to go deeper" }),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the products `total` counts exactly: use `cursor` to go deeper" }),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20).openapi({ description: "Items per page" }),
   ...listingCursorQuerySchema,
   sort: searchSortSchema
@@ -675,9 +674,8 @@ const listProductsRoute = createRoute({
       }),
       ...listingReadSortField,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(listProductsRoute, async (c) => {
@@ -734,9 +732,8 @@ const searchProductsRoute = createRoute({
       })),
       pagination: paginationSchema.extend({ hasNextPage: z.boolean(), hasPrevPage: z.boolean() }),
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(searchProductsRoute, async (c) => {
@@ -774,14 +771,12 @@ const feedProductsRoute = createRoute({
           total: z.number().int().min(1).openapi({ description: "Feed files in all." }),
           overfull: z.boolean().openapi({ description: "This file holds more products than a file lists until the maintenance splits it (within a minute; a split inside one second waits for that second to pass)." }),
           overfullFiles: z.array(z.number().int().min(1)).openapi({ description: "Every such file, by number." }),
-          checking: z.boolean().openapi({ description: "The maintenance is still splitting files that hold more products than a file lists (after a plan change or on its first run)." }),
+          checking: z.boolean().openapi({ description: "The maintenance is still splitting files that hold more products than a file lists (after the capacity changes or on its first run)." }),
         }).optional().openapi({ description: "With `from`: the feed file this page reads. Pass the same `from` with each later page's `cursor`." }),
       }),
     }))),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(feedProductsRoute, async (c) => {
@@ -838,9 +833,8 @@ const sitemapProductsRoute = createRoute({
       products: z.array(storefrontSitemapProductSchema),
       pagination: productSitemapPaginationSchema,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(sitemapProductsRoute, async (c) => {
@@ -899,11 +893,8 @@ const productRecommendationsRoute = createRoute({
         .openapi({ description: "Products to return" }),
     }),
   },
-  responses: {
-    200: jsonResponse("Recommended products and what kind of list it is", successEnvelope(productRecommendationsSchema)),
-    400: errorResponses[400],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Recommended products and what kind of list it is", successEnvelope(productRecommendationsSchema)) },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(productRecommendationsRoute, async (c) => {
@@ -973,9 +964,8 @@ const compareProductsRoute = createRoute({
       products: z.array(compareProductSchema).max(MAX_COMPARE_PRODUCTS),
       groups: z.array(productSpecGroupSchema),
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(compareProductsRoute, async (c) => {
@@ -1013,9 +1003,8 @@ const productCardsBySlugsRoute = createRoute({
         reference: z.string().openapi({ description: "The handle the request named." }),
       })).max(MAX_PRODUCT_CARDS_BY_SLUG),
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(productCardsBySlugsRoute, async (c) => {
@@ -1042,12 +1031,8 @@ const getProductSectionRoute = createRoute({
     }),
     query: storefrontProductSectionQuerySchema.extend(marketPresenceQuerySchema.shape),
   },
-  responses: {
-    200: jsonResponse("Bounded public product section", successEnvelope(storefrontProductSectionResponseSchema)),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
-  },
+  responses: { 200: jsonResponse("Bounded public product section", successEnvelope(storefrontProductSectionResponseSchema)) },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(getProductSectionRoute, async (c) => {
@@ -1077,7 +1062,8 @@ const getProductBySlugRoute = createRoute({
     }),
     query: marketPresenceQuerySchema,
   },
-  responses: { 200: jsonResponse("Product details", successEnvelope(productDetailDataSchema)), 404: errorResponses[404], 500: errorResponses[500] }
+  responses: { 200: jsonResponse("Product details", successEnvelope(productDetailDataSchema)) },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getProductBySlugRoute, async (c) => {

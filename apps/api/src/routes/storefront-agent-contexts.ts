@@ -51,11 +51,8 @@ import { createCheckoutAppFunctions } from "../plugins/checkout-functions";
 import type { AgentPrincipal } from "../agent-access/types";
 import { created, ok } from "../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../schemas/responses";
 import { getCredentialEncryptionKey } from "../utils/encryption-key";
@@ -137,6 +134,7 @@ const cartIssueSchema = z.object({
   variantLabel: z.string().nullable(),
   requestedQuantity: z.number().int(),
   availableQuantity: z.number().optional(),
+  heldInCart: z.boolean().optional(),
   submittedPrice: z.number().optional(),
   currentPrice: z.number().optional(),
 });
@@ -240,22 +238,6 @@ const continuationPathSchema = z.object({
   continuationId: continuationIdSchema,
 });
 const revisionBodySchema = z.object({ revision: revisionSchema }).strict();
-const mutationErrors = {
-  400: errorResponses[400],
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-  409: conflictResponse,
-  500: errorResponses[500],
-};
-const readErrors = {
-  401: errorResponses[401],
-  403: errorResponses[403],
-  404: errorResponses[404],
-  409: conflictResponse,
-  500: errorResponses[500],
-};
-
 function requireStorefrontPrincipal(c: { get(key: "agentPrincipal"): AgentPrincipal }): AgentPrincipal {
   const principal = c.get("agentPrincipal");
   if (!principal || principal.kind !== "agent" || principal.resource !== "storefront") {
@@ -341,12 +323,8 @@ const createContextRoute = createRoute({
   when: "Use when starting a buyer session (cart, checkout) as a storefront agent.",
   tags: ["Storefront Agent Contexts"],
   summary: "Create a relational storefront agent context",
-  responses: {
-    201: jsonResponse("Context created", successEnvelope(contextSchema)),
-    401: errorResponses[401],
-    403: errorResponses[403],
-    500: errorResponses[500],
-  },
+  responses: { 201: jsonResponse("Context created", successEnvelope(contextSchema)) },
+  onlyErrors: [401, 403, 500],
 });
 
 app.openapi(createContextRoute, async (c) => {
@@ -364,7 +342,8 @@ const getContextRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Get current storefront context state",
   request: { params: contextPathSchema },
-  responses: { 200: jsonResponse("Context state", successEnvelope(contextSchema)), ...readErrors },
+  responses: { 200: jsonResponse("Context state", successEnvelope(contextSchema)) },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 
 app.openapi(getContextRoute, async (c) => {
@@ -388,11 +367,8 @@ const createBrowserContextRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Create a browser's storefront context",
   description: "The storefront's own cart and checkout: a context owned by the returned token, which the storefront keeps in the buyer's HttpOnly cookie and sends as X-Storefront-Context-Token.",
-  responses: {
-    201: jsonResponse("Context created", successEnvelope(z.object({ context: contextSchema, token: z.string() }))),
-    429: errorResponses[429],
-    500: errorResponses[500],
-  },
+  responses: { 201: jsonResponse("Context created", successEnvelope(z.object({ context: contextSchema, token: z.string() }))) },
+  onlyErrors: [429, 500],
 });
 
 app.openapi(createBrowserContextRoute, async (c) => {
@@ -413,7 +389,8 @@ const syncBrowserContextRoute = createRoute({
   summary: "Put a browser's cart and checkout state in its context",
   description: "Replaces the cart lines, delivery selection, discount codes and presence as one revision; nothing changes (same revision) when nothing differs. Validate and quote read this state.",
   request: { params: contextPathSchema, body: jsonBody(browserContextStateSchema) },
-  responses: { 200: jsonResponse("Context state", successEnvelope(contextSchema)), ...mutationErrors },
+  responses: { 200: jsonResponse("Context state", successEnvelope(contextSchema)) },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 
 app.openapi(syncBrowserContextRoute, async (c) => {
@@ -452,7 +429,8 @@ const closeContextRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Close a storefront context",
   request: { params: contextPathSchema, body: jsonBody(revisionBodySchema) },
-  responses: { 200: jsonResponse("Closed context", successEnvelope(contextSchema)), ...mutationErrors },
+  responses: { 200: jsonResponse("Closed context", successEnvelope(contextSchema)) },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 
 app.openapi(closeContextRoute, async (c) => {
@@ -473,7 +451,8 @@ const getCartRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Rehydrate and validate the current storefront cart",
   request: { params: contextPathSchema },
-  responses: { 200: jsonResponse("Authoritative cart", successEnvelope(cartProjectionSchema)), ...readErrors },
+  responses: { 200: jsonResponse("Authoritative cart", successEnvelope(cartProjectionSchema)) },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 
 app.openapi(getCartRoute, async (c) => {
@@ -498,7 +477,8 @@ function cartMutationRoute<T extends z.ZodRawShape>(
     tags: ["Storefront Agent Contexts"],
     summary,
     request: { params: contextPathSchema, body: jsonBody(bodySchema) },
-    responses: { 200: jsonResponse("Updated authoritative cart", successEnvelope(cartProjectionSchema)), ...mutationErrors },
+    responses: { 200: jsonResponse("Updated authoritative cart", successEnvelope(cartProjectionSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 500],
   });
 }
 
@@ -646,13 +626,8 @@ const validateCheckoutRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Check the context's cart as checkout will charge it",
   request: { params: contextPathSchema, body: jsonBody(contextValidationBodySchema) },
-  responses: {
-    200: jsonResponse("The cart as checkout will charge it", successEnvelope(cartValidationResponseSchema)),
-    400: errorResponses[400],
-    429: errorResponses[429],
-    503: serviceUnavailableResponse,
-    ...readErrors,
-  },
+  responses: { 200: jsonResponse("The cart as checkout will charge it", successEnvelope(cartValidationResponseSchema)) },
+  errors: [409, 503],
 });
 app.openapi(validateCheckoutRoute, async (c) => {
   const call = await checkoutCall(c, c.req.valid("param").contextId);
@@ -673,13 +648,8 @@ const checkBrowserCartRoute = createRoute({
   summary: "Check the cart a browser holds against its context, storing nothing",
   description: "The cart page, the drawer and a line being added ask about the cart the browser holds (its lines, delivery selection and codes in the body): the same check as storefront.checkout.validate, nothing stored.",
   request: { params: contextPathSchema, body: jsonBody(cartValidationBodySchema) },
-  responses: {
-    200: jsonResponse("The cart as checkout will charge it", successEnvelope(cartValidationResponseSchema)),
-    400: errorResponses[400],
-    429: errorResponses[429],
-    503: serviceUnavailableResponse,
-    ...readErrors,
-  },
+  responses: { 200: jsonResponse("The cart as checkout will charge it", successEnvelope(cartValidationResponseSchema)) },
+  errors: [409, 503],
 });
 app.openapi(checkBrowserCartRoute, async (c) => {
   const owner = await browserOwner(c);
@@ -696,13 +666,8 @@ const quoteCheckoutRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Quote the context's cart, discounts, delivery, tax and gift cards",
   request: { params: contextPathSchema, body: jsonBody(taxQuoteBodySchema) },
-  responses: {
-    200: jsonResponse("Authoritative checkout quote", successEnvelope(storefrontCheckoutQuoteSchema)),
-    400: errorResponses[400],
-    429: errorResponses[429],
-    503: serviceUnavailableResponse,
-    ...readErrors,
-  },
+  responses: { 200: jsonResponse("Authoritative checkout quote", successEnvelope(storefrontCheckoutQuoteSchema)) },
+  errors: [409, 503],
 });
 app.openapi(quoteCheckoutRoute, async (c) => {
   const call = await checkoutCall(c, c.req.valid("param").contextId);
@@ -718,17 +683,8 @@ const submitCheckoutRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Place the context's order at the reviewed revision and quote",
   request: { params: contextPathSchema, headers: checkoutIdempotencyHeadersSchema, body: jsonBody(checkoutSubmitBodySchema) },
-  responses: {
-    201: jsonResponse("Order created (or the committed order, replayed)", successEnvelope(storefrontCheckoutSubmitSchema)),
-    400: errorResponses[400],
-    401: errorResponses[401],
-    403: errorResponses[403],
-    404: errorResponses[404],
-    409: conflictResponse,
-    429: errorResponses[429],
-    500: errorResponses[500],
-    503: serviceUnavailableResponse,
-  },
+  responses: { 201: jsonResponse("Order created (or the committed order, replayed)", successEnvelope(storefrontCheckoutSubmitSchema)) },
+  errors: [409, 503],
 });
 app.openapi(submitCheckoutRoute, async (c) => {
   const call = await checkoutCall(c, c.req.valid("param").contextId);
@@ -755,7 +711,8 @@ function beginContinuationRoute(path: string, operationId: string, risk: "securi
     tags: ["Storefront Agent Contexts"],
     summary,
     request: { params: path.includes("{orderId}") ? orderPathSchema : contextPathSchema, body: jsonBody(bodySchema) },
-    responses: { 201: jsonResponse("Secure storefront step started", successEnvelope(startedContinuationSchema)), ...mutationErrors },
+    responses: { 201: jsonResponse("Secure storefront step started", successEnvelope(startedContinuationSchema)) },
+    onlyErrors: [400, 401, 403, 404, 409, 500],
   });
 }
 
@@ -799,8 +756,8 @@ const customerAuthStatusRoute = createRoute({
       result: z.record(z.string(), z.unknown()).nullable(),
       message: z.string(),
     }))),
-    ...readErrors,
   },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 app.openapi(customerAuthStatusRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -821,10 +778,8 @@ const logoutCustomerRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Revoke the bound customer session and clear context authority",
   request: { params: contextPathSchema, body: jsonBody(revisionBodySchema) },
-  responses: {
-    200: jsonResponse("Customer logged out", successEnvelope(z.object({ revision: revisionSchema, authenticated: z.literal(false) }))),
-    ...mutationErrors,
-  },
+  responses: { 200: jsonResponse("Customer logged out", successEnvelope(z.object({ revision: revisionSchema, authenticated: z.literal(false) }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(logoutCustomerRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -841,7 +796,8 @@ const customerProfileRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Get the authorized customer profile",
   request: { params: contextPathSchema },
-  responses: { 200: jsonResponse("Customer profile", successEnvelope(z.object({}).passthrough())), ...readErrors },
+  responses: { 200: jsonResponse("Customer profile", successEnvelope(z.object({}).passthrough())) },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 app.openapi(customerProfileRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -858,7 +814,8 @@ const updateCustomerProfileRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Update the authorized customer's name",
   request: { params: contextPathSchema, body: jsonBody(profileUpdateSchema) },
-  responses: { 200: jsonResponse("Updated customer profile", successEnvelope(z.object({}).passthrough())), ...mutationErrors },
+  responses: { 200: jsonResponse("Updated customer profile", successEnvelope(z.object({}).passthrough())) },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(updateCustomerProfileRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -876,7 +833,8 @@ const customerAddressesRoute = createRoute({
   summary: "List or change the authorized customer's address book",
   description: "One action: list, create, update, set_default, set_default_billing or delete. Addresses follow their country's rules (GET /api/v1/address-rules/{countryCode}); a Bangladesh address sends the City/Thana/Area ids. Answers the address book, the default first.",
   request: { params: contextPathSchema, body: jsonBody(addressBookActionSchema) },
-  responses: { 200: jsonResponse("The address book", successEnvelope(z.object({ addresses: z.array(customerAddressSchema) }))), ...mutationErrors },
+  responses: { 200: jsonResponse("The address book", successEnvelope(z.object({ addresses: z.array(customerAddressSchema) }))) },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(customerAddressesRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -896,7 +854,8 @@ const listCustomerOrdersRoute = createRoute({
     params: contextPathSchema,
     query: z.object({ cursor: z.string().min(1).optional(), limit: z.coerce.number().int().min(1).max(50).optional() }),
   },
-  responses: { 200: jsonResponse("Customer orders", successEnvelope(z.object({}).passthrough())), ...readErrors },
+  responses: { 200: jsonResponse("Customer orders", successEnvelope(z.object({}).passthrough())) },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 app.openapi(listCustomerOrdersRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -913,7 +872,8 @@ const getCustomerOrderRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Get an order owned by the authorized customer",
   request: { params: orderPathSchema },
-  responses: { 200: jsonResponse("Customer order", successEnvelope(z.object({}).passthrough())), ...readErrors },
+  responses: { 200: jsonResponse("Customer order", successEnvelope(z.object({}).passthrough())) },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 app.openapi(getCustomerOrderRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -931,7 +891,8 @@ const getReceiptRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Get a safe context-authorized order receipt",
   request: { params: orderPathSchema },
-  responses: { 200: jsonResponse("Order receipt", successEnvelope(z.object({}).passthrough())), ...readErrors },
+  responses: { 200: jsonResponse("Order receipt", successEnvelope(z.object({}).passthrough())) },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 app.openapi(getReceiptRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -949,7 +910,8 @@ const createSupportRequestRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Submit a buyer support request for an authorized order",
   request: { params: orderPathSchema, body: jsonBody(supportRequestSchema) },
-  responses: { 201: jsonResponse("Support request submitted", successEnvelope(z.object({}).passthrough())), ...mutationErrors },
+  responses: { 201: jsonResponse("Support request submitted", successEnvelope(z.object({}).passthrough())) },
+  onlyErrors: [400, 401, 403, 404, 409, 500],
 });
 app.openapi(createSupportRequestRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -1008,7 +970,8 @@ const paymentStatusRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Get safe hosted-payment status",
   request: { params: continuationStatusPathSchema },
-  responses: { 200: jsonResponse("Payment status", successEnvelope(z.object({}).passthrough())), ...readErrors },
+  responses: { 200: jsonResponse("Payment status", successEnvelope(z.object({}).passthrough())) },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 app.openapi(paymentStatusRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -1056,7 +1019,8 @@ const paymentRecoveryStatusRoute = createRoute({
   tags: ["Storefront Agent Contexts"],
   summary: "Get safe payment-recovery status",
   request: { params: continuationStatusPathSchema },
-  responses: { 200: jsonResponse("Payment recovery status", successEnvelope(z.object({}).passthrough())), ...readErrors },
+  responses: { 200: jsonResponse("Payment recovery status", successEnvelope(z.object({}).passthrough())) },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 app.openapi(paymentRecoveryStatusRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);
@@ -1086,8 +1050,8 @@ const getContinuationStatusRoute = createRoute({
       result: z.record(z.string(), z.unknown()).nullable(),
       message: z.string(),
     }))),
-    ...readErrors,
   },
+  onlyErrors: [401, 403, 404, 409, 500],
 });
 app.openapi(getContinuationStatusRoute, async (c) => {
   const principal = requireStorefrontPrincipal(c);

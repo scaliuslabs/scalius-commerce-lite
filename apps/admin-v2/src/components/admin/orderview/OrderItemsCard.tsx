@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cashCollectionPoint } from "@scalius/shared/order-payment-methods";
 import { Link } from "@tanstack/react-router";
-import { useCurrency } from "~/hooks/use-currency";
+import { useOrderCurrency, useOrderMoney } from "~/hooks/use-order-currency";
 import type { OrderReturnDto } from "~/lib/order-return-workflow";
 import { useMessages } from "~/i18n";
 import { orderDetailMessages } from "~/i18n/order-detail";
@@ -60,9 +60,10 @@ export function returnedQuantities(returns: readonly Pick<OrderReturnDto, "lines
  */
 export function OrderSummaryRows({ order }: { order: Order }) {
   const t = useMessages(orderDetailMessages);
-  const { fmt } = useCurrency();
+  const { fmt } = useOrderMoney(order);
+  const { fmtIn } = useOrderCurrency();
   const saved = resolveSavedOrderMoneySummary(order);
-  const decimals = saved?.decimalPlaces ?? 2;
+  const decimals = order.currencyDecimalPlaces;
   const minor = (amount: number) => (saved ? formatSavedMinorAmount(amount, saved) : fmt(amount / 10 ** decimals));
   // A saving on delivery reads on the delivery line itself, so its details don't repeat a waiver.
   const delivery = resolveDeliveryMethodPresentation({ ...order, shippingFeeWaived: false }, saved, undefined, cashCollectionPoint(order));
@@ -144,7 +145,7 @@ export function OrderSummaryRows({ order }: { order: Order }) {
             {t("summary.shopTotal", { currency: order.moneyChain.shopCurrencyCode })}
             <span className="block">{t("summary.lockedRate", { currency: order.currencyCode, rate: order.moneyChain.rate, shop: order.moneyChain.shopCurrencyCode })}</span>
           </dt>
-          <dd className="shrink-0">{fmt(order.moneyChain.totalShopAmount)}</dd>
+          <dd className="shrink-0">{fmtIn(order.moneyChain.totalShopAmount, order.moneyChain.shopCurrencyCode)}</dd>
         </div>
       ) : null}
     </>

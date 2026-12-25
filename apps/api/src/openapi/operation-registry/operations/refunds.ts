@@ -16,7 +16,7 @@ import { EVENT_REPRESENTATION_SCHEMAS } from "@scalius/shared/events";
 import { MAX_MINOR_AMOUNT } from "@scalius/shared/money";
 import { minorMoney } from "@scalius/shared/money-field";
 import { MAX_LINE_QUANTITY, MAX_ORDER_LINES } from "@scalius/shared/order-limits";
-import { conflictResponse, errorResponses, namedSharedSchema, serviceUnavailableResponse, successEnvelope } from "../../../schemas/responses";
+import { namedSharedSchema, successEnvelope } from "../../../schemas/responses";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { idempotencyKeyHeaderSchema, scopedRequestKey } from "../../../routes/admin/idempotency";
 import { requiredRequestKey } from "../../../routes/admin/idempotency-key";
@@ -125,13 +125,8 @@ export const ORDER_REFUND = defineOperation({
     },
     responses: {
       200: { description: "Refund processed", content: { "application/json": { schema: successEnvelope(refundResultSchema) } } },
-      400: errorResponses[400],
-      401: errorResponses[401],
-      403: errorResponses[403],
-      404: errorResponses[404],
-      409: conflictResponse,
-      503: serviceUnavailableResponse,
     },
+    onlyErrors: [400, 401, 403, 404, 409, 503],
   },
   permission: { permission: PERMISSIONS.ORDERS_REFUND },
   // Money that leaves through a gateway can't be taken back: one key per refund.
@@ -206,10 +201,8 @@ export const APP_REFUND = defineOperation({
     },
     responses: {
       201: { description: "The refund", content: { "application/json": { schema: successEnvelope(z.object({ refund: RefundResource })) } } },
-      ...errorResponses,
-      409: conflictResponse,
-      503: serviceUnavailableResponse,
     },
+    errors: [409, 503],
   },
   permission: { permission: PERMISSIONS.ORDERS_REFUND },
   agent: { risk: "financial", openWorld: true, idempotency: "required", batch: "forbidden" },

@@ -1,6 +1,9 @@
 import type { Database } from "@scalius/database/client";
-import { notificationDeliveryReceipts, settings } from "@scalius/database/schema";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { safeBatch } from "@scalius/database/client";
+import { settings } from "@scalius/database/schema";
+import { and, eq, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+import { SAVED_KEY_UNREADABLE } from "../../integrations/provider-port";
 import { startsWithText } from "../../utils/text-match";
 import { forgetScopedRead, readOnce } from "../../settings-store";
 
@@ -10,20 +13,19 @@ export interface NotificationProviderBlock {
     channel: NotificationProviderHealthChannel;
     provider: string;
     reason: string;
+    /** When it was set, or last given a trial send (epoch seconds). */
     blockedAt: number;
-    source?: "marker" | "receipt";
+    /** When staff were told of it; absent until then. */
+    noticedAt?: number;
 }
+
+/** A block lets one message through this long after it was set or last tried: a provider that works again resumes by itself. */
+export const PROVIDER_TRIAL_AFTER_SECONDS = 5 * 60;
 
 const PROVIDER_HEALTH_CATEGORY = "notification_provider_health";
 const MAX_REASON_LENGTH = 240;
-const RECENT_RECEIPT_SCAN_LIMIT = 25;
-const RECOVERABLE_SETTINGS_CATEGORIES: Partial<Record<NotificationProviderHealthChannel, string[]>> = {
-    email: ["email"],
-    sms: ["sms"],
-    whatsapp: ["whatsapp"],
-    push: ["firebase"],
-};
 
+/** The channel's block as it stands (what the settings pages show). A sender asks `notificationProviderPause`. */
 export async function getNotificationProviderBlock(
   db: Database,
   options: {
@@ -31,26 +33,90 @@ export async function getNotificationProviderBlock(
     provider: string;
   },
 ): Promise<NotificationProviderBlock | null> {
-    // One round trip: the marker and the evidence a lost marker is recovered from.
-    // A dispatch asks once per provider; a block it records drops the answer.
+    return (await readMarker(db, options))?.block ?? null;
+}
+
+function readMarker(
+  db: Database,
+  options: { channel: NotificationProviderHealthChannel; provider: string },
+): Promise<{ block: NotificationProviderBlock; stored: string } | null> {
+    // A dispatch asks once per provider; a block it records or clears drops the answer.
     return readOnce(db, providerHealthReadKey(options.channel, options.provider), async () => {
-        const marker = db
+        const [row] = await db
             .select({ value: settings.value })
             .from(settings)
-            .where(and(
-                eq(settings.category, PROVIDER_HEALTH_CATEGORY),
-                eq(settings.key, providerHealthKey(options.channel, options.provider)),
-            ))
+            .where(blockRow(options))
             .limit(1);
-        const recovery = recoveryStatements(db, options);
-        const [markerRows, settingsRows, receiptRows] = recovery
-            ? await db.batch([marker, recovery.settings, recovery.receipts])
-            : [await marker, [], []];
-        const value = markerRows[0]?.value;
-        if (value) return parseProviderBlock(value);
-        return providerBlockFromReceipts(options, settingsRows, receiptRows);
+        const block = row ? parseProviderBlock(row.value) : null;
+        return block ? { block, stored: row!.value } : null;
     });
 }
+
+/**
+ * The block a send must obey, or null when it may go: no block stands, or it
+ * is time for a trial send and this caller took it (one at a time: the marker
+ * moves on in the same statement that checks it). A trial the provider takes
+ * clears the block (`resumeNotificationProvider`); one refused for the
+ * store's own setup leaves it for the next trial.
+ */
+export async function notificationProviderPause(
+  db: Database,
+  options: {
+    channel: NotificationProviderHealthChannel;
+    provider: string;
+  },
+): Promise<NotificationProviderBlock | null> {
+    const marker = await readMarker(db, options);
+    if (!marker) return null;
+    const { block, stored } = marker;
+    const now = Math.floor(Date.now() / 1000);
+    if (block.blockedAt > now - PROVIDER_TRIAL_AFTER_SECONDS) return block;
+    const taken = await db.update(settings)
+        .set({ value: JSON.stringify({ ...block, blockedAt: now }), updatedAt: sql`unixepoch()` })
+        .where(and(blockRow(options), eq(settings.value, stored)))
+        .returning({ id: settings.id });
+    return taken.length > 0 ? null : block;
+}
+
+/** The provider took a message: a block that stood when this dispatch began is over. */
+export async function resumeNotificationProvider(
+  db: Database,
+  options: {
+    channel: NotificationProviderHealthChannel;
+    provider: string;
+  },
+): Promise<void> {
+    if (await getNotificationProviderBlock(db, options)) await clearNotificationProviderBlocks(db, options);
+}
+
+/** The block, for the one caller that tells staff of it: once from when it is set until it ends; else null. */
+export async function takeNotificationProviderBlockNotice(
+  db: Database,
+  options: {
+    channel: NotificationProviderHealthChannel;
+    provider: string;
+  },
+): Promise<NotificationProviderBlock | null> {
+    const marker = await readMarker(db, options);
+    if (!marker || marker.block.noticedAt) return null;
+    const taken = await db.update(settings)
+        .set({ value: JSON.stringify({ ...marker.block, noticedAt: Math.floor(Date.now() / 1000) }), updatedAt: sql`unixepoch()` })
+        .where(and(blockRow(options), eq(settings.value, marker.stored)))
+        .returning({ id: settings.id });
+    forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
+    return taken.length > 0 ? marker.block : null;
+}
+
+/** Every block that stands (the sweep of waiting messages). */
+export async function listNotificationProviderBlocks(db: Database): Promise<NotificationProviderBlock[]> {
+    const rows = await db.select({ value: settings.value }).from(settings).where(eq(settings.category, PROVIDER_HEALTH_CATEGORY));
+    return rows.flatMap((row) => parseProviderBlock(row.value) ?? []);
+}
+
+const blockRow = (options: { channel: NotificationProviderHealthChannel; provider: string }) => and(
+    eq(settings.category, PROVIDER_HEALTH_CATEGORY),
+    eq(settings.key, providerHealthKey(options.channel, options.provider)),
+);
 
 function providerHealthReadKey(channel: NotificationProviderHealthChannel, provider: string): string {
     return `notification-provider-health:${providerHealthKey(channel, provider)}`;
@@ -65,11 +131,14 @@ export async function markNotificationProviderBlocked(
   },
 ): Promise<void> {
     const now = Math.floor(Date.now() / 1000);
+    // A block set again after a failed trial is the one staff already heard of.
+    const { noticedAt } = await getNotificationProviderBlock(db, options) ?? {};
     const value: NotificationProviderBlock = {
         channel: options.channel,
         provider: normalizeProvider(options.provider),
         reason: normalizeReason(options.reason),
         blockedAt: now,
+        ...(noticedAt ? { noticedAt } : {}),
     };
 
     await db
@@ -95,32 +164,42 @@ export async function clearNotificationProviderBlocks(
     provider?: string;
   },
 ): Promise<void> {
-    await buildClearNotificationProviderBlocksStatement(db, options);
+    await safeBatch(db, buildClearNotificationProviderBlocksStatements(db, options));
+    if (options.provider) forgetScopedRead(db, providerHealthReadKey(options.channel, options.provider));
 }
 
-export function buildClearNotificationProviderBlocksStatement(
+/** The statement that ends a channel's blocks (a settings save runs it in its batch); the next drain sends what waited (`sweepHeldNotifications`). */
+export function buildClearNotificationProviderBlocksStatements(
   db: Database,
   options: {
     channel: NotificationProviderHealthChannel;
     provider?: string;
   },
-) {
-
-    return db
-        .delete(settings)
-        .where(and(
+): [BatchItem<"sqlite">, ...BatchItem<"sqlite">[]] {
+    return [
+        db.delete(settings).where(and(
             eq(settings.category, PROVIDER_HEALTH_CATEGORY),
             options.provider
                 ? eq(settings.key, providerHealthKey(options.channel, options.provider))
                 : startsWithText(settings.key, `${options.channel}:`),
-        ));
+        )),
+    ];
 }
 
+/**
+ * Whether a refusal is about the store's own account (its credentials,
+ * permission or sender), so every other message on the channel would fail too.
+ * Anything else, a 400, 404 or 422 above all, is about that one message: its
+ * recipient or its text. A buyer chooses the recipient, so such an answer must
+ * never stop the channel for the others. Only what a provider answered is
+ * read here, or that the key it needs cannot be opened: a channel that is not
+ * set up was never asked, and is skipped.
+ */
 export function isNotificationProviderBreakerFailure(value: string | null | undefined): boolean {
     const status = value?.trim();
     if (!status) return false;
 
-    return PROVIDER_BREAKER_PATTERNS.some((pattern) => pattern.test(status));
+    return status === SAVED_KEY_UNREADABLE || PROVIDER_BREAKER_PATTERNS.some((pattern) => pattern.test(status));
 }
 
 export function describeNotificationProviderBlock(
@@ -128,7 +207,7 @@ export function describeNotificationProviderBlock(
 ): string {
     const channelLabel = humanizeChannel(block.channel);
     const providerLabel = block.provider ? ` via ${block.provider}` : "";
-    return `${channelLabel}${providerLabel} sending is paused after a provider setup failure. Save corrected ${channelLabel.toLowerCase()} settings to resume notifications.`;
+    return `${channelLabel}${providerLabel} sending is paused after a provider setup failure. We try again every few minutes. Save corrected ${channelLabel.toLowerCase()} settings to resume at once.`;
 }
 
 function providerHealthKey(
@@ -167,110 +246,11 @@ function parseProviderBlock(value: string): NotificationProviderBlock | null {
             blockedAt: Number.isFinite(Number(parsed.blockedAt))
                 ? Number(parsed.blockedAt)
                 : 0,
-            source: "marker",
+            ...(Number(parsed.noticedAt) > 0 ? { noticedAt: Number(parsed.noticedAt) } : {}),
         };
     } catch {
         return null;
     }
-}
-
-function recoveryStatements(
-  db: Database,
-  options: {
-    channel: NotificationProviderHealthChannel;
-    provider: string;
-  },
-) {
-    const settingsCategories = RECOVERABLE_SETTINGS_CATEGORIES[options.channel];
-    if (!settingsCategories?.length) return null;
-
-    const provider = normalizeProvider(options.provider);
-    // Evidence is read only while no marker stands (a constant term: with a
-    // marker neither statement reads a row).
-    const noMarker = sql`NOT EXISTS (SELECT 1 FROM settings AS health_marker
-        WHERE health_marker.category = ${PROVIDER_HEALTH_CATEGORY} AND health_marker.key = ${providerHealthKey(options.channel, provider)})`;
-    return {
-        settings: db.select({ updatedAt: settings.updatedAt })
-            .from(settings)
-            .where(and(inArray(settings.category, settingsCategories), noMarker))
-            .orderBy(desc(settings.updatedAt))
-            .limit(1),
-        receipts: db.select({
-                providerStatus: notificationDeliveryReceipts.providerStatus,
-                rawResponse: notificationDeliveryReceipts.rawResponse,
-                lastError: notificationDeliveryReceipts.lastError,
-                skippedAt: notificationDeliveryReceipts.skippedAt,
-                failedAt: notificationDeliveryReceipts.failedAt,
-                updatedAt: notificationDeliveryReceipts.updatedAt,
-            })
-            .from(notificationDeliveryReceipts)
-            .where(and(
-                eq(notificationDeliveryReceipts.channel, options.channel),
-                eq(notificationDeliveryReceipts.provider, provider),
-                // Verbatim the WHERE of notification_delivery_receipts_provider_failure_idx.
-                sql`${notificationDeliveryReceipts.status} IN ('skipped', 'failed')`,
-                noMarker,
-            ))
-            .orderBy(desc(notificationDeliveryReceipts.updatedAt))
-            .limit(RECENT_RECEIPT_SCAN_LIMIT),
-    };
-}
-
-/** A block a lost marker left in the delivery history: a breaker failure newer than the last settings save. */
-function providerBlockFromReceipts(
-  options: {
-    channel: NotificationProviderHealthChannel;
-    provider: string;
-  },
-  settingsRows: ReadonlyArray<{ updatedAt: unknown }>,
-  rows: ReadonlyArray<{ providerStatus: string | null; rawResponse: string | null; lastError: string | null; skippedAt: unknown; failedAt: unknown; updatedAt: unknown }>,
-): NotificationProviderBlock | null {
-    const provider = normalizeProvider(options.provider);
-    const latestSettingsUpdatedAt = timestampSeconds(settingsRows[0]?.updatedAt);
-
-    for (const row of rows) {
-        const blockedAt = Math.max(
-            timestampSeconds(row.skippedAt),
-            timestampSeconds(row.failedAt),
-            timestampSeconds(row.updatedAt),
-        );
-        if (blockedAt <= latestSettingsUpdatedAt) continue;
-
-        const reason = [
-            row.providerStatus,
-            row.rawResponse,
-            row.lastError,
-        ].find((value): value is string =>
-            typeof value === "string" && isNotificationProviderBreakerFailure(value),
-        );
-        if (!reason) continue;
-
-        return {
-            channel: options.channel,
-            provider,
-            reason: normalizeReason(reason),
-            blockedAt,
-            source: "receipt",
-        };
-    }
-
-    return null;
-}
-
-function timestampSeconds(value: unknown): number {
-    if (value instanceof Date) {
-        return Math.floor(value.getTime() / 1000);
-    }
-    if (typeof value === "number") {
-        return Number.isFinite(value) ? Math.floor(value) : 0;
-    }
-    if (typeof value === "string") {
-        const numeric = Number(value);
-        if (Number.isFinite(numeric)) return Math.floor(numeric);
-        const parsed = Date.parse(value);
-        return Number.isFinite(parsed) ? Math.floor(parsed / 1000) : 0;
-    }
-    return 0;
 }
 
 function humanizeChannel(channel: NotificationProviderHealthChannel): string {
@@ -384,25 +364,21 @@ function isPhoneCandidateCharacter(character: string | undefined): boolean {
 }
 
 const PROVIDER_BREAKER_PATTERNS = [
-    /no configured .*provider/i,
-    /no active .*provider/i,
-    /provider .*not ready/i,
-    /not configured/i,
+    /not[_\s]configured/i,
     /missing[_\s-]?credentials/i,
-    /looks like a placeholder/i,
+    /mismatch(?:ed)?\s+credential/i,
     /auth(?:orization|entication)?\s+(?:required|failed|error)/i,
     /unauthori[sz]ed/i,
     /forbidden/i,
+    /permissions?\s+denied|denied\s+permission|(?:missing|insufficient|lacks?)\s+(?:the\s+)?(?:required\s+)?permission/i,
     /invalid\s+(?:api\s*)?(?:key|token|credential)/i,
-    /api\s*(?:key|token)\s+(?:invalid|expired|missing|not configured)/i,
-    /could not be decrypted/i,
-    /mismatched credential/i,
-    /mismatch(?:ed)?\s+credential/i,
+    /(?:api\s*(?:key|token)|access\s+token)\s+(?:is\s+|has\s+)?(?:invalid|expired|missing|not (?:configured|active)|suspended|restricted|revoked)/i,
     /invalid[_\s-]?grant/i,
     /private key/i,
     /service account/i,
-    /permission/i,
-    /sender(?:\s+id)?(?:\s+is)?\s+(?:not\s+approved|rejected|invalid|mismatch)/i,
-    /account\s+(?:expired|suspended|inactive|disabled)/i,
-    /\b(?:http|status|code|error)[^0-9]*(?:400|401|402|403|404|405|422)\b/i,
+    /sender(?:\s+id)?(?:\s+is)?\s+(?:not\s+(?:approved|verified|allowed|ready)|unverified|rejected|invalid|mismatch)/i,
+    /invalid\s+sender/i,
+    /(?:from address|domain)\b[^.]*\b(?:verified domain|(?:not|be)\s+verified)/i,
+    /account\s+(?:is\s+)?(?:expired|suspended|inactive|disabled|locked)/i,
+    /\b(?:http|status|code|error)[^0-9]*(?:401|402|403)\b/i,
 ];

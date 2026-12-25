@@ -64,7 +64,7 @@ const EN: InvoiceCopy = {
   closed: { cancelled: "Order cancelled", returned: "Order returned" },
   nothingDue: "nothing due",
   taxExempt: "Tax exempt",
-  terms: (days) => `Terms: Net ${days}`,
+  terms: (days) => `Payment terms: ${days} days`,
   due: (date) => `due ${date}`,
   item: "Item",
   qty: "Qty",

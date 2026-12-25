@@ -6,7 +6,7 @@ import { eq, sql } from "drizzle-orm";
 import { getCheckoutAttemptRequestKeyFromStatusToken, isEndedCheckoutOrder } from "@scalius/core/modules/checkout";
 import { ValidationError } from "../../utils/api-error";
 import { ok } from "../../utils/api-response";
-import { successEnvelope, errorResponses } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
 
@@ -47,8 +47,8 @@ const getOrderStatusRoute = createRoute({
         }),
       }) } },
     },
-    400: errorResponses[400],
-  }
+  },
+  onlyErrors: [400],
 });
 
 app.openapi(getOrderStatusRoute, async (c) => {

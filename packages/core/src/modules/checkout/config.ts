@@ -90,10 +90,10 @@ export interface CheckoutConfig {
     market?: PresenceMarket;
     /**
      * Whether the store holds a live gift card (active, unexpired, with a
-     * balance, in a currency this page sells in). A store that takes only cash
-     * sells a key only to a buyer with a gift card: without one live, nobody
-     * can pay for it. Read only there (every enabled method the built-in cash);
-     * false on any other store, where nothing uses it.
+     * balance, in a currency this page sells in). A store that lists no gateway
+     * (every enabled method is the built-in cash or the invoice) offers a guest
+     * cash alone or nothing: a live card is their other way to pay. Read only
+     * there; false on any other store.
      */
     giftCardsLive: boolean;
 }
@@ -118,16 +118,18 @@ function liveUntilOf(value: unknown): number | null {
 }
 
 /**
- * Every method the merchant enabled is the built-in cash method (no saved
- * methods: cash alone, the default). The only store whose pages read gift
- * card liveness: elsewhere a method that is not cash pays what cash can't,
- * and nothing reads or depends on whether a card is live.
+ * Every method the merchant enabled is the built-in cash method or the
+ * invoice (no saved methods: cash alone, the default). The only stores whose
+ * pages read gift card liveness: some buyer is left with cash alone or with
+ * nothing (a guest is never offered the invoice), and a gift card is their
+ * other way to pay. Elsewhere a gateway anyone can use is listed, and nothing
+ * reads or depends on whether a card is live.
  */
-async function enablesCashAlone(rows: readonly SettingsDocumentRow[]): Promise<boolean> {
+async function enablesNoGateway(rows: readonly SettingsDocumentRow[]): Promise<boolean> {
     const read = await paymentMethodsDocument.fromRows(rows);
     if (read.invalid) return false;
     const enabled = read.value.enabledMethods ?? [COD_PAYMENT_METHOD];
-    return enabled.length > 0 && enabled.every((method) => method === COD_PAYMENT_METHOD);
+    return enabled.length > 0 && enabled.every((method) => method === COD_PAYMENT_METHOD || method === NET_TERMS_PAYMENT_METHOD);
 }
 
 /**
@@ -201,11 +203,11 @@ export async function getCheckoutConfig(
     const currencyDecimalPlaces = getDecimalPlaces(localCurrencyCode);
     const { checkoutMode, partialPaymentAmount } = checkout;
     const partialPaymentEnabled = checkout.partialPaymentEnabled && foreignCurrency === null;
-    // Gift card liveness, only on a store whose every method is cash (the one
-    // case a page uses it): read beside readiness, in the wave it already waits
-    // for, and declared (`gc`) only there. A store with any other method neither
-    // reads nor depends on it, so a gift card sale there invalidates no page.
-    const cashAlone = await enablesCashAlone(rows);
+    // Gift card liveness, only on a store whose every method is cash or the
+    // invoice (the one case a page uses it): read beside readiness, in the wave
+    // it already waits for, and declared (`gc`) only there. A store with a gateway
+    // neither reads nor depends on it, so a gift card sale there invalidates no page.
+    const noGateway = await enablesNoGateway(rows);
     const nowSeconds = Math.floor(Date.now() / 1000);
     const [customerIdentity, { readiness: checkoutReadiness, alongside: liveRead }] = await Promise.all([
         getOfferedCustomerIdentity(db, customerAuth, { encryptionKey, runtimeEnv, appProviders }),
@@ -213,10 +215,10 @@ export async function getCheckoutConfig(
         // option and destination in delivery preflight, for both quote and order.
         // The live gift cards ride its shipping statement: no D1 call of their own.
         getCheckoutReadinessAlongside(db, { encryptionKey, runtimeEnv, appProviders, requireDeliverySetup: false },
-            cashAlone ? giftCardsLiveUntilSql(nowSeconds, [...new Set([localCurrencyCode, currency.currencyCode])]) : undefined),
+            noGateway ? giftCardsLiveUntilSql(nowSeconds, [...new Set([localCurrencyCode, currency.currencyCode])]) : undefined),
     ]);
-    const liveUntil = cashAlone ? liveUntilOf(liveRead) : null;
-    if (cashAlone) deps.giftCardsLive();
+    const liveUntil = noGateway ? liveUntilOf(liveRead) : null;
+    if (noGateway) deps.giftCardsLive();
     const giftCardsLive = liveUntil !== null;
     // The last live card's expiry passes with no write: the answer is never served at or after it.
     if (liveUntil !== null && liveUntil > 0) deps.validUntil(liveUntil * 1000);

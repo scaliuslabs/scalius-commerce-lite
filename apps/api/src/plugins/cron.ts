@@ -1,5 +1,5 @@
 // Plugin cron (packages/plugin-sdk/docs/apps.md, "Extension points" 5), run from the
-// API's sweep rotation (every 15 minutes on Paid, every 23 minutes on Free;
+// API's sweep rotation (every 15 minutes at standard capacity, about every 20 minutes at small capacity;
 // scheduled/slices.ts). Each tick, for every job of every active plugin, the latest
 // slot of its schedule at or before now (store wall clock, 24 hour lookback)
 // runs once:
@@ -10,7 +10,7 @@
 //   - slots before the plugin's activation never run, and a missed tick runs
 //     only the latest slot (no backlog);
 //   - a schedule finer than the tick coalesces to one run per tick;
-//   - at most `planLimits().background.pluginCronPerRun` runs per tick,
+//   - at most `storeLimits().background.pluginCronPerRun` runs per tick,
 //     sequentially, and none starts after the tick's time budget; the rest
 //     wait for the next tick.
 //
@@ -26,7 +26,7 @@ import {
 } from "@scalius/core/modules/plugins";
 import { latestPluginCronSlot, parsePluginCronSchedule } from "@scalius/shared/plugins/cron";
 import type { PluginHostOptions } from "./host";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { storeTimeZoneOf } from "../utils/store-time-zone";
 
 /** No run starts this long after the tick began (each run is bounded by its own wall time). */
@@ -88,7 +88,7 @@ export async function runDuePluginCron(options: {
 
   const { PluginHost } = await import("./host");
   const host = new PluginHost({ env: options.env, ctx: options.ctx, db, ...(options.loaderFor ? { loaderFor: options.loaderFor } : {}) });
-  const maxRuns = options.maxRuns ?? planLimits().background.pluginCronPerRun;
+  const maxRuns = options.maxRuns ?? storeLimits().background.pluginCronPerRun;
   const budgetMs = options.budgetMs ?? PLUGIN_CRON_TICK_BUDGET_MS;
   for (const { job, slot } of due) {
     if (result.ran >= maxRuns || Date.now() - started >= budgetMs) {

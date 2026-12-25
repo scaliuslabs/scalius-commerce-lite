@@ -9,7 +9,7 @@
 // The staff member needs what the form's own route needs: apps.use (route
 // permissions), and, for a scope-gated route, the scope granted to the app
 // and its staff permission. The route must be one the app declares for a
-// write. The file is read whole, bounded by the plan's upload size, typed
+// write. The file is read whole, bounded by the store's upload size, typed
 // from its bytes (UTF-8 text without control characters or markup: CSV) and
 // stored privately in the buyer-uploads store, bound to the app and route.
 // Logs carry ids only: never a file name or its bytes. Registered by apps.ts.
@@ -20,11 +20,11 @@ import { AppError } from "@scalius/core/errors";
 import { getActivePluginInstallation } from "@scalius/core/modules/plugins";
 import { ADMIN_UPLOAD_TYPES, BUYER_UPLOAD_ID_PATTERN } from "@scalius/shared/buyer-uploads";
 import { PLUGIN_ID_PATTERN, PLUGIN_SCOPES, PLUGIN_URL_NAME_PATTERN } from "@scalius/shared/plugins";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { created } from "../../utils/api-response";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/api-error";
 import { requireWithinRateLimit } from "../../utils/rate-limit";
-import { errorResponses, jsonResponse, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { jsonResponse, successEnvelope } from "../../schemas/responses";
 import { requireStaffId } from "./request-actor";
 import { PERMISSIONS } from "@scalius/core/auth/rbac/permissions";
 
@@ -72,11 +72,8 @@ const uploadRoute = createRoute({
       },
     },
   },
-  responses: {
-    201: jsonResponse("The stored upload", successEnvelope(z.object({ upload: appUploadSchema }))),
-    ...errorResponses,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 201: jsonResponse("The stored upload", successEnvelope(z.object({ upload: appUploadSchema }))) },
+  errors: [503],
 });
 
 export function registerAppUploadRoutes(app: OpenAPIHono<{ Bindings: Env }>): void {
@@ -86,7 +83,7 @@ export function registerAppUploadRoutes(app: OpenAPIHono<{ Bindings: Env }>): vo
     if (c.get("agentPrincipal") || c.get("pluginPrincipal")) throw new ForbiddenError("Only staff in the dashboard upload files for an app.");
     const staffId = requireStaffId(c, "Sign in again to upload a file.");
     await requireWithinRateLimit(c.env, "RL_STANDARD", "app-upload", staffId, "You're uploading too quickly. Please wait a moment and try again.");
-    const maxBytes = planLimits().uploads.maxBytes;
+    const maxBytes = storeLimits().uploads.maxBytes;
     if (Number(c.req.header("content-length") ?? "0") > maxBytes + MULTIPART_OVERHEAD_BYTES) {
       throw new AppError(413, "upload_too_large", "This file is too large.", { maxBytes });
     }

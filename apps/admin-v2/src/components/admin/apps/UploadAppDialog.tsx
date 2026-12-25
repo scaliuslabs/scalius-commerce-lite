@@ -15,7 +15,7 @@ import { queryKeys } from "~/lib/query-keys";
 import { toast } from "~/lib/toast";
 import { appErrorCode, handOverRemovedAppData } from "~/lib/api-mutations/apps";
 import { appErrorDetails, appErrorMessage, uploadAppPackage } from "~/lib/api-query-options/apps-lifecycle";
-import { pluginKeyFingerprint } from "@scalius/shared/plugins/registry";
+import { pluginKeyFingerprint } from "~/lib/plugin-key-fingerprint";
 import { useCommand } from "~/lib/use-command";
 
 /** The API refuses a larger package (20 MiB). */
@@ -38,7 +38,7 @@ const REFUSALS: Record<string, AppsLifecycleMessageKey> = {
   "retained_data_other_developer": "retainedDataOtherDeveloper",
   "installation_incompatible": "incompatible",
   "installation_source_conflict": "sourceConflict",
-  "installation_sandbox_required": "sandboxRequired",
+  "live_installs_unavailable": "liveInstallsOff",
 };
 
 export function UploadAppDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {

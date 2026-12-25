@@ -16,14 +16,14 @@
 //   is copied into the projection, and phoneless guests never merge.
 import { currencyExponent, EXCLUDED_CURRENCY_CODES, SUPPORTED_CURRENCY_CODES } from "@scalius/shared/currency-policy";
 import {
-  COUNTED_RETURN_STATUSES, NON_SALES_STATUSES, REVERSED_STATUSES, lineKeptTaxSql, lineReturnsSql, orderGivenBackText,
+  COUNTED_RETURN_STATUSES, NON_SALES_STATUSES, REVERSED_STATUSES, lineKeptTaxSql, lineReturnsSql, orderGivenBackText, orderMoneyBackSql,
 } from "./analytics-sales-sql";
 import { symmetricDifference } from "./derived-projections";
 
 export const ANALYTICS_MEASURES = ["order_count", "placed", "cancelled", "gross", "disc", "returns", "shipping", "taxes", "net_units", "cod", "rts", "cod_delivered", "refunded"] as const;
 export const ANALYTICS_BUCKET_KEYS = ["grain_seconds", "dimension_kind", "bucket_start", "shop_currency", "key1", "key2"] as const;
 const DIMENSIONS = ["created_at", "shop_currency", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id"] as const;
-const ORDER_COLUMNS = ["order_id", "created_at", "shop_currency", "identity", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "order_count", "placed", "cancelled", "reversed", "delivered", "incl", "fx_rate", "fx_shift", "order_shipping", "order_discount", "order_tax"] as const;
+const ORDER_COLUMNS = ["order_id", "created_at", "shop_currency", "identity", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "order_count", "placed", "cancelled", "reversed", "delivered", "incl", "fx_rate", "fx_shift", "order_shipping", "order_discount", "order_tax", "given_sum"] as const;
 const LINE_SUMS = ["line_gross", "line_disc", "line_returns", "line_kept_tax", "line_units", "line_rev_returns", "line_rev_kept_tax", "line_disc_all", "line_tax_all"] as const;
 export const ANALYTICS_FACT_COLUMNS = [...ORDER_COLUMNS, ...LINE_SUMS, "refund_sum", "cod_collected", "dispute_sum"] as const;
 /** The columns without a default: an upsert that only moves sums still names them. */
@@ -55,6 +55,11 @@ function fxm(ref: string): string {
   return `(cast(${ref}.fx_rate as double precision) * (case ${ref}.fx_shift ${[4, 3, 2, 1, 0, -1, -2, -3].map((shift) => `when ${shift} then ${factor(shift)}`).join(" ")} end))`;
 }
 
+/** The shop-currency multiplier of a fact; null when the order was sold in the shop currency. */
+export function factFxMultiplierSql(f: string): string {
+  return fxm(f);
+}
+
 /** `expr` (order-currency minor units) in shop-currency minor units, for a row with fx_rate and fx_shift. */
 function shop(expr: string, ref: string): string {
   return `(case when ${ref}.fx_shift is null then (${expr}) else cast(round((${expr}) * ${fxm(ref)}, 0) as bigint) end)`;
@@ -76,9 +81,12 @@ function orderState(o: string, from = ""): string {
     `${flag(`${o}.prices_include_tax = 1`)} as incl`,
     `${o}.fx_rate as fx_rate`, `${orderFxShift(o)} as fx_shift`,
     `${o}.shipping_amount_minor as order_shipping`, `${o}.discount_amount_minor as order_discount`, `${o}.tax_amount_minor as order_tax`,
+    `${orderMoneyBackSql(o)} as given_sum`,
   ];
-  const outer = ORDER_COLUMNS.map((c) => c.startsWith("order_") && c !== "order_id" && c !== "order_count" ? `${shop(`s.${c}`, "s")} as ${c}` : `s.${c}`);
-  return `select ${outer.join(", ")} from (select ${inner.join(", ")}${from}) as s`;
+  // The multiplier once, beside the row: these triggers are near D1's statement limit.
+  const converted = (c: string) => `(case when s.fx_shift is null then s.${c} else cast(round(s.${c} * s.fxm, 0) as bigint) end) as ${c}`;
+  const outer = ORDER_COLUMNS.map((c) => c.startsWith("order_") && c !== "order_id" && c !== "order_count" ? converted(c) : `s.${c}`);
+  return `select ${outer.join(", ")} from (select i.*, ${fxm("i")} as fxm from (select ${inner.join(", ")}${from}) as i) as s`;
 }
 
 /** Accepted return units of an order line: approved units of its own order's counted return cases. */
@@ -145,15 +153,17 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
   // Charged shipping less its discount (order discount − line discounts) and included shipping tax.
   const shipping = `(${f}.order_shipping - (${f}.order_discount - ${f}.line_disc_all)
       - (case when ${f}.incl = 1 then ${f}.order_tax - ${f}.line_tax_all else 0 end))`;
+  const taxes = `(${f}.line_kept_tax + ${f}.order_tax - ${f}.line_tax_all)`;
   const givenBack = orderGivenBackText({
     reversed: `${f}.reversed`,
     merchandise: `(${f}.line_gross - ${f}.line_disc)`,
     itemReturns: `${f}.line_returns`,
     reversedReturns: `${f}.line_rev_returns`,
     itemReturnsTax: `(${f}.line_tax_all - ${f}.line_kept_tax)`,
-    // Money a bank withdrew in a dispute and kept is lost revenue, counted once like money refunded.
-    refund: shop(`(${f}.refund_sum + ${f}.dispute_sum)`, f),
+    // Refunds, and money a bank took in a dispute (`orderMoneyBackSql`).
+    refund: shop(`${f}.given_sum`, f),
     shipping,
+    taxes,
   });
   return {
     order_count: `${f}.order_count`,
@@ -165,7 +175,7 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
     returns: `(case when not (${sale}) then 0 else ${givenBack.returns} end)`,
     shipping: `(case when ${kept} then ${shipping} - ${givenBack.shippingBack} else 0 end)`,
     taxes: `(case when not (${sale}) then 0 when ${f}.reversed = 1 then ${f}.line_rev_kept_tax
-      else ${f}.line_kept_tax + ${f}.order_tax - ${f}.line_tax_all end)`,
+      else ${taxes} - ${givenBack.taxesBack} end)`,
     net_units: `(case when ${kept} then ${f}.line_units else 0 end)`,
     cod: `(case when ${cod} then 1 else 0 end)`,
     rts: `(case when ${cod} and ${f}.reversed = 1 and ${f}.cod_collected = 0 then 1 else 0 end)`,
@@ -175,16 +185,46 @@ export function analyticsFactMeasureSql(f: string): Record<(typeof ANALYTICS_MEA
   };
 }
 
+/** The returned goods of a fact, line by line: its `returns` less what was given back beside them. */
+export function factItemReturnsSql(f: string): string {
+  return `(case when ${f}.reversed = 1 then ${f}.line_rev_returns else ${f}.line_returns end)`;
+}
+
+/** An order's total sales: net sales plus shipping plus taxes. */
+export function factTotalSalesSql(f: string): string {
+  const measure = analyticsFactMeasureSql(f);
+  return `(${measure.gross} - ${measure.disc} - ${measure.returns} + ${measure.shipping} + ${measure.taxes})`;
+}
+
 /** The measure expressions of `f` in ANALYTICS_MEASURES order, for a positional union with bucket columns. */
 export function analyticsFactMeasures(f: string): string {
   const measures = analyticsFactMeasureSql(f);
   return ANALYTICS_MEASURES.map((name) => `${measures[name]} as ${name}`).join(", ");
 }
 
+/**
+ * What names a fact's delivery zone: its shipping method, or for an order that
+ * ships with no rate (the order desk, Facebook) its address as zones compare
+ * one (`DeliveryDestination`), read from the order: `BD|area|thana|city`, or
+ * `country|postal code|region|` elsewhere. Plain text, not JSON, which each
+ * database would space its own way. Readers turn either into the
+ * zone as it stands then. A sealed day keeps it as its delivery buckets'
+ * `key2`, so only days not sealed yet read the orders behind their facts.
+ */
+export function factDeliveryKeySql(f: string): string {
+  const text = (column: string) => `coalesce(${column}, '')`;
+  const clean = (value: string) => `replace(replace(replace(upper(${value}), ' ', ''), '-', ''), '|', '')`;
+  return `(case when ${f}.shipping_method_id is not null then ${f}.shipping_method_id
+    when ${f}.requires_shipping = 0 or ${f}.shipping_method_kind = 'pickup' then ''
+    else (select case when coalesce(o.shipping_country_code, 'BD') = 'BD' then 'BD|' || ${text("o.area")} || '|' || ${text("o.zone")} || '|' || ${text("o.city")}
+      else o.shipping_country_code || '|' || ${clean(text("o.shipping_postal_code"))} || '|' || replace(${text("o.shipping_admin_area")}, '|', '') || '|' end
+      from orders o where o.id = ${f}.order_id) end)`;
+}
+
 /** Bucket-shaped rows of facts: dimension columns and signed measures. */
 function factContributions(f: string, sign: 1 | -1, tail: string): string {
   const measures = analyticsFactMeasureSql(f);
-  return `select ${DIMENSIONS.map((c) => `${f}.${c} as ${c}`).join(", ")}, ${ANALYTICS_MEASURES.map((c) => `${sign === 1 ? "" : "-1 * "}${measures[c]} as ${c}`).join(", ")} ${tail}`;
+  return `select ${DIMENSIONS.map((c) => `${f}.${c} as ${c}`).join(", ")}, ${factDeliveryKeySql(f)} as delivery_key, ${ANALYTICS_MEASURES.map((c) => `${sign === 1 ? "" : "-1 * "}${measures[c]} as ${c}`).join(", ")} ${tail}`;
 }
 
 /** Floor to a UTC bucket, including fractional seconds before the Unix epoch. */
@@ -202,7 +242,7 @@ function bucketStart(column: string, grain: number): string {
 const BUCKET_DIMENSIONS = [
   ["total", "''", "''"], ["channel", "f.channel", "coalesce(f.channel_source, '')"],
   ["payment", "f.payment_method", "''"], ["city", "coalesce(f.city_name, '')", "''"],
-  ["delivery", "case when f.requires_shipping = 0 then 'none' when f.shipping_method_kind = 'pickup' then 'pickup' when f.shipping_method_id is null then 'unknown' else 'method' end", "coalesce(f.shipping_method_id, '')"],
+  ["delivery", "case when f.requires_shipping = 0 then 'none' when f.shipping_method_kind = 'pickup' then 'pickup' when f.shipping_method_id is null then 'unknown' else 'method' end", "f.delivery_key"],
   ["location", "case when f.fulfillment_location_id is null then 'default' else 'id' end", "coalesce(f.fulfillment_location_id, '')"],
 ] as const;
 
@@ -356,9 +396,10 @@ const changed = (columns: readonly string[]) => columns.map((c) => `OLD.${c} IS 
 const counted = (returnId: string) => `EXISTS (SELECT 1 FROM order_returns r WHERE r.id = ${returnId} AND r.status IN (${COUNTED}))`;
 const SIGNS = "(select 1 as sign union all select -1 as sign) as x";
 
-/** The maintenance triggers of the projection (migration 0146). */
+/** The maintenance triggers of the projection (migration 0146; those of an order's address and money again since). */
 export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
-  const orderColumns = ["created_at", "deleted_at", "status", "shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax", "shipping_amount_minor", "discount_amount_minor", "tax_amount_minor", "customer_id", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id"];
+  // A moved address changes no fact column, but the zone its day's buckets name: the write unseals the day.
+  const orderColumns = ["created_at", "deleted_at", "status", "shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax", "shipping_amount_minor", "discount_amount_minor", "tax_amount_minor", "customer_id", "channel", "channel_source", "payment_method", "city_name", "shipping_method_id", "shipping_method_kind", "requires_shipping", "fulfillment_location_id", "area", "zone", "city", "shipping_country_code", "shipping_admin_area", "shipping_postal_code"];
   const fxColumns = ["shop_currency", "currency_code", "currency_decimal_places", "fx_rate", "prices_include_tax"];
   const upsertOrder = `insert into analytics_order_facts (${ORDER_COLUMNS.join(", ")})
     select * from (${orderState("NEW")}) as o where 1 = 1
@@ -411,7 +452,12 @@ export function generateAnalyticsRollupTriggers(): AnalyticsRollupTrigger[] {
 
   return [
     trigger("analytics_orders_insert", "INSERT", "orders", upsertOrder),
-    trigger("analytics_orders_update", `UPDATE OF ${orderColumns.join(", ")}`, "orders", upsertOrder, changed(orderColumns)),
+    // Every order update asks the guard alone: naming the columns again would pass D1's statement limit.
+    trigger("analytics_orders_update", "UPDATE", "orders", upsertOrder, changed(orderColumns)),
+    // A payment or a sealed day's order edited changes no fact until money was given back.
+    trigger("analytics_orders_money", "UPDATE OF total_amount_minor, balance_due_minor, paid_amount_minor, disputed_minor", "orders",
+      `UPDATE analytics_order_facts SET given_sum = ${orderMoneyBackSql("NEW")} WHERE order_id = NEW.id`,
+      `${orderMoneyBackSql("OLD")} <> ${orderMoneyBackSql("NEW")}`),
     trigger("analytics_orders_reconvert", `UPDATE OF ${fxColumns.join(", ")}`, "orders", reconvert, changed(fxColumns)),
     trigger("analytics_order_items_insert", "INSERT", "order_items", applyLineSums(itemRow("NEW"))),
     trigger("analytics_order_items_update", `UPDATE OF ${itemColumns.join(", ")}`, "order_items",

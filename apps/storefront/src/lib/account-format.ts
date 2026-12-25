@@ -132,12 +132,11 @@ export function accountShipmentStatusText(status: string): string {
 }
 
 interface TrackingStep { key: string; label: string }
-interface TrackingEvent { type: string; status: string; label: string; details?: string | null }
+interface TrackingEvent { type: string; requestType?: string; status: string; label: string; details?: string | null }
 
 /**
  * The API's progress and dated updates, worded by their keys in the page's
- * language. Refund and request lines keep the API's words (they carry the
- * store's reasons).
+ * language. A refund line keeps the API's words.
  */
 export function wordOrderTracking<P extends { steps: TrackingStep[]; outcome: TrackingStep | null }, E extends TrackingEvent>(
   progress: P | null | undefined,
@@ -161,9 +160,33 @@ export function wordOrderTracking<P extends { steps: TrackingStep[]; outcome: Tr
       if (event.type === "payment" && (event.status === "confirmed" || event.status === "failed")) {
         return { ...event, label: event.status === "confirmed" ? words.paymentReceived : words.paymentFailed };
       }
+      if (event.type === "request" && event.requestType) {
+        return { ...event, label: requestLabel(event.requestType, event.status), details: requestReason(event.details) };
+      }
       return event;
     }),
   };
+}
+
+/** "Cancellation request submitted", in the page's language. */
+export function requestLabel(type: string, status: string): string {
+  const words = accountCopy().tracking;
+  const state = (words.requestStates as Record<string, string>)[status];
+  const name = (words.requestTypes as Record<string, string>)[type] ?? words.requestTypes.refund;
+  return state ? `${name} ${state}` : name;
+}
+
+/** A reason chosen from the page's list, in this page's language whichever it was sent in; a note stays as typed. */
+export function requestReason<T extends string | null | undefined>(reason: T): T | string {
+  const page = accountCopy().order;
+  for (const list of ["cancelReasons", "returnReasons"] as const) {
+    for (const language of ["en", "bn"]) {
+      const words = accountCopy(language).order[list];
+      const chosen = words.findIndex((each) => reason === each || reason?.startsWith(`${each}: `));
+      if (chosen >= 0) return `${page[list][chosen]}${reason!.slice(words[chosen]!.length)}`;
+    }
+  }
+  return reason;
 }
 
 /**

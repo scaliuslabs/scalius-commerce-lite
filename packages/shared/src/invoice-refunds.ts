@@ -2,6 +2,7 @@ import { toMinor } from "./money";
 
 interface InvoiceRefundDocument {
   order: {
+    /** Absent on invoices issued before an order kept its currency's decimals: two, as every currency had then. */
     currencyDecimalPlaces?: number | null;
     totalAmount: number;
     totalAmountMinor?: number | null;

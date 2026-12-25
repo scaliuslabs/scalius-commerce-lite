@@ -21,7 +21,6 @@ import { localizedHandleFields } from "../schemas/translations";
 import { appliedFacetFilterSchema, appliedFacetFilters, productFacetSchema } from "../schemas/catalog-facets";
 import { NotFoundError } from "../utils/api-error";
 import {
-  errorResponses,
   jsonResponse,
   LISTING_SORT_DESCRIPTION,
   listingCursorQuerySchema,
@@ -73,7 +72,7 @@ const minRatingQuerySchema = z.coerce.number().int().min(1).max(4).optional().op
 // Schema for category product filtering
 const categoryProductFilterSchema = z.object({
   presence: marketPresenceQueryField,
-  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the first 1,000 products (10,000 on a Paid deployment): use `cursor` to go deeper" }),
+  page: z.coerce.number().int().min(1).max(1000).optional().default(1).openapi({ description: "Page number; empty past the products `total` counts exactly: use `cursor` to go deeper" }),
   limit: z.coerce.number().int().min(1).max(100).optional().default(20).openapi({ description: "Items per page" }),
   ...listingCursorQuerySchema,
   sort: listingSortSchema
@@ -233,8 +232,8 @@ const listCategoriesRoute = createRoute({
     200: jsonResponse("Category list", successEnvelope(z.object({
       categories: z.array(storefrontCategorySchema),
     }))),
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [500],
 });
 
 app.openapi(listCategoriesRoute, async (c) => {
@@ -269,8 +268,8 @@ const listCategorySummariesRoute = createRoute({
       })).max(50),
       pagination: paginationSchema,
     }))),
-    500: errorResponses[500],
   },
+  onlyErrors: [500],
 });
 
 app.openapi(listCategorySummariesRoute, async (c) => {
@@ -301,9 +300,8 @@ const categorySitemapRoute = createRoute({
       })),
       pagination: paginationSchema,
     }))),
-    400: errorResponses[400],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 500],
 });
 
 app.openapi(categorySitemapRoute, async (c) => {
@@ -330,8 +328,8 @@ const getCategoryTreeRoute = createRoute({
       })).max(CATEGORY_TREE_LINK_LIMIT),
       truncated: z.boolean(),
     }))),
-    500: errorResponses[500],
   },
+  onlyErrors: [500],
 });
 
 app.openapi(getCategoryTreeRoute, async (c) => {
@@ -359,9 +357,8 @@ const getCategoryBySlugRoute = createRoute({
     200: jsonResponse("Category details", successEnvelope(z.object({
       category: storefrontCategoryDetailSchema,
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getCategoryBySlugRoute, async (c) => {
@@ -390,9 +387,8 @@ const getCategoryChildrenRoute = createRoute({
     200: jsonResponse("Published sub-categories in name order", successEnvelope(z.object({
       children: z.array(categoryChildSchema).max(CATEGORY_CHILDREN_LIMIT),
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
   },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getCategoryChildrenRoute, async (c) => {
@@ -421,9 +417,8 @@ const getCategoryBreadcrumbRoute = createRoute({
     200: jsonResponse("Published ancestors, root first, ending with the category", successEnvelope(z.object({
       breadcrumb: z.array(categoryBreadcrumbItemSchema).min(1).max(4),
     }))),
-    404: errorResponses[404],
-    500: errorResponses[500],
   },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getCategoryBreadcrumbRoute, async (c) => {
@@ -481,9 +476,8 @@ const getCategorySectionRoute = createRoute({
         isNull: z.boolean(),
       }),
     ]))),
-    404: errorResponses[404],
-    500: errorResponses[500],
   },
+  onlyErrors: [404, 500],
 });
 
 app.openapi(getCategorySectionRoute, async (c) => {
@@ -528,10 +522,8 @@ const getCategoryProductsRoute = createRoute({
       appliedFilters: appliedCategoryFiltersSchema,
       ...listingReadSortField,
     }))),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
-  }
+  },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(getCategoryProductsRoute, async (c) => {
@@ -650,10 +642,8 @@ const getCategoryProductSummariesRoute = createRoute({
       appliedFilters: appliedCategoryFiltersSchema,
       ...listingReadSortField,
     }))),
-    400: errorResponses[400],
-    404: errorResponses[404],
-    500: errorResponses[500],
   },
+  onlyErrors: [400, 404, 500],
 });
 
 app.openapi(getCategoryProductSummariesRoute, async (c) => {

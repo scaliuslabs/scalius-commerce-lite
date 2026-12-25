@@ -34,12 +34,9 @@ import { paymentTermsSchema } from "@scalius/shared/payment-terms";
 import { placeManualOrder, quoteManualOrderPlacementOfRequest } from "./orders/create";
 import { created, ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
   namedSharedSchema,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import {
@@ -95,8 +92,6 @@ const DEFAULT_PAGE = 20;
 const MAX_PAGE = 50;
 
 const idParam = z.object({ id: z.string().min(1).max(128) });
-const readResponses = { 400: errorResponses[400], 401: errorResponses[401], 403: errorResponses[403], 404: errorResponses[404], 429: errorResponses[429], 500: errorResponses[500] };
-
 const pageQuery = {
   cursor: z.string().max(1024).optional().openapi({ description: "The `nextCursor` of the page before; leave it out for the first page." }),
   limit: z.coerce.number().int().min(1).max(MAX_PAGE).default(DEFAULT_PAGE)
@@ -235,10 +230,7 @@ app.openapi(createRoute({
   summary: "List orders, least recently updated first",
   description: "Orders as webhooks carry them (OrderResource), in (updatedAt, id) order. Start a sync with updatedSince and follow nextCursor. Contact filters need the matching read_customer_* scope; `discountCode` lists the orders that redeemed a code.",
   request: { query: ordersQuery },
-  responses: {
-    200: jsonResponse("A page of orders", successEnvelope(z.object({ orders: z.array(OrderResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of orders", successEnvelope(z.object({ orders: z.array(OrderResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   if (query.email) assertContactFilterAllowed(c, "email", "email");
@@ -280,7 +272,7 @@ app.openapi(createRoute({
   summary: "Get an order",
   description: "The order as webhooks carry it: totals and lines in integer minor units of `currency`.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))) },
 }), async (c) => {
   const [order] = await readOrderRepresentations(c.get("db"), [c.req.valid("param").id]);
   if (!order) throw new NotFoundError("Order not found");
@@ -299,7 +291,7 @@ const orderCreateObject = z.object({
     description: "File the order under this customer: its name, phone and email become the order's contact, so the app needs no contact scope. Send this or contact.",
   }),
   contact: z.object({
-    name: z.string().trim().min(3).max(100),
+    name: z.string().trim().min(1).max(100),
     email: z.string().trim().email().max(254).nullable().optional(),
     phone: z.string().trim().min(7).max(16).nullable().optional().openapi({ description: "Required for a cash-on-delivery order." }),
   }).strict().optional(),
@@ -333,7 +325,7 @@ const orderCreateObject = z.object({
     description: "The sales channel it sells from; omitted, the online store. An in-person sale names one: an app sells from its own channel (`<app id>:<channel>`, declared in its manifest).",
   }),
   pointOfSale: pointOfSaleInputSchema.optional().openapi({
-    description: "An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`).",
+    description: "An in-person sale (channel `pos`): handed over at the counter of `locationId`, one of the sales channel's locations, whose stock it takes; paid by its `tenders` as it is placed (each recorded as a payment of its `via`, so an app needs `write_payments` too; only cash gives change, `changeMinor` on the order's `pointOfSale`), and attributed to `staffMemberId` (staff.list). Send no delivery method or address, `shippingMinor: 0`, and no paymentMethod or paymentTerms. Refused before anything is written when the tenders do not cover the total (422 `pos_tender_short`, `pos_change_without_cash`) or the location lacks the units (409 `inventory_location_shortfall`).",
   }),
   expectedTotalMinor: minorMoney(z.number().int().min(0).max(MAX_MINOR_AMOUNT)).optional().openapi({
     description: "The total a quote (orders.quote) showed, in minor units: an order that would total anything else now (a price, a discount or tax changed since) is refused with 409 `manual_order_total_changed` and nothing is written.",
@@ -439,12 +431,8 @@ app.openapi(createRoute({
   summary: "Place an order for a customer",
   description: "Places a confirmed order the way staff do, with the store's apps' checkout functions applied: stock is reserved, tax and app discounts are priced, and the order is attributed to the app (channel `app`) or to staff. With `pointOfSale` it is an in-person sale (channel `pos`): paid by its tenders, handed over at the counter and delivered, its stock taken at that location. Amounts are minor units of the store currency. Send an Idempotency-Key: a repeat returns the first order (and finishes a sale a lost response left part-done).",
   request: { headers: idempotencyKeyHeaderSchema, body: jsonBody(orderCreateBody) },
-  responses: {
-    201: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 201: jsonResponse("The order", successEnvelope(z.object({ order: OrderResource }))) },
+  errors: [409, 503],
 }), async (c) => {
   const body = c.req.valid("json");
   const db = c.get("db");
@@ -523,12 +511,8 @@ app.openapi(createRoute({
   summary: "Price an order without placing it",
   description: "Prices an order exactly as orders.create would place it now, through the same path (channel, an in-person sale's counter, the store's apps' checkout functions, discounts and tax) and with the same refusals before a write (an archived or unlinked counter, an unknown cashier, a counter short of the units, change without cash), and writes nothing: a till shows the total before it takes money. A sale's tenders may be empty or short (`pointOfSale.dueMinor`). Send the quoted `totalMinor` as orders.create's `expectedTotalMinor` so a total that moved since is refused rather than charged. Amounts are minor units of the store currency.",
   request: { body: jsonBody(orderQuoteBody) },
-  responses: {
-    200: jsonResponse("The quote", successEnvelope(z.object({ quote: OrderQuoteResource }))),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 200: jsonResponse("The quote", successEnvelope(z.object({ quote: OrderQuoteResource }))) },
+  errors: [409, 503],
 }), async (c) => {
   const { input } = manualOrderInputOfBody(c, c.req.valid("json"));
   const parsed = quoteManualOrderPlacementSchema.safeParse(input);
@@ -559,11 +543,8 @@ app.openapi(createRoute({
   summary: "Release the hold your app placed on an order",
   description: "Releases the hold the calling app placed with `ctx.orders.hold` (a company approver said yes in the app's portal), under the order's revision, which advances. Only that hold: another app's, staff's and the platform's review holds stay with staff. Once no hold is open the order is shipped, handed over and moved on again, and its gift cards and downloads go out when it is paid. Only an app calls it.",
   request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(releaseHoldBody) },
-  responses: {
-    200: jsonResponse("The order, with whether the hold was already released", successEnvelope(z.object({ order: OrderResource, replayed: z.boolean() }))),
-    ...errorResponses,
-    409: conflictResponse,
-  },
+  responses: { 200: jsonResponse("The order, with whether the hold was already released", successEnvelope(z.object({ order: OrderResource, replayed: z.boolean() }))) },
+  errors: [409],
 }), async (c) => {
   const appPrincipal = c.get("pluginPrincipal");
   if (!appPrincipal) throw new AppError(403, "app_principal_required", "Only an app releases its own hold here; staff release holds on the order page.");
@@ -610,10 +591,7 @@ app.openapi(createRoute({
   summary: "List an order's payments and refunds",
   description: "Every payment and refund of the order, oldest first, in integer minor units of `currency` (and of `settlementCurrency` as settled).",
   request: { params: idParam, query: orderChildQuery },
-  responses: {
-    200: jsonResponse("The payments", successEnvelope(z.object({ payments: z.array(PaymentResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The payments", successEnvelope(z.object({ payments: z.array(PaymentResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const orderId = c.req.valid("param").id;
   await requireOrderCurrency(c, orderId);
@@ -631,10 +609,7 @@ app.openapi(createRoute({
   summary: "List an order's fulfilments",
   description: "Every hand-over of the order (sent, picked up, performed, voided), oldest first, with its lines.",
   request: { params: idParam, query: orderChildQuery },
-  responses: {
-    200: jsonResponse("The fulfilments", successEnvelope(z.object({ fulfillments: z.array(FulfillmentResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The fulfilments", successEnvelope(z.object({ fulfillments: z.array(FulfillmentResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const orderId = c.req.valid("param").id;
   await requireOrderCurrency(c, orderId);
@@ -648,10 +623,15 @@ const fulfillmentCreateBody = z.object({
   kind: z.enum(MANUAL_FULFILLMENT_TYPES).openapi({
     description: "`ship`: sent with your own rider or carrier. `pickup`: the buyer collected it. `service`: the service was performed.",
   }),
-  lines: z.array(z.object({
-    orderItemId: z.string().min(1).max(180),
-    quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
-  })).min(1).max(MAX_ORDER_LINES).optional().openapi({ description: "Which units to hand over; part of a line is fine. Omit for every unit of this kind not handed over yet." }),
+  lines: z.union([
+    z.literal("all"),
+    z.array(z.object({
+      orderItemId: z.string().min(1).max(180),
+      quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY),
+    })).min(1).max(MAX_ORDER_LINES),
+  ], { error: "Say what you hand over: `lines` is a list of order lines with their units, or \"all\" for every unit of this kind not handed over yet. Leaving it out meant \"all\" before 2.0.0." }).openapi({
+    description: "Which units to hand over (part of a line is fine), or `all`: every unit of this kind not handed over yet.",
+  }),
   tracking: z.object({
     courierName: z.string().trim().max(120).optional(),
     trackingId: z.string().trim().max(180).optional(),
@@ -660,7 +640,7 @@ const fulfillmentCreateBody = z.object({
     amountMinor: minorAmount.optional().openapi({ description: "What the delivery cost, in minor units of the order's currency." }),
   }).strict().optional().openapi({ description: "Parcel details; only for `ship`." }),
   cashReceivedMinor: minorAmount.optional().openapi({
-    description: "Cash on delivery taken in the same action (`pickup`/`service`), in minor units of the order's currency. Must equal the balance due.",
+    description: "Cash on delivery taken in the same action (`pickup`/`service`), in minor units of the order's currency. Must equal the balance due. It records a payment, so an app needs `write_payments` too.",
   }),
 }).strict();
 
@@ -669,7 +649,7 @@ export async function resourceHandOver(c: Context, body: z.infer<typeof fulfillm
   return {
     requestKey: await scopedRequestKey(c, "dashboard.resources.fulfillments.create", headerKey),
     kind: body.kind,
-    lines: body.lines?.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })),
+    ...(body.lines === "all" ? {} : { lines: body.lines.map((line) => ({ orderItemId: line.orderItemId, quantity: line.quantity })) }),
     tracking: body.tracking && {
       courierName: body.tracking.courierName,
       trackingId: body.tracking.trackingId,
@@ -693,12 +673,8 @@ app.openapi(createRoute({
   summary: "Hand over order lines",
   description: "Marks units sent, picked up or performed. A repeat with the same Idempotency-Key returns the first fulfilment and acts once. The last ship line makes the order shipped; the last pickup or service line, with the money settled, makes it delivered.",
   request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(fulfillmentCreateBody) },
-  responses: {
-    201: jsonResponse("The fulfilment and the order after it", successEnvelope(z.object({ fulfillment: FulfillmentResource, order: OrderResource }))),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 201: jsonResponse("The fulfilment and the order after it", successEnvelope(z.object({ fulfillment: FulfillmentResource, order: OrderResource }))) },
+  errors: [409, 503],
 }), async (c) => {
   const orderId = c.req.valid("param").id;
   const body = c.req.valid("json");
@@ -724,10 +700,7 @@ app.openapi(createRoute({
   summary: "List an order's shipments",
   description: "Every courier or own-rider parcel of the order, oldest first, with its tracking and cost in minor units of `currency`.",
   request: { params: idParam, query: orderChildQuery },
-  responses: {
-    200: jsonResponse("The shipments", successEnvelope(z.object({ shipments: z.array(ShipmentResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The shipments", successEnvelope(z.object({ shipments: z.array(ShipmentResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const orderId = c.req.valid("param").id;
   await requireOrderCurrency(c, orderId);
@@ -746,12 +719,8 @@ app.openapi(createRoute({
   summary: "Book a courier for an order",
   description: "Books the named courier (an app courier `<app id>:<provider id>` or a built-in one) for the whole order. Send an Idempotency-Key: a repeat returns the first booking instead of booking twice.",
   request: { params: idParam, headers: idempotencyKeyHeaderSchema, body: jsonBody(createShipmentBodySchema) },
-  responses: {
-    201: jsonResponse("The shipment", successEnvelope(z.object({ shipment: ShipmentResource }))),
-    ...errorResponses,
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-  },
+  responses: { 201: jsonResponse("The shipment", successEnvelope(z.object({ shipment: ShipmentResource }))) },
+  errors: [409, 503],
 }), async (c) => {
   const orderId = c.req.valid("param").id;
   const { shipment: booked } = await bookOrderShipment(c, orderId, c.req.valid("json"));
@@ -769,7 +738,7 @@ app.openapi(createRoute({
   tags: ["App API - Orders"],
   summary: "Get a shipment",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The shipment", successEnvelope(z.object({ shipment: ShipmentResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The shipment", successEnvelope(z.object({ shipment: ShipmentResource }))) },
 }), async (c) => {
   const shipment = await readShipmentRepresentation(c.get("db"), c.req.valid("param").id);
   if (!shipment) throw new NotFoundError("Shipment not found");
@@ -791,10 +760,7 @@ app.openapi(createRoute({
   summary: "List an order's item returns",
   description: "Every return of the order (requested, approved, received, rejected or cancelled), oldest first, with its lines and quantities.",
   request: { params: idParam, query: orderChildQuery },
-  responses: {
-    200: jsonResponse("The returns", successEnvelope(z.object({ returns: z.array(ReturnResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The returns", successEnvelope(z.object({ returns: z.array(ReturnResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const orderId = c.req.valid("param").id;
   await requireOrderCurrency(c, orderId);
@@ -812,7 +778,7 @@ app.openapi(createRoute({
   summary: "Get an item return",
   description: "The return as webhooks carry it, with its lines and quantities.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The return", successEnvelope(z.object({ return: ReturnResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The return", successEnvelope(z.object({ return: ReturnResource }))) },
 }), async (c) => {
   const found = await readReturnRepresentation(c.get("db"), c.req.valid("param").id);
   if (!found) throw new NotFoundError("Return not found");
@@ -878,10 +844,7 @@ app.openapi(createRoute({
       }),
     }),
   },
-  responses: {
-    200: jsonResponse("The locations", successEnvelope(z.object({ locations: z.array(InventoryLocationResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The locations", successEnvelope(z.object({ locations: z.array(InventoryLocationResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const details = canViewLocationDetails(c.get("adminPermissions"));
@@ -957,10 +920,7 @@ app.openapi(createRoute({
   summary: "List products, least recently updated first",
   description: "Products with their live SKUs as webhooks carry them (ProductResource), prices in integer minor units of `currency`, in (updatedAt, id) order. Look one up by sku or barcode.",
   request: { query: productsQuery },
-  responses: {
-    200: jsonResponse("A page of products", successEnvelope(z.object({ products: z.array(ProductResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of products", successEnvelope(z.object({ products: z.array(ProductResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   const db = c.get("db");
@@ -1008,7 +968,7 @@ app.openapi(createRoute({
   summary: "Get a product",
   description: "The product with its live SKUs as webhooks carry it; prices in integer minor units of `currency`.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The product", successEnvelope(z.object({ product: ProductResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The product", successEnvelope(z.object({ product: ProductResource }))) },
 }), async (c) => {
   const [product] = await readProductRepresentations(c.get("db"), [c.req.valid("param").id]);
   if (!product) throw new NotFoundError("Product not found");
@@ -1025,7 +985,7 @@ app.openapi(createRoute({
   summary: "Get a SKU's stock",
   description: "The SKU's on-hand units in total and per location, as `variant.inventory_changed` carries it.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The SKU", successEnvelope(z.object({ variant: VariantResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The SKU", successEnvelope(z.object({ variant: VariantResource }))) },
 }), async (c) => {
   const variant = await readVariantRepresentation(c.get("db"), c.req.valid("param").id);
   if (!variant) throw new NotFoundError("Variant not found");
@@ -1053,7 +1013,7 @@ app.openapi(createRoute({
   summary: "Find SKUs by their codes or barcodes",
   description: "Up to 90 SKU codes or barcodes (any case) in one read: each found SKU's stock in total and per location with its stockVersion, in the order asked; codes that match nothing are left out. A retired SKU is found too (`retiredAt`). A read: nothing changes.",
   request: { body: jsonBody(variantLookupBody) },
-  responses: { 200: jsonResponse("The SKUs found", successEnvelope(z.object({ variants: z.array(VariantResource) }))), ...readResponses },
+  responses: { 200: jsonResponse("The SKUs found", successEnvelope(z.object({ variants: z.array(VariantResource) }))) },
 }), async (c) => {
   const { skus, barcodes } = c.req.valid("json");
   return ok(c, { variants: await readVariantRepresentations(c.get("db"), skus ? { skus } : { barcodes: barcodes! }) });
@@ -1082,10 +1042,7 @@ app.openapi(createRoute({
   summary: "List customers, least recently updated first",
   description: "Customers as webhooks carry them (CustomerResource), in (updatedAt, id) order. Contact fields read null and contact filters are refused without the matching read_customer_* scope.",
   request: { query: customersQuery },
-  responses: {
-    200: jsonResponse("A page of customers", successEnvelope(z.object({ customers: z.array(CustomerResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("A page of customers", successEnvelope(z.object({ customers: z.array(CustomerResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const query = c.req.valid("query");
   if (query.email) assertContactFilterAllowed(c, "email", "email");
@@ -1123,7 +1080,7 @@ app.openapi(createRoute({
   summary: "Get a customer",
   description: "The customer as webhooks carry it, with tags and marketing consent. Contact fields read null without the matching read_customer_* scope.",
   request: { params: idParam },
-  responses: { 200: jsonResponse("The customer", successEnvelope(z.object({ customer: CustomerResource }))), ...readResponses },
+  responses: { 200: jsonResponse("The customer", successEnvelope(z.object({ customer: CustomerResource }))) },
 }), async (c) => {
   const [customer] = await readCustomerRepresentations(c.get("db"), [c.req.valid("param").id]);
   if (!customer) throw new NotFoundError("Customer not found");
@@ -1182,8 +1139,6 @@ function priceListResource(record: PriceListRecord): z.infer<typeof PriceListRes
 
 const priceListEnvelope = successEnvelope(z.object({ priceList: PriceListResource }));
 const priceListId = z.object({ id: z.string().min(1).max(64) });
-const writeResponses = { ...errorResponses, 409: conflictResponse };
-
 app.openapi(createRoute({
   operationId: "dashboard.resources.price_lists.list",
   // Price lists read and write with the catalog, as the dashboard's editor does.
@@ -1196,10 +1151,7 @@ app.openapi(createRoute({
   summary: "List price lists, by name",
   description: "Every price list (a store keeps at most 100) with its market, segment, schedule state and how many SKUs it prices. `marketId` narrows to one market.",
   request: { query: z.object({ ...boundedPageQuery(MAX_PRICE_LISTS), marketId: z.string().min(1).max(64).optional() }) },
-  responses: {
-    200: jsonResponse("Price lists", successEnvelope(z.object({ priceLists: z.array(PriceListResource), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("Price lists", successEnvelope(z.object({ priceLists: z.array(PriceListResource), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const { marketId, cursor, limit } = c.req.valid("query");
   // By name then id, compared as the cursor compares them.
@@ -1218,7 +1170,7 @@ app.openapi(createRoute({
   tags: ["App API - Products"],
   summary: "Get a price list",
   request: { params: priceListId },
-  responses: { 200: jsonResponse("The price list", priceListEnvelope), ...readResponses },
+  responses: { 200: jsonResponse("The price list", priceListEnvelope) },
 }), async (c) => ok(c, { priceList: priceListResource(await getPriceList(c.get("db"), c.req.valid("param").id)) }));
 
 app.openapi(createRoute({
@@ -1232,7 +1184,8 @@ app.openapi(createRoute({
   summary: "Create a price list",
   description: "A market list prices a non-backup market for every buyer; a sale list does too, between its start and end, only when it lowers the eligible price; an override list deliberately replaces other list prices; a segment list prices the signed-in members of one customer segment in a market. A new list is a draft until set active.",
   request: { body: jsonBody(createPriceListSchema) },
-  responses: { 201: jsonResponse("The new price list", priceListEnvelope), ...writeResponses },
+  responses: { 201: jsonResponse("The new price list", priceListEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { startsAt, endsAt, ...input } = c.req.valid("json");
   const priceList = await createPriceList(c.get("db"), {
@@ -1254,7 +1207,8 @@ app.openapi(createRoute({
   summary: "Edit a price list under the revision you read",
   description: "Fields left out keep their value. `status: active` starts pricing (within its schedule); `draft` stops it. A stale expectedRevision is refused with 409.",
   request: { params: priceListId, body: jsonBody(updatePriceListSchema) },
-  responses: { 200: jsonResponse("The saved price list", priceListEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The saved price list", priceListEnvelope) },
+  errors: [409],
 }), async (c) => {
   const { startsAt, endsAt, ...update } = c.req.valid("json");
   const priceList = await updatePriceList(c.get("db"), c.req.valid("param").id, {
@@ -1276,7 +1230,8 @@ app.openapi(createRoute({
   summary: "Delete a price list and its prices",
   description: "Orders keep the prices they were placed at; the list's SKUs price by the next rule (another list, FX or the product price).",
   request: { params: priceListId, query: z.object({ expectedRevision: z.coerce.number().int().positive() }) },
-  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))), ...writeResponses },
+  responses: { 200: jsonResponse("Deleted", successEnvelope(z.object({ id: z.string(), deleted: z.literal(true) }))) },
+  errors: [409],
 }), async (c) => {
   const { id } = c.req.valid("param");
   await deletePriceList(c.get("db"), id, c.req.valid("query").expectedRevision);
@@ -1315,10 +1270,7 @@ app.openapi(createRoute({
       search: z.string().trim().max(120).optional(),
     }),
   },
-  responses: {
-    200: jsonResponse("The page", successEnvelope(z.object({ prices: z.array(PriceListSku), nextCursor: nextCursorSchema }))),
-    ...readResponses,
-  },
+  responses: { 200: jsonResponse("The page", successEnvelope(z.object({ prices: z.array(PriceListSku), nextCursor: nextCursorSchema }))) },
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");
@@ -1383,7 +1335,8 @@ app.openapi(createRoute({
       remove: z.array(z.string().min(1).max(180)).max(PRICE_LIST_WRITE_MAX_VARIANTS).default([]).openapi({ description: "SKUs to take out of the list." }),
     }).strict()),
   },
-  responses: { 200: jsonResponse("The saved price list", priceListEnvelope), ...writeResponses },
+  responses: { 200: jsonResponse("The saved price list", priceListEnvelope) },
+  errors: [409],
 }), async (c) => {
   const db = c.get("db");
   const { id } = c.req.valid("param");

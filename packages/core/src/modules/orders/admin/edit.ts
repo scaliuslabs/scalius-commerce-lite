@@ -12,7 +12,7 @@ import { orderWriteConflict } from "../../order-kernel";
 import { buildOrderEventInsert, newOrderEventId } from "../timeline";
 import { validateCustomerPhoneCountry } from "../../settings";
 import { getOrderEditReadiness, orderEditLockMessage } from "./readiness";
-import { type SQLiteBatchItem, OPEN_ORDER_STATUSES, updateCustomerStatsService } from "./shared";
+import { type SQLiteBatchItem, OPEN_ORDER_STATUSES, parcelOutCondition, updateCustomerStatsService } from "./shared";
 
 const ORDER_DETAILS_GUARD_MARKER = "order_details_conflict";
 
@@ -159,7 +159,7 @@ export async function updateOrderDetails(
         inArray(orders.status, [...OPEN_ORDER_STATUSES]),
         eq(orders.fulfillmentStatus, FulfillmentStatus.PENDING),
         isNull(orders.shipmentClaimId),
-        sql`NOT EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${orderId})`,
+        sql`NOT EXISTS (SELECT 1 FROM ${deliveryShipments} WHERE ${deliveryShipments.orderId} = ${orderId} AND ${parcelOutCondition()})`,
     );
     const statements: SQLiteBatchItem[] = [
         buildBatchGuard(db, sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${editable})`, ORDER_DETAILS_GUARD_MARKER),

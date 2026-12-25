@@ -24,6 +24,7 @@ export const storeLanguageSchema = z.object({
   published: z.boolean().openapi({ description: "Only a published language's market web addresses are served." }),
   isDefault: z.boolean().openapi({ description: "The default language: the store's own URL (the backup market's root) and the source text." }),
   presences: z.array(z.string()).openapi({ description: "Market web addresses in this language (`en-in`; `''` is the store's own URL)." }),
+  livePaths: z.array(z.string()).openapi({ description: "Where buyers read it now, as subfolders of the store (`bn` is `/bn`; `''` is the store's own URL); empty while unpublished." }),
   translatedResources: z.number().int().min(0).openapi({ description: "Resources with a translation in this language (any market)." }),
 }).openapi("StoreLanguage");
 

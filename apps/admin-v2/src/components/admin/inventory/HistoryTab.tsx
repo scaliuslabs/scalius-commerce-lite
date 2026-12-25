@@ -9,7 +9,7 @@ import { DataTable } from "~/components/admin/data-table/DataTable";
 import { DataTableToolbar } from "~/components/admin/data-table/DataTableToolbar";
 import { FilterControl } from "~/components/admin/data-table/FilterControl";
 import { ListDate } from "~/components/admin/data-table/ListDate";
-import { serverTableFeatures, useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
+import { useTable, type ColumnDef } from "~/components/admin/data-table/table-config";
 import { FilteredEmptyState } from "~/components/admin/states";
 import { useActorText } from "~/components/admin/shared/ActorName";
 import { typedActor } from "~/lib/actor";
@@ -37,7 +37,6 @@ import {
   type MovementFilter,
   type MovementType,
 } from "./inventory-search";
-
 
 type CounterChange = {
   label: "counterStock" | "onHand" | "committed" | "counterPreorder" | "onHandAtLocation" | "onHandAllLocations" | "committedAllLocations" | "available" | "availableAllLocations";
@@ -253,9 +252,11 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
           change.delta !== null ? `${change.delta > 0 ? "+" : ""}${formatNumber(change.delta)}` : null,
           change.previous !== null && change.next !== null ? `${formatNumber(change.previous)} → ${formatNumber(change.next)}` : null,
         ].filter(Boolean).join(" ");
+        // Any count but the shelf's is named, so "+2" set aside for an order never reads as stock arriving.
+        const named = !["counterStock", "onHand", "onHandAtLocation", "onHandAllLocations"].includes(main.label);
         return (
           <span className="block" title={changes.map(describe).join("\n")}>
-            <span className="block text-muted-foreground">{t(main.label, { location: main.location ?? "" })}</span>
+            {named ? <span className="block text-muted-foreground">{t(main.label, { location: main.location ?? "" })}</span> : null}
             {main.delta !== null ? (
               <span className={cn("block font-medium", main.delta < 0 && "text-destructive")}>
                 {main.delta > 0 ? "+" : ""}{formatNumber(main.delta)}
@@ -277,12 +278,9 @@ export function HistoryTab({ filters, onFiltersChange }: HistoryTabProps) {
   ], [severalLocations, t]);
 
   const table = useTable({
-    features: serverTableFeatures,
     data: movements,
     columns,
     getRowId: (row) => row.id,
-    manualPagination: true,
-    manualSorting: true,
     rowCount: -1,
     state: { pagination: { pageIndex: cursors.length - 1, pageSize: MOVEMENT_PAGE_SIZE }, sorting: [] },
   });

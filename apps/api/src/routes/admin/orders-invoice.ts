@@ -15,11 +15,8 @@ import { NotFoundError } from "../../utils/api-error";
 import { appOwnedField, protectedField as pii } from "../../schemas/protected";
 import { ok } from "../../utils/api-response";
 import {
-  conflictResponse,
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../schemas/responses";
 import { principalIdempotencyKey } from "./idempotency-key";
@@ -118,7 +115,7 @@ const invoiceOrderSchema = z.object({
   shippingCharge: z.number(),
   discountAmount: z.number().nullable(),
   currencyCode: z.string().nullable(),
-  currencyDecimalPlaces: z.number().int().nullable(),
+  currencyDecimalPlaces: z.number().int(),
   subtotalAmountMinor: nullableMoneySchema,
   shippingAmountMinor: nullableMoneySchema,
   shippingMethodId: z.string().nullable(),
@@ -218,12 +215,8 @@ const getInvoiceRoute = createRoute({
   tags: ["Admin - Orders"],
   summary: "Read an invoice or unnumbered draft without changing state",
   request: { params: paramsSchema },
-  responses: {
-    200: jsonResponse("Immutable issued invoice or live unnumbered draft", successEnvelope(invoiceDataSchema)),
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Immutable issued invoice or live unnumbered draft", successEnvelope(invoiceDataSchema)) },
+  errors: [409, 503],
 });
 
 const issueInvoiceRoute = createRoute({
@@ -243,12 +236,8 @@ const issueInvoiceRoute = createRoute({
       expectedOrderVersion: z.number().int().min(1),
     })),
   },
-  responses: {
-    200: jsonResponse("Issued invoice or exact idempotent replay", successEnvelope(invoiceDataSchema)),
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-    ...errorResponses,
-  },
+  responses: { 200: jsonResponse("Issued invoice or exact idempotent replay", successEnvelope(invoiceDataSchema)) },
+  errors: [409, 503],
 });
 
 const printInvoiceRoute = createRoute({
@@ -282,10 +271,8 @@ const printInvoiceRoute = createRoute({
       description: "Private printable HTML invoice",
       content: { "text/html": { schema: z.string() } },
     },
-    409: conflictResponse,
-    503: serviceUnavailableResponse,
-    ...errorResponses,
   },
+  errors: [409, 503],
 });
 
 /** The order's buyer language (`readOrderMessageScope`): the language its buyer's invoice prints in. */

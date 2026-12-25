@@ -13,8 +13,9 @@ import { validateCheckoutAttributes } from "./attributes";
 //
 // The bundle rides on each order line as a `_bundle` entry ("Bundle:
 // <title>"), shown wherever line inputs are shown, with its membership
-// (`orderLineBundles`): the bundle's id, whether the line is its anchor,
-// the units bought and the line's units in each, so an app reading the order
+// (`orderLineBundles`): the bundle's id, the SKU the buyer chose (`parent`),
+// whether the line is its anchor, the units bought and the line's units in
+// each, so an app reading the order
 // (`bundle` on each line) counts bundle units, never the anchor's quantity.
 //
 // Rules (pure, `applyCartTransform`):
@@ -187,8 +188,6 @@ export function createCartTransformer(
 /** A kit line as the store expands it: its title, components and price per kit. */
 export interface CartKitExpansion {
     title: string;
-    variantId: string;
-    productId: string;
     unitPriceMinor: number;
     priceSource?: StorefrontCartValidatedItem["priceSource"];
     storeUnitPriceMinor?: number;
@@ -199,15 +198,13 @@ export interface CartKitExpansion {
 
 /** The valid kit lines of a first pass (`kitComponents`), by line index. */
 export function cartKitExpansions(
-    valid: ReadonlyArray<Pick<StorefrontCartValidatedItem, "index" | "productId" | "variantId" | "productName" | "variantLabel" | "baseUnitPriceMinor" | "kitComponents" | "bundle"> & Partial<Pick<StorefrontCartValidatedItem, "priceSource" | "storeUnitPriceMinor" | "kitItems">>>,
+    valid: ReadonlyArray<Pick<StorefrontCartValidatedItem, "index" | "productName" | "variantLabel" | "baseUnitPriceMinor" | "kitComponents" | "bundle"> & Partial<Pick<StorefrontCartValidatedItem, "priceSource" | "storeUnitPriceMinor" | "kitItems">>>,
 ): Map<number, CartKitExpansion> {
     const kits = new Map<number, CartKitExpansion>();
     for (const line of valid) {
         if (!line.kitComponents || line.bundle) continue;
         kits.set(line.index, {
             title: line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName,
-            variantId: line.variantId,
-            productId: line.productId,
             unitPriceMinor: line.baseUnitPriceMinor,
             ...(line.priceSource ? { priceSource: line.priceSource } : {}),
             ...(line.storeUnitPriceMinor !== undefined ? { storeUnitPriceMinor: line.storeUnitPriceMinor } : {}),
@@ -274,7 +271,7 @@ export function applyCartTransform(
             components: kit.components.map((component) => ({ variantId: component.variantId, productId: component.productId, perUnit: component.quantity })),
             inputs: bundleInputs(parent),
             kit: {
-                variantId: kit.variantId, productId: kit.productId, unitPriceMinor: kit.unitPriceMinor, components: kit.components.length,
+                unitPriceMinor: kit.unitPriceMinor, components: kit.components.length,
                 ...(kit.priceSource ? { priceSource: kit.priceSource } : {}),
                 ...(kit.storeUnitPriceMinor !== undefined ? { storeUnitPriceMinor: kit.storeUnitPriceMinor } : {}),
             },
@@ -360,6 +357,7 @@ export function applyCartTransform(
             title: expansion.title,
             kind: "expand",
             units: item.quantity,
+            parent: { variantId: item.variantId, productId: item.productId },
             ...expansion.inputs,
             ...(expansion.kit ? { kit: expansion.kit } : {}),
         };
@@ -399,7 +397,7 @@ export function orderLineBundles(items: ReadonlyArray<Pick<StorefrontCartValidat
         if (!bundle) continue;
         if (bundle.kind === "merge") {
             if (!firstMerged.has(bundle.id)) firstMerged.set(bundle.id, item.index);
-            bundles.set(item.index, { id: bundle.id, title: bundle.title, kind: "merge", kit: null, anchor: firstMerged.get(bundle.id) === item.index, units: null, perUnit: null });
+            bundles.set(item.index, { id: bundle.id, title: bundle.title, kind: "merge", parent: null, anchor: firstMerged.get(bundle.id) === item.index, units: null, perUnit: null });
             continue;
         }
         // Each component holds `perUnit × units` (applyCartTransform), so the division is exact.
@@ -407,9 +405,8 @@ export function orderLineBundles(items: ReadonlyArray<Pick<StorefrontCartValidat
         const perUnit = units ? item.quantity / units : null;
         const whole = units !== null && perUnit !== null && Number.isSafeInteger(perUnit) && perUnit > 0;
         bundles.set(item.index, {
-            // A store kit names itself: its kind and its own SKU and product.
             id: bundle.id, title: bundle.title, kind: bundle.kit ? "kit" : "expand",
-            kit: bundle.kit ? { variantId: bundle.kit.variantId, productId: bundle.kit.productId } : null,
+            parent: bundle.parent ?? null,
             anchor: anchors.get(bundle.id)?.index === item.index,
             units: whole ? units : null, perUnit: whole ? perUnit : null,
         });
@@ -567,15 +564,13 @@ export function issuesOnBuyerLines(
     transform: TransformedCart,
     buyerItems: readonly StorefrontCartValidationItem[],
 ): StorefrontCartItemIssue[] {
-    // Per position: the SKU's units per bundle unit over its bundle's lines (a kit's item can be two lines), and those lines.
+    // Per position: the SKU's units per bundle unit over its bundle's lines (a kit's item can be two lines).
     const perUnitAt = new Map<number, number>();
-    const siblingsAt = new Map<number, Set<number>>();
     for (const expansion of transform.expansions) {
         for (const component of expansion.components) {
             const variantId = transform.items[component.position]?.variantId;
             const same = expansion.components.filter((other) => transform.items[other.position]?.variantId === variantId);
             perUnitAt.set(component.position, same.reduce((sum, other) => sum + other.perUnit, 0));
-            siblingsAt.set(component.position, new Set(same.map((other) => other.position)));
         }
     }
     return issues.map((issue) => {
@@ -584,11 +579,7 @@ export function issuesOnBuyerLines(
         const buyer = buyerItems[source];
         if (perUnit === undefined || !buyer) return { ...issue, index: source };
         const { availableQuantity: componentAvailable, ...rest } = issue;
-        // The same SKU on the cart's other lines draws on the same units first.
-        const own = siblingsAt.get(issue.index);
-        const elsewhere = transform.items.reduce((sum, line, position) =>
-            !own?.has(position) && position !== issue.index && line.variantId === issue.variantId ? sum + line.quantity : sum, 0);
-        const available = componentAvailable === undefined ? undefined : Math.floor(Math.max(0, componentAvailable - elsewhere) / perUnit);
+        const available = componentAvailable === undefined ? undefined : Math.floor(componentAvailable / perUnit);
         return {
             ...rest,
             index: source,

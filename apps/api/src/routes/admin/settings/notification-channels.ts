@@ -41,7 +41,7 @@ import {
     type Readiness,
 } from "@scalius/shared/readiness";
 import { ok } from "../../../utils/api-response";
-import { conflictResponse, errorResponses, jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
+import { jsonBody, jsonResponse, successEnvelope } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
 import { getCredentialEncryptionKey } from "../../../utils/encryption-key";
 import { ValidationError } from "../../../utils/api-error";
@@ -121,9 +121,8 @@ const updateStaffNotificationSettingsSchema = z.object({
 
 const settingsResponse = {
     200: jsonResponse("Notification settings", successEnvelope(notificationSettingsSchema)),
-    ...errorResponses,
 };
-const savedSettingsResponse = { ...settingsResponse, 409: conflictResponse };
+const savedSettingsResponse = { ...settingsResponse, };
 
 async function readNotificationSettings(db: Database, env: Env, appProviders: AppProviders) {
     const encryptionKey = getCredentialEncryptionKey(env as Record<string, unknown>);
@@ -171,6 +170,7 @@ app.openapi(createRoute({
     summary: "Update customer notification channels per order status",
     request: { body: jsonBody(updateCustomerNotificationSettingsSchema) },
     responses: savedSettingsResponse,
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);
@@ -199,6 +199,7 @@ app.openapi(createRoute({
     summary: "Update staff notifications: push per order status and new-order emails",
     request: { body: jsonBody(updateStaffNotificationSettingsSchema) },
     responses: savedSettingsResponse,
+    errors: [409],
 }), async (c) => {
     const db = c.get("db");
     const encryptionKey = getCredentialEncryptionKey(c.env as Record<string, unknown>);

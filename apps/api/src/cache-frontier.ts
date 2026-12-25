@@ -39,6 +39,7 @@ import {
 } from "@scalius/shared/cache-frontier";
 import { readWorkerVersion, type WorkerVersionMetadataEnv } from "@scalius/shared/cache-generation";
 import { deriveRuntimeSecret, readMasterSecret } from "@scalius/shared/runtime-secrets";
+import { constantTimeEqual } from "./utils/timing-safe";
 
 /** The Platform settings row as stored (`settings` category `platform`, key `document`). */
 interface PlatformSettingsRow {
@@ -176,7 +177,7 @@ export async function readFrontierDelta(
  * change since the entry's s0, whatever the entry depends on (the storefront
  * holds only key hashes, so the rows cannot be looked up by key); a render
  * reads a few hundred rows once and gives the page a fresh proof, while a
- * 20,000-row scan per stale page after a bulk write would burn Workers Free's
+ * 20,000-row scan per stale page after a bulk write would burn small capacity's
  * 5M-rows-read day on a handful of pages.
  */
 export const FRONTIER_CHECK_MAX_ROWS = CACHE_FRONTIER_MAX_CHANGES;
@@ -209,13 +210,6 @@ export async function checkHashedDependencies(
 export async function readCommitSeq(db: Database): Promise<number> {
   const rows = await namedRows<{ s: unknown }>(db.all(sql`SELECT clock.s AS s FROM ${CLOCK}`), ["s"]);
   return authoritativeClock(rows[0]?.s);
-}
-
-function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let difference = 0;
-  for (let index = 0; index < a.length; index += 1) difference |= a.charCodeAt(index) ^ b.charCodeAt(index);
-  return difference === 0;
 }
 
 /**

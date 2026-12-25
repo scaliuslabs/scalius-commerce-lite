@@ -138,6 +138,7 @@ const downloadRoute = createRoute({
     403: { description: "Artifact authority denied" },
     404: { description: "Artifact unavailable" },
   },
+  onlyErrors: [],
 });
 
 app.openapi(downloadRoute, async (c) => {

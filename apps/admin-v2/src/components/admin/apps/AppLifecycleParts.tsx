@@ -25,7 +25,7 @@ import { toast } from "~/lib/toast";
 import { formatFileSize } from "../media-manager/utils/formatters";
 import { Fact } from "./AppListingParts";
 import { ThemeAppFallbackNotice } from "./ThemeAppParts";
-import { pluginKeyFingerprint } from "@scalius/shared/plugins/registry";
+import { pluginKeyFingerprint } from "~/lib/plugin-key-fingerprint";
 import { useCommand } from "~/lib/use-command";
 
 function useRefreshApps() {
@@ -105,7 +105,7 @@ function UpdateNotice({ app }: { app: AppDetail }) {
       }
       const code = appErrorCode(error);
       toast.error(
-        code === "installation_sandbox_required" ? t("sandboxRequired")
+        code === "live_installs_unavailable" ? t("liveInstallsOff")
           : code === "signature_untrusted" ? t("updateUntrusted")
             : code === "signature_signer_changed" ? t("signerChanged")
               : code === "signature_invalid" || code === "signature_missing" || code === "package_invalid" ? t("updateUnverified")

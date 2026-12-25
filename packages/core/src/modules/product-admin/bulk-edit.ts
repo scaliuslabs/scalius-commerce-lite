@@ -21,7 +21,7 @@
 //
 // A request commits the rows whose counted SKUs' low-stock refresh fits the
 // plan's D1 budget (`lists.bulkEditQueries`, `productBulkEditRequestCost`):
-// on Free a screen of 50 products with up to about 1,000 counted SKUs; the
+// at small capacity a screen of 50 products with up to about 1,000 counted SKUs; the
 // rest come back as `remaining`. Low-stock alerts refresh once for the
 // whole request, in one batched pass.
 import { rethrowProductRuleViolation, SELLABLE_PRICE_MESSAGE, unsellablePriceIndex } from "./sellable-price";
@@ -49,6 +49,7 @@ import {
     readStoreDecimalPlaces,
     rethrowDigitalStockRuleViolation,
     variantOptionLabelSql,
+    variantOptionRankSql,
 } from "../products";
 import {
     inventoryLocationErrorFrom,
@@ -132,7 +133,7 @@ export async function readProductsForBulkEdit(db: Database, ids: readonly string
             fulfillmentKind: productVariants.fulfillmentKind,
         }).from(productVariants)
             .where(and(inJsonArray(productVariants.productId, lookup), filterNull(productVariants.deletedAt)))
-            .orderBy(asc(productVariants.productId), asc(productVariants.createdAt), asc(productVariants.id)),
+            .orderBy(asc(productVariants.productId), asc(variantOptionRankSql(productVariants.id)), asc(productVariants.id)),
         readStoreDecimalPlaces(db),
     ]);
     const skusByProduct = new Map<string, ProductBulkEditSku[]>();

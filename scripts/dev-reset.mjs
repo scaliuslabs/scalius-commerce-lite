@@ -13,7 +13,6 @@
  */
 
 import { execSync } from "child_process";
-import { existsSync, rmSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import { devOrigins, readStackPorts } from "./dev-ports.mjs";
@@ -23,6 +22,7 @@ import {
   resolveLocalStatePath,
   shellQuote,
 } from "./dev-local-utils.mjs";
+import { deleteLocalState } from "./dev-state-secrets.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "..");
@@ -87,16 +87,14 @@ console.log("\n🔄 Scalius Commerce — Database Reset\n");
 console.log("=".repeat(50));
 
 // 1. Delete ALL local D1/R2 state (shared by the API and storefront Workers)
-const wranglerState = resolvedWranglerStateOverride
-  ? resolvedWranglerStateOverride
-  : resolve(root, ".wrangler", "state");
-
-if (existsSync(wranglerState)) {
-  console.log("\n▶ Deleting local database state");
-  rmSync(wranglerState, { recursive: true, force: true });
-  console.log(`  ✓ Deleted ${wranglerState}`);
-} else {
-  console.log("\n⚡ No local database state found — clean start");
+const wranglerState = resolveLocalStatePath(root, wranglerStateOverride);
+try {
+  console.log(deleteLocalState(wranglerState)
+    ? `\n▶ Deleted local database state ${wranglerState}`
+    : "\n⚡ No local database state found — clean start");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
 }
 
 // 2. Re-apply all migrations from scratch

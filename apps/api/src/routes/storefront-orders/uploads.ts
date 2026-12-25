@@ -7,7 +7,7 @@
 //   GET    /orders/uploads/{id}/{exp}/{sig}    stream an ordered file (signed link, 5 minutes)
 //
 // Every upload passes both limiters (RL_STRICT and RL_STANDARD per IP), is
-// read whole (bounded by the input's and the plan's size), typed from its
+// read whole (bounded by the input's and the store's size), typed from its
 // bytes and stored privately under `private/buyer-uploads/`. The visitor is
 // known by a keyed hash of the address, never the address. Logs carry ids
 // only: never a file name, its bytes or a link.
@@ -34,7 +34,7 @@ import { contentDispositionAttachment } from "@scalius/shared/digital";
 import { created, ok } from "../../utils/api-response";
 import { NotFoundError, ValidationError } from "../../utils/api-error";
 import { getTrustedClientIp } from "../../utils/client-ip";
-import { errorResponses, serviceUnavailableResponse, successEnvelope } from "../../schemas/responses";
+import { successEnvelope } from "../../schemas/responses";
 import { createCheckoutAppFunctions } from "../../plugins/checkout-functions";
 
 const app = new OpenAPIHono<{ Bindings: Env }>();
@@ -53,7 +53,7 @@ const stagedBuyerUploadSchema = z.object({
 
 /**
  * The `file` input the field names, as checkout reads it: an active app's
- * line input (`line`) or checkout attribute (`attribute`), with the plan's
+ * line input (`line`) or checkout attribute (`attribute`), with the store's
  * bounds. Unknown, or not a file input: 400 `upload_input_unknown`.
  */
 async function resolveFileInput(
@@ -104,13 +104,12 @@ app.openapi(createRoute({
     },
     responses: {
         201: { description: "The stored upload", content: { "application/json": { schema: successEnvelope(z.object({ upload: stagedBuyerUploadSchema })) } } },
-        ...errorResponses,
-        503: serviceUnavailableResponse,
     },
+    errors: [503],
 }), async (c) => {
     const ip = getTrustedClientIp(c);
     const declaredLength = Number(c.req.header("content-length") ?? "0");
-    // The plan's ceiling: no input takes more, so a larger body is refused before it is read.
+    // The store's ceiling: no input takes more, so a larger body is refused before it is read.
     if (declaredLength > buyerUploadBounds({}).maxBytes + MULTIPART_OVERHEAD_BYTES) {
         throw new AppError(413, "upload_too_large", "This file is too large.");
     }
@@ -159,7 +158,6 @@ app.openapi(createRoute({
     request: { params: z.object({ id: uploadIdSchema }) },
     responses: {
         200: { description: "Removed", content: { "application/json": { schema: successEnvelope(z.object({ removed: z.literal(true) })) } } },
-        ...errorResponses,
     },
 }), async (c) => {
     const ip = getTrustedClientIp(c);
@@ -185,8 +183,8 @@ app.openapi(createRoute({
     request: { params: z.object({ id: z.string().max(40), exp: z.string().max(12), sig: z.string().max(64) }) },
     responses: {
         200: { description: "The file, as an attachment", content: { "application/octet-stream": { schema: z.string().openapi({ format: "binary" }) } } },
-        404: errorResponses[404],
     },
+    onlyErrors: [404],
 }), (async (c: Context<{ Bindings: Env }>) => {
     const params = c.req.param() as { id: string; exp: string; sig: string };
     const expiresAt = /^\d{1,12}$/u.test(params.exp) ? Number(params.exp) : Number.NaN;

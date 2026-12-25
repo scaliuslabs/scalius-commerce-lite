@@ -77,7 +77,6 @@ import { readAdminApiErrorCode } from "@/lib/admin-api-error";
 import { isAdminApiRetryableReadError, readCheckoutRuleErrors, readKitAmendedInPartIssues, readManualOrderDiscountLimitError, readManualOrderItemIssues } from "@/lib/manual-order-errors";
 import { kitLineRefusalOf } from "~/lib/kit-line-refusal-reason";
 import { useKitLineSentence } from "~/lib/use-kit-line-sentence";
-import { useCurrency } from "@/hooks/use-currency";
 import { MerchantError } from "~/lib/merchant-error";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { fromMinor } from "@scalius/shared/money";
@@ -306,8 +305,7 @@ function OrderEditor({
   const r = useMessages(resourceMessages);
   const navigate = useNavigate();
   const scope = useSaveScope();
-  const { code: storeCurrency } = useCurrency();
-  const { fmtIn } = useOrderCurrency();
+  const { fmtIn, storeCurrencyCode: storeCurrency } = useOrderCurrency();
   // A new order is in the store's currency; an amended one keeps its own
   // (possibly a market's): what staff type and see is in it, and it is sent in its minor units.
   const currencyCode = amendedOrderCurrency ?? storeCurrency;

@@ -20,6 +20,7 @@ export const buyerOrderProgressSchema = z.object({
 export const buyerOrderTimelineSchema = z.array(z.object({
   id: z.string(),
   type: z.enum(["order", "payment", "refund", "request"]),
+  requestType: z.string().optional().openapi({ description: "A request's type (cancel_pre_shipment, return, refund): with `status`, a storefront words it in its page's language; `label` is the English words." }),
   status: z.string(),
   label: z.string(),
   happenedAt: nullableTimestampSchema,

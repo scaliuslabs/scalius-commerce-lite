@@ -8,6 +8,8 @@
 // The other outbound calls use it too: a merchant's webhook endpoint, an
 // app's own egress, an app release download and a staff media import from a
 // URL, each also passing the outbound URL guard (@scalius/shared/outbound-url).
+// Each call is counted, so a scheduled run knows what it has spent.
+import { countOutsideRequest } from "@scalius/database/read-observer";
 
 /** The longest deadline a provider call may ask for: it must end well inside the after-response window. */
 export const MAX_PROVIDER_TIMEOUT_MS = 20_000;
@@ -50,6 +52,7 @@ export async function providerFetch(input: string | URL, init: RequestInit, opti
   }
   const deadline = AbortSignal.timeout(timeoutMs);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;
+  countOutsideRequest();
   try {
     return await (options.fetcher ?? fetch)(input, { ...init, signal });
   } catch (error) {

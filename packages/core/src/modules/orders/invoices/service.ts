@@ -157,7 +157,7 @@ export async function getInvoiceDocument(
     // Keep the issued snapshot fixed; annotate later refunds in its currency, and what the order is now.
     const document = await parseStoredInvoice(issued);
     const today = await readInvoiceOrderToday(db, orderId);
-    const decimals = document.order.currencyDecimalPlaces ?? 2;
+    const decimals = document.order.currencyDecimalPlaces;
     const laterMinor = Number(today?.refundedMinor ?? 0) - toMinor(document.order.refundedAmount ?? 0, decimals);
     return {
       ...document,

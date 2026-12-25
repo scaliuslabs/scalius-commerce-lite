@@ -44,7 +44,8 @@ export function refineDeliveryLine(
 const orderBaseContentSchema = z.object({
     customerName: z
         .string()
-        .min(3, "Customer name must be at least 3 characters")
+        .trim()
+        .min(1, "Customer name is required")
         .max(100, "Customer name must be less than 100 characters"),
     customerPhone: phoneNumberSchema,
     customerEmail: z.email().nullable(),
@@ -466,6 +467,9 @@ export const shipmentCreationOptionsSchema = z.object({
         .optional(),
     itemWeight: z.number().finite().positive().max(10_000).optional(),
     note: z.string().trim().max(500).optional(),
+    sendUnpaid: z.boolean().optional().meta({
+        description: "Book the courier although the order still owes money the courier will not collect (an online order not paid in full). Without it such an order is refused.",
+    }),
 }).strict();
 
 export type ShipmentCreationOptionsInput = z.infer<typeof shipmentCreationOptionsSchema>;

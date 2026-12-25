@@ -7,7 +7,8 @@
 // Receiving books `received` ledger-v2 movements at the destination in the
 // same batch as the stockVersion CAS (stock-commands.ts), records each
 // receipt line's unit cost (the cost history) and, when the merchant asks,
-// moves the SKU's unit cost to the weighted average. Cancelling an ordered or
+// moves the SKU's unit cost to the weighted average, with the units' share of
+// the purchase's shipping and other costs (not its tax). Cancelling an ordered or
 // partially received PO stops the rest coming; received units stay.
 // Every write advances `revision` exactly once (one event each); edits and
 // status changes require the revision the merchant saw.
@@ -32,6 +33,7 @@ import {
   type PurchaseOrderStatus,
 } from "@scalius/database/schema";
 import { fromMinor } from "@scalius/shared/money";
+import { allocateProportionalMinor } from "@scalius/shared/money-allocation";
 import { getDecimalPlaces } from "@scalius/shared/currency";
 import { AppError, NotFoundError, ValidationError } from "@scalius/core/errors";
 import { commandRefusal, commandSources } from "@scalius/shared/record-commands";
@@ -110,8 +112,10 @@ export const receivePurchaseOrderSchema = z.object({
     lineId: z.string().trim().min(1).max(100),
     quantity: z.number().int().min(1).max(1_000_000),
   })).min(1).max(PURCHASE_ORDER_MAX_LINES),
-  /** Move each received SKU's cost to the weighted average of its on-hand units and these. */
+  /** Move each received SKU's cost to the weighted average of its on-hand units and these, shipping and other costs included. */
   updateCost: z.boolean().optional().default(false),
+  /** The revision the units were counted against: another receipt since refuses (409), so two people never book one delivery twice. */
+  expectedRevision: z.number().int().min(1).optional(),
 });
 export type ReceivePurchaseOrderInput = z.input<typeof receivePurchaseOrderSchema>;
 
@@ -553,6 +557,8 @@ async function readHeader(db: Database, id: string) {
     destinationLocationId: purchaseOrders.destinationLocationId,
     supplierId: purchaseOrders.supplierId,
     currencyCode: purchaseOrders.currencyCode,
+    shippingMinor: purchaseOrders.shippingMinor,
+    otherCostsMinor: purchaseOrders.otherCostsMinor,
   }).from(purchaseOrders).where(eq(purchaseOrders.id, id)).get();
   if (!row) throw new NotFoundError("Purchase order not found");
   return row;
@@ -819,6 +825,29 @@ function presentReceipt(stored: StoredPurchaseOrderReceipt): PurchaseOrderReceip
 }
 
 /**
+ * What the arriving units bring of the purchase's shipping and other costs:
+ * spread over the lines by their value (by units when the goods cost nothing),
+ * then over each line's units, the last unit settling the rounding. Units that
+ * arrived before keep the cost they were received at, so a cost entered late
+ * never lands whole on the rest.
+ */
+export function receiptChargesMinor(
+  lines: readonly { id: string; quantity: number; receivedQuantity: number; unitCostMinor: number }[],
+  chargesMinor: number,
+  arriving: ReadonlyMap<string, number>,
+): Map<string, number> {
+  const values = lines.map((line) => BigInt(line.quantity) * BigInt(line.unitCostMinor));
+  const shares = allocateProportionalMinor(
+    chargesMinor,
+    values.some((value) => value > 0n) ? values : lines.map((line) => BigInt(line.quantity)),
+  );
+  return new Map(lines.map((line, index) => {
+    const upTo = (units: number) => (BigInt(shares[index]!) * BigInt(units)) / BigInt(line.quantity);
+    return [line.id, Number(upTo(line.receivedQuantity + (arriving.get(line.id) ?? 0)) - upTo(line.receivedQuantity))];
+  }));
+}
+
+/**
  * Receives some or all of an ordered purchase order's open quantities at its
  * destination: one `received` movement per SKU with its stockVersion CAS,
  * the receipt lines (cost history), line progress and the PO's new status,
@@ -847,6 +876,7 @@ export async function receivePurchaseOrder(
     plan: async () => {
       const header = await readHeader(db, id);
       assertCommand(header, "receive", "received");
+      if (data.expectedRevision !== undefined && header.revision !== data.expectedRevision) throw staleOrder();
       const location = await resolveActiveInventoryLocation(db, header.destinationLocationId);
       const lines = await db.select({
         id: purchaseOrderLines.id,
@@ -854,7 +884,9 @@ export async function receivePurchaseOrder(
         quantity: purchaseOrderLines.quantity,
         receivedQuantity: purchaseOrderLines.receivedQuantity,
         unitCostMinor: purchaseOrderLines.unitCostMinor,
-      }).from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id)).all();
+      }).from(purchaseOrderLines).where(eq(purchaseOrderLines.purchaseOrderId, id))
+        // A fixed order: every receipt splits the charges the same way.
+        .orderBy(asc(purchaseOrderLines.position), asc(purchaseOrderLines.id)).all();
       const byId = new Map(lines.map((line) => [line.id, line]));
       const label = formatPurchaseOrderNumber(header.number);
       const planned = data.lines.map((requested) => {
@@ -873,6 +905,7 @@ export async function receivePurchaseOrder(
       const move = PURCHASE_ORDER_MACHINE.moves[fullyReceived ? "receive_all" : "receive_part"];
       const status: PurchaseOrderStatus = move.to;
       const lineByVariant = new Map(planned.map((entry) => [entry.line.variantId, entry]));
+      const charges = receiptChargesMinor(lines, header.shippingMinor + header.otherCostsMinor, receivedNow);
       return {
         lines: planned.map((entry) => ({
           variantId: entry.line.variantId,
@@ -880,7 +913,7 @@ export async function receivePurchaseOrder(
           type: "received" as const,
           quantity: entry.quantity,
           notes: `Received on purchase order ${label}`,
-          ...(data.updateCost ? { averageCostAtMinor: entry.line.unitCostMinor } : {}),
+          ...(data.updateCost ? { averageCostAt: { unitCostMinor: entry.line.unitCostMinor, chargesMinor: charges.get(entry.line.id)! } } : {}),
         })),
         subjectGuard: sql`EXISTS (
           SELECT 1 FROM ${purchaseOrders}

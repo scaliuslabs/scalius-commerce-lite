@@ -12,16 +12,15 @@ import { COUNT_PROBE_COLUMN, cappedCountQuery } from "@scalius/core/utils/keyset
 import { AppError } from "@scalius/core/errors";
 import { formatNumber } from "@scalius/shared/locale-format";
 import { LIST_OFFSET_ERROR_CODE, capTotal } from "@scalius/shared/pagination";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { inJsonArray } from "@scalius/core/utils/in-json-array";
 import { abandonedCheckouts, adminFcmTokens } from "@scalius/database/schema";
 import { searchMatch } from "@scalius/core/search";
 import { projectAbandonedCheckoutAgentSummary } from "@scalius/core/modules/checkout";
 
 import { ok, noContent } from "../../utils/api-response";
-import { UnauthorizedError, ForbiddenError, NotFoundError } from "../../utils/api-error";
+import { ForbiddenError, NotFoundError } from "../../utils/api-error";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
@@ -59,11 +58,11 @@ function abandonedCheckoutOrderBy(sort: (typeof ABANDONED_CHECKOUT_SORTS)[number
 }
 
 /**
- * Numbered pages reach the plan's first maxOffset rows only; deeper is a typed
+ * Numbered pages reach the first maxOffset rows only; deeper is a typed
  * 400. These lists have no cursor: a search narrows them instead.
  */
 function assertPageReachable(offset: number) {
-    const { maxOffset } = planLimits().lists;
+    const { maxOffset } = storeLimits().lists;
     if (offset < maxOffset) return;
     throw new AppError(
         400,
@@ -131,7 +130,6 @@ const listAbandonedCheckoutsRoute = createRoute({
     },
     responses: {
         200: jsonResponse("Abandoned checkout list", successEnvelope(z.object({ checkouts: z.array(abandonedCheckoutSchema), pagination: abandonedCheckoutPaginationSchema }))),
-        ...errorResponses,
     }
 });
 
@@ -146,7 +144,7 @@ app.openapi(listAbandonedCheckoutsRoute, async (c) => {
 
     const combinedWhere = abandonedCheckoutSearchCondition(db, search);
 
-    // The count reads at most the plan's count cap + 1 index rows, never the table.
+    // The count reads at most the store's count cap + 1 index rows, never the table.
     const [counted, results] = await db.batch([
         cappedCountQuery(db, db.select(COUNT_PROBE_COLUMN).from(abandonedCheckouts).where(combinedWhere).$dynamic()),
         db.select(abandonedCheckoutColumns).from(abandonedCheckouts).where(combinedWhere)
@@ -168,6 +166,7 @@ const abandonedCheckoutAgentSummarySchema = z.object({
     stage: z.enum(["session_created", "cart_started", "info_captured", "archived_hosted_payment", "unreadable"]),
     itemCount: z.number().int().min(0).max(100),
     total: z.number().min(0),
+    currencyCode: z.string().nullable().openapi({ description: "What `total` is in; null: the store's currency (an older snapshot)." }),
     hasCustomerContact: z.boolean(),
     orderId: z.string().max(160).nullable(),
     paymentMethod: z.string().max(64).nullable(),
@@ -197,7 +196,6 @@ const listAbandonedCheckoutSummariesRoute = createRoute({
             checkouts: z.array(abandonedCheckoutAgentSummarySchema).max(100),
             pagination: abandonedCheckoutPaginationSchema,
         }))),
-        ...errorResponses,
     },
 });
 
@@ -244,7 +242,7 @@ const getAbandonedCheckoutRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Get one abandoned checkout",
     request: { params: z.object({ id: z.string().min(1).max(160) }) },
-    responses: { 200: jsonResponse("Abandoned checkout", successEnvelope(z.object({ checkout: abandonedCheckoutSchema }))), ...errorResponses },
+    responses: { 200: jsonResponse("Abandoned checkout", successEnvelope(z.object({ checkout: abandonedCheckoutSchema }))) },
 });
 
 app.openapi(getAbandonedCheckoutRoute, async (c) => {
@@ -270,7 +268,8 @@ const deleteCheckoutsRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Delete abandoned checkouts by IDs",
     request: { body: jsonBody(bulkDeleteSchema) },
-    responses: { 204: noContentResponse }
+    responses: { 204: noContentResponse },
+    onlyErrors: [],
 });
 
 app.openapi(deleteCheckoutsRoute, async (c) => {
@@ -300,7 +299,7 @@ const registerFcmTokenRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Register an FCM push notification token",
     request: { body: jsonBody(fcmTokenSchema) },
-    responses: { 200: jsonResponse("Token registered", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("Token registered", messageResponse) }
 });
 
 app.openapi(registerFcmTokenRoute, async (c) => {
@@ -357,10 +356,7 @@ const cleanupFcmTokensRoute = createRoute({
     tags: ["Admin - System Utils"],
     summary: "Clean up invalid FCM tokens",
     request: { body: jsonBody(cleanupSchema) },
-    responses: {
-        200: jsonResponse("Cleanup result", successEnvelope(z.object({ message: z.string(), cleanedCount: z.number() }))),
-        ...errorResponses,
-    }
+    responses: { 200: jsonResponse("Cleanup result", successEnvelope(z.object({ message: z.string(), cleanedCount: z.number() }))) },
 });
 
 app.openapi(cleanupFcmTokensRoute, async (c) => {

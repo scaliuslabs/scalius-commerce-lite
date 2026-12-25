@@ -116,7 +116,6 @@ const ENUM_LABELS_EN: Record<AnalyticsEnumVocabulary, Record<string, string>> = 
     with_courier: "With courier",
     not_shipped: "Not shipped yet",
     returned_to_sender: "Returned to sender",
-    refunded: "Refunded",
   },
   giftCardMeasure: {
     outstanding_balance: "Outstanding balance (liability)",
@@ -137,6 +136,8 @@ const TOKEN_LABELS_EN: Record<string, string> = {
   __unknown: "Not recorded",
   __everywhere_else: "Everywhere else",
   __shipping: "Shipping",
+  __own_courier: "Own courier",
+  __beside_goods: "Refunds not tied to a product",
 };
 
 /** A payment method the report has no words for (an app's): its provider's name. */

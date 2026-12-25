@@ -13,11 +13,11 @@ import { DIGITAL_UPLOAD_PART_BYTES } from "@scalius/shared/digital";
 import { normalizeDiscountCode } from "@scalius/shared/discount-code";
 import { normalizeGiftCardCode } from "@scalius/shared/gift-card-code";
 import { MEDIA_MULTIPART_PART_SIZE_BYTES } from "@scalius/shared/media-policy";
-import { planLimits } from "@scalius/shared/plan-limits";
+import { storeLimits } from "@scalius/shared/capacity";
 import { classifyRouteGroup, type RouteGroup } from "./route-table";
 
 /**
- * - `read`: the plan's generous read budget per client address, shared by
+ * - `read`: the store's generous read budget per client address, shared by
  *   every read route. A public cached read reaches it only when it renders
  *   (a cache hit runs no route), so only real work is counted.
  * - `standard`: the standard limiter (60 a minute) per client address and
@@ -138,7 +138,6 @@ export const ROUTE_LIMIT_RULES: ReadonlyArray<readonly [pattern: string, limit: 
   ["GET /customer-auth/identity/*", exempt("a browser redirect flow that answers its own limit with a redirect (customer-auth/identity.ts)")],
   ["GET /customer-auth/*", read],
   ["GET /orders/*", read],
-  ["GET /analytics/*", read],
   ["* /customer-auth/*", standard()],
   ["* /orders/*", standard()],
   ["POST /abandoned-checkouts", standard()],
@@ -208,7 +207,7 @@ const MIB = 1024 * KIB;
 /** Multipart framing on top of a file (boundaries, part headers, the other fields). */
 const MULTIPART_OVERHEAD_BYTES = 64 * KIB;
 
-/** A route's body ceiling in bytes; a function when it follows the deployed plan. */
+/** A route's body ceiling in bytes; a function when it follows the store's limits. */
 export type BodyLimit = number | (() => number);
 
 export const BODY_LIMITS = {
@@ -225,8 +224,8 @@ export const BODY_LIMITS = {
   ...REQUEST_BODY_CLASS_BYTES,
   /** One image a buyer or staff member attaches to a conversation or claim. */
   attachment: CONVERSATION_LIMITS.attachmentBytes + MULTIPART_OVERHEAD_BYTES,
-  /** One file a buyer or an app's admin form uploads, as the plan allows. */
-  upload: () => planLimits().uploads.maxBytes + MULTIPART_OVERHEAD_BYTES,
+  /** One file a buyer or an app's admin form uploads, as the store's limits allow. */
+  upload: () => storeLimits().uploads.maxBytes + MULTIPART_OVERHEAD_BYTES,
   /** One part of a media upload. */
   mediaPart: MEDIA_MULTIPART_PART_SIZE_BYTES,
   /** One media item's WebP renditions, every width in one form. */

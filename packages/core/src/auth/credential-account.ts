@@ -19,6 +19,7 @@ import { ConflictError, ValidationError } from "../errors";
 import { hashPassword, type PasswordHashOptions } from "./password-hash";
 import type { ClaimedAdminSetup } from "./admin-setup";
 import { INVITATION_MACHINE } from "./invitation-state";
+import type { AccessStep } from "./rbac/access-step";
 
 export const AUTH_PASSWORD_MIN_LENGTH = 12;
 export const AUTH_PASSWORD_MAX_LENGTH = 128;
@@ -67,7 +68,7 @@ export class CredentialIdentityConflictError extends ConflictError {
  */
 export async function prepareCredentialIdentity(
   input: PrepareCredentialIdentityInput,
-  /** How the password is hashed (default: this plan's cost; pass the pepper key as the sign-in does). */
+  /** How the password is hashed (default: this capacity's cost; pass the pepper key as the sign-in does). */
   hashOptions: PasswordHashOptions = {},
 ): Promise<PreparedCredentialIdentity> {
   const name = input.name.trim();
@@ -102,6 +103,7 @@ export async function createInvitedAdminCredentialAccount(
   db: Database,
   credential: PreparedCredentialIdentity,
   input: CreateInvitedAdminInput,
+  step: AccessStep = [],
 ): Promise<{ userId: string; invitationId: string; email: string }> {
   const invitationId = input.invitationId ?? `invite_${crypto.randomUUID()}`;
   const userInsert = db.insert(user).values({
@@ -139,26 +141,19 @@ export async function createInvitedAdminCredentialAccount(
   });
 
   try {
-    if (input.roleId) {
-      await safeBatch(db, [
-        userInsert,
-        accountInsert,
-        invitationInsert,
-        db.insert(userRoles).values({
-          id: input.roleAssignmentId ?? crypto.randomUUID(),
-          userId: credential.userId,
-          roleId: input.roleId,
-          assignedBy: input.invitedByUserId,
-          createdAt: credential.createdAt,
-        }),
-      ] as const);
-    } else {
-      await safeBatch(db, [
-        userInsert,
-        accountInsert,
-        invitationInsert,
-      ] as const);
-    }
+    await safeBatch(db, [
+      ...step,
+      userInsert,
+      accountInsert,
+      invitationInsert,
+      ...(input.roleId ? [db.insert(userRoles).values({
+        id: input.roleAssignmentId ?? crypto.randomUUID(),
+        userId: credential.userId,
+        roleId: input.roleId,
+        assignedBy: input.invitedByUserId,
+        createdAt: credential.createdAt,
+      })] : []),
+    ] as unknown as Parameters<typeof safeBatch>[1]);
   } catch (error) {
     if (isDatabaseError(error, "unique")) {
       throw new CredentialIdentityConflictError();
@@ -255,7 +250,7 @@ export function isCredentialIdentityConflictError(
 
 /**
  * Rewrites a credential's stored hash with the password just verified, when
- * the stored one is not what this deployment writes now (a Free hash on Paid,
+ * the stored one is not what this deployment writes now (a small capacity hash at standard capacity,
  * Better Auth's scrypt, an unkeyed hash). The write is a compare-and-set on
  * the old hash, so concurrent sign-ins cannot overwrite each other, and a
  * failure never fails the sign-in: the old hash still verifies next time.

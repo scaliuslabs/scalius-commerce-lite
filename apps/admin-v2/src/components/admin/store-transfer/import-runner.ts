@@ -1,7 +1,7 @@
 // Sends import items to the API in bounded batches and keeps the progress in
 // the page. Every batch endpoint is idempotent and may stop early (its time
 // budget or the Worker's query limit); the runner then sends the rest again
-// and halves the batch size, so the same code works on a small Workers Free
+// and halves the batch size, so the same code works on a small capacity
 // account and a busy paid one. Network errors and 5xx answers are retried
 // with backoff; a 4xx (a bad row the schema let through, a permission) stops
 // the run with that error.

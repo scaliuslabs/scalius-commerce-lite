@@ -24,3 +24,4 @@ export * from "./buyer-lines";
 export * from "./handed-over";
 export * from "./parcel-contents";
 export * from "./return-owed";
+export * from "./payment-plan-status";

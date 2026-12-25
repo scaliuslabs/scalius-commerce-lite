@@ -18,7 +18,6 @@ import {
 } from "@scalius/core/modules/delivery";
 import { normalizeMarketCountry } from "@scalius/shared/markets";
 import {
-    PLACE_ADDRESS_COUNTRY,
     PLACE_IMPORT_MAX_ENTRIES,
     PLACE_MAX_LEVEL,
     placeLevelName,
@@ -28,7 +27,6 @@ import { NotFoundError, ValidationError } from "../../../utils/api-error";
 
 import { ok, created } from "../../../utils/api-response";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
   messageResponse,
@@ -229,7 +227,7 @@ const listRoute = createRoute({
             limit: z.coerce.number().int().min(1).max(500).default(100).openapi({ description: "Items per page" })
         })
     },
-    responses: { 200: jsonResponse("Location list", paginatedEnvelope("locations", deliveryLocationSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Location list", paginatedEnvelope("locations", deliveryLocationSchema)) }
 });
 
 app.openapi(listRoute, async (c) => {
@@ -334,7 +332,6 @@ const countriesRoute = createRoute({
         200: jsonResponse("Countries with their live place counts", successEnvelope(z.object({
             countries: z.array(z.object({ countryCode: z.string(), places: z.number().int() })).max(250),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -353,7 +350,7 @@ const createLocationRoute = createRoute({
     tags: ["Admin - Delivery Locations"],
     summary: "Create a place (delivery location)",
     request: { body: jsonBody(locationSchema) },
-    responses: { 201: jsonResponse("Location created", successEnvelope(z.object({ location: deliveryLocationSchema }))), ...errorResponses }
+    responses: { 201: jsonResponse("Location created", successEnvelope(z.object({ location: deliveryLocationSchema }))) }
 });
 
 app.openapi(createLocationRoute, (async (c) => {
@@ -427,7 +424,6 @@ const importRoute = createRoute({
             })).max(50),
             conflictCount: z.number().int(),
         }))),
-        ...errorResponses,
     },
 });
 
@@ -460,7 +456,7 @@ const deleteAllRoute = createRoute({
             countryCode: countryCodeSchema,
         }))
     },
-    responses: { 200: jsonResponse("All locations deleted", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("All locations deleted", messageResponse) }
 });
 
 app.openapi(deleteAllRoute, async (c) => {
@@ -491,7 +487,7 @@ const bulkDeleteRoute = createRoute({
             ids: z.array(z.string().trim().min(1).max(128)).min(1).max(90),
         }))
     },
-    responses: { 200: jsonResponse("Locations deleted", messageResponse), ...errorResponses }
+    responses: { 200: jsonResponse("Locations deleted", messageResponse) }
 });
 
 app.openapi(bulkDeleteRoute, async (c) => {
@@ -513,7 +509,7 @@ const getByIdRoute = createRoute({
     tags: ["Admin - Delivery Locations"],
     summary: "Get a place by ID",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Location details", successEnvelope(deliveryLocationSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Location details", successEnvelope(deliveryLocationSchema)) }
 });
 
 app.openapi(getByIdRoute, async (c) => {
@@ -535,7 +531,7 @@ const updateLocationRoute = createRoute({
     tags: ["Admin - Delivery Locations"],
     summary: "Update a place",
     request: { params: z.object({ id: z.string() }), body: jsonBody(updateLocationSchema) },
-    responses: { 200: jsonResponse("Location updated", successEnvelope(deliveryLocationSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Location updated", successEnvelope(deliveryLocationSchema)) }
 });
 
 app.openapi(updateLocationRoute, async (c) => {
@@ -596,7 +592,7 @@ const deleteLocationRoute = createRoute({
     tags: ["Admin - Delivery Locations"],
     summary: "Soft-delete a place with everything under it",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Location deleted", successEnvelope(z.object({}))), ...errorResponses }
+    responses: { 200: jsonResponse("Location deleted", successEnvelope(z.object({}))) }
 });
 
 app.openapi(deleteLocationRoute, async (c) => {

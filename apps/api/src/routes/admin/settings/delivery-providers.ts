@@ -22,10 +22,8 @@ import { requestCourierProviders } from "../../../plugins/providers/courier";
 
 import { ok, created } from "../../../utils/api-response";
 import {
-  errorResponses,
   jsonBody,
   jsonResponse,
-  serviceUnavailableResponse,
   successEnvelope,
 } from "../../../schemas/responses";
 import { readinessSchema } from "../../../schemas/readiness";
@@ -149,7 +147,6 @@ const listRoute = createRoute({
                 hasMore: z.boolean(),
             }),
         }))),
-        ...errorResponses,
     }
 });
 
@@ -191,7 +188,8 @@ const createProviderRoute = createRoute({
     tags: ["Admin - Delivery Providers"],
     summary: "Create a delivery provider",
     request: { body: jsonBody(createDeliveryProviderSchema) },
-    responses: { 201: jsonResponse("Provider created", successEnvelope(deliveryProviderSchema)), ...errorResponses, 503: serviceUnavailableResponse }
+    responses: { 201: jsonResponse("Provider created", successEnvelope(deliveryProviderSchema)) },
+    errors: [503],
 });
 
 app.openapi(createProviderRoute, (async (c: AppRouteContext<typeof createProviderRoute>) => {
@@ -232,9 +230,8 @@ const updateProviderRoute = createRoute({
     responses: {
         200: jsonResponse("Provider updated", successEnvelope(deliveryProviderSchema)),
         201: jsonResponse("Provider created", successEnvelope(deliveryProviderSchema)),
-        ...errorResponses,
-        503: serviceUnavailableResponse,
-    }
+    },
+    errors: [503],
 });
 
 app.openapi(updateProviderRoute, (async (c: AppRouteContext<typeof updateProviderRoute>) => {
@@ -272,7 +269,7 @@ const getProviderRoute = createRoute({
     tags: ["Admin - Delivery Providers"],
     summary: "Get a delivery provider by ID",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Provider details", successEnvelope(deliveryProviderSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Provider details", successEnvelope(deliveryProviderSchema)) }
 });
 
 app.openapi(getProviderRoute, async (c) => {
@@ -295,7 +292,7 @@ const testExistingRoute = createRoute({
     tags: ["Admin - Delivery Providers"],
     summary: "Test an existing provider connection",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Test result", successEnvelope(testResultSchema)), ...errorResponses }
+    responses: { 200: jsonResponse("Test result", successEnvelope(testResultSchema)) }
 });
 
 app.openapi(testExistingRoute, async (c) => {
@@ -320,7 +317,7 @@ const deleteProviderRoute = createRoute({
     tags: ["Admin - Delivery Providers"],
     summary: "Delete a delivery provider",
     request: { params: z.object({ id: z.string() }) },
-    responses: { 200: jsonResponse("Provider deleted", successEnvelope(z.object({}))), ...errorResponses }
+    responses: { 200: jsonResponse("Provider deleted", successEnvelope(z.object({}))) }
 });
 
 app.openapi(deleteProviderRoute, async (c) => {

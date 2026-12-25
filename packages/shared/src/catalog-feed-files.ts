@@ -3,7 +3,7 @@
  *
  * Google Merchant Center's scheduled fetch and Meta's scheduled feed read one
  * file per registered URL and follow no continuation. One request can only
- * produce the plan's `feedProductsPerRequest` products, so a larger catalogue
+ * produce the store's `feedProductsPerRequest` products, so a larger catalogue
  * is published as several files, each a merchant registers once.
  *
  * A file is a range of product positions between two stored starts. A
@@ -90,7 +90,7 @@ export interface FeedFilesState {
    * second to pass).
    */
   overfull: string[];
-  /** The maintenance is still checking every file (after a plan change or on its first run). */
+  /** The maintenance is still checking every file (after the capacity changes or on its first run). */
   checking: boolean;
 }
 

@@ -58,6 +58,8 @@ export function builtInRoles(): SystemRoleSeed[] {
           p !== PERMISSIONS.PAYOUTS_MANAGE &&
           p !== PERMISSIONS.SETTINGS_DELIVERY_PROVIDERS_EDIT &&
           p !== PERMISSIONS.SETTINGS_FRAUD_CHECKER_EDIT &&
+          // Another account's keys would send every later card payment there.
+          p !== PERMISSIONS.SETTINGS_PAYMENT_KEYS_EDIT &&
           p !== PERMISSIONS.TEAM_MANAGE_ROLES &&
           p !== PERMISSIONS.AGENT_ACCESS_VIEW &&
           p !== PERMISSIONS.AGENT_ACCESS_MANAGE &&
