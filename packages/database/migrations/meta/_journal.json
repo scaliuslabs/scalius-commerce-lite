@@ -1686,7 +1686,21 @@
       "idx": 240,
       "version": "6",
       "when": 1798149600001,
-      "tag": "0240_idle_payment_pages",
+      "tag": "0240_line_change_event",
+      "breakpoints": true
+    },
+    {
+      "idx": 241,
+      "version": "6",
+      "when": 1798149600002,
+      "tag": "0241_payment_attempt_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 242,
+      "version": "6",
+      "when": 1798149600003,
+      "tag": "0242_idle_payment_pages",
       "breakpoints": true
     }
   ]
